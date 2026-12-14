@@ -1,0 +1,297 @@
+"""Служба ядра: цикл событий, сокет на `127.0.0.1`, одиночный экземпляр, остановка.
+
+Раздел 10.3: ядро само создаёт цикл событий (на Windows — Proactor, на фабрику
+циклов uvicorn не опирается) и запускает `uvicorn.Server.serve()`. Остановка — по
+`POST /api/v1/system/exit`, по сигналам завершения и по исчезновению родителя.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import logging
+import os
+import socket
+import sys
+import threading
+from collections.abc import Callable
+from typing import Any
+
+import psutil  # type: ignore[import-untyped]  # заглушек типов нет в зависимостях
+import uvicorn
+
+from sbx_studio import __version__
+from sbx_studio.api.app import create_app
+from sbx_studio.api.security import SecurityPolicy
+from sbx_studio.app.auth import TICKET_TTL_SEC, AuthService, new_token
+from sbx_studio.app.config import BOOTSTRAP_ENV, LOOPBACK_HOST, AppConfig
+from sbx_studio.app.logging_setup import setup_app_logging
+from sbx_studio.app.paths import AppPaths
+from sbx_studio.app.state import AppState
+from sbx_studio.platform.instance import InstanceLock
+from sbx_studio.shared.models import CamelModel, UtcDateTime, utcnow
+from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.store.atomic import atomic_write_bytes, to_json_bytes
+from sbx_studio.store.settings import SettingsStore
+
+_logger = logging.getLogger(__name__)
+
+# Код выхода «уже запущено» (10.3.2); непригодные аргументы — EXIT_USAGE=2 в config.py.
+EXIT_ALREADY_RUNNING = 3
+EXIT_FAILED = 1
+# Предел мягкой остановки uvicorn: уложиться в 5 секунд (NFR-REL-07, 10.3.4).
+EXIT_GRACE_SEC = 2
+PARENT_POLL_SEC = 2.0
+
+_LOG_LEVELS = {"debug": 10, "info": 20, "warning": 30, "error": 40}
+
+
+class InstanceInfo(CamelModel):
+    """Содержимое `run/instance.json` (10.3.2); секреты сюда не попадают."""
+
+    pid: int
+    port: int
+    started_at: UtcDateTime
+    version: str
+
+
+def serve(
+    config: AppConfig,
+    *,
+    emit_ready: Callable[[dict[str, Any]], None],
+    engine: Any | None = None,
+    bus: Any | None = None,
+    library_service: Any | None = None,
+    sbx_provider: Any | None = None,
+    parent_poll_sec: float = PARENT_POLL_SEC,
+) -> int:
+    """Запускает ядро и блокируется до остановки; возвращает код выхода.
+
+    Готовые объекты других пакетов (двигатель операций, шина событий, библиотека,
+    провайдер `sbx`) передаются аргументами — это точки подключения на интеграции.
+    `emit_ready` выводит строку готовности; печать в стандартный поток — только в cli.
+    """
+    lock = InstanceLock(config.data_dir)
+    if not lock.acquire():
+        _logger.warning("another core instance is running for this data dir")
+        return EXIT_ALREADY_RUNNING
+    try:
+        return _run(
+            config,
+            emit_ready,
+            engine=engine,
+            bus=bus,
+            library_service=library_service,
+            sbx_provider=sbx_provider,
+            parent_poll_sec=parent_poll_sec,
+        )
+    except Exception:
+        _logger.exception("core failed to start")
+        return EXIT_FAILED
+    finally:
+        lock.release()
+
+
+def _run(
+    config: AppConfig,
+    emit_ready: Callable[[dict[str, Any]], None],
+    *,
+    engine: Any | None,
+    bus: Any | None,
+    library_service: Any | None,
+    sbx_provider: Any | None,
+    parent_poll_sec: float,
+) -> int:
+    paths = AppPaths.for_data_dir(config.data_dir)
+    paths.ensure()
+    scrubber = SecretScrubber()
+    bootstrap = _resolve_bootstrap(paths)
+    auth = AuthService(bootstrap, scrubber=scrubber)
+    settings = SettingsStore(paths.settings_file)
+    setup_app_logging(paths.app_log_file, scrubber, level=_log_level(settings))
+
+    # Порт: аргумент запуска, иначе настройка, иначе свободный (10.3.2).
+    sock = _bind_loopback(config.port or settings.data.server_port or 0)
+    state: AppState | None = None
+    stop_watcher = threading.Event()
+    try:
+        actual_port = int(sock.getsockname()[1])
+        state = AppState(
+            version=__version__,
+            config=config,
+            settings=settings,
+            auth=auth,
+            scrubber=scrubber,
+            policy=SecurityPolicy(port=actual_port, dev_origin=config.dev_origin),
+            port=actual_port,
+            started_at=utcnow(),
+        )
+        state.pid = os.getpid()
+        # Явные точки подключения других пакетов; на интеграции объекты приходят извне.
+        state.engine = engine
+        state.bus = bus
+        state.library_service = library_service
+        state.sbx_provider = sbx_provider
+
+        app = create_app(state)
+        server = _make_server(app, config, actual_port)
+        state.attach_exit_hook(_stop_hook(server))
+        if config.parent_pid is not None:
+            threading.Thread(
+                target=_watch_parent,
+                args=(config.parent_pid, parent_poll_sec, server, stop_watcher),
+                name="sbx-parent-watch",
+                daemon=True,
+            ).start()
+        return _serve_loop(server, sock, state, paths, emit_ready)
+    finally:
+        stop_watcher.set()
+        sock.close()
+        if state is not None:
+            _logger.info("core stopped, port %d", state.port)
+        paths.instance_file.unlink(missing_ok=True)
+
+
+def _make_server(app: Any, config: AppConfig, port: int) -> uvicorn.Server:
+    uvi_config = uvicorn.Config(
+        app,
+        host=config.host,
+        port=port,
+        # Журнал ядра идёт в файл (setup_app_logging); стандартный вывод — только готовность.
+        log_config=None,
+        access_log=False,
+        timeout_graceful_shutdown=EXIT_GRACE_SEC,
+    )
+    return uvicorn.Server(uvi_config)
+
+
+def _stop_hook(server: uvicorn.Server) -> Callable[[], None]:
+    def request_stop() -> None:
+        # Вызывается из фоновой задачи после ответа /system/exit; булево поле безопасно
+        # менять и из другого потока (наблюдатель родителя делает то же самое).
+        server.should_exit = True
+
+    return request_stop
+
+
+def _serve_loop(
+    server: uvicorn.Server,
+    sock: socket.socket,
+    state: AppState,
+    paths: AppPaths,
+    emit_ready: Callable[[dict[str, Any]], None],
+) -> int:
+    loop = asyncio.ProactorEventLoop() if sys.platform == "win32" else asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        exit_code = loop.run_until_complete(
+            _serve_and_report(server, sock, state, paths, emit_ready)
+        )
+        _cancel_engine(loop, state)
+        return exit_code
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
+
+
+async def _serve_and_report(
+    server: uvicorn.Server,
+    sock: socket.socket,
+    state: AppState,
+    paths: AppPaths,
+    emit_ready: Callable[[dict[str, Any]], None],
+) -> int:
+    serve_task = asyncio.ensure_future(server.serve(sockets=[sock]))
+    # Ждём готовности сокета, чтобы печатать строку готовности после начала приёма.
+    while not server.started and not serve_task.done():
+        await asyncio.sleep(0.02)
+    if not server.started:
+        await serve_task
+        return EXIT_FAILED
+    ticket = state.auth.issue_ticket()
+    # Ровно одна строка JSON в стандартный вывод (10.3.2); печатает cli через emit_ready.
+    emit_ready(
+        {
+            "event": "ready",
+            "version": state.version,
+            "pid": state.pid,
+            "port": state.port,
+            "ticket": ticket,
+            "ticketTtlSec": TICKET_TTL_SEC,
+            "demo": state.demo,
+        }
+    )
+    atomic_write_bytes(
+        paths.instance_file,
+        to_json_bytes(
+            InstanceInfo(
+                pid=state.pid,
+                port=state.port,
+                started_at=state.started_at,
+                version=state.version,
+            )
+        ),
+    )
+    await serve_task
+    return 0
+
+
+def _cancel_engine(loop: asyncio.AbstractEventLoop, state: AppState) -> None:
+    """Отмена операций при выходе; `cancel_all` может быть и сопрограммой."""
+    if state.engine is None:
+        return
+    try:
+        result = state.engine.cancel_all()
+        if inspect.isawaitable(result):
+            loop.run_until_complete(result)
+    except Exception:
+        _logger.exception("cancelling operations on exit failed")
+
+
+def _watch_parent(pid: int, poll_sec: float, server: uvicorn.Server, stop: threading.Event) -> None:
+    """Слежение за родителем каждые 2 секунды; исчез — останавливаемся (10.3.4)."""
+    while not stop.wait(poll_sec):
+        try:
+            alive = psutil.pid_exists(pid)
+        except psutil.Error:
+            alive = False
+        if not alive:
+            _logger.info("parent process %d is gone, stopping", pid)
+            server.should_exit = True
+            return
+
+
+def _bind_loopback(port: int) -> socket.socket:
+    """Сокет только на `127.0.0.1`; порт 0 — свободный (NFR-SEC-01)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind((LOOPBACK_HOST, port))
+        sock.listen(128)
+        sock.setblocking(False)
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+def _resolve_bootstrap(paths: AppPaths) -> str:
+    """Пропуск запуска: переменная окружения или файл `run/bootstrap.token` (10.3.3).
+
+    Файл создаётся при старте, если переменной нет; существующий используется,
+    чтобы повторные запуски оболочки подключались к работающему ядру.
+    """
+    env_token = os.environ.get(BOOTSTRAP_ENV)
+    if env_token:
+        return env_token
+    token_file = paths.bootstrap_file
+    if token_file.exists():
+        token = token_file.read_text(encoding="ascii").strip()
+        if token:
+            return token
+    token = new_token()
+    atomic_write_bytes(token_file, token.encode("ascii"))
+    return token
+
+
+def _log_level(settings: SettingsStore) -> int:
+    return _LOG_LEVELS.get(settings.data.logging.level, logging.INFO)
