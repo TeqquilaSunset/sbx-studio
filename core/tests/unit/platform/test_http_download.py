@@ -197,8 +197,8 @@ async def test_resume_without_range_support_restarts(tmp_path: Path) -> None:
 
 @respx.mock
 async def test_wrong_hash_cleans_part_and_raises(tmp_path: Path) -> None:
-    """Неверный хеш: CodeError, частичный файл убран, цель не создана."""
-    respx.get("https://example.com/asset.tgz").respond(200, content=CONTENT)
+    """Неверный хеш: CodeError, частичный файл убран, цель не создана, повтора нет."""
+    route = respx.get("https://example.com/asset.tgz").respond(200, content=CONTENT)
     destination = tmp_path / "asset.tgz"
     async with httpx.AsyncClient() as client:
         with pytest.raises(CodeError) as caught:
@@ -210,8 +210,61 @@ async def test_wrong_hash_cleans_part_and_raises(tmp_path: Path) -> None:
             )
     assert caught.value.body.code == "asset.hash.mismatch"
     assert caught.value.body.params["algorithm"] == "sha256"
+    assert route.call_count == 1
     assert not destination.exists()
     assert not destination.with_name("asset.tgz.part").exists()
+
+
+@respx.mock
+async def test_resume_with_changed_resource_restarts_once(tmp_path: Path) -> None:
+    """После докачки хеш не сошёлся (ресурс изменили): один повтор с нуля."""
+    destination = tmp_path / "asset.tgz"
+    destination.with_name("asset.tgz.part").write_bytes(b"old!")  # начало прежнего ресурса
+    seen_ranges: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_ranges.append(request.headers.get("Range"))
+        if request.headers.get("Range"):
+            # Продолжение нового ресурса вместе с «old!» даёт неверный хеш.
+            rest = CONTENT[4:]
+            return httpx.Response(206, content=rest, headers={"Content-Length": str(len(rest))})
+        return httpx.Response(200, content=CONTENT)
+
+    respx.get("https://example.com/asset.tgz").mock(side_effect=handler)
+    async with httpx.AsyncClient() as client:
+        await download_asset(
+            client,
+            "https://example.com/asset.tgz",
+            destination,
+            expected_digest=DIGEST,
+        )
+    assert seen_ranges == ["bytes=4-", None]
+    assert destination.read_bytes() == CONTENT
+    assert not destination.with_name("asset.tgz.part").exists()
+
+
+@respx.mock
+async def test_stall_is_reported_while_waiting_for_headers(tmp_path: Path) -> None:
+    """«Стоит» видно и до ответа сервера, не только между порциями данных."""
+
+    async def slow_headers(_request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.5)
+        return httpx.Response(200, content=CONTENT)
+
+    respx.get("https://example.com/slow.tgz").mock(side_effect=slow_headers)
+    events: list[DownloadProgress] = []
+    async with httpx.AsyncClient() as client:
+        await download_asset(
+            client,
+            "https://example.com/slow.tgz",
+            tmp_path / "slow.tgz",
+            expected_digest=DIGEST,
+            progress=collect_progress(events),
+            stall_timeout=0.1,
+        )
+    assert any(event.stalled for event in events)
+    assert events[-1].stalled is False
+    assert events[-1].done == len(CONTENT)
 
 
 @respx.mock
