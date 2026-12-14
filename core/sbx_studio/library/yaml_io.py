@@ -199,12 +199,12 @@ def save_document(
         current = path.read_bytes()
         if current == data:
             return False
-        _save_history(root, relative, current)
+        save_history(root, relative, current)
     atomic_write_bytes(path, data)
     return True
 
 
-def _save_history(root: Path, relative: PurePosixPath, current: bytes) -> None:
+def save_history(root: Path, relative: PurePosixPath, current: bytes) -> None:
     directory = root / ".studio" / "history" / Path(*relative.parts).parent
     directory.mkdir(parents=True, exist_ok=True)
     name = relative.name

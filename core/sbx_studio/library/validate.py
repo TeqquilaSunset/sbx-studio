@@ -41,13 +41,14 @@ WARNING_CODES: frozenset[str] = frozenset({"host.duplicate", "host.covered"})
 
 ENV_NAME_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*$"
 
-KINDS: tuple[str, ...] = ("manifest", "group", "provider", "image", "store")
+KINDS: tuple[str, ...] = ("manifest", "group", "provider", "image", "store", "certificate")
 DIR_BY_KIND: dict[str, str] = {
     "manifest": ".",
     "group": "groups",
     "provider": "providers",
     "image": "images",
     "store": "stores",
+    "certificate": "certs",
 }
 MODEL_BY_KIND: dict[str, type[CamelModel]] = {
     "manifest": LibraryManifest,
@@ -576,19 +577,21 @@ def _locate(node: CommentedMap, loc: tuple[Any, ...]) -> tuple[str | None, int |
 
 def _position(collection: Any, step: Any) -> tuple[int | None, int | None]:
     """Позиция ключа или элемента в узле ruamel (в человеческом счёте с 1)."""
+    position: tuple[int, int] | None = None
     try:
         if isinstance(collection, CommentedMap):
-            line, column = collection.lc.key(step)
-            return line + 1, column + 1
-        if isinstance(collection, CommentedSeq):
-            line, column = collection.lc.item(step)
-            return line + 1, column + 1
-    except (KeyError, IndexError):
-        pass
+            position = collection.lc.key(step)
+        elif isinstance(collection, CommentedSeq):
+            position = collection.lc.item(step)
+    except (KeyError, IndexError, TypeError):
+        position = None
+    if position is not None:
+        return position[0] + 1, position[1] + 1
     # Ключа или элемента нет (ошибка missing): позиция самого отображения/списка.
     if isinstance(collection, CommentedBase):
-        line, column = collection.lc.line, collection.lc.col
-        if line is not None and column is not None:
+        line = getattr(collection.lc, "line", None)
+        column = getattr(collection.lc, "col", None)
+        if isinstance(line, int) and isinstance(column, int):
             return line + 1, column + 1
     return None, None
 
