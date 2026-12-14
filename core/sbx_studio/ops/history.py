@@ -1,0 +1,214 @@
+"""История операций: `history/operations.jsonl`, восстановление, 30 дней (5.5, 10.6.6).
+
+Файл дописывается: одна запись на строку; последняя запись по идентификатору —
+действительное состояние операции. Запись снимается при старте операции и при
+каждой смене статуса.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from sbx_studio.ops.models import (
+    ACTIVE_STATUSES,
+    Operation,
+    OperationStatus,
+)
+from sbx_studio.shared.models import format_utc, utcnow
+from sbx_studio.shared.problems import ErrorBody
+from sbx_studio.shared.text import Localized
+
+RESTART_ERROR_CODE = "op.restarted"  # причина «ядро перезапущено»
+DEFAULT_RETENTION_DAYS = 30
+DEFAULT_CLEANUP_INTERVAL = 24 * 3600.0
+
+
+class OperationHistory:
+    """Журнал истории операций: дописывание, чтение, очистка по сроку хранения."""
+
+    def __init__(
+        self,
+        data_dir: Path,
+        *,
+        clock: Callable[[], datetime] = utcnow,
+        retention_days: int = DEFAULT_RETENTION_DAYS,
+        cleanup_interval: float = DEFAULT_CLEANUP_INTERVAL,
+    ) -> None:
+        self._dir = data_dir / "history"
+        self._file = self._dir / "operations.jsonl"
+        self._logs_dir = data_dir / "logs" / "operations"
+        self._clock = clock
+        self._retention_days = retention_days
+        self._cleanup_interval = cleanup_interval
+        self._timer: asyncio.Task[None] | None = None
+
+    @property
+    def file(self) -> Path:
+        return self._file
+
+    def append(self, operation: Operation) -> None:
+        """Дописывает запись о текущем состоянии операции (5.5)."""
+        self._dir.mkdir(parents=True, exist_ok=True)
+        with self._file.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(self._snapshot(operation), ensure_ascii=False) + "\n")
+
+    def read_all(self) -> list[Operation]:
+        """Последняя запись на идентификатор, в порядке появления в файле."""
+        latest: dict[str, dict[str, Any]] = {}
+        if not self._file.exists():
+            return []
+        with self._file.open(encoding="utf-8") as handle:
+            for raw in handle:
+                raw = raw.strip()
+                if not raw:
+                    continue
+                try:
+                    record = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue  # обрезанная при падении строка не читается
+                op_id = record.get("id")
+                if isinstance(op_id, str):
+                    latest[op_id] = record
+        return [self._to_operation(record) for record in latest.values()]
+
+    def recover(self) -> list[Operation]:
+        """При старте ядра: активные операции получают «прервано — ядро перезапущено» (10.6.6)."""
+        for operation in self.read_all():
+            if operation.status in ACTIVE_STATUSES:
+                finished = self._clock()
+                self.append(
+                    operation.model_copy(
+                        update={
+                            "status": OperationStatus.INTERRUPTED,
+                            "finished_at": finished,
+                            "cancellable": False,
+                            "error": ErrorBody(code=RESTART_ERROR_CODE),
+                        }
+                    )
+                )
+        return self.read_all()
+
+    def cleanup(self, now: datetime | None = None) -> int:
+        """Удаляет записи старше срока хранения и их журналы; возвращает число операций."""
+        moment = now or self._clock()
+        cutoff = moment - timedelta(days=self._retention_days)
+        if not self._file.exists():
+            return 0
+        latest: dict[str, tuple[dict[str, Any], str]] = {}
+        order: list[str] = []
+        with self._file.open(encoding="utf-8") as handle:
+            for raw in handle:
+                stripped = raw.strip()
+                if not stripped:
+                    continue
+                try:
+                    record = json.loads(stripped)
+                except json.JSONDecodeError:
+                    continue
+                op_id = record.get("id")
+                if not isinstance(op_id, str):
+                    continue
+                if op_id not in latest:
+                    order.append(op_id)
+                latest[op_id] = (record, stripped)
+        keep_lines: list[str] = []
+        purged = 0
+        for op_id in order:
+            record, raw_line = latest[op_id]
+            stamp = _last_timestamp(record)
+            if stamp is not None and stamp < cutoff:
+                purged += 1
+                (self._logs_dir / f"{op_id}.log").unlink(missing_ok=True)
+                continue
+            keep_lines.append(raw_line)
+        if purged:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            content = "".join(line + "\n" for line in keep_lines)
+            self._file.write_text(content, encoding="utf-8", newline="\n")
+        return purged
+
+    async def start(self) -> None:
+        """Очистка при запуске и раз в сутки; интервал и часы инъецируются для тестов."""
+        self.cleanup()
+        if self._timer is None:
+            self._timer = asyncio.get_running_loop().create_task(self._run_timer())
+
+    async def stop(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._timer
+            self._timer = None
+
+    async def _run_timer(self) -> None:
+        while True:
+            await asyncio.sleep(self._cleanup_interval)
+            self.cleanup()
+
+    def _snapshot(self, operation: Operation) -> dict[str, Any]:
+        error = operation.error
+        return {
+            "id": operation.id,
+            "type": operation.type,
+            "title": {"code": operation.title.code, "params": operation.title.params},
+            "status": operation.status.value,
+            "createdAt": format_utc(operation.created_at),
+            "startedAt": format_utc(operation.started_at) if operation.started_at else None,
+            "finishedAt": (format_utc(operation.finished_at) if operation.finished_at else None),
+            "steps": len(operation.steps),
+            "errorCode": error.code if error else None,
+            "errorParams": error.params if error else {},
+            "object": operation.object,
+            "queueClass": operation.queue_class,
+            "logPath": f"logs/operations/{operation.id}.log",
+        }
+
+    def _to_operation(self, record: dict[str, Any]) -> Operation:
+        error: ErrorBody | None = None
+        if record.get("errorCode"):
+            error = ErrorBody(
+                code=str(record["errorCode"]),
+                params=record.get("errorParams") or {},
+            )
+        title = record.get("title") or {}
+        return Operation(
+            id=record["id"],
+            type=record["type"],
+            status=OperationStatus(record["status"]),
+            title=Localized(
+                code=str(title.get("code", "op.title.unknown")), params=title.get("params") or {}
+            ),
+            object=record.get("object"),
+            queue_class=record.get("queueClass"),
+            created_at=_parse_stamp(record.get("createdAt")) or self._clock(),
+            started_at=_parse_stamp(record.get("startedAt")),
+            finished_at=_parse_stamp(record.get("finishedAt")),
+            error=error,
+        )
+
+
+def _parse_stamp(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
+
+
+def _last_timestamp(record: dict[str, Any]) -> datetime | None:
+    """Момент завершения операции: конец, затем начало, затем создание."""
+    for key in ("finishedAt", "startedAt", "createdAt"):
+        parsed = _parse_stamp(record.get(key))
+        if parsed is not None:
+            return parsed
+    return None

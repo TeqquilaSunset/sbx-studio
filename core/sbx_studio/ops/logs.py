@@ -1,0 +1,208 @@
+"""Журналы операций: текстовые файлы `logs/operations/<id>.log` с пакетной записью (10.6.4, TD-05).
+
+Формат строки файла: `<номер>\\t<время>\\t<уровень>\\t<поток>\\t<текст>`. Номера строк —
+по порядку записи, поэтому после обрезки начала файла нумерация остаётся стабильной
+и позиция `from` при чтении не ломается.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+
+from sbx_studio.ops.models import LogLevel, LogLine, LogPage
+from sbx_studio.shared.models import format_utc, utcnow
+
+DEFAULT_MAX_BYTES = 100 * 1024 * 1024  # предел файла журнала (10.6.4)
+FLUSH_LINES = 256  # пакет: строк или...
+FLUSH_INTERVAL = 0.1  # ...100 мс — что раньше
+_MARKER_RESERVE = 128  # запас под отметку об обрезке в начале файла
+
+_SEPARATOR = "\t"
+_MARKER_PREFIX = "# "
+
+# Строка журнала: номер, время, уровень, поток, текст.
+_FIELDS = 5
+
+
+def check_operation_id(op_id: str) -> str:
+    """Отсекает идентификаторы, через которые можно выйти из каталога журналов."""
+    if not op_id or any(not (c.isalnum() or c in "_-") for c in op_id):
+        raise ValueError(f"bad operation id: {op_id!r}")
+    return op_id
+
+
+class OperationLogWriter:
+    """Пишет журнал одной операции пакетами: 256 строк или 100 мс — что раньше (10.6.4)."""
+
+    def __init__(
+        self,
+        path: Path,
+        *,
+        max_bytes: int = DEFAULT_MAX_BYTES,
+        flush_lines: int = FLUSH_LINES,
+        flush_interval: float = FLUSH_INTERVAL,
+        clock: Callable[[], datetime] = utcnow,
+    ) -> None:
+        self._path = path
+        self._max_bytes = max_bytes
+        self._flush_lines = flush_lines
+        self._flush_interval = flush_interval
+        self._clock = clock
+        self._pending: list[LogLine] = []
+        self._flusher: asyncio.Task[None] | None = None
+        self._lines = 0
+        self._size = path.stat().st_size if path.exists() else 0
+
+    @property
+    def lines(self) -> int:
+        return self._lines
+
+    @property
+    def size(self) -> int:
+        return self._size
+
+    def start_auto_flush(self) -> None:
+        """Запускает периодический сброс пакета по таймеру (100 мс)."""
+        if self._flusher is None:
+            self._flusher = asyncio.get_running_loop().create_task(self._auto_flush())
+
+    async def write(
+        self, text: str, *, level: LogLevel = LogLevel.INFO, stream: str = "stdout"
+    ) -> int:
+        """Добавляет строку и возвращает её номер; нумерация — по порядку записи."""
+        self._lines += 1
+        line = LogLine(line=self._lines, ts=self._clock(), stream=stream, level=level, text=text)
+        self._pending.append(line)
+        if len(self._pending) >= self._flush_lines:
+            await self.flush()
+        return line.line
+
+    async def flush(self) -> None:
+        """Дописывает накопленный пакет на диск; при превышении предела обрезает начало."""
+        if not self._pending:
+            return
+        batch = self._pending
+        self._pending = []
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with self._path.open("a", encoding="utf-8", newline="\n") as handle:
+            for line in batch:
+                handle.write(self._encode(line))
+        self._size = self._path.stat().st_size
+        if self._size > self._max_bytes:
+            self._truncate()
+
+    async def close(self) -> None:
+        """Останавливает периодический сброс и дописывает остаток."""
+        if self._flusher is not None:
+            self._flusher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._flusher
+            self._flusher = None
+        await self.flush()
+
+    async def _auto_flush(self) -> None:
+        while True:
+            await asyncio.sleep(self._flush_interval)
+            await self.flush()
+
+    def _encode(self, line: LogLine) -> str:
+        return (
+            f"{line.line}{_SEPARATOR}{format_utc(line.ts)}{_SEPARATOR}"
+            f"{line.level.value}{_SEPARATOR}{line.stream}{_SEPARATOR}{line.text}\n"
+        )
+
+    def _truncate(self) -> None:
+        """Обрезает начало файла, оставляя отметку о числе удалённых строк (10.6.4)."""
+        raw = self._path.read_bytes()
+        budget = self._max_bytes - _MARKER_RESERVE
+        cut = len(raw)
+        start = 0
+        while True:
+            newline = raw.find(b"\n", start)
+            if newline == -1:
+                break  # одна строка длиннее бюджета — остаётся только отметка
+            candidate = newline + 1
+            if len(raw) - candidate <= budget:
+                cut = candidate
+                break
+            start = candidate
+        removed = raw.count(b"\n", 0, cut)
+        marker = (
+            f"{_MARKER_PREFIX}removed {removed} earlier lines "
+            f"to stay under {self._max_bytes} bytes\n"
+        )
+        self._path.write_bytes(marker.encode("utf-8") + raw[cut:])
+        self._size = self._path.stat().st_size
+
+
+def _parse(raw: str) -> LogLine | None:
+    """Разбирает строку файла журнала; отметки об обрезке и мусор пропускает."""
+    raw = raw.rstrip("\n")
+    if not raw or raw.startswith(_MARKER_PREFIX):
+        return None
+    parts = raw.split(_SEPARATOR, _FIELDS - 1)
+    if len(parts) != _FIELDS:
+        return None
+    try:
+        number = int(parts[0])
+        ts = datetime.fromisoformat(parts[1].replace("Z", "+00:00"))
+        level = LogLevel(parts[2])
+    except ValueError:
+        return None
+    return LogLine(line=number, ts=ts, level=level, stream=parts[3], text=parts[4])
+
+
+class OperationLogs:
+    """Каталог журналов операций: запись через писателя, чтение с позиции постранично."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self._root = data_dir / "logs" / "operations"
+
+    def path(self, op_id: str) -> Path:
+        return self._root / f"{check_operation_id(op_id)}.log"
+
+    def open_writer(self, op_id: str, *, max_bytes: int = DEFAULT_MAX_BYTES) -> OperationLogWriter:
+        return OperationLogWriter(self.path(op_id), max_bytes=max_bytes)
+
+    def read(self, op_id: str, *, from_line: int = 0, limit: int = 1000) -> LogPage:
+        """Читает строки с номерами больше `from_line`; файл читается потоково."""
+        page = LogPage(lines=[], next=0)
+        if not self.path(op_id).exists():
+            return page
+        collected = 0
+        with self.path(op_id).open(encoding="utf-8") as handle:
+            for raw in handle:
+                parsed = _parse(raw)
+                if parsed is None or parsed.line <= from_line:
+                    continue
+                if collected >= limit:
+                    page.next = parsed.line  # есть ещё строки — читать дальше с неё
+                    break
+                page.lines.append(parsed)
+                collected += 1
+        return page
+
+    def read_text(self, op_id: str, *, from_line: int = 0, limit: int = 1000) -> str:
+        """Сырые строки файла как есть — для скачивания журнала (format=text)."""
+        if not self.path(op_id).exists():
+            return ""
+        chunks: list[str] = []
+        collected = 0
+        with self.path(op_id).open(encoding="utf-8") as handle:
+            for raw in handle:
+                parsed = _parse(raw)
+                if parsed is None:
+                    if from_line == 0:
+                        chunks.append(raw)  # отметку об обрезке видно в начале файла
+                    continue
+                if parsed.line <= from_line:
+                    continue
+                if collected >= limit:
+                    break
+                chunks.append(raw)
+                collected += 1
+        return "".join(chunks)
