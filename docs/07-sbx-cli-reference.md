@@ -1,47 +1,135 @@
-# 7. Справка: Docker Sandboxes CLI и поведение
+# 7. Справка: команды Docker Sandboxes CLI и поведение
 
-Материал для реализации. Здесь собрано, какая команда `sbx` закрывает какую функцию приложения, какие форматы JSON она отдаёт и какие подводные камни обнаружены.
+Материал для реализации: полный перечень команд `sbx`, где каждая представлена в приложении, форматы JSON и подводные камни.
 
 ## 7.1 Условия проверки
 
 | Что | Значение |
 |---|---|
 | Версия | `sbx version v0.56.0` (сборка 48145090917.1) |
-| Платформа | Windows 11, включение без прав администратора |
+| Платформа | Windows 11, установка без прав администратора |
 | Дата | 14.12.2026 |
-| Источники | Справка команд (`sbx … --help`), документация Docker Sandboxes (файлы окружения, использование, киты, возможности китов), живые пробы на временной песочнице `sbxstudio-probe` (создана и удалена трижды) |
-| Пометка «M0» | Не проверено; проверить на этапе M0 |
+| Источники | Справка каждой команды (`sbx … --help`), документация Docker Sandboxes (использование, файлы окружения, киты, возможности китов), живые пробы на временной песочнице `sbxstudio-probe` (создана и удалена трижды) |
+| Полнота перечня | Дерево получено обходом справки: 27 групп команд, 109 команд без подкоманд и скрытая команда `update` |
 
-## 7.2 Карта «задача → команда»
+## 7.2 Полный перечень команд и покрытие
 
-| Задача | Команда | Выход | Модуль |
+Колонка «Версия»: 0.1 — первая версия приложения; 0.2 — следующая; потом — без обязательства; «—» — в приложении не нужно.
+
+| Команда | Что делает в sbx | Где в приложении | Версия |
 |---|---|---|---|
-| Список песочниц | `sbx ls --format json` | Массив | Песочницы, Обзор |
-| Карточка песочницы | `sbx inspect ИМЯ --format json` | Объект | Песочница |
-| Создать и запустить | `sbx run --pull never -t РЕФ -d --name ИМЯ [-e К=З] [--cpus N] [--memory Ng] [-p СПЕЦ] shell ПАПКА [ПАПКА:ЦЕЛЬ[:ro]]…` | Текст | Профили, Песочницы |
-| Запустить существующую | `sbx run --name ИМЯ --detach` | Текст | Профили, Песочницы |
-| Остановить, удалить | `sbx stop ИМЯ`, `sbx rm ИМЯ --force` | Текст | Песочницы |
-| Команда внутри | `sbx exec [-e К=З] [-it] [-u ПОЛЬЗ.] [-w КАТ.] ИМЯ -- КОМАНДА…` | Поток | Терминал, проверки |
-| Файлы | `sbx cp ИСТОЧНИК ЦЕЛЬ` | Текст | Файлы |
-| Проверка TLS | на хосте — соединение средствами ядра; в песочнице — `sbx exec ИМЯ -- curl -sv АДРЕС`, `sbx exec ИМЯ -- openssl s_client -connect ХОСТ:443 -servername ХОСТ`; установка — копия файла, `update-ca-certificates` | Поток | Сертификаты
-| Порты | `sbx port ls ИМЯ --format json`, `sbx port publish ИМЯ ХОСТ:ПОРТ`, `sbx port unpublish ИМЯ СПЕЦ` | JSON, текст | Порты |
-| Шаблоны | `sbx template ls --json`, `save ПЕС. ТЕГ --output ФАЙЛ --no-input`, `load ФАЙЛ`, `rm РЕФ --force`, `prune` | JSON, текст | Образы, Раздача |
-| Правила | `sbx policy ls [ИМЯ] --json [--wide] [--source …] [--decision …] [--created-via …]` | Объект | Сеть |
-| Разрешить, запретить | `sbx policy allow network --sandbox ИМЯ [--protocol tcp,udp] [--method …] [--path …] [--query …] РЕСУРСЫ`, аналогично `deny` | Текст | Сеть |
-| Удалить правило | `sbx policy rm network --sandbox ИМЯ --id ИД` или `--resource РЕСУРС` `--force` | Текст | Сеть |
-| Проверить доступ | `sbx policy check network --sandbox ИМЯ --json ЦЕЛЬ`, `sbx policy check http --method М --json АДРЕС` | Объект | «Что если» |
-| Журнал политики | `sbx policy log --json [--type network] [--limit N] [ИМЯ]` | Объект | Журнал отсечённых |
-| Входящие разрешения | `sbx policy approval ls --json`, `inspect ИД`, `respond ИД --option ОПЦИЯ` | JSON, текст | Разрешения |
-| Глобальная политика | `sbx policy init allow-all`, `balanced`, `deny-all`; `sbx policy profile ls`; `sbx policy reset --force` | Текст | Сеть |
-| Ключи | `sbx secret ls [--sandbox ИМЯ] --json`, `secret set-custom --host Х [--host …] --env П [--header З] [--sandbox ИМЯ] --value-stdin`, `secret set СЛУЖБА`, `secret rm` (интерактивно), `secret import --dry-run` | JSON, текст | Ключи |
-| Настройки | `sbx settings ls --json`, `get КЛЮЧ --json`, `set КЛЮЧ ЗНАЧ`, `unset КЛЮЧ` | JSON, текст | Настройки `sbx` |
-| Диагностика | `sbx diagnose --json`, `sbx df --json`, `sbx --version`, `sbx update` | JSON | Диагностика |
-| Демон | `sbx daemon …` (запуск, остановка, перезапуск, журналы) | Текст | Диагностика |
-| Вход и SSH | `sbx login` (интерактивно), `sbx logout`, `sbx setup ssh` | Поток | Онбординг |
-| Очистка | `sbx prune --dry-run [--filter until=…]`, `sbx prune --force` | Текст, JSON | Песочницы |
-| Сброс | `sbx reset --force [--preserve-secrets]` | Текст | Восстановление |
-| Киты | `sbx kit validate КАТ --offline --json`, `kit inspect ССЫЛКА --offline --format json`, `kit builder status`, `kit push КАТ ССЫЛКА`, `kit pack` | JSON, текст | Образы, Раздача |
-| Файлы окружения | `sbx env plan`, `create`, `run`, `exec`, `rm` | Текст | Только экспорт и импорт `sbxenv.yaml` |
+| `sbx attach` | Attach to a cloud sandbox, starting it first if it is stopped | Облачные песочницы | потом |
+| `sbx cp` | Copy files or directories between a sandbox and the host | Файлы песочницы: выгрузка и загрузка | 0.2 |
+| `sbx create` | Create a sandbox for an agent | Мастер создания песочницы | 0.1 |
+| `sbx exec` | Execute a command inside a sandbox | Терминал, служебные команды, проверки | 0.1 |
+| `sbx inspect` | Show details for a sandbox | Карточка песочницы | 0.1 |
+| `sbx ls` | List sandboxes | Список песочниц, обзор | 0.1 |
+| `sbx move` | Move a sandbox between local and cloud | Облачные песочницы: перенос | потом |
+| `sbx port ls` | List published ports | Порты | 0.1 |
+| `sbx port publish` | Publish ports | Порты | 0.1 |
+| `sbx port unpublish` | Unpublish ports | Порты | 0.1 |
+| `sbx prune` | Remove all stopped sandboxes | Очистка остановленных песочниц | 0.2 |
+| `sbx rm` | Remove one or more sandboxes | Удаление песочниц | 0.1 |
+| `sbx run` | Run an agent in a sandbox | Создание и запуск песочницы, профили запуска | 0.1 |
+| `sbx stop` | Stop one or more sandboxes without removing them | Остановка песочницы | 0.1 |
+| `sbx ttl` | Show or extend a cloud sandbox's TTL | Облачные песочницы: время жизни | потом |
+| `sbx daemon log-level set` | Set a category's log level (target: proxy, general, or all) | Уровень журнала демона: прокси, общий | 0.2 |
+| `sbx daemon logs` | Show the sandboxd daemon log | Журнал демона | 0.1 |
+| `sbx daemon restart` | Restart the sandboxd daemon | Управление демоном | 0.2 |
+| `sbx daemon start` | Start the sandboxd daemon | Управление демоном | 0.2 |
+| `sbx daemon status` | Show sandboxd daemon status | Состояние демона | 0.1 |
+| `sbx daemon stop` | Stop the sandboxd daemon | Управление демоном | 0.2 |
+| `sbx df` | Show runtime disk usage | Занятое место | 0.2 |
+| `sbx diagnose` | Diagnose common issues with your sbx installation | Отчёт диагностики | 0.1 |
+| `sbx mcp add` | Register an MCP server | Регистрация MCP-сервера: адрес или команда | 0.2 |
+| `sbx mcp auth rm` | Remove MCP server OAuth credentials | Удаление авторизации OAuth | 0.2 |
+| `sbx mcp auth status` | Show MCP server OAuth status | Состояние авторизации OAuth | 0.2 |
+| `sbx mcp inspect` | Show MCP server details | Карточка MCP-сервера | 0.2 |
+| `sbx mcp load` | Load an already-registered MCP server into a sandbox | Подключение сервера к песочнице | 0.2 |
+| `sbx mcp ls` | List MCP servers | Список MCP-серверов | 0.2 |
+| `sbx mcp rm` | Remove a registered MCP server | Удаление регистрации MCP-сервера | 0.2 |
+| `sbx mcp unload` | Unload an MCP server from a running sandbox | Отключение сервера от песочницы | 0.2 |
+| `sbx policy allow network` | Allow network access to specified hosts | Добавить разрешающее правило | 0.1 |
+| `sbx policy approval inspect` | Show a pending approval | Карточка входящего разрешения | 0.2 |
+| `sbx policy approval ls` | List pending approvals | Очередь входящих разрешений | 0.2 |
+| `sbx policy approval respond` | Respond to a pending approval | Ответ на входящее разрешение | 0.2 |
+| `sbx policy check http` | Check HTTP access to a URL | «Что если»: адрес | 0.2 |
+| `sbx policy check network` | Check network access to a host | «Что если»: хост | 0.2 |
+| `sbx policy deny network` | Deny network access to specified hosts | Добавить запрещающее правило | 0.1 |
+| `sbx policy init` | Initialize the global network policy | Глобальная политика | 0.2 |
+| `sbx policy inspect` | Show policy or rule details | Подробности правила | 0.2 |
+| `sbx policy log` | Show sandbox policy logs | Журнал отсечённых обращений | 0.1 |
+| `sbx policy ls` | List sandbox policies | Правила сети | 0.1 |
+| `sbx policy profile ls` | List policy profiles | Профили управления: просмотр | 0.2 |
+| `sbx policy refresh` | Force an immediate policy refresh | Применить правила немедленно | 0.2 |
+| `sbx policy reset` | Reset policies to defaults | Сброс правил | 0.2 |
+| `sbx policy rm network` | Remove a network rule | Удалить правило | 0.1 |
+| `sbx reset` | Reset all sandboxes and clean up state | Сброс sbx | 0.2 |
+| `sbx secret import` | Import secrets detected in host environment variables | Импорт ключей из переменных окружения хоста | 0.2 |
+| `sbx secret ls` | List stored secrets | Список ключей | 0.1 |
+| `sbx secret rm` | Remove a secret | Удаление ключа | 0.1 |
+| `sbx secret set` | Create or update a secret | Сервисные ключи | 0.2 |
+| `sbx secret set-custom` | (Experimental) Create or update a custom secret | Пользовательские ключи | 0.1 |
+| `sbx settings get` | Get the value of a setting | Настройки sbx | 0.2 |
+| `sbx settings ls` | List settings | Настройки sbx | 0.2 |
+| `sbx settings set` | Set a setting override | Настройки sbx | 0.2 |
+| `sbx settings unset` | Remove a setting override | Настройки sbx | 0.2 |
+| `sbx template inspect` | Show template details | Только для облака; для локальных шаблонов не применима | — |
+| `sbx template load` | Load an image from a tar file into the sandbox runtime | Импорт тара | 0.1 |
+| `sbx template ls` | List template images | Шаблоны | 0.1 |
+| `sbx template prune` | Remove unused template images | Очистка неиспользуемых шаблонов | 0.2 |
+| `sbx template rm` | Remove a template image | Удаление шаблона | 0.1 |
+| `sbx template save` | Save a snapshot of the sandbox as a template | Снятие шаблона, экспорт тара | 0.1 |
+| `sbx tui` | Open the interactive TUI dashboard | Открыть панель sbx в терминале | 0.2 |
+| `sbx volume create` | Create a new persistent volume | Создание тома: нужна поддержка в образе | потом |
+| `sbx volume inspect` | Show volume details | Карточка тома | 0.2 |
+| `sbx volume ls` | List persistent volumes | Тома | 0.2 |
+| `sbx volume rm` | Remove persistent volumes | Удаление тома | 0.2 |
+| `sbx env create` | Create a sandbox environment from sbxenv.yaml | Файлы окружения sbxenv.yaml: экспорт профиля | 0.2 |
+| `sbx env exec` | Execute a command inside a sandbox environment | Файлы окружения sbxenv.yaml: экспорт профиля | 0.2 |
+| `sbx env plan` | Show what an environment would change outside the sandbox | Файлы окружения sbxenv.yaml: экспорт профиля | 0.2 |
+| `sbx env rm` | Remove a sandbox environment and its scoped resources | Файлы окружения sbxenv.yaml: экспорт профиля | 0.2 |
+| `sbx env run` | Create (if needed) and attach to a sandbox environment | Файлы окружения sbxenv.yaml: экспорт профиля | 0.2 |
+| `sbx kit add` | Add a mixin to a sandbox (deprecated) | Устаревшая команда, помечена устаревшей в самом sbx | — |
+| `sbx kit builder history export` | Export a kit build record into a bundle | История сборок китов: экспорт записи | 0.2 |
+| `sbx kit builder history inspect` | Show a kit build record | История сборок китов: запись | 0.2 |
+| `sbx kit builder history logs` | Show a kit build's logs | История сборок китов: журнал | 0.2 |
+| `sbx kit builder history ls` | List kit build records | История сборок китов: список | 0.2 |
+| `sbx kit builder history rm` | Remove kit build records | История сборок китов: удаление записи | 0.2 |
+| `sbx kit builder history trace` | Show the execution trace of a kit build | История сборок китов: трассировка | 0.2 |
+| `sbx kit builder rm` | Remove the kit builder sandbox and its build cache | Удаление сборщика и его кеша | 0.2 |
+| `sbx kit builder status` | Show the kit builder sandbox and build-cache state | Состояние сборщика китов | 0.1 |
+| `sbx kit inspect` | Show kit artifact details | Просмотр кита | 0.1 |
+| `sbx kit pack` | Package a directory as a kit artifact | Упаковка кита в zip | 0.2 |
+| `sbx kit provenance` | Show the SLSA provenance attached to a kit | Провенанс кита | потом |
+| `sbx kit pull` | Pull a kit artifact from an OCI registry | Загрузка кита из реестра | 0.2 |
+| `sbx kit push` | Push a kit artifact to an OCI registry | Публикация кита в реестр | 0.2 |
+| `sbx kit sign` | Sign a kit artifact | Подпись кита | потом |
+| `sbx kit validate` | Validate a kit artifact | Проверка кита | 0.1 |
+| `sbx kit verify` | Verify a kit artifact's signature | Проверка подписи кита | потом |
+| `sbx setup ssh remove` | Remove SSH config and desktop targets; keep sandboxes | Отмена настройки SSH | 0.2 |
+| `sbx skills add` | Add skills from a Git repository | Добавление навыков из репозитория | 0.2 |
+| `sbx skills import` | Import skills from supported agent directories | Импорт навыков агентов | 0.2 |
+| `sbx skills ls` | List installed skills | Навыки агентов | 0.2 |
+| `sbx skills rm` | Remove installed skills | Удаление навыка | 0.2 |
+| `sbx skills update` | Update skills added from repositories | Обновление навыков | 0.2 |
+| `sbx completion bash` | Generate the autocompletion script for bash | Автодополнение оболочки; в приложении не нужно | — |
+| `sbx completion fish` | Generate the autocompletion script for fish | Автодополнение оболочки; в приложении не нужно | — |
+| `sbx completion powershell` | Generate the autocompletion script for powershell | Автодополнение оболочки; в приложении не нужно | — |
+| `sbx completion zsh` | Generate the autocompletion script for zsh | Автодополнение оболочки; в приложении не нужно | — |
+| `sbx login` | Sign in to Docker | Вход в Docker | 0.1 |
+| `sbx logout` | Stop running local sandboxes and sign out of Docker | Выход из Docker | 0.2 |
+| `sbx version` | Show Docker Sandboxes version information | Версия sbx | 0.1 |
+| `sbx update` | Установить обновление sbx, скачанное демоном | Установка обновления sbx | 0.2 |
+| `sbx schedule create` | Create a schedule that runs a kit on a cron cadence | Облачные песочницы: расписания | потом |
+| `sbx schedule inspect` | Show schedule details | Облачные песочницы: расписания | потом |
+| `sbx schedule ls` | List schedules | Облачные песочницы: расписания | потом |
+| `sbx schedule rm` | Remove a schedule | Облачные песочницы: расписания | потом |
+| `sbx schedule run` | Start a run of a schedule now | Облачные песочницы: расписания | потом |
+| `sbx schedule runs` | List the runs of a schedule | Облачные песочницы: расписания | потом |
+| `sbx schedule update` | Update a schedule's settings or what it runs | Облачные песочницы: расписания | потом |
+
+Итого 110 команд: 0.1 — 30, 0.2 — 60, потом — 14, — — 6. К версии 0.2 каждая команда, полезная для локальных песочниц, получает экран или действие.
 
 ## 7.3 Форматы JSON (проверено)
 
@@ -111,7 +199,7 @@
 | 11 | Заглушка ключа в конфигурации агента должна собираться из имени переменной | Ядро собирает её программно; в файлах приложения значение не хранится |
 | 12 | Локальный шаблон нельзя просмотреть через `template inspect` | Используется `template ls --json` |
 | 13 | Статус сборщика китов — только текст | Разбор текста; при сбое разбора показывается исходный текст |
-| 14 | Группа команд `ports` устарела в 0.56, вместо неё `port` | Проверка возможности при старте; для старых версий — прежняя форма (M0) |
+| 14 | Группа команд `ports` устарела в 0.56, вместо неё `port` | Проверка возможности при старте; для старых версий — прежняя форма (на этапе проверок) |
 | 15 | Набор папок фиксируется при создании песочницы | Изменение папок в профиле предлагает создать песочницу с новым именем |
 | 16 | Рабочая папка внутри песочницы имеет путь Linux (`/c/…`); клиент открывает `/home/agent` | Связь `/home/agent/ws` с основной папкой |
 | 17 | Опрос `127.0.0.1` на хосте системным клиентом уходит в корпоративный прокси | Опрос без системного прокси |
@@ -142,18 +230,18 @@
 
 | Возможность | Как выявляется | Если нет |
 |---|---|---|
-| Группа команд `port` | `sbx port --help` выполняется | `sbx ports ИМЯ --publish` и разбор текста (M0) |
-| JSON в `policy log` | Флаг `--json` принят | Разбор журнала демона, как в нынешнем `sbxkit denied` |
-| JSON в `policy approval ls` | Флаг `--json` принят | Разбор текста (M0) |
-| Дополнительные папки с путём внутри песочницы | Проверка на M0 | Монтирование общего родителя со связями, как в `sbxkit` |
+| Группа команд `port` | `sbx port --help` выполняется | `sbx ports ИМЯ --publish` и разбор текста (на этапе проверок) |
+| JSON в `policy log` | Флаг `--json` принят | Разбор журнала демона, разбор журнала демона |
+| JSON в `policy approval ls` | Флаг `--json` принят | Разбор текста (на этапе проверок) |
+| Дополнительные папки с путём внутри песочницы | Проверка на этапе проверок | Обходной приём: монтирование общего родителя со связями на папки |
 | `--cpus`, `--memory` | Флаги в справке `sbx create` | Параметры ресурсов скрыты |
 | `-e`, `--env-file` | Флаги в справке (с версии 0.39.0) | Переменные песочницы через файл постоянного окружения |
 | `kit validate --offline` | Команда выполняется | Только собственная проверка рендера |
-| `secret ls --json` | Флаг принят | Разбор таблицы (M0) |
+| `secret ls --json` | Флаг принят | Разбор таблицы (на этапе проверок) |
 
-Минимальная поддерживаемая версия и сама таблица проверяются на версиях 0.53–0.55 в M0.
+Минимальная поддерживаемая версия и сама таблица проверяются на версиях 0.53–0.55 на этапе проверок.
 
-## 7.7 Что проверить в M0
+## 7.7 Что проверить на этапе проверок
 
 1. Формат JSON входящего разрешения: получить живой запрос, записать форму ответа.
 2. Поведение на 0.53–0.55: какие команды и флаги отсутствуют.
