@@ -401,6 +401,7 @@ def _run_artifacts() -> int:
         _zip_directory(REPO_ROOT / "web" / "dist", REPO_ROOT / "web-dist.zip")
         _zip_directory(REPO_ROOT / "desktop" / "out", REPO_ROOT / "desktop-out.zip")
         core_files = sorted(
+            # Только файлы, как в tools/ci_artifacts.ps1 (core/dist -File).
             (path for path in (REPO_ROOT / "core" / "dist").iterdir() if path.is_file()),
             key=lambda path: path.name.lower(),
         )
@@ -408,7 +409,8 @@ def _run_artifacts() -> int:
             REPO_ROOT / name for name in ("core-frozen.zip", "web-dist.zip", "desktop-out.zip")
         ]
         lines = [f"{_sha256_file(path)}  {path.name}" for path in [*core_files, *zip_files]]
-        payload = "".join(line + os.linesep for line in lines).encode("ascii")
+        # LF, как в tools/ci_artifacts.ps1 (шаг ci.yml): файл читается sha256sum -c.
+        payload = "".join(line + "\n" for line in lines).encode("ascii")
         (REPO_ROOT / "SHA256SUMS.txt").write_bytes(payload)
     except OSError as exc:
         print(f"не удалось собрать артефакты: {exc}", file=sys.stderr, flush=True)
