@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
-from sbx_studio.events.bus import EventBus
+from sbx_studio.events.bus import EventBus, Subscription
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, OperationStatus, StepStatus
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -28,9 +29,9 @@ async def _wait_for(
         await asyncio.sleep(interval)
 
 
-def _drain(bus: EventBus, subscription) -> list[tuple[str, dict]]:
+def _drain(bus: EventBus, subscription: Subscription) -> list[tuple[str, dict[str, object]]]:
     """Собирает события, накопившиеся в подписке, и закрывает её."""
-    events: list[tuple[str, dict]] = []
+    events: list[tuple[str, dict[str, object]]] = []
     while not subscription.queue.empty():
         envelope = subscription.queue.get_nowait()
         events.append((envelope.kind, dict(envelope.data)))
@@ -164,12 +165,12 @@ async def test_second_same_class_waits_with_explanation(
     assert note.title.params == {"queueClass": "render", "ahead": 1}
 
     release_first.set()
-    await engine.wait_terminal(op1.id)
-    await engine.wait_terminal(op2.id)
-    assert op1.status is OperationStatus.SUCCEEDED
-    assert op2.status is OperationStatus.SUCCEEDED
+    final1 = await engine.wait_terminal(op1.id)
+    final2 = await engine.wait_terminal(op2.id)
+    assert final1.status is OperationStatus.SUCCEEDED
+    assert final2.status is OperationStatus.SUCCEEDED
     # Шаг-пояснение закрыт как пропущенный: он не выполнялся.
-    assert op2.steps[0].id == "queued" or op2.steps[-1].status is StepStatus.SKIPPED
+    assert final2.steps[0].id == "queued" or final2.steps[-1].status is StepStatus.SKIPPED
 
 
 async def test_keyed_classes_run_in_parallel_per_key(engine: OperationEngine) -> None:
@@ -193,9 +194,9 @@ async def test_keyed_classes_run_in_parallel_per_key(engine: OperationEngine) ->
     assert op_store_a2.status is OperationStatus.QUEUED
 
     release.set()
+    final_a2 = await engine.wait_terminal(op_store_a2.id)
     await engine.wait_terminal(op_store_a.id)
-    await engine.wait_terminal(op_store_a2.id)
-    assert op_store_a2.status is OperationStatus.SUCCEEDED
+    assert final_a2.status is OperationStatus.SUCCEEDED
 
 
 async def test_without_class_runs_unlimited(engine: OperationEngine) -> None:
@@ -236,8 +237,8 @@ async def test_cancel_queued_marks_interrupted_immediately(
     assert op1.status is OperationStatus.RUNNING
 
     release.set()
-    await engine.wait_terminal(op1.id)
-    assert op1.status is OperationStatus.SUCCEEDED
+    final1 = await engine.wait_terminal(op1.id)
+    assert final1.status is OperationStatus.SUCCEEDED
 
 
 async def test_cancel_running_via_cancel_event(engine: OperationEngine) -> None:
@@ -262,7 +263,9 @@ async def test_cancel_running_via_cancel_event(engine: OperationEngine) -> None:
     assert finished.error is not None and finished.error.code == "op.cancelled"
 
 
-async def test_cancel_ignoring_handler_is_cut_off_after_grace(tmp_path, bus: EventBus) -> None:
+async def test_cancel_ignoring_handler_is_cut_off_after_grace(
+    tmp_path: Path, bus: EventBus
+) -> None:
     """Обработчик, игнорирующий отмену, снимается по истечении срока (NFR-REL-01)."""
     from sbx_studio.ops.history import OperationHistory
     from sbx_studio.ops.logs import OperationLogs

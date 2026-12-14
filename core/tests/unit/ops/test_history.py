@@ -47,7 +47,7 @@ def _operation(status: OperationStatus, *, created: datetime, op_id: str = "op_a
 
 
 def test_record_fields_per_data_model(tmp_path: Path) -> None:
-    """Запись 5.5: идентификатор, тип, заголовок, статус, времена, шаги, код ошибки, путь журнала."""
+    """Запись 5.5: идентификатор, тип, заголовок, статус, времена, шаги, ошибка, путь."""
     history = OperationHistory(tmp_path)
     now = utcnow()
     operation = Operation(

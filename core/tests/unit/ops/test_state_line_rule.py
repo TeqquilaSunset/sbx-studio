@@ -6,20 +6,22 @@ import asyncio
 from datetime import timedelta
 
 from sbx_studio.ops.engine import OperationContext, OperationEngine
-from sbx_studio.ops.models import StepStatus
+from sbx_studio.ops.models import Operation, StepStatus
 from sbx_studio.shared.text import Localized
 
 TITLE = Localized(code="op.title.render", params={"image": "demo"})
 STATE_LINE_LIMIT = 1.0  # секунда — предел этапа без строки состояния
 
 
-def _covered_gaps(op) -> list[timedelta]:
+def _covered_gaps(op: Operation) -> list[timedelta]:
     """Промежутки без активного шага: старт → первый шаг, между шагами, последний шаг → конец."""
     gaps: list[timedelta] = []
     assert op.started_at is not None and op.finished_at is not None
     running = [s for s in op.steps if s.started_at is not None]
     assert running, "operation has no steps"
-    gaps.append(running[0].started_at - op.started_at)
+    first_started = running[0].started_at
+    assert first_started is not None
+    gaps.append(first_started - op.started_at)
     cursor = running[0].finished_at
     for step in running[1:]:
         assert cursor is not None and step.started_at is not None

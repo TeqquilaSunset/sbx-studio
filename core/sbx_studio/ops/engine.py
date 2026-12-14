@@ -20,6 +20,7 @@ from sbx_studio.events.bus import EventBus
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs, OperationLogWriter
 from sbx_studio.ops.models import (
+    ACTIVE_STATUSES,
     LogLevel,
     Operation,
     OperationStatus,
@@ -187,6 +188,11 @@ class OperationEngine:
         """Шина событий: на неё же подписываются службы ядра."""
         return self._bus
 
+    @property
+    def scrubber(self) -> SecretScrubber:
+        """Фильтр сокрытия: один на ядро, операции регистрируют в нём свои значения."""
+        return self._scrubber
+
     def list(self, limit: int = 50, status: OperationStatus | None = None) -> list[Operation]:
         """Список операций, новые сверху; живые операции и восстановленные из истории."""
         operations = [self._ops[op_id].op for op_id in reversed(self._order)]
@@ -234,11 +240,25 @@ class OperationEngine:
                 self.cancel(op_id)
 
     async def wait_terminal(self, op_id: str, timeout: float = 10.0) -> Operation:
-        """Ожидание завершения операции и её наблюдателя — для тестов и остановки ядра."""
-        runtime = self._ops[op_id]
-        tasks = [task for task in (runtime.task, runtime.watcher) if task is not None]
-        if tasks:
-            await asyncio.wait(tasks, timeout=timeout)
+        """Ожидание перевода операции в терминальный статус — для тестов и остановки ядра."""
+        runtime = self._ops.get(op_id)
+        if runtime is None:
+            archived = self._archived.get(op_id)
+            if archived is None:
+                raise KeyError(f"unknown operation: {op_id}")
+            return archived
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while runtime.op.status in ACTIVE_STATUSES:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break  # время вышло — вернём текущее состояние
+            tasks = [task for task in (runtime.task, runtime.watcher) if task is not None]
+            if tasks:
+                await asyncio.wait(tasks, timeout=remaining)
+            else:
+                # В очереди: ждём, пока планировщик запустит задачу.
+                await asyncio.sleep(min(0.01, remaining))
         return runtime.op
 
     async def _watch(self, runtime: _Runtime) -> None:
@@ -362,18 +382,22 @@ class OperationEngine:
     ) -> None:
         op = runtime.op
         now = self._clock()
+        # Заголовок и подробность шага тоже проходят фильтр: секрет не попадает
+        # ни в события op.updated, ни в историю (NFR-OBS-03).
+        safe_title = Localized(code=title.code, params=self._scrub_params(title.params))
+        safe_detail = self._scrub_params(detail or {})
         existing = next((s for s in op.steps if s.id == step_id), None)
         if existing is None:
-            step = OperationStep(id=step_id, title=title, status=status, detail=detail or {})
+            step = OperationStep(id=step_id, title=safe_title, status=status, detail=safe_detail)
             if status is StepStatus.RUNNING:
                 step.started_at = now
             if status in _TERMINAL_STEPS:
                 step.finished_at = now
             op.steps.append(step)
         else:
-            existing.title = title
+            existing.title = safe_title
             if detail is not None:
-                existing.detail = detail
+                existing.detail = safe_detail
             if status is not existing.status:
                 existing.status = status
                 if status is StepStatus.RUNNING and existing.started_at is None:
@@ -460,12 +484,16 @@ class OperationEngine:
                 existing.title = note
                 self._publish_op(op)
 
+    def _scrub_params(self, params: Params) -> Params:
+        """Скрывает зарегистрированные значения в строковых параметрах (NFR-OBS-03)."""
+        return {
+            key: self._scrubber.hide(value) if isinstance(value, str) else value
+            for key, value in params.items()
+        }
+
     def _scrub_error(self, body: ErrorBody) -> ErrorBody:
         technical = self._scrubber.hide(body.technical)
-        params: dict[str, JsonValue] = {
-            key: self._scrubber.hide(value) if isinstance(value, str) else value
-            for key, value in body.params.items()
-        }
+        params = self._scrub_params(body.params)
         return ErrorBody(
             code=body.code,
             params=params,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 from sbx_studio.events.bus import EventBus
 from sbx_studio.ops.engine import OperationContext, OperationEngine
@@ -74,7 +75,7 @@ def test_queue_class_is_derived_from_type() -> None:
     assert registry.require("image.validate").queue_for(None) is None
 
 
-async def test_engine_uses_registry_queue_class_by_default(tmp_path) -> None:
+async def test_engine_uses_registry_queue_class_by_default(tmp_path: Path) -> None:
     """Двигатель берёт класс очереди из реестра типов, когда класс не передан."""
     engine = OperationEngine(
         EventBus(),

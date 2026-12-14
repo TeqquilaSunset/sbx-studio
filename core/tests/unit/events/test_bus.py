@@ -10,6 +10,7 @@ from sbx_studio.events.bus import (
     EventBus,
     Subscription,
 )
+from sbx_studio.ops.models import EventEnvelope
 
 
 def test_publish_returns_envelope_with_increasing_seq() -> None:
@@ -145,8 +146,7 @@ def test_receive_returns_none_after_close() -> None:
     asyncio.run(scenario())
 
 
-def _envelope(seq: int):
-    from sbx_studio.ops.models import EventEnvelope
+def _envelope(seq: int) -> EventEnvelope:
     from sbx_studio.shared.models import utcnow
 
     return EventEnvelope(seq=seq, ts=utcnow(), kind="op.log", op=None, data={})

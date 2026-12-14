@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
+import pytest
+
 from sbx_studio.events.polling import SubscriptionPoller
 
 INTERVAL = 0.02
@@ -19,7 +21,9 @@ async def test_poller_fetches_only_while_subscribed() -> None:
         nonlocal fetches
         fetches += 1
 
-    poller = SubscriptionPoller("sandboxes.changed", INTERVAL, counts.get, fetch)
+    poller = SubscriptionPoller(
+        "sandboxes.changed", INTERVAL, lambda topic: counts.get(topic, 0), fetch
+    )
     poller.start()
     await asyncio.sleep(INTERVAL * 5)
     while_polling = fetches
@@ -36,7 +40,7 @@ async def test_poller_fetches_only_while_subscribed() -> None:
     await poller.stop()
 
 
-async def test_poller_counts_calls_and_logs_topic(caplog) -> None:
+async def test_poller_counts_calls_and_logs_topic(caplog: pytest.LogCaptureFixture) -> None:
     """Счётчик вызовов пишется в журнал ядра: тема и число вызовов."""
     counts = {"approvals.changed": 1}
     calls = {"n": 0}
@@ -44,7 +48,9 @@ async def test_poller_counts_calls_and_logs_topic(caplog) -> None:
     async def fetch() -> None:
         calls["n"] += 1
 
-    poller = SubscriptionPoller("approvals.changed", INTERVAL, counts.get, fetch)
+    poller = SubscriptionPoller(
+        "approvals.changed", INTERVAL, lambda topic: counts.get(topic, 0), fetch
+    )
     with caplog.at_level(logging.INFO, logger="sbx_studio.polling"):
         poller.start()
         await asyncio.sleep(INTERVAL * 5)
@@ -67,7 +73,9 @@ async def test_fetch_failure_does_not_stop_polling() -> None:
         if attempts["n"] == 1:
             raise RuntimeError("boom")
 
-    poller = SubscriptionPoller("system.status", INTERVAL, counts.get, failing)
+    poller = SubscriptionPoller(
+        "system.status", INTERVAL, lambda topic: counts.get(topic, 0), failing
+    )
     poller.start()
     await asyncio.sleep(INTERVAL * 8)
     await poller.stop()
@@ -85,7 +93,7 @@ async def test_stop_cancels_loop() -> None:
         nonlocal fetches
         fetches += 1
 
-    poller = SubscriptionPoller("op.log", INTERVAL, counts.get, fetch)
+    poller = SubscriptionPoller("op.log", INTERVAL, lambda topic: counts.get(topic, 0), fetch)
     poller.start()
     await asyncio.sleep(INTERVAL * 3)
     assert fetches > 0

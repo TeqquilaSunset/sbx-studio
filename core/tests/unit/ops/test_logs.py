@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -15,7 +16,7 @@ from sbx_studio.ops.logs import (
 from sbx_studio.ops.models import LogLevel
 
 
-async def test_write_and_read_paging(tmp_path) -> None:
+async def test_write_and_read_paging(tmp_path: Path) -> None:
     """Чтение страницами с позиции `from`; `next` — 0 на конце файла."""
     logs = OperationLogs(tmp_path)
     writer = logs.open_writer("op_1")
@@ -36,7 +37,7 @@ async def test_write_and_read_paging(tmp_path) -> None:
     assert empty.lines == [] and empty.next == 0
 
 
-async def test_writer_batches_at_256_lines(tmp_path) -> None:
+async def test_writer_batches_at_256_lines(tmp_path: Path) -> None:
     """Пакетная запись: после 256 строк пакет уже на диске, до — нет (10.6.4)."""
     logs = OperationLogs(tmp_path)
     writer = logs.open_writer("op_batch")
@@ -53,7 +54,7 @@ async def test_writer_batches_at_256_lines(tmp_path) -> None:
     assert writer.lines == FLUSH_LINES
 
 
-async def test_auto_flush_by_timer(tmp_path) -> None:
+async def test_auto_flush_by_timer(tmp_path: Path) -> None:
     """Периодический сброс: строка попадает на диск по таймеру, без порога в 256 строк."""
     logs = OperationLogs(tmp_path)
     writer = OperationLogWriter(logs.path("op_timer"), flush_lines=10_000, flush_interval=0.02)
@@ -69,7 +70,7 @@ async def test_auto_flush_by_timer(tmp_path) -> None:
     assert [line.text for line in page.lines] == ["timed line"]
 
 
-async def test_truncation_keeps_marker_and_tail(tmp_path) -> None:
+async def test_truncation_keeps_marker_and_tail(tmp_path: Path) -> None:
     """Превышение предела: начало обрезано, вверху отметка, нумерация стабильна (10.6.4)."""
     logs = OperationLogs(tmp_path)
     limit = 2_000
@@ -94,7 +95,7 @@ async def test_truncation_keeps_marker_and_tail(tmp_path) -> None:
     assert page.lines[-1].text.endswith("040")  # хвост цел
 
 
-async def test_read_text_returns_raw_lines(tmp_path) -> None:
+async def test_read_text_returns_raw_lines(tmp_path: Path) -> None:
     """format=text: сырые строки файла, включая отметку об обрезке в начале."""
     logs = OperationLogs(tmp_path)
     writer = logs.open_writer("op_text")
@@ -113,7 +114,7 @@ async def test_read_text_returns_raw_lines(tmp_path) -> None:
     assert missing == ""
 
 
-async def test_log_line_fields_round_trip(tmp_path) -> None:
+async def test_log_line_fields_round_trip(tmp_path: Path) -> None:
     """Время, уровень и поток сохраняются и читаются обратно."""
     logs = OperationLogs(tmp_path)
     writer = logs.open_writer("op_fields")
@@ -128,7 +129,7 @@ async def test_log_line_fields_round_trip(tmp_path) -> None:
     assert line.ts.tzinfo is not None
 
 
-def test_operation_id_validation(tmp_path) -> None:
+def test_operation_id_validation(tmp_path: Path) -> None:
     """Идентификатор с разделителями пути отклоняется — выйти из каталога нельзя."""
     with pytest.raises(ValueError):
         check_operation_id("../settings.json")
