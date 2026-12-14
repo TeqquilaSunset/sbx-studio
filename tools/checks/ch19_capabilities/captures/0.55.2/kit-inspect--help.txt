@@ -1,0 +1,47 @@
+EXPERIMENTAL: this command may change or be removed in future releases.
+
+Description:
+  Load and display details about a kit artifact.
+
+  The reference can be a local directory, ZIP file path, OCI registry reference, or git repository.
+
+  Pass --kit-arg to preview how the kit resolves with a given set of
+  arguments; the output shows the substituted content.
+
+  --resolved merges the kit's extends: parent into it, so the output is what
+  sbx applies rather than only what the kit declares.
+
+  --offline skips the daemon-backed kit policy (kit.allowedSources,
+  kit.allowLocalKits, kit.requireSignature) so the command needs neither
+  sandboxd nor a signed-in session; it only accepts a local directory or
+  ZIP reference, since those are the only ones this check applies to.
+
+Usage:
+  sbx kit inspect REFERENCE [flags]
+
+Examples:
+  sbx kit inspect ./my-kit
+  sbx kit inspect ghcr.io/myorg/my-kit:1.0
+
+  # Machine-readable output
+  sbx kit inspect ghcr.io/myorg/my-kit:1.0 --format json
+
+  # Show the kit with its extends: parent merged in
+  sbx kit inspect ./my-kit --resolved --format yaml
+
+  # Inspect without sandboxd running or a Docker sign-in
+  sbx kit inspect ./my-kit --offline
+
+Flags:
+      --format string               Output format: table, json or yaml
+  -h, --help                        help for inspect
+      --json                        Output in JSON format
+      --kit-arg stringArray         (Experimental) Value for an argument the kit declares, as name=value for every kit or kit.name=value for one (can be repeated)
+      --kit-args-file stringArray   (Experimental) File of name=value kit arguments, one per line (can be repeated); --kit-arg overrides
+      --offline                     Skip the daemon-backed kit policy check; local directory or ZIP references only
+      --resolved                    Merge the kit's extends: parent into the output
+
+Global Flags:
+      --cloud      Dispatch to Docker Cloud Sandboxes API instead of local sandboxd (supported by a growing set of verbs — run 'sbx --cloud --help' for the current list)
+  -D, --debug      Enable debug logging
+      --no-input   Never prompt; commands that need an answer fail with the command to run instead

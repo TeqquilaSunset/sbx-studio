@@ -1,0 +1,39 @@
+Description:
+  Create a schedule that starts a cloud sandbox from KIT on every cron tick and runs
+  exactly one of --prompt or --command in it.
+
+  KIT is an agent name such as claude, or an oci:// kit reference. Each run's sandbox
+  denies all egress except the kit's own and --allow-network.
+
+Usage:
+  sbx schedule create KIT [flags]
+
+Examples:
+  sbx --cloud schedule create claude --name nightly-tests --cron "0 2 * * *" --prompt "Run the tests and fix failures"
+  sbx --cloud schedule create shell --name cleanup --cron "*/30 * * * *" --timezone Europe/Berlin --command "make clean"
+
+Flags:
+      --allow-network strings       Network pattern each run's sandbox may reach (can be repeated); other egress is denied
+      --command string              Shell command each run executes
+      --cpus int                    CPUs for each run's sandbox (default: the kit's)
+      --cron string                 Five-field cron expression for when runs start, e.g. "0 9 * * 1-5"
+      --deny-network strings        Network pattern to deny within --allow-network (can be repeated)
+      --description string          Description of the schedule
+      --enabled                     Start runs on the cron cadence; --enabled=false pauses the schedule (default true)
+  -e, --env stringArray             Set an environment variable for each run (can be repeated): KEY=VALUE
+      --env-file stringArray        Read environment variables from a file (can be repeated). --env wins over any file; a later file wins over an earlier one
+  -h, --help                        help for create
+      --max-run-duration duration   Longest a run may take, at least 1h, e.g. 2h30m; units are case-insensitive (default: 1h)
+  -m, --memory string               Memory for each run's sandbox, e.g. 8g (default: the kit's)
+      --name string                 Name of the schedule
+      --platform string             Platform for each run's sandbox: linux/amd64 or linux/arm64
+      --prompt string               Prompt each run passes to the kit's agent
+      --static-mcp strings          Cloud MCP gateway servers each run's sandbox gets, comma-separated or repeated
+      --timezone string             IANA time zone the cron expression is evaluated in, e.g. Europe/Berlin
+  -w, --workdir string              Directory the prompt or command runs in
+      --working-dir string          Alias for --workdir
+
+Global Flags:
+      --cloud      Dispatch to Docker Cloud Sandboxes API instead of local sandboxd (supported by a growing set of verbs — run 'sbx --cloud --help' for the current list)
+  -D, --debug      Enable debug logging
+      --no-input   Never prompt; commands that need an answer fail with the command to run instead

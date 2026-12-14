@@ -1,0 +1,31 @@
+Description:
+  Generate the autocompletion script for the fish shell.
+
+  To load completions in your current shell session:
+
+  	sbx completion fish | source
+
+  To load completions for every new session, execute once:
+
+  	sbx completion fish > ~/.config/fish/completions/sbx.fish
+
+  You will need to start a new shell for this setup to take effect.
+
+Usage:
+  sbx completion fish [flags]
+
+Examples:
+  # Load completions in the current shell
+  sbx completion fish | source
+
+  # Install for every new shell
+  sbx completion fish > ~/.config/fish/completions/sbx.fish
+
+Flags:
+  -h, --help              help for fish
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --cloud      Dispatch to Docker Cloud Sandboxes API instead of local sandboxd (supported by a growing set of verbs — run 'sbx --cloud --help' for the current list)
+  -D, --debug      Enable debug logging
+      --no-input   Never prompt; commands that need an answer fail with the command to run instead

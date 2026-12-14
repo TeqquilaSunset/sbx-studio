@@ -1,0 +1,110 @@
+attach
+cp
+create
+exec
+inspect
+ls
+move
+port ls
+port publish
+port unpublish
+prune
+rm
+run
+stop
+ttl
+daemon log-level set
+daemon logs
+daemon restart
+daemon start
+daemon status
+daemon stop
+df
+diagnose
+mcp add
+mcp auth rm
+mcp auth status
+mcp inspect
+mcp load
+mcp ls
+mcp rm
+mcp unload
+policy allow network
+policy approval inspect
+policy approval ls
+policy approval respond
+policy check http
+policy check network
+policy deny network
+policy init
+policy inspect
+policy log
+policy ls
+policy profile ls
+policy refresh
+policy reset
+policy rm network
+reset
+secret import
+secret ls
+secret rm
+secret set
+secret set-custom
+settings get
+settings ls
+settings set
+settings unset
+template inspect
+template load
+template ls
+template prune
+template rm
+template save
+tui
+volume create
+volume inspect
+volume ls
+volume rm
+env create
+env exec
+env plan
+env rm
+env run
+kit add
+kit builder history export
+kit builder history inspect
+kit builder history logs
+kit builder history ls
+kit builder history rm
+kit builder history trace
+kit builder rm
+kit builder status
+kit inspect
+kit pack
+kit provenance
+kit pull
+kit push
+kit sign
+kit validate
+kit verify
+setup ssh remove
+skills add
+skills import
+skills ls
+skills rm
+skills update
+completion bash
+completion fish
+completion powershell
+completion zsh
+login
+logout
+version
+update
+schedule create
+schedule inspect
+schedule ls
+schedule rm
+schedule run
+schedule runs
+schedule update

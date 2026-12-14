@@ -1,0 +1,42 @@
+Description:
+  Generate the autocompletion script for the zsh shell.
+
+  If shell completion is not already enabled in your environment you will need
+  to enable it.  You can execute the following once:
+
+  	echo "autoload -U compinit; compinit" >> ~/.zshrc
+
+  To load completions in your current shell session:
+
+  	source <(sbx completion zsh)
+
+  To load completions for every new session, execute once:
+
+  #### Linux:
+
+  	sbx completion zsh > "${fpath[1]}/_sbx"
+
+  #### macOS:
+
+  	sbx completion zsh > $(brew --prefix)/share/zsh/site-functions/_sbx
+
+  You will need to start a new shell for this setup to take effect.
+
+Usage:
+  sbx completion zsh [flags]
+
+Examples:
+  # Load completions in the current shell
+  source <(sbx completion zsh)
+
+  # Install for every new shell
+  sbx completion zsh > "${fpath[1]}/_sbx"
+
+Flags:
+  -h, --help              help for zsh
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --cloud      Dispatch to Docker Cloud Sandboxes API instead of local sandboxd (supported by a growing set of verbs — run 'sbx --cloud --help' for the current list)
+  -D, --debug      Enable debug logging
+      --no-input   Never prompt; commands that need an answer fail with the command to run instead

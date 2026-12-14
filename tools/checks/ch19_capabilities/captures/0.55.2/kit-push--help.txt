@@ -1,0 +1,34 @@
+EXPERIMENTAL: this command may change or be removed in future releases.
+
+Description:
+  Package a kit directory containing spec.yaml and push it to an OCI registry.
+  Use a registry/repo:tag reference. The kit's schema selects the artifact format.
+
+  Every push attaches provenance. Use --sign to also sign the manifest and
+  provenance; signing is keyless unless --key is supplied.
+
+  For Docker Hub, the sbx login session takes priority. Other registries use
+  secrets set with sbx secret set --registry. Both fall back to Docker credentials.
+  The registry must support HTTPS.
+
+Usage:
+  sbx kit push DIRECTORY REFERENCE [flags]
+
+Examples:
+  sbx kit push ./my-kit ghcr.io/myorg/my-kit:1.0
+
+  # Sign the pushed kit (keyless)
+  sbx kit push ./my-kit ghcr.io/myorg/my-kit:1.0 --sign
+
+Flags:
+  -h, --help                         help for push
+      --identity-token string        OIDC identity token for keyless signing; defaults to the ambient CI provider, then an interactive browser login
+      --identity-token-file string   File holding the OIDC identity token; keeps it out of the process arguments
+      --key string                   Private key for key-based signing (PEM); omit for keyless signing
+      --sign                         Sign the pushed kit and attach the signature as an OCI referrer
+      --tlog-upload                  Upload the keyless signature to the Rekor transparency log; set false for private kits (default true)
+
+Global Flags:
+      --cloud      Dispatch to Docker Cloud Sandboxes API instead of local sandboxd (supported by a growing set of verbs — run 'sbx --cloud --help' for the current list)
+  -D, --debug      Enable debug logging
+      --no-input   Never prompt; commands that need an answer fail with the command to run instead
