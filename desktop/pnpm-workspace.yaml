@@ -1,0 +1,4 @@
+# Разрешённые сценарии установки: esbuild (нативный бинарник) и electron (скачивание дистрибутива).
+allowBuilds:
+  electron: true
+  esbuild: true
