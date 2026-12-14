@@ -38,7 +38,9 @@ if not minimal_mode and web_dist.exists():
 # Скрытые импорты, найденные проверкой CH-01
 # (tools/checks/ch01_freeze/RESULTS.md): uvicorn выбирает реализацию цикла,
 # HTTP и веб-сокетов условным импортом на запуске; бэкенд keyring для
-# Windows, pywinpty, модули asyncio с подпроцессами на Proactor.
+# Windows, pywinpty, модули asyncio с подпроцессами на Proactor. Остальной
+# стек зависимостей ядра (ruamel.yaml, httpx, jsonschema, cryptography,
+# pywin32) — условные и ленивые импорты в модулях ядра, перечисляем явно.
 hiddenimports = [
     "uvicorn.loops.auto",
     "uvicorn.loops.asyncio",
@@ -54,6 +56,15 @@ hiddenimports = [
     "keyring.backends.Windows",
     "winpty",
     "truststore",
+    "psutil",
+    "ruamel.yaml",
+    "httpx",
+    "jsonschema",
+    "cryptography",
+    "pywintypes",
+    "win32api",
+    "win32process",
+    "win32job",
     "asyncio.windows_events",
     "asyncio.subprocess",
 ]
