@@ -1,0 +1,22 @@
+EXPERIMENTAL: this command may change or be removed in future releases.
+
+Description:
+  Remove kit build records
+
+Usage:
+  sbx kit builder history rm [ARGS...] [flags]
+
+Examples:
+  sbx kit builder history rm 3b6l9x
+
+  # Skip the confirmation prompt
+  sbx kit builder history rm --yes 3b6l9x
+
+Flags:
+  -h, --help   help for rm
+  -y, --yes    Skip confirmation prompt
+
+Global Flags:
+      --cloud      Dispatch to Docker Cloud Sandboxes API instead of local sandboxd (supported by a growing set of verbs — run 'sbx --cloud --help' for the current list)
+  -D, --debug      Enable debug logging
+      --no-input   Never prompt; commands that need an answer fail with the command to run instead

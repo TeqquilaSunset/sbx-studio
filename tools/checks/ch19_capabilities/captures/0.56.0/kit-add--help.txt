@@ -1,0 +1,49 @@
+EXPERIMENTAL: this command may change or be removed in future releases.
+
+Description:
+  Deprecated. In the future, you will only be able to add kits when creating
+  sandboxes.
+
+  Add a mixin artifact to an existing sandbox.
+
+  The sandbox's container is recreated with the new kit appended to its
+  original kit list, preserving kit-owned volumes (e.g. agent session
+  state) across the swap. Workspace data is unaffected: bind-mounted
+  sandboxes keep their host-side mount; --clone sandboxes keep their
+  in-container working tree via a named workspace volume that
+  reattaches to the swap container.
+
+  The sandbox must already exist and must have been created with the
+  recreate-aware label set (sandboxes created before the kit-add recreate
+  feature shipped will be refused with a clear error). The reference can be
+  a local directory, ZIP file path, OCI registry reference, or git
+  repository.
+
+Usage:
+  sbx kit add SANDBOX REFERENCE [flags]
+
+Examples:
+  # Add a local mixin directory to a sandbox
+  sbx kit add my-sandbox ./mcp-postgres/
+
+  # Add a kit from a ZIP file
+  sbx kit add my-sandbox ./mcp-postgres.zip
+
+  # Add a kit from an OCI registry
+  sbx kit add my-sandbox ghcr.io/myorg/mcp-postgres:1.0
+
+  # Add a kit from a git repository
+  sbx kit add my-sandbox git+https://github.com/org/kits.git#dir=mcp-postgres
+
+  # Add a parameterized kit
+  sbx kit add my-sandbox ./mcp-postgres/ --kit-arg host=db.internal
+
+Flags:
+  -h, --help                        help for add
+      --kit-arg stringArray         (Experimental) Value for an argument the kit declares, as name=value for every kit or kit.name=value for one (can be repeated)
+      --kit-args-file stringArray   (Experimental) File of name=value kit arguments, one per line (can be repeated); --kit-arg overrides
+
+Global Flags:
+      --cloud      Dispatch to Docker Cloud Sandboxes API instead of local sandboxd (supported by a growing set of verbs — run 'sbx --cloud --help' for the current list)
+  -D, --debug      Enable debug logging
+      --no-input   Never prompt; commands that need an answer fail with the command to run instead
