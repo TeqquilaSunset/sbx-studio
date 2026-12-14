@@ -1,6 +1,6 @@
 import base64
 
-from sbx_studio.sbx.scrubber import MASK, SecretScrubber
+from sbx_studio.shared.scrubber import MASK, SecretScrubber
 
 MARKER = "sk-probe-MARKER-0123456789abcdef"
 
