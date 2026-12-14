@@ -88,6 +88,12 @@ name = "api-is-a-leaf"
 type = "forbidden"
 source_modules = ["sbx_studio.*"]
 forbidden_modules = ["sbx_studio.api"]
+# Исключение — корень композиции: только app (и через него cli) собирает маршруты.
+ignore_imports = [
+    "sbx_studio.app -> sbx_studio.api",
+    "sbx_studio.app.* -> sbx_studio.api.*",
+]
+unmatched_ignore_imports_alerting = "none"
 
 # (б) app — единственное место композиции: его импортируют только cli и тесты.
 # Тесты живут вне пакета и import-linter их не видит; разрешение на импорт из cli —

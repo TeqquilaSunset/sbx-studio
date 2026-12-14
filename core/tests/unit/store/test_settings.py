@@ -22,13 +22,13 @@ def test_defaults_when_file_is_missing(tmp_path: Path) -> None:
 def test_update_is_validated_persisted_and_readable(tmp_path: Path) -> None:
     store = _store(tmp_path)
     first = LibraryRef(id=new_library_id(), name="Рабочая", path="C:/libs/work")
-    store.update(
-        lambda s: (
-            setattr(s, "libraries", [first]),
-            setattr(s, "current_library", first.id),
-            setattr(s, "theme", "dark"),
-        )
-    )
+
+    def apply(s: Settings) -> None:
+        s.libraries = [first]
+        s.current_library = first.id
+        s.theme = "dark"
+
+    store.update(apply)
 
     on_disk = json.loads(store.path.read_text(encoding="utf-8"))
     reloaded = SettingsStore(store.path).data
