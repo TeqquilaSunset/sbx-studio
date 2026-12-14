@@ -1,0 +1,7 @@
+info: "shell" now ships as a kit; resolving docker.io/sbx/shell:latest
+  ✓ registry 127.0.0.1:8083 — using stored credentials
+error: failed to run sandbox container
+
+real	0m19.910s
+user	0m0.015s
+sys	0m0.000s

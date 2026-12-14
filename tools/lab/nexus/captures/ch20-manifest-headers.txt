@@ -1,0 +1,13 @@
+HTTP/1.1 200 OK
+Server: Nexus/3.99.2-01 (COMMUNITY)
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+Content-Security-Policy: sandbox allow-forms allow-modals allow-popups allow-presentation allow-scripts allow-top-navigation
+X-XSS-Protection: 0
+Docker-Distribution-Api-Version: registry/2.0
+ETag: "399edd398e41911a5c744eefc33d70e08bcf1603"
+Last-Modified: Mon, 14 Dec 2026 14:59:56 GMT
+Docker-Content-Digest: sha256:8b2fc542416369026e1d438ad35bc7ba47f099ce05778942e5654a10250e0a08
+Content-Type: application/vnd.oci.image.manifest.v1+json
+Content-Length: 7432
+

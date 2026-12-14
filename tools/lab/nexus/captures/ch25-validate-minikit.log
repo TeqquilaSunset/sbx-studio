@@ -1,0 +1,1 @@
+error: resolve extends: resolve parent "shell": extends: "shell" is no longer a built-in agent; run the published kit instead: sbx run shell --kit <your mixin>; artifact validation failed

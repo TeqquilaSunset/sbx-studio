@@ -1,0 +1,83 @@
+=== CH-20: real tar -> OCI repo (path-based, 8081), start 21:58:43
+[21:58:43] registry 127.0.0.1:8081/repository/sbx-templates /v2/ -> 200 (auth=basic)
+[21:58:43] index.json: 1 manifest(s)
+[21:58:43]   blob sha256:ad83abacd04a       32,193 B in   0.1s (   0.3 MB/s) [chunk]
+[21:58:44]   blob sha256:edafa32f5d9e   42,139,920 B in   0.6s (  73.0 MB/s) [chunk]
+[21:58:44]   blob sha256:f3f25b84a7d7          392 B in   0.1s (   0.0 MB/s) [chunk]
+[21:58:44]   blob sha256:798303112d48          137 B in   0.1s (   0.0 MB/s) [chunk]
+[21:58:44]   blob sha256:2863d564c2db   40,940,275 B in   0.6s (  68.5 MB/s) [chunk]
+[21:58:44]   blob sha256:df6bf7de47df        1,685 B in   0.1s (   0.0 MB/s) [chunk]
+[21:58:44]   blob sha256:2440d17b4c2d          144 B in   0.0s (   0.0 MB/s) [chunk]
+[21:58:44]   blob sha256:5a53853c85ba          286 B in   0.0s (   0.0 MB/s) [chunk]
+[21:58:45]   blob sha256:f447568034dc        1,354 B in   0.0s (   0.0 MB/s) [chunk]
+[21:58:45]   blob sha256:1e5a8a36b7eb          337 B in   0.0s (   0.0 MB/s) [chunk]
+[21:58:45]   blob sha256:b601920c151f   18,490,137 B in   0.3s (  61.0 MB/s) [chunk]
+[21:58:45]   blob sha256:f56b9c101aad    2,970,180 B in   0.1s (  28.7 MB/s) [chunk]
+[21:58:46]   blob sha256:13c39c2ac395  105,012,609 B in   1.5s (  70.3 MB/s) [chunk]
+[21:58:47]   blob sha256:d3b9b2dbc4ee   71,150,383 B in   0.9s (  79.1 MB/s) [chunk]
+[21:58:48]   blob sha256:5a96329c7567   49,429,013 B in   0.6s (  81.2 MB/s) [chunk]
+[21:58:48]   blob sha256:256ef3b61385       95,979 B in   0.0s (   2.0 MB/s) [chunk]
+[21:58:52]   blob sha256:bc93180d1567  299,299,915 B in   3.9s (  77.6 MB/s) [chunk]
+[21:58:57]   blob sha256:81e1f6f26f8c  356,306,573 B in   5.0s (  71.2 MB/s) [chunk]
+[21:58:57]   blob sha256:9b9db2fe105b      511,187 B in   0.0s (  11.4 MB/s) [chunk]
+[21:58:59]   blob sha256:7a10452175f9  136,111,365 B in   1.8s (  76.5 MB/s) [chunk]
+[21:58:59]   blob sha256:0114698980c6    3,592,131 B in   0.1s (  54.7 MB/s) [chunk]
+[21:58:59]   blob sha256:f40564573276          314 B in   0.0s (   0.0 MB/s) [chunk]
+[21:59:02]   blob sha256:a227fb163505  241,951,896 B in   3.1s (  77.6 MB/s) [chunk]
+[21:59:02]   blob sha256:0ac973a9a5d6          182 B in   0.0s (   0.0 MB/s) [chunk]
+Traceback (most recent call last):
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\urllib\request.py", line 1348, in do_open
+    h.request(req.get_method(), req.selector, req.data, headers,
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\http\client.py", line 1282, in request
+    self._send_request(method, url, body, headers, encode_chunked)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\http\client.py", line 1328, in _send_request
+    self.endheaders(body, encode_chunked=encode_chunked)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\http\client.py", line 1277, in endheaders
+    self._send_output(message_body, encode_chunked=encode_chunked)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\http\client.py", line 1037, in _send_output
+    self.send(msg)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\http\client.py", line 975, in send
+    self.connect()
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\http\client.py", line 941, in connect
+    self.sock = self._create_connection(
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\socket.py", line 845, in create_connection
+    raise err
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\socket.py", line 833, in create_connection
+    sock.connect(sa)
+TimeoutError: [WinError 10060] Попытка установить соединение была безуспешной, т.к. от другого компьютера за требуемое время не получен нужный отклик, или было разорвано уже установленное соединение из-за неверного отклика уже подключенного компьютера
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\User\Documents\sbx-studio\tools\lab\nexus\push_oci.py", line 289, in <module>
+    main()
+  File "C:\Users\User\Documents\sbx-studio\tools\lab\nexus\push_oci.py", line 257, in main
+    push_entry(entry)
+  File "C:\Users\User\Documents\sbx-studio\tools\lab\nexus\push_oci.py", line 254, in push_entry
+    push_manifest(d, data, ct, [tag])
+  File "C:\Users\User\Documents\sbx-studio\tools\lab\nexus\push_oci.py", line 232, in push_manifest
+    upload_blob(ld, member=lp, data=member_bytes(lp))
+  File "C:\Users\User\Documents\sbx-studio\tools\lab\nexus\push_oci.py", line 202, in upload_blob
+    code, _, _ = reg.go(
+  File "C:\Users\User\Documents\sbx-studio\tools\lab\nexus\push_oci.py", line 280, in _go_with_loc
+    result = _orig_go(self, method, url, **kw)
+  File "C:\Users\User\Documents\sbx-studio\tools\lab\nexus\push_oci.py", line 96, in go
+    resp = urllib.request.urlopen(req, timeout=timeout, context=self.ctx)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\urllib\request.py", line 216, in urlopen
+    return opener.open(url, data, timeout)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\urllib\request.py", line 519, in open
+    response = self._open(req, data)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\urllib\request.py", line 536, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\urllib\request.py", line 496, in _call_chain
+    result = func(*args)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\urllib\request.py", line 1377, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+  File "C:\Users\User\AppData\Local\Programs\Python\Python310\lib\urllib\request.py", line 1351, in do_open
+    raise URLError(err)
+urllib.error.URLError: <urlopen error [WinError 10060] Попытка установить соединение была безуспешной, т.к. от другого компьютера за требуемое время не получен нужный отклик, или было разорвано уже установленное соединение из-за неверного отклика уже подключенного компьютера>
+
+real	0m40.358s
+user	0m0.000s
+sys	0m0.000s
+=== end 21:59:23

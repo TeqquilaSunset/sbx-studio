@@ -1,0 +1,2951 @@
+[ {
+  "type" : "wildcard",
+  "name" : "nx-all",
+  "description" : "All permissions",
+  "readOnly" : true,
+  "pattern" : "nexus:*"
+}, {
+  "type" : "application",
+  "name" : "nx-analytics-all",
+  "description" : "All permissions for Analytics",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "analytics"
+}, {
+  "type" : "application",
+  "name" : "nx-apikey-all",
+  "description" : "All permissions for APIKey",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "apikey"
+}, {
+  "type" : "application",
+  "name" : "nx-atlas-all",
+  "description" : "All permissions for Support Tools",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "atlas"
+}, {
+  "type" : "application",
+  "name" : "nx-audit-all",
+  "description" : "All permissions for Audit",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "audit"
+}, {
+  "type" : "application",
+  "name" : "nx-audit-read",
+  "description" : "Read Audit",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "audit"
+}, {
+  "type" : "application",
+  "name" : "nx-blobstores-all",
+  "description" : "All permissions for Blobstores",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "blobstores"
+}, {
+  "type" : "application",
+  "name" : "nx-blobstores-create",
+  "description" : "Create permission for Blobstores",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "blobstores"
+}, {
+  "type" : "application",
+  "name" : "nx-blobstores-delete",
+  "description" : "Delete permission for Blobstores",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "blobstores"
+}, {
+  "type" : "application",
+  "name" : "nx-blobstores-read",
+  "description" : "Read permission for Blobstores",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "blobstores"
+}, {
+  "type" : "application",
+  "name" : "nx-blobstores-update",
+  "description" : "Update permission for Blobstores",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "blobstores"
+}, {
+  "type" : "application",
+  "name" : "nx-bundles-all",
+  "description" : "All permissions for Bundles",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "bundles"
+}, {
+  "type" : "application",
+  "name" : "nx-bundles-read",
+  "description" : "Read permission for Bundles",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "bundles"
+}, {
+  "type" : "application",
+  "name" : "nx-capabilities-all",
+  "description" : "All permissions for Capabilities",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "capabilities"
+}, {
+  "type" : "application",
+  "name" : "nx-capabilities-create",
+  "description" : "Create permission for Capabilities",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "capabilities"
+}, {
+  "type" : "application",
+  "name" : "nx-capabilities-delete",
+  "description" : "Delete permission for Capabilities",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "capabilities"
+}, {
+  "type" : "application",
+  "name" : "nx-capabilities-read",
+  "description" : "Read permission for Capabilities",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "capabilities"
+}, {
+  "type" : "application",
+  "name" : "nx-capabilities-update",
+  "description" : "Update permission for Capabilities",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "capabilities"
+}, {
+  "type" : "application",
+  "name" : "nx-cleanup-policies-all",
+  "description" : "All permissions for Cleanup Policies, including attaching policies to repositories and running cleanup (deletes content) in any repository",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "cleanup-policies"
+}, {
+  "type" : "application",
+  "name" : "nx-cleanup-policies-create",
+  "description" : "Create permission for Cleanup Policies",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "cleanup-policies"
+}, {
+  "type" : "application",
+  "name" : "nx-cleanup-policies-delete",
+  "description" : "Delete permission for Cleanup Policies",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "cleanup-policies"
+}, {
+  "type" : "application",
+  "name" : "nx-cleanup-policies-read",
+  "description" : "Read permission for Cleanup Policies",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "cleanup-policies"
+}, {
+  "type" : "application",
+  "name" : "nx-cleanup-policies-update",
+  "description" : "Update permission for Cleanup Policies",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "cleanup-policies"
+}, {
+  "type" : "application",
+  "name" : "nx-component-upload",
+  "description" : "Upload component permission",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "domain" : "component"
+}, {
+  "type" : "application",
+  "name" : "nx-datastores-all",
+  "description" : "All permissions for Datastores",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "datastores"
+}, {
+  "type" : "application",
+  "name" : "nx-datastores-create",
+  "description" : "Create permission for Datastores",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "datastores"
+}, {
+  "type" : "application",
+  "name" : "nx-datastores-delete",
+  "description" : "Delete permission for Datastores",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "datastores"
+}, {
+  "type" : "application",
+  "name" : "nx-datastores-read",
+  "description" : "Read permission for Datastores",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "datastores"
+}, {
+  "type" : "application",
+  "name" : "nx-datastores-update",
+  "description" : "Update permission for Datastores",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "datastores"
+}, {
+  "type" : "application",
+  "name" : "nx-healthcheck-read",
+  "description" : "Read permission for Healthcheck",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "healthcheck"
+}, {
+  "type" : "application",
+  "name" : "nx-healthcheck-summary-read",
+  "description" : "Read permission for Healthcheck Summary",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "healthchecksummary"
+}, {
+  "type" : "application",
+  "name" : "nx-healthcheck-update",
+  "description" : "Update permission for Healthcheck",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "domain" : "healthcheck"
+}, {
+  "type" : "application",
+  "name" : "nx-iq-violation-summary-read",
+  "description" : "Read permission for Audit and Quarantine summary",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "iq-violation-summary"
+}, {
+  "type" : "application",
+  "name" : "nx-ldap-all",
+  "description" : "All permissions for Ldap",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "ldap"
+}, {
+  "type" : "application",
+  "name" : "nx-ldap-create",
+  "description" : "Create permission for Ldap",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "ldap"
+}, {
+  "type" : "application",
+  "name" : "nx-ldap-delete",
+  "description" : "Delete permission for Ldap",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "ldap"
+}, {
+  "type" : "application",
+  "name" : "nx-ldap-read",
+  "description" : "Read permission for Ldap",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "ldap"
+}, {
+  "type" : "application",
+  "name" : "nx-ldap-update",
+  "description" : "Update permission for Ldap",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "ldap"
+}, {
+  "type" : "application",
+  "name" : "nx-licensing-all",
+  "description" : "All permissions for Licensing",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "licensing"
+}, {
+  "type" : "application",
+  "name" : "nx-licensing-create",
+  "description" : "Create permission for Licensing",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "licensing"
+}, {
+  "type" : "application",
+  "name" : "nx-licensing-read",
+  "description" : "Read permission for Licensing",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "licensing"
+}, {
+  "type" : "application",
+  "name" : "nx-licensing-uninstall",
+  "description" : "Uninstall permission for Licensing",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "domain" : "licensing"
+}, {
+  "type" : "application",
+  "name" : "nx-logging-all",
+  "description" : "All permissions for Logging",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "logging"
+}, {
+  "type" : "application",
+  "name" : "nx-logging-mark",
+  "description" : "Mark permission for Logging",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "domain" : "logging"
+}, {
+  "type" : "application",
+  "name" : "nx-logging-read",
+  "description" : "Read permission for Logging",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "logging"
+}, {
+  "type" : "application",
+  "name" : "nx-logging-update",
+  "description" : "Update permission for Logging",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "logging"
+}, {
+  "type" : "application",
+  "name" : "nx-metrics-all",
+  "description" : "All permissions for Metrics",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "metrics"
+}, {
+  "type" : "application",
+  "name" : "nx-privileges-all",
+  "description" : "All permissions for Privileges",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "privileges"
+}, {
+  "type" : "application",
+  "name" : "nx-privileges-create",
+  "description" : "Create permission for Privileges",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "privileges"
+}, {
+  "type" : "application",
+  "name" : "nx-privileges-delete",
+  "description" : "Delete permission for Privileges",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "privileges"
+}, {
+  "type" : "application",
+  "name" : "nx-privileges-read",
+  "description" : "Read permission for Privileges",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "privileges"
+}, {
+  "type" : "application",
+  "name" : "nx-privileges-update",
+  "description" : "Update permission for Privileges",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "privileges"
+}, {
+  "type" : "application",
+  "name" : "nx-reconcile-plans-all",
+  "description" : "All permissions for Reconcile Plans, including executing plans (changes blob store and database content)",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "reconcile-plans"
+}, {
+  "type" : "application",
+  "name" : "nx-reconcile-plans-create",
+  "description" : "Create permission for Reconcile Plans (replaces plans that haven't run yet and starts a blob store scan)",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "reconcile-plans"
+}, {
+  "type" : "application",
+  "name" : "nx-reconcile-plans-delete",
+  "description" : "Delete permission for Reconcile Plans",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "reconcile-plans"
+}, {
+  "type" : "application",
+  "name" : "nx-reconcile-plans-read",
+  "description" : "Read permission for Reconcile Plans (shows asset names and blob store paths from all repositories)",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "reconcile-plans"
+}, {
+  "type" : "application",
+  "name" : "nx-reconcile-plans-update",
+  "description" : "Update permission for Reconcile Plans, including executing plans (changes blob store and database content)",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "reconcile-plans"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-*-*-*",
+  "description" : "All privileges for all repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-*-*-add",
+  "description" : "Add privilege for all repository administration",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-*-*-browse",
+  "description" : "Browse privilege for all repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-*-*-delete",
+  "description" : "Delete privilege for all repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-*-*-edit",
+  "description" : "Edit privilege for all repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-*-*-read",
+  "description" : "Read privilege for all repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-docker-sbx-docker-*",
+  "description" : "All privileges for sbx-docker repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-docker-sbx-docker-browse",
+  "description" : "Browse privilege for sbx-docker repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-docker-sbx-docker-delete",
+  "description" : "Delete privilege for sbx-docker repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-docker-sbx-docker-edit",
+  "description" : "Edit privilege for sbx-docker repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-docker-sbx-docker-read",
+  "description" : "Read privilege for sbx-docker repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-central-*",
+  "description" : "All privileges for maven-central repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-central-browse",
+  "description" : "Browse privilege for maven-central repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-central-delete",
+  "description" : "Delete privilege for maven-central repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-central-edit",
+  "description" : "Edit privilege for maven-central repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-central-read",
+  "description" : "Read privilege for maven-central repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-public-*",
+  "description" : "All privileges for maven-public repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-public-browse",
+  "description" : "Browse privilege for maven-public repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-public-delete",
+  "description" : "Delete privilege for maven-public repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-public-edit",
+  "description" : "Edit privilege for maven-public repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-public-read",
+  "description" : "Read privilege for maven-public repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-releases-*",
+  "description" : "All privileges for maven-releases repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-releases-browse",
+  "description" : "Browse privilege for maven-releases repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-releases-delete",
+  "description" : "Delete privilege for maven-releases repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-releases-edit",
+  "description" : "Edit privilege for maven-releases repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-releases-read",
+  "description" : "Read privilege for maven-releases repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-snapshots-*",
+  "description" : "All privileges for maven-snapshots repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-snapshots-browse",
+  "description" : "Browse privilege for maven-snapshots repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-snapshots-delete",
+  "description" : "Delete privilege for maven-snapshots repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-snapshots-edit",
+  "description" : "Edit privilege for maven-snapshots repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-maven2-maven-snapshots-read",
+  "description" : "Read privilege for maven-snapshots repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-group-*",
+  "description" : "All privileges for nuget-group repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-group-browse",
+  "description" : "Browse privilege for nuget-group repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-group-delete",
+  "description" : "Delete privilege for nuget-group repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-group-edit",
+  "description" : "Edit privilege for nuget-group repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-group-read",
+  "description" : "Read privilege for nuget-group repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-hosted-*",
+  "description" : "All privileges for nuget-hosted repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-hosted-browse",
+  "description" : "Browse privilege for nuget-hosted repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-hosted-delete",
+  "description" : "Delete privilege for nuget-hosted repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-hosted-edit",
+  "description" : "Edit privilege for nuget-hosted repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget-hosted-read",
+  "description" : "Read privilege for nuget-hosted repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget.org-proxy-*",
+  "description" : "All privileges for nuget.org-proxy repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget.org-proxy-browse",
+  "description" : "Browse privilege for nuget.org-proxy repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget.org-proxy-delete",
+  "description" : "Delete privilege for nuget.org-proxy repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget.org-proxy-edit",
+  "description" : "Edit privilege for nuget.org-proxy repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-nuget-nuget.org-proxy-read",
+  "description" : "Read privilege for nuget.org-proxy repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-oci-sbx-templates-*",
+  "description" : "All privileges for sbx-templates repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-oci-sbx-templates-browse",
+  "description" : "Browse privilege for sbx-templates repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-oci-sbx-templates-delete",
+  "description" : "Delete privilege for sbx-templates repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-oci-sbx-templates-edit",
+  "description" : "Edit privilege for sbx-templates repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-oci-sbx-templates-read",
+  "description" : "Read privilege for sbx-templates repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-raw-sbx-tars-*",
+  "description" : "All privileges for sbx-tars repository administration",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-raw-sbx-tars-browse",
+  "description" : "Browse privilege for sbx-tars repository administration",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-raw-sbx-tars-delete",
+  "description" : "Delete privilege for sbx-tars repository administration",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-raw-sbx-tars-edit",
+  "description" : "Edit privilege for sbx-tars repository administration",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-admin",
+  "name" : "nx-repository-admin-raw-sbx-tars-read",
+  "description" : "Read privilege for sbx-tars repository administration",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-*-*-*",
+  "description" : "All permissions for all repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-*-*-add",
+  "description" : "Add permissions for all repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-*-*-browse",
+  "description" : "Browse permissions for all repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-*-*-delete",
+  "description" : "Delete permissions for all repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-*-*-edit",
+  "description" : "Edit permissions for all repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-*-*-read",
+  "description" : "Read permissions for all repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "*",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-alpine-*-*",
+  "description" : "All privileges for all 'alpine'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "alpine",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-alpine-*-add",
+  "description" : "Add privilege for all 'alpine'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "alpine",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-alpine-*-browse",
+  "description" : "Browse privilege for all 'alpine'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "alpine",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-alpine-*-delete",
+  "description" : "Delete privilege for all 'alpine'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "alpine",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-alpine-*-edit",
+  "description" : "Edit privilege for all 'alpine'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "alpine",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-alpine-*-read",
+  "description" : "Read privilege for all 'alpine'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "alpine",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-ansiblegalaxy-*-*",
+  "description" : "All privileges for all 'ansiblegalaxy'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "ansiblegalaxy",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-ansiblegalaxy-*-add",
+  "description" : "Add privilege for all 'ansiblegalaxy'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "ansiblegalaxy",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-ansiblegalaxy-*-browse",
+  "description" : "Browse privilege for all 'ansiblegalaxy'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "ansiblegalaxy",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-ansiblegalaxy-*-delete",
+  "description" : "Delete privilege for all 'ansiblegalaxy'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "ansiblegalaxy",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-ansiblegalaxy-*-edit",
+  "description" : "Edit privilege for all 'ansiblegalaxy'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "ansiblegalaxy",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-ansiblegalaxy-*-read",
+  "description" : "Read privilege for all 'ansiblegalaxy'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "ansiblegalaxy",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-apt-*-*",
+  "description" : "All privileges for all 'apt'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "apt",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-apt-*-add",
+  "description" : "Add privilege for all 'apt'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "apt",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-apt-*-browse",
+  "description" : "Browse privilege for all 'apt'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "apt",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-apt-*-delete",
+  "description" : "Delete privilege for all 'apt'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "apt",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-apt-*-edit",
+  "description" : "Edit privilege for all 'apt'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "apt",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-apt-*-read",
+  "description" : "Read privilege for all 'apt'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "apt",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cargo-*-*",
+  "description" : "All privileges for all 'cargo'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "cargo",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cargo-*-add",
+  "description" : "Add privilege for all 'cargo'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "cargo",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cargo-*-browse",
+  "description" : "Browse privilege for all 'cargo'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "cargo",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cargo-*-delete",
+  "description" : "Delete privilege for all 'cargo'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "cargo",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cargo-*-edit",
+  "description" : "Edit privilege for all 'cargo'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "cargo",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cargo-*-read",
+  "description" : "Read privilege for all 'cargo'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "cargo",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cocoapods-*-*",
+  "description" : "All privileges for all 'cocoapods'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "cocoapods",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cocoapods-*-add",
+  "description" : "Add privilege for all 'cocoapods'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "cocoapods",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cocoapods-*-browse",
+  "description" : "Browse privilege for all 'cocoapods'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "cocoapods",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cocoapods-*-delete",
+  "description" : "Delete privilege for all 'cocoapods'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "cocoapods",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cocoapods-*-edit",
+  "description" : "Edit privilege for all 'cocoapods'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "cocoapods",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-cocoapods-*-read",
+  "description" : "Read privilege for all 'cocoapods'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "cocoapods",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-composer-*-*",
+  "description" : "All privileges for all 'composer'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "composer",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-composer-*-add",
+  "description" : "Add privilege for all 'composer'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "composer",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-composer-*-browse",
+  "description" : "Browse privilege for all 'composer'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "composer",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-composer-*-delete",
+  "description" : "Delete privilege for all 'composer'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "composer",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-composer-*-edit",
+  "description" : "Edit privilege for all 'composer'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "composer",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-composer-*-read",
+  "description" : "Read privilege for all 'composer'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "composer",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conan-*-*",
+  "description" : "All privileges for all 'conan'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "conan",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conan-*-add",
+  "description" : "Add privilege for all 'conan'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "conan",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conan-*-browse",
+  "description" : "Browse privilege for all 'conan'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "conan",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conan-*-delete",
+  "description" : "Delete privilege for all 'conan'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "conan",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conan-*-edit",
+  "description" : "Edit privilege for all 'conan'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "conan",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conan-*-read",
+  "description" : "Read privilege for all 'conan'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "conan",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conda-*-*",
+  "description" : "All privileges for all 'conda'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "conda",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conda-*-add",
+  "description" : "Add privilege for all 'conda'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "conda",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conda-*-browse",
+  "description" : "Browse privilege for all 'conda'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "conda",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conda-*-delete",
+  "description" : "Delete privilege for all 'conda'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "conda",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conda-*-edit",
+  "description" : "Edit privilege for all 'conda'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "conda",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-conda-*-read",
+  "description" : "Read privilege for all 'conda'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "conda",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-*-*",
+  "description" : "All privileges for all 'docker'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "docker",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-*-add",
+  "description" : "Add privilege for all 'docker'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "docker",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-*-browse",
+  "description" : "Browse privilege for all 'docker'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "docker",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-*-delete",
+  "description" : "Delete privilege for all 'docker'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "docker",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-*-edit",
+  "description" : "Edit privilege for all 'docker'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "docker",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-*-read",
+  "description" : "Read privilege for all 'docker'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "docker",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-sbx-docker-*",
+  "description" : "All privileges for sbx-docker repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-sbx-docker-add",
+  "description" : "Add privilege for sbx-docker repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-sbx-docker-browse",
+  "description" : "Browse privilege for sbx-docker repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-sbx-docker-delete",
+  "description" : "Delete privilege for sbx-docker repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-sbx-docker-edit",
+  "description" : "Edit privilege for sbx-docker repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-docker-sbx-docker-read",
+  "description" : "Read privilege for sbx-docker repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "docker",
+  "repository" : "sbx-docker"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-gitlfs-*-*",
+  "description" : "All privileges for all 'gitlfs'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "gitlfs",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-gitlfs-*-add",
+  "description" : "Add privilege for all 'gitlfs'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "gitlfs",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-gitlfs-*-browse",
+  "description" : "Browse privilege for all 'gitlfs'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "gitlfs",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-gitlfs-*-delete",
+  "description" : "Delete privilege for all 'gitlfs'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "gitlfs",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-gitlfs-*-edit",
+  "description" : "Edit privilege for all 'gitlfs'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "gitlfs",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-gitlfs-*-read",
+  "description" : "Read privilege for all 'gitlfs'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "gitlfs",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-go-*-*",
+  "description" : "All privileges for all 'go'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "go",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-go-*-add",
+  "description" : "Add privilege for all 'go'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "go",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-go-*-browse",
+  "description" : "Browse privilege for all 'go'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "go",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-go-*-delete",
+  "description" : "Delete privilege for all 'go'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "go",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-go-*-edit",
+  "description" : "Edit privilege for all 'go'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "go",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-go-*-read",
+  "description" : "Read privilege for all 'go'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "go",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-helm-*-*",
+  "description" : "All privileges for all 'helm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "helm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-helm-*-add",
+  "description" : "Add privilege for all 'helm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "helm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-helm-*-browse",
+  "description" : "Browse privilege for all 'helm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "helm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-helm-*-delete",
+  "description" : "Delete privilege for all 'helm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "helm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-helm-*-edit",
+  "description" : "Edit privilege for all 'helm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "helm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-helm-*-read",
+  "description" : "Read privilege for all 'helm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "helm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-huggingface-*-*",
+  "description" : "All privileges for all 'huggingface'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "huggingface",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-huggingface-*-add",
+  "description" : "Add privilege for all 'huggingface'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "huggingface",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-huggingface-*-browse",
+  "description" : "Browse privilege for all 'huggingface'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "huggingface",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-huggingface-*-delete",
+  "description" : "Delete privilege for all 'huggingface'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "huggingface",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-huggingface-*-edit",
+  "description" : "Edit privilege for all 'huggingface'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "huggingface",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-huggingface-*-read",
+  "description" : "Read privilege for all 'huggingface'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "huggingface",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-*-*",
+  "description" : "All privileges for all 'maven2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-*-add",
+  "description" : "Add privilege for all 'maven2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "maven2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-*-browse",
+  "description" : "Browse privilege for all 'maven2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-*-delete",
+  "description" : "Delete privilege for all 'maven2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-*-edit",
+  "description" : "Edit privilege for all 'maven2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-*-read",
+  "description" : "Read privilege for all 'maven2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-central-*",
+  "description" : "All privileges for maven-central repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-central-add",
+  "description" : "Add privilege for maven-central repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-central-browse",
+  "description" : "Browse privilege for maven-central repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-central-delete",
+  "description" : "Delete privilege for maven-central repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-central-edit",
+  "description" : "Edit privilege for maven-central repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-central-read",
+  "description" : "Read privilege for maven-central repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "maven-central"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-public-*",
+  "description" : "All privileges for maven-public repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-public-add",
+  "description" : "Add privilege for maven-public repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-public-browse",
+  "description" : "Browse privilege for maven-public repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-public-delete",
+  "description" : "Delete privilege for maven-public repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-public-edit",
+  "description" : "Edit privilege for maven-public repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-public-read",
+  "description" : "Read privilege for maven-public repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "maven-public"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-releases-*",
+  "description" : "All privileges for maven-releases repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-releases-add",
+  "description" : "Add privilege for maven-releases repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-releases-browse",
+  "description" : "Browse privilege for maven-releases repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-releases-delete",
+  "description" : "Delete privilege for maven-releases repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-releases-edit",
+  "description" : "Edit privilege for maven-releases repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-releases-read",
+  "description" : "Read privilege for maven-releases repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "maven-releases"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-snapshots-*",
+  "description" : "All privileges for maven-snapshots repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-snapshots-add",
+  "description" : "Add privilege for maven-snapshots repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-snapshots-browse",
+  "description" : "Browse privilege for maven-snapshots repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-snapshots-delete",
+  "description" : "Delete privilege for maven-snapshots repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-snapshots-edit",
+  "description" : "Edit privilege for maven-snapshots repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-maven2-maven-snapshots-read",
+  "description" : "Read privilege for maven-snapshots repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "maven2",
+  "repository" : "maven-snapshots"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-npm-*-*",
+  "description" : "All privileges for all 'npm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "npm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-npm-*-add",
+  "description" : "Add privilege for all 'npm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "npm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-npm-*-browse",
+  "description" : "Browse privilege for all 'npm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "npm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-npm-*-delete",
+  "description" : "Delete privilege for all 'npm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "npm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-npm-*-edit",
+  "description" : "Edit privilege for all 'npm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "npm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-npm-*-read",
+  "description" : "Read privilege for all 'npm'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "npm",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-*-*",
+  "description" : "All privileges for all 'nuget'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "nuget",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-*-add",
+  "description" : "Add privilege for all 'nuget'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "nuget",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-*-browse",
+  "description" : "Browse privilege for all 'nuget'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "nuget",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-*-delete",
+  "description" : "Delete privilege for all 'nuget'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "nuget",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-*-edit",
+  "description" : "Edit privilege for all 'nuget'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "nuget",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-*-read",
+  "description" : "Read privilege for all 'nuget'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "nuget",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-group-*",
+  "description" : "All privileges for nuget-group repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-group-add",
+  "description" : "Add privilege for nuget-group repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-group-browse",
+  "description" : "Browse privilege for nuget-group repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-group-delete",
+  "description" : "Delete privilege for nuget-group repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-group-edit",
+  "description" : "Edit privilege for nuget-group repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-group-read",
+  "description" : "Read privilege for nuget-group repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "nuget",
+  "repository" : "nuget-group"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-hosted-*",
+  "description" : "All privileges for nuget-hosted repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-hosted-add",
+  "description" : "Add privilege for nuget-hosted repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-hosted-browse",
+  "description" : "Browse privilege for nuget-hosted repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-hosted-delete",
+  "description" : "Delete privilege for nuget-hosted repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-hosted-edit",
+  "description" : "Edit privilege for nuget-hosted repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget-hosted-read",
+  "description" : "Read privilege for nuget-hosted repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "nuget",
+  "repository" : "nuget-hosted"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget.org-proxy-*",
+  "description" : "All privileges for nuget.org-proxy repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget.org-proxy-add",
+  "description" : "Add privilege for nuget.org-proxy repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget.org-proxy-browse",
+  "description" : "Browse privilege for nuget.org-proxy repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget.org-proxy-delete",
+  "description" : "Delete privilege for nuget.org-proxy repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget.org-proxy-edit",
+  "description" : "Edit privilege for nuget.org-proxy repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-nuget-nuget.org-proxy-read",
+  "description" : "Read privilege for nuget.org-proxy repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "nuget",
+  "repository" : "nuget.org-proxy"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-*-*",
+  "description" : "All privileges for all 'oci'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "oci",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-*-add",
+  "description" : "Add privilege for all 'oci'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "oci",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-*-browse",
+  "description" : "Browse privilege for all 'oci'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "oci",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-*-delete",
+  "description" : "Delete privilege for all 'oci'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "oci",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-*-edit",
+  "description" : "Edit privilege for all 'oci'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "oci",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-*-read",
+  "description" : "Read privilege for all 'oci'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "oci",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-sbx-templates-*",
+  "description" : "All privileges for sbx-templates repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-sbx-templates-add",
+  "description" : "Add privilege for sbx-templates repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-sbx-templates-browse",
+  "description" : "Browse privilege for sbx-templates repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-sbx-templates-delete",
+  "description" : "Delete privilege for sbx-templates repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-sbx-templates-edit",
+  "description" : "Edit privilege for sbx-templates repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-oci-sbx-templates-read",
+  "description" : "Read privilege for sbx-templates repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "oci",
+  "repository" : "sbx-templates"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-openvsx-*-*",
+  "description" : "All privileges for all 'openvsx'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "openvsx",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-openvsx-*-add",
+  "description" : "Add privilege for all 'openvsx'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "openvsx",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-openvsx-*-browse",
+  "description" : "Browse privilege for all 'openvsx'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "openvsx",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-openvsx-*-delete",
+  "description" : "Delete privilege for all 'openvsx'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "openvsx",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-openvsx-*-edit",
+  "description" : "Edit privilege for all 'openvsx'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "openvsx",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-openvsx-*-read",
+  "description" : "Read privilege for all 'openvsx'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "openvsx",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-p2-*-*",
+  "description" : "All privileges for all 'p2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "p2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-p2-*-add",
+  "description" : "Add privilege for all 'p2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "p2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-p2-*-browse",
+  "description" : "Browse privilege for all 'p2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "p2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-p2-*-delete",
+  "description" : "Delete privilege for all 'p2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "p2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-p2-*-edit",
+  "description" : "Edit privilege for all 'p2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "p2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-p2-*-read",
+  "description" : "Read privilege for all 'p2'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "p2",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pub-*-*",
+  "description" : "All privileges for all 'pub'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "pub",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pub-*-add",
+  "description" : "Add privilege for all 'pub'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "pub",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pub-*-browse",
+  "description" : "Browse privilege for all 'pub'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "pub",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pub-*-delete",
+  "description" : "Delete privilege for all 'pub'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "pub",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pub-*-edit",
+  "description" : "Edit privilege for all 'pub'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "pub",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pub-*-read",
+  "description" : "Read privilege for all 'pub'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "pub",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pypi-*-*",
+  "description" : "All privileges for all 'pypi'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "pypi",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pypi-*-add",
+  "description" : "Add privilege for all 'pypi'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "pypi",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pypi-*-browse",
+  "description" : "Browse privilege for all 'pypi'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "pypi",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pypi-*-delete",
+  "description" : "Delete privilege for all 'pypi'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "pypi",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pypi-*-edit",
+  "description" : "Edit privilege for all 'pypi'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "pypi",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-pypi-*-read",
+  "description" : "Read privilege for all 'pypi'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "pypi",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-r-*-*",
+  "description" : "All privileges for all 'r'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "r",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-r-*-add",
+  "description" : "Add privilege for all 'r'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "r",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-r-*-browse",
+  "description" : "Browse privilege for all 'r'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "r",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-r-*-delete",
+  "description" : "Delete privilege for all 'r'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "r",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-r-*-edit",
+  "description" : "Edit privilege for all 'r'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "r",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-r-*-read",
+  "description" : "Read privilege for all 'r'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "r",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-*-*",
+  "description" : "All privileges for all 'raw'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "raw",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-*-add",
+  "description" : "Add privilege for all 'raw'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "raw",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-*-browse",
+  "description" : "Browse privilege for all 'raw'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "raw",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-*-delete",
+  "description" : "Delete privilege for all 'raw'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "raw",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-*-edit",
+  "description" : "Edit privilege for all 'raw'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "raw",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-*-read",
+  "description" : "Read privilege for all 'raw'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "raw",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-sbx-tars-*",
+  "description" : "All privileges for sbx-tars repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-sbx-tars-add",
+  "description" : "Add privilege for sbx-tars repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-sbx-tars-browse",
+  "description" : "Browse privilege for sbx-tars repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-sbx-tars-delete",
+  "description" : "Delete privilege for sbx-tars repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-sbx-tars-edit",
+  "description" : "Edit privilege for sbx-tars repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-raw-sbx-tars-read",
+  "description" : "Read privilege for sbx-tars repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "raw",
+  "repository" : "sbx-tars"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-rubygems-*-*",
+  "description" : "All privileges for all 'rubygems'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "rubygems",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-rubygems-*-add",
+  "description" : "Add privilege for all 'rubygems'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "rubygems",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-rubygems-*-browse",
+  "description" : "Browse privilege for all 'rubygems'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "rubygems",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-rubygems-*-delete",
+  "description" : "Delete privilege for all 'rubygems'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "rubygems",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-rubygems-*-edit",
+  "description" : "Edit privilege for all 'rubygems'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "rubygems",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-rubygems-*-read",
+  "description" : "Read privilege for all 'rubygems'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "rubygems",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-swift-*-*",
+  "description" : "All privileges for all 'swift'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "swift",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-swift-*-add",
+  "description" : "Add privilege for all 'swift'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "swift",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-swift-*-browse",
+  "description" : "Browse privilege for all 'swift'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "swift",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-swift-*-delete",
+  "description" : "Delete privilege for all 'swift'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "swift",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-swift-*-edit",
+  "description" : "Edit privilege for all 'swift'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "swift",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-swift-*-read",
+  "description" : "Read privilege for all 'swift'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "swift",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-terraform-*-*",
+  "description" : "All privileges for all 'terraform'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "terraform",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-terraform-*-add",
+  "description" : "Add privilege for all 'terraform'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "terraform",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-terraform-*-browse",
+  "description" : "Browse privilege for all 'terraform'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "terraform",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-terraform-*-delete",
+  "description" : "Delete privilege for all 'terraform'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "terraform",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-terraform-*-edit",
+  "description" : "Edit privilege for all 'terraform'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "terraform",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-terraform-*-read",
+  "description" : "Read privilege for all 'terraform'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "terraform",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-yum-*-*",
+  "description" : "All privileges for all 'yum'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "format" : "yum",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-yum-*-add",
+  "description" : "Add privilege for all 'yum'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "ADD" ],
+  "format" : "yum",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-yum-*-browse",
+  "description" : "Browse privilege for all 'yum'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "BROWSE" ],
+  "format" : "yum",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-yum-*-delete",
+  "description" : "Delete privilege for all 'yum'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "DELETE" ],
+  "format" : "yum",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-yum-*-edit",
+  "description" : "Edit privilege for all 'yum'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "EDIT" ],
+  "format" : "yum",
+  "repository" : "*"
+}, {
+  "type" : "repository-view",
+  "name" : "nx-repository-view-yum-*-read",
+  "description" : "Read privilege for all 'yum'-format repository views",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "format" : "yum",
+  "repository" : "*"
+}, {
+  "type" : "application",
+  "name" : "nx-roles-all",
+  "description" : "All permissions for Roles",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "roles"
+}, {
+  "type" : "application",
+  "name" : "nx-roles-create",
+  "description" : "Create permission for Roles",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "roles"
+}, {
+  "type" : "application",
+  "name" : "nx-roles-delete",
+  "description" : "Delete permission for Roles",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "roles"
+}, {
+  "type" : "application",
+  "name" : "nx-roles-read",
+  "description" : "Read permission for Roles",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "roles"
+}, {
+  "type" : "application",
+  "name" : "nx-roles-update",
+  "description" : "Update permission for Roles",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "roles"
+}, {
+  "type" : "script",
+  "name" : "nx-script-*-*",
+  "description" : "All permissions for Scripts",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "scriptName" : "*"
+}, {
+  "type" : "script",
+  "name" : "nx-script-*-add",
+  "description" : "Add permissions for Scripts",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "scriptName" : "*"
+}, {
+  "type" : "script",
+  "name" : "nx-script-*-browse",
+  "description" : "Browse permissions for Scripts",
+  "readOnly" : true,
+  "actions" : [ "BROWSE", "READ" ],
+  "scriptName" : "*"
+}, {
+  "type" : "script",
+  "name" : "nx-script-*-delete",
+  "description" : "Delete permissions for Scripts",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "scriptName" : "*"
+}, {
+  "type" : "script",
+  "name" : "nx-script-*-edit",
+  "description" : "Edit permissions for Scripts",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "scriptName" : "*"
+}, {
+  "type" : "script",
+  "name" : "nx-script-*-read",
+  "description" : "Read permissions for Scripts",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "scriptName" : "*"
+}, {
+  "type" : "script",
+  "name" : "nx-script-*-run",
+  "description" : "Run permissions for Scripts",
+  "readOnly" : true,
+  "actions" : [ "RUN" ],
+  "scriptName" : "*"
+}, {
+  "type" : "application",
+  "name" : "nx-search-read",
+  "description" : "Read permission for Search",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "search"
+}, {
+  "type" : "application",
+  "name" : "nx-selectors-all",
+  "description" : "All permissions for Selectors",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "selectors"
+}, {
+  "type" : "application",
+  "name" : "nx-selectors-create",
+  "description" : "Create permission for Selectors",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "selectors"
+}, {
+  "type" : "application",
+  "name" : "nx-selectors-delete",
+  "description" : "Delete permission for Selectors",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "selectors"
+}, {
+  "type" : "application",
+  "name" : "nx-selectors-read",
+  "description" : "Read permission for Selectors",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "selectors"
+}, {
+  "type" : "application",
+  "name" : "nx-selectors-update",
+  "description" : "Update permission for Selectors",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "selectors"
+}, {
+  "type" : "application",
+  "name" : "nx-settings-all",
+  "description" : "All permissions for Settings",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "settings"
+}, {
+  "type" : "application",
+  "name" : "nx-settings-read",
+  "description" : "Read permission for Settings",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "settings"
+}, {
+  "type" : "application",
+  "name" : "nx-settings-update",
+  "description" : "Update permission for Settings",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "settings"
+}, {
+  "type" : "application",
+  "name" : "nx-ssl-truststore-all",
+  "description" : "All permissions for Ssl-truststore",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "ssl-truststore"
+}, {
+  "type" : "application",
+  "name" : "nx-ssl-truststore-create",
+  "description" : "Create permission for Ssl-truststore",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "ssl-truststore"
+}, {
+  "type" : "application",
+  "name" : "nx-ssl-truststore-delete",
+  "description" : "Delete permission for Ssl-truststore",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "ssl-truststore"
+}, {
+  "type" : "application",
+  "name" : "nx-ssl-truststore-read",
+  "description" : "Read permission for Ssl-truststore",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "ssl-truststore"
+}, {
+  "type" : "application",
+  "name" : "nx-ssl-truststore-update",
+  "description" : "Update permission for Ssl-truststore",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "ssl-truststore"
+}, {
+  "type" : "application",
+  "name" : "nx-tasks-all",
+  "description" : "All permissions for Tasks",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "tasks"
+}, {
+  "type" : "application",
+  "name" : "nx-tasks-create",
+  "description" : "Create permission for Tasks",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "tasks"
+}, {
+  "type" : "application",
+  "name" : "nx-tasks-delete",
+  "description" : "Delete permission for Tasks",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "tasks"
+}, {
+  "type" : "application",
+  "name" : "nx-tasks-read",
+  "description" : "Read permission for Tasks",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "tasks"
+}, {
+  "type" : "application",
+  "name" : "nx-tasks-run",
+  "description" : "Run permission for Scheduled Tasks",
+  "readOnly" : true,
+  "actions" : [ "START", "STOP" ],
+  "domain" : "tasks"
+}, {
+  "type" : "application",
+  "name" : "nx-tasks-update",
+  "description" : "Update permission for Tasks",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "tasks"
+}, {
+  "type" : "application",
+  "name" : "nx-uploader-metadata-read",
+  "description" : "Read permission for Uploader Metadata",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "uploader-metadata"
+}, {
+  "type" : "application",
+  "name" : "nx-users-all",
+  "description" : "All permissions for Users",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "users"
+}, {
+  "type" : "application",
+  "name" : "nx-users-create",
+  "description" : "Create permission for Users",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "users"
+}, {
+  "type" : "application",
+  "name" : "nx-users-delete",
+  "description" : "Delete permission for Users",
+  "readOnly" : true,
+  "actions" : [ "DELETE", "READ" ],
+  "domain" : "users"
+}, {
+  "type" : "application",
+  "name" : "nx-users-read",
+  "description" : "Read permission for Users",
+  "readOnly" : true,
+  "actions" : [ "READ" ],
+  "domain" : "users"
+}, {
+  "type" : "application",
+  "name" : "nx-users-update",
+  "description" : "Update permission for Users",
+  "readOnly" : true,
+  "actions" : [ "EDIT", "READ" ],
+  "domain" : "users"
+}, {
+  "type" : "application",
+  "name" : "nx-userschangepw",
+  "description" : "Change password permission",
+  "readOnly" : true,
+  "actions" : [ "ADD", "READ" ],
+  "domain" : "userschangepw"
+}, {
+  "type" : "application",
+  "name" : "nx-wonderland-all",
+  "description" : "All permissions for Wonderland",
+  "readOnly" : true,
+  "actions" : [ "ALL" ],
+  "domain" : "wonderland"
+} ]

@@ -1,0 +1,7 @@
+[tls_proxy] 127.0.0.1 "GET /v2/ HTTP/1.1" 401 -
+[tls_proxy] 127.0.0.1 "HEAD /v2/synth/manifests/1 HTTP/1.1" 401 -
+[tls_proxy] 127.0.0.1 "HEAD /v2/synth/manifests/1 HTTP/1.1" 401 -
+[tls_proxy] 127.0.0.1 "HEAD /v2/synth/manifests/1 HTTP/1.1" 401 -
+[tls_proxy] 127.0.0.1 "HEAD /v2/synth/manifests/1 HTTP/1.1" 401 -
+[tls_proxy] 127.0.0.1 "HEAD /v2/synth/manifests/1 HTTP/1.1" 401 -
+[tls_proxy] 127.0.0.1 "HEAD /v2/synth/manifests/1 HTTP/1.1" 401 -

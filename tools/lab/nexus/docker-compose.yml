@@ -1,0 +1,20 @@
+# Лабораторный стенд Nexus Repository 3 для проверок CH-20…CH-25 (sbx-studio).
+# Поднимается только на время проверок; данные — в named volume sbxstudio-lab-nexus-data.
+services:
+  nexus:
+    image: sonatype/nexus3:latest
+    container_name: sbxstudio-lab-nexus
+    volumes:
+      - sbxstudio-lab-nexus-data:/nexus-data
+    ports:
+      - "127.0.0.1:8081:8081"   # UI + REST API + path-based /repository/<name>/v2/...
+      - "127.0.0.1:8083:8083"   # docker-format connector (sbx-docker repo)
+      # Примечание: OCI-репозитории в Nexus 3.99.2 коннектор-порт не поддерживают.
+    environment:
+      # Отключаем ненужное для лабы: fewer services = faster start
+      - INSTALL4J_ADD_VM_PARAMS=-Xms512m -Xmx2g -XX:MaxDirectMemorySize=2g -Dnexus.docker.ssh.enabled=false
+    restart: "no"
+
+volumes:
+  sbxstudio-lab-nexus-data:
+    name: sbxstudio-lab-nexus-data

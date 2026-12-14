@@ -1,0 +1,12 @@
+HTTP/1.1 404 Not Found
+Server: Nexus/3.99.2-01 (COMMUNITY)
+X-Content-Type-Options: nosniff
+Content-Security-Policy: sandbox allow-forms allow-modals allow-popups allow-presentation allow-scripts allow-top-navigation
+X-XSS-Protection: 0
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate, post-check=0, pre-check=0
+Pragma: no-cache
+Expires: 0
+X-Frame-Options: DENY
+Content-Type: text/html;charset=utf-8
+Content-Length: 1405
+

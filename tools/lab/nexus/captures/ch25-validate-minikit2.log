@@ -1,0 +1,1 @@
+error: resolve extends: resolve parent "docker.io/sbx/shell:latest": agentkits: invalid agent name "docker.io/sbx/shell:latest": invalid argument; artifact validation failed

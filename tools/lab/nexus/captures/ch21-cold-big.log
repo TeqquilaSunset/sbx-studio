@@ -1,0 +1,7 @@
+info: "shell" now ships as a kit; resolving docker.io/sbx/shell:latest
+  ✓ registry 127.0.0.1:8083 — using stored credentials
+error: unpacking image: apply layer error for "docker-next-pull.invalid/staging:7f781914-fd11-4ce8-9b63-1c7277c7b056": failed to extract layer sha256:96a3de3ec9382bb9f0fc94b3cd6441dc187320e563a27bb70092e718742ea248: failed to convert tar to erofs: erofs apply failed: <E> erofs: tarerofs_parse_tar() Line[881] invalid chksum @ 0  <E> erofs: main() Line[2110]  Could not format the device : [Error 104] Unknown error    : exit status 1
+
+real	0m7.198s
+user	0m0.000s
+sys	0m0.015s

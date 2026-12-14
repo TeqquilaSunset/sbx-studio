@@ -1,0 +1,56 @@
+info: "shell" now ships as a kit; resolving docker.io/sbx/shell:latest
+  ✓ registry 127.0.0.1:8083 — using stored credentials
+
+SANDBOX
+  Name:       sbxstudio-probe-reg
+  Agent:      shell
+  Kit:        docker.io/sbx/shell@sha256:b98612d2bcbc19b415bc47bfa7937198f9d0d251e11dcae20e2ef645e8164dbf
+  Workspace:  none · no workspace bind mount
+  Image:      127.0.0.1:8083/dotnet10-kit:1.0.0
+  CPU:        12
+  Memory:     15.8 GiB
+
+IMAGE
+  ○ image — pulling…
+      70eb4d615129 already present
+      f3f25b84a7d7 already present
+      7f03c7ab8439 already present
+      edafa32f5d9e already present
+      81e1f6f26f8c already present
+      d9cb301b55c9 already present
+      1e5a8a36b7eb already present
+      15149d8533f1 already present
+      798303112d48 already present
+      373a0ff34a63 already present
+      1a8cbc90b787 already present
+      aded2ad7b984 already present
+      9603f254a20b already present
+      0158dedf6475 already present
+      427db2546794 already present
+      bce2cd9afa77 already present
+      4f4fb700ef54 already present
+      ab382fc22389 already present
+      13c45cfb95ed already present
+      d3b9b2dbc4ee already present
+      f56b9c101aad already present
+      13c39c2ac395 already present
+      2440d17b4c2d already present
+      df6bf7de47df already present
+      b601920c151f already present
+      256ef3b61385 already present
+      bc93180d1567 already present
+      5a53853c85ba already present
+      f447568034dc already present
+      a9d048c967e0 already present
+      dc718bbce9a1 already present
+      5a96329c7567 already present
+      b988c74553b0 already present
+      a788e7095dbe already present
+      2863d564c2db already present
+  ✓ image — ready
+
+  ✓ Created sandbox sbxstudio-probe-reg
+
+real	0m15.477s
+user	0m0.000s
+sys	0m0.016s

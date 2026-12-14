@@ -1,0 +1,24 @@
+info: "shell" now ships as a kit; resolving docker.io/sbx/shell:latest
+  ✓ registry 127.0.0.1:8083 — using stored credentials
+
+SANDBOX
+  Name:       sbxstudio-probe-reg
+  Agent:      shell
+  Kit:        docker.io/sbx/shell@sha256:b98612d2bcbc19b415bc47bfa7937198f9d0d251e11dcae20e2ef645e8164dbf
+  Workspace:  none · no workspace bind mount
+  Image:      127.0.0.1:8083/dotnet10:1.0.0
+  CPU:        12
+  Memory:     15.8 GiB
+
+IMAGE
+  ○ image — checking…
+  ✓ image — ready
+
+AGENT
+  ✓ assembled kit image ready (cached)
+
+  ✓ Created sandbox sbxstudio-probe-reg
+
+real	0m4.650s
+user	0m0.000s
+sys	0m0.000s

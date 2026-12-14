@@ -1,0 +1,21 @@
+info: "shell" now ships as a kit; resolving docker.io/sbx/shell:latest
+  ✓ registry 127.0.0.1:8443 — using stored credentials
+
+SANDBOX
+  Name:       sbxstudio-probe-reg
+  Agent:      shell
+  Kit:        docker.io/sbx/shell@sha256:b98612d2bcbc19b415bc47bfa7937198f9d0d251e11dcae20e2ef645e8164dbf
+  Workspace:  none · no workspace bind mount
+  Image:      127.0.0.1:8443/synth:1
+  CPU:        12
+  Memory:     15.8 GiB
+
+IMAGE
+  ○ image — pulling…
+WARN: image pull failed on the network; retrying
+WARN: image pull failed on the network; retrying
+error: pull failed for image "127.0.0.1:8443/synth:1"
+
+real	0m5.440s
+user	0m0.015s
+sys	0m0.000s

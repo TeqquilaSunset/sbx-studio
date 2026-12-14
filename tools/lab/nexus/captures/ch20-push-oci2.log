@@ -1,0 +1,46 @@
+=== CH-20 retry: real tar -> OCI repo, start 21:59:53
+[21:59:54] registry 127.0.0.1:8081/repository/sbx-templates /v2/ -> 200 (auth=basic)
+[21:59:54] index.json: 1 manifest(s)
+[21:59:54]   blob sha256:ad83abacd04a present, skip
+[21:59:54]   blob sha256:edafa32f5d9e present, skip
+[21:59:54]   blob sha256:f3f25b84a7d7 present, skip
+[21:59:54]   blob sha256:798303112d48 present, skip
+[21:59:54]   blob sha256:2863d564c2db present, skip
+[21:59:54]   blob sha256:df6bf7de47df present, skip
+[21:59:54]   blob sha256:2440d17b4c2d present, skip
+[21:59:54]   blob sha256:5a53853c85ba present, skip
+[21:59:54]   blob sha256:f447568034dc present, skip
+[21:59:54]   blob sha256:1e5a8a36b7eb present, skip
+[21:59:54]   blob sha256:b601920c151f present, skip
+[21:59:54]   blob sha256:f56b9c101aad present, skip
+[21:59:54]   blob sha256:13c39c2ac395 present, skip
+[21:59:54]   blob sha256:d3b9b2dbc4ee present, skip
+[21:59:54]   blob sha256:5a96329c7567 present, skip
+[21:59:54]   blob sha256:256ef3b61385 present, skip
+[21:59:54]   blob sha256:bc93180d1567 present, skip
+[21:59:54]   blob sha256:81e1f6f26f8c present, skip
+[21:59:54]   blob sha256:9b9db2fe105b present, skip
+[21:59:54]   blob sha256:7a10452175f9 present, skip
+[21:59:54]   blob sha256:0114698980c6 present, skip
+[21:59:54]   blob sha256:f40564573276 present, skip
+[21:59:54]   blob sha256:a227fb163505 present, skip
+[21:59:54]   blob sha256:0ac973a9a5d6 present, skip
+[21:59:54]   blob sha256:d605046d1bd1   10,789,543 B in   0.2s (  66.3 MB/s) [chunk]
+[21:59:54]   blob sha256:c7f00fcd8a84   15,184,654 B in   0.3s (  58.1 MB/s) [chunk]
+[21:59:54]   blob sha256:4f4fb700ef54           32 B in   0.1s (   0.0 MB/s) [chunk]
+[21:59:54]   blob sha256:fc5c7f9cc1ce          193 B in   0.1s (   0.0 MB/s) [chunk]
+[21:59:55]   blob sha256:9c659d769c99          638 B in   0.1s (   0.0 MB/s) [chunk]
+[21:59:55]   blob sha256:4cea6762b37c    3,592,647 B in   0.1s (  33.1 MB/s) [chunk]
+[21:59:55]   blob sha256:b4e971c10f7a       19,019 B in   0.0s (   0.5 MB/s) [chunk]
+[21:59:55]   blob sha256:11729578832b          342 B in   0.0s (   0.0 MB/s) [chunk]
+[21:59:55]   blob sha256:0329663f5e16        1,853 B in   0.1s (   0.0 MB/s) [chunk]
+[21:59:55]   blob sha256:3d18e67efc98        7,147 B in   0.1s (   0.1 MB/s) [chunk]
+[21:59:56]   blob sha256:36f47331739c   65,079,426 B in   0.8s (  78.1 MB/s) [chunk]
+[21:59:56]   blob sha256:e3beeff6f656      220,755 B in   0.0s (   6.5 MB/s) [chunk]
+[21:59:56] manifest sha256:8b2fc5424163 pushed as dotnet10:1.0.0 (7432 B)
+[21:59:56] DONE in 2.2s: uploaded 12 blobs (94,896,249 B on wire, 94.9 MB), skipped 24, avg 42.2 MB/s
+
+real	0m2.370s
+user	0m0.015s
+sys	0m0.000s
+=== end 21:59:56

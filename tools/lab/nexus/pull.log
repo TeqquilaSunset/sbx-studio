@@ -1,0 +1,58 @@
+latest: Pulling from sonatype/nexus3
+916b0eb93fde: Pulling fs layer
+050d4abeacf0: Pulling fs layer
+467f0548395d: Pulling fs layer
+44ffa2a74454: Pulling fs layer
+8d3664cf9b47: Pulling fs layer
+e2b43a0d09dd: Pulling fs layer
+a55c5321a931: Pulling fs layer
+f3e1d3562551: Pulling fs layer
+5bc81f8cebfa: Pulling fs layer
+b5040b0560a5: Pulling fs layer
+f882ca81c18d: Pulling fs layer
+1103d18d3903: Pulling fs layer
+e2b43a0d09dd: Waiting
+a55c5321a931: Waiting
+f3e1d3562551: Waiting
+5bc81f8cebfa: Waiting
+b5040b0560a5: Waiting
+1103d18d3903: Waiting
+f882ca81c18d: Waiting
+44ffa2a74454: Waiting
+467f0548395d: Download complete
+916b0eb93fde: Verifying Checksum
+916b0eb93fde: Download complete
+916b0eb93fde: Pull complete
+44ffa2a74454: Verifying Checksum
+44ffa2a74454: Download complete
+8d3664cf9b47: Verifying Checksum
+8d3664cf9b47: Download complete
+e2b43a0d09dd: Verifying Checksum
+e2b43a0d09dd: Download complete
+a55c5321a931: Verifying Checksum
+a55c5321a931: Download complete
+f3e1d3562551: Verifying Checksum
+f3e1d3562551: Download complete
+5bc81f8cebfa: Download complete
+f882ca81c18d: Verifying Checksum
+f882ca81c18d: Download complete
+1103d18d3903: Verifying Checksum
+1103d18d3903: Download complete
+050d4abeacf0: Verifying Checksum
+050d4abeacf0: Download complete
+050d4abeacf0: Pull complete
+467f0548395d: Pull complete
+44ffa2a74454: Pull complete
+8d3664cf9b47: Pull complete
+e2b43a0d09dd: Pull complete
+a55c5321a931: Pull complete
+f3e1d3562551: Pull complete
+5bc81f8cebfa: Pull complete
+b5040b0560a5: Verifying Checksum
+b5040b0560a5: Download complete
+b5040b0560a5: Pull complete
+f882ca81c18d: Pull complete
+1103d18d3903: Pull complete
+Digest: sha256:a42004464801b1d873efade58fc8b9a974bd2855362b0fd034eed9102a92c94b
+Status: Downloaded newer image for sonatype/nexus3:latest
+docker.io/sonatype/nexus3:latest

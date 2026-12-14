@@ -1,0 +1,27 @@
+=== buildx kit build start 22:17:38
+#27 CACHED
+
+#28 [stage-1  4/16] RUN chmod 0755 /usr/local/bin/opencode  && export HOME=/tmp/sbxkit-root  && opencode --version | grep -q 'opencode v2.5.0'  && rm -rf /tmp/sbxkit-root  && ! find /home/agent -uid 0 | grep -q .
+#28 CACHED
+
+#29 [stage-1 16/16] RUN mkdir -p /home/agent/.config/opencode && cat > /home/agent/.config/opencode/AGENTS.md <<'SBXKIT_AGENTS_EOF'
+#29 CACHED
+
+#30 [kit] stage sources /usr/share/sandbox/kit/kit
+#30 CACHED
+
+#31 exporting to image
+#31 exporting layers done
+#31 exporting manifest sha256:70eb4d6151290db8409e666539cb34d5ff7e791107d8175bacef06b2e7a77a2e done
+#31 exporting config sha256:7f03c7ab843994dcef65706068c1d7d88a02f15bec292f8b841f0ac7247d1899 done
+#31 exporting attestation manifest sha256:32c3ecb8144cedbe5db249538485933ba8b69ecb952a77091b1e9b7eb8a5f232 0.0s done
+#31 exporting manifest list sha256:9bc58ff0103ad491222f2dd077e4f1d2b924f8acac1321596c181cb68fc0e718 0.0s done
+#31 pushing layers done
+#31 ERROR: failed to push 127.0.0.1:8083/dotnet10-kit:1.0.0: failed to do request: Head "http://127.0.0.1:8083/v2/dotnet10-kit/blobs/sha256:3adaebdb40221938fe98a848604e1e876e3219504befa14f2c640ab2c98c55d2": dial tcp 127.0.0.1:8083: connect: connection refused
+------
+ > exporting to image:
+------
+ERROR: failed to solve: failed to push 127.0.0.1:8083/dotnet10-kit:1.0.0: failed to do request: Head "http://127.0.0.1:8083/v2/dotnet10-kit/blobs/sha256:3adaebdb40221938fe98a848604e1e876e3219504befa14f2c640ab2c98c55d2": dial tcp 127.0.0.1:8083: connect: connection refused
+
+View build details: docker-desktop://dashboard/build/multiarch/multiarch0/gzisktsgi3hjn7dxpv5q1lt0r
+=== buildx end 22:17:40 exit=0

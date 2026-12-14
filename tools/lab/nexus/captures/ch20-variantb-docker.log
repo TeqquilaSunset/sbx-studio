@@ -1,0 +1,26 @@
+=== CH-20 variant B: docker load, start 22:00:58
+duplicates of file paths not supported
+
+real	1m3.118s
+user	0m0.107s
+sys	0m0.046s
+=== loaded 22:02:01
+Error response from daemon: No such image: dotnet10:1.0.0
+
+real	0m0.436s
+user	0m0.045s
+sys	0m0.076s
+The push refers to repository [127.0.0.1:8083/dotnet10-via-docker]
+An image does not exist locally with the tag: 127.0.0.1:8083/dotnet10-via-docker
+
+real	0m0.311s
+user	0m0.045s
+sys	0m0.015s
+=== pushed 22:02:02
+Error response from daemon: No such image: 127.0.0.1:8083/dotnet10-via-docker:1.0.0
+Error response from daemon: No such image: dotnet10:1.0.0
+
+real	0m0.261s
+user	0m0.030s
+sys	0m0.030s
+=== end 22:02:03
