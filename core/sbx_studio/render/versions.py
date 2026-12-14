@@ -71,8 +71,8 @@ def _unknown_release(what: str, pinned: str) -> CodeError:
     )
 
 
-def pinned_tool_version(tool: ToolRecord, params: dict[str, JsonValue]) -> str | None:
-    """Закреплённая версия инструмента с живыми метаданными.
+def version_param_name(tool: ToolRecord) -> str | None:
+    """Имя параметра, несущего версию: единственный обязательный или `version`.
 
     В записи каталога нет отдельного поля «имя параметра с версией», поэтому
     берётся единственный обязательный параметр схемы (у dotnet — `sdk`);
@@ -83,11 +83,18 @@ def pinned_tool_version(tool: ToolRecord, params: dict[str, JsonValue]) -> str |
     properties = tool.params_schema.get("properties")
     required = tool.params_schema.get("required")
     if isinstance(required, list) and len(required) == 1:
-        name = str(required[0])
-        return _as_version_string(params.get(name))
+        return str(required[0])
     if isinstance(properties, dict) and "version" in properties:
-        return _as_version_string(params.get("version"))
+        return "version"
     return None
+
+
+def pinned_tool_version(tool: ToolRecord, params: dict[str, JsonValue]) -> str | None:
+    """Закреплённая версия инструмента с живыми метаданными (см. version_param_name)."""
+    name = version_param_name(tool)
+    if name is None:
+        return None
+    return _as_version_string(params.get(name))
 
 
 def _as_version_string(value: JsonValue | None) -> str | None:
@@ -210,20 +217,27 @@ def render_check_lines(checks: list[RecipeCheck], context: dict[str, str]) -> li
     return lines
 
 
+def _metadata_context(tool: ToolRecord, version: str, arch: AssetArch) -> dict[str, str]:
+    """Подстановки для адресов метаданных: канал, архитектура и параметр версии."""
+    context = substitution_context(version, {}, None, arch)
+    name = version_param_name(tool)
+    if name is not None:
+        context[name] = version
+    return context
+
+
 def metadata_url(tool: ToolRecord, version: str, arch: AssetArch) -> str:
     """Адрес живых метаданных выпусков с подставленными каналом и архитектурой."""
     if tool.version_source is None:
         return ""
-    return substitute(tool.version_source.url, substitution_context(version, {}, None, arch), {})
+    return substitute(tool.version_source.url, _metadata_context(tool, version, arch), {})
 
 
 def metadata_asset_name(tool: ToolRecord, version: str, arch: AssetArch) -> str:
     """Имя файла ассета из шаблона `assetName` метаданных."""
     if tool.version_source is None:
         return ""
-    return substitute(
-        tool.version_source.asset_name, substitution_context(version, {}, None, arch), {}
-    )
+    return substitute(tool.version_source.asset_name, _metadata_context(tool, version, arch), {})
 
 
 def parse_dotnet_metadata(

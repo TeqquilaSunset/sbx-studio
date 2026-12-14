@@ -107,7 +107,9 @@ def _validate_dockerfile(text: str, result: RenderResult) -> list[Issue]:
         stripped = line.strip()
         if not stripped.startswith("COPY "):
             continue
-        source = stripped.split()[1] if len(stripped.split()) > 1 else ""
+        # Первый аргумент после флагов (--chown=..., --from=...) — источник.
+        tokens = stripped.split()[1:]
+        source = next((token for token in tokens if not token.startswith("--")), "")
         if source and source not in declared:
             issues.append(
                 Issue(

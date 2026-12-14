@@ -169,7 +169,14 @@ def render_image(
 
     files: dict[str, str] = {
         KIT_DESCRIPTOR_NAME: _kit_yaml(name, image, layers, allow, deny),
-        KIT_DOCKERFILE_NAME: _dockerfile(name, image, layers, certificates, env),
+        KIT_DOCKERFILE_NAME: _dockerfile(
+            name,
+            image,
+            layers,
+            certificates,
+            env,
+            with_config=provider is not None and image.agent.kind in _AGENT_CONFIGS,
+        ),
         KIT_CHECKS_NAME: _checks(name, image, layers, groups, certificates),
         KIT_INSTRUCTIONS_NAME: _instructions(name, image, layers),
     }
@@ -418,6 +425,7 @@ def _dockerfile(
     layers: list[_Layer],
     certificates: list[CertificateSource],
     env: dict[str, str],
+    with_config: bool,
 ) -> str:
     """Dockerfile: база, слои рецептов, сертификаты, переменные, конфигурация агента."""
     agent = layers[0]
@@ -452,7 +460,7 @@ def _dockerfile(
         lines += [f'ENV {key}="{value}"' for key, value in env.items()]
 
     placement = _AGENT_CONFIGS.get(image.agent.kind)
-    if placement is not None:
+    if placement is not None and with_config:
         lines += ["", "# --- agent configuration ---", "USER agent"]
         user = "agent"
         lines.append(f"COPY --chown=agent:agent {placement.kit_path} {placement.image_path}")

@@ -38,10 +38,8 @@ def build_manifest(result: RenderResult) -> dict[str, Any]:
             "groups": groups,
             "provider": provider,
             "certificates": certificates,
-            "catalogs": {
-                "agents": result.inputs["catalog.agents"],
-                "tools": result.inputs["catalog.tools"],
-            },
+            "catalog": result.inputs["catalog"],
+            "arch": result.inputs["arch"],
         },
         "outputs": {
             path: hashlib.sha256(content.encode("utf-8")).hexdigest()
