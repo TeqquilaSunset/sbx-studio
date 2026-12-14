@@ -62,7 +62,7 @@ server.state, server.version, server.revision, server.build_id, server.api_versi
 - Структура текста стабильна: секции `Description:`, `Usage:`,
   `Available Commands:`, `Flags:`, `Global Flags:`, `Examples:`, закрывающие
   строки `Use "sbx … --help" for more information…`. Строки флагов единого
-  шаблона `  [-к,] --флаг [значение]   описание`. Парсер разобрал все строки
+  шаблона `[-к,] --флаг [значение]` и описание. Парсер разобрал все строки
   флагов обеих версий (550 и 552 флага; незакрытых строк нет).
 - Верхнеуровневая справка `sbx --help` вместо `Available Commands:` делит
   команды на группы `Sandbox Commands:`, `Management Commands:`,
@@ -84,14 +84,18 @@ server.state, server.version, server.revision, server.build_id, server.api_versi
 `--json` есть у 45 команд, `--format` — у 46 (в обеих версиях одни и те же).
 У большинства команд присутствуют оба: `--format string  Output format: table, json or yaml` и `--json  Output in JSON format`.
 
-Список команд с `--json`/`--format`: `inspect, ls, port ls/publish/unpublish,
+Список команд с `--json` или `--format` (обе версии):
+
+```text
+inspect, ls, port ls/publish/unpublish,
 prune, rm, stop, ttl, daemon status, df, diagnose, mcp auth rm/status,
 mcp inspect, mcp ls, policy approval inspect/ls, policy check http/network,
-policy inspect, policy log, policy ls, policy profile ls, secret ls
-(и `secret set-custom` — только `--format`), settings get/ls,
+policy inspect, policy log, policy ls, policy profile ls, secret ls,
+secret set-custom (только --format), settings get/ls,
 template inspect/ls/prune/rm, volume create/inspect/ls/rm, kit inspect,
 kit provenance, kit validate, kit verify, skills ls, version,
-schedule inspect/ls/rm/runs`.
+schedule inspect/ls/rm/runs
+```
 
 Не отдают JSON (в обеих версиях): `kit builder status` (флага нет, разбор
 текста — как и записано в 7.3), `template inspect` без `--cloud` — и др.
