@@ -36,6 +36,7 @@ from pathlib import Path
 
 import psutil  # type: ignore[import-untyped]
 
+from sbx_studio.app import paths
 from sbx_studio.store.settings import SettingsStore
 
 _logger = logging.getLogger(__name__)
@@ -99,14 +100,8 @@ class StopResult:
 
 
 def default_data_dir() -> Path:
-    """Каталог данных приложения: ``%LOCALAPPDATA%\\sbx-studio`` (5.1)."""
-    if sys.platform == "win32":
-        base = os.environ.get("LOCALAPPDATA")
-        if not base:
-            raise LauncherError("LOCALAPPDATA is not set")
-        return Path(base) / "sbx-studio"
-    # Другие платформы на этапе 1 не поддерживаются, но тестам нужен путь.
-    return Path.home() / ".local" / "share" / "sbx-studio"
+    """Каталог данных приложения — тот же, что у ядра (`app.paths`, 5.1)."""
+    return paths.default_data_dir()
 
 
 def _http(

@@ -2,24 +2,45 @@
 
 Другой логики здесь нет: запуск ядра — в `app/lifecycle.py`, подключение к
 работающему ядру и команды браузерной оболочки — в `app/launcher.py`.
+
+Команды (NFR-PKG-02):
+
+- `sbx-studio` — открыть интерфейс в браузере: подключиться к работающему ядру
+  или запустить его; повторный вызов не создаёт второй сервер;
+- `sbx-studio serve …` — запустить ядро и напечатать строку готовности;
+- `sbx-studio status` — состояние ядра (код 3 — не запущено);
+- `sbx-studio stop` — остановить ядро.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
+import webbrowser
 from pathlib import Path
 from typing import Any
 
 from sbx_studio import __version__
+from sbx_studio.app import launcher
 from sbx_studio.app.config import EXIT_USAGE, AppConfig, ConfigError
+
+EXIT_FAILED = 1
+# Как в LSB для «не запущено»; совпадает с кодом «уже запущено» у serve (10.3.2).
+EXIT_NOT_RUNNING = 3
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Собирает разборщик аргументов консольной команды."""
     parser = argparse.ArgumentParser(prog="sbx-studio")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    # Запуск без подкоманды — открыть интерфейс в браузере.
+    parser.add_argument("--data-dir", default=None, help="каталог данных приложения")
+    parser.add_argument("--demo", action="store_true", help="демо-режим без настоящего sbx")
+    parser.add_argument(
+        "--no-browser", action="store_true", help="не открывать браузер, напечатать адрес"
+    )
     sub = parser.add_subparsers(dest="command")
     serve = sub.add_parser("serve", help="запустить ядро и напечатать строку готовности")
     serve.add_argument("--host", default="127.0.0.1", help="только 127.0.0.1 (NFR-SEC-01)")
@@ -39,25 +60,60 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "serve":
         return _serve(args)
-    # status, stop и запуск без аргументов — тонкие обёртки над launcher (10.3.4);
-    # импорт ленивый: модуль launcher делает другой исполнитель, поэтому mypy его
-    # ещё не видит и вызовы приводятся к коду выхода явно.
-    try:
-        from sbx_studio.app import launcher  # type: ignore[attr-defined]
-    except ImportError:
-        print(
-            "sbx-studio: browser shell (launcher) is not part of this build yet, "
-            "use 'serve' to run the core",
-            file=sys.stderr,
-        )
-        return EXIT_USAGE
     if args.command == "status":
-        code, report = launcher.status(args)
-        print(report, flush=True)
-        return int(code)
+        return _status(args)
     if args.command == "stop":
-        return int(launcher.stop(args))
-    return int(launcher.launch(args))
+        return _stop(args)
+    return _open(args)
+
+
+def _data_dir(args: argparse.Namespace) -> Path | None:
+    return Path(args.data_dir) if args.data_dir else None
+
+
+def _fail(error: Exception) -> int:
+    print(f"sbx-studio: {error}", file=sys.stderr)
+    return EXIT_FAILED
+
+
+def _open(args: argparse.Namespace) -> int:
+    """Открыть интерфейс: работающее ядро или новый запуск (10.3.4, FR-APP-04)."""
+    shown: list[str] = []
+    try:
+        result = launcher.open_or_start(
+            data_dir=_data_dir(args),
+            demo=args.demo,
+            # Без браузера адрес с билетом возвращается вызывающему, а не открывается.
+            opener=shown.append if args.no_browser else webbrowser.open,
+        )
+    except launcher.LauncherError as error:
+        return _fail(error)
+    # Адрес с билетом печатается, только когда браузер не открывался: билет одноразовый.
+    address = shown[0] if args.no_browser and shown else f"http://127.0.0.1:{result.port}/"
+    print(_json({"url": address, "started": result.started, "port": result.port}), flush=True)
+    return 0
+
+
+def _status(args: argparse.Namespace) -> int:
+    try:
+        state = launcher.status(data_dir=_data_dir(args))
+    except launcher.LauncherError as error:
+        return _fail(error)
+    print(_json(dataclasses.asdict(state)), flush=True)
+    return 0 if state.running else EXIT_NOT_RUNNING
+
+
+def _stop(args: argparse.Namespace) -> int:
+    try:
+        result = launcher.stop(data_dir=_data_dir(args))
+    except launcher.LauncherError as error:
+        return _fail(error)
+    print(_json(dataclasses.asdict(result)), flush=True)
+    return 0 if result.stopped or not result.running_before else EXIT_FAILED
+
+
+def _json(payload: dict[str, Any]) -> str:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
 def _serve(args: argparse.Namespace) -> int:
@@ -79,7 +135,7 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _emit_ready(payload: dict[str, Any]) -> None:
-    """Единственная печать в стандартный поток: строка готовности (10.3.2)."""
+    """Единственная печать строки готовности — здесь (10.3.2)."""
     print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
