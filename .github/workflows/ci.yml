@@ -1,0 +1,171 @@
+name: Конвейер
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: Документы
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npx --yes markdownlint-cli2@0.24.2
+      - name: Ссылки в документах
+        run: node tools/check-doc-links.mjs
+
+  core:
+    name: Ядро
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run lint-imports
+      - run: uv run pytest
+
+  web:
+    name: Интерфейс
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm format:check
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm check:csp
+
+  e2e:
+    name: Сквозные сценарии
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
+  build:
+    name: Сборка
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            desktop/pnpm-lock.yaml
+      - name: Пакет ядра
+        working-directory: core
+        run: uv build
+      - name: Интерфейс
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm check:csp
+      - name: Оболочка
+        working-directory: desktop
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Артефакты и контрольные суммы
+        shell: pwsh
+        run: |
+          Compress-Archive -Path web/dist -DestinationPath web-dist.zip
+          Compress-Archive -Path desktop/out -DestinationPath desktop-out.zip
+          $files = @(Get-ChildItem core/dist/*) + @('web-dist.zip', 'desktop-out.zip')
+          $lines = $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), (Split-Path $_.FullName -Leaf) }
+          Set-Content -Path SHA256SUMS.txt -Value $lines -Encoding ascii
+          Get-Content SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: |
+            core/dist/
+            web-dist.zip
+            desktop-out.zip
+            SHA256SUMS.txt
+          retention-days: 14
+
+  supply-chain:
+    name: Цепочка поставки
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+      - name: Файлы блокировки актуальны
+        working-directory: core
+        run: uv lock --check
+      - name: Известные уязвимости в зависимостях ядра
+        working-directory: core
+        run: uv export --frozen --no-emit-project --no-hashes --all-groups | uvx pip-audit -r /dev/stdin
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Известные уязвимости в зависимостях интерфейса и оболочки
+        run: |
+          pnpm --dir web audit --audit-level high
+          pnpm --dir desktop audit --audit-level high

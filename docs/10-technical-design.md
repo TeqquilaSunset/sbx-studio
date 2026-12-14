@@ -22,7 +22,7 @@
 
 ## 10.2 Репозиторий и модули
 
-```
+```text
 sbx-studio/
 ├── core/                       пакет sbx-studio-core
 │   ├── pyproject.toml
@@ -79,9 +79,9 @@ sbx-studio/
 3. Открывается сокет на свободном порту, поднимается HTTP-сервер, восстанавливается история операций (10.6.6).
 4. В стандартный вывод печатается одна строка — сигнал готовности:
 
-```json
-{"event":"ready","version":"0.1.0","pid":1234,"port":52341,"ticket":"<43 символа>","ticketTtlSec":60,"demo":false}
-```
+   ```json
+   {"event":"ready","version":"0.1.0","pid":1234,"port":52341,"ticket":"<43 символа>","ticketTtlSec":60,"demo":false}
+   ```
 
 5. Пишется `run/instance.json`: идентификатор процесса, порт, время запуска, версия.
 
@@ -138,7 +138,7 @@ CORS не включается. WebSocket проверяет `Origin` и cookie 
 
 Заголовок собирается на запуске с фактическим портом:
 
-```
+```text
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;
 font-src 'self'; connect-src 'self' ws://127.0.0.1:<порт> ws://localhost:<порт>;
 object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
@@ -204,7 +204,7 @@ object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
 
 ### 10.6.1 Состояния
 
-```
+```text
 queued → running → succeeded
                  → failed
                  → interrupted        отмена, падение ядра, выход
@@ -342,7 +342,7 @@ OpenAPI-схема генерируется FastAPI; типы клиента д�
 
 ### 10.10.2 Структура
 
-```
+```text
 web/src/
 ├── app/          маршрутизатор, провайдеры, инициализация языка и темы
 ├── pages/        компоненты маршрутов

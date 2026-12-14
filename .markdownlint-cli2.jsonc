@@ -1,0 +1,14 @@
+{
+  "config": {
+    "MD013": false,
+    "MD033": false,
+    "MD034": false,
+    "MD036": false,
+    "MD041": false,
+    "MD060": false,
+    "MD024": { "siblings_only": true },
+    "MD026": { "punctuation": ".,;:!。，；：!" }
+  },
+  "globs": ["docs/**/*.md", "design-system/*.md", "README.md", "AGENTS.md", "SECURITY.md", ".github/**/*.md", "tools/**/*.md", "fixtures/**/*.md", "core/README.md", "web/README.md", "desktop/README.md"],
+  "ignores": ["**/node_modules/**", ".worktrees/**", "**/lab/nexus/scratch/**"]
+}
