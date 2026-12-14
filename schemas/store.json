@@ -1,0 +1,145 @@
+{
+  "$defs": {
+    "SchemaVersion": {
+      "const": 1,
+      "type": "integer"
+    },
+    "StoreAuth": {
+      "additionalProperties": false,
+      "description": "Способ входа в хранилище; значение ключа не хранится (5.9).",
+      "properties": {
+        "method": {
+          "enum": [
+            "credentials",
+            "anonymous"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "username": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Username"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "title": "StoreAuth",
+      "type": "object"
+    },
+    "StoreFile": {
+      "additionalProperties": false,
+      "description": "Файловое хранилище (5.9).",
+      "properties": {
+        "type": {
+          "enum": [
+            "nexus-raw",
+            "s3",
+            "webdav",
+            "http",
+            "github-release"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "repository": {
+          "title": "Repository",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "repository"
+      ],
+      "title": "StoreFile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Хранилище образов `stores/<id>.yaml` (5.9).",
+  "properties": {
+    "schema": {
+      "$ref": "#/$defs/SchemaVersion",
+      "default": 1
+    },
+    "title": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "oci",
+        "file"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "endpoint": {
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+    },
+    "namespace": {
+      "minLength": 1,
+      "title": "Namespace",
+      "type": "string"
+    },
+    "pathPrefix": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pathprefix"
+    },
+    "auth": {
+      "$ref": "#/$defs/StoreAuth"
+    },
+    "ca": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ca"
+    },
+    "file": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StoreFile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "title",
+    "kind",
+    "endpoint",
+    "namespace",
+    "auth"
+  ],
+  "title": "Store",
+  "type": "object"
+}

@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "SchemaVersion": {
+      "const": 1,
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Манифест `library.yaml` (5.2.1).",
+  "properties": {
+    "schema": {
+      "$ref": "#/$defs/SchemaVersion",
+      "default": 1
+    },
+    "title": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "title": "LibraryManifest",
+  "type": "object"
+}

@@ -1,0 +1,184 @@
+{
+  "$defs": {
+    "ImageAgent": {
+      "additionalProperties": false,
+      "description": "Агент образа: `opencode` или `shell` (5.2.5, 5.2.8).",
+      "properties": {
+        "kind": {
+          "enum": [
+            "opencode",
+            "shell"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "release": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ImageAgent",
+      "type": "object"
+    },
+    "ImageNetwork": {
+      "additionalProperties": false,
+      "description": "Сеть образа: группы, отдельные хосты, запреты, службы хоста (5.2.5).",
+      "properties": {
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "allow": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allow",
+          "type": "array"
+        },
+        "deny": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Deny",
+          "type": "array"
+        },
+        "hostServices": {
+          "items": {
+            "pattern": "^localhost:\\d{1,5}$",
+            "type": "string"
+          },
+          "title": "Hostservices",
+          "type": "array"
+        }
+      },
+      "title": "ImageNetwork",
+      "type": "object"
+    },
+    "ImageServer": {
+      "additionalProperties": false,
+      "description": "Сервер агента образа (5.2.5); значения по умолчанию — автозапуск, порт 4096.",
+      "properties": {
+        "autostart": {
+          "default": true,
+          "title": "Autostart",
+          "type": "boolean"
+        },
+        "port": {
+          "default": 4096,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        }
+      },
+      "title": "ImageServer",
+      "type": "object"
+    },
+    "SchemaVersion": {
+      "const": 1,
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Образ `images/<имя>.yaml` (5.2.5).",
+  "properties": {
+    "schema": {
+      "$ref": "#/$defs/SchemaVersion",
+      "default": 1
+    },
+    "title": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    },
+    "agent": {
+      "$ref": "#/$defs/ImageAgent"
+    },
+    "tools": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        ]
+      },
+      "title": "Tools",
+      "type": "array"
+    },
+    "network": {
+      "$ref": "#/$defs/ImageNetwork"
+    },
+    "env": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Env",
+      "type": "object"
+    },
+    "certificates": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Certificates",
+      "type": "array"
+    },
+    "provider": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Provider"
+    },
+    "server": {
+      "$ref": "#/$defs/ImageServer"
+    },
+    "instructions": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Instructions"
+    }
+  },
+  "required": [
+    "title",
+    "version",
+    "agent"
+  ],
+  "title": "Image",
+  "type": "object"
+}

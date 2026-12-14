@@ -1,0 +1,61 @@
+{
+  "$defs": {
+    "SchemaVersion": {
+      "const": 1,
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Сетевая группа `groups/<имя>.yaml` (5.2.2).",
+  "properties": {
+    "schema": {
+      "$ref": "#/$defs/SchemaVersion",
+      "default": 1
+    },
+    "title": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "comment": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Comment"
+    },
+    "hosts": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Hosts",
+      "type": "array"
+    },
+    "probe": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Probe"
+    }
+  },
+  "required": [
+    "title",
+    "hosts"
+  ],
+  "title": "NetworkGroup",
+  "type": "object"
+}
