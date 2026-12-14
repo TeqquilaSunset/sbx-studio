@@ -44,3 +44,6 @@ tools/lab/nexus/.lab.env
 tools/lab/nexus/scratch/
 tools/lab/nexus/captures/*.tar
 tools/lab/nexus/captures/*.bin
+
+# Локальные настройки агентов ZCode
+.zcode/
