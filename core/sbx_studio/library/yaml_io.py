@@ -1,0 +1,339 @@
+"""Чтение и запись YAML библиотеки с обратным кругом (разделы 10.7.2 и 10.7.4).
+
+ruamel.yaml в режиме круга: комментарии, порядок ключей, кавычки и стиль блоков
+сохраняются; длинные строки не переносятся; не-ASCII выводится без экранирования;
+чтение в байтах, запись с тем же переводом строк (CRLF и LF не смешиваются).
+
+В ruamel.yaml 0.19.1 rt-эмиттер пишет элементы блочных последовательностей на
+колонке ключа (indentless); `IndentedSeqEmitter` возвращает обычное поведение —
+элемент `- ` с отступом, как в ruamel 0.18. Для файлов в indentless-стиле
+используется базовый эмиттер (стиль определяется при чтении).
+
+Запись атомарная; предыдущая версия файла — в `.studio/history/`, хранятся
+последние пять.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.emitter import RoundTripEmitter
+from ruamel.yaml.error import YAMLError
+from ruamel.yaml.scalarstring import ScalarString
+
+from sbx_studio.store.atomic import atomic_write_bytes
+
+HISTORY_LIMIT = 5
+
+
+@dataclass(frozen=True)
+class YamlFormatting:
+    """Оформление исходного файла, которое нужно воспроизвести при записи."""
+
+    newline: str = "\n"
+    has_bom: bool = False
+    explicit_start: bool = False
+    keep_document_end: bool = False
+    seq_indent: int = 2
+    map_indent: int = 2
+    indentless_seq: bool = False
+
+
+NEW_FORMATTING = YamlFormatting()
+
+_BOM = b"\xef\xbb\xbf"
+
+
+class YamlReadError(Exception):
+    """Ошибка чтения YAML: сообщение парсера с файлом, строкой и столбцом (FR-LIB-05)."""
+
+    def __init__(self, message: str, line: int | None = None, column: int | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.line = line
+        self.column = column
+
+
+class IndentedSeqEmitter(RoundTripEmitter):
+    """rt-эмиттер ruamel 0.19 с отступом элементов блочных последовательностей.
+
+    В 0.19.1 элементы пишутся на колонке ключа; здесь возвращено поведение
+    ruamel 0.18: `key:` перевод строки, отступ, `- элемент`.
+    """
+
+    def expect_block_sequence(self) -> None:
+        indentless = False
+        if not self.mapping_context and not self.compact_seq_seq and self.column != 0:
+            self.write_line_break()
+        self.increase_indent(flow=False, sequence=True, indentless=indentless)
+        self.state = self.expect_first_block_sequence_item
+
+    def expect_scalar(self) -> None:
+        # Скаляр элемента последовательности выравнивается на колонку тире+2,
+        # а не на indent + best_map_indent (иначе лишние пробелы при отступе != 2).
+        if (
+            self.sequence_context
+            and not self.flow_level
+            and getattr(self.event, "style", None) not in ("|", ">")
+        ):
+            current = self.indent
+            self.indents.append(current, True)
+            if current is not None:
+                self.indent = current + 2
+            self.process_scalar()
+            self.indent = self.indents.pop()
+            self.state = self.states.pop()
+            return
+        super().expect_scalar()
+
+
+def make_yaml(formatting: YamlFormatting) -> YAML:
+    """Настроенный YAML в режиме круга по таблице 10.7.2."""
+    yaml = YAML()
+    yaml.preserve_quotes = True
+    yaml.width = 10**6
+    yaml.allow_unicode = True
+    yaml.explicit_start = formatting.explicit_start
+    yaml.map_indent = formatting.map_indent
+    if not formatting.indentless_seq:
+        yaml.sequence_indent = formatting.seq_indent
+        yaml.Emitter = IndentedSeqEmitter
+    return yaml
+
+
+def has_mixed_newlines(raw: bytes) -> bool:
+    """Истинно, если в файле больше одного вида перевода строки — круг не воспроизводит."""
+    crlf = raw.count(b"\r\n")
+    lone_lf = raw.count(b"\n") - crlf
+    lone_cr = raw.count(b"\r") - crlf
+    kinds = (crlf > 0) + (lone_lf > 0) + (lone_cr > 0)
+    return kinds > 1
+
+
+def formatting_from_bytes(raw: bytes) -> YamlFormatting:
+    """Определяет оформление файла: перевод строк, BOM, маркеры, отступы."""
+    text = raw.decode("utf-8-sig")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    explicit_start = _has_explicit_start(text)
+    keep_document_end = text.rstrip("\r\n").endswith("...")
+    seq_indent, indentless = _detect_sequence_style(text)
+    map_indent = _detect_map_indent(text)
+    return YamlFormatting(
+        newline=newline,
+        has_bom=raw.startswith(_BOM),
+        explicit_start=explicit_start,
+        keep_document_end=keep_document_end,
+        seq_indent=seq_indent,
+        map_indent=map_indent,
+        indentless_seq=indentless,
+    )
+
+
+def load_file(path: Path) -> tuple[CommentedMap, YamlFormatting]:
+    """Читает файл YAML в байтах и возвращает дерево узлов с его оформлением."""
+    raw = path.read_bytes()
+    formatting = formatting_from_bytes(raw)
+    return load_bytes(raw, formatting)
+
+
+def load_bytes(
+    raw: bytes, formatting: YamlFormatting | None = None
+) -> tuple[CommentedMap, YamlFormatting]:
+    """Разбирает байты YAML; синтаксическая ошибка даёт YamlReadError со строкой и столбцом."""
+    if formatting is None:
+        formatting = formatting_from_bytes(raw)
+    text = raw.decode("utf-8-sig")
+    yaml = make_yaml(formatting)
+    try:
+        node = yaml.load(text)
+    except YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        if mark is None:
+            mark = getattr(error, "context_mark", None)
+        if mark is not None:
+            raise YamlReadError(
+                str(error.problem if hasattr(error, "problem") else error),
+                mark.line + 1,
+                mark.column + 1,
+            ) from error
+        raise YamlReadError(str(error)) from error
+    if node is None:
+        raise YamlReadError("document is empty", 1, 1)
+    if not isinstance(node, CommentedMap):
+        raise YamlReadError("document is not a mapping", 1, 1)
+    return node, formatting
+
+
+def dump_bytes(node: CommentedMap, formatting: YamlFormatting) -> bytes:
+    """Собирает байты файла: тот же перевод строк, тот же BOM, без переноса строк."""
+    yaml = make_yaml(formatting)
+    buffer = io.StringIO()
+    yaml.dump(node, buffer)
+    text = buffer.getvalue()
+    if not formatting.keep_document_end and text.endswith("...\n"):
+        # Маркер конца документа, добавленный эмиттером после `|+`, в исходнике не был.
+        text = text[:-4]
+    text = text.replace("\r\n", "\n").replace("\n", formatting.newline)
+    data = text.encode("utf-8")
+    if formatting.has_bom:
+        data = _BOM + data
+    return data
+
+
+def save_document(
+    root: Path, relative: PurePosixPath, node: CommentedMap, formatting: YamlFormatting
+) -> bool:
+    """Атомарно заменяет файл; предыдущая версия — в `.studio/history/` (10.7.4).
+
+    Возвращает истину, если файл изменился; неизменённый документ не пишется.
+    """
+    path = root.joinpath(*relative.parts)
+    data = dump_bytes(node, formatting)
+    if path.exists():
+        current = path.read_bytes()
+        if current == data:
+            return False
+        _save_history(root, relative, current)
+    atomic_write_bytes(path, data)
+    return True
+
+
+def _save_history(root: Path, relative: PurePosixPath, current: bytes) -> None:
+    directory = root / ".studio" / "history" / Path(*relative.parts).parent
+    directory.mkdir(parents=True, exist_ok=True)
+    name = relative.name
+    # 4 -> 5, 3 -> 4, ..., 1 -> 2; самая старая (5) стирается; текущая становится 1.
+    oldest = directory / f"{name}.{HISTORY_LIMIT}"
+    oldest.unlink(missing_ok=True)
+    for number in range(HISTORY_LIMIT - 1, 0, -1):
+        source = directory / f"{name}.{number}"
+        if source.exists():
+            source.rename(directory / f"{name}.{number + 1}")
+    (directory / f"{name}.1").write_bytes(current)
+
+
+def new_map(data: dict[str, Any]) -> CommentedMap:
+    """Строит дерево узлов из словаря; None-значения не пишутся (необязательные поля)."""
+    node = CommentedMap()
+    for key, value in data.items():
+        if value is None:
+            continue
+        node[key] = _new_value(value)
+    return node
+
+
+def _new_value(value: object) -> object:
+    if isinstance(value, dict):
+        return new_map(value)
+    if isinstance(value, (list, tuple)):
+        seq = CommentedSeq()
+        for item in value:
+            if item is None:
+                continue
+            seq.append(_new_value(item))
+        return seq
+    return value
+
+
+def merge_map(node: CommentedMap, data: dict[str, Any]) -> None:
+    """Вливает словарь в существующее дерево, сохраняя комментарии (10.7.4).
+
+    Ключи, исчезнувшие из словаря, удаляются; значения обновляются; вложенные
+    отображения сливаются рекурсивно; неизменённые значения и списки остаются
+    как были (с комментариями у элементов).
+    """
+    for key in list(node.keys()):
+        if key not in data:
+            del node[key]
+    for key, value in data.items():
+        if value is None:
+            if key in node:
+                del node[key]
+            continue
+        existing = node.get(key)
+        if isinstance(value, dict) and isinstance(existing, CommentedMap):
+            merge_map(existing, value)
+            continue
+        if isinstance(value, (list, tuple)) and isinstance(existing, CommentedSeq):
+            if to_plain(existing) == to_plain(_new_value(value)):
+                continue
+            if len(existing) == len(value):
+                # Равная длина: элементы правятся на месте, стиль и комментарии сохраняются.
+                for index, item in enumerate(value):
+                    item_existing = existing[index]
+                    if to_plain(item_existing) == to_plain(item):
+                        continue
+                    existing[index] = _keep_style(item_existing, _new_value(item))
+                continue
+            # Список перестраивается целиком; комментарии у элементов не сохраняются.
+        if to_plain(existing) == to_plain(value):
+            continue
+        node[key] = _keep_style(existing, _new_value(value))
+
+
+def to_plain(value: object) -> object:
+    """Приводит узел ruamel к обычным dict/list/str для сравнения и передачи в модели."""
+    if isinstance(value, dict):
+        return {str(key): to_plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [to_plain(item) for item in value]
+    if isinstance(value, str):
+        return str(value)
+    return value
+
+
+def _keep_style(existing: object, value: object) -> object:
+    """Строке-замене сохраняет стиль кавычек исходного значения."""
+    if (
+        isinstance(existing, ScalarString)
+        and isinstance(value, str)
+        and not isinstance(value, ScalarString)
+    ):
+        return type(existing)(value)
+    return value
+
+
+def _has_explicit_start(text: str) -> bool:
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        return line.startswith("---")
+    return False
+
+
+def _detect_sequence_style(text: str) -> tuple[int, bool]:
+    """Сдвиг элементов списков относительно ключа; 0 — indentless-стиль исходника."""
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r"^( *)- ", line)
+        if match is None:
+            continue
+        item_indent = len(match.group(1))
+        for previous in reversed(lines[:index]):
+            if not previous.strip() or previous.lstrip().startswith("#"):
+                continue
+            key_indent = len(previous) - len(previous.lstrip(" "))
+            if key_indent < item_indent:
+                return item_indent - key_indent, False
+            if key_indent == item_indent:
+                return 0, True
+    return 2, False
+
+
+def _detect_map_indent(text: str) -> int:
+    indent = None
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith(("#", "- ")):
+            continue
+        match = re.match(r"^( +)[^:\s][^:]*:(\s|$)", line)
+        if match is not None:
+            width = len(match.group(1))
+            if indent is None or width < indent:
+                indent = width
+    return indent if indent is not None and 1 <= indent <= 9 else 2
