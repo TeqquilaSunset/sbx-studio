@@ -1,0 +1,13 @@
+# Утилиты разработки
+
+| Утилита | Назначение и запуск (из корня репозитория) |
+|---|---|
+| `record_sbx.py` | запись очищенных ответов `sbx` CLI в `fixtures/sbx/`; запуск: `uv run --no-project --python 3.12 python tools/record_sbx.py --help` |
+| `gen_schemas.py` | генерация JSON-схем в `schemas/` из моделей ядра; запуск: `uv run --project core python tools/gen_schemas.py` |
+| `check-doc-links.mjs` | проверка относительных ссылок в документах; запуск: `node tools/check-doc-links.mjs` |
+| `ci_local.py` | локальный прогон заданий `.github/workflows/ci.yml`; запуск: `uv run --no-project --python 3.12 python tools/ci_local.py [--list] [core,web]` |
+| `checks/` | разовые проверки глав (CH-03, CH-18, CH-19), у каждой свой `RESULTS.md` |
+| `lab/nexus/` | стенд Nexus Repository 3 для проверок CH-20…CH-25, см. `tools/lab/nexus/README.md` |
+
+`ci_local.py` без аргументов запускает все задания, `--list` печатает шаги без выполнения,
+аргументы `core,web` выбирают задания; сверка множества заданий с `ci.yml` идёт при каждом запуске.
