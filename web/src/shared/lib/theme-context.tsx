@@ -17,7 +17,6 @@ import {
   THEMES,
   applyTheme,
   readInitialSettings,
-  resolveTheme,
   prefersDark,
   type Accent,
   type ResolvedTheme,

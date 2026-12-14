@@ -1,0 +1,148 @@
+{
+  "gallery": {
+    "title": "Design system showcase",
+    "subtitle": "Base components in all states. Theme, accent and language switch without reload.",
+    "appearance": "Appearance",
+    "theme": "Theme",
+    "accent": "Accent",
+    "language": "Language",
+    "sectionButtons": "Buttons",
+    "sectionFields": "Inputs and toggles",
+    "sectionStatus": "Status labels",
+    "sectionData": "Data and copying",
+    "sectionTable": "Table",
+    "sectionEmpty": "Empty state",
+    "sectionBanner": "Banner",
+    "sectionErrors": "Error card",
+    "sectionDialogs": "Dialogs",
+    "sectionSteps": "Operation steps",
+    "sectionProgress": "Progress",
+    "sectionNotifications": "Notifications",
+    "sectionTabs": "Tabs",
+    "sectionKeyValue": "Key–value pairs"
+  },
+  "status": {
+    "aria": "Status: {{label}}"
+  },
+  "button": {
+    "loading": "Running…"
+  },
+  "field": {
+    "label": "Sandbox address",
+    "hint": "Changes the client address; applies after restart",
+    "error": "The address is taken by another process",
+    "warning": "Port is outside the recommended range",
+    "monoLabel": "Image template",
+    "monoHint": "Format: name:tag",
+    "placeholder": "127.0.0.1:4096"
+  },
+  "select": {
+    "label": "Shell",
+    "placeholder": "Choose a shell",
+    "bash": "bash",
+    "pwsh": "pwsh"
+  },
+  "checkbox": {
+    "label": "Keep operation log"
+  },
+  "radio": {
+    "group": "Open client in",
+    "browser": "Browser",
+    "terminal": "Terminal"
+  },
+  "switch": {
+    "label": "Telemetry"
+  },
+  "copyable": {
+    "command": "sbx run dotnet10",
+    "address": "http://127.0.0.1:4096",
+    "hash": "sha256:3f9c1b…8e21",
+    "secret": "a93f-11c2-77be-4501",
+    "copied": "Copied"
+  },
+  "table": {
+    "name": "Name",
+    "ports": "Ports",
+    "state": "State",
+    "loading": "Loading the list…",
+    "empty": "No sandboxes yet",
+    "error": "The list is unavailable",
+    "rowSelected": "Row {{name}} selected"
+  },
+  "empty": {
+    "title": "Templates will appear here",
+    "description": "Build an image to create the first template",
+    "action": "Build image",
+    "titleOnly": "No operations yet"
+  },
+  "banner": {
+    "title": "sbx not found",
+    "description": "Check the installation and the executable path in settings",
+    "action": "Open settings",
+    "demo": "Demo: no real sbx"
+  },
+  "errorCard": {
+    "title": "Network rule was not granted",
+    "what": "What happened",
+    "whatText": "Command {{command}} exited with code {{code}} on rule 22 of 35; a retry will grant the remaining 14.",
+    "why": "Why",
+    "whyText": "The daemon refuses rules: it is restarting after a settings change.",
+    "whatToDo": "What to do",
+    "whatToDoText": "Wait until the daemon responds (about 30 s), then retry.",
+    "exitCode": "exit code",
+    "command": "sbx policy allow network"
+  },
+  "dialog": {
+    "confirmTitle": "Stopping sandbox dotnet10",
+    "confirmText": "Clients will lose connection; disk state is kept.",
+    "destructiveTitle": "Deleting image corp-oc 1.0.0",
+    "destructiveText": "This action cannot be undone.",
+    "consequencesTitle": "Will be lost",
+    "consequence1": "the image and its layers",
+    "consequence2": "templates built on this image",
+    "keepsTitle": "Will be kept",
+    "keep1": "build log entries",
+    "nameLabel": "Type the image name to confirm",
+    "nameHint": "Matching the name enables the button",
+    "delete": "Delete"
+  },
+  "steps": {
+    "aria": "Operation steps",
+    "title": "Launch: dotnet10",
+    "findTemplate": "Looking up template dotnet10:1.0.0 in the store",
+    "createSandbox": "Creating sandbox dotnet10 from the template",
+    "agentServer": "Setting up the agent server: {{addr}}",
+    "networkRules": "Granting image network rules: {{done}} of {{total}}",
+    "bindFolder": "Binding /home/agent/ws to the project folder",
+    "password": "Setting the server password and restarting the server"
+  },
+  "progress": {
+    "aria": "Build: {{percent}}%",
+    "detail": "{{received}} of {{total}} · {{speed}} — {{state}}",
+    "elapsedAria": "{{time}} elapsed",
+    "elapsed": "{{time}} — downloading"
+  },
+  "notification": {
+    "successTitle": "Template saved",
+    "successText": "dotnet10:1.0.0 added to the library",
+    "errorTitle": "Check failed",
+    "errorText": "The smoke test ended with an error; details are in the log",
+    "action": "Open log"
+  },
+  "tabs": {
+    "aria": "Card sections",
+    "settings": "Settings",
+    "network": "Network",
+    "log": "Log",
+    "logError": "Log: error",
+    "panelSettings": "Sandbox settings",
+    "panelNetwork": "Sandbox network rules"
+  },
+  "keyValue": {
+    "version": "Version",
+    "address": "Address",
+    "size": "Size",
+    "uptime": "Uptime",
+    "policy": "Policy"
+  }
+}
