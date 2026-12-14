@@ -1,0 +1,105 @@
+import json
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from sbx_studio.store.settings import LibraryRef, Settings, SettingsStore, new_library_id
+
+
+def _store(tmp_path: Path) -> SettingsStore:
+    return SettingsStore(tmp_path / "data" / "settings.json")
+
+
+def test_defaults_when_file_is_missing(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+
+    assert store.data.accent == "blue"
+    assert store.data.language == "auto"
+    assert store.data.libraries == []
+
+
+def test_update_is_validated_persisted_and_readable(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    first = LibraryRef(id=new_library_id(), name="Рабочая", path="C:/libs/work")
+    store.update(
+        lambda s: (
+            setattr(s, "libraries", [first]),
+            setattr(s, "current_library", first.id),
+            setattr(s, "theme", "dark"),
+        )
+    )
+
+    on_disk = json.loads(store.path.read_text(encoding="utf-8"))
+    reloaded = SettingsStore(store.path).data
+
+    assert on_disk["currentLibrary"] == first.id
+    assert on_disk["libraries"][0]["name"] == "Рабочая"
+    assert reloaded.theme == "dark"
+    assert reloaded.libraries == [first]
+    assert store.path.read_bytes().endswith(b"\n")
+
+
+def test_invalid_change_leaves_file_untouched(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.replace(Settings(theme="dark"))
+    before = store.path.read_bytes()
+
+    with pytest.raises(ValidationError):
+        store.update(lambda s: setattr(s, "accent", "pink"))
+
+    assert store.path.read_bytes() == before
+    assert store.data.theme == "dark"
+
+
+def test_corrupt_file_is_set_aside_and_defaults_used(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.path.parent.mkdir(parents=True)
+    store.path.write_text("{ not json", encoding="utf-8")
+
+    data = SettingsStore(store.path).data
+
+    assert data == Settings()
+    backups = list(store.path.parent.glob("settings.json.corrupt-*"))
+    assert len(backups) == 1
+
+
+def test_unknown_field_from_newer_version_is_ignored(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.path.parent.mkdir(parents=True)
+    store.path.write_text(
+        json.dumps({"version": 1, "theme": "dark", "futureField": 1}), encoding="utf-8"
+    )
+
+    assert SettingsStore(store.path).data.theme == "dark"
+
+
+def test_current_library_always_points_to_existing_entry(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    a = LibraryRef(id=new_library_id(), name="A", path="C:/a")
+    b = LibraryRef(id=new_library_id(), name="B", path="C:/b")
+    store.replace(Settings(libraries=[a, b], current_library=b.id))
+
+    after_delete = store.update(lambda s: setattr(s, "libraries", [a]))
+
+    assert after_delete.current_library == a.id
+    assert store.update(lambda s: setattr(s, "libraries", [])).current_library is None
+
+
+def test_concurrent_updates_do_not_lose_writes(tmp_path: Path) -> None:
+    import threading
+
+    store = _store(tmp_path)
+    barrier = threading.Barrier(8)
+
+    def add(index: int) -> None:
+        barrier.wait()
+        store.update(lambda s: setattr(s, "onboarding", {**s.onboarding, f"step{index}": index}))
+
+    threads = [threading.Thread(target=add, args=(i,)) for i in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(store.data.onboarding) == [f"step{i}" for i in range(8)]

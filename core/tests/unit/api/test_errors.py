@@ -1,0 +1,104 @@
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+
+from sbx_studio.api.errors import (
+    ApiError,
+    bad_request,
+    conflict,
+    install_error_handlers,
+    not_found,
+    unauthorized,
+)
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
+
+
+class _Body(BaseModel):
+    name: str
+
+
+@pytest.fixture
+def client() -> TestClient:
+    app = FastAPI()
+    install_error_handlers(app)
+
+    @app.get("/api/v1/boom")
+    async def _boom() -> None:
+        raise conflict(
+            "library.file_changed", params={"path": "images/a.yaml"}, technical="hash mismatch"
+        )
+
+    @app.get("/api/v1/missing")
+    async def _missing() -> None:
+        raise not_found("operation.not_found", params={"id": "op_x"})
+
+    @app.post("/api/v1/echo")
+    async def _echo(body: _Body) -> dict[str, str]:
+        return {"name": body.name}
+
+    @app.get("/api/v1/broken")
+    async def _broken() -> None:
+        raise RuntimeError("secret details must not leak")
+
+    @app.get("/api/v1/service")
+    async def _service() -> None:
+        raise CodeError(ErrorBody(code="library.locked", technical="file is open"))
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_api_error_shape(client: TestClient) -> None:
+    response = client.get("/api/v1/boom")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "error": {
+            "code": "library.file_changed",
+            "params": {"path": "images/a.yaml"},
+            "technical": "hash mismatch",
+            "details": [],
+            "hints": [],
+        }
+    }
+
+
+def test_service_error_becomes_conflict(client: TestClient) -> None:
+    response = client.get("/api/v1/service")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "library.locked"
+
+
+def test_validation_error_lists_fields(client: TestClient) -> None:
+    response = client.post("/api/v1/echo", json={"name": 1})
+
+    assert response.status_code == 400
+    body = response.json()["error"]
+    assert body["code"] == "request.invalid"
+    assert body["details"][0]["key"] == "name"
+
+
+def test_unhandled_error_hides_message(client: TestClient) -> None:
+    response = client.get("/api/v1/broken")
+
+    assert response.status_code == 500
+    assert response.json() == {
+        "error": {
+            "code": "internal.error",
+            "params": {},
+            "technical": "RuntimeError",
+            "details": [],
+            "hints": [],
+        }
+    }
+    assert "secret details" not in response.text
+
+
+def test_helpers_set_status_and_details() -> None:
+    error = ApiError(422, "x.y", details=[Issue(file="a.yaml", line=3, code="schema.type")])
+
+    assert error.body.details[0].line == 3
+    assert bad_request("a").status == 400
+    assert unauthorized("a").status == 401
+    assert conflict("a").status == 409

@@ -1,0 +1,38 @@
+"""Ошибка с кодом, параметрами и подробностями — общий вид для API и операций (раздел 10.9)."""
+
+from __future__ import annotations
+
+from pydantic import Field
+
+from sbx_studio.shared.models import CamelModel
+from sbx_studio.shared.text import Params
+
+
+class Issue(CamelModel):
+    """Одна подробность ошибки: где и что не так."""
+
+    file: str | None = None
+    key: str | None = None
+    line: int | None = None
+    column: int | None = None
+    code: str
+    params: Params = Field(default_factory=dict)
+    hint: str | None = None
+
+
+class ErrorBody(CamelModel):
+    """Тело ошибки: код для интерфейса, технический текст для журналов."""
+
+    code: str
+    params: Params = Field(default_factory=dict)
+    technical: str = ""
+    details: list[Issue] = Field(default_factory=list)
+    hints: list[str] = Field(default_factory=list)
+
+
+class CodeError(Exception):
+    """Исключение ядра с телом ошибки; слои выше переводят его в ApiError или в ошибку операции."""
+
+    def __init__(self, body: ErrorBody) -> None:
+        super().__init__(body.technical or body.code)
+        self.body = body
