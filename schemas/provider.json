@@ -1,0 +1,272 @@
+{
+  "$defs": {
+    "AuthSecret": {
+      "additionalProperties": false,
+      "description": "Ссылка на ключ провайдера: домен и имя переменной; значение не хранится (5.2.3).",
+      "properties": {
+        "host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host"
+        },
+        "env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Env"
+        }
+      },
+      "title": "AuthSecret",
+      "type": "object"
+    },
+    "OpencodeAgentOptions": {
+      "additionalProperties": false,
+      "description": "Параметры провайдера для агента OpenCode (5.2.3).",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "npm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Npm"
+        }
+      },
+      "title": "OpencodeAgentOptions",
+      "type": "object"
+    },
+    "ProviderAgent": {
+      "additionalProperties": false,
+      "description": "Блок `agent` провайдера; пока известен только OpenCode (5.2.3).",
+      "properties": {
+        "opencode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpencodeAgentOptions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ProviderAgent",
+      "type": "object"
+    },
+    "ProviderAuth": {
+      "additionalProperties": false,
+      "description": "Блок `auth` провайдера (5.2.3).",
+      "properties": {
+        "secret": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthSecret"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "header": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Header"
+        }
+      },
+      "title": "ProviderAuth",
+      "type": "object"
+    },
+    "ProviderModel": {
+      "additionalProperties": false,
+      "description": "Модель провайдера (5.2.3).",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "ProviderModel",
+      "type": "object"
+    },
+    "ProviderNetwork": {
+      "additionalProperties": false,
+      "description": "Сеть, нужная провайдеру: группы и службы на хосте (5.2.3).",
+      "properties": {
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "hostServices": {
+          "items": {
+            "pattern": "^localhost:\\d{1,5}$",
+            "type": "string"
+          },
+          "title": "Hostservices",
+          "type": "array"
+        }
+      },
+      "title": "ProviderNetwork",
+      "type": "object"
+    },
+    "SchemaVersion": {
+      "const": 1,
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Провайдер моделей `providers/<имя>.yaml` (5.2.3).",
+  "properties": {
+    "schema": {
+      "$ref": "#/$defs/SchemaVersion",
+      "default": 1
+    },
+    "title": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "endpoint": {
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+    },
+    "local": {
+      "default": false,
+      "title": "Local",
+      "type": "boolean"
+    },
+    "auth": {
+      "$ref": "#/$defs/ProviderAuth"
+    },
+    "network": {
+      "$ref": "#/$defs/ProviderNetwork"
+    },
+    "certificates": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Certificates",
+      "type": "array"
+    },
+    "models": {
+      "items": {
+        "$ref": "#/$defs/ProviderModel"
+      },
+      "title": "Models",
+      "type": "array"
+    },
+    "defaultModel": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Defaultmodel"
+    },
+    "agent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProviderAgent"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "title",
+    "endpoint"
+  ],
+  "title": "Provider",
+  "type": "object"
+}
