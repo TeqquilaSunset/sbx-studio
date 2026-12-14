@@ -134,11 +134,28 @@ def test_exit_requires_bootstrap_and_calls_hook(
     assert calls == [True]
 
 
-def test_exit_without_session_is_unauthorized(
+def test_exit_needs_neither_session_nor_state_header(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    """Пусковая команда и оболочка останавливают ядро по одному пропуску запуска (10.3.4)."""
+    state = make_state()
+    client = make_client(state)
+    calls: list[bool] = []
+    state.attach_exit_hook(lambda: calls.append(True))
+    response = client.post("/api/v1/system/exit", headers={BOOTSTRAP_HEADER: BOOTSTRAP})
+    assert response.status_code == 202
+    assert calls == [True]
+
+    wrong = client.post("/api/v1/system/exit", headers={BOOTSTRAP_HEADER: "x" * 43})
+    assert wrong.status_code == 401
+    assert wrong.json()["error"]["code"] == "auth.bootstrap_invalid"
+
+
+def test_ticket_issue_needs_only_bootstrap(
     make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
 ) -> None:
     state = make_state()
     client = make_client(state)
-    response = client.post("/api/v1/system/exit", headers=STATE_HEADERS)
-    # Cookie сеанса нужна и для остановки (таблица 10.4.2).
-    assert response.status_code == 401
+    response = client.post("/api/v1/auth/tickets", headers={BOOTSTRAP_HEADER: BOOTSTRAP})
+    assert response.status_code == 200
+    assert response.json()["ticket"]

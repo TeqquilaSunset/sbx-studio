@@ -27,6 +27,11 @@ API_PREFIX = "/api"
 # Обмен билета и выдача билета идут без cookie — их защищают билет и пропуск запуска.
 TICKET_EXCHANGE_PATH = "/api/v1/auth/session"
 TICKET_ISSUE_PATH = "/api/v1/auth/tickets"
+# Остановку просит пусковая команда или оболочка по пропуску запуска — без сеанса (10.3.4).
+SYSTEM_EXIT_PATH = "/api/v1/system/exit"
+# Точки, защищённые пропуском запуска: вызывающий — не страница, у него нет ни cookie,
+# ни заголовка состояния; нестандартный заголовок пропуска сам отсекает чужую страницу.
+BOOTSTRAP_POSTS = frozenset({TICKET_ISSUE_PATH, SYSTEM_EXIT_PATH})
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
 STATE_CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -109,6 +114,7 @@ class SecurityMiddleware:
         # Порядок отказов фиксирован таблицей 10.4.2: Host, Origin, cookie, заголовок.
         method = scope["method"].upper()
         path = scope["path"]
+        bootstrap_post = method == "POST" and path in BOOTSTRAP_POSTS
         headers = {
             key.decode("latin-1").lower(): value.decode("latin-1")
             for key, value in scope["headers"]
@@ -135,7 +141,8 @@ class SecurityMiddleware:
             # Сеанс доступен обработчикам через request.state (api/deps.py).
             scope.setdefault("state", {})[SESSION_SCOPE_KEY] = session
 
-        if method in STATE_CHANGING_METHODS and headers.get("x-sbx-studio") != STATE_HEADER_VALUE:
+        state_header_expected = method in STATE_CHANGING_METHODS and not bootstrap_post
+        if state_header_expected and headers.get("x-sbx-studio") != STATE_HEADER_VALUE:
             return 403, ErrorBody(
                 code="auth.state_header_required",
                 technical=f"{method} requires the {STATE_HEADER}: {STATE_HEADER_VALUE} header",
@@ -162,14 +169,14 @@ def install_security_middleware(
 
 
 def cookie_required(path: str, method: str) -> bool:
-    """Cookie нужна API-путям, кроме обмена и выдачи билета; статика открыта.
+    """Cookie нужна API-путям, кроме обмена и выдачи билета и остановки по пропуску.
 
     Исключение касается только POST: GET того же пути `/api/v1/auth/session`
     отдаёт сведения о сеансе и требует cookie (таблица 10.4.2).
     """
     if not (path == API_PREFIX or path.startswith(API_PREFIX + "/")):
         return False
-    return not (method == "POST" and path in (TICKET_EXCHANGE_PATH, TICKET_ISSUE_PATH))
+    return not (method == "POST" and path in BOOTSTRAP_POSTS | {TICKET_EXCHANGE_PATH})
 
 
 def cookie_value(headers: list[tuple[bytes, bytes]], name: str) -> str | None:
