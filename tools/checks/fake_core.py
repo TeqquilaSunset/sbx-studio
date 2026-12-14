@@ -16,7 +16,10 @@
   (подделка можно запустить и руками, без оболочки);
 - ``SBX_FAKE_CORE_CRASH`` — «падение»: ``before-ready`` (выход с кодом 1 до
   строки готовности) или ``after-ready`` (выход с кодом 70 сразу после
-  строки готовности).
+  строки готовности);
+- ``SBX_FAKE_CORE_IGNORE_EXIT`` — если задана, маршрут выхода отвечает
+  202, но ядро не останавливается (проверка принудительного завершения
+  дерева процессов в оболочке).
 
 Побочные маршруты для проверок: ``GET /`` отдаёт страницу без инлайн-скриптов
 (чтобы окно Electron показывало содержимое на снимке), прочее — 404.
@@ -160,6 +163,8 @@ class CoreHandler(BaseHTTPRequestHandler):
                 self._send_json(401, {"error": {"code": "bootstrap-missing"}})
                 return
             self._send_json(202, {"status": "exiting"})
+            if os.environ.get("SBX_FAKE_CORE_IGNORE_EXIT"):
+                return
             # Остановка в отдельном потоке: ответ должен успеть уйти клиенту.
             threading.Timer(0.1, self.server.request_exit).start()
         else:
