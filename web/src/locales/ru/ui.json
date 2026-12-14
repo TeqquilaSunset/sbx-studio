@@ -19,7 +19,16 @@
     "sectionProgress": "Прогресс",
     "sectionNotifications": "Уведомления",
     "sectionTabs": "Вкладки",
-    "sectionKeyValue": "Пары «ключ — значение»"
+    "sectionKeyValue": "Пары «ключ — значение»",
+    "openConfirm": "Подтверждение…",
+    "openDestructive": "Разрушающее действие…",
+    "countOf": "{{done}} из {{total}}",
+    "rowName1": "dotnet10",
+    "rowName2": "sbx-kit-builder",
+    "rowPort": "127.0.0.1:4096",
+    "logRule": "правило 21 из 35 выдано",
+    "logDaemon": "Error: daemon is restarting: request refused",
+    "logLeftRunning": "песочница dotnet10 оставлена работающей"
   },
   "status": {
     "aria": "Состояние: {{label}}"

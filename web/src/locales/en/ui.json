@@ -19,7 +19,16 @@
     "sectionProgress": "Progress",
     "sectionNotifications": "Notifications",
     "sectionTabs": "Tabs",
-    "sectionKeyValue": "Key–value pairs"
+    "sectionKeyValue": "Key–value pairs",
+    "openConfirm": "Confirmation…",
+    "openDestructive": "Destructive action…",
+    "countOf": "{{done}} of {{total}}",
+    "rowName1": "dotnet10",
+    "rowName2": "sbx-kit-builder",
+    "rowPort": "127.0.0.1:4096",
+    "logRule": "rule 21 of 35 granted",
+    "logDaemon": "Error: daemon is restarting: request refused",
+    "logLeftRunning": "sandbox dotnet10 left running"
   },
   "status": {
     "aria": "Status: {{label}}"
