@@ -1,0 +1,114 @@
+"""Тесты реестра типов операций и заготовок под реестры (T-1.4.5, 4.5.8, 11.10)."""
+
+from __future__ import annotations
+
+import asyncio
+
+from sbx_studio.events.bus import EventBus
+from sbx_studio.ops.engine import OperationContext, OperationEngine
+from sbx_studio.ops.history import OperationHistory
+from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.ops.models import OperationStatus
+from sbx_studio.ops.types import default_registry
+from sbx_studio.registry.base import StoreClient, Transfer
+from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shared.text import Localized
+
+TITLE = Localized(code="op.title.render", params={"image": "demo"})
+
+
+def test_registry_contains_all_names_from_architecture() -> None:
+    """В реестре все имена из 4.5.8; на этапе 1 реализованы три типа."""
+    registry = default_registry()
+    expected = {
+        "image.render",
+        "image.validate",
+        "image.build",
+        "image.export",
+        "template.load",
+        "template.remove",
+        "sandbox.create",
+        "sandbox.start",
+        "sandbox.stop",
+        "sandbox.remove",
+        "profile.launch",
+        "policy.apply",
+        "policy.init",
+        "secret.set",
+        "secret.remove",
+        "secret.check",
+        "provider.switch",
+        "cert.install",
+        "cert.check",
+        "dist.publish",
+        "dist.copy",
+        "dist.push",
+        "store.check",
+        "store.publish",
+        "store.fetch",
+        "system.login",
+        "system.daemon.restart",
+        "system.reset",
+        "state.backup",
+        "state.restore",
+        "mcp.auth",
+        "skills.add",
+        "library.check",
+    }
+    assert set(registry.names()) == expected
+
+    implemented = [spec.name for spec in registry.implemented()]
+    assert implemented == ["image.render", "image.validate", "library.check"]
+
+
+def test_queue_class_is_derived_from_type() -> None:
+    """Класс параллельности по типу: постоянный, из объекта или без класса (10.6.3)."""
+    registry = default_registry()
+    assert registry.require("image.build").queue_for(None) == "build"
+    assert registry.require("image.render").queue_for("demo") == "render"
+    assert registry.require("template.load").queue_for(None) == "template"
+    assert registry.require("sandbox.start").queue_for("web") == "sandbox:web"
+    assert registry.require("sandbox.start").queue_for(None) is None
+    assert registry.require("store.fetch").queue_for("ghcr") == "store:ghcr"
+    assert registry.require("library.check").queue_for("main") == "library:main"
+    assert registry.require("image.validate").queue_for(None) is None
+
+
+async def test_engine_uses_registry_queue_class_by_default(tmp_path) -> None:
+    """Двигатель берёт класс очереди из реестра типов, когда класс не передан."""
+    engine = OperationEngine(
+        EventBus(),
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+    )
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        await release.wait()
+
+    op1 = engine.submit(holder, type="image.render", title=TITLE)
+    op2 = engine.submit(holder, type="image.render", title=TITLE)
+    assert op1.queue_class == "render"
+    assert op2.queue_class == "render"
+    assert op2.status is OperationStatus.QUEUED
+
+    release.set()
+    await engine.wait_terminal(op1.id)
+    await engine.wait_terminal(op2.id)
+
+
+def test_store_interfaces_are_protocols_only() -> None:
+    """StoreClient и Transfer — интерфейсы без реализаций (11.10)."""
+    assert hasattr(StoreClient, "check")
+    assert hasattr(Transfer, "publish")
+    assert hasattr(Transfer, "fetch")
+
+    import inspect
+
+    check = inspect.signature(StoreClient.check)
+    publish = inspect.signature(Transfer.publish)
+    fetch = inspect.signature(Transfer.fetch)
+    assert list(check.parameters) == ["self", "ctx"]
+    assert list(publish.parameters) == ["self", "ctx", "release"]
+    assert list(fetch.parameters) == ["self", "ctx", "release"]

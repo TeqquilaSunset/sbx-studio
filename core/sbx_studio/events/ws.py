@@ -35,20 +35,34 @@ class EventsHub:
         await websocket.accept()
         subscription = self._bus.subscribe()
         outgoing: asyncio.Queue[_OutgoingItem] = asyncio.Queue()
+        pump = asyncio.get_running_loop().create_task(self._pump(subscription, outgoing))
         writer = asyncio.get_running_loop().create_task(
             self._write_loop(websocket, subscription, outgoing)
         )
         try:
-            await self._replay(websocket, outgoing)
+            self._replay_once(websocket, outgoing)
             await self._read_loop(websocket, subscription, outgoing)
         except WebSocketDisconnect:
             pass
         finally:
             subscription.close()
+            pump.cancel()
             writer.cancel()
-            await asyncio.gather(writer, return_exceptions=True)
+            await asyncio.gather(pump, writer, return_exceptions=True)
 
-    async def _replay(self, websocket: WebSocket, outgoing: asyncio.Queue[_OutgoingItem]) -> None:
+    async def _pump(
+        self,
+        subscription: Subscription,
+        outgoing: asyncio.Queue[_OutgoingItem],
+    ) -> None:
+        """Переливает события подписки в исходящую очередь сообщения за сообщением."""
+        while True:
+            envelope = await subscription.receive()
+            if envelope is None:
+                return
+            outgoing.put_nowait(envelope)
+
+    def _replay_once(self, websocket: WebSocket, outgoing: asyncio.Queue[_OutgoingItem]) -> None:
         """Догонение после переподключения: `reset`, если `since` старше буфера (10.6.5)."""
         raw_since = websocket.query_params.get("since")
         if raw_since is None:
@@ -60,8 +74,9 @@ class EventsHub:
         replay, complete = self._bus.events_since(since)
         if not complete:
             first = self._bus.first_seq
-            await websocket.send_text(
-                json.dumps({"type": "reset", "data": {"from": first if first else since}})
+            # Сброс уходит первым, потом повтор из буфера: порядок в исходящей очереди.
+            outgoing.put_nowait(
+                {"type": "reset", "data": {"from": first if first is not None else since}}
             )
         for envelope in replay:
             outgoing.put_nowait(envelope)

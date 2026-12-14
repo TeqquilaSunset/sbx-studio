@@ -1,0 +1,154 @@
+"""Тесты истории операций: записи jsonl, восстановление, хранение 30 дней (T-1.4.2)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from sbx_studio.ops.history import (
+    DEFAULT_RETENTION_DAYS,
+    RESTART_ERROR_CODE,
+    OperationHistory,
+)
+from sbx_studio.ops.models import Operation, OperationStatus, OperationStep
+from sbx_studio.shared.models import utcnow
+from sbx_studio.shared.problems import ErrorBody
+from sbx_studio.shared.text import Localized
+
+STEP_INTERVAL = 0.02
+
+
+class _FakeClock:
+    """Часы-инъекция: тест двигает время сам."""
+
+    def __init__(self, start: datetime) -> None:
+        self.now = start
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def _operation(status: OperationStatus, *, created: datetime, op_id: str = "op_a") -> Operation:
+    active = status in (OperationStatus.QUEUED, OperationStatus.RUNNING)
+    return Operation(
+        id=op_id,
+        type="image.render",
+        status=status,
+        title=Localized(code="op.title.render", params={"image": "demo"}),
+        object="demo",
+        queue_class="render",
+        created_at=created,
+        started_at=created,
+        finished_at=None if active else created + timedelta(minutes=5),
+        error=ErrorBody(code="op.failed") if status is OperationStatus.FAILED else None,
+    )
+
+
+def test_record_fields_per_data_model(tmp_path: Path) -> None:
+    """Запись 5.5: идентификатор, тип, заголовок, статус, времена, шаги, код ошибки, путь журнала."""
+    history = OperationHistory(tmp_path)
+    now = utcnow()
+    operation = Operation(
+        id="op_1",
+        type="image.render",
+        status=OperationStatus.FAILED,
+        title=Localized(code="op.title.render", params={"image": "demo"}),
+        created_at=now,
+        started_at=now,
+        finished_at=now,
+        steps=[
+            OperationStep(id="validate", title=Localized(code="op.step.validate")),
+            OperationStep(id="render", title=Localized(code="op.step.render")),
+            OperationStep(id="export", title=Localized(code="op.step.export")),
+        ],
+        error=ErrorBody(code="render.unknown_tool", hints=["catalog"]),
+    )
+    history.append(operation)
+
+    lines = history.file.read_text(encoding="utf-8").strip().splitlines()
+    record = json.loads(lines[0])
+    assert record["id"] == "op_1"
+    assert record["type"] == "image.render"
+    assert record["title"] == {"code": "op.title.render", "params": {"image": "demo"}}
+    assert record["status"] == "failed"
+    assert record["steps"] == 3
+    assert record["errorCode"] == "render.unknown_tool"
+    assert record["logPath"] == "logs/operations/op_1.log"
+    assert record["startedAt"].endswith("Z")
+
+    restored = history.read_all()
+    assert len(restored) == 1
+    assert restored[0].id == "op_1"
+    assert restored[0].status is OperationStatus.FAILED
+    assert restored[0].title.code == "op.title.render"
+    assert restored[0].error is not None and restored[0].error.code == "render.unknown_tool"
+
+
+def test_recover_marks_active_operations_interrupted(tmp_path: Path) -> None:
+    """После перезапуска ядра queued/running/cancelling → прервано с причиной (10.6.6)."""
+    history = OperationHistory(tmp_path)
+    now = utcnow()
+    history.append(_operation(OperationStatus.SUCCEEDED, created=now, op_id="op_done"))
+    history.append(_operation(OperationStatus.RUNNING, created=now, op_id="op_run"))
+    history.append(_operation(OperationStatus.QUEUED, created=now, op_id="op_queued"))
+
+    recovered = history.recover()
+
+    by_id = {op.id: op for op in recovered}
+    assert by_id["op_done"].status is OperationStatus.SUCCEEDED
+    assert by_id["op_run"].status is OperationStatus.INTERRUPTED
+    assert by_id["op_queued"].status is OperationStatus.INTERRUPTED
+    assert by_id["op_run"].error is not None
+    assert by_id["op_run"].error.code == RESTART_ERROR_CODE
+    assert by_id["op_run"].finished_at is not None
+    # Повторный recover ничего не меняет: активных больше нет.
+    assert len(history.recover()) == 3
+
+
+def test_cleanup_purges_old_records_and_logs(tmp_path: Path) -> None:
+    """Очистка: записи старше 30 дней удаляются вместе с журналами; свежие остаются."""
+    clock = _FakeClock(datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC))
+    history = OperationHistory(tmp_path, clock=clock)
+    logs_dir = tmp_path / "logs" / "operations"
+    logs_dir.mkdir(parents=True)
+    (logs_dir / "op_old.log").write_text("old log", encoding="utf-8")
+
+    history.append(_operation(OperationStatus.FAILED, created=clock.now, op_id="op_old"))
+    clock.now += timedelta(days=DEFAULT_RETENTION_DAYS + 1)
+    history.append(_operation(OperationStatus.SUCCEEDED, created=clock.now, op_id="op_new"))
+
+    purged = history.cleanup(clock.now)
+
+    assert purged == 1
+    assert [op.id for op in history.read_all()] == ["op_new"]
+    assert not (logs_dir / "op_old.log").exists()
+
+
+async def test_cleanup_timer_runs_with_injected_interval(tmp_path: Path) -> None:
+    """Очистка при запуске и раз в сутки; интервал и часы инъецируются для тестов."""
+    clock = _FakeClock(datetime(2026, 12, 1, 8, 0, 0, tzinfo=UTC))
+    history = OperationHistory(tmp_path, clock=clock, cleanup_interval=STEP_INTERVAL)
+    history.append(_operation(OperationStatus.SUCCEEDED, created=clock.now, op_id="op_x"))
+
+    await history.start()
+    clock.now = datetime(2027, 1, 15, 8, 0, 0, tzinfo=UTC)  # прошло 45 суток
+    for _ in range(100):
+        if history.read_all() == []:
+            break
+        await asyncio.sleep(STEP_INTERVAL)
+    await history.stop()
+
+    assert history.read_all() == []
+
+
+def test_corrupted_line_is_skipped(tmp_path: Path) -> None:
+    """Обрезанная при падении строка не мешает чтению остальных."""
+    history = OperationHistory(tmp_path)
+    history.file.parent.mkdir(parents=True, exist_ok=True)
+    history.file.write_text('{"id": "op_broken", "typ\n', encoding="utf-8")
+    history.append(_operation(OperationStatus.SUCCEEDED, created=utcnow(), op_id="op_good"))
+
+    restored = history.read_all()
+    assert [op.id for op in restored] == ["op_good"]

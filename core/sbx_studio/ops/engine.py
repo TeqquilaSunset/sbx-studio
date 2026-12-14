@@ -172,6 +172,21 @@ class OperationEngine:
             return runtime.op
         return self._archived.get(op_id)
 
+    @property
+    def logs(self) -> OperationLogs:
+        """Каталог журналов: API читает журнал операции через него."""
+        return self._logs
+
+    @property
+    def history(self) -> OperationHistory:
+        """История операций: корень композиции запускает очистку по таймеру."""
+        return self._history
+
+    @property
+    def bus(self) -> EventBus:
+        """Шина событий: на неё же подписываются службы ядра."""
+        return self._bus
+
     def list(self, limit: int = 50, status: OperationStatus | None = None) -> list[Operation]:
         """Список операций, новые сверху; живые операции и восстановленные из истории."""
         operations = [self._ops[op_id].op for op_id in reversed(self._order)]
