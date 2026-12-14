@@ -1,0 +1,24 @@
+// Регистрация пространств имён каркаса и операций в i18next.
+// app/i18n.ts задаёт базовый словарь translation; здесь подключаются
+// пространства shell и operations (ru и en) без правки инициализации.
+
+import { i18n } from './i18n'
+
+import enOperations from '@/locales/en/operations.json'
+import enShell from '@/locales/en/shell.json'
+import ruOperations from '@/locales/ru/operations.json'
+import ruShell from '@/locales/ru/shell.json'
+
+void i18n.addResourceBundle('ru', 'shell', ruShell, true, true)
+void i18n.addResourceBundle('ru', 'operations', ruOperations, true, true)
+void i18n.addResourceBundle('en', 'shell', enShell, true, true)
+void i18n.addResourceBundle('en', 'operations', enOperations, true, true)
+
+/** Обновляет атрибут языка у документа (12.12, пункт 5) */
+export function applyDocumentLanguage(language: string) {
+  document.documentElement.lang = language
+}
+
+void i18n.on('languageChanged', (language) => {
+  applyDocumentLanguage(language)
+})

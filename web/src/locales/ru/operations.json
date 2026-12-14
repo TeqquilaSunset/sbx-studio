@@ -1,0 +1,110 @@
+{
+  "status": {
+    "queued": "в очереди",
+    "running": "выполняется",
+    "cancelling": "прерывается",
+    "succeeded": "выполнено",
+    "failed": "ошибка",
+    "interrupted": "прервано"
+  },
+  "stepStatus": {
+    "pending": "ожидает",
+    "running": "выполняется",
+    "succeeded": "готово",
+    "failed": "ошибка",
+    "skipped": "пропущено"
+  },
+  "cancel": "Отменить",
+  "cancelAria": "Отменить операцию {{name}}",
+  "cancelBusy": "Прерываю…",
+  "openLog": "Открыть журнал операции {{name}}",
+  "list": {
+    "title": "Операции",
+    "empty": "Операций пока нет",
+    "emptyHint": "Сборки, запуски и загрузки появятся здесь после первой операции",
+    "count_one": "{{count}} операция",
+    "count_few": "{{count}} операции",
+    "count_many": "{{count}} операций",
+    "count_other": "{{count}} операций"
+  },
+  "detail": {
+    "object": "Объект",
+    "queue": "Очередь",
+    "started": "Начало",
+    "finished": "Окончание",
+    "duration": "Длительность",
+    "steps": "Шаги",
+    "log": "Журнал",
+    "back": "К списку операций",
+    "notFound": "Операция не найдена",
+    "errorWhatHappened": "Что случилось",
+    "errorWhy": "Почему",
+    "errorWhatToDo": "Что сделать"
+  },
+  "log": {
+    "filter": "Фильтр по тексту",
+    "filterAria": "Фильтр строк журнала по тексту",
+    "pause": "Пауза",
+    "resume": "Продолжить",
+    "newLines_one": "+{{count}} новая строка",
+    "newLines_few": "+{{count}} новые строки",
+    "newLines_many": "+{{count}} новых строк",
+    "newLines_other": "+{{count}} новых строк",
+    "toEnd": "К концу",
+    "download": "Скачать журнал",
+    "loading": "Читаю журнал…",
+    "empty": "Журнал пуст",
+    "regionLabel": "Журнал операции",
+    "rateUnit": "{{unit}}/с",
+    "linesCount_one": "{{count}} строка",
+    "linesCount_few": "{{count}} строки",
+    "linesCount_many": "{{count}} строк",
+    "linesCount_other": "{{count}} строк"
+  },
+  "units": {
+    "byte": "Б",
+    "kb": "КБ",
+    "mb": "МБ",
+    "gb": "ГБ"
+  },
+  "message": {
+    "unknown": "Сообщение ядра: {{code}}"
+  },
+  "error": {
+    "unknownHint": "Подсказка ядра: {{code}}",
+    "unknown": "Ошибка: {{code}}"
+  },
+  "op": {
+    "title": {
+      "image": {
+        "build": "Сборка образа {{image}}",
+        "validate": "Проверка образа {{image}}"
+      },
+      "library": {
+        "pull": "Загрузка {{source}}"
+      }
+    },
+    "step": {
+      "fetch": "Получение слоёв",
+      "packages": "Установка пакетов",
+      "config": "Запись настроек",
+      "smoke": "Проверка запуском",
+      "parse": "Разбор описания",
+      "inspect": "Осмотр образа",
+      "prepare": "Подготовка",
+      "download": "Загрузка",
+      "install": "Установка",
+      "verify": "Сверка"
+    },
+    "hint": {
+      "relaxRequirement": "Ослабьте требование к версии в описании образа",
+      "checkRegistry": "Проверьте доступность реестра и повторите операцию"
+    }
+  },
+  "image": {
+    "validate": {
+      "cargoVersion": "Проверка образа {{image}} остановилась: версия крейта {{crate}} не подходит под требование",
+      "badRequirement": "В файле {{file}}, строка {{line}}: требование {{crate}} {{requirement}} не выполняется"
+    }
+  }
+}

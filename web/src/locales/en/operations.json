@@ -1,0 +1,110 @@
+{
+  "status": {
+    "queued": "queued",
+    "running": "running",
+    "cancelling": "cancelling",
+    "succeeded": "succeeded",
+    "failed": "failed",
+    "interrupted": "interrupted"
+  },
+  "stepStatus": {
+    "pending": "pending",
+    "running": "running",
+    "succeeded": "done",
+    "failed": "failed",
+    "skipped": "skipped"
+  },
+  "cancel": "Cancel",
+  "cancelAria": "Cancel operation {{name}}",
+  "cancelBusy": "Cancelling…",
+  "openLog": "Open operation log {{name}}",
+  "list": {
+    "title": "Operations",
+    "empty": "No operations yet",
+    "emptyHint": "Builds, runs and downloads will appear here after the first operation",
+    "count_one": "{{count}} operation",
+    "count_few": "{{count}} operations",
+    "count_many": "{{count}} operations",
+    "count_other": "{{count}} operations"
+  },
+  "detail": {
+    "object": "Object",
+    "queue": "Queue",
+    "started": "Started",
+    "finished": "Finished",
+    "duration": "Duration",
+    "steps": "Steps",
+    "log": "Log",
+    "back": "Back to operations",
+    "notFound": "Operation not found",
+    "errorWhatHappened": "What happened",
+    "errorWhy": "Why",
+    "errorWhatToDo": "What to do"
+  },
+  "log": {
+    "filter": "Filter by text",
+    "filterAria": "Filter log lines by text",
+    "pause": "Pause",
+    "resume": "Resume",
+    "newLines_one": "+{{count}} new line",
+    "newLines_few": "+{{count}} new lines",
+    "newLines_many": "+{{count}} new lines",
+    "newLines_other": "+{{count}} new lines",
+    "toEnd": "Jump to end",
+    "download": "Download log",
+    "loading": "Reading log…",
+    "empty": "Log is empty",
+    "regionLabel": "Operation log",
+    "rateUnit": "{{unit}}/s",
+    "linesCount_one": "{{count}} line",
+    "linesCount_few": "{{count}} lines",
+    "linesCount_many": "{{count}} lines",
+    "linesCount_other": "{{count}} lines"
+  },
+  "units": {
+    "byte": "B",
+    "kb": "KB",
+    "mb": "MB",
+    "gb": "GB"
+  },
+  "message": {
+    "unknown": "Core message: {{code}}"
+  },
+  "error": {
+    "unknownHint": "Core hint: {{code}}",
+    "unknown": "Error: {{code}}"
+  },
+  "op": {
+    "title": {
+      "image": {
+        "build": "Building image {{image}}",
+        "validate": "Validating image {{image}}"
+      },
+      "library": {
+        "pull": "Pulling {{source}}"
+      }
+    },
+    "step": {
+      "fetch": "Fetching layers",
+      "packages": "Installing packages",
+      "config": "Writing configuration",
+      "smoke": "Smoke test",
+      "parse": "Parsing description",
+      "inspect": "Inspecting image",
+      "prepare": "Preparing",
+      "download": "Downloading",
+      "install": "Installing",
+      "verify": "Verifying"
+    },
+    "hint": {
+      "relaxRequirement": "Relax the version requirement in the image description",
+      "checkRegistry": "Check registry availability and retry the operation"
+    }
+  },
+  "image": {
+    "validate": {
+      "cargoVersion": "Image {{image}} validation stopped: crate {{crate}} does not match the requirement",
+      "badRequirement": "In file {{file}}, line {{line}}: requirement {{crate}} {{requirement}} is not satisfiable"
+    }
+  }
+}
