@@ -1,0 +1,192 @@
+# Встроенный каталог инструментов (5.2.8, 4.5.3). На этапе сборки у сборщика
+# нет сети, поэтому каждый инструмент ставится из ассета, скачанного на хост
+# при рендере, с проверкой хеша по официальному источнику. Суммы для dotnet —
+# SHA-512 из метаданных выпусков Microsoft, остальные — SHA-256 из официальных
+# файлов сумм (источники — в отчёте T-1.6.1).
+tools:
+  dotnet:
+    id: dotnet
+    title: .NET SDK
+    summary: >-
+      Официальный тарболл SDK Microsoft: ставится в /usr/share/dotnet, симлинк
+      `dotnet` на пути. Версия выбирается из метаданных выпусков Microsoft с
+      возможностью произвольного закрепления.
+    versionKind: metadata
+    paramsSchema:
+      type: object
+      properties:
+        sdk:
+          type: string
+          pattern: ^[0-9]+\.[0-9]+\.[0-9]{3}$
+          description: Версия SDK, например 10.0.405; линия версии определяет канал метаданных.
+      required: [sdk]
+      additionalProperties: false
+    defaultParams:
+      sdk: "10.0.405"
+    versionSource:
+      # {channel} — линия версии из параметра sdk (10.0.405 -> 10.0)
+      url: https://builds.dotnet.microsoft.com/dotnet/release-metadata/{channel}/releases.json
+      assetId: dotnet-sdk
+      assetName: dotnet-sdk-{sdk}-linux-{arch}.tar.gz
+      digestAlgorithm: sha512
+    releases:
+      # Закреплённый по умолчанию выпуск: рендер работает и без живых
+      # метаданных; хеши — из официального releases.json канала 10.0.
+      - version: "10.0.405"
+        releasedAt: "2026-12-08"
+        default: true
+        assets:
+          - id: dotnet-sdk
+            name: dotnet-sdk-10.0.405-linux-x64.tar.gz
+            url: https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz
+            digest:
+              algorithm: sha512
+              value: 04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5
+            arch: x64
+          - id: dotnet-sdk
+            name: dotnet-sdk-10.0.405-linux-arm64.tar.gz
+            url: https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-arm64.tar.gz
+            digest:
+              algorithm: sha512
+              value: edd11c67120c01ca567547f5eaf018fbff6dad7f3bf09b2528b81f4e52c99aec931be3a486552578b988937ef3fabf7a097e9d9fdc91473c79503ae3cee8d7bb
+            arch: arm64
+    recipe:
+      dockerfile:
+        - user: root
+          line: COPY assets/{asset:dotnet-sdk} /tmp/dotnet-sdk.tar.gz
+        - user: root
+          line: |-
+            RUN mkdir -p /usr/share/dotnet && tar -xzf /tmp/dotnet-sdk.tar.gz -C /usr/share/dotnet \
+             && rm /tmp/dotnet-sdk.tar.gz \
+             && ln -s /usr/share/dotnet/dotnet /usr/local/bin/dotnet \
+             && dotnet --version
+        - user: root
+          line: ENV PATH="/usr/share/dotnet:${PATH}"
+      env:
+        DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+        DOTNET_NOLOGO: "1"
+        DOTNET_GENERATE_ASPNET_CERTIFICATE: "false"
+      network:
+        domains:
+          - api.nuget.org:443
+          - www.nuget.org:443
+          - "*.nuget.org:443"
+        ports: []
+      checks:
+        - id: dotnet-version
+          command: dotnet --version
+          expect: ^{sdk}$
+      instructions: >-
+        The .NET SDK {sdk} is installed under /usr/share/dotnet; `dotnet` is on
+        PATH. Run `dotnet restore`, `dotnet build` and `dotnet test` as usual —
+        NuGet restore needs the nuget.org network group. Telemetry is disabled.
+
+  python:
+    id: python
+    title: Python
+    summary: >-
+      Сборка CPython из проекта python-build-standalone, которым снабжает и uv:
+      распаковывается в /usr/local, даёт `python3` и `pip3`. Версия закреплена
+      в каталоге и обновляется вместе с ним.
+    versionKind: fixed
+    paramsSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    releases:
+      - version: "3.12.16"
+        releasedAt: "2026-12-11"
+        default: true
+        assets:
+          - id: cpython
+            name: cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only.tar.gz
+            url: https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only.tar.gz
+            digest:
+              algorithm: sha256
+              value: cd959f38722c05b785b263c2514ef9fae32ee0f216de415986e673d6af73dda7
+            arch: x64
+          - id: cpython
+            name: cpython-3.12.16+20261211-aarch64-unknown-linux-gnu-install_only.tar.gz
+            url: https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16+20261211-aarch64-unknown-linux-gnu-install_only.tar.gz
+            digest:
+              algorithm: sha256
+              value: 8a128b065cf47c8bc1a1d2174b590e5a0243f0d9fb70387b006d78129f4934a1
+            arch: arm64
+    recipe:
+      dockerfile:
+        - user: root
+          line: COPY assets/{asset:cpython} /tmp/cpython.tar.gz
+        - user: root
+          line: |-
+            RUN tar -xzf /tmp/cpython.tar.gz -C /usr/local --strip-components=1 \
+             && rm /tmp/cpython.tar.gz \
+             && python3 --version
+      env: {}
+      network:
+        domains:
+          - pypi.org:443
+          - files.pythonhosted.org:443
+        ports: []
+      checks:
+        - id: python-version
+          command: python3 --version
+          expect: ^Python {version}$
+      instructions: >-
+        CPython {version} (python-build-standalone) is installed into
+        /usr/local; `python3` and `pip3` are on PATH. Install project packages
+        into a virtualenv under the workspace; PyPI needs the pypi network
+        group.
+
+  node:
+    id: node
+    title: Node.js
+    summary: >-
+      Официальный дистрибутив Node.js с nodejs.org: распаковывается в
+      /usr/local, даёт `node` и `npm`. Версия закреплена в каталоге; выбрана
+      текущая линия LTS.
+    versionKind: fixed
+    paramsSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    releases:
+      - version: "26.15.0"
+        releasedAt: "2026-12-07"
+        default: true
+        assets:
+          - id: node
+            name: node-v26.15.0-linux-x64.tar.gz
+            url: https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz
+            digest:
+              algorithm: sha256
+              value: a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0
+            arch: x64
+          - id: node
+            name: node-v26.15.0-linux-arm64.tar.gz
+            url: https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.gz
+            digest:
+              algorithm: sha256
+              value: 7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67
+            arch: arm64
+    recipe:
+      dockerfile:
+        - user: root
+          line: COPY assets/{asset:node} /tmp/node.tar.gz
+        - user: root
+          line: |-
+            RUN tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 \
+             && rm /tmp/node.tar.gz \
+             && node --version && npm --version
+      env: {}
+      network:
+        domains:
+          - registry.npmjs.org:443
+        ports: []
+      checks:
+        - id: node-version
+          command: node --version
+          expect: ^v{version}$
+      instructions: >-
+        Node.js {version} (LTS Lithium) is installed into /usr/local; `node`
+        and `npm` are on PATH. Installing npm packages needs the npm network
+        group (registry.npmjs.org).
