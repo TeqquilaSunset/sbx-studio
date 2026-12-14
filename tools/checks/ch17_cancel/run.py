@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import time
@@ -20,7 +21,8 @@ from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.sbx.client import SbxClient
 
 PROBE_NAME = "sbxstudio-probe-ch17"
-KIT_DIR = r"C:\Users\User\Documents\sbx-opencode\kit"
+# Каталог кита v3 (только читается): задаётся переменной окружения SBX_KIT_DIR.
+KIT_DIR = os.environ.get("SBX_KIT_DIR", r"C:\Users\User\Documents\sbx-opencode\kit")
 CANCEL_AFTER_S = 17.0
 OBSERVE_AFTER_CANCEL_S = 30.0
 
