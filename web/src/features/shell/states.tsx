@@ -105,7 +105,14 @@ export function ErrorCard({ error }: { error: ErrorBody }) {
               <li key={index}>
                 {messageText(i18n, {
                   code: detail.code,
-                  params: detail.params,
+                  params: {
+                    ...(detail.file !== undefined ? { file: detail.file } : {}),
+                    ...(detail.line !== undefined ? { line: detail.line } : {}),
+                    ...(detail.column !== undefined
+                      ? { column: detail.column }
+                      : {}),
+                    ...detail.params,
+                  },
                 })}
                 {detail.hint ? (
                   <span className="sbx-subtle">

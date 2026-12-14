@@ -152,6 +152,7 @@ export function LogViewer({
         <p className="sbx-muted m-0 p-4 text-sm">{t('log.empty')}</p>
       ) : null}
 
+      {/* Область прокрутки: имя региона даёт внешний section (12.12) */}
       {!log.loading ? (
         <div
           ref={scrollRef}
@@ -159,8 +160,6 @@ export function LogViewer({
           style={{ height }}
           onScroll={handleScroll}
           tabIndex={0}
-          role="region"
-          aria-label={t('log.regionLabel')}
         >
           <div
             className="sbx-log-rows"
