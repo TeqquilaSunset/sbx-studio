@@ -1,0 +1,25 @@
+{
+  "name": "sbx-studio-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Оболочка Electron приложения sbx-studio: окно и мост preload",
+  "license": "MIT",
+  "packageManager": "pnpm@12.29.0",
+  "main": "out/main.js",
+  "scripts": {
+    "dev": "node scripts/build.mjs && electron .",
+    "build": "node scripts/build.mjs",
+    "start": "electron .",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "electron": "45.7.0",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0"
+  }
+}

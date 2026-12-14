@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "version",
+    "--json"
+  ],
+  "exitCode": 0,
+  "durationMs": 109,
+  "stdout": "{\n  \"client\": {\n    \"version\": \"v0.56.0\",\n    \"revision\": \"2b95432640d336c41dba1c8fe465a6d10d05468d\",\n    \"build_id\": \"48145090917.1\"\n  },\n  \"server\": {\n    \"state\": \"running\",\n    \"version\": \"v0.56.0\",\n    \"revision\": \"2b95432640d336c41dba1c8fe465a6d10d05468d\",\n    \"build_id\": \"48145090917.1\",\n    \"api_version\": \"0.61.0\"\n  }\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-14T16:01:29Z",
+  "redactions": []
+}

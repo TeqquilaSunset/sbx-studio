@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "ls",
+    "--format",
+    "json"
+  ],
+  "exitCode": 0,
+  "durationMs": 109,
+  "stdout": "[\n  {\n    \"name\": \"dotnet10\",\n    \"id\": \"883df483-cba0-42fd-8b11-867d7eb80521\",\n    \"agent\": \"shell\",\n    \"status\": \"stopped\",\n    \"last_used_at\": \"2026-12-13T20:29:06.6867365Z\",\n    \"mounts\": [\n      \"C:\\\\Users\\\\User\\\\Documents\\\\sbx-workspaces\\\\dotnet10:/c/Users/User/Documents/sbx-workspaces/dotnet10\"\n    ],\n    \"workspaces\": [\n      \"C:\\\\Users\\\\User\\\\Documents\\\\sbx-workspaces\\\\dotnet10\"\n    ],\n    \"created_at\": \"2026-12-13T14:57:23Z\",\n    \"detached\": true\n  },\n  {\n    \"name\": \"sbx-kit-builder\",\n    \"id\": \"dd9ebc1c-9139-4335-b07e-8426cbdcd1d9\",\n    \"agent\": \"sbx-kit-builder\",\n    \"status\": \"stopped\",\n    \"last_used_at\": \"2026-12-13T20:28:36.7058422Z\",\n    \"cpus\": 4,\n    \"memory\": \"8192m\",\n    \"memory_mib\": 8192,\n    \"created_at\": \"2026-12-13T06:06:10Z\",\n    \"detached\": true\n  }\n]\n",
+  "stderr": "",
+  "recordedAt": "2026-12-14T16:01:29Z",
+  "redactions": [
+    "home"
+  ]
+}

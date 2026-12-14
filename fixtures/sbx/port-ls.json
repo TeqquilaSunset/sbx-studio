@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "port",
+    "ls",
+    "dotnet10",
+    "--format",
+    "json"
+  ],
+  "exitCode": 0,
+  "durationMs": 141,
+  "stdout": "[\n  {\n    \"host_ip\": \"127.0.0.1\",\n    \"host_port\": 4096,\n    \"sandbox_port\": 4096,\n    \"protocol\": \"tcp4\",\n    \"inactive\": true\n  }\n]\n",
+  "stderr": "",
+  "recordedAt": "2026-12-14T16:01:32Z",
+  "redactions": []
+}

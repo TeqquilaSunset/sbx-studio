@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "policy",
+    "log",
+    "--json",
+    "--limit",
+    "20"
+  ],
+  "exitCode": 0,
+  "durationMs": 109,
+  "stdout": "{\n  \"allowed\": [],\n  \"blocked\": []\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-14T16:01:30Z",
+  "redactions": []
+}
