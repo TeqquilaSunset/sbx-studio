@@ -60,14 +60,17 @@ export class OperationLogBus {
 
 /** Хранилище состояния соединения — внешнее хранилище для useSyncExternalStore */
 export class ConnectionStore {
-  private state: EventConnectionState = 'connecting'
   private everConnected = false
+  /** Снимок хранится одним объектом: getSnapshot возвращает ту же ссылку,
+   * пока состояние не изменилось (требование useSyncExternalStore) */
+  private snapshot: { state: EventConnectionState; everConnected: boolean } = {
+    state: 'connecting',
+    everConnected: false,
+  }
   private listeners = new Set<() => void>()
 
-  getState = (): { state: EventConnectionState; everConnected: boolean } => ({
-    state: this.state,
-    everConnected: this.everConnected,
-  })
+  getState = (): { state: EventConnectionState; everConnected: boolean } =>
+    this.snapshot
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -78,8 +81,11 @@ export class ConnectionStore {
 
   private set(state: EventConnectionState) {
     if (state === 'open') this.everConnected = true
-    if (this.state !== state) {
-      this.state = state
+    if (
+      this.snapshot.state !== state ||
+      this.snapshot.everConnected !== this.everConnected
+    ) {
+      this.snapshot = { state, everConnected: this.everConnected }
       this.listeners.forEach((listener) => listener())
     }
   }

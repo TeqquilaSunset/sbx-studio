@@ -18,14 +18,16 @@ import type { EventConnectionState } from './client'
 // двойной рендер StrictMode без повторного открытия сокета
 let singletonBridge: EventBridge | null = null
 
-function getBridge(queryClient: QueryClient): EventBridge {
+/** Мост для текущего приложения (единственный на процесс) */
+export function getBridge(queryClient: QueryClient): EventBridge {
   if (!singletonBridge) {
     singletonBridge = wireEvents(api, queryClient)
   }
   return singletonBridge
 }
 
-const BridgeContext = createContext<EventBridge | null>(null)
+// Контекст открыт для особых случаев (тесты, вложенные приложения)
+export const BridgeContext = createContext<EventBridge | null>(null)
 
 export function BridgeProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()

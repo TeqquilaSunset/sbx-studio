@@ -96,6 +96,7 @@ export function TopBar() {
         onClick={() => setPaletteOpen(true)}
         aria-label={t('palette.open')}
         title={`${t('palette.open')} (Ctrl+K)`}
+        data-testid="palette-toggle"
       >
         <Command size={16} aria-hidden="true" />
       </button>
@@ -113,6 +114,7 @@ export function TopBar() {
             : t('topbar.operationsOpen')
         }
         title={t('topbar.operationsOpen')}
+        data-testid="operations-toggle"
       >
         <ListChecks size={16} aria-hidden="true" />
         {runningCount > 0 ? (

@@ -1,0 +1,153 @@
+// Тесты каркаса: роли, клавиатура, панель операций, палитра команд
+
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory } from '@tanstack/react-router'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { createAppRouter } from '@/app/router'
+
+function renderShell(path = '/') {
+  const history = createMemoryHistory({ initialEntries: [path] })
+  const router = createAppRouter(history)
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+afterEach(async () => {
+  await i18n.changeLanguage('ru')
+  window.localStorage.clear()
+  document.documentElement.classList.remove('dark')
+})
+
+describe('AppShell (каркас)', () => {
+  it('показывает навигацию, метку демо и кнопку операций', async () => {
+    renderShell('/')
+    const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
+    expect(within(nav).getByRole('link', { name: 'Обзор' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Ключи' })).toBeInTheDocument()
+
+    // Демо-режим из SystemStatus демо-заглушки
+    expect(
+      await screen.findByText('Демо: без настоящего sbx'),
+    ).toBeInTheDocument()
+
+    // Кнопка операций со счётчиком выполняющихся
+    expect(
+      screen.getByRole('button', { name: /Выполняется \d+ операция/ }),
+    ).toBeInTheDocument()
+  })
+
+  it('первая Tab ведёт на ссылку «Пропустить навигацию»', async () => {
+    const user = userEvent.setup()
+    renderShell('/')
+    await screen.findByRole('navigation')
+    await user.tab()
+    expect(
+      screen.getByRole('link', { name: 'Пропустить навигацию' }),
+    ).toHaveFocus()
+  })
+
+  it('панель операций: открытие, отмена, «прерывается», Esc с возвратом фокуса', async () => {
+    const user = userEvent.setup()
+    renderShell('/')
+    await screen.findByRole('navigation')
+    const toggle = screen.getByTestId('operations-toggle')
+
+    await user.click(toggle)
+    const dialog = await screen.findByRole('dialog', { name: 'Операции' })
+    expect(
+      await within(dialog).findByText('Загрузка demo-assets'),
+    ).toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: 'Отменить операцию Загрузка demo-assets',
+      }),
+    )
+    // Пока идёт отмена — статус «прерывается»
+    expect(await within(dialog).findByText('прерывается')).toBeInTheDocument()
+
+    // Esc закрывает панель и возвращает фокус на кнопку «Операции»
+    await user.keyboard('{Escape}')
+    expect(dialog).toHaveAttribute('data-open', 'false')
+    expect(toggle).toHaveFocus()
+  })
+
+  it('палитра команд: Ctrl+K открывает, Esc закрывает, переход выполняется', async () => {
+    const user = userEvent.setup()
+    const router = renderShell('/')
+
+    await screen.findByRole('navigation')
+    await user.keyboard('{Control>}k')
+    const palette = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    expect(within(palette).getByRole('combobox')).toHaveFocus()
+
+    // Esc закрывает палитру
+    await user.keyboard('{Escape}')
+    expect(
+      screen.queryByRole('dialog', { name: 'Открыть палитру команд' }),
+    ).not.toBeInTheDocument()
+
+    // Снова открыть, отфильтровать и перейти по разделу через Enter
+    await user.keyboard('{Control>}k')
+    // Палитра монтируется заново при каждом открытии — запрашиваем узел заново
+    const reopened = screen.getByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(reopened).getByRole('combobox'), {
+      target: { value: 'Запуски' },
+    })
+    await user.keyboard('{Enter}')
+    await screen.findByText('Экран в разработке', undefined, {
+      timeout: 10_000,
+    })
+    expect(router.state.location.pathname).toBe('/runs')
+  }, 20_000)
+
+  it('палитра команд: команда темы переключает класс тёмной темы', async () => {
+    const user = userEvent.setup()
+    renderShell('/')
+    await screen.findByRole('navigation')
+
+    await user.keyboard('{Control>}k')
+    const palette = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(palette).getByRole('combobox'), {
+      target: { value: 'Тема' },
+    })
+    await user.keyboard('{Enter}')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+  })
+
+  it('палитра команд: команда языка переключает язык и атрибут lang', async () => {
+    const user = userEvent.setup()
+    renderShell('/')
+    await screen.findByRole('navigation')
+
+    await user.keyboard('{Control>}k')
+    const palette = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(palette).getByRole('combobox'), {
+      target: { value: 'Язык' },
+    })
+    await user.keyboard('{Enter}')
+    expect(document.documentElement.lang).toBe('en')
+    expect(
+      await screen.findByRole('link', { name: 'Overview' }),
+    ).toBeInTheDocument()
+  })
+
+  it('заглушка раздела показывает «Экран в разработке»', async () => {
+    renderShell('/network')
+    await screen.findByText('Экран в разработке')
+    expect(screen.getByRole('heading', { name: 'Сеть' })).toBeInTheDocument()
+  })
+})

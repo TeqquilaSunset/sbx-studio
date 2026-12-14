@@ -1,0 +1,154 @@
+// Тесты моста событий: обновление кеша по op.updated / system.status,
+// инвалидация по library.changed, reset соединения, шина строк журнала
+
+import { QueryClient } from '@tanstack/react-query'
+import { waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+
+import { createMockApi, type MockEventsConnection } from './mock/mock-api'
+import { wireEvents } from './events'
+import type { EventBridge } from './events'
+import type { LogLine, Operation, SystemStatus } from './contracts'
+
+const sampleOperation = (id: string): Operation => ({
+  id,
+  type: 'image.build',
+  status: 'running',
+  title: { code: 'op.title.image.build', params: { image: 'x:1' } },
+  object: null,
+  queueClass: 'build',
+  createdAt: '2026-12-14T10:00:00.000Z',
+  startedAt: '2026-12-14T10:00:01.000Z',
+  finishedAt: null,
+  steps: [],
+  progress: null,
+  cancellable: false,
+  logSize: 0,
+  logLines: 0,
+  error: null,
+})
+
+const sampleStatus: SystemStatus = {
+  version: '0.2.0',
+  demo: false,
+  pid: 1,
+  port: 2,
+  startedAt: '2026-12-14T09:00:00.000Z',
+  sbx: null,
+  warning: null,
+  devOrigin: false,
+}
+
+const logLine = (line: number): LogLine => ({
+  line,
+  ts: '2026-12-14T10:00:02.000Z',
+  stream: 'stdout',
+  level: 'info',
+  text: `line ${line}`,
+})
+
+async function setup(): Promise<{
+  qc: QueryClient
+  bridge: EventBridge
+  connection: MockEventsConnection
+}> {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const captured: { connection: MockEventsConnection | null } = {
+    connection: null,
+  }
+  const api = createMockApi({
+    onConnection: (connection) => {
+      captured.connection = connection
+    },
+  })
+  const bridge = wireEvents(api, qc)
+  await waitFor(() => {
+    if (bridge.connectionStore.getState().state !== 'open')
+      throw new Error('не открыт')
+  })
+  if (!captured.connection) throw new Error('соединение не захвачено')
+  return { qc, bridge, connection: captured.connection }
+}
+
+describe('wireEvents', () => {
+  it('op.updated записывает операцию в кеш списка и по id', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['operations', 'list'], [sampleOperation('old')])
+
+    const op = sampleOperation('op-x')
+    connection.emit('op.updated', op.id, op)
+
+    expect(
+      qc.getQueryData<Operation>(['operations', 'detail', 'op-x']),
+    ).toEqual(op)
+    const list = qc.getQueryData<Operation[]>(['operations', 'list'])
+    expect(list?.map((item) => item.id)).toEqual(['op-x', 'old'])
+    bridge.close()
+  })
+
+  it('library.changed инвалидирует запросы с ключом library', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['library'], { items: [] })
+    expect(qc.getQueryState(['library'])?.isInvalidated).toBe(false)
+
+    connection.emit('library.changed', undefined, {})
+
+    await waitFor(() => {
+      expect(qc.getQueryState(['library'])?.isInvalidated).toBe(true)
+    })
+    bridge.close()
+  })
+
+  it('system.status кладёт статус в кеш', async () => {
+    const { qc, bridge, connection } = await setup()
+
+    connection.emit('system.status', undefined, sampleStatus)
+
+    expect(qc.getQueryData<SystemStatus>(['system', 'status'])).toEqual(
+      sampleStatus,
+    )
+    bridge.close()
+  })
+
+  it('op.log раздаёт строки подписчикам шины журнала', async () => {
+    const { bridge, connection } = await setup()
+    const received: LogLine[] = []
+    const unsubscribe = bridge.logBus.subscribeLog('op-x', (line) =>
+      received.push(line),
+    )
+
+    connection.emit('op.log', 'op-x', logLine(1))
+    connection.emit('op.log', 'other', logLine(99))
+
+    expect(received).toEqual([logLine(1)])
+    unsubscribe()
+    bridge.close()
+  })
+
+  it('reset соединения инвалидирует операции, статус и оповещает шину', async () => {
+    const { qc, bridge, connection } = await setup()
+    const resync = vi.fn()
+    bridge.logBus.subscribeResync(resync)
+    qc.setQueryData(['system', 'status'], sampleStatus)
+    qc.setQueryData(['operations', 'list'], [sampleOperation('op-x')])
+
+    connection.emitReset(500)
+
+    await waitFor(() => {
+      expect(qc.getQueryState(['system', 'status'])?.isInvalidated).toBe(true)
+    })
+    expect(qc.getQueryState(['operations', 'list'])?.isInvalidated).toBe(true)
+    expect(resync).toHaveBeenCalled()
+    bridge.close()
+  })
+
+  it('состояние соединения отражается в хранилище', async () => {
+    const { bridge, connection } = await setup()
+    expect(bridge.connectionStore.getState().state).toBe('open')
+
+    connection.close()
+    expect(bridge.connectionStore.getState().state).toBe('closed')
+  })
+})

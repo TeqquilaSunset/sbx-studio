@@ -270,7 +270,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
 }
 
 /** Соединение событий в памяти: подписчики, буфер и передача сообщений */
-class MockEventsConnection implements EventsConnection {
+export class MockEventsConnection implements EventsConnection {
   private handlers: EventsHandlers = {
     onEvent: () => {},
     onReset: () => {},
@@ -295,6 +295,13 @@ class MockEventsConnection implements EventsConnection {
     }
     this.seq = event.seq
     this.handlers.onEvent(event)
+  }
+
+  /** Тестам: сообщение управления reset, как от сервера при старом `since` */
+  emitReset(from: number) {
+    if (this.closed) return
+    this.seq = from
+    this.handlers.onReset(from)
   }
 
   connect() {
@@ -337,6 +344,8 @@ export interface MockOptions {
   extraOperations?: Operation[]
   /** Строки журнала для дополнительных операций */
   extraLogs?: Record<string, LogLine[]>
+  /** Тестам: доступ к соединению событий для отправки сообщений */
+  onConnection?: (connection: MockEventsConnection) => void
 }
 
 export function createMockApi(options: MockOptions = {}): SbxApi {
@@ -365,6 +374,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   const ensureConnection = () => {
     if (!connection) {
       connection = new MockEventsConnection()
+      options.onConnection?.(connection)
       startStreaming()
     }
     return connection
@@ -458,8 +468,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     async logPage(id, from, limit = 1000) {
       const entry = store.get(id)
       if (!entry) throw new Error(`mock: unknown operation ${id}`)
+      // `from` — строка, с которой читать (включительно); `next` — с какой
+      // строки читать дальше; 0 — журнал дочитан до конца
       const lines = entry.lines
-        .filter((item) => item.line > from)
+        .filter((item) => item.line >= from)
         .slice(0, limit)
       const last = lines.at(-1)?.line ?? from
       const hasMore = entry.lines.length > last

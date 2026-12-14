@@ -73,7 +73,8 @@ export function useOperationLog(operationId: string): OperationLog {
     [append],
   )
 
-  // Дочитка страницами с указанной позиции; true — дочитано до конца
+  // Дочитка страницами; `from` — строка, с которой читать (включительно);
+  // true — дочитано до конца
   const readFrom = useCallback(
     async (id: string, from: number): Promise<boolean> => {
       let cursor = from
@@ -110,7 +111,7 @@ export function useOperationLog(operationId: string): OperationLog {
         setLoading(false)
         if (!end) {
           // Дочитать строки, пришедшие во время начальной загрузки
-          const caughtUp = await readFrom(operationId, lastLineRef.current)
+          const caughtUp = await readFrom(operationId, lastLineRef.current + 1)
           if (!cancelled) setEndReached(caughtUp)
         }
       } catch (cause) {
@@ -126,11 +127,12 @@ export function useOperationLog(operationId: string): OperationLog {
     }
   }, [operationId, readFrom])
 
-  // Дочитка с последней строки — после reset соединения или завершения
+  // Дочитка с последней известной строки — после reset соединения или
+  // завершения операции
   const refill = useCallback(async () => {
     if (!loadedRef.current) return
     try {
-      const end = await readFrom(operationId, lastLineRef.current)
+      const end = await readFrom(operationId, lastLineRef.current + 1)
       setEndReached(end)
     } catch (cause) {
       setError(cause)
