@@ -128,7 +128,7 @@ class SecurityMiddleware:
                 technical=f"origin {origin!r} is not allowed",
             )
 
-        if cookie_required(path):
+        if cookie_required(path, method):
             session = self.auth.authenticate(cookie_value(scope["headers"], SESSION_COOKIE))
             if session is None:
                 return 401, ErrorBody(code="auth.required", technical="session cookie missing")
@@ -161,11 +161,15 @@ def install_security_middleware(
     app.add_middleware(SecurityMiddleware, policy=policy, auth=auth)
 
 
-def cookie_required(path: str) -> bool:
-    """Cookie нужна API-путям, кроме обмена и выдачи билета; статика открыта."""
+def cookie_required(path: str, method: str) -> bool:
+    """Cookie нужна API-путям, кроме обмена и выдачи билета; статика открыта.
+
+    Исключение касается только POST: GET того же пути `/api/v1/auth/session`
+    отдаёт сведения о сеансе и требует cookie (таблица 10.4.2).
+    """
     if not (path == API_PREFIX or path.startswith(API_PREFIX + "/")):
         return False
-    return path not in (TICKET_EXCHANGE_PATH, TICKET_ISSUE_PATH)
+    return not (method == "POST" and path in (TICKET_EXCHANGE_PATH, TICKET_ISSUE_PATH))
 
 
 def cookie_value(headers: list[tuple[bytes, bytes]], name: str) -> str | None:

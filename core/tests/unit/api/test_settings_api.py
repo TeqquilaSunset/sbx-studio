@@ -1,0 +1,152 @@
+"""Точки `/api/v1/settings`: чтение и частичное атомарное обновление (T-1.2.4, FR-APP-02)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sbx_studio.api.security import BOOTSTRAP_HEADER, STATE_HEADER, STATE_HEADER_VALUE
+from sbx_studio.app.state import AppState
+from sbx_studio.store.settings import SettingsStore
+
+BOOTSTRAP = "b" * 43
+PORT = 8123
+STATE_HEADERS = {STATE_HEADER: STATE_HEADER_VALUE, BOOTSTRAP_HEADER: BOOTSTRAP}
+PATCH_HEADERS = {STATE_HEADER: STATE_HEADER_VALUE}
+
+
+@pytest.fixture
+def client(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> TestClient:
+    state = make_state()
+    built = make_client(state)
+    ticket = built.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    session = built.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+    assert session.status_code == 204
+    return built
+
+
+def test_get_settings_defaults_in_camel_case(client: TestClient) -> None:
+    response = client.get("/api/v1/settings")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["version"] == 1
+    assert body["language"] == "auto"
+    assert body["theme"] == "system"
+    assert body["accent"] == "blue"
+    assert body["libraries"] == []
+    assert body["currentLibrary"] is None
+    assert body["workspacesRoot"] is None
+    assert body["serverPort"] == 0
+    assert body["logging"] == {"level": "info", "retentionDays": 14}
+    assert body["advancedMode"] is False
+    assert body["demo"] is False
+
+
+def test_patch_updates_single_field(client: TestClient) -> None:
+    response = client.patch("/api/v1/settings", json={"theme": "dark"}, headers=PATCH_HEADERS)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["theme"] == "dark"
+    assert body["accent"] == "blue"  # остальные поля не тронуты
+
+
+def test_patch_is_persisted_to_file(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    client = make_client(state)
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+
+    response = client.patch("/api/v1/settings", json={"serverPort": 8123}, headers=PATCH_HEADERS)
+    assert response.status_code == 200
+    raw = json.loads(state.settings.path.read_text(encoding="utf-8"))
+    assert raw["serverPort"] == 8123
+    # Повторное чтение магазина видит то же значение: запись атомарна и завершена.
+    assert SettingsStore(state.settings.path).data.server_port == 8123
+
+
+def test_patch_port_applies_on_next_start_note(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    client = make_client(state)
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+
+    client.patch("/api/v1/settings", json={"serverPort": 8451}, headers=PATCH_HEADERS)
+    # Порт службы не меняется на лету: применяется при следующем запуске (5.4).
+    assert state.port == PORT
+
+
+def test_patch_invalid_value_rejected_and_file_untouched(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    client = make_client(state)
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+    settings_file = state.settings.path
+    existed_before = settings_file.exists()
+
+    response = client.patch("/api/v1/settings", json={"serverPort": 90000}, headers=PATCH_HEADERS)
+    assert response.status_code == 400
+    error = response.json()["error"]
+    # Диапазон порта проверяется уже на границе запроса (SettingsPatch).
+    assert error["code"] == "request.invalid"
+    assert error["details"][0]["key"] == "serverPort"
+    # Файл не появился и не изменился: проверка и запись атомарны (NFR-REL-02).
+    assert settings_file.exists() is existed_before
+    # В памяти магазина значение тоже не изменилось.
+    assert SettingsStore(settings_file).data.server_port == 0
+
+
+def test_patch_unknown_field_rejected(client: TestClient) -> None:
+    response = client.patch("/api/v1/settings", json={"noSuchField": 1}, headers=PATCH_HEADERS)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "request.invalid"
+
+
+def test_patch_libraries_and_current_library(client: TestClient) -> None:
+    libraries = [
+        {"id": "lib-0123abcd", "name": "Главная", "path": "D:/libs/main"},
+        {"id": "lib-deadbeef", "name": "Рабочая", "path": "D:/libs/work"},
+    ]
+    response = client.patch(
+        "/api/v1/settings", json={"libraries": libraries}, headers=PATCH_HEADERS
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["id"] for item in body["libraries"]] == ["lib-0123abcd", "lib-deadbeef"]
+    # Текущая библиотека — первая из списка (нормализация SettingsStore).
+    assert body["currentLibrary"] == "lib-0123abcd"
+
+    # Ссылка на неизвестную библиотеку нормализуется к первой.
+    fix = client.patch(
+        "/api/v1/settings", json={"currentLibrary": "lib-00000000"}, headers=PATCH_HEADERS
+    )
+    assert fix.json()["currentLibrary"] == "lib-0123abcd"
+
+
+def test_patch_invalid_library_shape_rejected(client: TestClient) -> None:
+    response = client.patch(
+        "/api/v1/settings",
+        json={"libraries": [{"id": "not-an-id", "name": "", "path": ""}]},
+        headers=PATCH_HEADERS,
+    )
+    assert response.status_code == 400
+
+
+def test_patch_requires_state_header_and_session(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    client = make_client(state)
+    # PATCH без сеанса: отказ по cookie раньше заголовка (таблица 10.4.2).
+    assert client.patch("/api/v1/settings", json={}).status_code == 401
+    assert client.get("/api/v1/settings").status_code == 401
