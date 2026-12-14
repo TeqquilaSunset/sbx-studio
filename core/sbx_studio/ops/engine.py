@@ -5,11 +5,16 @@
 на завершение после взведения `ctx.cancel`, затем задача снимается (NFR-REL-01).
 Ошибка обработчика даёт `failed`: тело из `CodeError` либо код `op.failed`
 с техническим текстом, пропущенным через фильтр сокрытия.
+
+Финализация защищена: слот параллельности освобождается до любого ввода-вывода,
+сбой `writer.close()`, записи истории или повторная отмена всё равно приводят
+операцию в терминальный статус — очередь класса не застивает (NFR-REL-01).
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Protocol, cast
@@ -37,6 +42,11 @@ from sbx_studio.shared.text import Localized, Params
 
 CANCEL_GRACE = 5.0  # сколько секунд обработчик может завершаться после отмены (10.6.6)
 QUEUED_STEP_ID = "queued"  # идентификатор шага-пояснения ожидания в очереди
+# Терминальные операции держатся в памяти списком и архивом: 200 последних хватает
+# для панели операций и повторного открытия карточки; дальше — только история (5.5).
+MAX_TERMINAL_OPERATIONS = 200
+
+_logger = logging.getLogger(__name__)
 
 _CANCELLED_ERROR = ErrorBody(code="op.cancelled")
 _TERMINAL_STEPS = frozenset({StepStatus.SUCCEEDED, StepStatus.FAILED, StepStatus.SKIPPED})
@@ -97,6 +107,7 @@ class _Runtime:
         self.watcher: asyncio.Task[None] | None = None
         self.writer: OperationLogWriter | None = None
         self.secrets: list[str] = []
+        self.finalized = False  # защита от двойной финализации (гонка отмены и завершения)
 
 
 class OperationEngine:
@@ -112,6 +123,7 @@ class OperationEngine:
         cancel_grace: float = CANCEL_GRACE,
         types: OperationTypeRegistry | None = None,
         clock: Callable[[], datetime] = utcnow,
+        max_terminal: int = MAX_TERMINAL_OPERATIONS,
     ) -> None:
         self._bus = bus
         self._logs = logs
@@ -120,10 +132,14 @@ class OperationEngine:
         self._cancel_grace = cancel_grace
         self._types = types if types is not None else default_registry()
         self._clock = clock
+        self._max_terminal = max(1, max_terminal)
         self._ops: dict[str, _Runtime] = {}
         self._order: list[str] = []  # порядок подачи; список выдаётся новыми сверху
         self._slots: dict[str, str] = {}  # класс параллельности -> идентификатор операции
-        self._archived: dict[str, Operation] = {}
+        self._archived: dict[str, Operation] = {}  # вытесненные из памяти, ограничены
+        self._secret_refs: dict[
+            str, int
+        ] = {}  # сколько операций держит значение (forget по последней)
 
     # ——— подача и запросы ———————————————————————————————————————————————
 
@@ -206,15 +222,33 @@ class OperationEngine:
         """При старте ядра: незавершённые операции из истории помечаются «прервано» (10.6.6)."""
         for op in self._history.recover():
             self._archived.setdefault(op.id, op)
+        self._prune_archived()
+
+    def prune_archived(self, cutoff: datetime) -> int:
+        """Выкидывает архив операций, завершившихся раньше срока — вместе с очисткой истории.
+
+        Вызывается корнем композиции рядом с `history.cleanup()`; возвращает число удалённых.
+        """
+        stale = [
+            op.id for op in self._archived.values() if (op.finished_at or op.created_at) < cutoff
+        ]
+        for op_id in stale:
+            del self._archived[op_id]
+        return len(stale)
 
     # ——— отмена —————————————————————————————————————————————————————————
 
     def cancel(self, op_id: str) -> Operation | None:
-        """Отменяет операцию; `None` — операция неизвестна или её отменить нельзя."""
+        """Отменяет операцию; `None` — операция неизвестна или её отменить нельзя.
+
+        Повторная отмена уже `cancelling` операции идемпотентна: возвращается операция.
+        """
         runtime = self._ops.get(op_id)
         if runtime is None:
             return None
         op = runtime.op
+        if op.status is OperationStatus.CANCELLING:
+            return op  # отмена уже идёт — второй вызов ничего не меняет
         if op.status not in (OperationStatus.QUEUED, OperationStatus.RUNNING):
             return None
         if not op.cancellable:
@@ -262,14 +296,23 @@ class OperationEngine:
         return runtime.op
 
     async def _watch(self, runtime: _Runtime) -> None:
-        """Даёт обработчику `cancel_grace` секунд, затем снимает задачу (10.6.6)."""
+        """Даёт обработчику `cancel_grace` секунд, затем снимает задачу (10.6.6, NFR-REL-01)."""
         task = runtime.task
         if task is None:  # pragma: no cover — наблюдатель ставится только при работающей задаче
             return
         _, pending = await asyncio.wait({task}, timeout=self._cancel_grace)
         if pending:
             task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+            _, stuck = await asyncio.wait({task}, timeout=self._cancel_grace)
+            if stuck:
+                # Обработчик проглотил CancelledError и продолжает: завершаем операцию
+                # независимо от задачи, иначе она навсегда `cancelling` (NFR-REL-01).
+                _logger.warning(
+                    "engine: handler of operation %s ignored cancellation; forcing interrupted",
+                    runtime.op.id,
+                )
+                await self._close_writer(runtime)
+                self._finalize_state(runtime, OperationStatus.INTERRUPTED, _CANCELLED_ERROR)
         runtime.watcher = None
 
     # ——— выполнение —————————————————————————————————————————————————————
@@ -304,42 +347,118 @@ class OperationEngine:
         self._publish_op(op)
 
     async def _run(self, runtime: _Runtime) -> None:
+        """Выполняет обработчик и гарантированно доводит операцию до терминала.
+
+        Любой сбой на пути финализации (диск, история, повторная отмена) оставляет
+        операцию завершённой, а слот параллельности — свободным (NFR-REL-01).
+        """
+        status: OperationStatus = OperationStatus.FAILED
+        error: ErrorBody | None = ErrorBody(code="op.failed", technical="finalization crashed")
+        try:
+            try:
+                status, error = await self._execute(runtime)
+            except asyncio.CancelledError:
+                status, error = OperationStatus.INTERRUPTED, _CANCELLED_ERROR
+            await self._finish_safely(runtime, status, error)
+        except asyncio.CancelledError:
+            _logger.warning("engine: cancelled again while finishing operation %s", runtime.op.id)
+            self._finalize_state(runtime, status, error)
+        except Exception:
+            _logger.exception("engine: finishing crashed for operation %s", runtime.op.id)
+            self._finalize_state(runtime, status, error)
+
+    async def _execute(self, runtime: _Runtime) -> tuple[OperationStatus, ErrorBody | None]:
+        """Запускает обработчик и классифицирует исход — без финализации."""
         try:
             await runtime.handler(OperationContext(self, runtime))
+        except asyncio.CancelledError:
+            raise
         except CodeError as error:
             if runtime.cancel_event.is_set():
-                await self._finish(runtime, OperationStatus.INTERRUPTED, _CANCELLED_ERROR)
-            else:
-                await self._finish(runtime, OperationStatus.FAILED, self._scrub_error(error.body))
-        except asyncio.CancelledError:
-            await self._finish(runtime, OperationStatus.INTERRUPTED, _CANCELLED_ERROR)
-            return
+                return OperationStatus.INTERRUPTED, _CANCELLED_ERROR
+            return OperationStatus.FAILED, self._scrub_error(error.body)
         except Exception as error:
             technical = f"{type(error).__name__}: {error}"
-            await self._finish(
-                runtime,
+            return (
                 OperationStatus.FAILED,
                 ErrorBody(code="op.failed", technical=self._scrubber.hide(technical)),
             )
-        else:
-            if runtime.cancel_event.is_set():
-                # Обработчик завершился сам после отмены — операция всё равно «прервана».
-                await self._finish(runtime, OperationStatus.INTERRUPTED, _CANCELLED_ERROR)
-            else:
-                await self._finish(runtime, OperationStatus.SUCCEEDED, None)
+        if runtime.cancel_event.is_set():
+            # Обработчик завершился сам после отмены — операция всё равно «прервана».
+            return OperationStatus.INTERRUPTED, _CANCELLED_ERROR
+        return OperationStatus.SUCCEEDED, None
+
+    async def _finish_safely(
+        self, runtime: _Runtime, status: OperationStatus, error: ErrorBody | None
+    ) -> None:
+        """Финализация с защитой: сбой не оставляет операцию активной."""
+        try:
+            await self._finish(runtime, status, error)
+        except Exception:
+            _logger.exception(
+                "engine: finalization failed for operation %s; forcing terminal status",
+                runtime.op.id,
+            )
+            self._finalize_state(runtime, status, error)
+            self._record_history(runtime.op)  # повтор: последняя запись в истории важнее
 
     async def _finish(
         self, runtime: _Runtime, status: OperationStatus, error: ErrorBody | None
     ) -> None:
-        """Завершает операцию из задачи обработчика: закрывает журнал и фиксирует состояние."""
-        if runtime.writer is not None:
-            await runtime.writer.close()
-        self._finalize_state(runtime, status, error)
+        """Обычная финализация: журнал, состояние, история — тяжёлое вне цикла событий."""
+        await self._close_writer(runtime)
+        self._finalize_state(runtime, status, error, record_history=False)
+        await asyncio.to_thread(self._record_history, runtime.op)
+
+    async def _close_writer(self, runtime: _Runtime) -> None:
+        """Останавливает запись журнала; сбой диска не мешает финализации."""
+        writer = runtime.writer
+        if writer is None:
+            return
+        runtime.writer = None
+        runtime.op.log_lines = writer.lines
+        runtime.op.log_size = writer.size
+        try:
+            await writer.close()
+        except Exception:
+            _logger.exception("engine: log writer close failed for operation %s", runtime.op.id)
 
     def _finalize_state(
+        self,
+        runtime: _Runtime,
+        status: OperationStatus,
+        error: ErrorBody | None,
+        *,
+        record_history: bool = True,
+    ) -> None:
+        """Фиксирует терминальное состояние; идемпотентна и переживает любой сбой.
+
+        Слот параллельности освобождается первым — его застой блокирует очередь класса.
+        """
+        op = runtime.op
+        self._release_slot(op)
+        if runtime.finalized:
+            return
+        runtime.finalized = True
+        if op.status in ACTIVE_STATUSES:
+            self._apply_terminal_state(runtime, status, error)
+            for value in runtime.secrets:
+                self._forget_secret(value)
+            runtime.secrets.clear()
+            if record_history:
+                self._record_history(op)
+        self._prune_memory()
+        self._safe_publish(op)
+        self._safe_schedule()
+
+    def _release_slot(self, op: Operation) -> None:
+        if op.queue_class is not None and self._slots.get(op.queue_class) == op.id:
+            del self._slots[op.queue_class]
+
+    def _apply_terminal_state(
         self, runtime: _Runtime, status: OperationStatus, error: ErrorBody | None
     ) -> None:
-        """Закрывает шаги, забывает секреты, освобождает слот, пишет историю и событие."""
+        """Переводит модель операции в терминальное состояние — только память, без ввода-вывода."""
         op = runtime.op
         now = self._clock()
         closing = (
@@ -357,18 +476,57 @@ class OperationEngine:
         op.finished_at = now
         op.cancellable = False
         op.error = error
-        if runtime.writer is not None:
+        if runtime.writer is not None:  # форсированный путь: забираем счётчики писателя
             op.log_lines = runtime.writer.lines
             op.log_size = runtime.writer.size
             runtime.writer = None
-        for value in runtime.secrets:
-            self._scrubber.forget(value)
-        runtime.secrets.clear()
-        if op.queue_class is not None and self._slots.get(op.queue_class) == op.id:
-            del self._slots[op.queue_class]
-        self._history.append(op)
-        self._publish_op(op)
-        self._schedule()
+
+    def _record_history(self, op: Operation) -> None:
+        """Дописывает запись истории; сбой диска журналируется и не роняет двигатель."""
+        try:
+            self._history.append(op)
+        except Exception:
+            _logger.exception("engine: history append failed for operation %s", op.id)
+
+    def _safe_publish(self, op: Operation) -> None:
+        try:
+            self._publish_op(op)
+        except Exception:
+            _logger.exception("engine: failed to publish final event for operation %s", op.id)
+
+    def _safe_schedule(self) -> None:
+        try:
+            self._schedule()
+        except Exception:
+            _logger.exception("engine: failed to reschedule queue after finalization")
+
+    # ——— память —————————————————————————————————————————————————————————
+
+    def _prune_memory(self) -> None:
+        """Вытесняет терминальные операции из памяти за пределом `max_terminal` в архив."""
+        terminal = [
+            (
+                op_id,
+                self._ops[op_id].op.finished_at or self._ops[op_id].op.created_at,
+            )
+            for op_id in self._ops
+            if self._ops[op_id].op.status not in ACTIVE_STATUSES
+        ]
+        excess = len(terminal) - self._max_terminal
+        if excess > 0:
+            terminal.sort(key=lambda item: item[1])
+            for op_id, _ in terminal[:excess]:
+                op = self._ops.pop(op_id).op
+                if op_id in self._order:
+                    self._order.remove(op_id)
+                self._archived.setdefault(op.id, op)
+        self._prune_archived()
+
+    def _prune_archived(self) -> None:
+        """Ограничивает архив `max_terminal` самыми новыми операциями."""
+        while len(self._archived) > self._max_terminal:
+            oldest = min(self._archived.values(), key=lambda op: op.finished_at or op.created_at)
+            del self._archived[oldest.id]
 
     # ——— вызовы контекста ———————————————————————————————————————————————
 
@@ -441,8 +599,18 @@ class OperationEngine:
         self._publish_op(runtime.op)
 
     def _register_secret(self, runtime: _Runtime, value: str) -> None:
+        """Регистрирует значение со счётчиком: маска живёт до конца последней операции."""
         if self._scrubber.register(value):
             runtime.secrets.append(value)
+            self._secret_refs[value] = self._secret_refs.get(value, 0) + 1
+
+    def _forget_secret(self, value: str) -> None:
+        remaining = self._secret_refs.get(value, 0) - 1
+        if remaining > 0:
+            self._secret_refs[value] = remaining
+        else:
+            self._secret_refs.pop(value, None)
+            self._scrubber.forget(value)
 
     # ——— служебное ——————————————————————————————————————————————————————
 
@@ -492,12 +660,23 @@ class OperationEngine:
         }
 
     def _scrub_error(self, body: ErrorBody) -> ErrorBody:
+        """Пропускает через фильтр всё тело ошибки: техтекст, параметры, подсказки и подробности."""
         technical = self._scrubber.hide(body.technical)
         params = self._scrub_params(body.params)
+        hints = [self._scrubber.hide(hint) for hint in body.hints]
+        details = [
+            issue.model_copy(
+                update={
+                    "hint": self._scrubber.hide(issue.hint) if issue.hint else issue.hint,
+                    "params": self._scrub_params(issue.params),
+                }
+            )
+            for issue in body.details
+        ]
         return ErrorBody(
             code=body.code,
             params=params,
             technical=technical,
-            details=body.details,
-            hints=body.hints,
+            details=details,
+            hints=hints,
         )
