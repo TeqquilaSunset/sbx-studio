@@ -16,8 +16,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "core"))
 
-from sbx_studio.library.browse import browse  # noqa: E402
-from sbx_studio.shared.problems import CodeError  # noqa: E402
+from sbx_studio.library.browse import browse
+from sbx_studio.shared.problems import CodeError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -60,7 +60,7 @@ def main() -> None:
     temp = Path(tempfile.mkdtemp(prefix="ch12-кириллица и пробелы-"))
     (temp / "Вложенная папка").mkdir()
     (temp / "Вложенная папка" / "library.yaml").write_bytes(
-        "schema: 1\ntitle: Кириллица\n".encode("utf-8")
+        "schema: 1\ntitle: Кириллица\n".encode()
     )
     report.append(check("кириллица и пробелы", lambda: browse(str(temp))))
 

@@ -43,12 +43,13 @@ def list_drives() -> list[str]:
         return ["/"] if Path("/").is_dir() else []
     import ctypes
 
-    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    kernel32 = ctypes.windll.kernel32
     buffer = ctypes.create_unicode_buffer(1024)
     length = kernel32.GetLogicalDriveStringsW(1023, buffer)
     if not 0 < length < 1024:
         return []
-    return [item for item in buffer[:length].split("\x00") if item]
+    joined = "".join(buffer[:length])  # срез широкого буфера, разделитель — NUL
+    return [item for item in joined.split("\x00") if item]
 
 
 def os_error_code(error: OSError) -> str:

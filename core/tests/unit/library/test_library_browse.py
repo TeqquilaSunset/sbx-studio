@@ -27,7 +27,7 @@ def test_browse_root_lists_drives() -> None:
 def test_browse_folder_with_cyrillic_and_spaces(tmp_path: Path) -> None:
     inner = tmp_path / "Отчёты за год"
     inner.mkdir()
-    (inner / "library.yaml").write_bytes("schema: 1\ntitle: Вложенная библиотека\n".encode("utf-8"))
+    (inner / "library.yaml").write_bytes("schema: 1\ntitle: Вложенная библиотека\n".encode())
     result = browse(str(tmp_path))
     assert result.path == str(tmp_path)
     names = [entry.name for entry in result.entries]

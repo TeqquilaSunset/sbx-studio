@@ -46,5 +46,5 @@ def test_permission_error_maps_to_access_denied(tmp_path: Path) -> None:
     error = PermissionError(5, "Access is denied", str(tmp_path))
     assert os_error_code(error) == "browse.access_denied"
     network = OSError(53, "The network path was not found")
-    network.winerror = 53  # type: ignore[attr-defined]
+    network.winerror = 53
     assert os_error_code(network) == "browse.access_denied"
