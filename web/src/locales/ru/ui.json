@@ -1,0 +1,161 @@
+{
+  "gallery": {
+    "title": "Витрина дизайн-системы",
+    "subtitle": "Базовые компоненты во всех состояниях. Тема, акцент и язык переключаются без перезагрузки.",
+    "appearance": "Оформление",
+    "theme": "Тема",
+    "accent": "Акцент",
+    "language": "Язык",
+    "sectionButtons": "Кнопки",
+    "sectionFields": "Поля и выбор",
+    "sectionStatus": "Метки состояния",
+    "sectionData": "Данные и копирование",
+    "sectionTable": "Таблица",
+    "sectionEmpty": "Пустое состояние",
+    "sectionBanner": "Баннер",
+    "sectionErrors": "Карточка ошибки",
+    "sectionDialogs": "Диалоги",
+    "sectionSteps": "Шаги операции",
+    "sectionProgress": "Прогресс",
+    "sectionNotifications": "Уведомления",
+    "sectionTabs": "Вкладки",
+    "sectionKeyValue": "Пары «ключ — значение»",
+    "openConfirm": "Подтверждение…",
+    "openDestructive": "Разрушающее действие…",
+    "countOf": "{{done}} из {{total}}",
+    "rowName1": "dotnet10",
+    "rowName2": "sbx-kit-builder",
+    "rowPort": "127.0.0.1:4096",
+    "logRule": "правило 21 из 35 выдано",
+    "logDaemon": "Error: daemon is restarting: request refused",
+    "logLeftRunning": "песочница dotnet10 оставлена работающей"
+  },
+  "status": {
+    "aria": "Состояние: {{label}}"
+  },
+  "button": {
+    "loading": "Выполняется…"
+  },
+  "field": {
+    "label": "Адрес песочницы",
+    "hint": "Меняет адрес клиента; применится после перезапуска",
+    "error": "Адрес занят другим процессом",
+    "warning": "Порт вне рекомендуемого диапазона",
+    "monoLabel": "Шаблон образа",
+    "monoHint": "Формат: имя:тег",
+    "placeholder": "127.0.0.1:4096"
+  },
+  "select": {
+    "label": "Оболочка",
+    "placeholder": "Выберите оболочку",
+    "bash": "bash",
+    "pwsh": "pwsh"
+  },
+  "checkbox": {
+    "label": "Сохранять журнал операции"
+  },
+  "radio": {
+    "group": "Открыть клиент",
+    "browser": "Браузер",
+    "terminal": "Терминал"
+  },
+  "switch": {
+    "label": "Телеметрия"
+  },
+  "copyable": {
+    "command": "sbx run dotnet10",
+    "address": "http://127.0.0.1:4096",
+    "hash": "sha256:3f9c1b…8e21",
+    "secret": "a93f-11c2-77be-4501",
+    "copied": "Скопировано"
+  },
+  "table": {
+    "name": "Имя",
+    "ports": "Порты",
+    "state": "Состояние",
+    "loading": "Загружаю список…",
+    "empty": "Песочниц ещё нет",
+    "error": "Список не получен",
+    "rowSelected": "Строка {{name}} выбрана"
+  },
+  "empty": {
+    "title": "Здесь появятся шаблоны",
+    "description": "Соберите образ, чтобы создать первый шаблон",
+    "action": "Собрать образ",
+    "titleOnly": "Операций пока нет"
+  },
+  "banner": {
+    "title": "sbx не найден",
+    "description": "Проверьте установку и путь к исполняемому файлу в настройках",
+    "action": "Открыть настройки",
+    "demo": "Демо: без настоящего sbx"
+  },
+  "errorCard": {
+    "title": "Правило сети не выдано",
+    "what": "Что случилось",
+    "whatText": "Команда {{command}} завершилась с кодом {{code}} на правиле 22 из 35; повтор выдаст недостающие 14.",
+    "why": "Почему",
+    "whyText": "Демон не принимает правила: перезапускается после смены настройки.",
+    "whatToDo": "Что сделать",
+    "whatToDoText": "Дождаться, пока демон ответит (около 30 с), и повторить.",
+    "exitCode": "код выхода",
+    "command": "sbx policy allow network"
+  },
+  "dialog": {
+    "confirmTitle": "Остановка песочницы dotnet10",
+    "confirmText": "Клиенты потеряют соединение; состояние диска сохранится.",
+    "destructiveTitle": "Удаление образа corp-oc 1.0.0",
+    "destructiveText": "Действие нельзя отменить.",
+    "consequencesTitle": "Пропадёт",
+    "consequence1": "образ и его слои",
+    "consequence2": "шаблоны, собранные на этом образе",
+    "keepsTitle": "Сохранится",
+    "keep1": "записи журнала сборки",
+    "nameLabel": "Введите имя образа для подтверждения",
+    "nameHint": "Совпадение с именем разблокирует кнопку",
+    "delete": "Удалить"
+  },
+  "steps": {
+    "aria": "Шаги операции",
+    "statusPending": "ждёт",
+    "statusRunning": "идёт",
+    "statusDone": "готово",
+    "statusFailed": "провалено",
+    "title": "Запуск: dotnet10",
+    "findTemplate": "Ищу шаблон dotnet10:1.0.0 в хранилище",
+    "createSandbox": "Создаю песочницу dotnet10 из шаблона",
+    "agentServer": "Настраиваю сервер агента: {{addr}}",
+    "networkRules": "Выдаю правила сети образа: {{done}} из {{total}}",
+    "bindFolder": "Связываю /home/agent/ws с папкой проекта",
+    "password": "Задаю пароль сервера и перезапускаю сервер"
+  },
+  "progress": {
+    "aria": "Сборка: {{percent}}%",
+    "detail": "{{received}} из {{total}} · {{speed}} — {{state}}",
+    "elapsedAria": "Прошло {{time}}",
+    "elapsed": "{{time}} — качается"
+  },
+  "notification": {
+    "successTitle": "Шаблон сохранён",
+    "successText": "dotnet10:1.0.0 добавлен в библиотеку",
+    "errorTitle": "Проверка не прошла",
+    "errorText": "smoke-тест завершился с ошибкой; подробности в журнале",
+    "action": "Открыть журнал"
+  },
+  "tabs": {
+    "aria": "Разделы карточки",
+    "settings": "Настройки",
+    "network": "Сеть",
+    "log": "Журнал",
+    "logError": "Журнал: ошибка",
+    "panelSettings": "Настройки песочницы",
+    "panelNetwork": "Правила сети песочницы"
+  },
+  "keyValue": {
+    "version": "Версия",
+    "address": "Адрес",
+    "size": "Размер",
+    "uptime": "Работает",
+    "policy": "Политика"
+  }
+}
