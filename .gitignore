@@ -11,11 +11,28 @@ __pycache__/
 .mypy_cache/
 dist/
 build/
+.coverage
+.coverage.*
+htmlcov/
+.hypothesis/
 
 # Node и Electron
 node_modules/
 out/
 release/
+pnpm-debug.log*
+.eslintcache
+*.tsbuildinfo
+web/playwright-report/
+web/test-results/
+web/blob-report/
+
+# Собранный интерфейс внутри пакета ядра (укладывается при сборке)
+core/sbx_studio/webui/assets/
+core/sbx_studio/webui/index.html
+
+# Рабочие деревья агентов
+.worktrees/
 
 # Файлы запуска и ключи (машинно-локальные)
 *.env
