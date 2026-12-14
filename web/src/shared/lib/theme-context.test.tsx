@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -91,10 +91,12 @@ describe('ThemeContext', () => {
     expect(screen.getByTestId('state')).toHaveTextContent('system light')
     // Тот же медиа-объект, что слушают провайдер и applyTheme
     const media = window.matchMedia('(prefers-color-scheme: dark)') as unknown as MockMedia
-    media.matches = true
-    for (const listener of media.listeners) {
-      listener()
-    }
+    act(() => {
+      media.matches = true
+      for (const listener of media.listeners) {
+        listener()
+      }
+    })
     expect(screen.getByTestId('state')).toHaveTextContent('system dark')
     expect(document.documentElement.dataset.theme).toBe('dark')
   })
