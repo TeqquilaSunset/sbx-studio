@@ -1,0 +1,127 @@
+"""Реестр типов операций: имена из 4.5.8, классы параллельности по типу (10.6.3).
+
+На этапе 1 реализованы `image.render`, `image.validate`, `library.check`; остальные
+типы внесены в реестр заранее — обработчики появятся вместе со своими пакетами.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class OperationTypeSpec:
+    """Описание типа операции: класс очереди, отменяемость, готовность на этапе 1.
+
+    `queue_class` — постоянный класс (одна операция на всё ядро, например `build`);
+    `queue_prefix` — класс строится из объекта операции: `<prefix>:<object>`.
+    """
+
+    name: str
+    queue_class: str | None = None
+    queue_prefix: str | None = None
+    implemented: bool = False
+    cancellable: bool = True
+
+    def queue_for(self, object: str | None) -> str | None:  # noqa: A002 — контракт модели
+        """Класс параллельности для операции с данным объектом; без объекта — без класса."""
+        if self.queue_class is not None:
+            return self.queue_class
+        if self.queue_prefix is not None and object:
+            return f"{self.queue_prefix}:{object}"
+        return None
+
+
+class OperationTypeRegistry:
+    """Реестр типов операций; пополняется пакетами, реализующими новые типы."""
+
+    def __init__(self) -> None:
+        self._types: dict[str, OperationTypeSpec] = {}
+
+    def register(self, spec: OperationTypeSpec) -> None:
+        """Вносит или обновляет тип; повторная регистрация того же имени допустима."""
+        self._types[spec.name] = spec
+
+    def get(self, name: str) -> OperationTypeSpec | None:
+        return self._types.get(name)
+
+    def require(self, name: str) -> OperationTypeSpec:
+        """Тип без регистрации — ошибка программирования вызывающей стороны."""
+        spec = self._types.get(name)
+        if spec is None:
+            raise KeyError(f"unknown operation type: {name}")
+        return spec
+
+    def names(self) -> list[str]:
+        return sorted(self._types)
+
+    def implemented(self) -> list[OperationTypeSpec]:
+        return sorted(
+            (spec for spec in self._types.values() if spec.implemented),
+            key=lambda spec: spec.name,
+        )
+
+
+def default_registry() -> OperationTypeRegistry:
+    """Реестр с полным перечнем типов из 4.5.8; реализованные на этапе 1 помечены."""
+    registry = OperationTypeRegistry()
+
+    def add(
+        name: str,
+        *,
+        queue_class: str | None = None,
+        queue_prefix: str | None = None,
+        implemented: bool = False,
+        cancellable: bool = True,
+    ) -> None:
+        registry.register(
+            OperationTypeSpec(
+                name=name,
+                queue_class=queue_class,
+                queue_prefix=queue_prefix,
+                implemented=implemented,
+                cancellable=cancellable,
+            )
+        )
+
+    # Образы: одна сборка и один рендер одновременно; проверка — чтение, без ограничений.
+    add("image.render", queue_class="render", implemented=True)
+    add("image.validate", implemented=True)
+    add("image.build", queue_class="build")
+    add("image.export")
+    # Шаблоны: одна операция с шаблонами одновременно.
+    add("template.load", queue_class="template")
+    add("template.remove", queue_class="template")
+    # Песочницы и состояние: по порядку для одной песочницы.
+    add("sandbox.create")
+    add("sandbox.start", queue_prefix="sandbox")
+    add("sandbox.stop", queue_prefix="sandbox")
+    add("sandbox.remove", queue_prefix="sandbox")
+    add("profile.launch", queue_prefix="sandbox")
+    add("state.backup", queue_prefix="sandbox")
+    add("state.restore", queue_prefix="sandbox")
+    # Сеть и ключи: быстрые операции, без ограничений.
+    add("policy.apply")
+    add("policy.init")
+    add("secret.set")
+    add("secret.remove")
+    add("secret.check")
+    add("provider.switch")
+    add("cert.install")
+    add("cert.check")
+    # Раздача и хранилища: одна передача на хранилище (11.10).
+    add("dist.publish")
+    add("dist.copy")
+    add("dist.push")
+    add("store.check", queue_prefix="store")
+    add("store.publish", queue_prefix="store")
+    add("store.fetch", queue_prefix="store")
+    # Служебные и интеграции.
+    add("system.login")
+    add("system.daemon.restart")
+    add("system.reset")
+    add("mcp.auth")
+    add("skills.add")
+    # Библиотека: проверка — одна на библиотеку.
+    add("library.check", queue_prefix="library", implemented=True)
+    return registry
