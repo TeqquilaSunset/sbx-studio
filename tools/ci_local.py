@@ -114,7 +114,6 @@ JOBS: tuple[Job, ...] = (
         key="build",
         title="Сборка",
         steps=(
-            _run("core", ["uv", "build"], name="Пакет ядра"),
             _run(
                 "web",
                 ["pnpm", "install", "--frozen-lockfile"],
@@ -123,16 +122,43 @@ JOBS: tuple[Job, ...] = (
                 name="Интерфейс",
             ),
             _run(
+                "core",
+                ["uv", "sync", "--frozen"],
+                ["uv", "build"],
+                name="Пакет ядра",
+            ),
+            Step(
+                name="Заморозка ядра (PyInstaller, режим с каталогом)",
+                cwd="core",
+                commands=(
+                    (
+                        "uv",
+                        "run",
+                        "python",
+                        "-m",
+                        "PyInstaller",
+                        "../packaging/sbx-studio-core.spec",
+                        "--noconfirm",
+                        "--distpath",
+                        "../dist/core",
+                        "--workpath",
+                        "../build/pyinstaller",
+                    ),
+                ),
+                requires=("web/dist", "packaging/sbx-studio-core.spec"),
+            ),
+            _run(
                 "desktop",
                 ["pnpm", "install", "--frozen-lockfile"],
                 ["pnpm", "build"],
+                ["pnpm", "check:security"],
                 name="Оболочка",
             ),
             Step(
                 name="Артефакты и контрольные суммы",
                 cwd=".",
                 kind="artifacts",
-                requires=("core/dist", "web/dist", "desktop/out"),
+                requires=("core/dist", "web/dist", "desktop/out", "dist/core/sbx-studio-core"),
             ),
         ),
     ),
@@ -247,8 +273,8 @@ def print_listing() -> None:
                 print(f"     команда: {format_argv(left)} | {format_argv(right)}")
             elif step.kind == "artifacts":
                 print(
-                    "     команда: Python (zipfile, hashlib) — web/dist и desktop/out "
-                    "в архивы, SHA256SUMS.txt"
+                    "     команда: Python (zipfile, hashlib) — dist/core/sbx-studio-core, "
+                    "web/dist и desktop/out в архивы, SHA256SUMS.txt"
                 )
             elif len(step.commands) == 1:
                 print(f"     команда: {format_argv(step.commands[0])}")
@@ -363,17 +389,24 @@ def _sha256_file(path: Path) -> str:
 
 def _run_artifacts() -> int:
     print(
-        "$ (Python) zipfile: web/dist -> web-dist.zip, desktop/out -> desktop-out.zip", flush=True
+        "$ (Python) zipfile: dist/core/sbx-studio-core -> core-frozen.zip, "
+        "web/dist -> web-dist.zip, desktop/out -> desktop-out.zip",
+        flush=True,
     )
     print("$ (Python) hashlib: SHA256SUMS.txt", flush=True)
     try:
+        _zip_directory(
+            REPO_ROOT / "dist" / "core" / "sbx-studio-core", REPO_ROOT / "core-frozen.zip"
+        )
         _zip_directory(REPO_ROOT / "web" / "dist", REPO_ROOT / "web-dist.zip")
         _zip_directory(REPO_ROOT / "desktop" / "out", REPO_ROOT / "desktop-out.zip")
         core_files = sorted(
             (path for path in (REPO_ROOT / "core" / "dist").iterdir() if path.is_file()),
             key=lambda path: path.name.lower(),
         )
-        zip_files = [REPO_ROOT / "web-dist.zip", REPO_ROOT / "desktop-out.zip"]
+        zip_files = [
+            REPO_ROOT / name for name in ("core-frozen.zip", "web-dist.zip", "desktop-out.zip")
+        ]
         lines = [f"{_sha256_file(path)}  {path.name}" for path in [*core_files, *zip_files]]
         payload = "".join(line + os.linesep for line in lines).encode("ascii")
         (REPO_ROOT / "SHA256SUMS.txt").write_bytes(payload)

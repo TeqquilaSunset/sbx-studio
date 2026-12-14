@@ -52,3 +52,6 @@ tools/lab/nexus/captures/*.bin
 /web-dist.zip
 /desktop-out.zip
 /SHA256SUMS.txt
+
+# Замороженное ядро из локального прогона конвейера
+/core-frozen.zip
