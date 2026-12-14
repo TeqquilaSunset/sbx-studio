@@ -47,3 +47,8 @@ tools/lab/nexus/captures/*.bin
 
 # Локальные настройки агентов ZCode
 .zcode/
+
+# Артефакты локального прогона конвейера (tools/ci_local.py, сборка)
+/web-dist.zip
+/desktop-out.zip
+/SHA256SUMS.txt
