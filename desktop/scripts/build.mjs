@@ -1,12 +1,12 @@
 // Сборка TypeScript в out/: main и preload (CJS, preload работает в песочнице),
-// скрипт страницы-заглушки (IIFE) и статика страницы.
+// страница состояния ядра (IIFE) и статика локальных страниц.
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 
 rmSync('out', { recursive: true, force: true });
 mkdirSync('out', { recursive: true });
-cpSync('src/index.html', 'out/index.html');
-cpSync('src/stub.css', 'out/stub.css');
+cpSync('src/restarting.html', 'out/restarting.html');
+cpSync('src/pages.css', 'out/pages.css');
 
 const shared = {
   bundle: true,
@@ -32,8 +32,8 @@ await Promise.all([
     format: 'cjs',
   }),
   build({
-    entryPoints: ['src/stub.ts'],
-    outfile: 'out/stub.js',
+    entryPoints: ['src/restarting.ts'],
+    outfile: 'out/restarting.js',
     platform: 'browser',
     format: 'iife',
     bundle: true,
