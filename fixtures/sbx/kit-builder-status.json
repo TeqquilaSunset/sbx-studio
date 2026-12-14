@@ -1,0 +1,15 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "kit",
+    "builder",
+    "status"
+  ],
+  "exitCode": 0,
+  "durationMs": 125,
+  "stdout": "  Builder:       sbx-kit-builder (stopped)\n  Created:       1d ago\n  Build cache:   engine store volume; `sbx kit builder rm` reclaims it\n  Builder kit:   docker.io/docker/sbx-kit-builder:1\n  Kit registry:  127.0.0.1:5411 — reachable\n",
+  "stderr": "",
+  "recordedAt": "2026-12-14T16:01:33Z",
+  "redactions": []
+}
