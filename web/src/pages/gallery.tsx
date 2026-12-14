@@ -173,11 +173,11 @@ export function GalleryPage() {
           title={t('ui:errorCard.title')}
           what={t('ui:errorCard.whatText', {
             command: t('ui:errorCard.command'),
+            code: 1,
           })}
           why={t('ui:errorCard.whyText')}
           whatToDo={t('ui:errorCard.whatToDoText')}
           command={t('ui:errorCard.command')}
-          exitCode={1}
           logLink={{ label: t('common:actions.openLog') }}
           className="mt-2 mb-1 w-full max-w-[720px]"
         />
@@ -394,10 +394,7 @@ export function GalleryPage() {
 
       <Section title={t('ui:gallery.sectionData')}>
         <div className="flex flex-col gap-2">
-          <CopyableRow
-            value={t('ui:copyable.command')}
-            label={t('ui:keyValue.policy')}
-          />
+          <CopyableRow value={t('ui:copyable.command')} />
           <CopyableRow
             value={t('ui:copyable.address')}
             label={t('ui:keyValue.address')}
@@ -542,11 +539,11 @@ export function GalleryPage() {
           title={t('ui:errorCard.title')}
           what={t('ui:errorCard.whatText', {
             command: t('ui:errorCard.command'),
+            code: 1,
           })}
           why={t('ui:errorCard.whyText')}
           whatToDo={t('ui:errorCard.whatToDoText')}
           command={t('ui:errorCard.command')}
-          exitCode={1}
           logLink={{ label: t('common:actions.openLog') }}
           className="w-full max-w-[720px]"
         />
