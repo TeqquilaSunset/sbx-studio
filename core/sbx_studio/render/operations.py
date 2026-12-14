@@ -1,0 +1,486 @@
+"""Операции рендера: `image.render`, `image.validate`, `library.check` (T-1.6.5).
+
+Шаги и журнал по каждому шагу (10.6.2, FR-GEN-02). Чистая функция рендера не
+касается диска и сети; всё побочное — здесь: чтение библиотеки через протокол,
+живые метаданные выпусков, скачивание ассетов, запись кита. Реализации
+протоколов (двигатель операций, HTTP-клиент `platform.http`) подставляет
+композиция в `app/`; тесты — свои заглушки.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import re
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import JsonValue
+
+from sbx_studio.catalogs.models import AssetArch, Catalog, Release, ToolRecord
+from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
+from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.render.ports import (
+    AssetFetcher,
+    AssetStore,
+    CertificateSource,
+    GroupSource,
+    LibraryChecker,
+    LibraryPort,
+    MetadataFetcher,
+    OperationContext,
+    OperationEngine,
+    ProviderSource,
+)
+from sbx_studio.render.render import RenderResult, render_image
+from sbx_studio.render.validate import validate_kit
+from sbx_studio.render.versions import (
+    metadata_url,
+    parse_dotnet_metadata,
+    pinned_tool_version,
+    validate_params,
+)
+from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
+from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.text import Localized
+
+_RENDER_STEP_TITLES: dict[str, str] = {
+    "load": "step.render.load",
+    "resolve": "step.render.resolve",
+    "render": "step.render.render",
+    "assets": "step.render.assets",
+    "write": "step.render.write",
+    "verify": "step.render.verify",
+}
+
+
+@dataclass(frozen=True)
+class LibraryInputs:
+    """Входы рендера из библиотеки: описание плюс разрешённые ссылки."""
+
+    name: str
+    image: Image
+    groups: list[GroupSource]
+    provider: ProviderSource | None
+    certificates: list[CertificateSource]
+
+
+class RenderService:
+    """Служба рендера: операции `image.render`, `image.validate`, `library.check`."""
+
+    def __init__(
+        self,
+        *,
+        engine: OperationEngine,
+        library: LibraryPort,
+        catalog: Catalog,
+        studio_dir: Path,
+        asset_store: AssetStore | None = None,
+        asset_fetcher: AssetFetcher | None = None,
+        metadata_fetcher: MetadataFetcher | None = None,
+        library_checker: LibraryChecker | None = None,
+        arch: AssetArch = AssetArch.X64,
+    ) -> None:
+        self._engine = engine
+        self._library = library
+        self._catalog = catalog
+        self._studio_dir = studio_dir
+        self._asset_store = asset_store
+        self._asset_fetcher = asset_fetcher
+        self._metadata_fetcher = metadata_fetcher
+        self._library_checker = library_checker
+        self._arch = arch
+
+    def kit_dir(self, name: str) -> Path:
+        """Каталог кита образа: `<библиотека>/.studio/images/<имя>/kit/` (5.2.6)."""
+        return self._studio_dir / "images" / name / "kit"
+
+    async def submit_render(self, name: str) -> Operation:
+        """Запустить операцию рендера; образ должен существовать."""
+        self.ensure_image(name)
+        return self._engine.submit(
+            lambda ctx: _run_render(ctx, self, name),
+            type="image.render",
+            title=Localized(code="op.image.render", params={"name": name}),
+            object=name,
+            queue_class=f"image:{name}",
+            cancellable=True,
+        )
+
+    async def submit_validate(self, name: str) -> Operation:
+        """Запустить операцию проверки перед сборкой; образ должен существовать."""
+        self.ensure_image(name)
+        return self._engine.submit(
+            lambda ctx: _run_validate(ctx, self, name),
+            type="image.validate",
+            title=Localized(code="op.image.validate", params={"name": name}),
+            object=name,
+            queue_class=f"image:{name}",
+            cancellable=True,
+        )
+
+    async def submit_library_check(self) -> Operation:
+        """Запустить проверку библиотеки (обработчик пакета библиотеки, через протокол)."""
+        return self._engine.submit(
+            lambda ctx: _run_library_check(ctx, self),
+            type="library.check",
+            title=Localized(code="op.library.check"),
+            cancellable=True,
+        )
+
+    def ensure_image(self, name: str) -> Image:
+        """Описание образа по имени; не найден или имя неверно — render.image_not_found."""
+        if not re.fullmatch(IMAGE_NAME_PATTERN, name):
+            raise _image_not_found(name)
+        try:
+            return self._library.image(name)
+        except (CodeError, FileNotFoundError, OSError) as error:
+            raise _image_not_found(name) from error
+
+    def resolve_inputs(self, name: str) -> LibraryInputs:
+        """Разобрать ссылки образа: группы, провайдер, сертификаты (4.5.4, шаг 1)."""
+        image = self.ensure_image(name)
+        group_ids = list(image.network.groups)
+        provider: ProviderSource | None = None
+        if image.provider:
+            provider = self._library.provider(image.provider)
+            for group_id in provider.model.network.groups:
+                if group_id not in group_ids:
+                    group_ids.append(group_id)
+        groups = self._library.network_groups(group_ids)
+        cert_names = list(image.certificates)
+        if provider is not None:
+            for cert_name in provider.model.certificates:
+                if cert_name not in cert_names:
+                    cert_names.append(cert_name)
+        certificates = [self._library.certificate(cert_name) for cert_name in cert_names]
+        return LibraryInputs(
+            name=name, image=image, groups=groups, provider=provider, certificates=certificates
+        )
+
+    async def resolve_metadata(
+        self, ctx: OperationContext, inputs: LibraryInputs
+    ) -> dict[str, Release]:
+        """Живые метаданные для инструментов, чей выпуск не закреплён в каталоге.
+
+        Закреплённая версия берётся из параметров образа; адрес — `versionSource`
+        записи с подставленным каналом; запрос делает `MetadataFetcher`
+        (реализация — `platform.http`, 4.13.1).
+        """
+        resolved: dict[str, Release] = {}
+        for entry in inputs.image.tools:
+            tool_name, options = _tool_entry(entry)
+            record = self._catalog.tools.get(tool_name)
+            if record is None:
+                continue  # неизвестный инструмент отдаёт ошибку чистый рендер
+            params: dict[str, JsonValue] = {**record.default_params, **(options or {})}
+            validate_params(record, params)
+            pinned = pinned_tool_version(record, params)
+            if pinned is None or _in_catalog(record, pinned):
+                continue
+            url = metadata_url(record, pinned, self._arch)
+            release = await self._fetch_metadata(ctx, record, pinned, url)
+            resolved[record.id] = release
+        return resolved
+
+    async def _fetch_metadata(
+        self, ctx: OperationContext, record: ToolRecord, version: str, url: str
+    ) -> Release:
+        if self._metadata_fetcher is None:
+            raise CodeError(
+                ErrorBody(
+                    code="render.metadata_unavailable",
+                    params={"tool": record.id, "version": version},
+                    technical="no metadata fetcher configured",
+                )
+            )
+        ctx.log(f"fetching release metadata for {record.id} {version} from {url}")
+        payload = await self._metadata_fetcher.fetch_json(url)
+        return parse_dotnet_metadata(payload, record, version, self._arch)
+
+    def read_manifest(self, name: str) -> dict[str, object]:
+        """`render.json` последнего рендера; рендера не было — render.not_rendered."""
+        self.ensure_image(name)
+        try:
+            return read_manifest_json(self.kit_dir(name))
+        except (OSError, ValueError) as error:
+            raise CodeError(
+                ErrorBody(
+                    code="render.not_rendered",
+                    params={"name": name},
+                    technical=f"no render manifest for image {name}: {error}",
+                )
+            ) from error
+
+    def place_asset(self, name: str, target: str) -> Path:
+        """Целевой путь ассета в каталоге кита (target — относительный путь ассета)."""
+        return self.kit_dir(name) / target
+
+
+def _image_not_found(name: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="render.image_not_found",
+            params={"name": name},
+            technical=f"image {name} not found",
+        )
+    )
+
+
+def _in_catalog(record: ToolRecord, version: str) -> bool:
+    return any(release.version == version for release in record.releases)
+
+
+def _tool_entry(entry: object) -> tuple[str, dict[str, JsonValue] | None]:
+    """Инструмент образа: имя или `{имя: параметры}`; повтор логики чистого рендера."""
+    if isinstance(entry, str):
+        return entry, None
+    if isinstance(entry, dict) and len(entry) == 1:
+        tool_name, options = next(iter(entry.items()))
+        if isinstance(options, dict):
+            return str(tool_name), dict(options)
+        return str(tool_name), None
+    return "", None
+
+
+def _step_title(id: str) -> Localized:  # noqa: A002 - имя шага совпадает с контрактом ops
+    return Localized(code=_RENDER_STEP_TITLES.get(id, f"step.{id}"))
+
+
+async def _checkpoint(ctx: OperationContext) -> None:
+    """Точка отмены: движок даёт обработчику время на завершение (10.6.6)."""
+    if ctx.cancel.is_set():
+        raise asyncio.CancelledError
+
+
+async def _run_render(ctx: OperationContext, service: RenderService, name: str) -> None:
+    await _checkpoint(ctx)
+    ctx.step("load", _step_title("load"), StepStatus.RUNNING)
+    inputs = service.resolve_inputs(name)
+    ctx.log(
+        f"image {name} v{inputs.image.version}: agent={inputs.image.agent.kind},"
+        f" tools={list(inputs.image.tools)},"
+        f" groups={[group.name for group in inputs.groups]},"
+        f" certificates={[cert.name for cert in inputs.certificates]}"
+    )
+    ctx.step(
+        "load",
+        _step_title("load"),
+        StepStatus.SUCCEEDED,
+        detail={"groups": len(inputs.groups), "certificates": len(inputs.certificates)},
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("resolve", _step_title("resolve"), StepStatus.RUNNING)
+    metadata = await service.resolve_metadata(ctx, inputs)
+    ctx.step(
+        "resolve", _step_title("resolve"), StepStatus.SUCCEEDED, detail={"metadata": len(metadata)}
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("render", _step_title("render"), StepStatus.RUNNING)
+    result = render_image(
+        name=name,
+        image=inputs.image,
+        catalog=service._catalog,
+        groups=inputs.groups,
+        provider=inputs.provider,
+        certificates=inputs.certificates,
+        metadata_releases=metadata,
+    )
+    ctx.log(f"rendered {len(result.files)} files, {len(result.assets)} assets")
+    ctx.step(
+        "render",
+        _step_title("render"),
+        StepStatus.SUCCEEDED,
+        detail={"files": len(result.files), "assets": len(result.assets)},
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("assets", _step_title("assets"), StepStatus.RUNNING)
+    missing = await _place_assets(ctx, service, result)
+    ctx.step(
+        "assets",
+        _step_title("assets"),
+        StepStatus.SUCCEEDED,
+        detail={"assets": len(result.assets), "missing": missing},
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("write", _step_title("write"), StepStatus.RUNNING)
+    report = write_kit(service.kit_dir(name), result)
+    ctx.log(
+        f"kit written: {len(report.written)} written, {len(report.unchanged)} unchanged,"
+        f" {len(report.removed)} removed"
+    )
+    ctx.step(
+        "write",
+        _step_title("write"),
+        StepStatus.SUCCEEDED,
+        detail={"written": len(report.written), "unchanged": len(report.unchanged)},
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("verify", _step_title("verify"), StepStatus.RUNNING)
+    if not verify_kit(service.kit_dir(name), result):
+        raise CodeError(
+            ErrorBody(
+                code="render.verify_failed",
+                params={"name": name},
+                technical="files on disk do not match the render manifest hashes",
+            )
+        )
+    ctx.log(
+        "re-render check: files match manifest hashes"
+        + (", no file changed" if report.clean else "")
+    )
+    ctx.step(
+        "verify", _step_title("verify"), StepStatus.SUCCEEDED, detail={"unchanged": report.clean}
+    )
+
+
+async def _place_assets(ctx: OperationContext, service: RenderService, result: RenderResult) -> int:
+    """Ассеты в каталог кита: из кэша на хосте или скачиванием; возвращает число нехватающих."""
+    kit_dir = service.kit_dir(result.name)
+    missing = 0
+    total = len(result.assets)
+    for index, asset in enumerate(result.assets, start=1):
+        await _checkpoint(ctx)
+        destination = kit_dir / asset.target
+        if _file_matches(destination, asset.digest, asset.algorithm):
+            ctx.log(f"asset {asset.target}: already present")
+        else:
+            cached = service._asset_store.locate(asset.digest) if service._asset_store else None
+            if cached is not None:
+                kit_dir.mkdir(parents=True, exist_ok=True)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(cached, destination)
+                ctx.log(f"asset {asset.target}: copied from cache")
+            elif service._asset_fetcher is not None:
+                await service._asset_fetcher.fetch(asset, destination)
+                ctx.log(f"asset {asset.target}: downloaded")
+            else:
+                missing += 1
+                ctx.log(
+                    f"asset {asset.target}: missing (no asset fetcher configured)",
+                    level=LogLevel.WARNING,
+                )
+        ctx.progress(done=index, total=total, unit="asset")
+    return missing
+
+
+def _file_matches(path: Path, digest: str, algorithm: str) -> bool:
+    """Файл на месте и его хеш совпадает с ожидаемым."""
+    if not path.is_file():
+        return False
+    hasher = hashlib.new(algorithm)
+    with path.open("rb") as handle:
+        while chunk := handle.read(1024 * 1024):
+            hasher.update(chunk)
+    return hasher.hexdigest() == digest.lower()
+
+
+async def _run_validate(ctx: OperationContext, service: RenderService, name: str) -> None:
+    await _checkpoint(ctx)
+    ctx.step("load", _step_title("load"), StepStatus.RUNNING)
+    inputs = service.resolve_inputs(name)
+    ctx.log(f"validating image {name} v{inputs.image.version}")
+    ctx.step("load", _step_title("load"), StepStatus.SUCCEEDED)
+
+    await _checkpoint(ctx)
+    ctx.step("resolve", _step_title("resolve"), StepStatus.RUNNING)
+    metadata = await service.resolve_metadata(ctx, inputs)
+    ctx.step(
+        "resolve", _step_title("resolve"), StepStatus.SUCCEEDED, detail={"metadata": len(metadata)}
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("render", _step_title("render"), StepStatus.RUNNING)
+    result = render_image(
+        name=name,
+        image=inputs.image,
+        catalog=service._catalog,
+        groups=inputs.groups,
+        provider=inputs.provider,
+        certificates=inputs.certificates,
+        metadata_releases=metadata,
+    )
+    ctx.step(
+        "render", _step_title("render"), StepStatus.SUCCEEDED, detail={"files": len(result.files)}
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("assets", _step_title("assets"), StepStatus.RUNNING)
+    cached = 0
+    total = len(result.assets)
+    for index, asset in enumerate(result.assets, start=1):
+        await _checkpoint(ctx)
+        present = _file_matches(service.kit_dir(name) / asset.target, asset.digest, asset.algorithm)
+        in_store = service._asset_store.locate(asset.digest) if service._asset_store else None
+        if present or in_store is not None:
+            cached += 1
+        size = "unknown" if asset.size is None else str(asset.size)
+        ctx.log(
+            f"asset {asset.target}: size={size}, digest={asset.algorithm}:"
+            f"{asset.digest[:12]}..., {'cached' if present or in_store else 'to download'}"
+        )
+        ctx.progress(done=index, total=total, unit="asset")
+    ctx.step(
+        "assets",
+        _step_title("assets"),
+        StepStatus.SUCCEEDED,
+        detail={"assets": total, "cached": cached},
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("kit", _step_title("kit"), StepStatus.RUNNING)
+    issues = validate_kit(result)
+    for issue in issues:
+        ctx.log(f"kit issue: {issue.code} ({issue.params})", level=LogLevel.ERROR)
+    if issues:
+        ctx.step("kit", _step_title("kit"), StepStatus.FAILED, detail={"issues": len(issues)})
+        raise CodeError(
+            ErrorBody(
+                code="render.kit_invalid",
+                params={"name": name},
+                details=issues,
+                technical=f"own kit check found {len(issues)} issue(s)",
+            )
+        )
+    ctx.log("own kit check passed: descriptor, recipes, files, assets")
+    ctx.step("kit", _step_title("kit"), StepStatus.SUCCEEDED, detail={"issues": 0})
+
+
+async def _run_library_check(ctx: OperationContext, service: RenderService) -> None:
+    """`library.check`: проверка тем обработчиком, что даёт пакет библиотеки."""
+    if service._library_checker is None:
+        raise CodeError(
+            ErrorBody(
+                code="render.library_check_unavailable",
+                technical="no library checker configured",
+            )
+        )
+    await _checkpoint(ctx)
+    ctx.step("check", _step_title("check"), StepStatus.RUNNING)
+    issues = list(await service._library_checker(ctx))
+    ctx.step(
+        "check",
+        _step_title("check"),
+        StepStatus.SUCCEEDED if not issues else StepStatus.FAILED,
+        detail={"issues": len(issues)},
+    )
+
+    await _checkpoint(ctx)
+    ctx.step("report", _step_title("report"), StepStatus.RUNNING)
+    for issue in issues:
+        ctx.log(f"library issue: {issue.code} ({issue.params})", level=LogLevel.ERROR)
+    ctx.step("report", _step_title("report"), StepStatus.SUCCEEDED, detail={"issues": len(issues)})
+    if issues:
+        raise CodeError(
+            ErrorBody(
+                code="render.library_invalid",
+                details=issues,
+                technical=f"library check found {len(issues)} issue(s)",
+            )
+        )
