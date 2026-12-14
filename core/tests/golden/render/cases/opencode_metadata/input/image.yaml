@@ -1,0 +1,12 @@
+schema: 1
+title: Dotnet pinned from metadata
+version: "0.4.0"
+agent:
+  kind: opencode
+tools:
+  - dotnet:
+      sdk: "10.0.101"
+network:
+  groups: [nuget]
+server:
+  port: 4096
