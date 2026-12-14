@@ -158,7 +158,7 @@ jobs:
         run: uv lock --check
       - name: Известные уязвимости в зависимостях ядра
         working-directory: core
-        run: uv export --frozen --no-emit-project --no-hashes --all-groups | uvx pip-audit -r /dev/stdin
+        run: uv export --frozen --no-emit-project --no-hashes --all-groups | uvx pip-audit -r /dev/stdin --no-deps --disable-pip --vulnerability-service osv --timeout 60
       - uses: pnpm/action-setup@v6
         with:
           version: 12.29.0
