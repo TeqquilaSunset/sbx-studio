@@ -1,0 +1,162 @@
+[project]
+name = "sbx-studio-core"
+version = "0.1.0.dev0"
+description = "Ядро sbx-studio: сервер API, библиотека, операции, рендер и адаптер sbx CLI"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "websockets",
+    "pydantic",
+    "ruamel.yaml",
+    "httpx",
+    "jsonschema",
+    "psutil",
+    "keyring",
+    "truststore",
+    "cryptography",
+    "pywin32; sys_platform == 'win32'",
+    "pywinpty; sys_platform == 'win32'",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "respx",
+    "ruff",
+    "mypy",
+    "import-linter",
+    "pyinstaller",
+]
+
+[project.scripts]
+sbx-studio = "sbx_studio.cli:main"
+sbx-studio-core = "sbx_studio.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Пакет лежит в core/sbx_studio (плоская раскладка), не в src/
+[tool.hatch.build.targets.wheel]
+packages = ["sbx_studio"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "A", "C4", "SIM", "RUF", "T20"]
+# Комментарии и docstring'и в проекте пишутся по-русски (AGENTS.md), поэтому
+# кириллица, похожая на латиницу, — обычный текст, а не омоглифы
+allowed-confusables = ["А", "В", "Е", "К", "М", "Н", "О", "Р", "С", "Т", "Х", "а", "б", "г", "е", "о", "р", "с", "у", "х"]
+
+# Печать в стандартный поток разрешена только в cli.py и в тестах (раздел 10.2, правило 6)
+[tool.ruff.lint.per-file-ignores]
+"sbx_studio/cli.py" = ["T20"]
+"tests/**/*.py" = ["T20"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["sbx_studio", "tests"]
+
+# Строгий режим только для пакета; тесты проверяются мягче
+[[tool.mypy.overrides]]
+module = ["sbx_studio", "sbx_studio.*"]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.importlinter]
+root_package = "sbx_studio"
+
+# Контракты правил зависимостей из раздела 10.2. Источники — "sbx_studio.*":
+# перечислять сам корневой пакет нельзя, контракт пропускает пары, где источник
+# и запрет перекрываются (запрет — потомок источника), и пара выродилась бы в вакуум.
+# Записи ignore_imports с unmatched_ignore_imports_alerting = "none" разрешают
+# импорты, которых в скелете ещё нет (cli ещё не импортирует app, processes — sbx).
+
+# (а) всё идёт внутрь: ни один модуль пакета не импортирует sbx_studio.api.
+# Внутренние импорты api разрешены: пара (api, api) перекрывается и пропускается.
+[[tool.importlinter.contracts]]
+name = "api-is-a-leaf"
+type = "forbidden"
+source_modules = ["sbx_studio.*"]
+forbidden_modules = ["sbx_studio.api"]
+
+# (б) app — единственное место композиции: его импортируют только cli и тесты.
+# Тесты живут вне пакета и import-linter их не видит; разрешение на импорт из cli —
+# списком игноров (поэтому alerting = "none", пока импорта ещё нет).
+[[tool.importlinter.contracts]]
+name = "app-only-from-cli-and-tests"
+type = "forbidden"
+source_modules = ["sbx_studio.*"]
+forbidden_modules = ["sbx_studio.app"]
+ignore_imports = [
+    "sbx_studio.cli -> sbx_studio.app",
+    "sbx_studio.cli -> sbx_studio.app.**",
+]
+unmatched_ignore_imports_alerting = "none"
+
+# (в) render — чистая функция: без сети, диска вне кита и запуска процессов;
+# проверяются только прямые импорты
+[[tool.importlinter.contracts]]
+name = "render-is-pure"
+type = "forbidden"
+source_modules = ["sbx_studio.render"]
+forbidden_modules = ["sbx_studio.sbx", "sbx_studio.platform", "sbx_studio.api"]
+allow_indirect_imports = true
+
+# (г) платформенный код не запускает sbx сам — только через модуль processes
+[[tool.importlinter.contracts]]
+name = "platform-does-not-import-sbx"
+type = "forbidden"
+source_modules = ["sbx_studio.platform"]
+forbidden_modules = ["sbx_studio.sbx"]
+allow_indirect_imports = true
+ignore_imports = [
+    "sbx_studio.platform.processes -> sbx_studio.sbx",
+    "sbx_studio.platform.processes -> sbx_studio.sbx.**",
+]
+unmatched_ignore_imports_alerting = "none"
+
+# (д) модуль запуска процессов — адаптер: внутри проекта он импортирует только
+# sbx_studio.sbx. Модули перечислены поштучно (as_packages = false, без раскрытия
+# в пакеты), поэтому у каждого запрета стоят и сам пакет, и его содержимое через **.
+[[tool.importlinter.contracts]]
+name = "processes-imports-only-sbx"
+type = "forbidden"
+source_modules = ["sbx_studio.platform.processes"]
+forbidden_modules = [
+    "sbx_studio",
+    "sbx_studio.app",
+    "sbx_studio.app.**",
+    "sbx_studio.api",
+    "sbx_studio.api.**",
+    "sbx_studio.events",
+    "sbx_studio.events.**",
+    "sbx_studio.ops",
+    "sbx_studio.ops.**",
+    "sbx_studio.library",
+    "sbx_studio.library.**",
+    "sbx_studio.catalogs",
+    "sbx_studio.catalogs.**",
+    "sbx_studio.render",
+    "sbx_studio.render.**",
+    "sbx_studio.registry",
+    "sbx_studio.registry.**",
+    "sbx_studio.store",
+    "sbx_studio.store.**",
+    "sbx_studio.webui",
+    "sbx_studio.webui.**",
+    "sbx_studio.cli",
+    "sbx_studio.platform",
+    "sbx_studio.platform.**",
+]
+as_packages = false
+allow_indirect_imports = true
