@@ -1,0 +1,23 @@
+# Спецификация: временные файлы редакторов
+~*
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# Node и Electron
+node_modules/
+out/
+release/
+
+# Файлы запуска и ключи (машинно-локальные)
+*.env
+!*.env.example
+secrets.env
