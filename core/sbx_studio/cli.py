@@ -42,8 +42,15 @@ def main(argv: list[str] | None = None) -> int:
     # status, stop и запуск без аргументов — тонкие обёртки над launcher (10.3.4);
     # импорт ленивый: модуль launcher делает другой исполнитель, поэтому mypy его
     # ещё не видит и вызовы приводятся к коду выхода явно.
-    from sbx_studio.app import launcher  # type: ignore[attr-defined]
-
+    try:
+        from sbx_studio.app import launcher  # type: ignore[attr-defined]
+    except ImportError:
+        print(
+            "sbx-studio: browser shell (launcher) is not part of this build yet, "
+            "use 'serve' to run the core",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
     if args.command == "status":
         code, report = launcher.status(args)
         print(report, flush=True)
