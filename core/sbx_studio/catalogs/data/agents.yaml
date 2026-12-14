@@ -1,0 +1,121 @@
+# Встроенный каталог агентов (5.2.8, 4.5.3). Адреса и контрольные суммы —
+# только реально опубликованные сведения об официальных выпусках (источники
+# названы в отчёте T-1.6.1); поля данных — camelCase, как во всей библиотеке.
+agents:
+  opencode:
+    id: opencode
+    title: OpenCode
+    summary: >-
+      Агент OpenCode с сервером на порту 4096: бинарник официального выпуска
+      вшивается в образ, сервис запускается автоматически при старте оболочки.
+    versionKind: release-table
+    serverPort: 4096
+    baseTemplate:
+      image: docker/sandbox-templates:opencode
+      # digest манифеста тега opencode с Docker Hub (проверен 2026-12-14;
+      # тег не перепубликовывался с 2026-10-28)
+      digest: sha256:7feb9784bc882dbe014888becb65c23e7fb1d1b24169a68d33660fe44476a0b4
+    releases:
+      - version: "2.5.1"
+        releasedAt: "2026-12-09"
+        default: true
+        assets:
+          - id: opencode
+            name: opencode-linux-x64-baseline.tar.gz
+            url: https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-baseline.tar.gz
+            digest:
+              algorithm: sha256
+              value: 44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def
+            arch: x64
+            size: 134247627
+          - id: opencode
+            name: opencode-linux-arm64.tar.gz
+            url: https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-arm64.tar.gz
+            digest:
+              algorithm: sha256
+              value: 6afc1b953127381518082622e338aec53d4f11f4840d99c3123e3b8845f23372
+            arch: arm64
+      - version: "2.5.0"
+        releasedAt: "2026-12-09"
+        assets:
+          - id: opencode
+            name: opencode-linux-x64-baseline.tar.gz
+            url: https://github.com/anomalyco/opencode/releases/download/v2.5.0/opencode-linux-x64-baseline.tar.gz
+            digest:
+              algorithm: sha256
+              value: 2f98ccdfaeb230b02cefc2088cf550bd35bc4e25118d1e4def4da953acd3e128
+            arch: x64
+          - id: opencode
+            name: opencode-linux-arm64.tar.gz
+            url: https://github.com/anomalyco/opencode/releases/download/v2.5.0/opencode-linux-arm64.tar.gz
+            digest:
+              algorithm: sha256
+              value: 23ca0076a63c187405eb16a659cb4de319200b16d022915baa84fda5f759836c
+            arch: arm64
+    recipe:
+      dockerfile:
+        - user: root
+          line: COPY assets/{asset:opencode} /tmp/opencode.tgz
+        - user: root
+          line: |-
+            RUN mkdir -p /tmp/opencode-extract && tar -xzf /tmp/opencode.tgz -C /tmp/opencode-extract \
+             && BIN="$(find /tmp/opencode-extract -name opencode -type f | head -1)" \
+             && install -m 0755 "$BIN" /usr/local/bin/opencode \
+             && rm -rf /tmp/opencode.tgz /tmp/opencode-extract \
+             && /usr/local/bin/opencode --version
+        # Конфигурация сервиса: привязка 0.0.0.0 обязательна, иначе публикация
+        # порта на хост даёт connection reset (форвардер дозванивается
+        # с не-loopback адреса; кит-образец sbx-opencode).
+        - user: agent
+          line: RUN opencode service set hostname 0.0.0.0 && opencode service set port {port}
+        # Автостарт сервиса при старте любой login-bash-оболочки; файл
+        # персистентный — переживает остановку и запуск песочницы.
+        - user: root
+          line: |-
+            RUN cat >> /etc/sandbox-persistent.sh <<'EOF'
+
+            # >>> opencode-serve autostart >>>
+            if command -v opencode >/dev/null 2>&1; then
+              if ! curl -s -o /dev/null --max-time 2 http://127.0.0.1:{port}/; then
+                opencode service start >/tmp/opencode-service.log 2>&1 || true
+              fi
+            fi
+            # <<< opencode-serve autostart <<<
+            EOF
+      env: {}
+      network:
+        domains: []
+        ports: [4096]
+      checks:
+        - id: opencode-version
+          command: opencode --version
+          expect: ^[0-9]+(\.[0-9]+)+$
+      instructions: >-
+        OpenCode is installed as `opencode`. The agent server autostarts on
+        port {port} inside the sandbox; the host publishes it on 127.0.0.1.
+        Provider endpoints and model catalogs are allowed separately through
+        the image network rules.
+
+  shell:
+    id: shell
+    title: Shell
+    summary: >-
+      Образ без агента: только базовый шаблон и инструменты. Запуск в режиме
+      терминала или по команде; сервер агента не устанавливается.
+    versionKind: none
+    baseTemplate:
+      image: sbx/shell-image:latest
+      # digest тега latest с Docker Hub (снят 2026-12-14; тег движущийся —
+      # при обновлении каталога дайджест переопределяют по тому же адресу)
+      digest: sha256:5fa1ca4b5bfef64cb4abe0b3629a79003da4e69d66f2f585c55483cb6de37ada
+    releases: []
+    recipe:
+      dockerfile: []
+      env: {}
+      network:
+        domains: []
+        ports: []
+      checks: []
+      instructions: >-
+        This image has no agent: connect with a terminal session. The `agent`
+        user and the workspace layout come from the base template.
