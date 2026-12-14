@@ -21,3 +21,9 @@ release/
 *.env
 !*.env.example
 secrets.env
+
+# Лабораторный стенд Nexus (sbx-studio): ключи стенда, крупные артефакты, черновики
+tools/lab/nexus/.lab.env
+tools/lab/nexus/scratch/
+tools/lab/nexus/captures/*.tar
+tools/lab/nexus/captures/*.bin

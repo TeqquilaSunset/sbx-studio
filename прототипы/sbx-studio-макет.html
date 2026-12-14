@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="ru" data-theme="light" data-accent="blue" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sbx-studio — макет дизайна «Пульт»</title>
+<style>
+:root{
+  /* цвет: светлая тема — значения из design-system/sbx-studio.md */
+  --bg:#f4f4f6;--surface:#fbfbfc;--surface-2:#f4f4f6;--surface-3:#e4e4e7;
+  --fg:#17171b;--fg-muted:#5a5a64;--fg-subtle:#6a6a74;
+  --border-subtle:#e6e6e9;--border:#d6d6db;--border-strong:#85858f;
+  --success:#13753a;--success-bg:#e6f4ea;--warning:#8a5a00;--warning-bg:#fdf1d6;
+  --danger:#bd1f28;--danger-bg:#fbe7e8;
+  --overlay-rgb:23,23,27;
+  /* акцент «Синий» — по умолчанию */
+  --accent-c:#1a56b8;--accent-rgb:26,86,184;--accent-solid-c:#1f5fd6;
+  /* шрифты */
+  --font-sans:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+  --font-mono:"Cascadia Mono","Cascadia Code",Consolas,"SF Mono",Menlo,"DejaVu Sans Mono","Noto Sans Mono",monospace;
+  /* сетка */
+  --space-0p5:2px;--space-1:4px;--space-1p5:6px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;
+  /* форма */
+  --radius-xs:4px;--radius-sm:6px;--radius-md:10px;--radius-full:999px;
+  /* шкала шрифтов: размер и интервал */
+  --text-xs:11px;--lh-xs:14px;--text-sm:12px;--lh-sm:16px;--text-base:13px;--lh-base:18px;--text-md:14px;--lh-md:20px;--text-lg:16px;--lh-lg:22px;--text-xl:20px;--lh-xl:26px;
+  /* движение */
+  --dur-fast:120ms;--dur-enter:160ms;--ease:cubic-bezier(.2,0,0,1);
+}
+html[data-theme="dark"]{
+  --bg:#131316;--surface:#1a1a1e;--surface-2:#222227;--surface-3:#2c2c32;
+  --fg:#ededf0;--fg-muted:#a6a6b0;--fg-subtle:#8b8b95;
+  --border-subtle:#26262b;--border:#34343b;--border-strong:#70707c;
+  --success:#5bcf84;--success-bg:#16301f;--warning:#e6b04a;--warning-bg:#342814;
+  --danger:#f27b82;--danger-bg:#3b1b1f;
+  --overlay-rgb:0,0,0;
+  --accent-c:#8ab8f7;--accent-rgb:138,184,247;--accent-solid-c:#2a63d4;
+}
+html[data-accent="teal"]{--accent-c:#0b6b75;--accent-rgb:11,107,117;--accent-solid-c:#0d7f8a}
+html[data-accent="plum"]{--accent-c:#6d2f8f;--accent-rgb:109,47,143;--accent-solid-c:#7a37a0}
+html[data-accent="graphite"]{--accent-c:#3b3b44;--accent-rgb:59,59,68;--accent-solid-c:#2c2c33}
+html[data-theme="dark"][data-accent="teal"]{--accent-c:#62d3dc;--accent-rgb:98,211,220;--accent-solid-c:#1f97a3}
+html[data-theme="dark"][data-accent="plum"]{--accent-c:#cf9bea;--accent-rgb:207,155,234;--accent-solid-c:#9d55c9}
+html[data-theme="dark"][data-accent="graphite"]{--accent-c:#c9c9d1;--accent-rgb:201,201,209;--accent-solid-c:#7a7a86}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-sans);font-size:var(--text-md);line-height:var(--lh-md);-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4,p,ol,ul,dl,dd,fieldset{margin:0}
+ol,ul{padding:0;list-style:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+a{color:inherit}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---- страница макета ---- */
+.page{max-width:1336px;margin:0 auto;padding:var(--space-6) var(--space-6) var(--space-12)}
+.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2) var(--space-6);margin-bottom:var(--space-8)}
+.page-head h1{font-size:var(--text-xl);line-height:var(--lh-xl);font-weight:500;letter-spacing:-.01em}
+.page-head p{color:var(--fg-muted);flex:1 1 320px;max-width:65ch}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius-xs);overflow:hidden;background:var(--surface)}
+.settings{width:520px;padding:var(--space-6);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--fg);box-shadow:0 0 0 1px var(--border),0 16px 48px rgba(var(--overlay-rgb),.24)}
+.settings::backdrop{background:rgba(var(--overlay-rgb),.4)}
+.settings-head{display:flex;align-items:center;gap:var(--space-3)}
+.settings-row{display:flex;align-items:center;gap:var(--space-6);margin-top:var(--space-4)}
+.settings-row > span{width:96px;flex:none;color:var(--fg-muted)}
+.settings p{margin-top:var(--space-4);max-width:65ch}
+.seg button{border:0;background:transparent;padding:0 var(--space-3);height:28px;color:var(--fg-muted);font-size:var(--text-base)}
+.seg button + button{border-left:1px solid var(--border)}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--surface)}
+.shot{margin-bottom:var(--space-10)}
+.shot-head{display:flex;align-items:baseline;gap:var(--space-3);margin-bottom:var(--space-3)}
+.shot-head h2{font-size:var(--text-lg);line-height:var(--lh-lg);font-weight:500}
+.shot-head p{color:var(--fg-muted)}
+.window{position:relative;min-width:1288px;display:grid;grid-template-columns:232px 1fr;grid-template-rows:44px 1fr;height:760px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);overflow:hidden}
+.window.has-drawer{grid-template-columns:232px minmax(0,1fr) 368px}
+
+/* ---- каркас ---- */
+.nav{grid-column:1;grid-row:1 / 3;background:var(--bg);border-right:1px solid var(--border);padding:var(--space-3) var(--space-2);display:flex;flex-direction:column;gap:var(--space-1)}
+.brand{display:flex;align-items:center;gap:var(--space-2);height:32px;padding:0 var(--space-2);margin-bottom:var(--space-3);font-weight:500}
+.brand svg{width:20px;height:20px;stroke-width:1.75}
+.nav-item{display:flex;align-items:center;gap:var(--space-2);height:32px;padding:0 var(--space-2);border-radius:var(--radius-xs);color:var(--fg-muted);text-decoration:none}
+.nav-item.is-active{color:var(--accent-c);background:rgba(var(--accent-rgb),.1);font-weight:500}
+.nav-sub{padding-left:var(--space-6)}
+.nav-lock{margin-top:auto;padding:0 var(--space-2);color:var(--fg-muted);display:flex;align-items:center;gap:var(--space-2);height:28px;font-size:var(--text-sm)}
+.topbar{grid-column:2 / -1;grid-row:1;display:flex;align-items:center;gap:var(--space-4);padding:0 var(--space-6);border-bottom:1px solid var(--border)}
+.page-title{font-size:var(--text-xl);line-height:var(--lh-xl);font-weight:500;letter-spacing:-.01em}
+.spacer{flex:1}
+.ind{display:inline-flex;align-items:center;gap:var(--space-1p5);color:var(--fg-muted);font-size:var(--text-base);white-space:nowrap}
+.content{grid-column:2;grid-row:2;padding:var(--space-6);overflow:hidden;display:flex;flex-direction:column;gap:var(--space-6)}
+
+/* ---- примитивы ---- */
+.mono{font-family:var(--font-mono);font-variant-ligatures:none;font-variant-numeric:tabular-nums;font-size:var(--text-base)}
+.muted{color:var(--fg-muted)}
+.small{font-size:var(--text-sm);line-height:var(--lh-sm);letter-spacing:.01em}
+.row{display:flex;align-items:center;gap:var(--space-2)}
+.row.end{justify-content:flex-end;gap:var(--space-3)}
+.btn{display:inline-flex;align-items:center;gap:var(--space-1p5);height:32px;padding:0 var(--space-3);border:1px solid var(--border);border-radius:var(--radius-xs);background:var(--surface);color:var(--fg);font-weight:500;letter-spacing:.02em;white-space:nowrap}
+.btn-primary{background:var(--fg);border-color:var(--fg);color:var(--surface)}
+.btn-ghost{border-color:transparent;background:transparent}
+.btn-sm{height:28px;padding:0 var(--space-2);font-size:var(--text-base)}
+.btn[disabled]{color:var(--fg-subtle);background:var(--surface-2);border-color:var(--border);cursor:default}
+.count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 var(--space-1p5);border-radius:var(--radius-full);background:var(--fg);color:var(--surface);font-family:var(--font-mono);font-size:var(--text-sm)}
+.dot{width:8px;height:8px;border-radius:var(--radius-full);flex:none;display:inline-block}
+.dot-ok{background:var(--success)}
+.dot-warn{background:var(--warning)}
+.dot-bad{background:var(--danger)}
+.dot-off{border:1.5px solid var(--fg-muted)}
+.dot-run{width:12px;height:12px;border:2px solid var(--accent-c);border-right-color:transparent;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dot-run{animation:none;border-right-color:var(--accent-c)}}
+.status{display:inline-flex;align-items:center;gap:var(--space-1p5);font-size:var(--text-base)}
+.pill{display:inline-flex;align-items:center;gap:var(--space-1);height:20px;padding:0 var(--space-2);border-radius:var(--radius-full);font-size:var(--text-sm);font-weight:500;letter-spacing:.01em;white-space:nowrap}
+.pill-ok{color:var(--success);background:var(--success-bg)}
+.pill-warn{color:var(--warning);background:var(--warning-bg)}
+.pill-bad{color:var(--danger);background:var(--danger-bg)}
+.pill-off{color:var(--fg-muted);background:var(--surface-3)}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 var(--space-2);border:1px solid var(--border-strong);border-radius:var(--radius-full);color:var(--fg-muted);font-size:var(--text-sm);letter-spacing:.01em;white-space:nowrap}
+.link{text-decoration:underline;text-underline-offset:2px}
+.card{border:1px solid var(--border);border-radius:var(--radius-sm);padding:var(--space-4);background:var(--surface)}
+.sec-title{font-size:var(--text-lg);line-height:var(--lh-lg);font-weight:500}
+.sub-title{font-size:var(--text-md);line-height:var(--lh-md);font-weight:500}
+.card-head{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-3)}
+.card-head .spacer{flex:1}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4)}
+
+/* ---- обзор ---- */
+.kv{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-6)}
+.kv div{display:flex;align-items:baseline;gap:var(--space-2)}
+.kv dt{color:var(--fg-muted)}
+.alert-row{display:flex;align-items:center;gap:var(--space-1p5);margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--border-subtle)}
+.launch-head{display:flex;align-items:center;gap:var(--space-2)}
+.launch .name{font-weight:500}
+.launch p{margin:var(--space-1) 0 var(--space-3) 16px}
+.table{width:100%;border-collapse:collapse;font-size:var(--text-base);line-height:var(--lh-base)}
+.table th{text-align:left;padding:var(--space-1p5) var(--space-3);border-bottom:1px solid var(--border);background:var(--surface-2);color:var(--fg-muted);font-size:var(--text-xs);line-height:var(--lh-xs);font-weight:500;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.table td{padding:var(--space-1p5) var(--space-3);border-bottom:1px solid var(--border-subtle);vertical-align:middle}
+.table tr:last-child td{border-bottom:0}
+.table .num{text-align:right}
+.ops li{display:grid;grid-template-columns:12px 1fr auto;align-items:center;gap:var(--space-2);height:32px;border-bottom:1px solid var(--border-subtle)}
+.ops li:last-child{border-bottom:0}
+
+/* ---- панель операций ---- */
+.drawer{grid-column:3;grid-row:2;width:368px;padding:var(--space-4);background:var(--surface);border-left:1px solid var(--border);box-shadow:-8px 0 24px rgba(var(--overlay-rgb),.12);display:flex;flex-direction:column;gap:var(--space-4)}
+.op{border:1px solid var(--border);border-radius:var(--radius-sm);padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-3)}
+.op-head{display:flex;align-items:center;gap:var(--space-2)}
+.op-head .name{font-weight:500;flex:1}
+.mini-steps li{display:flex;justify-content:space-between;height:28px;align-items:center;color:var(--fg-muted);border-bottom:1px solid var(--border-subtle)}
+.mini-steps li:last-child{border-bottom:0}
+.mini-steps .done,.mini-steps .now{color:var(--fg)}
+.progress{height:6px;border-radius:var(--radius-full);background:var(--surface-3);overflow:hidden}
+.progress span{display:block;height:100%;background:var(--fg);border-radius:var(--radius-full)}
+
+/* ---- шаги и ошибка ---- */
+.panel{display:flex;flex-direction:column;gap:var(--space-3)}
+.panel-head{display:flex;align-items:center;gap:var(--space-3)}
+.steps li{display:grid;grid-template-columns:20px 1fr auto;align-items:center;gap:var(--space-3);min-height:32px}
+.mark{width:16px;height:16px;border-radius:var(--radius-full);display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--fg-muted);color:var(--surface)}
+.steps .done .mark{background:var(--success);border-color:var(--success)}
+.steps .failed .mark{background:var(--danger);border-color:var(--danger)}
+.steps .failed .txt{font-weight:500}
+.steps .pending{color:var(--fg-muted);min-height:28px}
+.steps .detail-row{display:block;min-height:0;margin:var(--space-2) 0 var(--space-2) 32px}
+.error-card{border:1px solid var(--danger);border-radius:var(--radius-sm);padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-3)}
+.ec-title{display:flex;align-items:center;gap:var(--space-2);color:var(--danger);font-weight:500}
+.ec div{display:grid;grid-template-columns:132px 1fr;gap:var(--space-3);align-items:baseline}
+.ec dt{color:var(--fg-muted)}
+.ec dd{max-width:65ch}
+code.mono{background:var(--surface-2);padding:0 var(--space-1);border-radius:var(--radius-xs)}
+
+/* ---- журнал ---- */
+.log{background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);font-family:var(--font-mono);font-variant-ligatures:none;font-variant-numeric:tabular-nums;font-size:var(--text-base);line-height:20px;padding:var(--space-2) 0;overflow:hidden}
+.log div{display:grid;grid-template-columns:64px 1fr;gap:var(--space-2);padding:0 var(--space-3);white-space:nowrap}
+.log time{color:var(--fg-subtle)}
+.lv-ok{color:var(--success)}
+.lv-err{color:var(--danger)}
+.lv-dim{color:var(--fg-muted)}
+.input{display:flex;align-items:center;gap:var(--space-1p5);height:32px;padding:0 var(--space-2);border:1px solid var(--border-strong);border-radius:var(--radius-xs);background:var(--surface);color:var(--fg-muted)}
+.input input{border:0;outline:0;background:transparent;width:100%;color:var(--fg)}
+.input input::placeholder{color:var(--fg-subtle)}
+.input:focus-within{outline:2px solid var(--accent-c);outline-offset:2px}
+
+/* ---- сборка и smoke ---- */
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
+.pipe-step{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);min-height:44px;border-right:1px solid var(--border)}
+.pipe-step:last-child{border-right:0}
+.pipe-step .name{flex:1;font-weight:500}
+.pipe-step .ok{color:var(--success)}
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:var(--space-4);flex:1;min-height:0}
+.col{display:flex;flex-direction:column;gap:var(--space-3);min-height:0}
+.col-head{display:flex;align-items:center;gap:var(--space-3)}
+.col-head .spacer{flex:1}
+.col .input{width:200px}
+.checks li{display:grid;grid-template-columns:12px 1fr auto;align-items:center;gap:var(--space-2);height:32px;border-bottom:1px solid var(--border-subtle)}
+.result{border:1px solid var(--border);border-radius:var(--radius-sm);padding:var(--space-3) var(--space-4);display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2)}
+
+/* ---- журнал отсечённых ---- */
+.toolbar{display:flex;align-items:center;gap:var(--space-3)}
+.select{display:inline-flex;align-items:center;gap:var(--space-1p5);height:32px;padding:0 var(--space-1) 0 var(--space-2);border:1px solid var(--border-strong);border-radius:var(--radius-xs);background:var(--surface);color:var(--fg-muted)}
+.select select{border:0;background:transparent;height:100%;color:var(--fg)}
+.check{display:inline-flex;align-items:center;gap:var(--space-1p5);color:var(--fg-muted);min-height:32px}
+.check input,.scope input{accent-color:var(--accent-solid-c);width:16px;height:16px;margin:0}
+.table tr.is-open td{background:var(--surface-2)}
+.table tr.detail td{padding:var(--space-3) var(--space-3) var(--space-4) 40px}
+.scope{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-6);margin:var(--space-3) 0;padding:var(--space-2) var(--space-4);border:1px solid var(--border);border-radius:var(--radius-sm)}
+.scope legend{float:left;margin-right:var(--space-6);color:var(--fg-muted)}
+.scope label{display:inline-flex;align-items:center;gap:var(--space-1p5);min-height:24px}
+</style>
+</head>
+<body>
+<div class="page">
+<header class="page-head" data-od-id="page-head">
+  <h1>sbx-studio — макет дизайна «Пульт»</h1>
+  <p>Демонстрационные данные, без настоящего sbx. Значения цвета, шрифты, отступы и радиусы — токены из <span class="mono">design-system/sbx-studio.md</span>; тема и акцент — в настройках макета.</p>
+  <button class="btn" type="button" id="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>Настройки макета</button>
+</header>
+
+<dialog class="settings" id="mock-settings" aria-labelledby="h-mock-settings" data-od-id="mock-settings">
+  <div class="settings-head"><h2 class="sec-title" id="h-mock-settings">Настройки макета</h2><span class="spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-close aria-label="Закрыть настройки макета"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+  <div class="settings-row"><span id="l-theme">Тема</span><div class="seg" role="group" aria-labelledby="l-theme"><button type="button" data-set-theme="light">Светлая</button><button type="button" data-set-theme="dark">Тёмная</button></div></div>
+  <div class="settings-row"><span id="l-accent">Акцент</span><div class="seg" role="group" aria-labelledby="l-accent"><button type="button" data-set-accent="blue">Синий</button><button type="button" data-set-accent="teal">Бирюза</button><button type="button" data-set-accent="plum">Слива</button><button type="button" data-set-accent="graphite">Графит</button></div></div>
+  <p class="muted small">Действует на все кадры. Те же значения можно задать в адресе: <code class="mono">#dark,teal</code>.</p>
+</dialog>
+
+<template id="nav-tpl">
+  <nav class="nav" aria-label="Разделы">
+    <p class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12.5 11 15.5 16 9"/></svg>sbx-studio</p>
+    <a class="nav-item" href="#" data-nav="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Обзор</a>
+    <a class="nav-item" href="#" data-nav="launches"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>Запуски</a>
+    <a class="nav-item" href="#" data-nav="sandboxes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>Песочницы</a>
+    <a class="nav-item" href="#" data-nav="images"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>Образы</a>
+    <a class="nav-item" href="#" data-nav="network"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>Сеть</a>
+    <a class="nav-item" href="#" data-nav="env"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Окружение</a>
+    <a class="nav-item nav-sub" href="#" data-nav="vars">Переменные</a>
+    <a class="nav-item nav-sub" href="#" data-nav="secrets">Ключи</a>
+    <a class="nav-item nav-sub" href="#" data-nav="providers">Провайдеры</a>
+    <a class="nav-item nav-sub" href="#" data-nav="certs">Сертификаты</a>
+    <a class="nav-item" href="#" data-nav="dist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Раздача</a>
+    <a class="nav-item" href="#" data-nav="diag"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Диагностика</a>
+    <a class="nav-item" href="#" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>Настройки</a>
+    <p class="nav-lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>sbx 0.56.0</p>
+  </nav>
+</template>
+
+<main>
+<section class="shot" data-od-id="screen-overview" aria-labelledby="h-overview">
+  <div class="shot-head"><h2 id="h-overview">1. Каркас и панель операций</h2><p>Экран «Обзор»: метки состояния, таблица, идущая операция.</p></div>
+  <div class="window has-drawer" data-active="overview">
+    <header class="topbar">
+      <p class="page-title">Обзор</p>
+      <span class="ind"><span class="dot dot-ok"></span>демон работает</span>
+      <span class="ind"><span class="dot dot-ok"></span>авторизовано</span>
+      <span class="ind"><span class="dot dot-warn"></span>1&nbsp;разрешение</span>
+      <span class="spacer"></span>
+      <span class="badge">Демо: без настоящего sbx</span>
+      <button class="btn btn-sm" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>Операции<span class="count">2</span></button>
+    </header>
+    <div class="content" data-od-id="overview-main">
+      <section class="card" aria-labelledby="t-env" data-od-id="overview-env">
+        <div class="card-head"><h3 class="sec-title" id="t-env">Окружение</h3><span class="spacer"></span><span class="status"><span class="dot dot-warn"></span>одно ожидание</span></div>
+        <dl class="kv">
+          <div><dt>sbx</dt><dd class="mono">0.56.0</dd></div>
+          <div><dt>демон</dt><dd>работает, 4&nbsp;ч</dd></div>
+          <div><dt>виртуализация</dt><dd>доступна</dd></div>
+          <div><dt>политика</dt><dd class="mono">deny-all</dd></div>
+          <div><dt>телеметрия</dt><dd>отключена</dd></div>
+          <div><dt>занято</dt><dd>11,9&nbsp;ГБ</dd></div>
+        </dl>
+        <p class="alert-row"><span class="dot dot-warn"></span>Ожидает разрешения: 1 · <a class="link" href="#h-overview">открыть</a></p>
+      </section>
+      <section aria-labelledby="t-launch" data-od-id="overview-launches">
+        <div class="card-head"><h3 class="sec-title" id="t-launch">Запуски</h3></div>
+        <div class="grid-2">
+          <article class="card launch">
+            <div class="launch-head"><span class="dot dot-ok"></span><span class="name">dotnet10</span><span class="spacer"></span><span class="status">работает</span></div>
+            <p class="addr mono">http://127.0.0.1:4096</p>
+            <div class="row"><button class="btn btn-primary" type="button">Открыть клиент</button><button class="btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Остановить</button></div>
+          </article>
+          <article class="card launch">
+            <div class="launch-head"><span class="dot dot-off"></span><span class="name">corp</span><span class="spacer"></span><span class="status muted">не создана</span></div>
+            <p class="muted">образ corp-oc 1.0.0</p>
+            <div class="row"><button class="btn btn-primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>Запустить</button></div>
+          </article>
+        </div>
+      </section>
+      <section aria-labelledby="t-sbx" data-od-id="overview-sandboxes">
+        <div class="card-head"><h3 class="sec-title" id="t-sbx">Песочницы</h3><span class="muted">2</span></div>
+        <table class="table">
+          <thead><tr><th scope="col">Имя</th><th scope="col">Порты</th><th scope="col">Состояние</th><th scope="col">Последнее использование</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">dotnet10</td><td class="mono">127.0.0.1:4096</td><td><span class="status"><span class="dot dot-ok"></span>работает</span></td><td class="mono">12&nbsp;с назад</td></tr>
+            <tr><td class="mono">sbx-kit-builder</td><td class="muted">—</td><td><span class="status"><span class="dot dot-off"></span>остановлена</span></td><td class="mono">2&nbsp;ч назад</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+    <aside class="drawer" aria-label="Панель операций" data-od-id="overview-drawer">
+      <div class="card-head"><h3 class="sec-title">Операции</h3><span class="muted small">1 идёт</span><span class="spacer"></span><button class="btn btn-ghost btn-sm" type="button" aria-label="Закрыть панель операций"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+      <article class="op">
+        <div class="op-head"><span class="dot dot-run"></span><span class="name">Сборка: dotnet10 1.0.0</span><span class="mono muted">01:32</span></div>
+        <ol class="mini-steps">
+          <li class="done">Рендер<span class="mono">38&nbsp;с</span></li>
+          <li class="now">Сборка<span class="mono">54&nbsp;с</span></li>
+          <li>Проверки</li>
+          <li>Шаблон</li>
+        </ol>
+        <div class="progress" role="progressbar" aria-valuenow="54" aria-valuemin="0" aria-valuemax="100" aria-label="Сборка: 54%"><span style="width:54%"></span></div>
+        <p class="muted small">68 из 126&nbsp;МБ · 9,8&nbsp;МБ/с — качается</p>
+        <div class="row"><button class="btn btn-sm" type="button">Отменить</button></div>
+      </article>
+      <div class="card-head"><h4 class="sub-title">Последние</h4><span class="spacer"></span><a class="link small" href="#h-overview">журнал операций</a></div>
+      <ul class="ops">
+        <li><span class="dot dot-ok"></span><span>Запуск dotnet10</span><span class="mono muted">14&nbsp;с</span></li>
+        <li><span class="dot dot-ok"></span><span>Рендер corp-oc</span><span class="mono muted">38&nbsp;с</span></li>
+        <li><span class="dot dot-bad"></span><span>Проверка ключа</span><span class="mono muted">2&nbsp;с</span></li>
+      </ul>
+    </aside>
+  </div>
+</section>
+
+<section class="shot" data-od-id="screen-launch-failed" aria-labelledby="h-launch">
+  <div class="shot-head"><h2 id="h-launch">2. Ошибка на шаге операции</h2><p>Экран запуска: шаги с таймингом, карточка ошибки из трёх частей, журнал.</p></div>
+  <div class="window" data-active="launches">
+    <header class="topbar">
+      <p class="page-title">Запуски</p>
+      <span class="badge">Демо: без настоящего sbx</span>
+    </header>
+    <div class="content">
+      <div class="panel" data-od-id="launch-panel">
+        <div class="panel-head"><p class="sec-title">Запуск: dotnet10</p><span class="mono muted">00:14</span><button class="btn" type="button" disabled>Отменить</button></div>
+        <ol class="steps">
+          <li class="done"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span><span class="txt">Ищу шаблон dotnet10:1.0.0 в хранилище</span><span class="mono muted">0,1&nbsp;с</span></li>
+          <li class="done"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span><span class="txt">Создаю песочницу dotnet10 из шаблона</span><span class="mono muted">7,9&nbsp;с</span></li>
+          <li class="done"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span><span class="txt">Настраиваю сервер агента: <span class="mono">0.0.0.0:4096</span></span><span class="mono muted">0,8&nbsp;с</span></li>
+          <li class="failed"><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span class="txt">Выдаю правила сети образа: 21 из 35</span><span class="mono">6&nbsp;с</span></li>
+          <li class="detail-row">
+            <div class="error-card" role="alert" data-od-id="launch-error">
+              <p class="ec-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>Правило сети не выдано</p>
+              <dl class="ec">
+                <div><dt>Что случилось</dt><dd><code class="mono">sbx policy allow network</code> завершилась с кодом 1 на правиле 22 из 35; повтор выдаст недостающие 14.</dd></div>
+                <div><dt>Почему</dt><dd>Демон не принимает правила: перезапускается после смены настройки.</dd></div>
+                <div><dt>Что сделать</dt><dd>Дождаться, пока демон ответит (около 30&nbsp;с), и повторить.</dd></div>
+              </dl>
+            </div>
+          </li>
+          <li class="pending"><span class="mark"></span><span class="txt">Связываю /home/agent/ws с папкой проекта</span></li>
+          <li class="pending"><span class="mark"></span><span class="txt">Задаю пароль сервера и перезапускаю сервер</span></li>
+          <li class="pending"><span class="mark"></span><span class="txt">Запускаю сервер агента и публикую порт 4096 на 127.0.0.1</span></li>
+          <li class="pending"><span class="mark"></span><span class="txt">Жду ответа сервера</span></li>
+          <li class="pending"><span class="mark"></span><span class="txt">Открываю клиент: браузер</span></li>
+        </ol>
+        <div class="log" aria-label="Журнал операции">
+          <div><time>00:12.9</time><span>sbx policy allow network --sandbox dotnet10 --resource www.nuget.org:443</span></div>
+          <div><time>00:12.9</time><span>правило 21 из 35 выдано</span></div>
+          <div><time>00:13.0</time><span>sbx policy allow network --sandbox dotnet10 --resource api.nuget.org:443</span></div>
+          <div><time>00:13.4</time><span class="lv-err">Error: daemon is restarting: request refused</span></div>
+          <div><time>00:13.4</time><span class="lv-err">операция остановлена, код выхода 1</span></div>
+          <div><time>00:13.5</time><span class="lv-dim">песочница dotnet10 оставлена работающей</span></div>
+        </div>
+        <div class="row end"><a class="link" href="#h-launch">Открыть журнал операции</a><span class="spacer"></span><button class="btn" type="button">Оставить как есть</button><button class="btn btn-primary" type="button">Повторить</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="shot" data-od-id="screen-build" aria-labelledby="h-build">
+  <div class="shot-head"><h2 id="h-build">3. Конвейер с журналом</h2><p>Экран сборки образа: четыре шага, журнал, результаты проверок.</p></div>
+  <div class="window" data-active="images">
+    <header class="topbar">
+      <p class="page-title">Сборка: dotnet10 <span class="mono">1.0.0</span></p><span class="pill pill-ok">готово</span>
+      <span class="spacer"></span><span class="mono muted">02:41</span><button class="btn btn-sm" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>Операции<span class="count">1</span></button>
+    </header>
+    <div class="content">
+      <div class="pipe" data-od-id="build-pipe">
+        <div class="pipe-step"><span class="mono muted">1</span><span class="name">Рендер</span><span class="mono status"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>38&nbsp;с</span></div>
+        <div class="pipe-step"><span class="mono muted">2</span><span class="name">Сборка</span><span class="mono status"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>54&nbsp;с</span></div>
+        <div class="pipe-step"><span class="mono muted">3</span><span class="name">Проверки</span><span class="mono status"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>19 из 19</span></div>
+        <div class="pipe-step"><span class="mono muted">4</span><span class="name">Шаблон</span><span class="mono status"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>6&nbsp;с</span></div>
+      </div>
+      <div class="split">
+        <div class="col" data-od-id="build-log">
+          <div class="col-head"><h3 class="sec-title">Журнал</h3><span class="spacer"></span><label class="input"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type="search" placeholder="Поиск в журнале" aria-label="Поиск в журнале"></label></div>
+          <div class="log" style="flex:1">
+            <div><time>00:00.1</time><span>kit validate: ок, схема v3, 3 инструмента</span></div>
+            <div><time>00:00.4</time><span>создаю сборочную песочницу из кита</span></div>
+            <div><time>00:01.0</time><span>#[1/24] FROM docker.io/docker/sandbox-templates:shell</span></div>
+            <div><time>00:02.1</time><span>#[2/24] COPY assets/dotnet-sdk-10.0.405.tar.gz /tmp/sdk/</span></div>
+            <div><time>00:06.8</time><span>#[3/24] RUN tar -xzf /tmp/sdk/dotnet-sdk-10.0.405.tar.gz -C /usr/share/dotnet</span></div>
+            <div><time>00:14.2</time><span>#[4/24] RUN ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet</span></div>
+            <div><time>00:21.5</time><span>#[5/24] COPY assets/opencode-linux-x64.tar.gz /usr/local/bin/opencode</span></div>
+            <div><time>00:27.0</time><span>#[6/24] RUN update-ca-certificates</span></div>
+            <div><time>00:27.1</time><span class="lv-dim">Adding new CA: corp-root-ca.pem</span></div>
+            <div><time>00:31.4</time><span>#[7/24] ENV DOTNET_CLI_TELEMETRY_OPTOUT=1</span></div>
+            <div><time>00:33.0</time><span>#[8/24] RUN apt-get install -y --no-install-recommends icu-devtools</span></div>
+            <div><time>00:39.2</time><span>#[9/24] COPY opencode.json /home/agent/.config/opencode/opencode.json</span></div>
+            <div><time>00:41.7</time><span>#[10/24] COPY service.json /etc/sandbox/services/opencode.json</span></div>
+            <div><time>00:44.0</time><span class="lv-dim">… слои 11–21 из кеша сборщика</span></div>
+            <div><time>00:52.3</time><span>#[22/24] RUN dotnet --list-sdks</span></div>
+            <div><time>00:52.3</time><span class="lv-dim">10.0.405 [/usr/share/dotnet/sdk]</span></div>
+            <div><time>00:54.0</time><span class="lv-ok">собрано за 54 с</span></div>
+            <div><time>00:54.1</time><span>smoke: dotnet — SDK и runtime на месте</span></div>
+            <div><time>00:55.9</time><span>smoke: restore NuGet на тестовом проекте</span></div>
+            <div><time>00:57.2</time><span class="lv-ok">smoke: restore, сборка, запуск — ок, 1,2 с</span></div>
+            <div><time>01:28.6</time><span class="lv-ok">smoke: dotnet test — 24 пройдено, 0 провалено, 31,4 с</span></div>
+            <div><time>01:29.4</time><span>smoke: pip и uv</span></div>
+            <div><time>01:31.0</time><span>smoke: npm</span></div>
+            <div><time>01:33.2</time><span class="lv-ok">smoke: сеть api.nuget.org:443 — 200</span></div>
+            <div><time>01:35.8</time><span class="lv-ok">smoke: сеть registry.npmjs.org:443 — 200</span></div>
+            <div><time>01:36.4</time><span class="lv-ok">smoke: сеть закрыта example.com:443 — 403</span></div>
+            <div><time>01:37.0</time><span class="lv-ok">проверок пройдено: 19 из 19</span></div>
+            <div><time>01:38.0</time><span>sbx template save sbx-build-dotnet10 dotnet10:1.0.0</span></div>
+            <div><time>02:41.0</time><span class="lv-ok">готово: шаблон dotnet10:1.0.0, 1,5 ГБ</span></div>
+          </div>
+        </div>
+        <div class="col" data-od-id="build-checks">
+          <div class="col-head"><h3 class="sec-title">Проверки</h3><span class="spacer"></span><span class="status"><span class="dot dot-ok"></span>19 из 19 пройдено</span></div>
+          <ul class="checks">
+            <li><span class="dot dot-ok"></span><span>dotnet: SDK и runtime на месте</span><span class="mono muted">10.0.405</span></li>
+            <li><span class="dot dot-ok"></span><span>dotnet: restore, сборка, запуск, тесты</span><span class="mono muted">31,4&nbsp;с</span></li>
+            <li><span class="dot dot-ok"></span><span>python: интерпретатор и pip</span><span class="mono muted">3.12</span></li>
+            <li><span class="dot dot-ok"></span><span>node: интерпретатор и npm</span><span class="mono muted">22.14</span></li>
+            <li><span class="dot dot-ok"></span><span>сеть открыта: api.nuget.org:443</span><span class="mono muted">200</span></li>
+            <li><span class="dot dot-ok"></span><span>сеть открыта: registry.npmjs.org:443</span><span class="mono muted">200</span></li>
+            <li><span class="dot dot-ok"></span><span>сеть закрыта: example.com:443</span><span class="mono muted">403</span></li>
+            <li><span class="dot dot-ok"></span><span>сертификат corp-root-ca: доверие</span><span class="mono muted">20.09.2028</span></li>
+            <li><span class="dot dot-ok"></span><span>opencode: сервер отвечает на порту</span><span class="mono muted">4096</span></li>
+            <li><span></span><a class="link" href="#h-build">ещё 10 проверок</a></li>
+          </ul>
+          <p class="result"><span class="muted">Готово:</span> шаблон <span class="mono">dotnet10:1.0.0</span><span class="muted">в хранилище · 1,5&nbsp;ГБ</span></p>
+          <div class="row end"><button class="btn" type="button">Скачать журнал</button><button class="btn btn-primary" type="button">Создать профиль запуска</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="shot" data-od-id="screen-denied" aria-labelledby="h-denied">
+  <div class="shot-head"><h2 id="h-denied">4. Таблица с раскрытой строкой</h2><p>Экран «Журнал отсечённых»: фильтры, выбор области исправления, действие в три клика.</p></div>
+  <div class="window" data-active="network">
+    <header class="topbar">
+      <p class="page-title">Журнал отсечённых</p>
+      <span class="badge">Демо: без настоящего sbx</span>
+      <span class="spacer"></span><button class="btn btn-sm" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>Операции<span class="count">1</span></button>
+    </header>
+    <div class="content">
+      <div class="toolbar" data-od-id="denied-toolbar">
+        <label class="select">песочница <select aria-label="Песочница"><option>все</option><option>dotnet10</option><option>corp</option></select></label>
+        <label class="select">период <select aria-label="Период"><option>за 24 ч</option><option>за 1 ч</option></select></label>
+        <label class="input"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type="search" placeholder="поиск по хосту" aria-label="Поиск по хосту"></label>
+        <span class="spacer"></span>
+        <label class="check"><input type="checkbox" checked> скрыть шум · 9611</label>
+      </div>
+      <table class="table" data-od-id="denied-table">
+        <thead><tr><th scope="col" style="width:34%">Хост</th><th scope="col" style="width:16%">Песочница</th><th scope="col" class="num" style="width:12%">Обращений</th><th scope="col" style="width:16%">Последний раз</th><th scope="col"><span class="sr-only">Действие</span></th></tr></thead>
+        <tbody>
+          <tr class="is-open"><td class="mono">api.example.com:443</td><td class="mono">dotnet10</td><td class="mono num">37</td><td class="mono">12:41:03</td><td><button class="btn btn-sm" type="button" aria-expanded="true">Скрыть<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button></td></tr>
+          <tr class="detail"><td colspan="5">
+            <p><span class="muted">Причина:</span> нет разрешающего правила — запрет по умолчанию</p>
+            <fieldset class="scope">
+              <legend>Область</legend>
+              <label><input type="radio" name="scope" checked> только этой песочнице, сейчас</label>
+              <label><input type="radio" name="scope"> в образ dotnet10 <span class="pill pill-warn">нужна пересборка</span></label>
+              <label><input type="radio" name="scope"> в сетевую группу…</label>
+            </fieldset>
+            <p class="muted small">Правило для песочницы действует сразу и живёт до удаления песочницы.</p>
+            <div class="row" style="margin-top:var(--space-3)"><button class="btn btn-primary" type="button">Применить</button><button class="btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Копировать хост</button></div>
+          </td></tr>
+          <tr><td class="mono">cdn.jsdelivr.net:443</td><td class="mono">dotnet10</td><td class="mono num">2</td><td class="mono">11:05:47</td><td><button class="btn btn-sm" type="button" aria-expanded="false">Разрешить<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button></td></tr>
+          <tr><td class="mono">registry.npmjs.org:443</td><td class="mono">corp</td><td class="mono num">14</td><td class="mono">10:58:12</td><td><button class="btn btn-sm" type="button" aria-expanded="false">Разрешить<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button></td></tr>
+          <tr><td class="mono">vsmarketplace.visualstudio.com:443</td><td class="mono">dotnet10</td><td class="mono num">3</td><td class="mono">09:12:30</td><td><button class="btn btn-sm" type="button" aria-expanded="false">Разрешить<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var accents = ['teal', 'blue', 'plum', 'graphite'];
+  function fromHash() {
+    var parts = location.hash.replace('#', '').split(',');
+    root.setAttribute('data-theme', parts.indexOf('dark') !== -1 ? 'dark' : 'light');
+    accents.forEach(function (a) { if (parts.indexOf(a) !== -1) root.setAttribute('data-accent', a); });
+    sync();
+  }
+
+  function sync() {
+    document.querySelectorAll('[data-set-theme]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(root.getAttribute('data-theme') === b.getAttribute('data-set-theme')));
+    });
+    document.querySelectorAll('[data-set-accent]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(root.getAttribute('data-accent') === b.getAttribute('data-set-accent')));
+    });
+  }
+  document.querySelectorAll('[data-set-theme]').forEach(function (b) {
+    b.addEventListener('click', function () { root.setAttribute('data-theme', b.getAttribute('data-set-theme')); sync(); });
+  });
+  document.querySelectorAll('[data-set-accent]').forEach(function (b) {
+    b.addEventListener('click', function () { root.setAttribute('data-accent', b.getAttribute('data-set-accent')); sync(); });
+  });
+
+  var dlg = document.getElementById('mock-settings');
+  document.getElementById('open-settings').addEventListener('click', function () { dlg.showModal(); });
+  dlg.querySelector('[data-close]').addEventListener('click', function () { dlg.close(); });
+
+  var tpl = document.getElementById('nav-tpl');
+  document.querySelectorAll('.window').forEach(function (w) {
+    w.insertBefore(tpl.content.cloneNode(true), w.firstChild);
+    w.querySelectorAll('.nav-item').forEach(function (it) {
+      if (it.getAttribute('data-nav') === w.getAttribute('data-active')) {
+        it.classList.add('is-active');
+        it.setAttribute('aria-current', 'page');
+      }
+    });
+  });
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+})();
+</script>
+</div>
+</body>
+</html>

@@ -68,7 +68,7 @@
 | `sbx secret import` | Import secrets detected in host environment variables | Импорт ключей из переменных окружения хоста | 0.2 |
 | `sbx secret ls` | List stored secrets | Список ключей | 0.1 |
 | `sbx secret rm` | Remove a secret | Удаление ключа | 0.1 |
-| `sbx secret set` | Create or update a secret | Сервисные ключи | 0.2 |
+| `sbx secret set` | Create or update a secret | Сервисные ключи; ключи реестров для хранилищ образов | 0.2 |
 | `sbx secret set-custom` | (Experimental) Create or update a custom secret | Пользовательские ключи | 0.1 |
 | `sbx settings get` | Get the value of a setting | Настройки sbx | 0.2 |
 | `sbx settings ls` | List settings | Настройки sbx | 0.2 |
@@ -100,10 +100,10 @@
 | `sbx kit builder rm` | Remove the kit builder sandbox and its build cache | Удаление сборщика и его кеша | 0.2 |
 | `sbx kit builder status` | Show the kit builder sandbox and build-cache state | Состояние сборщика китов | 0.1 |
 | `sbx kit inspect` | Show kit artifact details | Просмотр кита | 0.1 |
-| `sbx kit pack` | Package a directory as a kit artifact | Упаковка кита в zip | 0.2 |
+| `sbx kit pack` | Package a directory as a kit artifact | Упаковка кита в zip (киты v1 и v2) | 0.2 |
 | `sbx kit provenance` | Show the SLSA provenance attached to a kit | Провенанс кита | потом |
-| `sbx kit pull` | Pull a kit artifact from an OCI registry | Загрузка кита из реестра | 0.2 |
-| `sbx kit push` | Push a kit artifact to an OCI registry | Публикация кита в реестр | 0.2 |
+| `sbx kit pull` | Pull a kit artifact from an OCI registry | Загрузка кита из реестра (киты v1 и v2) | 0.2 |
+| `sbx kit push` | Push a kit artifact to an OCI registry | Публикация кита в реестр (киты v1 и v2; для v3 — проверка CH-25) | 0.2 |
 | `sbx kit sign` | Sign a kit artifact | Подпись кита | потом |
 | `sbx kit validate` | Validate a kit artifact | Проверка кита | 0.1 |
 | `sbx kit verify` | Verify a kit artifact's signature | Проверка подписи кита | потом |
@@ -155,6 +155,10 @@
 
 **`sbx volume ls --format json`** — массив: `name`, `sandbox_name`, `path`, `size`, `mode`, `mounted`, `in_use`.
 
+**`sbx version --json`** — `{client{version, revision, build_id}, server{state, version, revision, build_id, api_version}}`: версии клиента и демона одной командой; состояние демона — до запуска остальных команд.
+
+**Экспортированный тар шаблона** (`sbx template save --output`) — образ в формате OCI layout: `oci-layout`, `index.json`, `manifest.json`, `blobs/`.
+
 Не отдают JSON: `sbx kit builder status` (флаг `--format` отсутствует, разбор текста), `sbx template inspect` (без `--cloud` сообщает, что для локальных шаблонов нужна команда `template ls`).
 
 ## 7.4 Проверенные факты и числа
@@ -167,6 +171,8 @@
 | Нативные дополнительные папки с путём внутри песочницы и `ro` | Работают: `C:/папка:/home/agent/extra`, `C:/папка:/home/agent/ref:ro`; запись в `ro` отклоняется |
 | Переменные, заданные при создании, видны в `sbx exec` | Да |
 | Разовая переменная команды | Флаги ставятся до имени песочницы: `sbx exec -e К=З ИМЯ -- …` |
+| Загрузка шаблона из реестра | `sbx` сам загружает шаблон при создании песочницы: `sbx run --template <полная ссылка>`, `--pull always\|missing\|never`; для приватных реестров нужны ключи `sbx secret set --registry`. Подробно — `11-registries.md`, раздел 11.2 |
+| Публикация китов | `sbx kit push`, `pull`, `pack` — только киты v1 и v2; киты v3 — через Docker Buildx |
 | Файл `/etc/sandbox-persistent.sh` | Подключается через `BASH_ENV`: любая оболочка bash через `sbx exec` выполняет хук автостарта |
 | Кик сервера без исключения прокси для адреса привязки | Около 120 с ожидания, затем сообщение о занятом порту, хотя сервер работает; поток отсечённых обращений `0.0.0.0:4096` — 9611 за 5 минут |
 | Тот же кик с `NO_PROXY` и `no_proxy`, включающими `0.0.0.0` | 5,5 с от старта кика до ответа 200 на хосте; новых отсечённых нет |
@@ -225,6 +231,11 @@
 | 37 | Ответ 401 после исправления TLS — признак успеха: цепочка проверена, не хватает ключа | Расшифровка кодов в диагностике |
 | 38 | Адрес прокси с учётными данными хранится `sbx` на диске в открытом виде | Маска и предупреждение в настройках |
 | 39 | Переменная окружения с сертификатом прокси `sbx` и параметры прокси для Java задаются самим `sbx` | Образ их не переопределяет; предупреждение при вводе в переменные |
+| 40 | `sbx kit push`, `pull`, `pack` работают только с китами v1 и v2 (`spec.yaml`); киты v3 публикуются через Docker Buildx | Формат кита определяется до публикации (FR-DST-06, проверка CH-25) |
+| 41 | Ключ реестра нужен и `sbx` (загрузка шаблона), и приложению (каталог, публикация); приложение ключи `sbx` не читает | Значение вводится один раз и записывается в оба хранилища одной операцией |
+| 42 | `kit.allowedSources` по умолчанию разрешает киты только из Docker Hub | Для китов из корпоративного реестра источник добавляется в настройках `sbx`; про шаблоны — проверка CH-23 |
+| 43 | С v0.55 переменные окружения `DOCKER_SANDBOXES_*` игнорируются | Настройки меняются только через `sbx settings set`; в окружении дочерних процессов выставляется лишь `SBX_NO_TELEMETRY=1` |
+| 44 | Отправить шаблон в реестр командой `sbx` нельзя | Отправку выполняет само приложение (`11-registries.md`, раздел 11.9) |
 
 ## 7.6 Выявление возможностей и деградация
 
@@ -238,6 +249,8 @@
 | `-e`, `--env-file` | Флаги в справке (с версии 0.39.0) | Переменные песочницы через файл постоянного окружения |
 | `kit validate --offline` | Команда выполняется | Только собственная проверка рендера |
 | `secret ls --json` | Флаг принят | Разбор таблицы (на этапе проверок) |
+| Загрузка шаблона из реестра | `--template` и `--pull` в справке `sbx run` | Только локальные шаблоны и тары |
+| Машиночитаемая версия | Флаг `--json` принят в `sbx version` | Разбор текста версии |
 
 Минимальная поддерживаемая версия и сама таблица проверяются на версиях 0.53–0.55 на этапе проверок.
 
@@ -255,3 +268,10 @@
 10. Возможна ли взаимная TLS-аутентификация с сертификатом клиента через прокси `sbx`.
 11. Доверяет ли среда Java в базовом образе системному хранилищу после `update-ca-certificates`.
 12. Поведение собственного клиента за прокси с подменой TLS при использовании системного хранилища доверия.
+
+Пункты, добавленные для хранилищ образов (номера проверок — в `09-implementation-plan.md`, WP-1.1):
+
+13. Публикация кита v3: принимает ли `sbx kit push` каталог `kit.yaml`; годится ли опубликованный через Buildx образ как шаблон (CH-25).
+14. Загрузка шаблона из приватного реестра через `sbx`: время, прогресс, поведение без сети и без ключа (CH-21).
+15. Зависит ли `--template` от `kit.allowedSources`; доверяет ли демон внутреннему центру реестра (CH-23).
+16. Каталог реестра: `/v2/_catalog`, список тегов и размеры на стенде Nexus и в GHCR (CH-24).
