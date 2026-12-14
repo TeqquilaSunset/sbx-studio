@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import logging
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -25,7 +24,9 @@ FAKE_SCRIPT = REPO_ROOT / "tools" / "fake_sbx.py"
 MARKER = "sk-probe-MARKER-9876543210abcdefgh"
 
 
-def test_marker_value_never_leaks_after_real_process_call(caplog: pytest.LogCaptureFixture) -> None:
+def test_marker_value_never_leaks_after_real_process_call(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     scrubber = SecretScrubber()
     assert scrubber.register(MARKER) is True
     events: list[CommandEvent] = []
@@ -36,18 +37,20 @@ def test_marker_value_never_leaks_after_real_process_call(caplog: pytest.LogCapt
         env_extra={"FAKE_SBX_ECHO_STDIN": "1"},
     )
 
-    # Временные файлы: снимок каталога до вызова, чтобы не смотреть чужие.
-    temp_dir = Path(tempfile.gettempdir())
-    before = {path.name for path in temp_dir.iterdir()}
+    # Временные файлы: процессу подставляется собственный каталог TMP/TEMP,
+    # чужие каталоги не затрагиваются.
+    temp_dir = tmp_path / "tmp"
+    temp_dir.mkdir()
+    env = {"FAKE_SBX_ECHO_STDIN": "1", "TMP": str(temp_dir), "TEMP": str(temp_dir)}
 
     with caplog.at_level(logging.INFO, logger="sbx_studio.sbx.cmd"):
         result = runner.run(
             [*client.prefix(), "version", "--json"],
             stdin=MARKER.encode("utf-8"),
-            env_extra={"FAKE_SBX_ECHO_STDIN": "1"},
+            env_extra=env,
         )
 
-    after_new = {path for path in temp_dir.iterdir() if path.name not in before and path.is_file()}
+    after_new = [path for path in temp_dir.iterdir() if path.is_file()]
 
     # Сама подделка печатает маркер в оба канала — сокрытие обязано его убрать.
     assert "stdin:" in result.stdout, "fake was expected to echo its stdin"
