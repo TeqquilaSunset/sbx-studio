@@ -133,15 +133,19 @@ Go-утилиты (`sbx`, Docker CLI) пишут UTF-8 сами.
    `custom`: target `sbxstudio-probe-ch03`, env `SBXSTUDIO_PROBE_CH03`,
    placeholder `sbxstudio-placeholder-ch03`, `(global)` (значение ключа в выводе маскируется CLI и в отчёт не перенесено).
 4. Запущен `sbx secret rm` в PTY (ConPTY, 40×120). Наблюдаемый экран:
+
    ```text
    Remove which secret?
      1. SBXSTUDIO_PROBE_CH03  sbxstudio-placeholder-ch03   custom · (global)
    Choice [1-1]:
    ```
+
    Это числовой выбор (не стрелочное меню): отправлен `1\r`. Появилось подтверждение:
+
    ```text
    Remove custom secret SBXSTUDIO_PROBE_CH03  sbxstudio-placeholder-ch03 (global)? (y/N)
    ```
+
    Отправлено `y\r`. Процесс завершён за 0.05 с, **код возврата 0**; вывод содержит
    `Removed 1 custom secret for placeholder sbxstudio-placeholder-ch03 ((global))` и
    `Applied secret updates to 2 running sandboxes`.
