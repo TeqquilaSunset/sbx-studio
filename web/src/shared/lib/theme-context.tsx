@@ -60,7 +60,8 @@ function usePrefersDark(): boolean {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<ThemeAndAccentState>(readInitialSettings)
+  const [settings, setSettings] =
+    useState<ThemeAndAccentState>(readInitialSettings)
   const dark = usePrefersDark()
 
   useEffect(() => {
@@ -78,7 +79,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const value = useMemo<ThemeContextValue>(
     () => ({
       theme: settings.theme,
-      resolvedTheme: settings.theme === 'system' ? (dark ? 'dark' : 'light') : settings.theme,
+      resolvedTheme:
+        settings.theme === 'system'
+          ? dark
+            ? 'dark'
+            : 'light'
+          : settings.theme,
       setTheme,
       accent: settings.accent,
       setAccent,
@@ -108,7 +114,10 @@ export function useTheme(): {
 }
 
 /** Акцент: текущий и смена без перезагрузки */
-export function useAccent(): { accent: Accent; setAccent: (accent: Accent) => void } {
+export function useAccent(): {
+  accent: Accent
+  setAccent: (accent: Accent) => void
+} {
   const { accent, setAccent } = useThemeContext('useAccent')
   return { accent, setAccent }
 }

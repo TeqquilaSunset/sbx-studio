@@ -116,9 +116,11 @@ html[data-accent='graphite'] {
 */
 @theme {
   /* Гарнитуры — 12.6.1 */
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', -apple-system,
-    BlinkMacSystemFont, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
-  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo,
+  --font-sans:
+    'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont,
+    'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-mono:
+    'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo,
     'DejaVu Sans Mono', 'Noto Sans Mono', monospace;
 
   /* Шкала типов — 12.6.2: размер / интервал, разрядка */

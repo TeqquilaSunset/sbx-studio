@@ -19,7 +19,9 @@ export interface ThemeAndAccent {
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
-export function isThemeSetting(value: string | undefined): value is ThemeSetting {
+export function isThemeSetting(
+  value: string | undefined,
+): value is ThemeSetting {
   return value === 'system' || value === 'light' || value === 'dark'
 }
 

@@ -90,7 +90,9 @@ describe('ThemeContext', () => {
     await user.click(screen.getByRole('button', { name: 'системная' }))
     expect(screen.getByTestId('state')).toHaveTextContent('system light')
     // Тот же медиа-объект, что слушают провайдер и applyTheme
-    const media = window.matchMedia('(prefers-color-scheme: dark)') as unknown as MockMedia
+    const media = window.matchMedia(
+      '(prefers-color-scheme: dark)',
+    ) as unknown as MockMedia
     act(() => {
       media.matches = true
       for (const listener of media.listeners) {
