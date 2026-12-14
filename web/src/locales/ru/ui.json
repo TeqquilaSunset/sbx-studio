@@ -108,6 +108,10 @@
   },
   "steps": {
     "aria": "Шаги операции",
+    "statusPending": "ждёт",
+    "statusRunning": "идёт",
+    "statusDone": "готово",
+    "statusFailed": "провалено",
     "title": "Запуск: dotnet10",
     "findTemplate": "Ищу шаблон dotnet10:1.0.0 в хранилище",
     "createSandbox": "Создаю песочницу dotnet10 из шаблона",

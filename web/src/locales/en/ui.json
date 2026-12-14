@@ -108,6 +108,10 @@
   },
   "steps": {
     "aria": "Operation steps",
+    "statusPending": "pending",
+    "statusRunning": "running",
+    "statusDone": "done",
+    "statusFailed": "failed",
     "title": "Launch: dotnet10",
     "findTemplate": "Looking up template dotnet10:1.0.0 in the store",
     "createSandbox": "Creating sandbox dotnet10 from the template",
