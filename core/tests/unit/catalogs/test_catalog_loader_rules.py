@@ -287,3 +287,49 @@ def test_base_template_digest_must_be_sha256() -> None:
     with pytest.raises(CodeError) as caught:
         build_catalog(agents, {"tools": valid_tool()})
     find_issue(caught.value, "catalog.template.digest")
+
+
+def test_invalid_schema_does_not_break_defaults_check() -> None:
+    """Негодная схема даёт своё замечание, а не сырую ошибку jsonschema."""
+    tools = valid_tool()
+    tools["demo"]["paramsSchema"] = {"type": 123}
+    with pytest.raises(CodeError) as caught:
+        build_with_tools(tools)
+    find_issue(caught.value, "catalog.schema.invalid")
+
+
+def test_placeholders_are_checked_outside_dockerfile() -> None:
+    """Подстановки проверяются в командах и ожиданиях проверок и в инструкциях."""
+    tools = valid_tool()
+    tools["demo"]["recipe"]["checks"][0]["expect"] = "^{mistake}$"
+    tools["demo"]["recipe"]["instructions"] = "Use {oops} carefully"
+    with pytest.raises(CodeError) as caught:
+        build_with_tools(tools)
+    find_issue(caught.value, "catalog.template.param")
+    assert "mistake" in caught.value.body.technical
+    assert "oops" in caught.value.body.technical
+
+
+def test_placeholders_are_checked_in_version_source() -> None:
+    tools = valid_tool()
+    tools["demo"]["versionKind"] = "metadata"
+    tools["demo"]["versionSource"] = {
+        "url": "https://example.com/{typo}/releases.json",
+        "assetId": "demo",
+        "assetName": "demo-{version}.tar.gz",
+    }
+    with pytest.raises(CodeError) as caught:
+        build_with_tools(tools)
+    find_issue(caught.value, "catalog.template.param")
+    assert "typo" in caught.value.body.technical
+
+
+def test_issues_carry_codes_and_notes_go_to_technical() -> None:
+    """Интерфейсу — коды и параметры; пояснение разработчику — в техническом тексте."""
+    tools = valid_tool()
+    tools["demo"]["releases"] = []
+    with pytest.raises(CodeError) as caught:
+        build_with_tools(tools)
+    issue = find_issue(caught.value, "catalog.releases.single")
+    assert issue.hint is None
+    assert "fixed version needs one release" in caught.value.body.technical

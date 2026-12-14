@@ -9,10 +9,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import JsonValue
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 
 _logger = logging.getLogger(__name__)
+
+# Коды для ответов самого сервера, у которых своего кода нет.
+_HTTP_CODES = {404: "request.not_found", 405: "request.method_not_allowed"}
 
 
 class ApiError(Exception):
@@ -72,11 +76,19 @@ def error_response(
 
 
 def install_error_handlers(app: FastAPI) -> None:
-    """Единый вид ошибок: ошибки API, ошибки проверки запроса, непойманные исключения."""
+    """Единый вид ошибок: ошибки API и сервера, ошибки проверки запроса, непойманные исключения."""
 
     @app.exception_handler(ApiError)
     async def _api_error(request: Request, error: ApiError) -> JSONResponse:
         return error_response(error.status, error.body, error.headers)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, error: StarletteHTTPException) -> JSONResponse:
+        # Ответы самого сервера (нет маршрута, метод не тот) — в том же виде, что и ошибки API.
+        code = _HTTP_CODES.get(error.status_code, "request.http_error")
+        body = ErrorBody(code=code, params={"status": error.status_code}, technical=error.detail)
+        headers = dict(error.headers) if error.headers else None
+        return error_response(error.status_code, body, headers)
 
     @app.exception_handler(CodeError)
     async def _code_error(request: Request, error: CodeError) -> JSONResponse:

@@ -1,4 +1,5 @@
 import base64
+from urllib.parse import quote
 
 from sbx_studio.shared.scrubber import MASK, SecretScrubber
 
@@ -82,3 +83,44 @@ def test_marker_is_not_found_in_any_output() -> None:
 
     assert all(MARKER not in out for out in outputs)
     assert not any(scrubber.contains_registered(out) for out in outputs)
+
+
+def test_encodings_are_hidden_too() -> None:
+    """NFR-SEC-07: перекодированное значение не проливается ни в одном из видов."""
+    value = "ab+cd/ef?gh ij"  # спецсимволы дают разные base64-, urlsafe- и url-варианты
+    scrubber = SecretScrubber()
+    scrubber.register(value)
+    variants = (
+        base64.b64encode(value.encode()).decode(),
+        base64.urlsafe_b64encode(value.encode()).decode(),
+        value.encode().hex(),
+        quote(value, safe=""),
+    )
+    assert len(set(variants)) == 4
+    for variant in variants:
+        assert scrubber.hide(f"leak: {variant}") == f"leak: {MASK}"
+
+
+def test_long_value_is_hidden_regardless_of_case() -> None:
+    scrubber = SecretScrubber()
+    scrubber.register(MARKER)
+    upper = MARKER.upper()
+    assert scrubber.hide(f"x {upper} y") == f"x {MASK} y"
+    assert scrubber.contains_registered(upper) is True
+
+
+def test_short_value_keeps_case_sensitivity() -> None:
+    """Короткое слово прячется только точным совпадением: иначе маска съест обрывки хешей."""
+    scrubber = SecretScrubber()
+    scrubber.register("a1b2")
+    assert scrubber.hide("digest A1B2C3D4") == "digest A1B2C3D4"
+    assert scrubber.hide("key a1b2") == f"key {MASK}"
+
+
+def test_forget_removes_every_encoding() -> None:
+    scrubber = SecretScrubber()
+    scrubber.register("secret-value-1")
+    scrubber.forget("secret-value-1")
+    as_hex = b"secret-value-1".hex()
+    assert scrubber.hide(as_hex) == as_hex
+    assert scrubber.hide("SECRET-VALUE-1") == "SECRET-VALUE-1"

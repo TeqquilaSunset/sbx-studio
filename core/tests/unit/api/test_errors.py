@@ -79,6 +79,19 @@ def test_validation_error_lists_fields(client: TestClient) -> None:
     assert body["details"][0]["key"] == "name"
 
 
+def test_server_errors_have_the_same_shape(client: TestClient) -> None:
+    """Ответы самого сервера (нет маршрута, метод не тот) — тоже объект ошибки с кодом."""
+    missing = client.get("/api/v1/no-such-route")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "request.not_found"
+    assert missing.json()["error"]["params"] == {"status": 404}
+
+    wrong_method = client.post("/api/v1/boom")
+    assert wrong_method.status_code == 405
+    assert wrong_method.json()["error"]["code"] == "request.method_not_allowed"
+    assert wrong_method.headers["allow"] == "GET"
+
+
 def test_unhandled_error_hides_message(client: TestClient) -> None:
     response = client.get("/api/v1/broken")
 

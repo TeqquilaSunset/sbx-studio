@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import threading
 import uuid
@@ -39,10 +40,13 @@ class LoggingSettings(CamelModel):
 class Settings(CamelModel):
     """Содержимое `settings.json`; поля этапа 2 добавляются по мере появления экранов."""
 
-    # Неизвестные поля не считают файл испорченным: их пишет более новая версия приложения.
+    # Неизвестные поля не считают файл испорченным: их пишет более новая версия
+    # приложения. Хранилище сохраняет их при записи нетронутыми (см. SettingsStore).
     model_config = ConfigDict(extra="ignore")
 
-    version: Literal[1] = 1
+    # Версия схемы. Файл более новой версии читается: известные поля применяются,
+    # номер версии при записи сохраняется.
+    version: int = Field(default=1, ge=1)
     language: Literal["auto", "ru", "en"] = "auto"
     theme: Literal["system", "light", "dark"] = "system"
     accent: Literal["blue", "teal", "plum", "graphite"] = "blue"
@@ -60,12 +64,23 @@ def new_library_id() -> str:
     return "lib-" + uuid.uuid4().hex[:8]
 
 
+# Ключи, которые модель понимает (в обоих видах имени); всё прочее — чужое и сохраняется как есть.
+_KNOWN_KEYS = frozenset(Settings.model_fields) | {
+    field.alias for field in Settings.model_fields.values()
+}
+
+
 class SettingsStore:
-    """Читает и пишет настройки; чтение-изменение-запись атомарны между потоками."""
+    """Читает и пишет настройки; чтение-изменение-запись атомарны между потоками.
+
+    Поля, которых эта версия не знает, и номер более новой версии схемы переживают
+    запись: после возврата к старой версии приложения и обратно ничего не теряется.
+    """
 
     def __init__(self, path: Path) -> None:
         self._path = path
         self._lock = threading.RLock()
+        self._extra: dict[str, JsonValue] = {}
         self._data = self._read()
 
     @property
@@ -93,8 +108,10 @@ class SettingsStore:
         if not self._path.exists():
             return Settings()
         try:
-            raw = self._path.read_bytes()
-            data = Settings.model_validate_json(raw)
+            document = json.loads(self._path.read_bytes())
+            if not isinstance(document, dict):
+                raise ValueError("settings: expected a JSON object")
+            data = Settings.model_validate(document)
         except (OSError, ValueError) as error:
             broken = self._path.with_name(f"{self._path.name}.corrupt-{uuid.uuid4().hex[:8]}")
             with contextlib.suppress(OSError):
@@ -103,11 +120,20 @@ class SettingsStore:
                 "settings unreadable, defaults used: %s: %s", type(error).__name__, error
             )
             return Settings()
+        self._extra = {key: value for key, value in document.items() if key not in _KNOWN_KEYS}
+        if data.version != 1:
+            _logger.warning(
+                "settings were written by a newer version (schema %d): "
+                "known fields applied, the rest kept as is",
+                data.version,
+            )
         return self._normalize(data)
 
     def _save(self, data: Settings) -> Settings:
         data = self._normalize(data)
-        atomic_write_bytes(self._path, to_json_bytes(data))
+        payload = data.model_dump(mode="json", by_alias=True)
+        payload.update(self._extra)  # поля более новой версии — нетронутыми
+        atomic_write_bytes(self._path, to_json_bytes(payload))
         self._data = data
         return data.model_copy(deep=True)
 
