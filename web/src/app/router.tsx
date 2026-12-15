@@ -2,37 +2,96 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  Outlet,
+  type RouterHistory,
 } from '@tanstack/react-router'
 
+import { AppRoot } from '@/app/root'
 import { GalleryPage } from '@/pages/gallery'
 import { HomePage } from '@/pages/home'
+import { OperationsPage } from '@/pages/operations'
+import { OperationDetailPage } from '@/pages/operation-detail'
+import { PlaceholderPage } from '@/pages/placeholder'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 
-// Маршруты задаются кодом; генерация файлов маршрутов не используется
-const rootRoute = createRootRoute({
-  component: () => (
-    <ThemeProvider>
-      <Outlet />
-    </ThemeProvider>
-  ),
-})
+// Пути разделов без готовых экранов — заглушка «Экран в разработке»
+const placeholderPaths = [
+  '/runs',
+  '/sandboxes',
+  '/images',
+  '/network',
+  '/environment/variables',
+  '/environment/keys',
+  '/environment/providers',
+  '/environment/certificates',
+  '/distribution/tars',
+  '/distribution/stores',
+  '/diagnostics',
+  '/integrations/mcp',
+  '/integrations/skills',
+  '/integrations/volumes',
+  '/settings',
+  '/settings/sbx',
+] as const
 
-const homeRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/',
-  component: HomePage,
-})
+/** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
+function buildRouteTree() {
+  // Тема и акцент дизайн-системы — на всём дереве (T-1.7.1)
+  const rootRoute = createRootRoute({
+    component: () => (
+      <ThemeProvider>
+        <AppRoot />
+      </ThemeProvider>
+    ),
+  })
 
-const galleryRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/gallery',
-  component: GalleryPage,
-})
+  const homeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    component: HomePage,
+  })
 
-export const router = createRouter({
-  routeTree: rootRoute.addChildren([homeRoute, galleryRoute]),
-})
+  // Витрина компонентов дизайн-системы (T-1.7.2)
+  const galleryRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/gallery',
+    component: GalleryPage,
+  })
+
+  const operationsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/operations',
+    component: OperationsPage,
+  })
+
+  const operationDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/operations/$id',
+    component: OperationDetailPage,
+  })
+
+  const placeholderRoutes = placeholderPaths.map((path) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path,
+      component: PlaceholderPage,
+    }),
+  )
+
+  return rootRoute.addChildren([
+    homeRoute,
+    galleryRoute,
+    operationsRoute,
+    operationDetailRoute,
+    ...placeholderRoutes,
+  ])
+}
+
+/** Свой экземпляр маршрутизатора; тесты передают историю в памяти */
+export function createAppRouter(history?: RouterHistory) {
+  return createRouter({ routeTree: buildRouteTree(), history })
+}
+
+export const router = createAppRouter()
 
 declare module '@tanstack/react-router' {
   interface Register {
