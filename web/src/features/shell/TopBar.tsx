@@ -1,0 +1,126 @@
+// Верхняя строка (6.3): название раздела, метка демо, индикаторы демона
+// и входа, кнопка операций со счётчиком выполняющихся, кнопка палитры.
+
+import { useTranslation } from 'react-i18next'
+import { Command, ListChecks } from 'lucide-react'
+import { useRouterState } from '@tanstack/react-router'
+
+import {
+  useSession,
+  useSystemStatus,
+  useOperations,
+} from '@/shared/api/queries'
+
+import { sectionTitleKey } from './nav'
+import { useShellUi } from './shell-ui-context'
+
+export function TopBar() {
+  const { t, i18n } = useTranslation('shell')
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+  const status = useSystemStatus()
+  const session = useSession()
+  const operations = useOperations()
+  const { setPanelOpen, setPaletteOpen, panelTriggerRef, panelOpen } =
+    useShellUi()
+
+  const running = (operations.data ?? []).filter(
+    (item) => item.status === 'running' || item.status === 'cancelling',
+  )
+  const runningCount = running.length
+
+  const daemonState = status.data?.sbx?.daemonState ?? null
+  const daemonKnown =
+    daemonState !== null &&
+    i18n.exists(`daemon.${daemonState}`, { ns: 'shell' })
+  const daemonLabel =
+    daemonState === null
+      ? t('topbar.statusLoading')
+      : daemonKnown
+        ? t(`daemon.${daemonState}`)
+        : t('topbar.daemonAria', { state: daemonState })
+  const daemonTone =
+    daemonState === 'running'
+      ? 'success'
+      : daemonState === null
+        ? 'muted'
+        : daemonState === 'stopped'
+          ? 'warning'
+          : 'accent'
+
+  const authorized = session.data?.authorized
+
+  return (
+    <header className="sbx-topbar">
+      <div className="min-w-0 flex-1 truncate text-sm font-semibold">
+        {t(sectionTitleKey(pathname))}
+      </div>
+
+      {status.data?.demo ? (
+        <span className="sbx-chip" data-tone="warning" title={t('demo')}>
+          {t('demo')}
+        </span>
+      ) : null}
+
+      <span
+        className="sbx-chip"
+        title={daemonLabel}
+        aria-label={daemonState === null ? undefined : daemonLabel}
+      >
+        <span className="sbx-dot" data-tone={daemonTone} aria-hidden="true" />
+        {daemonState === null ? (
+          t('topbar.statusLoading')
+        ) : daemonKnown ? (
+          t(`daemon.${daemonState}`)
+        ) : (
+          <span className="sbx-mono">{daemonState}</span>
+        )}
+      </span>
+
+      <span
+        className="sbx-chip"
+        aria-label={authorized ? t('topbar.authOk') : t('topbar.authNone')}
+      >
+        <span
+          className="sbx-dot"
+          data-tone={authorized ? 'success' : 'danger'}
+          aria-hidden="true"
+        />
+        {authorized ? t('topbar.authOk') : t('topbar.authNone')}
+      </span>
+
+      <button
+        type="button"
+        className="sbx-icon-btn"
+        onClick={() => setPaletteOpen(true)}
+        aria-label={t('palette.open')}
+        title={`${t('palette.open')} (Ctrl+K)`}
+        data-testid="palette-toggle"
+      >
+        <Command size={16} aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        ref={panelTriggerRef}
+        className="sbx-icon-btn"
+        onClick={() => setPanelOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={panelOpen}
+        aria-label={
+          runningCount > 0
+            ? t('topbar.runningAria', { count: runningCount })
+            : t('topbar.operationsOpen')
+        }
+        title={t('topbar.operationsOpen')}
+        data-testid="operations-toggle"
+      >
+        <ListChecks size={16} aria-hidden="true" />
+        {runningCount > 0 ? (
+          <span className="sbx-badge">{runningCount}</span>
+        ) : null}
+      </button>
+    </header>
+  )
+}

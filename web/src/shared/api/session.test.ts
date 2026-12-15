@@ -1,0 +1,56 @@
+// Тесты входа по билету (10.4.1): чтение #t=, удаление фрагмента, обмен
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { ticketFromHash, restoreSessionFromHash } from './session'
+import type { SbxApi } from './client'
+
+afterEach(() => {
+  window.location.hash = ''
+  vi.restoreAllMocks()
+})
+
+describe('ticketFromHash', () => {
+  it('вынимает билет из фрагмента', () => {
+    expect(ticketFromHash('#t=abc123')).toBe('abc123')
+    expect(ticketFromHash('#t=abc123&extra=1')).toBe('abc123')
+  })
+
+  it('возвращает null без билета', () => {
+    expect(ticketFromHash('')).toBeNull()
+    expect(ticketFromHash('#operations')).toBeNull()
+    expect(ticketFromHash('#t=')).toBeNull()
+  })
+})
+
+describe('restoreSessionFromHash', () => {
+  it('обменивает билет и удаляет фрагмент из адреса', async () => {
+    window.location.hash = '#t=ticket-42'
+    const exchange = vi.fn()
+    const api = { exchangeTicket: exchange } as unknown as SbxApi
+
+    await restoreSessionFromHash(api)
+
+    expect(exchange).toHaveBeenCalledWith('ticket-42')
+    expect(window.location.hash).toBe('')
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('без билета обмен не вызывается', async () => {
+    const exchange = vi.fn()
+    const api = { exchangeTicket: exchange } as unknown as SbxApi
+
+    await restoreSessionFromHash(api)
+
+    expect(exchange).not.toHaveBeenCalled()
+  })
+
+  it('отказ обмена не бросает: проверка сессии покажет «Нет входа»', async () => {
+    window.location.hash = '#t=bad'
+    const exchange = vi.fn().mockRejectedValue(new Error('401'))
+    const api = { exchangeTicket: exchange } as unknown as SbxApi
+
+    await expect(restoreSessionFromHash(api)).resolves.toBeUndefined()
+    expect(window.location.hash).toBe('')
+  })
+})

@@ -1,0 +1,28 @@
+﻿# Образ: .NET SDK + OpenCode.
+# Инструменты перечисляются по порядку установки (5.2.5).
+schema: 1
+title: ".NET 10 SDK + OpenCode"
+version: "1.0.0"
+agent:
+  kind: opencode
+  release: "2.5.0"
+tools:
+  - dotnet:
+      sdk: "10.0.405"
+  - python
+  - node
+network:
+  groups:
+    - opencode
+    - nuget
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+certificates: []
+provider: corporate
+server:
+  autostart: true
+  port: 4096
+instructions: |
+  Before reporting a task done, run `dotnet build` and the tests.
+
+  Keep the working tree clean before finishing.

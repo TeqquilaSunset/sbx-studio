@@ -1,0 +1,72 @@
+{
+  "app": {
+    "name": "sbx-studio"
+  },
+  "sections": {
+    "overview": "Обзор",
+    "launches": "Запуски",
+    "sandboxes": "Песочницы",
+    "images": "Образы",
+    "network": "Сеть",
+    "environment": "Окружение",
+    "variables": "Переменные",
+    "secrets": "Ключи",
+    "providers": "Провайдеры",
+    "certificates": "Сертификаты",
+    "distribution": "Раздача",
+    "tars": "Тары",
+    "stores": "Хранилища",
+    "diagnostics": "Диагностика",
+    "integrations": "Интеграции",
+    "mcpServers": "MCP-серверы",
+    "agentSkills": "Навыки агентов",
+    "volumes": "Тома",
+    "settings": "Настройки",
+    "settingsApps": "Приложения",
+    "settingsSbx": "sbx"
+  },
+  "actions": {
+    "open": "Открыть",
+    "close": "Закрыть",
+    "cancel": "Отменить",
+    "confirm": "Подтвердить",
+    "delete": "Удалить",
+    "retry": "Повторить",
+    "run": "Запустить",
+    "stop": "Остановить",
+    "copy": "Копировать",
+    "show": "Показать",
+    "hide": "Скрыть",
+    "keep": "Оставить как есть",
+    "openLog": "Открыть журнал",
+    "openOperations": "Открыть журнал операций"
+  },
+  "states": {
+    "running": "работает",
+    "stopped": "остановлена",
+    "notCreated": "не создана",
+    "creating": "создаю…",
+    "downloading": "качается",
+    "warning": "истекает",
+    "error": "ошибка",
+    "passed": "пройдено",
+    "failed": "провалено",
+    "idle": "стоит",
+    "ready": "готово"
+  },
+  "theme": {
+    "system": "Системная",
+    "light": "Светлая",
+    "dark": "Тёмная"
+  },
+  "accent": {
+    "blue": "Синий",
+    "teal": "Бирюза",
+    "plum": "Слива",
+    "graphite": "Графит"
+  },
+  "language": {
+    "ru": "Русский",
+    "en": "English"
+  }
+}

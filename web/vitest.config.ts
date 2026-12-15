@@ -9,6 +9,8 @@ export default mergeConfig(
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
+      // Модульные тесты идут на режиме-заглушке: без сети и настоящего ядра
+      env: { VITE_API_MODE: 'mock' },
     },
   }),
 )

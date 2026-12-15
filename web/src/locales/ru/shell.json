@@ -1,0 +1,95 @@
+{
+  "app": {
+    "title": "sbx-studio"
+  },
+  "skipLink": "Пропустить навигацию",
+  "nav": {
+    "overview": "Обзор",
+    "runs": "Запуски",
+    "sandboxes": "Песочницы",
+    "images": "Образы",
+    "network": "Сеть",
+    "environment": "Окружение",
+    "environmentVariables": "Переменные",
+    "environmentKeys": "Ключи",
+    "environmentProviders": "Провайдеры",
+    "environmentCertificates": "Сертификаты",
+    "distribution": "Раздача",
+    "distributionTars": "Тары",
+    "distributionStores": "Хранилища",
+    "diagnostics": "Диагностика",
+    "integrations": "Интеграции",
+    "integrationsMcp": "MCP-серверы",
+    "integrationsSkills": "Навыки агентов",
+    "integrationsVolumes": "Тома",
+    "settings": "Настройки",
+    "settingsApp": "Приложения",
+    "settingsSbx": "sbx",
+    "operations": "Операции"
+  },
+  "topbar": {
+    "operationsOpen": "Показать панель операций",
+    "operationsBadge": "выполняется",
+    "runningAria_one": "Выполняется {{count}} операция",
+    "runningAria_few": "Выполняется {{count}} операции",
+    "runningAria_many": "Выполняется {{count}} операций",
+    "runningAria_other": "Выполняется {{count}} операций",
+    "daemonAria": "Состояние демона sbx: {{state}}",
+    "authOk": "Вход выполнен",
+    "authNone": "Нет входа",
+    "statusLoading": "Читаю состояние ядра…"
+  },
+  "demo": "Демо: без настоящего sbx",
+  "daemon": {
+    "running": "Демон работает",
+    "stopped": "Демон остановлен",
+    "starting": "Демон запускается",
+    "unavailable": "Демон недоступен"
+  },
+  "panel": {
+    "title": "Операции",
+    "open": "Показать панель операций",
+    "close": "Закрыть панель операций",
+    "finished": "Завершённые",
+    "empty": "Операций пока нет",
+    "emptyHint": "Сборки, запуски и загрузки появятся здесь",
+    "loading": "Читаю операции…",
+    "loadError": "Не могу прочитать операции"
+  },
+  "palette": {
+    "open": "Открыть палитру команд",
+    "placeholder": "Команда или раздел…",
+    "empty": "Ничего не найдено",
+    "hint": "Стрелки — выбор, Enter — выполнить, Esc — закрыть",
+    "listLabel": "Команды"
+  },
+  "commands": {
+    "goto": "Перейти: {{name}}",
+    "cancelOperation": "Отменить операцию: {{name}}",
+    "themeToLight": "Тема: светлая",
+    "themeToDark": "Тема: тёмная",
+    "languageToRu": "Язык: русский",
+    "languageToEn": "Язык: английский",
+    "groupNavigation": "Разделы",
+    "groupOperations": "Операции",
+    "groupApp": "Приложение"
+  },
+  "states": {
+    "loading": "Читаю данные…",
+    "loadingSlow": "Это занимает дольше обычного…",
+    "empty": "Здесь пока пусто",
+    "placeholder": "Экран в разработке",
+    "placeholderHint": "Раздел появится при доводке интерфейса",
+    "notAuthorized": "Нет входа",
+    "notAuthorizedHint": "Сессия не подтверждена ядром. Откройте приложение заново по ссылке с билетом.",
+    "errorCode": "Код ошибки: {{code}}",
+    "connectionLost": "Ядро перезапускается…",
+    "connectionLostHint": "Соединение восстановится автоматически",
+    "loadError": "Не удалось загрузить данные",
+    "retry": "Повторить"
+  },
+  "theme": {
+    "light": "Светлая",
+    "dark": "Тёмная"
+  }
+}

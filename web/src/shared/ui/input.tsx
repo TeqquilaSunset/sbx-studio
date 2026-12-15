@@ -1,16 +1,33 @@
 import * as React from 'react'
 
 import { cn } from '@/shared/lib/cn'
+import { useFieldAria } from '@/shared/ui/field'
 
-function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
+/*
+   Поле ввода (T-1.7.2, 12.9): высота 32 px, граница элементов
+   (--border-strong), моноширинный вариант для значений, которые сверяют.
+   Состояния: заполнено (по умолчанию), ошибка (aria-invalid), только
+   чтение, недоступен. Подпись, подсказка и ошибка — в Field.
+*/
+export interface InputProps extends React.ComponentProps<'input'> {
+  /** Моноширинный вариант: команды, адреса, пути */
+  mono?: boolean
+}
+
+function Input({ className, type, mono = false, ...props }: InputProps) {
+  const field = useFieldAria()
   return (
     <input
       type={type}
       data-slot="input"
+      id={field?.inputId}
+      aria-describedby={props['aria-describedby'] ?? field?.describedBy}
       className={cn(
-        'file:text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input flex h-9 w-full min-w-0 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
-        'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
-        'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
+        'h-8 w-full min-w-0 rounded-xs border border-border-strong bg-surface px-2 text-md text-fg transition-colors duration-120 outline-none placeholder:text-fg-subtle',
+        'disabled:cursor-default disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle',
+        'read-only:cursor-default read-only:border-border read-only:bg-surface-2 read-only:text-fg-muted',
+        'aria-invalid:border-danger',
+        mono && 'font-mono',
         className,
       )}
       {...props}

@@ -1,0 +1,12 @@
+# Отступ в четыре пробела.
+schema: 1
+title: Отступ четыре
+agent:
+    kind: opencode
+    release: "2.5.0"
+network:
+    groups:
+        - opencode
+        - nuget
+    allow:
+        - extra.example.com

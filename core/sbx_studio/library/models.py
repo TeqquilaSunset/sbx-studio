@@ -22,8 +22,10 @@ IMAGE_NAME_PATTERN = r"^[a-zA-Z0-9-]{2,41}$"
 # Версия образа — тег шаблона, MAJOR.MINOR.PATCH (5.2.5).
 IMAGE_VERSION_PATTERN = r"^\d+\.\d+\.\d+$"
 
-# Служба на хосте — запись вида `localhost:1234` (5.2.3, 5.2.5).
-HOST_SERVICE_PATTERN = r"^localhost:\d{1,5}$"
+# Служба на хосте — запись вида `localhost:1234`, порт 1-65535 (5.2.3, 5.2.5).
+HOST_SERVICE_PATTERN = (
+    r"^localhost:([1-9]\d{0,3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-5])$"
+)
 
 SchemaVersionField = Annotated[
     SchemaVersion, Field(default=1, alias="schema", serialization_alias="schema")
@@ -52,6 +54,13 @@ class AuthSecret(CamelModel):
 
     host: str | None = None
     env: str | None = None
+
+    @model_validator(mode="after")
+    def _references_something(self) -> AuthSecret:
+        # Пустой блок ничего не значил бы, а ошибку в файле заметили бы только при запуске.
+        if self.host is None and self.env is None:
+            raise ValueError("auth.secret needs host or env")
+        return self
 
 
 class ProviderAuth(CamelModel):

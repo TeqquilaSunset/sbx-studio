@@ -1,124 +1,260 @@
 @import 'tailwindcss';
 
-@custom-variant dark (&:is(.dark *));
+/* Тёмная тема объявляется атрибутом html[data-theme='dark'] (T-1.7.1) */
+@custom-variant dark (&:where([data-theme='dark'] *));
 
-/* Базовые токены shadcn/ui (нейтральная палитра); заменяются токенами
-   дизайн-системы в WP-1.7 */
+/*
+   Токены дизайн-системы «Пульт» — из design-system/sbx-studio.md, значения
+   не меняются (согласованы расчётом контраста). Светлая тема — по умолчанию,
+   тёмная — в html[data-theme='dark']; токены файла с суффиксом -dark
+   переопределяют те же имена. Акценты: полная палитра лежит в переменных
+   --accent-*; активная пара «текст + заливка» включается атрибутом
+   html[data-accent] и переключается только целиком.
+*/
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* Поверхности и текст */
+  --bg: #f4f4f6;
+  --surface: #fbfbfc;
+  --surface-2: #f4f4f6;
+  --surface-3: #e4e4e7;
+  --fg: #17171b;
+  --fg-muted: #5a5a64;
+  --fg-subtle: #6a6a74;
+  --border-subtle: #e6e6e9;
+  --border: #d6d6db;
+  --border-strong: #85858f;
+  --overlay: #17171b;
+  --overlay-rgb: 23, 23, 27;
+  /* Состояния — пары «цвет текста + фон» */
+  --success: #13753a;
+  --success-bg: #e6f4ea;
+  --warning: #8a5a00;
+  --warning-bg: #fdf1d6;
+  --danger: #bd1f28;
+  --danger-bg: #fbe7e8;
+  /* Акценты (по умолчанию — синий) */
+  --accent-blue: #1a56b8;
+  --accent-blue-solid: #1f5fd6;
+  --accent-teal: #0b6b75;
+  --accent-teal-solid: #0d7f8a;
+  --accent-plum: #6d2f8f;
+  --accent-plum-solid: #7a37a0;
+  --accent-graphite: #3b3b44;
+  --accent-graphite-solid: #2c2c33;
+  --accent: var(--accent-blue);
+  --accent-solid: var(--accent-blue-solid);
+  /* Сетка, форма, движение — 12.7, 12.11 */
+  --space-0p5: 2px;
+  --space-1: 4px;
+  --space-1p5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --motion-fast: 120ms;
+  --motion-enter: 160ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-spin: 1s;
+  color-scheme: light;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+html[data-theme='dark'] {
+  --bg: #131316;
+  --surface: #1a1a1e;
+  --surface-2: #222227;
+  --surface-3: #2c2c32;
+  --fg: #ededf0;
+  --fg-muted: #a6a6b0;
+  --fg-subtle: #8b8b95;
+  --border-subtle: #26262b;
+  --border: #34343b;
+  --border-strong: #70707c;
+  --overlay: #000000;
+  --overlay-rgb: 0, 0, 0;
+  --success: #5bcf84;
+  --success-bg: #16301f;
+  --warning: #e6b04a;
+  --warning-bg: #342814;
+  --danger: #f27b82;
+  --danger-bg: #3b1b1f;
+  --accent-blue: #8ab8f7;
+  --accent-blue-solid: #2a63d4;
+  --accent-teal: #62d3dc;
+  --accent-teal-solid: #1f97a3;
+  --accent-plum: #cf9bea;
+  --accent-plum-solid: #9d55c9;
+  --accent-graphite: #c9c9d1;
+  --accent-graphite-solid: #7a7a86;
+  color-scheme: dark;
+}
+
+/* Активный акцент — пара «текст/линии + заливка», только целиком */
+html[data-accent='blue'] {
+  --accent: var(--accent-blue);
+  --accent-solid: var(--accent-blue-solid);
+}
+html[data-accent='teal'] {
+  --accent: var(--accent-teal);
+  --accent-solid: var(--accent-teal-solid);
+}
+html[data-accent='plum'] {
+  --accent: var(--accent-plum);
+  --accent-solid: var(--accent-plum-solid);
+}
+html[data-accent='graphite'] {
+  --accent: var(--accent-graphite);
+  --accent-solid: var(--accent-graphite-solid);
+}
+
+/*
+   Tailwind 4: статические токены (гарнитуры, шкала типов, сетка, радиусы,
+   кривая движения) и привязка цветовых утилит к переменным темы.
+*/
+@theme {
+  /* Гарнитуры — 12.6.1 */
+  --font-sans:
+    'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont,
+    'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-mono:
+    'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', Menlo,
+    'DejaVu Sans Mono', 'Noto Sans Mono', monospace;
+
+  /* Шкала типов — 12.6.2: размер / интервал, разрядка */
+  --text-xs: 11px;
+  --text-xs--line-height: 14px;
+  --text-xs--letter-spacing: 0.02em;
+  --text-sm: 12px;
+  --text-sm--line-height: 16px;
+  --text-sm--letter-spacing: 0.01em;
+  --text-base: 13px;
+  --text-base--line-height: 18px;
+  --text-md: 14px;
+  --text-md--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 22px;
+  --text-xl: 20px;
+  --text-xl--line-height: 26px;
+  --text-xl--letter-spacing: -0.01em;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 28px;
+  --text-2xl--letter-spacing: -0.01em;
+
+  /* Сетка 4 px и радиусы — 12.7 */
+  --spacing: 4px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-full: 999px;
+
+  /* Движение — 12.11 */
+  --ease-pult: cubic-bezier(0.2, 0, 0, 1);
+  --animate-spin: spin var(--motion-spin) linear infinite;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  /* Нейтральные поверхности и текст */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-border-subtle: var(--border-subtle);
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --color-border-strong: var(--border-strong);
+  --color-overlay: var(--overlay);
+  /* Акцент: текст/линии и заливка — активная пара */
+  --color-accent: var(--accent);
+  --color-accent-solid: var(--accent-solid);
+  /* Состояния: пары «цвет текста + фон» */
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+
+  /* Привязка shadcn/ui к токенам — 12.15 */
+  --color-background: var(--surface);
+  --color-foreground: var(--fg);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--fg);
+  --color-primary: var(--fg);
+  --color-primary-foreground: var(--surface);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--fg-muted);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--surface);
+  --color-input: var(--border-strong);
+  --color-ring: var(--accent);
+}
+
+/* Слой всплывающего элемента: обводка границы и мягкая тень — 12.7 */
+@utility shadow-layer {
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 8px 24px rgb(var(--overlay-rgb) / 0.12);
+}
+
+/* Подпись-метка: прописные 11 px с разрядкой 0,06em — 12.6.2 */
+@utility text-caps {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  *,
+  *::before,
+  *::after {
+    border-color: var(--border);
   }
+
+  html {
+    font-family: var(--font-sans);
+  }
+
   body {
-    @apply bg-background text-foreground;
+    background: var(--bg);
+    color: var(--fg);
+    font-size: var(--text-md);
+    line-height: var(--text-md--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Моноширинные данные — всегда табличные цифры без лигатур (12.6.1) */
+  :where(.font-mono, code, kbd, pre, samp) {
+    font-variant-ligatures: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Фокус: рамка 2 px цвета акцента с отступом 2 px, видна на любой
+     поверхности — 12.7 */
+  :where(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* При системной настройке уменьшения движения всё мгновенно — 12.11 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

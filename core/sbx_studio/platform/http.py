@@ -75,8 +75,20 @@ def proxy_urls(proxies: Mapping[str, str | None]) -> dict[str, str]:
         if url.partition("://")[0].startswith("socks"):
             logger.warning("SOCKS proxy is not supported, connecting directly: %s", scheme)
             continue
+        if "://" not in url:  # как у urllib: адрес без схемы — HTTP-прокси
+            url = f"http://{url}"
         urls[scheme] = url
     return urls
+
+
+def is_loopback(host: str) -> bool:
+    """Петлевой адрес или `localhost` — всегда напрямую, независимо от правил ОС."""
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
 
 
 def bypass_from_list(host: str, no_value: str | None) -> bool:
@@ -137,8 +149,10 @@ def _in_network(address: ipaddress.IPv4Address | ipaddress.IPv6Address, cidr: st
 class ProxyRoutingTransport(httpx.AsyncBaseTransport):
     """Маршрутизация запросов: через прокси по схеме или напрямую по правилу обхода.
 
-    Решение принимается по хосту запроса до соединения. Правило обхода
-    выполняется в потоке: чтение реестра и разрешение имён могут блокировать.
+    Решение принимается по хосту запроса до соединения; петлевые адреса всегда
+    идут напрямую. Правило обхода выполняется в потоке: чтение реестра и
+    разрешение имён могут блокировать. Контекст доверия общий для всех
+    транспортов — иначе за прокси проверка сертификата пойдёт мимо системы.
     """
 
     def __init__(
@@ -147,19 +161,25 @@ class ProxyRoutingTransport(httpx.AsyncBaseTransport):
         bypass: Callable[[str], bool] | None = None,
         *,
         limits: httpx.Limits = DEFAULT_LIMITS,
+        verify: ssl.SSLContext,
         transport_factory: Callable[..., httpx.AsyncBaseTransport] = httpx.AsyncHTTPTransport,
     ) -> None:
         self._bypass = bypass
-        self._direct = transport_factory(limits=limits)
+        self._direct = transport_factory(limits=limits, verify=verify)
         self._proxied = {
-            scheme: transport_factory(limits=limits, proxy=url) for scheme, url in proxies.items()
+            scheme: transport_factory(limits=limits, verify=verify, proxy=url)
+            for scheme, url in proxies.items()
         }
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        transport = self._proxied.get(request.url.scheme) or self._proxied.get("all")
-        if transport is None or (
-            self._bypass is not None and await asyncio.to_thread(self._bypass, request.url.host)
-        ):
+        host = request.url.host
+        transport: httpx.AsyncBaseTransport = (
+            self._proxied.get(request.url.scheme) or self._proxied.get("all") or self._direct
+        )
+        use_proxy = transport is not self._direct and not is_loopback(host)
+        if use_proxy and self._bypass is not None:
+            use_proxy = not await asyncio.to_thread(self._bypass, host)
+        if not use_proxy:
             transport = self._direct
         return await transport.handle_async_request(request)
 
@@ -170,10 +190,15 @@ class ProxyRoutingTransport(httpx.AsyncBaseTransport):
 
 
 def _scrubbing_hooks(scrubber: SecretScrubber | None) -> SimpleNamespace:
-    """Хуки события httpx: адреса проходят через SecretScrubber (NFR-SEC-07)."""
+    """Хуки события httpx: адреса проходят через SecretScrubber (NFR-SEC-07).
+
+    Без переданного фильтра создаётся свой: сокрытие не должно отключаться
+    тем, что фильтр забыли передать.
+    """
+    active = scrubber if scrubber is not None else SecretScrubber()
 
     def hide(text: str) -> str:
-        return scrubber.hide(text) if scrubber is not None else text
+        return active.hide(text)
 
     async def log_request(request: httpx.Request) -> None:
         # Значения заголовков не журналируются вовсе: ключ может приехать в любом из них.
@@ -217,10 +242,11 @@ def create_client(
         no_value = proxies.get("no")
         bypass = None if no_value is None else partial(bypass_from_list, no_value=no_value)
     urls = proxy_urls(proxies)
-    transport = ProxyRoutingTransport(urls, bypass, limits=limits) if urls else None
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    transport = ProxyRoutingTransport(urls, bypass, limits=limits, verify=context) if urls else None
     hooks = _scrubbing_hooks(scrubber)
     return httpx.AsyncClient(
-        verify=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT),
+        verify=context,
         timeout=timeout,
         limits=limits,
         transport=transport,
@@ -383,6 +409,10 @@ async def download_asset(
                     if offset and response.status_code == 200:
                         # Диапазоны не поддержаны: перезаписываем частичный файл.
                         offset = 0
+                    elif offset and not _range_starts_at(response, offset):
+                        # Сервер отдал не тот диапазон: начинать заново, а не пришивать чужие байты.
+                        offset = 0
+                    if offset == 0 and resumed:
                         hasher = hashlib.new(algorithm)
                         tracker.start(0)
                     if response.status_code != 206 and response.status_code != 200:
@@ -401,6 +431,9 @@ async def download_asset(
                             sink.write(chunk)
                             hasher.update(chunk)
                             tracker.touch(len(chunk))
+                        # Данные должны дойти до диска до переименования цели.
+                        sink.flush()
+                        await asyncio.to_thread(os.fsync, sink.fileno())
                     break
         except asyncio.CancelledError:
             # Отмена: `.part` остаётся на месте для докачки при возобновлении.
@@ -435,6 +468,17 @@ async def download_asset(
     return destination
 
 
+def _range_starts_at(response: httpx.Response, offset: int) -> bool:
+    """Ответ 206 продолжает частичный файл с нужной позиции (сверка по Content-Range)."""
+    value = response.headers.get("Content-Range")
+    if value is None:
+        return True  # заголовка нет — доверяем запросу; хеш всё равно проверит целое
+    try:
+        return int(value.removeprefix("bytes").partition("-")[0].strip()) == offset
+    except ValueError:
+        return False
+
+
 def _resume_hash(part: Path, hasher: hashlib._Hash) -> None:
     """Дополняет хеш байтами уже скачанной части — докачка проверяется как целое."""
     with part.open("rb") as handle:
@@ -452,5 +496,6 @@ __all__ = [
     "create_client",
     "download_asset",
     "getproxies_all",
+    "is_loopback",
     "proxy_urls",
 ]

@@ -1,0 +1,9 @@
+# Потоковый стиль: короткие списки и отображения в строку.
+schema: 1
+title: Потоковый стиль
+groups: [opencode, nuget]
+certificates: []
+server: {autostart: true, port: 4096}
+models:
+  - {id: small, context: 8192}
+  - {id: large, context: 131072}

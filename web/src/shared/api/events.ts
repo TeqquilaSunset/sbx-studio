@@ -1,0 +1,180 @@
+// Поток событий: мост между WebSocket-соединением и состоянием интерфейса.
+// op.updated — запись операции в кеш запросов; op.log — рассылка подписчикам
+// журнала; library.changed — инвалидация ['library']; system.status — кеш
+// статуса; notify — коллекция уведомлений. Здесь же — хранилище состояния
+// соединения для баннера «ядро перезапускается» (6.7).
+
+import type { QueryClient } from '@tanstack/react-query'
+
+import type { EventConnectionState, EventsConnection, SbxApi } from './client'
+import type {
+  NotifyData,
+  Operation,
+  SbxEvent,
+  SystemStatus,
+  LogLine,
+} from './contracts'
+
+export const queryKeys = {
+  auth: ['auth'] as const,
+  status: ['system', 'status'] as const,
+  operations: ['operations', 'list'] as const,
+  operation: (id: string) => ['operations', 'detail', id] as const,
+  notifications: ['notifications'] as const,
+}
+
+export type LogListener = (line: LogLine) => void
+export type ResyncListener = () => void
+
+/** Шина строк журнала и сигналов перечитывания — между событиями и просмотром */
+export class OperationLogBus {
+  private logListeners = new Map<string, Set<LogListener>>()
+  private resyncListeners = new Set<ResyncListener>()
+
+  subscribeLog(operationId: string, listener: LogListener): () => void {
+    let set = this.logListeners.get(operationId)
+    if (!set) {
+      set = new Set()
+      this.logListeners.set(operationId, set)
+    }
+    set.add(listener)
+    return () => {
+      set?.delete(listener)
+      if (set && set.size === 0) this.logListeners.delete(operationId)
+    }
+  }
+
+  subscribeResync(listener: ResyncListener): () => void {
+    this.resyncListeners.add(listener)
+    return () => this.resyncListeners.delete(listener)
+  }
+
+  publishLog(operationId: string, line: LogLine) {
+    this.logListeners.get(operationId)?.forEach((listener) => listener(line))
+  }
+
+  publishResync() {
+    this.resyncListeners.forEach((listener) => listener())
+  }
+}
+
+/** Хранилище состояния соединения — внешнее хранилище для useSyncExternalStore */
+export class ConnectionStore {
+  private everConnected = false
+  /** Снимок хранится одним объектом: getSnapshot возвращает ту же ссылку,
+   * пока состояние не изменилось (требование useSyncExternalStore) */
+  private snapshot: { state: EventConnectionState; everConnected: boolean } = {
+    state: 'connecting',
+    everConnected: false,
+  }
+  private listeners = new Set<() => void>()
+
+  getState = (): { state: EventConnectionState; everConnected: boolean } =>
+    this.snapshot
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  private set(state: EventConnectionState) {
+    if (state === 'open') this.everConnected = true
+    if (
+      this.snapshot.state !== state ||
+      this.snapshot.everConnected !== this.everConnected
+    ) {
+      this.snapshot = { state, everConnected: this.everConnected }
+      this.listeners.forEach((listener) => listener())
+    }
+  }
+
+  mark(state: EventConnectionState) {
+    this.set(state)
+  }
+}
+
+export interface EventBridge {
+  connection: EventsConnection
+  logBus: OperationLogBus
+  connectionStore: ConnectionStore
+  /** Последний полученный seq — для переподключения с `since` */
+  getLastSeq(): number | null
+  close(): void
+}
+
+function applyOperation(queryClient: QueryClient, operation: Operation) {
+  queryClient.setQueryData(queryKeys.operation(operation.id), operation)
+  const list = queryClient.getQueryData<Operation[]>(queryKeys.operations)
+  if (list) {
+    const index = list.findIndex((item) => item.id === operation.id)
+    const next =
+      index === -1
+        ? [operation, ...list]
+        : list.map((item) => (item.id === operation.id ? operation : item))
+    queryClient.setQueryData(queryKeys.operations, next)
+  }
+}
+
+/** Подключает поток событий к кешу запросов и шинам; возвращает мост */
+export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
+  const logBus = new OperationLogBus()
+  const connectionStore = new ConnectionStore()
+  const connection = api.connectEvents()
+
+  connection.setHandlers({
+    onEvent(event: SbxEvent) {
+      switch (event.kind) {
+        case 'op.updated': {
+          applyOperation(queryClient, event.data as Operation)
+          break
+        }
+        case 'op.log': {
+          if (typeof event.op === 'string') {
+            logBus.publishLog(event.op, event.data as LogLine)
+          }
+          break
+        }
+        case 'library.changed': {
+          void queryClient.invalidateQueries({ queryKey: ['library'] })
+          break
+        }
+        case 'system.status': {
+          queryClient.setQueryData(queryKeys.status, event.data as SystemStatus)
+          break
+        }
+        case 'notify': {
+          const current = queryClient.getQueryData<NotifyData[]>(
+            queryKeys.notifications,
+          )
+          const list = Array.isArray(current) ? current : []
+          queryClient.setQueryData(
+            queryKeys.notifications,
+            [event.data as NotifyData, ...list].slice(0, 50),
+          )
+          break
+        }
+      }
+    },
+    onReset() {
+      // Буфер сервера не покрывает разрыв: перечитываем состояние и журналы
+      void queryClient.invalidateQueries({ queryKey: ['operations'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.status })
+      logBus.publishResync()
+    },
+    onStateChange(state) {
+      connectionStore.mark(state)
+    },
+  })
+
+  connection.connect()
+
+  return {
+    connection,
+    logBus,
+    connectionStore,
+    getLastSeq: () => connection.getLastSeq(),
+    close: () => connection.close(),
+  }
+}

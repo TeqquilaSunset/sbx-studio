@@ -1,0 +1,95 @@
+{
+  "app": {
+    "title": "sbx-studio"
+  },
+  "skipLink": "Skip navigation",
+  "nav": {
+    "overview": "Overview",
+    "runs": "Runs",
+    "sandboxes": "Sandboxes",
+    "images": "Images",
+    "network": "Network",
+    "environment": "Environment",
+    "environmentVariables": "Variables",
+    "environmentKeys": "Keys",
+    "environmentProviders": "Providers",
+    "environmentCertificates": "Certificates",
+    "distribution": "Distribution",
+    "distributionTars": "Tars",
+    "distributionStores": "Stores",
+    "diagnostics": "Diagnostics",
+    "integrations": "Integrations",
+    "integrationsMcp": "MCP servers",
+    "integrationsSkills": "Agent skills",
+    "integrationsVolumes": "Volumes",
+    "settings": "Settings",
+    "settingsApp": "Application",
+    "settingsSbx": "sbx",
+    "operations": "Operations"
+  },
+  "topbar": {
+    "operationsOpen": "Show operations panel",
+    "operationsBadge": "running",
+    "runningAria_one": "{{count}} operation running",
+    "runningAria_few": "{{count}} operations running",
+    "runningAria_many": "{{count}} operations running",
+    "runningAria_other": "{{count}} operations running",
+    "daemonAria": "sbx daemon state: {{state}}",
+    "authOk": "Signed in",
+    "authNone": "Not signed in",
+    "statusLoading": "Reading core status…"
+  },
+  "demo": "Demo: no real sbx",
+  "daemon": {
+    "running": "Daemon running",
+    "stopped": "Daemon stopped",
+    "starting": "Daemon starting",
+    "unavailable": "Daemon unavailable"
+  },
+  "panel": {
+    "title": "Operations",
+    "open": "Show operations panel",
+    "close": "Close operations panel",
+    "finished": "Finished",
+    "empty": "No operations yet",
+    "emptyHint": "Builds, runs and downloads will appear here",
+    "loading": "Reading operations…",
+    "loadError": "Cannot read operations"
+  },
+  "palette": {
+    "open": "Open command palette",
+    "placeholder": "Command or section…",
+    "empty": "Nothing found",
+    "hint": "Arrows to choose, Enter to run, Esc to close",
+    "listLabel": "Commands"
+  },
+  "commands": {
+    "goto": "Go to: {{name}}",
+    "cancelOperation": "Cancel operation: {{name}}",
+    "themeToLight": "Theme: light",
+    "themeToDark": "Theme: dark",
+    "languageToRu": "Language: Russian",
+    "languageToEn": "Language: English",
+    "groupNavigation": "Sections",
+    "groupOperations": "Operations",
+    "groupApp": "Application"
+  },
+  "states": {
+    "loading": "Reading data…",
+    "loadingSlow": "Taking longer than usual…",
+    "empty": "Nothing here yet",
+    "placeholder": "Screen in development",
+    "placeholderHint": "This section will appear as the interface is finished",
+    "notAuthorized": "Not signed in",
+    "notAuthorizedHint": "The session was not confirmed by the core. Open the application again using the link with a ticket.",
+    "errorCode": "Error code: {{code}}",
+    "connectionLost": "The core is restarting…",
+    "connectionLostHint": "The connection will be restored automatically",
+    "loadError": "Failed to load data",
+    "retry": "Retry"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark"
+  }
+}
