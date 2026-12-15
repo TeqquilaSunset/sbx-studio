@@ -41,8 +41,8 @@ from sbx_studio.diagnostics.certs_check import (
 from sbx_studio.diagnostics.daemon_logs import (
     DaemonLogTail,
     clamp_tail_lines,
-    daemon_log_tail,
     daemon_tail_unavailable,
+    numbered_tail,
 )
 from sbx_studio.diagnostics.ports import BuilderStatusProvider
 from sbx_studio.library.service import LibraryService
@@ -837,11 +837,14 @@ class HealthService:
         providers: list[tuple[str, CheckProvider]] | None = None,
         ttl_sec: float = HEALTH_TTL_SEC,
         clock: Callable[[], float] = time.monotonic,
+        tail_counter: Callable[[int], int] | None = None,
     ) -> None:
         self._deps = deps
         self._providers = providers if providers is not None else build_providers()
         self._ttl_sec = ttl_sec
         self._clock = clock
+        # Счётчик слежения за журналом: хвост оконечен им (``DaemonLogWatcher.align_tail``).
+        self._tail_counter = tail_counter
         self._lock = asyncio.Lock()
         self._cache: tuple[float, EnvironmentHealth] | None = None
         self._diagnose_lock = threading.Lock()
@@ -886,12 +889,18 @@ class HealthService:
     async def _run_provider(
         self, check_id: str, provider: CheckProvider, ctx: _Compute
     ) -> HealthCheck:
-        """Запускает провайдера с таймаутом; сбой не рушит отчёт."""
+        """Запускает провайдера с таймаутом; сбой не рушит отчёт.
+
+        Синхронные провайдеры читают CLI и библиотеку блокирующими вызовами —
+        они идут в поток, чтобы цикл событий не стоял, пока считается отчёт
+        (10.3.1); асинхронные (сетевая проба) возвращают сопрограмму и
+        выполняются в цикле.
+        """
 
         async def invoke() -> HealthCheck:
-            result = provider(ctx)
+            result = await asyncio.to_thread(provider, ctx)
             if inspect.isawaitable(result):
-                return await result
+                result = await result
             return result
 
         try:
@@ -985,10 +994,17 @@ class HealthService:
             return out
 
     def daemon_log_tail(self, max_lines: int | None) -> DaemonLogTail:
-        """Хвост журнала демона; без клиента sbx — ошибка с кодом."""
+        """Хвост журнала демона; без клиента sbx — ошибка с кодом.
+
+        Хвост оконечен счётчиком слежения, когда тот подключён: строки событий
+        ``daemon.log`` получают номера больше последней строки хвоста.
+        """
         if self._deps.client is None:
             raise daemon_tail_unavailable("daemon log tail requires the sbx client")
-        return daemon_log_tail(self._deps.client, clamp_tail_lines(max_lines))
+        limit = clamp_tail_lines(max_lines)
+        lines = self._deps.client.daemon_logs(limit)[:limit]
+        first_line = self._tail_counter(len(lines)) if self._tail_counter else 1
+        return numbered_tail(lines, first_line, limit)
 
 
 __all__ = [

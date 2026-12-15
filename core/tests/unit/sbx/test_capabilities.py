@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -92,7 +93,9 @@ class _StubClient:
     def daemon_logs(self, limit: int = 100, *, on_output: Any = None) -> list[str]:
         raise NotImplementedError
 
-    def daemon_logs_follow(self, *, on_output: Any = None) -> None:
+    def daemon_logs_follow(
+        self, *, on_output: Any = None, cancel: threading.Event | None = None
+    ) -> None:
         raise NotImplementedError
 
     def cancel_active(self) -> int:

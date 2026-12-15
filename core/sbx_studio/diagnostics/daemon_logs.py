@@ -1,13 +1,18 @@
 """Журнал демона: одноразовый хвост и слежение за новыми строками (FR-DIA-03).
 
-Хвост — ``sbx daemon logs -n N`` с нумерацией окна ответа. Слежение —
-``sbx daemon logs --follow``, пока у темы ``daemon.log`` есть подписчики:
-цикл ведёт процесс сам (поток в исполнителе), при уходе последнего
-подписчика завершает дерево процессов, чтобы процесс не оставался сиротой.
-Готовый ``SubscriptionPoller`` рассчитан на короткие выборки и для живого
-потока не годится — цикл повторяет его манеру: короткие такты ожидания
-подписчиков, публикации только при них, сбои без остановки цикла.
-В демо-режиме слежение не запускается вовсе (10.12: сети и процессов нет).
+Хвост — ``sbx daemon logs -n N``. Слежение — ``sbx daemon logs --follow``,
+пока у темы ``daemon.log`` есть подписчики: цикл ведёт процесс сам (поток в
+исполнителе), при уходе последнего подписчика завершает дерево именно этого
+процесса — событием отмены команды, а не ``cancel_active`` клиента, вокруг
+которого идут чтения «Доктора» и операции. Готовый ``SubscriptionPoller``
+рассчитан на короткие выборки и для живого потока не годится — цикл повторяет
+его манеру: короткие такты ожидания подписчиков, публикации только при них,
+сбои без остановки цикла. В демо-режиме слежение не запускается вовсе
+(10.12: сети и процессов нет).
+
+Номера строк сквозные по тому, что ядро доставило подписчикам: хвост
+оконечен текущим счётчиком слежения (``DaemonLogWatcher.align_tail``), поэтому
+строки событий получают большие номера, и интерфейс добавляет только их.
 """
 
 from __future__ import annotations
@@ -21,10 +26,10 @@ from typing import TYPE_CHECKING
 
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
-from sbx_studio.shared.text import Params
 
 if TYPE_CHECKING:
     from sbx_studio.sbx.client import SbxApi
+    from sbx_studio.shared.text import Params
 
 _logger = logging.getLogger("sbx_studio.diagnostics.daemon_logs")
 
@@ -44,7 +49,7 @@ _RESTART_DELAY_SEC = 1.0
 
 
 class DaemonLogLine(CamelModel):
-    """Строка журнала: номер в окне ответа и текст как есть."""
+    """Строка журнала: сквозной номер и текст как есть."""
 
     n: int
     text: str
@@ -65,20 +70,24 @@ def clamp_tail_lines(value: int | None) -> int:
     return max(1, min(value, MAX_TAIL_LINES))
 
 
-def daemon_log_tail(client: SbxApi, max_lines: int) -> DaemonLogTail:
-    """Хвост журнала; ``truncated`` — вернулось столько строк, сколько просили.
-
-    Нумерация — по окну ответа: абсолютные номера в журнале неизвестны,
-    окно всегда начинается с первой строки ответа. Срез до ``max_lines``
-    страхует подделку демо-режима: её запись хвоста рассчитана на один N.
-    """
-    lines = client.daemon_logs(max_lines)[:max_lines]
-    numbered = [DaemonLogLine(n=number, text=text) for number, text in enumerate(lines, 1)]
+def numbered_tail(lines: list[str], first_line: int, limit: int) -> DaemonLogTail:
+    """Собирает хвост: ``truncated`` — вернулось столько строк, сколько просили."""
+    numbered = [DaemonLogLine(n=number, text=text) for number, text in enumerate(lines, first_line)]
     return DaemonLogTail(
         lines=numbered,
-        first_line=numbered[0].n if numbered else 1,
-        truncated=len(lines) >= max_lines,
+        first_line=numbered[0].n if numbered else first_line,
+        truncated=len(lines) >= limit,
     )
+
+
+def daemon_log_tail(client: SbxApi, max_lines: int) -> DaemonLogTail:
+    """Хвост журнала с номерами от 1.
+
+    Срез до ``max_lines`` страхует подделку демо-режима: её запись хвоста
+    рассчитана на один N.
+    """
+    lines = client.daemon_logs(max_lines)[:max_lines]
+    return numbered_tail(lines, 1, max_lines)
 
 
 def daemon_tail_unavailable(technical: str) -> CodeError:
@@ -112,6 +121,20 @@ class DaemonLogWatcher:
         self._task: asyncio.Task[None] | None = None
         self._counter = 0
         self._counter_lock = threading.Lock()
+        self._cancel: threading.Event | None = None
+        self._stopping = False
+        self._follow_lock = threading.Lock()
+
+    def align_tail(self, count: int) -> int:
+        """Номер первой строки хвоста из ``count`` строк.
+
+        Последняя строка хвоста получает текущий номер счётчика, а следующие
+        строки событий — большие: интерфейс добавляет только их. Счётчик не
+        идёт назад, пока хвост читается без слежения.
+        """
+        with self._counter_lock:
+            self._counter = max(self._counter, count)
+            return self._counter - count + 1
 
     def start(self) -> None:
         """Запускает цикл; повторный вызов ничего не делает."""
@@ -120,13 +143,14 @@ class DaemonLogWatcher:
 
     async def stop(self) -> None:
         """Останавливает цикл и завершает дерево потока, если он шёл."""
+        with self._follow_lock:
+            self._stopping = True
+        self._end_follow()
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
-        # Поток живёт в исполнителе: задачей его не отменить, завершает отмена дерева.
-        self._client.cancel_active()
 
     async def run(self) -> None:
         """Держит поток ``--follow``, пока теме есть подписчики (NFR-PERF-06)."""
@@ -138,9 +162,9 @@ class DaemonLogWatcher:
             follow = loop.run_in_executor(None, self._follow)
             while not follow.done():
                 if self._subscriber_count(TOPIC_DAEMON_LOG) <= 0:
-                    # Ушли все подписчики: дерево процесса завершает cancel_active,
+                    # Ушли все подписчики: команда завершает своё дерево по событию,
                     # поток в исполнителе после этого заканчивается сам.
-                    self._client.cancel_active()
+                    self._end_follow()
                     break
                 await asyncio.sleep(_WATCH_SLICE_SEC)
             try:
@@ -156,10 +180,21 @@ class DaemonLogWatcher:
 
     def _follow(self) -> None:
         """Блокирующий вызов ``--follow``; живёт в потоке-исполнителе."""
+        cancel = threading.Event()
+        with self._follow_lock:
+            self._cancel = cancel
+            if self._stopping:
+                # Остановка пришлась на промежуток между запуском потока и его работой.
+                cancel.set()
         try:
-            self._client.daemon_logs_follow(on_output=self._on_output)
+            self._client.daemon_logs_follow(on_output=self._on_output, cancel=cancel)
         except Exception as error:
             _logger.warning("daemon log follow exited: %s: %s", type(error).__name__, error)
+
+    def _end_follow(self) -> None:
+        with self._follow_lock:
+            if self._cancel is not None:
+                self._cancel.set()
 
     def _on_output(self, stream: str, line: str) -> None:
         del stream  # строки журнала демона идут одним потоком stdout

@@ -68,26 +68,27 @@ def test_tail_models_serialize_camel_case() -> None:
 
 
 class _FollowClient:
-    """Подмена клиента для слежения: поток строк до отмены дерева."""
+    """Подмена клиента для слежения: поток строк до события отмены своей команды."""
 
     def __init__(self) -> None:
         self.started = threading.Event()
-        self.cancel_calls = 0
-        self._cancel_requested = threading.Event()
+        self.cancel_events = 0
+        self._cancel = threading.Event()
 
-    def daemon_logs_follow(self, *, on_output: Any = None) -> None:
+    def daemon_logs_follow(
+        self, *, on_output: Any = None, cancel: threading.Event | None = None
+    ) -> None:
         self.started.set()
         if on_output is not None:
             on_output("stdout", "line one")
             on_output("stdout", "line two")
-        while not self._cancel_requested.is_set():
+        # Как настоящий клиент: команда живёт, пока не установят её собственное событие.
+        while cancel is not None and not cancel.is_set():
             time.sleep(0.01)
-        # Как настоящий клиент: после отмены команда завершается как отменённая.
+        self._cancel.set()
 
-    def cancel_active(self) -> int:
-        self.cancel_calls += 1
-        self._cancel_requested.set()
-        return 1
+    def finished(self) -> bool:
+        return self._cancel.is_set()
 
 
 async def _wait_until(condition: Any, timeout: float = 3.0) -> None:
@@ -111,9 +112,9 @@ async def test_watcher_publishes_lines_and_cancels_tree() -> None:
     await _wait_until(client.started.is_set)
     await _wait_until(lambda: len(received) == 2)
 
-    # Подписчики ушли: дерево потока завершается, публикаций больше нет.
+    # Подписчики ушли: своё дерево команды завершается по событию, публикаций больше нет.
     subscribers["count"] = 0
-    await _wait_until(lambda: client.cancel_calls == 1)
+    await _wait_until(client.finished)
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await task
@@ -124,8 +125,21 @@ async def test_watcher_publishes_lines_and_cancels_tree() -> None:
     second = received[1][1]
     assert first["lines"] == [{"n": 1, "text": "line one"}]
     assert second["lines"] == [{"n": 2, "text": "line two"}]
-    # Повторная отмена на остановке не требуется и не ломает ничего.
-    assert client.cancel_calls == 1
+
+
+def test_align_tail_ends_at_counter() -> None:
+    """Хвост оконечен счётчиком: события продолжают номера последних строк."""
+    watcher = DaemonLogWatcher(
+        cast(SbxApi, _FollowClient()),
+        subscriber_count=lambda _topic: 0,
+        publish=lambda _kind, _data: None,
+    )
+    assert watcher.align_tail(3) == 1  # счётчик пуст: номера 1-3
+    watcher._on_output("stdout", "new")  # событие получает следующий номер — 4
+    assert watcher.align_tail(2) == 3  # хвост из двух строк: номера 3-4
+    assert watcher.align_tail(5) == 1  # длиннее счётчика: номера 1-5
+    watcher._on_output("stdout", "next")
+    assert watcher.align_tail(1) == 6  # счётчик подтянут хвостом: следующее событие — 6
 
 
 async def test_watcher_stop_cancels_tree() -> None:
@@ -139,4 +153,18 @@ async def test_watcher_stop_cancels_tree() -> None:
     watcher.start()
     await _wait_until(client.started.is_set)
     await watcher.stop()
-    assert client.cancel_calls == 1
+    await _wait_until(client.finished)
+
+
+async def test_watcher_stop_before_follow_leaves_no_orphan() -> None:
+    """Остановка без живого потока ничего не ждёт; поздний поток гасится сразу."""
+    client = _FollowClient()
+    watcher = DaemonLogWatcher(
+        cast(SbxApi, client),
+        subscriber_count=lambda _topic: 0,
+        publish=lambda _kind, _data: None,
+    )
+    watcher.start()
+    await asyncio.sleep(0.06)  # цикл ждёт подписчиков, потока нет
+    await watcher.stop()
+    assert not client.started.is_set()

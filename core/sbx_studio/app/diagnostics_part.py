@@ -93,7 +93,6 @@ def build_diagnostics_part(
         registry_probe=probe_registry if with_network else None,
         demo=demo,
     )
-    service = HealthService(deps)
     watcher: DaemonLogWatcher | None = None
     if client is not None and not demo:
         watcher = DaemonLogWatcher(
@@ -101,6 +100,11 @@ def build_diagnostics_part(
             subscriber_count=bus.subscriber_count,
             publish=publish,
         )
+    service = HealthService(
+        deps,
+        # Хвост журнала оконечен счётчиком слежения — события продолжают его номера.
+        tail_counter=watcher.align_tail if watcher is not None else None,
+    )
     router = build_diagnostics_router(service)
     return DiagnosticsPart(service=service, router=router, watcher=watcher)
 

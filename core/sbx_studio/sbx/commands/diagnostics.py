@@ -10,12 +10,14 @@
 builder status``; при неузнаваемом выводе модель несёт сырой текст и пометку
 ``parsed=False``. ``daemon logs -n N`` — одноразовый хвост строк;
 ``daemon logs --follow`` — поток строк в ``on_output`` без таймаута: команда
-завершается только при отмене (дерево процессов завершает ``cancel_active``
-хоста), поэтому потребитель держит вызов в потоке-исполнителе.
+живёт до установки события ``cancel`` и завершает только своё дерево процессов
+(не ``cancel_active`` хоста: вокруг того же клиента идут чтения «Доктора» и
+операции), поэтому потребитель держит вызов в потоке-исполнителе.
 """
 
 from __future__ import annotations
 
+import threading
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from pydantic import JsonValue
@@ -24,7 +26,9 @@ from sbx_studio.platform.processes import (
     TIMEOUT_FAST_S,
     TIMEOUT_NORMAL_S,
     OutputCallback,
+    ProcessHandle,
     ProcessResult,
+    ProcessRunner,
 )
 from sbx_studio.sbx.fixtures import RecordStore, SbxRecord
 from sbx_studio.sbx.models import TolerantModel
@@ -39,6 +43,9 @@ from sbx_studio.shared.text import Params
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+#: Такт проверки события отмены у живого потока ``--follow``.
+FOLLOW_POLL_SEC = 0.2
 
 
 # --- сборка аргументов (общая для клиента и подделки) -----------------------
@@ -146,8 +153,15 @@ class DiagnosticsApi(Protocol):
         self, limit: int = 100, *, on_output: OutputCallback | None = None
     ) -> list[str]: ...
 
-    def daemon_logs_follow(self, *, on_output: OutputCallback | None = None) -> None:
-        """Поток новых строк журнала; завершается только при отмене команды."""
+    def daemon_logs_follow(
+        self,
+        *,
+        on_output: OutputCallback | None = None,
+        cancel: threading.Event | None = None,
+    ) -> None:
+        """Поток новых строк журнала; живёт до установки ``cancel``."""
+
+    def cancel_active(self) -> int: ...
 
 
 class DiagnosticsCommands:
@@ -155,6 +169,12 @@ class DiagnosticsCommands:
 
     if TYPE_CHECKING:
         # Атрибуты хоста (SbxClient): объявлены только для проверки типов.
+        _executable: Sequence[str]
+
+        _env_extra: dict[str, str] | None
+
+        _active: set[ProcessHandle]
+
         def _run(
             self,
             args: Sequence[str],
@@ -163,6 +183,10 @@ class DiagnosticsCommands:
             timeout: float | None = TIMEOUT_NORMAL_S,
             on_output: OutputCallback | None = None,
         ) -> ProcessResult: ...
+
+        _runner: ProcessRunner
+
+        _active_lock: threading.Lock
 
         def _run_and_parse_json(
             self,
@@ -196,15 +220,41 @@ class DiagnosticsCommands:
         _ensure_ok(result, args, "daemon logs")
         return split_log_lines(result.stdout)
 
-    def daemon_logs_follow(self, *, on_output: OutputCallback | None = None) -> None:
-        """Поток новых строк журнала: без таймаута, до отмены (10.5.3).
+    def daemon_logs_follow(
+        self,
+        *,
+        on_output: OutputCallback | None = None,
+        cancel: threading.Event | None = None,
+    ) -> None:
+        """Поток новых строк журнала: без таймаута, до установки ``cancel`` (10.5.3).
 
-        Итог вызова не проверяется: команда завершается только отменой дерева,
-        и её исход — всегда «отменено». Ненулевой код без отмены — сбой самого
-        CLI, ошибка поднимается.
+        Процесс запускается напрямую через бегунок хоста — нужен дескриптор,
+        чтобы завершить только своё дерево: ``cancel_active`` хоста задел бы
+        чужие команды того же клиента. Итог вызова не проверяется: команда
+        завершается отменой, и её исход — всегда «отменено». Ненулевой код без
+        отмены — сбой самого CLI, ошибка поднимается.
         """
         args = daemon_logs_follow_args()
-        result = self._run(args, timeout=None, on_output=on_output)
+        handle = self._runner.start(
+            [*self._executable, *args],
+            timeout=None,
+            env_extra=self._env_extra,
+            on_output=on_output,
+        )
+        with self._active_lock:
+            self._active.add(handle)
+        try:
+            while True:
+                if cancel is not None and cancel.is_set():
+                    handle.cancel()
+                try:
+                    result = handle.wait(timeout=FOLLOW_POLL_SEC)
+                except TimeoutError:
+                    continue
+                break
+        finally:
+            with self._active_lock:
+                self._active.discard(handle)
         if not result.cancelled and result.exit_code not in (0, None):
             raise SbxError(
                 "sbx.command_failed",
@@ -260,9 +310,15 @@ class DiagnosticsFake:
         self._stream(record, on_output)
         return split_log_lines(record.stdout)
 
-    def daemon_logs_follow(self, *, on_output: OutputCallback | None = None) -> None:
+    def daemon_logs_follow(
+        self,
+        *,
+        on_output: OutputCallback | None = None,
+        cancel: threading.Event | None = None,
+    ) -> None:
         # Записи для ``--follow`` нет: подделка не держит живой процесс.
         # Слежение за журналом в демо-режиме не запускается вовсе (10.12).
+        del cancel
         args = daemon_logs_follow_args()
         record = self._emulate_call(args)
         self._stream(record, on_output)

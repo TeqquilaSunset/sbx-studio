@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 
 import pytest
@@ -89,6 +90,57 @@ async def test_health_uses_fake_records(tmp_path: Path) -> None:
     assert by_id["daemon"].status == "ok"
     assert by_id["auth"].status == "ok"
     assert by_id["builder"].status == "unknown"
+
+
+async def test_sync_provider_does_not_block_the_event_loop(tmp_path: Path) -> None:
+    """Блокирующее чтение в синхронном провайдере не останавливает цикл (10.3.1)."""
+    stop = asyncio.Event()
+    ticks = 0
+
+    def blocking(ctx: _Compute) -> HealthCheck:
+        del ctx
+        time.sleep(0.3)
+        return HealthCheck(
+            id="",
+            status="ok",
+            detail=Localized(code="health.detail.service_test"),
+            problem=None,
+            action=None,
+            diagnose_id=None,
+        )
+
+    async def tick() -> None:
+        nonlocal ticks
+        while not stop.is_set():
+            await asyncio.sleep(0.01)
+            ticks += 1
+
+    service = HealthService(_deps(tmp_path), providers=[("slow", blocking)])
+    ticker = asyncio.ensure_future(tick())
+    try:
+        await service.health()
+    finally:
+        stop.set()
+        await ticker
+    assert ticks >= 10  # 0,3 с блокировки в потоке — около 30 тактов цикла
+
+
+async def test_daemon_log_tail_ends_at_watch_counter(tmp_path: Path) -> None:
+    """Хвост журнала оконечен счётчиком слежения: события продолжают его номера."""
+    counter_calls: list[int] = []
+
+    def tail_counter(count: int) -> int:
+        counter_calls.append(count)
+        return 100 - count + 1
+
+    service = HealthService(
+        _deps(tmp_path, client=FakeSbx(RecordStore(FIXTURES))),
+        tail_counter=tail_counter,
+    )
+    tail = service.daemon_log_tail(3)
+    assert counter_calls == [3]
+    assert tail.first_line == 98
+    assert [line.n for line in tail.lines][-1] == 100
 
 
 async def test_cache_returns_cached_until_ttl(tmp_path: Path) -> None:

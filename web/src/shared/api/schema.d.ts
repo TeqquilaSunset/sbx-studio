@@ -592,7 +592,7 @@ export interface components {
         };
         /**
          * DaemonLogLine
-         * @description Строка журнала: номер в окне ответа и текст как есть.
+         * @description Строка журнала: сквозной номер и текст как есть.
          */
         DaemonLogLine: {
             /** N */
