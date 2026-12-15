@@ -1,11 +1,14 @@
 import createClient from 'openapi-fetch'
 
-import type { ErrorBody } from './contracts'
-import type { ApiPaths } from './paths'
+import type { paths } from './schema'
 import type {
+  ErrorBody,
   LogPage,
   Operation,
+  OperationList,
   SbxEvent,
+  Settings,
+  SettingsPatch,
   SystemStatus,
   WsClientMessage,
   WsServerMessage,
@@ -64,6 +67,10 @@ export interface SbxApi {
   /** Проверка входа: true — сессия есть; false — нет (401) */
   checkSession(): Promise<boolean>
   systemStatus(): Promise<SystemStatus>
+  /** Настройки приложения (FR-APP-02, 5.4) */
+  getSettings(): Promise<Settings>
+  /** Частичное обновление настроек; возвращает сохранённые целиком */
+  patchSettings(patch: SettingsPatch): Promise<Settings>
   listOperations(limit?: number): Promise<Operation[]>
   getOperation(id: string): Promise<Operation>
   cancelOperation(id: string): Promise<Operation>
@@ -214,12 +221,13 @@ export function createEventsConnection(
 // Клиент HTTP на openapi-fetch
 // ---------------------------------------------------------------------------
 
-/** Клиент HTTP: openapi-fetch с типами из paths.ts */
+/** Клиент HTTP: openapi-fetch с типами из схемы ядра (gen:api) */
 export function createHttpApi(): SbxApi {
-  const client = createClient<ApiPaths>({ credentials: 'same-origin' })
+  const client = createClient<paths>({ credentials: 'same-origin' })
 
+  // Типы ответов уже зафиксированы схемой; unwrap проверяет конверт ошибки
   const unwrap = async <T>(
-    call: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+    call: () => Promise<{ data?: unknown; error?: unknown; response: Response }>,
   ): Promise<T> => {
     const { data, error, response } = await call()
     if (error !== undefined || !response.ok) {
@@ -256,11 +264,28 @@ export function createHttpApi(): SbxApi {
     },
 
     async systemStatus() {
-      return unwrap(() => client.GET('/api/v1/system/status', REQUEST_INIT))
+      return unwrap<SystemStatus>(() =>
+        client.GET('/api/v1/system/status', REQUEST_INIT),
+      )
+    },
+
+    async getSettings() {
+      return unwrap<Settings>(() =>
+        client.GET('/api/v1/settings', REQUEST_INIT),
+      )
+    },
+
+    async patchSettings(patch: SettingsPatch) {
+      return unwrap<Settings>(() =>
+        client.PATCH('/api/v1/settings', {
+          ...REQUEST_INIT,
+          body: patch,
+        }),
+      )
     },
 
     async listOperations(limit = 50) {
-      const data = await unwrap(() =>
+      const data = await unwrap<OperationList>(() =>
         client.GET('/api/v1/operations', {
           ...REQUEST_INIT,
           params: { query: { limit } },
@@ -270,33 +295,32 @@ export function createHttpApi(): SbxApi {
     },
 
     async getOperation(id) {
-      return unwrap(() =>
-        client.GET('/api/v1/operations/{id}', {
+      return unwrap<Operation>(() =>
+        client.GET('/api/v1/operations/{op_id}', {
           ...REQUEST_INIT,
-          params: { path: { id } },
+          params: { path: { op_id: id } },
         }),
       )
     },
 
     async cancelOperation(id) {
-      return unwrap(() =>
-        client.POST('/api/v1/operations/{id}/cancel', {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/operations/{op_id}/cancel', {
           ...REQUEST_INIT,
-          params: { path: { id } },
+          params: { path: { op_id: id } },
         }),
       )
     },
 
     async logPage(id, from, limit = 1000) {
       // Ответ без format=text — всегда JSON LogPage; вариант text/plain
-      // используется только logText
-      const page = await unwrap<LogPage | string>(() =>
-        client.GET('/api/v1/operations/{id}/log', {
+      // используется только logText; схемой ядро его не описывает
+      return unwrap<LogPage>(() =>
+        client.GET('/api/v1/operations/{op_id}/log', {
           ...REQUEST_INIT,
-          params: { path: { id }, query: { from, limit } },
+          params: { path: { op_id: id }, query: { from, limit } },
         }),
       )
-      return page as LogPage
     },
 
     async logText(id) {

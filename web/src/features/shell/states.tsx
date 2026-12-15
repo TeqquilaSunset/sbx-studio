@@ -7,7 +7,7 @@ import type { i18n as I18nInstance } from 'i18next'
 
 import { useIsConnectionLost } from '@/shared/api/bridge'
 import { ApiError } from '@/shared/api/client'
-import type { ErrorBody, MessageCode } from '@/shared/api/contracts'
+import type { ErrorBody, MessageCode, Params } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
 
 const OPERATIONS_NS = 'operations'
@@ -25,6 +25,19 @@ export function messageText(
     })
   }
   return i18next.t(message.code, options)
+}
+
+/** Текст параметров без кода (OperationStep.detail): «ключ: значение, …» */
+export function paramsText(params: Params): string {
+  return Object.entries(params)
+    .map(([key, value]) =>
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+        ? `${key}: ${value}`
+        : `${key}: ${JSON.stringify(value)}`,
+    )
+    .join(', ')
 }
 
 /** Текст подсказки по коду; неизвестный код — нейтральная заглушка */
@@ -87,6 +100,8 @@ export function EmptyState({
 /** Карточка ошибки из трёх частей (12.13): что случилось, почему, что сделать */
 export function ErrorCard({ error }: { error: ErrorBody }) {
   const { t, i18n } = useTranslation('operations')
+  const details = error.details ?? []
+  const hints = error.hints ?? []
   return (
     <div className="sbx-surface p-4" role="alert">
       <p className="m-0 mb-2 text-sm font-semibold">
@@ -95,20 +110,24 @@ export function ErrorCard({ error }: { error: ErrorBody }) {
       <p className="m-0 mb-3 text-sm">
         {messageText(i18n, { code: error.code, params: error.params })}
       </p>
-      {error.details.length > 0 ? (
+      {details.length > 0 ? (
         <>
           <p className="sbx-muted m-0 mb-1 text-sm font-semibold">
             {t('detail.errorWhy')}
           </p>
           <ul className="m-0 mb-3 list-disc pl-5 text-sm">
-            {error.details.map((detail, index) => (
+            {details.map((detail, index) => (
               <li key={index}>
                 {messageText(i18n, {
                   code: detail.code,
                   params: {
-                    ...(detail.file !== undefined ? { file: detail.file } : {}),
-                    ...(detail.line !== undefined ? { line: detail.line } : {}),
-                    ...(detail.column !== undefined
+                    ...(detail.file !== undefined && detail.file !== null
+                      ? { file: detail.file }
+                      : {}),
+                    ...(detail.line !== undefined && detail.line !== null
+                      ? { line: detail.line }
+                      : {}),
+                    ...(detail.column !== undefined && detail.column !== null
                       ? { column: detail.column }
                       : {}),
                     ...detail.params,
@@ -125,13 +144,13 @@ export function ErrorCard({ error }: { error: ErrorBody }) {
           </ul>
         </>
       ) : null}
-      {error.hints.length > 0 ? (
+      {hints.length > 0 ? (
         <>
           <p className="sbx-muted m-0 mb-1 text-sm font-semibold">
             {t('detail.errorWhatToDo')}
           </p>
           <ul className="m-0 list-disc pl-5 text-sm">
-            {error.hints.map((hint) => (
+            {hints.map((hint) => (
               <li key={hint}>{hintText(i18n, hint)}</li>
             ))}
           </ul>

@@ -26,3 +26,9 @@ export function useLanguage(): {
   }, [])
   return { language, setLanguage }
 }
+
+/** Локаль активного интерфейса — для Intl-форматеров shared/lib/format */
+export function useLocale(): string {
+  const { i18n } = useTranslation()
+  return i18n.language
+}

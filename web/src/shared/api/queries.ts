@@ -5,13 +5,22 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 
 import { api } from './index'
 import { queryKeys } from './events'
-import type { Operation, SystemStatus } from './contracts'
+import type { Operation, Settings, SystemStatus } from './contracts'
 
 export function useSystemStatus(): UseQueryResult<SystemStatus> {
   return useQuery({
     queryKey: queryKeys.status,
     queryFn: () => api.systemStatus(),
     staleTime: 30_000,
+  })
+}
+
+/** Настройки приложения; изменение — через useUpdateSettings (FR-APP-02) */
+export function useSettings(): UseQueryResult<Settings> {
+  return useQuery({
+    queryKey: queryKeys.settings,
+    queryFn: () => api.getSettings(),
+    staleTime: 60_000,
   })
 }
 

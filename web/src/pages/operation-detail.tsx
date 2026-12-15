@@ -9,15 +9,16 @@ import { ApiError } from '@/shared/api/client'
 
 import {
   formatDateTime,
-  formatDuration,
-  formatBytes,
-  useLocale,
-} from '@/features/shell/format'
+  formatClock,
+  formatSize,
+} from '@/shared/lib/format'
+import { useLocale } from '@/shared/lib/language'
 import {
   ErrorCard,
   ErrorState,
   LoadingState,
   messageText,
+  paramsText,
 } from '@/features/shell/states'
 import { StatusChip, StepChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
@@ -52,10 +53,11 @@ export function OperationDetailPage() {
 
   const item = operation.data
   const duration =
-    item.startedAt !== null
-      ? formatDuration(
-          new Date(item.finishedAt ?? new Date().toISOString()).getTime() -
-            new Date(item.startedAt).getTime(),
+    item.startedAt != null
+      ? formatClock(
+          (new Date(item.finishedAt ?? new Date().toISOString()).getTime() -
+            new Date(item.startedAt).getTime()) /
+            1000,
         )
       : null
 
@@ -85,7 +87,7 @@ export function OperationDetailPage() {
             <>
               <dt className="sbx-muted">{t('detail.started')}</dt>
               <dd className="sbx-mono m-0">
-                {formatDateTime(item.startedAt, locale)}
+                {formatDateTime(new Date(item.startedAt), { lang: locale })}
               </dd>
             </>
           ) : null}
@@ -93,7 +95,7 @@ export function OperationDetailPage() {
             <>
               <dt className="sbx-muted">{t('detail.finished')}</dt>
               <dd className="sbx-mono m-0">
-                {formatDateTime(item.finishedAt, locale)}
+                {formatDateTime(new Date(item.finishedAt), { lang: locale })}
               </dd>
             </>
           ) : null}
@@ -107,12 +109,7 @@ export function OperationDetailPage() {
             <>
               <dt className="sbx-muted">{t('log.download')}</dt>
               <dd className="sbx-mono m-0">
-                {formatBytes(item.logSize, locale, {
-                  byte: t('units.byte'),
-                  kb: t('units.kb'),
-                  mb: t('units.mb'),
-                  gb: t('units.gb'),
-                })}
+                {formatSize(item.logSize, { lang: locale })}
               </dd>
             </>
           ) : null}
@@ -121,24 +118,25 @@ export function OperationDetailPage() {
 
       {item.error ? <ErrorCard error={item.error} /> : null}
 
-      {item.steps.length > 0 ? (
+      {(item.steps ?? []).length > 0 ? (
         <section aria-label={t('detail.steps')} className="flex flex-col gap-2">
           <h2 className="m-0 text-sm font-semibold">{t('detail.steps')}</h2>
           <ol className="m-0 flex list-none flex-col gap-1 p-0">
-            {item.steps.map((step) => (
+            {(item.steps ?? []).map((step) => (
               <li key={step.id} className="flex items-center gap-2 text-sm">
                 <StepChip status={step.status} />
                 <span>{messageText(i18n, step.title)}</span>
-                {step.startedAt !== null && step.finishedAt !== null ? (
+                {step.startedAt != null && step.finishedAt != null ? (
                   <span className="sbx-mono sbx-subtle">
-                    {formatDuration(
-                      new Date(step.finishedAt).getTime() -
-                        new Date(step.startedAt).getTime(),
+                    {formatClock(
+                      (new Date(step.finishedAt).getTime() -
+                        new Date(step.startedAt).getTime()) /
+                        1000,
                     )}
                   </span>
                 ) : null}
-                {step.detail ? (
-                  <span className="sbx-muted">{step.detail}</span>
+                {step.detail && Object.keys(step.detail).length > 0 ? (
+                  <span className="sbx-muted">{paramsText(step.detail)}</span>
                 ) : null}
               </li>
             ))}

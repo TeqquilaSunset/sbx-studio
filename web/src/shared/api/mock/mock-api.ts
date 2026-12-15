@@ -9,7 +9,15 @@ import type {
   EventsHandlers,
   SbxApi,
 } from '../client'
-import type { LogLine, Operation, SbxEvent, SystemStatus } from '../contracts'
+import type {
+  LibraryRef,
+  LogLine,
+  Operation,
+  SbxEvent,
+  Settings,
+  SettingsPatch,
+  SystemStatus,
+} from '../contracts'
 
 const CANCEL_GRACE_MS = 2_000
 const STREAM_INTERVAL_MS = 300
@@ -33,6 +41,37 @@ function makeLine(
 ): LogLine {
   return { line, ts, stream, level, text }
 }
+
+/** Настройки режима-заглушки: значения по умолчанию, как в ядре (5.4) */
+function seedSettings(): Settings {
+  return {
+    version: 1,
+    language: 'auto',
+    theme: 'system',
+    accent: 'blue',
+    libraries: [
+      {
+        id: 'lib-1a2b3c4d',
+        name: 'Демо-библиотека',
+        path: 'C:/sbx-demo/library',
+      },
+    ],
+    currentLibrary: 'lib-1a2b3c4d',
+    workspacesRoot: null,
+    serverPort: 0,
+    logging: { level: 'info', retentionDays: 14 },
+    advancedMode: false,
+    demo: false,
+    onboarding: {},
+  }
+}
+
+const cloneSettings = (settings: Settings): Settings => ({
+  ...settings,
+  libraries: (settings.libraries ?? []).map((library) => ({ ...library })),
+  logging: { ...settings.logging },
+  onboarding: { ...settings.onboarding },
+})
 
 function buildFiniteLog(startedAt: string): LogLine[] {
   const base = new Date(startedAt).getTime()
@@ -108,7 +147,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'fetch',
         title: { code: 'op.step.fetch' },
         status: 'succeeded',
-        detail: null,
+        detail: {},
         startedAt: okStarted,
         finishedAt: at(okStarted, 16_000),
       },
@@ -116,7 +155,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'packages',
         title: { code: 'op.step.packages' },
         status: 'succeeded',
-        detail: null,
+        detail: {},
         startedAt: at(okStarted, 16_000),
         finishedAt: at(okStarted, 41_000),
       },
@@ -124,7 +163,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'config',
         title: { code: 'op.step.config' },
         status: 'succeeded',
-        detail: null,
+        detail: {},
         startedAt: at(okStarted, 41_000),
         finishedAt: at(okStarted, 47_000),
       },
@@ -132,7 +171,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'smoke',
         title: { code: 'op.step.smoke' },
         status: 'succeeded',
-        detail: null,
+        detail: {},
         startedAt: at(okStarted, 47_000),
         finishedAt: at(okStarted, 58_000),
       },
@@ -166,7 +205,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'parse',
         title: { code: 'op.step.parse' },
         status: 'succeeded',
-        detail: null,
+        detail: {},
         startedAt: failStarted,
         finishedAt: at(failStarted, 6_000),
       },
@@ -174,7 +213,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'inspect',
         title: { code: 'op.step.inspect' },
         status: 'failed',
-        detail: null,
+        detail: {},
         startedAt: at(failStarted, 6_000),
         finishedAt: at(failStarted, 20_000),
       },
@@ -182,7 +221,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'smoke',
         title: { code: 'op.step.smoke' },
         status: 'skipped',
-        detail: null,
+        detail: {},
         startedAt: null,
         finishedAt: null,
       },
@@ -229,7 +268,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'prepare',
         title: { code: 'op.step.prepare' },
         status: 'succeeded',
-        detail: null,
+        detail: {},
         startedAt: longStarted,
         finishedAt: at(longStarted, 3_000),
       },
@@ -237,7 +276,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'download',
         title: { code: 'op.step.download' },
         status: 'running',
-        detail: null,
+        detail: {},
         startedAt: at(longStarted, 3_000),
         finishedAt: null,
       },
@@ -245,7 +284,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'install',
         title: { code: 'op.step.install' },
         status: 'pending',
-        detail: null,
+        detail: {},
         startedAt: null,
         finishedAt: null,
       },
@@ -253,7 +292,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         id: 'verify',
         title: { code: 'op.step.verify' },
         status: 'pending',
-        detail: null,
+        detail: {},
         startedAt: null,
         finishedAt: null,
       },
@@ -330,7 +369,7 @@ export class MockEventsConnection implements EventsConnection {
 
 const cloneOp = (op: Operation): Operation => ({
   ...op,
-  steps: op.steps.map((step) => ({ ...step })),
+  steps: (op.steps ?? []).map((step) => ({ ...step })),
   progress: op.progress ? { ...op.progress } : null,
 })
 
@@ -355,6 +394,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     store.set(op.id, { op: cloneOp(op), lines, streaming: false })
   }
 
+  /** Настройки в памяти; PATCH меняет их до перезагрузки страницы */
+  let settings = seedSettings()
+
   const status: SystemStatus = {
     version: '0.1.0',
     demo: true,
@@ -367,7 +409,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       daemonState: 'running',
     },
     warning: null,
-    devOrigin: false,
+    devOrigin: null,
   }
 
   let connection: MockEventsConnection | null = null
@@ -392,7 +434,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       }
       tick += 1
       const progress = entry.op.progress
-      const done = progress ? Math.min(progress.done + 1, 216) : 1
+      const done = progress ? Math.min((progress.done ?? 0) + 1, 216) : 1
       if (progress) progress.done = done
       const slow = tick % 20 === 0
       const text = slow
@@ -427,6 +469,42 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
     async systemStatus() {
       return { ...status, sbx: status.sbx ? { ...status.sbx } : null }
+    },
+
+    async getSettings() {
+      return cloneSettings(settings)
+    },
+
+    async patchSettings(patch: SettingsPatch) {
+      // Как ядро: применяются только заданные поля; проверка типов — схема
+      const next = cloneSettings(settings)
+      const entries = Object.entries(patch) as [string, unknown][]
+      for (const [key, value] of entries) {
+        if (value === undefined) continue
+        if (key === 'libraries') {
+          next.libraries = (value as LibraryRef[]).map((library) => ({
+            ...library,
+          }))
+        } else if (key === 'logging') {
+          next.logging = {
+            ...next.logging,
+            ...(value as Settings['logging']),
+          }
+        } else if (key === 'onboarding') {
+          next.onboarding = {
+            ...(value as Settings['onboarding']),
+          }
+        } else {
+          ;(next as Record<string, unknown>)[key] = value
+        }
+      }
+      // Как store._normalize: текущая библиотека — одна из списка
+      const ids = (next.libraries ?? []).map((library) => library.id)
+      if (!next.currentLibrary || !ids.includes(next.currentLibrary)) {
+        next.currentLibrary = ids[0] ?? null
+      }
+      settings = next
+      return cloneSettings(settings)
     },
 
     async listOperations(limit = 50) {
