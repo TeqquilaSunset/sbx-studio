@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
+import logging
 import os
 from collections.abc import Callable
 from datetime import datetime
@@ -28,6 +28,8 @@ _MARKER_PREFIX = "# "
 
 # Строка журнала: номер, время, уровень, поток, текст.
 _FIELDS = 5
+
+_logger = logging.getLogger(__name__)
 
 
 def check_operation_id(op_id: str) -> str:
@@ -118,18 +120,28 @@ class OperationLogWriter:
         return size
 
     async def close(self) -> None:
-        """Останавливает периодический сброс и дописывает остаток."""
+        """Останавливает периодический сброс и дописывает остаток.
+
+        Результат задачи сброса забирается без проброса: сбой периодического
+        сброса не мешает финальному. Финальный сброс может упасть (диск) —
+        исключение уходит вызывающему, пакет остаётся в очереди.
+        """
         if self._flusher is not None:
             self._flusher.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._flusher
+            await asyncio.gather(self._flusher, return_exceptions=True)
             self._flusher = None
         await self.flush()
 
     async def _auto_flush(self) -> None:
+        """Периодический сброс переживает сбой записи: одна ошибка не убивает задачу."""
         while True:
             await asyncio.sleep(self._flush_interval)
-            await self.flush()
+            try:
+                await self.flush()
+            except OSError as error:
+                # Файл могло на мгновение занять антивирус, диск мог стать полным:
+                # пакет вернулся в очередь, повтор — на следующем такте (NFR-REL-05).
+                _logger.warning("log flush failed for %s: %s", self._path.name, error)
 
     def _encode(self, line: LogLine) -> str:
         return (
@@ -233,7 +245,11 @@ class OperationLogs:
         return OperationLogWriter(self.path(op_id), max_bytes=max_bytes)
 
     def read(self, op_id: str, *, from_line: int = 0, limit: int = 1000) -> LogPage:
-        """Читает строки с номерами больше `from_line`; файл читается потоково."""
+        """Читает строки, начиная с номера `from_line` включительно; файл читается потоково.
+
+        Семантика страницы (10.9): `next` в ответе — первая непрочитанная строка;
+        запрос с `from = next` продолжает чтение без пропусков и дублей.
+        """
         page = LogPage(lines=[], next=0)
         if not self.path(op_id).exists():
             return page
@@ -241,7 +257,7 @@ class OperationLogs:
         with self.path(op_id).open(encoding="utf-8") as handle:
             for raw in handle:
                 parsed = _parse(raw)
-                if parsed is None or parsed.line <= from_line:
+                if parsed is None or parsed.line < from_line:
                     continue
                 if collected >= limit:
                     page.next = parsed.line  # есть ещё строки — читать дальше с неё
@@ -251,7 +267,7 @@ class OperationLogs:
         return page
 
     def read_text(self, op_id: str, *, from_line: int = 0, limit: int = 1000) -> str:
-        """Сырые строки файла как есть — для скачивания журнала (format=text)."""
+        """Сырые строки файла с номера `from_line` включительно — для скачивания (format=text)."""
         if not self.path(op_id).exists():
             return ""
         chunks: list[str] = []
@@ -263,7 +279,7 @@ class OperationLogs:
                     if from_line == 0:
                         chunks.append(raw)  # отметку об обрезке видно в начале файла
                     continue
-                if parsed.line <= from_line:
+                if parsed.line < from_line:
                     continue
                 if collected >= limit:
                     break

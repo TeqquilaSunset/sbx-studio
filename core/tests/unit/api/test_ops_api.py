@@ -123,7 +123,8 @@ async def test_operation_log_json_and_text(
     assert body["lines"][0]["text"] == "row 1"
     assert body["next"] == 3
 
-    rest = await client.get(f"{PREFIX}/operations/{op.id}/log", params={"from": 2})
+    # `from` включительно: запрос с `next` продолжает без пропусков (10.9).
+    rest = await client.get(f"{PREFIX}/operations/{op.id}/log", params={"from": 3})
     assert [line["text"] for line in rest.json()["lines"]] == ["row 3", "row 4", "row 5"]
     assert rest.json()["next"] == 0
 
