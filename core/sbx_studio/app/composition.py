@@ -31,20 +31,32 @@ from sbx_studio.api.images import build_images_router
 from sbx_studio.api.library import build_library_router
 from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
+from sbx_studio.api.render import build_render_router
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
+from sbx_studio.app.render_ports import (
+    CurrentLibraryPort,
+    HttpAssetFetcher,
+    HttpAssetStore,
+    HttpMetadataFetcher,
+    library_checker,
+)
 from sbx_studio.app.state import AppState
+from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.events.bus import EventBus
 from sbx_studio.events.polling import SubscriptionPoller
 from sbx_studio.events.ws import EventsHub
+from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.watcher import LibraryChange
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
-from sbx_studio.ops.models import EventEnvelope
+from sbx_studio.ops.models import EventEnvelope, Operation
 from sbx_studio.platform.processes import ProcessRunner
+from sbx_studio.render.operations import RenderService
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
 from sbx_studio.sbx.client import SbxApi, SbxClient
+from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized, Params
 
 _logger = logging.getLogger(__name__)
@@ -139,6 +151,68 @@ class SbxStatus:
         self._warning = Localized(code=code)
 
 
+class RenderGateway:
+    """Служба рендера, привязанная к текущей библиотеке.
+
+    Каталог кита живёт в `<библиотека>/.studio`, а текущая библиотека может
+    смениться на ходу: при смене корня служба пересобирается с новыми портами.
+    В демо-режиме сетевые порты не подаются: рендер работает, ассеты помечаются
+    «missing», обращений к сети нет (NFR-PKG-05).
+    """
+
+    def __init__(
+        self,
+        *,
+        engine: OperationEngine,
+        library: LibraryService,
+        data_dir: Path,
+        demo: bool,
+        scrubber: SecretScrubber,
+    ) -> None:
+        self._engine = engine
+        self._library = library
+        self._data_dir = data_dir
+        self._demo = demo
+        self._scrubber = scrubber
+        self._port = CurrentLibraryPort(library)
+        self._cached: tuple[Path, RenderService] | None = None
+
+    def _service(self) -> RenderService:
+        root = self._library.current().root / ".studio"
+        if self._cached is None or self._cached[0] != root:
+            self._cached = (
+                root,
+                RenderService(
+                    engine=self._engine,
+                    library=self._port,
+                    catalog=load_catalogs(),
+                    studio_dir=root,
+                    asset_store=HttpAssetStore(self._data_dir / "assets"),
+                    asset_fetcher=None if self._demo else HttpAssetFetcher(scrubber=self._scrubber),
+                    metadata_fetcher=None
+                    if self._demo
+                    else HttpMetadataFetcher(scrubber=self._scrubber),
+                    library_checker=library_checker(self._library),
+                ),
+            )
+        return self._cached[1]
+
+    async def submit_render(self, name: str) -> Operation:
+        return await self._service().submit_render(name)
+
+    async def submit_validate(self, name: str) -> Operation:
+        return await self._service().submit_validate(name)
+
+    async def submit_library_check(self) -> Operation:
+        return await self._service().submit_library_check()
+
+    def ensure_image(self, name: str) -> Image:
+        return self._service().ensure_image(name)
+
+    def read_manifest(self, name: str) -> dict[str, object]:
+        return self._service().read_manifest(name)
+
+
 @dataclass
 class _SandboxFeed:
     """Выборка списка песочниц для опроса по подписке; публикация при изменении."""
@@ -187,17 +261,26 @@ class Composition:
     logs: OperationLogs
     history: OperationHistory
     library_service: LibraryService
+    render: RenderGateway
     sbx_provider: SbxInfoProvider
     routers: list[APIRouter]
     startup: Callable[[], Awaitable[None]]
     shutdown: Callable[[], Awaitable[None]]
 
 
-def compose(state: AppState, *, sbx_api: SbxApi | None = None) -> Composition:
+def compose(
+    state: AppState,
+    *,
+    sbx_api: SbxApi | None = None,
+    network_ports: bool | None = None,
+) -> Composition:
     """Собирает службы ядра; вызывается службой запуска после создания состояния.
 
     `sbx_api` — точка подмены для тестов (поддельный `sbx`); без неё настоящий
     клиент создаётся здесь. В демо-режиме клиент не создаётся вовсе.
+    `network_ports` отключает сетевые порты рендера (загрузку ассетов и живые
+    метаданные) — герметичные тесты и окружения без сети; по умолчанию порты
+    есть всюду, кроме демо-режима.
     """
     bus = EventBus()
     bridge = EventBridge(bus)
@@ -206,6 +289,13 @@ def compose(state: AppState, *, sbx_api: SbxApi | None = None) -> Composition:
     engine = OperationEngine(bus, logs, history, state.scrubber)
     hub = EventsHub(bus)
     library = LibraryService(state.settings)
+    render = RenderGateway(
+        engine=engine,
+        library=library,
+        data_dir=state.config.data_dir,
+        demo=state.demo or network_ports is False,
+        scrubber=state.scrubber,
+    )
     status = SbxStatus()
 
     def on_library_change(change: LibraryChange) -> None:
@@ -298,8 +388,9 @@ def compose(state: AppState, *, sbx_api: SbxApi | None = None) -> Composition:
         logs=logs,
         history=history,
         library_service=library,
+        render=render,
         sbx_provider=status,
-        routers=_versioned_routers(engine, hub, library),
+        routers=_versioned_routers(engine, hub, library, render),
         startup=startup,
         shutdown=shutdown,
     )
@@ -326,17 +417,30 @@ def _make_capabilities(
 
 
 def _versioned_routers(
-    engine: OperationEngine, hub: EventsHub, library: LibraryService
+    engine: OperationEngine, hub: EventsHub, library: LibraryService, render: RenderGateway
 ) -> list[APIRouter]:
-    """Маршруты `/api/v1` в порядке контракта: операции, события, библиотека, сеть, образы.
+    """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер.
 
-    Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер
-    (для рендера оставлено место — его роутер подключат тем же способом).
+    Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
+    Проверка библиотеки как операция — единая, службы рендера
+    (`RenderService.submit_library_check`), своей подачи в композиции нет.
     """
     versioned = APIRouter()
     versioned.include_router(build_operation_router(engine, engine.logs), prefix=API_VERSION_PREFIX)
     versioned.include_router(build_events_router(hub), prefix=API_VERSION_PREFIX)
-    versioned.include_router(build_library_router(library, engine), prefix=API_VERSION_PREFIX)
+    versioned.include_router(
+        build_library_router(library, render.submit_library_check), prefix=API_VERSION_PREFIX
+    )
     versioned.include_router(build_network_router(library), prefix=API_VERSION_PREFIX)
-    versioned.include_router(build_images_router(library), prefix=API_VERSION_PREFIX)
+    # Путь /images/{id}/validate — у операции рендера (202); синхронную
+    # проверку документа images-роутер в ядре не регистрирует.
+    versioned.include_router(
+        build_images_router(library, document_validate=False), prefix=API_VERSION_PREFIX
+    )
+    # Гейтвей повторяет поверхность RenderService, нужную роутеру: тип службы
+    # рендера остаётся в пакете render, композиция подставляет адаптер.
+    versioned.include_router(
+        build_render_router(render),  # type: ignore[arg-type]
+        prefix=API_VERSION_PREFIX,
+    )
     return [versioned]

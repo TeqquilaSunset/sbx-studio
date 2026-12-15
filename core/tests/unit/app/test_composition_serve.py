@@ -59,7 +59,9 @@ class _Core:
 
         def run() -> None:
             self.result["code"] = serve(
-                config, emit_ready=emit, compose=partial(compose, sbx_api=fake)
+                config,
+                emit_ready=emit,
+                compose=partial(compose, sbx_api=fake, network_ports=False),
             )
 
         self.thread = threading.Thread(target=run, name="sbx-serve-composition", daemon=True)
@@ -149,24 +151,43 @@ def test_full_path_status_library_events_operation_and_stop(
         assert "sandbox.updated" in seen, "sandbox polling did not publish"
         assert isinstance(seen["sandbox.updated"].get("sandboxes"), list)
 
-        # Проверка библиотеки — операция через двигатель: события и журнал.
+        # Проверка библиотеки — операция через двигатель рендера (единая подача).
         submitted = core.post("/api/v1/library/check")
         assert submitted.status_code == 202
         operation = submitted.json()
         assert operation["type"] == "library.check"
-        op_id = operation["id"]
-
-        deadline = time.monotonic() + 10.0
-        card: dict[str, Any] = {}
-        while time.monotonic() < deadline:
-            card = core.get(f"/api/v1/operations/{op_id}").json()
-            if card["status"] in ("succeeded", "failed", "interrupted"):
-                break
-            time.sleep(0.05)
+        card = _wait_terminal(core, operation["id"])
         assert card["status"] == "succeeded", json.dumps(card, ensure_ascii=False)
+        # Чистая библиотека не пишет строк в журнал, но страница журнала отдаётся.
+        assert core.get(f"/api/v1/operations/{operation['id']}/log").status_code == 200
 
-        log = core.get(f"/api/v1/operations/{op_id}/log").json()
-        assert log["lines"], "operation log is empty"
+        # Рендер образа из библиотеки: операция доходит до succeeded без сети
+        # (у стартового образа ассетов нет), манифест читается, повтор идемпотентен.
+        first = core.post("/api/v1/images/opencode/render")
+        assert first.status_code == 202
+        assert first.json()["type"] == "image.render"
+        card = _wait_terminal(core, first.json()["id"])
+        assert card["status"] == "succeeded", json.dumps(card, ensure_ascii=False)
+        log = core.get(f"/api/v1/operations/{first.json()['id']}/log").json()
+        assert log["lines"], "render operation log is empty"
+
+        manifest = core.get("/api/v1/images/opencode/render")
+        assert manifest.status_code == 200
+        assert manifest.json()["image"]["name"] == "opencode"
+
+        second = core.post("/api/v1/images/opencode/render")
+        assert second.status_code == 202
+        card = _wait_terminal(core, second.json()["id"])
+        assert card["status"] == "succeeded", json.dumps(card, ensure_ascii=False)
+        # Идемпотентность: повторный рендер не меняет файлов (шаг verify).
+        re_log = core.get(f"/api/v1/operations/{second.json()['id']}/log").json()
+        assert any("no file changed" in line["text"] for line in re_log["lines"]), re_log
+
+        # Проверка образа перед сборкой — тоже операция рендера.
+        validated = core.post("/api/v1/images/opencode/validate")
+        assert validated.status_code == 202
+        card = _wait_terminal(core, validated.json()["id"])
+        assert card["status"] == "succeeded", json.dumps(card, ensure_ascii=False)
 
         # После выхода: instance.json убран, код выхода 0.
         instance_file = core.data_dir / "run" / "instance.json"
@@ -179,6 +200,18 @@ def test_full_path_status_library_events_operation_and_stop(
             core.thread.join(1)
 
 
+def _wait_terminal(core: _Core, op_id: str, timeout: float = 15.0) -> dict[str, Any]:
+    """Ждёт терминальный статус операции; возвращает карточку."""
+    deadline = time.monotonic() + timeout
+    card: dict[str, Any] = {}
+    while time.monotonic() < deadline:
+        card = core.get(f"/api/v1/operations/{op_id}").json()
+        if card["status"] in ("succeeded", "failed", "interrupted"):
+            return card
+        time.sleep(0.05)
+    return card
+
+
 def test_second_serve_with_same_data_dir_is_rejected(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -189,7 +222,7 @@ def test_second_serve_with_same_data_dir_is_rejected(
         code = serve(
             config,
             emit_ready=lambda payload: None,
-            compose=partial(compose, sbx_api=FakeSbx(RecordStore(FIXTURES))),
+            compose=partial(compose, sbx_api=FakeSbx(RecordStore(FIXTURES)), network_ports=False),
         )
         assert code == EXIT_ALREADY_RUNNING
     finally:

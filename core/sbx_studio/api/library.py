@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -17,13 +17,11 @@ from pydantic import Field, JsonValue
 
 from sbx_studio.api.errors import ApiError, conflict
 from sbx_studio.library.browse import BrowseResult, browse
-from sbx_studio.library.check_operation import submit_library_check
 from sbx_studio.library.service import (
     FileNode,
     LibraryService,
     SourceFile,
 )
-from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, Issue
@@ -131,12 +129,14 @@ def envelope_of(document: Any) -> DocumentEnvelope:
 
 
 def build_library_router(
-    service: LibraryService, engine: OperationEngine | None = None
+    service: LibraryService,
+    library_check: Callable[[], Awaitable[Operation]] | None = None,
 ) -> APIRouter:
     """Роутер библиотеки, списков библиотек и браузера каталогов.
 
-    `engine` подключает проверку библиотеки как операцию (`POST /library/check`,
-    202 и объект операции — 10.9); без двигателя проверка остаётся синхронной.
+    `library_check` подключает проверку библиотеки как операцию (`POST
+    /library/check`, 202 и объект операции — 10.9); подача приходит готовой
+    от службы рендера, логики в api нет.
     """
     router = APIRouter()
 
@@ -220,15 +220,14 @@ def build_library_router(
 
         return await asyncio.to_thread(call_service, action)
 
-    if engine is not None:
+    if library_check is not None:
 
         @router.post("/library/check", status_code=202)
         async def check_library() -> Operation:
             """Проверка библиотеки как операция: шаги и журнал у двигателя (T-1.6.5)."""
             if not any(info.is_current for info in service.list_libraries()):
                 raise conflict("library.no_current")
-            # Подача на цикле событий: двигатель сам ставит задачу через свой цикл.
-            return submit_library_check(engine, service)
+            return await library_check()
 
     @router.get("/browse")
     async def browse_directories(path: str | None = Query(default=None)) -> BrowseResult:
