@@ -104,7 +104,6 @@ class RenderService:
             type="image.render",
             title=Localized(code="op.image.render", params={"name": name}),
             object=name,
-            queue_class=f"image:{name}",
             cancellable=True,
         )
 
@@ -116,7 +115,6 @@ class RenderService:
             type="image.validate",
             title=Localized(code="op.image.validate", params={"name": name}),
             object=name,
-            queue_class=f"image:{name}",
             cancellable=True,
         )
 
@@ -195,7 +193,7 @@ class RenderService:
                     technical="no metadata fetcher configured",
                 )
             )
-        ctx.log(f"fetching release metadata for {record.id} {version} from {url}")
+        await ctx.log(f"fetching release metadata for {record.id} {version} from {url}")
         payload = await self._metadata_fetcher.fetch_json(url)
         return parse_dotnet_metadata(payload, record, version, self._arch)
 
@@ -258,7 +256,7 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
     await _checkpoint(ctx)
     ctx.step("load", _step_title("load"), StepStatus.RUNNING)
     inputs = service.resolve_inputs(name)
-    ctx.log(
+    await ctx.log(
         f"image {name} v{inputs.image.version}: agent={inputs.image.agent.kind},"
         f" tools={list(inputs.image.tools)},"
         f" groups={[group.name for group in inputs.groups]},"
@@ -289,7 +287,7 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
         certificates=inputs.certificates,
         metadata_releases=metadata,
     )
-    ctx.log(f"rendered {len(result.files)} files, {len(result.assets)} assets")
+    await ctx.log(f"rendered {len(result.files)} files, {len(result.assets)} assets")
     ctx.step(
         "render",
         _step_title("render"),
@@ -310,7 +308,7 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
     await _checkpoint(ctx)
     ctx.step("write", _step_title("write"), StepStatus.RUNNING)
     report = write_kit(service.kit_dir(name), result)
-    ctx.log(
+    await ctx.log(
         f"kit written: {len(report.written)} written, {len(report.unchanged)} unchanged,"
         f" {len(report.removed)} removed"
     )
@@ -331,7 +329,7 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
                 technical="files on disk do not match the render manifest hashes",
             )
         )
-    ctx.log(
+    await ctx.log(
         "re-render check: files match manifest hashes"
         + (", no file changed" if report.clean else "")
     )
@@ -349,20 +347,20 @@ async def _place_assets(ctx: OperationContext, service: RenderService, result: R
         await _checkpoint(ctx)
         destination = kit_dir / asset.target
         if _file_matches(destination, asset.digest, asset.algorithm):
-            ctx.log(f"asset {asset.target}: already present")
+            await ctx.log(f"asset {asset.target}: already present")
         else:
             cached = service._asset_store.locate(asset.digest) if service._asset_store else None
             if cached is not None:
                 kit_dir.mkdir(parents=True, exist_ok=True)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(cached, destination)
-                ctx.log(f"asset {asset.target}: copied from cache")
+                await ctx.log(f"asset {asset.target}: copied from cache")
             elif service._asset_fetcher is not None:
                 await service._asset_fetcher.fetch(asset, destination)
-                ctx.log(f"asset {asset.target}: downloaded")
+                await ctx.log(f"asset {asset.target}: downloaded")
             else:
                 missing += 1
-                ctx.log(
+                await ctx.log(
                     f"asset {asset.target}: missing (no asset fetcher configured)",
                     level=LogLevel.WARNING,
                 )
@@ -385,7 +383,7 @@ async def _run_validate(ctx: OperationContext, service: RenderService, name: str
     await _checkpoint(ctx)
     ctx.step("load", _step_title("load"), StepStatus.RUNNING)
     inputs = service.resolve_inputs(name)
-    ctx.log(f"validating image {name} v{inputs.image.version}")
+    await ctx.log(f"validating image {name} v{inputs.image.version}")
     ctx.step("load", _step_title("load"), StepStatus.SUCCEEDED)
 
     await _checkpoint(ctx)
@@ -421,7 +419,7 @@ async def _run_validate(ctx: OperationContext, service: RenderService, name: str
         if present or in_store is not None:
             cached += 1
         size = "unknown" if asset.size is None else str(asset.size)
-        ctx.log(
+        await ctx.log(
             f"asset {asset.target}: size={size}, digest={asset.algorithm}:"
             f"{asset.digest[:12]}..., {'cached' if present or in_store else 'to download'}"
         )
@@ -437,7 +435,7 @@ async def _run_validate(ctx: OperationContext, service: RenderService, name: str
     ctx.step("kit", _step_title("kit"), StepStatus.RUNNING)
     issues = validate_kit(result)
     for issue in issues:
-        ctx.log(f"kit issue: {issue.code} ({issue.params})", level=LogLevel.ERROR)
+        await ctx.log(f"kit issue: {issue.code} ({issue.params})", level=LogLevel.ERROR)
     if issues:
         ctx.step("kit", _step_title("kit"), StepStatus.FAILED, detail={"issues": len(issues)})
         raise CodeError(
@@ -448,7 +446,7 @@ async def _run_validate(ctx: OperationContext, service: RenderService, name: str
                 technical=f"own kit check found {len(issues)} issue(s)",
             )
         )
-    ctx.log("own kit check passed: descriptor, recipes, files, assets")
+    await ctx.log("own kit check passed: descriptor, recipes, files, assets")
     ctx.step("kit", _step_title("kit"), StepStatus.SUCCEEDED, detail={"issues": 0})
 
 
@@ -474,7 +472,7 @@ async def _run_library_check(ctx: OperationContext, service: RenderService) -> N
     await _checkpoint(ctx)
     ctx.step("report", _step_title("report"), StepStatus.RUNNING)
     for issue in issues:
-        ctx.log(f"library issue: {issue.code} ({issue.params})", level=LogLevel.ERROR)
+        await ctx.log(f"library issue: {issue.code} ({issue.params})", level=LogLevel.ERROR)
     ctx.step("report", _step_title("report"), StepStatus.SUCCEEDED, detail={"issues": len(issues)})
     if issues:
         raise CodeError(

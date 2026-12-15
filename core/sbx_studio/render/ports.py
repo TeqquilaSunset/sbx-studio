@@ -2,23 +2,37 @@
 
 Чистый рендер берёт модели каталогов напрямую из `sbx_studio.catalogs.models` —
 это данные, а не служба. Через протоколы идут только стыки с внешними
-службами: библиотека, двигатель операций, кэш и загрузка ассетов, метаданные
-выпусков. Реализации (HTTP-клиент из `platform.http`, сервис библиотеки,
-двигатель операций) подставляет композиция в `app/`; тесты — свои заглушки.
+службами: библиотека, кэш и загрузка ассетов, метаданные выпусков. Контекст и
+двигатель операций берутся из `ops.engine` — общего контракта (10.6.2).
+Реализации протоколов (HTTP-клиент из `platform.http`, сервис библиотеки)
+подставляет композиция в `app/`; тесты — свои заглушки.
 """
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from sbx_studio.library.models import Image, NetworkGroup, Provider
-from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.ops.engine import OperationContext, OperationEngine, OperationHandler
 from sbx_studio.shared.problems import Issue
-from sbx_studio.shared.text import Localized, Params
+
+__all__ = [
+    "AssetFetcher",
+    "AssetRef",
+    "AssetStore",
+    "CertificateSource",
+    "GroupSource",
+    "LibraryChecker",
+    "LibraryPort",
+    "MetadataFetcher",
+    "OperationContext",
+    "OperationEngine",
+    "OperationHandler",
+    "ProviderSource",
+]
 
 
 @dataclass(frozen=True)
@@ -95,51 +109,3 @@ class LibraryChecker(Protocol):
     """Проверка библиотеки тем обработчиком, что даёт пакет библиотеки (T-1.6.5)."""
 
     async def __call__(self, ctx: OperationContext) -> list[Issue]: ...
-
-
-@runtime_checkable
-class OperationContext(Protocol):
-    """Контекст операции — контракт с двигателем операций (10.6.2)."""
-
-    def step(
-        self,
-        id: str,  # noqa: A002 - контракт ops
-        title: Localized,
-        status: StepStatus,
-        detail: Params | None = None,
-    ) -> None: ...
-
-    def log(self, text: str, level: LogLevel = LogLevel.INFO, stream: str = "stdout") -> None: ...
-
-    def progress(
-        self,
-        done: int | None = None,
-        total: int | None = None,
-        unit: str | None = None,
-        rate: float | None = None,
-    ) -> None: ...
-
-    @property
-    def cancel(self) -> asyncio.Event: ...
-
-    def secret(self, value: str) -> None: ...
-
-
-# Обработчик операции: сопрограмма, получающая контекст (10.6.2).
-OperationHandler = Callable[[OperationContext], Awaitable[None]]
-
-
-@runtime_checkable
-class OperationEngine(Protocol):
-    """Двигатель операций — контракт с пакетом ops (10.6)."""
-
-    def submit(
-        self,
-        handler: OperationHandler,
-        *,
-        type: str,  # noqa: A002 - контракт ops
-        title: Localized,
-        object: str | None = None,  # noqa: A002 - контракт ops
-        queue_class: str | None = None,
-        cancellable: bool = True,
-    ) -> Operation: ...

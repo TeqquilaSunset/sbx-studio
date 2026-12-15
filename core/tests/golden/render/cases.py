@@ -91,9 +91,7 @@ def render_case(name: str) -> CaseResult:
     return CaseResult(name=name, files=files)
 
 
-def _resolve_metadata(
-    catalog: Catalog, image: Image, input_dir: Path
-) -> dict[str, Release]:
+def _resolve_metadata(catalog: Catalog, image: Image, input_dir: Path) -> dict[str, Release]:
     """Разрешённые выпуски из записанных ответов метаданных (`metadata/<tool>__<версия>.json`)."""
     resolved: dict[str, Release] = {}
     meta_dir = input_dir / "metadata"
@@ -145,4 +143,3 @@ def remove_stale_expected(name: str) -> list[str]:
             if relative not in result.files:
                 stale.append(relative)
     return stale
-

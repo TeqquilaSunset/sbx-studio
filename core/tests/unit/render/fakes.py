@@ -1,4 +1,4 @@
-"""Подложки для тестов рендера: мини-каталог, библиотека, двигатель, контекст.
+"""Подложки для тестов рендера: мини-каталог, библиотека, кэш и загрузчики.
 
 Мини-каталог собирается через `build_catalog` загрузчика — данные проходят те
 же проверки, что и встроенные каталоги. Хеш ассета инструмента `fake`
@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 from pathlib import Path
 from typing import Any
@@ -18,19 +17,15 @@ from ruamel.yaml import YAML
 from sbx_studio.catalogs.loader import build_catalog
 from sbx_studio.catalogs.models import Catalog, Release
 from sbx_studio.library.models import Image, NetworkGroup, Provider
-from sbx_studio.ops.models import LogLevel, Operation, OperationStatus
 from sbx_studio.render.ports import (
     AssetRef,
     CertificateSource,
     GroupSource,
     LibraryPort,
     MetadataFetcher,
-    OperationHandler,
     ProviderSource,
 )
-from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
-from sbx_studio.shared.text import Localized, Params
 
 # Содержимое, чей sha256 равен хешу ассета инструмента `fake` в мини-каталоге.
 FAKE_ASSET_CONTENT = b"fake-asset-content"
@@ -254,89 +249,6 @@ class FakeLibrary(LibraryPort):
         if name not in self.certificates:
             raise CodeError(ErrorBody(code="library.certificate_not_found", params={"name": name}))
         return CertificateSource(name, self.certificates[name])
-
-
-class FakeContext:
-    """Контекст операции-подложка: записи шагов, журнала и прогресса."""
-
-    def __init__(self) -> None:
-        self.steps: list[tuple[str, str, Params | None]] = []
-        self.logs: list[tuple[str, LogLevel]] = []
-        self.progresses: list[tuple[int | None, int | None, str | None, float | None]] = []
-        self._cancel = asyncio.Event()
-
-    def step(
-        self,
-        id: str,  # noqa: A002 - контракт ops
-        title: Localized,
-        status: Any,
-        detail: Params | None = None,
-    ) -> None:
-        self.steps.append((id, str(status), detail))
-
-    def log(self, text: str, level: LogLevel = LogLevel.INFO, stream: str = "stdout") -> None:
-        self.logs.append((text, level))
-
-    def progress(
-        self,
-        done: int | None = None,
-        total: int | None = None,
-        unit: str | None = None,
-        rate: float | None = None,
-    ) -> None:
-        self.progresses.append((done, total, unit, rate))
-
-    @property
-    def cancel(self) -> asyncio.Event:
-        return self._cancel
-
-    def secret(self, value: str) -> None:
-        return None
-
-    def step_ids(self) -> list[str]:
-        return [step_id for step_id, _status, _detail in self.steps]
-
-
-class FakeEngine:
-    """Двигатель операций-подложка: сохраняет обработчики для ручного запуска."""
-
-    def __init__(self) -> None:
-        self.submitted: list[dict[str, Any]] = []
-
-    def submit(
-        self,
-        handler: OperationHandler,
-        *,
-        type: str,  # noqa: A002 - контракт ops
-        title: Localized,
-        object: str | None = None,  # noqa: A002 - контракт ops
-        queue_class: str | None = None,
-        cancellable: bool = True,
-    ) -> Operation:
-        self.submitted.append(
-            {
-                "handler": handler,
-                "type": type,
-                "title": title,
-                "object": object,
-                "queue_class": queue_class,
-                "cancellable": cancellable,
-            }
-        )
-        return Operation(
-            id=f"op_{len(self.submitted)}",
-            type=type,
-            status=OperationStatus.QUEUED,
-            title=title,
-            object=object,
-            queue_class=queue_class,
-            cancellable=cancellable,
-            created_at=utcnow(),
-        )
-
-    async def run_last(self, ctx: FakeContext) -> None:
-        """Исполнить последний обработчик против подложки контекста."""
-        await self.submitted[-1]["handler"](ctx)
 
 
 class FakeFetcher:
