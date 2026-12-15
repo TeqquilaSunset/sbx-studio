@@ -106,6 +106,34 @@ def test_render_deterministic() -> None:
         assert content.endswith("\n")
 
 
+def test_render_env_of_tool_precedes_its_build_steps() -> None:
+    """Переменные инструмента стоят до его строк — действуют на шагах сборки
+    (CH-26: `dotnet --version` падал, пока переменная была только в конце);
+    переменные образа — в конце и перекрывают рецепты (10.8)."""
+    result = render_image(
+        name="mini",
+        image=make_image(tools=["fake"], env={"FAKE_HOME": "/opt/overridden", "NOTE": "x"}),
+        catalog=mini_catalog(),
+        groups=[],
+        provider=None,
+        certificates=[],
+    )
+    lines = result.files["kit.dockerfile"].splitlines()
+    header = lines.index("# --- tool: fake ---")
+    tool_env = lines.index('ENV FAKE_HOME="/opt/fake"')
+    first_step = next(
+        index
+        for index in range(header + 1, len(lines))
+        if lines[index].startswith(("COPY ", "RUN "))
+    )
+    environment = lines.index("# --- environment ---")
+    assert header < tool_env < first_step < environment
+    assert lines[environment + 1 : environment + 3] == [
+        'ENV FAKE_HOME="/opt/overridden"',
+        'ENV NOTE="x"',
+    ]
+
+
 def test_render_policy_sorted_and_deduplicated() -> None:
     """Хосты политики: сортировка, дедупликация, deny поверх, hostServices образа."""
     group = NetworkGroup(

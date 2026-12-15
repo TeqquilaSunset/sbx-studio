@@ -24,6 +24,10 @@ fi
 EOF
 
 # --- tool: dotnet ---
+ENV DOTNET_CLI_TELEMETRY_OPTOUT="1"
+ENV DOTNET_GENERATE_ASPNET_CERTIFICATE="false"
+ENV DOTNET_NOLOGO="1"
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT="1"
 COPY assets/dotnet-sdk-10.0.405-linux-x64.tar.gz /tmp/dotnet-sdk.tar.gz
 RUN mkdir -p /usr/share/dotnet && tar -xzf /tmp/dotnet-sdk.tar.gz -C /usr/share/dotnet \
  && rm /tmp/dotnet-sdk.tar.gz \
@@ -49,9 +53,6 @@ RUN update-ca-certificates
 
 # --- environment ---
 ENV DOTNET_CLI_TELEMETRY_OPTOUT="1"
-ENV DOTNET_GENERATE_ASPNET_CERTIFICATE="false"
-ENV DOTNET_NOLOGO="1"
-ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT="1"
 ENV NOTE="value with spaces"
 
 # --- agent configuration ---

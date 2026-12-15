@@ -16,7 +16,7 @@
   "outputs": {
     "checks.sh": "8e86f6b0a730acbe3ae252e124139c915f11bbaddf641655900ebf5f91add3e5",
     "instructions.md": "471878d4b44ce80d952bbc6395f09de8ff36285ce34f55a398ffef8c9a7c4aec",
-    "kit.dockerfile": "b969029cef4863910aaf38ed80bf18916b402cd749d1abb2c1187e82995bc2ed",
+    "kit.dockerfile": "f4c149fa45596c5bd800e34b20e43464acd195d1098b5203ad68323ad721b6b7",
     "kit.yaml": "9475cda88e138abcf3c17beceb03225ce7a2a73edb7b36e218eae16b1e97c4f2"
   },
   "assets": [
