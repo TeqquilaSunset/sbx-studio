@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from sbx_studio.ops.logs import (
     OperationLogWriter,
     check_operation_id,
 )
+from sbx_studio.platform.paths import long_path
 from sbx_studio.ops.models import LogLevel
 
 
@@ -215,3 +217,19 @@ def test_operation_id_validation(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         check_operation_id("")
     assert check_operation_id("op_abc-123") == "op_abc-123"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="предел 260 символов актуален только на Windows")
+async def test_deep_path_writer_round_trip(tmp_path: Path) -> None:
+    """Журнал в глубоком каталоге пишется и читается: префикс длинных путей (NFR-CMP-04)."""
+    deep = tmp_path
+    for _ in range(3):
+        deep = deep / ("d" * 100)
+    assert len(str(deep)) > 260
+    logs = OperationLogs(deep)
+    writer = OperationLogWriter(logs.path("op_deep"))
+    await writer.write("deep line")
+    await writer.close()
+    assert writer.size > 0
+    raw = Path(long_path(logs.path("op_deep"))).read_text(encoding="utf-8")
+    assert "deep line" in raw

@@ -6,6 +6,8 @@ import os
 import time
 from pathlib import Path
 
+import pytest
+
 from sbx_studio.library.models import Image
 from sbx_studio.render.render import RenderResult, render_image
 from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
@@ -108,3 +110,26 @@ def test_verify_kit_matches_hashes(tmp_path: Path) -> None:
     target.write_bytes(original)
     (kit_dir / next(iter(result.assets)).target).write_bytes(b"tampered payload")
     assert not verify_kit(kit_dir, result)  # хеш ассета не совпал
+
+
+@pytest.mark.skipif(os.name != "nt", reason="предел 260 символов актуален только на Windows")
+def test_write_and_verify_with_extended_length_root(tmp_path: Path) -> None:
+    """Кит пишется по корню с префиксом `\?\`: компоновка снимает корень через long_path.
+
+    Пакет render не импортирует platform (контракт «render — чистая функция»):
+    префикс ставит тот, кто передаёт каталог (RenderGateway), писатель не ломает
+    prefixed-пути — with_suffix, замена и чтение сохраняют `\?\`.
+    """
+    from sbx_studio.platform.paths import long_path
+
+    deep = tmp_path
+    for _ in range(3):
+        deep = deep / ("k" * 100)
+    assert len(str(deep)) > 260
+    result = render()
+    kit_dir = Path(long_path(deep))
+    report = write_kit(kit_dir, result)
+    assert report.removed == []
+    assert Path(long_path(deep / "kit.yaml")).is_file()
+    assert verify_kit(kit_dir, result, with_assets=False)
+    assert write_kit(kit_dir, result).clean  # повторная запись ничего не меняет

@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from sbx_studio.ops.models import LogLevel, LogLine, LogPage
+from sbx_studio.platform.paths import long_path
 from sbx_studio.shared.models import format_utc, utcnow
 
 DEFAULT_MAX_BYTES = 100 * 1024 * 1024  # предел файла журнала (10.6.4)
@@ -108,13 +109,18 @@ class OperationLogWriter:
                 self._pending[:0] = batch  # пакет возвращается на место, порядок сохранён
                 raise
 
+    def _fs_path(self) -> Path:
+        """Путь для файловых операций: с префиксом длинных путей (NFR-CMP-04)."""
+        return Path(long_path(self._path))
+
     def _write_batch(self, batch: list[LogLine]) -> int:
         """Пишет пакет и возвращает размер файла; синхронно — вызывается из потока."""
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        with self._path.open("a", encoding="utf-8", newline="\n") as handle:
+        fs_path = self._fs_path()
+        fs_path.parent.mkdir(parents=True, exist_ok=True)
+        with fs_path.open("a", encoding="utf-8", newline="\n") as handle:
             for line in batch:
                 handle.write(self._encode(line))
-        size = self._path.stat().st_size
+        size = fs_path.stat().st_size
         if size > self._max_bytes:
             size = self._truncate(size)
         return size
@@ -160,7 +166,7 @@ class OperationLogWriter:
         threshold = max(0, size - budget)  # минимальное смещение, при котором хвост влезает
         cut: int | None = None
         kept_newlines = 0
-        with self._path.open("rb") as handle:
+        with self._fs_path().open("rb") as handle:
             position = 0
             while position < size:
                 block = handle.read(_TRUNCATE_CHUNK)
@@ -198,9 +204,10 @@ class OperationLogWriter:
 
     def _rewrite_tail(self, marker: bytes, cut: int) -> int:
         """Переписывает файл как отметку плюс хвост после `cut`; возвращает новый размер."""
-        tmp = self._path.with_name(self._path.name + ".trunc")
+        fs_path = self._fs_path()
+        tmp = fs_path.with_name(fs_path.name + ".trunc")
         try:
-            with self._path.open("rb") as source, tmp.open("wb") as target:
+            with fs_path.open("rb") as source, tmp.open("wb") as target:
                 target.write(marker)
                 source.seek(cut)
                 while True:
@@ -208,11 +215,11 @@ class OperationLogWriter:
                     if not block:
                         break
                     target.write(block)
-            os.replace(tmp, self._path)
+            os.replace(tmp, fs_path)
         except OSError:
             tmp.unlink(missing_ok=True)
             raise
-        return self._path.stat().st_size
+        return fs_path.stat().st_size
 
 
 def _parse(raw: str) -> LogLine | None:

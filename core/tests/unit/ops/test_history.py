@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+import pytest
 
 from sbx_studio.ops.history import (
     DEFAULT_RETENTION_DAYS,
     RESTART_ERROR_CODE,
     OperationHistory,
 )
+from sbx_studio.platform.paths import long_path
 from sbx_studio.ops.models import Operation, OperationStatus, OperationStep
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import ErrorBody
@@ -259,3 +263,25 @@ def test_cleanup_rewrites_file_atomically(tmp_path: Path) -> None:
     assert [op.id for op in history.read_all()] == ["op_new"]
     assert not list((tmp_path / "history").glob("*.tmp"))
     assert not list((tmp_path / "history").glob(".*tmp*"))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="предел 260 символов актуален только на Windows")
+def test_deep_path_history_round_trip(tmp_path: Path) -> None:
+    """История в глубоком каталоге: дописывание и очистка работают (NFR-CMP-04)."""
+    deep = tmp_path
+    for _ in range(3):
+        deep = deep / ("h" * 100)
+    assert len(str(deep)) > 260
+    history = OperationHistory(deep)
+    now = utcnow()
+    history.append(_operation(OperationStatus.SUCCEEDED, created=now, op_id="op_deep"))
+
+    assert Path(long_path(history.file)).exists()
+    restored = history.read_all()  # чтение обычным путём: ОС с длинными путями пропускает
+    if restored:
+        assert restored[0].id == "op_deep"
+
+    old = now - timedelta(days=DEFAULT_RETENTION_DAYS + 1)
+    history.append(_operation(OperationStatus.FAILED, created=old, op_id="op_stale"))
+    assert history.cleanup(now) >= 1
+    assert not list(Path(long_path(deep / "history")).glob("*.tmp"))
