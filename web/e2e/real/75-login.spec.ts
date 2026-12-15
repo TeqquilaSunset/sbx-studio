@@ -45,7 +45,9 @@ test('вход в Docker: терминал, ссылка входа и стат�
   await page.goto('/login')
   await expect(page.getByRole('heading', { name: strings.title })).toBeVisible()
   const widget = page.getByRole('region', { name: strings.widgetLabel })
-  await expect(widget.getByText(strings.none)).toBeVisible()
+  // Статусы — точным совпадением: строка транскрипта «You are signed in …»
+  // на английском содержит те же слова, что и подпись статуса
+  await expect(widget.getByText(strings.none, { exact: true })).toBeVisible()
 
   await widget.getByRole('button', { name: strings.start }).click()
 
@@ -65,7 +67,9 @@ test('вход в Docker: терминал, ссылка входа и стат�
   ).toBeVisible()
 
   // Демо-запись diagnose говорит authenticated — статус становится «Авторизован»
-  await expect(widget.getByText(strings.authenticated)).toBeVisible({
+  await expect(
+    widget.getByText(strings.authenticated, { exact: true }),
+  ).toBeVisible({
     timeout: 15_000,
   })
   await expect(
