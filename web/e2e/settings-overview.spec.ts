@@ -43,6 +43,29 @@ test('настройки: тема и язык применяются без п�
   expect(await noReloadKept(page)).toBe(true)
 })
 
+test('настройки: корневая папка рабочих папок сохраняется (FR-APP-02)', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  const section = page.getByRole('region', { name: 'Рабочие папки' })
+  const field = section.getByLabel('Корневая папка новых рабочих папок')
+  await expect(field).toHaveValue('')
+
+  await field.fill('C:/sbx-e2e/workspaces')
+  const save = section.getByRole('button', { name: 'Сохранить' })
+  await save.click()
+  // После сохранения черновик совпадает со значением: кнопка неактивна
+  await expect(save).toBeDisabled()
+  await expect(field).toHaveValue('C:/sbx-e2e/workspaces')
+
+  // Очистка — «по умолчанию»
+  await field.fill('')
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(save).toBeDisabled()
+  await expect(field).toHaveValue('')
+})
+
 test('настройки: библиотека добавляется в список', async ({ page }) => {
   await page.goto('/settings')
   await expect(

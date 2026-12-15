@@ -45,6 +45,12 @@
     "addError": "Library was not added",
     "actionFailed": "The action was not completed"
   },
+  "workspaces": {
+    "title": "Workspaces",
+    "root": "Root folder for new workspaces",
+    "rootHint": "New sandbox workspace folders are created here; empty — default folders",
+    "save": "Save"
+  },
   "server": {
     "title": "Server",
     "port": "Port",

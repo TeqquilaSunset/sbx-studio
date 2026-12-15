@@ -48,6 +48,9 @@ describe('SettingsPage (T-1.8.1)', () => {
       screen.getByRole('heading', { name: 'Библиотеки образов' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Сервер' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Рабочие папки' }),
+    ).toBeInTheDocument()
     // Библиотека из настроек заглушки в таблице
     expect(await screen.findByText('Демо-библиотека')).toBeInTheDocument()
   })
@@ -82,6 +85,38 @@ describe('SettingsPage (T-1.8.1)', () => {
     ).toBeInTheDocument()
     await waitFor(async () => {
       expect((await api.getSettings()).language).toBe('en')
+    })
+  })
+
+  it('корневая папка рабочих папок сохраняется; пустое значение — по умолчанию (FR-APP-02)', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    const section = await screen.findByRole('region', {
+      name: 'Рабочие папки',
+    })
+    const field = within(section).getByLabelText(
+      'Корневая папка новых рабочих папок',
+    )
+    // По умолчанию поле пустое
+    expect(field).toHaveValue('')
+
+    await user.type(field, 'C:/sbx/workspaces')
+    const save = within(section).getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeEnabled()
+    await user.click(save)
+    await waitFor(async () => {
+      expect((await api.getSettings()).workspacesRoot).toBe('C:/sbx/workspaces')
+    })
+    // После сохранения черновик совпадает со значением: кнопка неактивна
+    await waitFor(() => expect(save).toBeDisabled())
+
+    // Очистка поля — «по умолчанию»: в настройках null
+    await user.clear(field)
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    await waitFor(async () => {
+      expect((await api.getSettings()).workspacesRoot).toBeNull()
     })
   })
 
