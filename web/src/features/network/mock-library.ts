@@ -354,7 +354,6 @@ function renderOperation(id: string, status: Operation['status']): Operation {
         id: 'render',
         title: { code: 'op.step.render' },
         status: status === 'succeeded' ? 'succeeded' : 'running',
-        detail: null,
         startedAt: nowIso(),
         finishedAt: status === 'succeeded' ? nowIso() : null,
       },

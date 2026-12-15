@@ -68,7 +68,7 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   const deny = new Map<number, string>()
   const services = new Map<number, string>()
   const details: ErrorBody['details'] = []
-  for (const detail of body.details) {
+  for (const detail of body.details ?? []) {
     const key = detail.key ?? ''
     const listMatch = /^network\.(allow|deny|hostServices)\.(\d+)$/.exec(key)
     const listName = listMatch?.[1]

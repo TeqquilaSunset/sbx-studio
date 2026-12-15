@@ -4,7 +4,7 @@
 // Типы сверены с ядром: core/sbx_studio/api/{library,network,images}.py,
 // library/service.py (DocumentSummary, DocumentEnvelope, SourceFile).
 
-import type { ErrorBody, Operation } from '@/shared/api/contracts'
+import type { ErrorBody, ErrorDetail, Operation } from '@/shared/api/contracts'
 
 /** Краткое описание документа для списков (DocumentSummary ядра) */
 export interface DocumentSummary {
@@ -21,16 +21,8 @@ export interface DocumentEnvelope {
   modifiedAt: string
 }
 
-/** Одна подробность ошибки (Issue ядра, раздел 10.9) */
-export interface LibraryIssue {
-  file?: string | null
-  key?: string | null
-  line?: number | null
-  column?: number | null
-  code: string
-  params?: Record<string, string | number>
-  hint?: string | null
-}
+/** Одна подробность ошибки — Issue из схемы ядра (раздел 10.9) */
+export type LibraryIssue = ErrorDetail
 
 /** Результат проверки: предупреждения не делают проверку неудачной */
 export interface ValidateResult {

@@ -47,7 +47,7 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   const lines = new Map<number, string>()
   const fields = new Map<string, string>()
   const details: ErrorBody['details'] = []
-  for (const detail of body.details) {
+  for (const detail of body.details ?? []) {
     const key = detail.key ?? ''
     const hostIndex = /^hosts\.(\d+)$/.exec(key)?.[1]
     if (hostIndex !== undefined) {

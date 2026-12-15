@@ -42,7 +42,7 @@ export function ApiErrorCard({
           namespaces,
         )}
       </p>
-      {error.details.length > 0 ? (
+      {error.details && error.details.length > 0 ? (
         <div className="flex flex-col gap-1">
           <p className="m-0 text-md font-medium text-fg-muted">
             {t('ui:errorCard.why')}
@@ -62,7 +62,7 @@ export function ApiErrorCard({
           </ul>
         </div>
       ) : null}
-      {error.hints.length > 0 ? (
+      {error.hints && error.hints.length > 0 ? (
         <div className="flex flex-col gap-1">
           <p className="m-0 text-md font-medium text-fg-muted">
             {t('ui:errorCard.whatToDo')}

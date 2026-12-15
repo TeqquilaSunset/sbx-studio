@@ -7,7 +7,7 @@ import type { i18n as I18nInstance } from 'i18next'
 
 import type { LibraryIssue } from '@/features/images/api-types'
 
-const PARAM_KEYS = ['file', 'key', 'line', 'column'] as const
+const PLACE_KEYS = ['file', 'key', 'line', 'column'] as const
 
 /** Текст одной подробности по коду и параметрам */
 export function issueText(
@@ -15,10 +15,10 @@ export function issueText(
   issue: Pick<LibraryIssue, 'code' | 'params'>,
   namespaces: string[] = ['network'],
 ): string {
-  const params: Record<string, string | number> = { ...(issue.params ?? {}) }
-  for (const key of PARAM_KEYS) {
+  const params: Record<string, unknown> = { ...(issue.params ?? {}) }
+  for (const key of PLACE_KEYS) {
     const value = (issue as LibraryIssue)[key]
-    if (value !== undefined && value !== null && params[key] === undefined) {
+    if (value != null && params[key] === undefined) {
       params[key] = value
     }
   }
