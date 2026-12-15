@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
-import { resetMockLibrary } from '@/features/network/mock-library'
+import { resetMockLibrary } from '@/shared/api/mock/world'
 import { ImageEditor } from './ImageEditor'
 
 function renderWithClient(ui: React.ReactElement) {

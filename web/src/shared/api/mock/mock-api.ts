@@ -1,8 +1,14 @@
-// Режим-заглушка без ядра (VITE_API_MODE=mock): имитация API и событий
+// Режим-заглушка без ядра (VITE_API_MODE=mock): полная реализация SbxApi
 // в памяти. Три операции — успешная, с ошибкой и бесконечная «долгая»
 // с потоком строк (отменяемая, после отмены cancelling → interrupted);
 // статус с demo: true; вход считается выполненным.
+//
+// Документы библиотеки (группы, образы, рендер) живут в мире-заглушке
+// (world.ts). Мир тянет зависимость `yaml`, поэтому подключается ленивым
+// import() — только в режиме-заглушке; в производственной сборке ветка
+// вырезается и `yaml` в чанки не попадает.
 
+import { ApiError } from '../client'
 import type {
   EventConnectionState,
   EventsConnection,
@@ -10,17 +16,43 @@ import type {
   SbxApi,
 } from '../client'
 import type {
-  LibraryRef,
-  LogLine,
+  BrowseResult,
+  LibraryCreateRequest,
+  LibraryOut,
   Operation,
   SbxEvent,
   Settings,
   SettingsPatch,
   SystemStatus,
+  ValidateOut,
 } from '../contracts'
+import type { LibraryRef, LogLine } from '../contracts'
+
+/** Тип модуля мира: грузится ленивым import() (только режим-заглушка) */
+type WorldModule = typeof import('./world')
 
 const CANCEL_GRACE_MS = 2_000
 const STREAM_INTERVAL_MS = 300
+
+/*
+   Мир тяжёлый (yaml): подключается один раз и только по требованию.
+   Ветку import() охраняет проверка режима — при сборке без
+   VITE_API_MODE=mock она ложная, и мир в сборку не попадает.
+*/
+let worldPromise: Promise<WorldModule> | null = null
+
+function world(): Promise<WorldModule> {
+  if (import.meta.env.VITE_API_MODE === 'mock') {
+    worldPromise ??= import('./world')
+    return worldPromise
+  }
+  return Promise.reject(
+    new Error('mock: world is available only in mock mode'),
+  )
+}
+
+/** Пути, в которых у заглушки «лежит» манифест библиотеки */
+const manifestPaths = new Set<string>(['C:/sbx-demo/library'])
 
 interface MockEntry {
   op: Operation
@@ -79,10 +111,42 @@ const cloneSettings = (settings: Settings): Settings => ({
 */
 let settingsStore = seedSettings()
 
-/** Тестам: вернуть настройки заглушки к значениям по умолчанию */
+/** Тестам: вернуть настройки заглушки (и мир библиотеки) к значениям по умолчанию */
 export function resetMockSettings(): void {
   settingsStore = seedSettings()
+  manifestPaths.clear()
+  manifestPaths.add('C:/sbx-demo/library')
 }
+
+/** lib-xxxxxxxx по образцу ядра (store/settings.py) */
+function newLibraryId(): string {
+  const bytes = new Uint8Array(4)
+  crypto.getRandomValues(bytes)
+  return (
+    'lib-' + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+  )
+}
+
+const basename = (path: string): string => {
+  const parts = path.split(/[\\/]/).filter((part) => part !== '')
+  return parts.at(-1) ?? path
+}
+
+/** Текущая библиотека — одна из списка (правило store._normalize ядра) */
+function normalizeCurrent(settings: Settings): Settings {
+  const ids = (settings.libraries ?? []).map((library) => library.id)
+  if (!settings.currentLibrary || !ids.includes(settings.currentLibrary)) {
+    settings.currentLibrary = ids[0] ?? null
+  }
+  return settings
+}
+
+const libraryOut = (ref: LibraryRef): LibraryOut => ({
+  id: ref.id,
+  name: ref.name,
+  path: ref.path,
+  isCurrent: ref.id === settingsStore.currentLibrary,
+})
 
 function buildFiniteLog(startedAt: string): LogLine[] {
   const base = new Date(startedAt).getTime()
@@ -464,6 +528,50 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     }, STREAM_INTERVAL_MS)
   }
 
+  // --- Библиотеки: над настройками, правила ошибок — как в ядре (FR-LIB-01) ---
+
+  const requireLibraryRef = (id: string): LibraryRef => {
+    const ref = (settingsStore.libraries ?? []).find(
+      (library) => library.id === id,
+    )
+    if (!ref) {
+      throw new ApiError(404, {
+        code: 'library.not_found',
+        params: { id },
+        technical: `mock: library ${id} not found`,
+        details: [],
+        hints: [],
+      })
+    }
+    return ref
+  }
+
+  const normalizePath = (path: string): string =>
+    path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+
+  const attach = (ref: LibraryRef): LibraryOut => {
+    const next = cloneSettings(settingsStore)
+    next.libraries = [...(next.libraries ?? []), { ...ref }]
+    if (!next.currentLibrary) next.currentLibrary = ref.id
+    settingsStore = next
+    return libraryOut(ref)
+  }
+
+  /** Ошибка с кодом ядра: коды переводятся словарями интерфейса */
+  const libraryError = (
+    status: number,
+    code: string,
+    params: Record<string, string>,
+    technical: string,
+  ): ApiError =>
+    new ApiError(status, {
+      code,
+      params,
+      technical,
+      details: [],
+      hints: [],
+    })
+
   return {
     mode: 'mock',
 
@@ -506,13 +614,196 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
           ;(next as Record<string, unknown>)[key] = value
         }
       }
-      // Как store._normalize: текущая библиотека — одна из списка
-      const ids = (next.libraries ?? []).map((library) => library.id)
-      if (!next.currentLibrary || !ids.includes(next.currentLibrary)) {
-        next.currentLibrary = ids[0] ?? null
-      }
-      settingsStore = next
+      settingsStore = normalizeCurrent(next)
       return cloneSettings(settingsStore)
+    },
+
+    async listLibraries() {
+      return (settingsStore.libraries ?? []).map(libraryOut)
+    },
+
+    async createOrAttachLibrary(request: LibraryCreateRequest) {
+      const path = request.path.trim()
+      if (path === '') {
+        throw libraryError(400, 'library.path_invalid', { path }, 'mock: empty path')
+      }
+      const normalized = normalizePath(path)
+      const attached = (settingsStore.libraries ?? []).find(
+        (library) => normalizePath(library.path) === normalized,
+      )
+      if (attached) {
+        throw libraryError(
+          409,
+          'library.already_attached',
+          { path },
+          'mock: path is already attached',
+        )
+      }
+      const trimmedName = request.name?.trim()
+      const name =
+        trimmedName !== undefined && trimmedName !== ''
+          ? trimmedName
+          : basename(path)
+      if (name === '') {
+        throw libraryError(400, 'library.name_invalid', { name }, 'mock: empty name')
+      }
+      if (request.create) {
+        // Как ядро: в папке уже есть манифест — создавать нельзя
+        if (manifestPaths.has(normalized)) {
+          throw libraryError(
+            409,
+            'library.already_exists',
+            { path },
+            'mock: library already exists at path',
+          )
+        }
+        manifestPaths.add(normalized)
+      } else if (!manifestPaths.has(normalized)) {
+        throw libraryError(
+          400,
+          'library.manifest_missing',
+          { path },
+          'mock: no library.yaml at path',
+        )
+      }
+      return attach({ id: newLibraryId(), name, path })
+    },
+
+    async renameLibrary(id: string, name: string) {
+      const ref = requireLibraryRef(id)
+      const trimmed = name.trim()
+      if (trimmed === '') {
+        throw libraryError(
+          400,
+          'library.name_invalid',
+          { name },
+          'mock: empty name',
+        )
+      }
+      const next = cloneSettings(settingsStore)
+      next.libraries = (next.libraries ?? []).map((library) =>
+        library.id === id ? { ...library, name: trimmed } : library,
+      )
+      settingsStore = next
+      return { ...libraryOut(ref), name: trimmed }
+    },
+
+    async removeLibrary(id: string) {
+      requireLibraryRef(id)
+      if ((settingsStore.libraries ?? []).length <= 1) {
+        throw libraryError(
+          409,
+          'library.last_one',
+          { id },
+          'mock: cannot remove the last library',
+        )
+      }
+      const next = cloneSettings(settingsStore)
+      next.libraries = (next.libraries ?? []).filter(
+        (library) => library.id !== id,
+      )
+      settingsStore = normalizeCurrent(next)
+    },
+
+    async currentLibrary() {
+      const ref = (settingsStore.libraries ?? []).find(
+        (library) => library.id === settingsStore.currentLibrary,
+      )
+      if (!ref) {
+        throw libraryError(
+          409,
+          'library.no_current',
+          {},
+          'mock: no current library',
+        )
+      }
+      return {
+        id: ref.id,
+        name: ref.name,
+        path: ref.path,
+        manifest: {},
+        counters: { groups: 3, images: 3, providers: 0, stores: 0 },
+      }
+    },
+
+    async libraryFileSource(path: string) {
+      return (await world()).mockFileSource(path)
+    },
+
+    async validateLibrary(): Promise<ValidateOut> {
+      return (await world()).mockValidateLibrary()
+    },
+
+    async browseDirectories(path?: string): Promise<BrowseResult> {
+      // Заглушка браузера: синтетическое дерево без обращения к диску
+      if (!path) {
+        return {
+          path: null,
+          parent: null,
+          entries: [
+            { name: 'C:', path: 'C:/', kind: 'drive', hasManifest: false },
+            { name: 'D:', path: 'D:/', kind: 'drive', hasManifest: false },
+          ],
+        }
+      }
+      const parent = path.includes('/')
+        ? path.slice(0, path.lastIndexOf('/')) || null
+        : null
+      return {
+        path,
+        parent,
+        entries: [
+          { name: '..', path: parent ?? path, kind: 'folder', hasManifest: false },
+        ],
+      }
+    },
+
+    async listNetworkGroups() {
+      return (await world()).mockListGroups()
+    },
+
+    async readNetworkGroup(id: string) {
+      return (await world()).mockReadGroup(id)
+    },
+
+    async saveNetworkGroup(id, document, baseHash) {
+      return (await world()).mockSaveGroup(
+        id,
+        document as Parameters<WorldModule['mockSaveGroup']>[1],
+        baseHash,
+      )
+    },
+
+    async deleteNetworkGroup(id: string) {
+      ;(await world()).mockDeleteGroup(id)
+    },
+
+    async listImages() {
+      return (await world()).mockListImages()
+    },
+
+    async readImage(id: string) {
+      return (await world()).mockReadImage(id)
+    },
+
+    async saveImage(id, document, baseHash) {
+      return (await world()).mockSaveImage(
+        id,
+        document as Parameters<WorldModule['mockSaveImage']>[1],
+        baseHash,
+      )
+    },
+
+    async submitImageValidate(id: string) {
+      return (await world()).mockSubmitValidate(id)
+    },
+
+    async submitImageRender(id: string) {
+      return (await world()).mockSubmitRender(id)
+    },
+
+    async readImageRender(id: string) {
+      return (await world()).mockReadRender(id)
     },
 
     async listOperations(limit = 50) {

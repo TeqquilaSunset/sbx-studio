@@ -99,6 +99,13 @@
     "hint": {
       "relaxRequirement": "Relax the version requirement in the image description",
       "checkRegistry": "Check registry availability and retry the operation"
+    },
+    "image": {
+      "render": "Render preview {{name}}",
+      "validate": "Validate image {{name}}"
+    },
+    "library": {
+      "check": "Library check"
     }
   },
   "image": {
@@ -106,5 +113,18 @@
       "cargoVersion": "Image {{image}} validation stopped: crate {{crate}} does not match the requirement",
       "badRequirement": "In file {{file}}, line {{line}}: requirement {{crate}} {{requirement}} is not satisfiable"
     }
+  },
+  "step": {
+    "render": {
+      "load": "Reading the description",
+      "resolve": "Resolving versions",
+      "render": "Rendering kit files",
+      "assets": "Placing assets",
+      "write": "Writing the kit",
+      "verify": "Verifying by hashes"
+    },
+    "kit": "Kit check",
+    "check": "Library check",
+    "report": "Check report"
   }
 }

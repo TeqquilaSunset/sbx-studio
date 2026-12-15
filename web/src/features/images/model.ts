@@ -3,6 +3,14 @@
 // Неизвестные поля ядром запрещены (extra="forbid"); release — только для
 // агента opencode (проверка ядра _release_only_for_opencode).
 
+import type { ErrorDetail } from '@/shared/api/contracts'
+
+/** Итог проверки образа в кеше сеанса: кладёт ChecksTab, читает список образов */
+export interface ValidateSummary {
+  ok: boolean
+  issues: ErrorDetail[]
+}
+
 export type AgentKind = 'opencode' | 'shell'
 
 export interface ImageAgentDocument {

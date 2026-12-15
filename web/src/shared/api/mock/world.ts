@@ -1,23 +1,27 @@
-// Библиотека режима-заглушки: сетевые группы, образы и исходники в памяти
+// Мир-заглушки: сетевые группы, образы, исходники и операции рендера в памяти
 // (VITE_API_MODE=mock). Мир один на приложение — образы ссылаются на группы,
 // удаление используемой группы даёт 409, как в ядре (FR-LIB-03).
-// Файл общий для features/network и features/images: мир библиотеки цельный.
+// Загружается лениво (import() только в режиме-заглушке): тянет зависимость
+// `yaml`, которой в производственной сборке быть не должно.
+// Поведение повторяет контракты ядра: проверка и рендер образа — операции
+// (202 и объект), результат рендера — render.json с хешами.
 
-import { ApiError } from '@/shared/api'
-import type { ErrorBody } from '@/shared/api/contracts'
-import type { Operation } from '@/shared/api/contracts'
+import { ApiError } from '../client'
 import type {
   DocumentEnvelope,
   DocumentSummary,
-  RenderResult,
+  ErrorBody,
+  Issue,
+  Operation,
+  OperationStep,
+  RenderManifest,
   SourceFile,
-  ValidateResult,
-} from '@/features/images/api-types'
+  ValidateOut,
+} from '../contracts'
 
-import { collectHostIssues, checkHostService } from './host-entry'
-import type { NetworkGroupDocument } from './model'
-import { normalizeGroupDocument } from './model'
-import { documentToYaml, lineOfKey, lineOfValue } from './mock-yaml'
+import { collectHostIssues, checkHostService } from '@/features/network/host-entry'
+import type { NetworkGroupDocument } from '@/features/network/model'
+import { normalizeGroupDocument } from '@/features/network/model'
 import {
   isValidEnvName,
   isValidImageId,
@@ -26,6 +30,7 @@ import {
   toolEntryName,
   type ImageDocument,
 } from '@/features/images/model'
+import { documentToYaml, lineOfKey, lineOfValue } from './yaml-text'
 
 interface MockDoc {
   document: NetworkGroupDocument | ImageDocument
@@ -35,6 +40,8 @@ interface MockDoc {
 
 const groups = new Map<string, MockDoc>()
 const images = new Map<string, MockDoc>()
+/** Образы, для которых рендер уже выполнялся: иначе render.not_rendered */
+const rendered = new Set<string>()
 
 const nowIso = () => new Date().toISOString()
 
@@ -51,6 +58,7 @@ function hashOf(value: unknown): string {
 function seed(): void {
   groups.clear()
   images.clear()
+  rendered.clear()
   const at = (minutes: number) =>
     new Date(Date.now() - minutes * 60_000).toISOString()
 
@@ -264,157 +272,13 @@ const isGroupDoc = (
 ): doc is NetworkGroupDocument =>
   Array.isArray((doc as NetworkGroupDocument).hosts)
 
-/** Проверка образа на режиме-заглушке: правила ядра по сохранённому документу */
-function validateImageMock(id: string): ValidateResult {
-  const doc = requireDoc(images, id, 'images')
-  const image = doc.document as ImageDocument
-  const source = documentToYaml(
-    doc.document as unknown as Record<string, unknown>,
-  )
-  const issues: ValidateResult['issues'] = []
-
-  if (!isValidImageVersion(image.version)) {
-    issues.push({
-      key: 'version',
-      line: lineOfValue(source, image.version),
-      code: 'schema.field_invalid',
-      params: {
-        reason: 'string_pattern',
-        message: 'version must be MAJOR.MINOR.PATCH',
-      },
-    })
-  }
-  const pushHosts = (keyPath: string, entries: string[]) => {
-    const { byIndex } = collectHostIssues(entries)
-    for (const [index, rules] of byIndex) {
-      for (const rule of rules) {
-        issues.push({
-          key: `${keyPath}.${index}`,
-          line: lineOfValue(source, entries[index] ?? ''),
-          code: rule.code,
-          params: rule.params,
-        })
-      }
-    }
-  }
-  pushHosts('network.allow', image.network.allow)
-  pushHosts('network.deny', image.network.deny)
-  for (const [index, service] of image.network.hostServices.entries()) {
-    const rule = checkHostService(service)
-    if (rule) {
-      issues.push({
-        key: `network.hostServices.${index}`,
-        line: lineOfValue(source, service),
-        code: rule.code,
-        params: rule.params,
-      })
-    }
-  }
-  for (const [index, name] of image.tools.map(toolEntryName).entries()) {
-    if (name !== '' && image.tools.map(toolEntryName).indexOf(name) !== index) {
-      issues.push({
-        key: `tools[${index}]`,
-        line: lineOfValue(source, name),
-        code: 'tool.duplicate',
-        params: { value: name },
-      })
-    }
-  }
-  for (const name of Object.keys(image.env)) {
-    if (!isValidEnvName(name)) {
-      issues.push({
-        key: `env.${name}`,
-        line: lineOfKey(source, name) ?? lineOfValue(source, name),
-        code: 'env.invalid_name',
-        params: { name },
-      })
-    }
-  }
-  const ok = issues.every(
-    (issue) => issue.code === 'host.duplicate' || issue.code === 'host.covered',
-  )
-  return { ok, issues }
-}
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-function renderOperation(id: string, status: Operation['status']): Operation {
-  return {
-    id: `render-${id}`,
-    type: 'image.render',
-    status,
-    title: { code: 'op.title.image.render', params: { image: id } },
-    object: id,
-    queueClass: 'render',
-    createdAt: nowIso(),
-    startedAt: nowIso(),
-    finishedAt: status === 'running' ? null : nowIso(),
-    steps: [
-      {
-        id: 'render',
-        title: { code: 'op.step.render' },
-        status: status === 'succeeded' ? 'succeeded' : 'running',
-        startedAt: nowIso(),
-        finishedAt: status === 'succeeded' ? nowIso() : null,
-      },
-    ],
-    progress: null,
-    cancellable: false,
-    logSize: 0,
-    logLines: 0,
-    error: null,
-  }
-}
-
-/** Предпросмотр рендера на заглушке: файлы кита, полученные из документа */
-function renderResultMock(id: string): RenderResult {
-  const doc = requireDoc(images, id, 'images')
-  const image = doc.document as ImageDocument
-  return {
-    files: [
-      {
-        path: `images/${id}/kit/kit.yaml`,
-        content: documentToYaml(
-          doc.document as unknown as Record<string, unknown>,
-        ),
-      },
-      {
-        path: `images/${id}/kit/Dockerfile`,
-        content: [
-          `# Rendered from images/${id}.yaml (demo)`,
-          'FROM ubuntu:24.04',
-          '',
-          'RUN apt-get update \\',
-          '    && apt-get install -y --no-install-recommends ca-certificates',
-        ].join('\n'),
-      },
-      {
-        path: `images/${id}/kit/checks.yaml`,
-        content: [
-          '# Сценарий проверок (demo)',
-          `- name: smoke`,
-          `  cmd: ["/bin/true"]`,
-        ].join('\n'),
-      },
-      {
-        path: `images/${id}/kit/agent.json`,
-        content: JSON.stringify(
-          { autostart: image.server.autostart, port: image.server.port },
-          null,
-          2,
-        ),
-      },
-    ],
-  }
-}
-
-// --- Проверка при сохранении (как в ядре: validate_document до записи) ---
+// --- Проверка документов (как в ядре: validate_document до записи) ---
 
 /** Проверка документа группы; ошибки не дают сохранить файл */
 function validateGroupDoc(
   document: NetworkGroupDocument,
-): ValidateResult['issues'] {
-  const issues: ValidateResult['issues'] = []
+): Issue[] {
+  const issues: Issue[] = []
   if (document.title.trim() === '') {
     issues.push({
       key: 'title',
@@ -451,8 +315,8 @@ function validateGroupDoc(
 }
 
 /** Проверка документа образа; ошибки не дают сохранить файл */
-function validateImageDoc(document: ImageDocument): ValidateResult['issues'] {
-  const issues: ValidateResult['issues'] = []
+function validateImageDoc(document: ImageDocument): Issue[] {
+  const issues: Issue[] = []
   if (document.title.trim() === '') {
     issues.push({
       key: 'title',
@@ -517,12 +381,15 @@ function validateImageDoc(document: ImageDocument): ValidateResult['issues'] {
   return issues
 }
 
+/** Предупреждения не делают проверку неудачной (правило ядра FR-LIB-04) */
+const isWarning = (issue: Issue): boolean =>
+  issue.code === 'host.duplicate' || issue.code === 'host.covered'
+
 function saveValidationError(
   kind: string,
   id: string,
-  issues: ValidateResult['issues'],
+  issues: Issue[],
 ): ApiError {
-  // Подробности в теле ошибки — ErrorBody из контракта каркаса: без null
   const details: ErrorBody['details'] = issues.map((issue) => ({
     ...(issue.file != null ? { file: issue.file } : {}),
     ...(issue.key != null ? { key: issue.key } : {}),
@@ -539,6 +406,34 @@ function saveValidationError(
     details,
     hints: [],
   })
+}
+
+// --- Проверка библиотеки (как в ядре: POST /library/validate, синхронно) ---
+
+/** Полная проверка библиотеки: все группы и образы, предупреждения не мешают ok */
+export function mockValidateLibrary(): ValidateOut {
+  const issues: ValidateOut['issues'] = []
+  for (const [id, doc] of groups) {
+    issues.push(
+      ...validateGroupDoc(doc.document as NetworkGroupDocument).map((issue) =>
+        withFile(issue, `groups/${id}.yaml`),
+      ),
+    )
+  }
+  for (const [id, doc] of images) {
+    issues.push(
+      ...validateImageDoc(doc.document as ImageDocument).map((issue) =>
+        withFile(issue, `images/${id}.yaml`),
+      ),
+    )
+  }
+  const ok = issues.every((issue) => isWarning(issue))
+  return { ok, issues }
+}
+
+/** Подробности проверки носят имя файла (как Issue ядра) */
+function withFile(issue: Issue, file: string): Issue {
+  return { ...issue, file: issue.file ?? file }
 }
 
 // --- Маршруты сетевых групп ---
@@ -558,9 +453,7 @@ export function mockSaveGroup(
 ): DocumentEnvelope {
   const normalized = normalizeGroupDocument(document)
   const issues = validateGroupDoc(normalized)
-  const errors = issues.filter(
-    (issue) => issue.code !== 'host.duplicate' && issue.code !== 'host.covered',
-  )
+  const errors = issues.filter((issue) => !isWarning(issue))
   if (errors.length > 0) throw saveValidationError('groups', id, errors)
   return writeDoc(groups, id, normalized, baseHash, 'group')
 }
@@ -602,29 +495,12 @@ export function mockSaveImage(
 ): DocumentEnvelope {
   const normalized = normalizeImageDocumentForSave(document)
   const issues = validateImageDoc(normalized)
-  const errors = issues.filter(
-    (issue) => issue.code !== 'host.duplicate' && issue.code !== 'host.covered',
-  )
+  const errors = issues.filter((issue) => !isWarning(issue))
   if (errors.length > 0) throw saveValidationError('images', id, errors)
   return writeDoc(images, id, normalized, baseHash, 'image')
 }
 
-export async function mockValidateImage(id: string): Promise<ValidateResult> {
-  await sleep(300)
-  return validateImageMock(id)
-}
-
-export async function mockRequestRender(id: string): Promise<Operation> {
-  requireDoc(images, id, 'images')
-  await sleep(600)
-  return renderOperation(id, 'succeeded')
-}
-
-export function mockRenderResult(id: string): RenderResult {
-  return renderResultMock(id)
-}
-
-/** Исходник файла библиотеки: группы/<имя>.yaml, images/<имя>.yaml */
+/** Исходник файла библиотеки: groups/<имя>.yaml, images/<имя>.yaml */
 export function mockFileSource(path: string): SourceFile {
   const groupMatch = /^groups\/([\w-]+)\.yaml$/.exec(path)
   const imageMatch = /^images\/([\w-]+)\.yaml$/.exec(path)
@@ -638,5 +514,238 @@ export function mockFileSource(path: string): SourceFile {
     content: documentToYaml(doc.document as unknown as Record<string, unknown>),
     hash: doc.hash,
     modifiedAt: doc.modifiedAt,
+  }
+}
+
+// --- Операции проверки и рендера (как в ядре: 202 и объект операции) ---
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const step = (
+  id: string,
+  status: OperationStep['status'],
+  detail: Record<string, string | number | boolean> = {},
+): OperationStep => {
+  const at = nowIso()
+  return {
+    id,
+    title: { code: `step.render.${id}` },
+    status,
+    detail,
+    startedAt: status === 'pending' ? null : at,
+    finishedAt: status === 'pending' || status === 'running' ? null : at,
+  }
+}
+
+function operation(
+  id: string,
+  type: 'image.render' | 'image.validate',
+  status: Operation['status'],
+  steps: OperationStep[],
+  error: ErrorBody | null,
+): Operation {
+  const at = nowIso()
+  const done = status !== 'running' && status !== 'queued'
+  return {
+    id: `mock-${type}-${id}`,
+    type,
+    status,
+    title: {
+      code:
+        type === 'image.render' ? 'op.image.render' : 'op.image.validate',
+      params: { name: id },
+    },
+    object: id,
+    queueClass: 'render',
+    createdAt: at,
+    startedAt: at,
+    finishedAt: done ? at : null,
+    steps,
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error,
+  }
+}
+
+/**
+ * Проверка образа на заглушке: правила сохранённого документа как ошибки
+ * операции `image.validate` — по завершению список в error.details.
+ */
+export async function mockSubmitValidate(id: string): Promise<Operation> {
+  const doc = requireDoc(images, id, 'images')
+  await sleep(300)
+  const image = doc.document as ImageDocument
+  const source = documentToYaml(
+    doc.document as unknown as Record<string, unknown>,
+  )
+  const issues: Issue[] = []
+
+  if (!isValidImageVersion(image.version)) {
+    issues.push({
+      key: 'version',
+      line: lineOfValue(source, image.version),
+      code: 'schema.field_invalid',
+      params: {
+        reason: 'string_pattern',
+        message: 'version must be MAJOR.MINOR.PATCH',
+      },
+    })
+  }
+  const pushHosts = (keyPath: string, entries: string[]) => {
+    const { byIndex } = collectHostIssues(entries)
+    for (const [index, rules] of byIndex) {
+      for (const rule of rules) {
+        issues.push({
+          key: `${keyPath}.${index}`,
+          line: lineOfValue(source, entries[index] ?? ''),
+          code: rule.code,
+          params: rule.params,
+        })
+      }
+    }
+  }
+  pushHosts('network.allow', image.network.allow)
+  pushHosts('network.deny', image.network.deny)
+  for (const [index, service] of image.network.hostServices.entries()) {
+    const rule = checkHostService(service)
+    if (rule) {
+      issues.push({
+        key: `network.hostServices.${index}`,
+        line: lineOfValue(source, service),
+        code: rule.code,
+        params: rule.params,
+      })
+    }
+  }
+  for (const [index, name] of image.tools.map(toolEntryName).entries()) {
+    if (name !== '' && image.tools.map(toolEntryName).indexOf(name) !== index) {
+      issues.push({
+        key: `tools[${index}]`,
+        line: lineOfValue(source, name),
+        code: 'tool.duplicate',
+        params: { value: name },
+      })
+    }
+  }
+  for (const name of Object.keys(image.env)) {
+    if (!isValidEnvName(name)) {
+      issues.push({
+        key: `env.${name}`,
+        line: lineOfKey(source, name) ?? lineOfValue(source, name),
+        code: 'env.invalid_name',
+        params: { name },
+      })
+    }
+  }
+
+  const errors = issues.filter((issue) => !isWarning(issue))
+  if (errors.length > 0) {
+    // Как ядро: шаг «kit» падает, ошибки — в error.details операции
+    return operation(id, 'image.validate', 'failed', [
+      step('load', 'succeeded'),
+      step('resolve', 'succeeded'),
+      step('render', 'succeeded', { files: 4 }),
+      step('assets', 'succeeded', { assets: 0, cached: 0 }),
+      step('kit', 'failed', { issues: errors.length }),
+    ], {
+      code: 'render.kit_invalid',
+      params: { name: id },
+      technical: `mock: own kit check found ${errors.length} issue(s)`,
+      details: errors,
+      hints: [],
+    })
+  }
+  return operation(id, 'image.validate', 'succeeded', [
+    step('load', 'succeeded'),
+    step('resolve', 'succeeded'),
+    step('render', 'succeeded', { files: 4 }),
+    step('assets', 'succeeded', { assets: 0, cached: 0 }),
+    step('kit', 'succeeded', { issues: 0 }),
+  ], null)
+}
+
+/**
+ * Предпросмотр рендера на заглушке: операция `image.render` с шагами ядра.
+ * Первый рендер пишет файлы, повторный — оставляет как есть (report.clean).
+ */
+export async function mockSubmitRender(id: string): Promise<Operation> {
+  requireDoc(images, id, 'images')
+  await sleep(600)
+  const first = !rendered.has(id)
+  rendered.add(id)
+  const writeDetail = first
+    ? { written: 4, unchanged: 0 }
+    : { written: 0, unchanged: 4 }
+  return operation(id, 'image.render', 'succeeded', [
+    step('load', 'succeeded', { groups: 0, certificates: 0 }),
+    step('resolve', 'succeeded', { metadata: 0 }),
+    step('render', 'succeeded', { files: 4, assets: 0 }),
+    step('assets', 'succeeded', { assets: 0, missing: 0 }),
+    step('write', 'succeeded', writeDetail),
+    step('verify', 'succeeded', { unchanged: !first }),
+  ], null)
+}
+
+/** Файлы кита заглушки: те же имена, что даёт рендер ядра */
+function kitFileContent(id: string, doc: MockDoc, path: string): string {
+  if (path === 'kit.yaml') {
+    return documentToYaml(doc.document as unknown as Record<string, unknown>)
+  }
+  if (path === 'Dockerfile') {
+    return [
+      `# Rendered from images/${id}.yaml (demo)`,
+      'FROM ubuntu:24.04',
+      '',
+      'RUN apt-get update \\',
+      '    && apt-get install -y --no-install-recommends ca-certificates',
+    ].join('\n')
+  }
+  if (path === 'checks.yaml') {
+    return [
+      '# Сценарий проверок (demo)',
+      '- name: smoke',
+      '  cmd: ["/bin/true"]',
+    ].join('\n')
+  }
+  const image = doc.document as ImageDocument
+  return image.instructions ?? '# No instructions\nRun the agent server.\n'
+}
+
+const KIT_FILE_PATHS = ['kit.yaml', 'Dockerfile', 'checks.yaml', 'instructions.md']
+
+/**
+ * render.json последнего рендера: хеши входов и выходов, как в ядре
+ * (render/manifest.py). Рендера не было — 404 render.not_rendered.
+ */
+export function mockReadRender(id: string): RenderManifest {
+  const doc = requireDoc(images, id, 'images')
+  if (!rendered.has(id)) {
+    throw new ApiError(404, {
+      code: 'render.not_rendered',
+      params: { name: id },
+      technical: `mock: no render manifest for image ${id}`,
+      details: [],
+      hints: [],
+    })
+  }
+  const outputs: Record<string, string> = {}
+  for (const path of KIT_FILE_PATHS) {
+    outputs[path] = hashOf(kitFileContent(id, doc, path))
+  }
+  return {
+    schemaVersion: 1,
+    image: { name: id },
+    inputs: {
+      image: doc.hash,
+      groups: {},
+      provider: null,
+      certificates: {},
+      catalog: hashOf('catalog'),
+      arch: 'x64',
+    },
+    outputs,
+    assets: [],
   }
 }

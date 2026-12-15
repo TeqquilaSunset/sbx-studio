@@ -18,8 +18,11 @@ import {
 } from '@/shared/ui/table'
 
 import { listImages, readImage } from './api'
-import { normalizeImageDocument, toolEntryName } from './model'
-import type { ValidateResult } from './api-types'
+import {
+  normalizeImageDocument,
+  toolEntryName,
+  type ValidateSummary,
+} from './model'
 
 /** Строка списка: сводка + поля документа, которых нет в сводке */
 export interface ImageListInfo {
@@ -68,13 +71,13 @@ export async function loadImageListInfo(): Promise<ImageListInfo[]> {
   )
 }
 
-/** Результат последней проверки образа в этом сеансе (кладёт редактор) */
+/** Результат последней проверки образа в этом сеансе (кладёт ChecksTab) */
 export function lastValidateResult(
   queryClient: ReturnType<typeof useQueryClient>,
   id: string,
-): ValidateResult | null {
+): ValidateSummary | null {
   return (
-    queryClient.getQueryData<ValidateResult>([
+    queryClient.getQueryData<ValidateSummary>([
       'library',
       'images',
       id,

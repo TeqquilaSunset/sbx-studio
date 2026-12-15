@@ -5,19 +5,19 @@
 
 import type { i18n as I18nInstance } from 'i18next'
 
-import type { LibraryIssue } from '@/features/images/api-types'
+import type { ErrorDetail } from '@/shared/api/contracts'
 
 const PLACE_KEYS = ['file', 'key', 'line', 'column'] as const
 
 /** Текст одной подробности по коду и параметрам */
 export function issueText(
   i18n: I18nInstance,
-  issue: Pick<LibraryIssue, 'code' | 'params'>,
+  issue: Pick<ErrorDetail, 'code' | 'params'>,
   namespaces: string[] = ['network'],
 ): string {
   const params: Record<string, unknown> = { ...(issue.params ?? {}) }
   for (const key of PLACE_KEYS) {
-    const value = (issue as LibraryIssue)[key]
+    const value = (issue as ErrorDetail)[key]
     if (value != null && params[key] === undefined) {
       params[key] = value
     }

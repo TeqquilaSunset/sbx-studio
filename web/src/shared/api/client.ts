@@ -1,15 +1,24 @@
 import createClient from 'openapi-fetch'
 
-import type { paths } from './schema'
+import type { components, paths } from './schema'
 import type {
+  BrowseResult,
+  CurrentLibraryOut,
+  DocumentEnvelope,
+  DocumentSummary,
   ErrorBody,
+  LibraryCreateRequest,
+  LibraryOut,
   LogPage,
   Operation,
   OperationList,
+  RenderManifest,
   SbxEvent,
   Settings,
   SettingsPatch,
+  SourceFile,
   SystemStatus,
+  ValidateOut,
   WsClientMessage,
   WsServerMessage,
 } from './contracts'
@@ -79,10 +88,72 @@ export interface SbxApi {
   logText(id: string): Promise<string>
   /** Подключение потока событий */
   connectEvents(): EventsConnection
+
+  // ——— Библиотеки образов (FR-LIB-01) ————————————————————————————————
+
+  /** Список подключённых библиотек: `isCurrent` отмечает текущую */
+  listLibraries(): Promise<LibraryOut[]>
+  /** Создать библиотеку (`create: true`) или подключить существующую */
+  createOrAttachLibrary(request: LibraryCreateRequest): Promise<LibraryOut>
+  /** Переименовать запись; последнюю из списка убрать нельзя (409) */
+  renameLibrary(id: string, name: string): Promise<LibraryOut>
+  /** Убрать библиотеку из списка; файлы на диске не трогаются */
+  removeLibrary(id: string): Promise<void>
+  /** Текущая библиотека: свойства, манифест и счётчики сущностей */
+  currentLibrary(): Promise<CurrentLibraryOut>
+  /** Исходник файла библиотеки: groups/<имя>.yaml, images/<имя>.yaml */
+  libraryFileSource(path: string): Promise<SourceFile>
+  /** Синхронная проверка всех файлов библиотеки (FR-LIB-05) */
+  validateLibrary(): Promise<ValidateOut>
+  /** Браузер каталогов для выбора папки библиотеки */
+  browseDirectories(path?: string): Promise<BrowseResult>
+
+  // ——— Сетевые группы (FR-LIB-03/04) ——————————————————————————————————
+
+  /** Список групп текущей библиотеки */
+  listNetworkGroups(): Promise<DocumentSummary[]>
+  /** Документ группы с хешем (для сохранения с проверкой baseHash) */
+  readNetworkGroup(id: string): Promise<DocumentEnvelope>
+  /** Сохранить группу; новое имя файла создаёт документ */
+  saveNetworkGroup(
+    id: string,
+    document: object,
+    baseHash?: string,
+  ): Promise<DocumentEnvelope>
+  /** Удалить группу; при ссылках — 409 network.group_in_use */
+  deleteNetworkGroup(id: string): Promise<void>
+
+  // ——— Образы (FR-IMG-…) ——————————————————————————————————————————————
+
+  /** Список образов текущей библиотеки */
+  listImages(): Promise<DocumentSummary[]>
+  /** Документ образа с хешем (для сохранения с проверкой baseHash) */
+  readImage(id: string): Promise<DocumentEnvelope>
+  /** Сохранить образ */
+  saveImage(
+    id: string,
+    document: object,
+    baseHash?: string,
+  ): Promise<DocumentEnvelope>
+  /**
+   * Запустить проверку образа: 202 и операция `image.validate`.
+   * Список проблем — в `error.details` завершённой операции.
+   */
+  submitImageValidate(id: string): Promise<Operation>
+  /**
+   * Запустить предпросмотр рендера: 202 и операция `image.render`.
+   * Результат читается после завершения — readImageRender.
+   */
+  submitImageRender(id: string): Promise<Operation>
+  /** render.json последнего рендера; рендера не было — 404 render.not_rendered */
+  readImageRender(id: string): Promise<RenderManifest>
 }
 
 // Cookie сессии отправляется с каждым запросом того же источника
 const REQUEST_INIT = { credentials: 'same-origin' } as const
+
+// Документ формы: типы полей знает экран; схема ядра ждёт карту JsonValue
+type JsonMap = components['schemas']['DocumentPutRequest']['document']
 
 // ---------------------------------------------------------------------------
 // Поток событий: WebSocket с переподключением и догоном по `since` (10.6.5)
@@ -339,6 +410,164 @@ export function createHttpApi(): SbxApi {
 
     connectEvents() {
       return createEventsConnection((url) => new WebSocket(url))
+    },
+
+    async listLibraries() {
+      return unwrap<LibraryOut[]>(() =>
+        client.GET('/api/v1/libraries', REQUEST_INIT),
+      )
+    },
+
+    async createOrAttachLibrary(request: LibraryCreateRequest) {
+      return unwrap<LibraryOut>(() =>
+        client.POST('/api/v1/libraries', {
+          ...REQUEST_INIT,
+          body: request,
+        }),
+      )
+    },
+
+    async renameLibrary(id: string, name: string) {
+      return unwrap<LibraryOut>(() =>
+        client.PATCH('/api/v1/libraries/{library_id}', {
+          ...REQUEST_INIT,
+          params: { path: { library_id: id } },
+          body: { name },
+        }),
+      )
+    },
+
+    async removeLibrary(id: string) {
+      await unwrap<null>(() =>
+        client.DELETE('/api/v1/libraries/{library_id}', {
+          ...REQUEST_INIT,
+          params: { path: { library_id: id } },
+        }),
+      )
+    },
+
+    async currentLibrary() {
+      return unwrap<CurrentLibraryOut>(() =>
+        client.GET('/api/v1/library', REQUEST_INIT),
+      )
+    },
+
+    async libraryFileSource(path: string) {
+      return unwrap<SourceFile>(() =>
+        client.GET('/api/v1/library/files/source', {
+          ...REQUEST_INIT,
+          params: { query: { path } },
+        }),
+      )
+    },
+
+    async validateLibrary() {
+      return unwrap<ValidateOut>(() =>
+        client.POST('/api/v1/library/validate', REQUEST_INIT),
+      )
+    },
+
+    async browseDirectories(path?: string) {
+      return unwrap<BrowseResult>(() =>
+        client.GET('/api/v1/browse', {
+          ...REQUEST_INIT,
+          ...(path === undefined ? {} : { params: { query: { path } } }),
+        }),
+      )
+    },
+
+    async listNetworkGroups() {
+      return unwrap<DocumentSummary[]>(() =>
+        client.GET('/api/v1/network/groups', REQUEST_INIT),
+      )
+    },
+
+    async readNetworkGroup(id: string) {
+      return unwrap<DocumentEnvelope>(() =>
+        client.GET('/api/v1/network/groups/{group_id}', {
+          ...REQUEST_INIT,
+          params: { path: { group_id: id } },
+        }),
+      )
+    },
+
+    async saveNetworkGroup(id: string, document: object, baseHash?: string) {
+      return unwrap<DocumentEnvelope>(() =>
+        client.PUT('/api/v1/network/groups/{group_id}', {
+          ...REQUEST_INIT,
+          params: { path: { group_id: id } },
+          body: {
+            document: document as JsonMap,
+            ...(baseHash === undefined ? {} : { baseHash }),
+          },
+        }),
+      )
+    },
+
+    async deleteNetworkGroup(id: string) {
+      await unwrap<null>(() =>
+        client.DELETE('/api/v1/network/groups/{group_id}', {
+          ...REQUEST_INIT,
+          params: { path: { group_id: id } },
+        }),
+      )
+    },
+
+    async listImages() {
+      return unwrap<DocumentSummary[]>(() =>
+        client.GET('/api/v1/images', REQUEST_INIT),
+      )
+    },
+
+    async readImage(id: string) {
+      return unwrap<DocumentEnvelope>(() =>
+        client.GET('/api/v1/images/{image_id}', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+        }),
+      )
+    },
+
+    async saveImage(id: string, document: object, baseHash?: string) {
+      return unwrap<DocumentEnvelope>(() =>
+        client.PUT('/api/v1/images/{image_id}', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+          body: {
+            document: document as JsonMap,
+            ...(baseHash === undefined ? {} : { baseHash }),
+          },
+        }),
+      )
+    },
+
+    async submitImageValidate(id: string) {
+      // 202 и объект операции; проблемы — в error.details завершённой операции
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/images/{image_id}/validate', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+        }),
+      )
+    },
+
+    async submitImageRender(id: string) {
+      // 202 и объект операции; результат — после завершения, readImageRender
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/images/{image_id}/render', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+        }),
+      )
+    },
+
+    async readImageRender(id: string) {
+      return unwrap<RenderManifest>(() =>
+        client.GET('/api/v1/images/{image_id}/render', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+        }),
+      )
     },
   }
 }

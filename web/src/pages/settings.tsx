@@ -28,7 +28,7 @@ export function SettingsPage() {
       ) : (
         <div className="flex max-w-[680px] flex-col gap-10">
           <AppearanceSection />
-          <LibrariesSection settings={settings.data} />
+          <LibrariesSection />
           <PortSection settings={settings.data} />
         </div>
       )}

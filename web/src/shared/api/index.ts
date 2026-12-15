@@ -1,8 +1,10 @@
 // Точка входа клиента API. Режим-заглушка включается только на уровне
 // клиента (VITE_API_MODE=mock при сборке); в компонентах режимных веток нет.
+// Мир-заглушки (yaml) подключается ленивым import() внутри mock-api.
 
-import { createHttpApi, type SbxApi } from './client'
+import { createHttpApi } from './client'
 import { createMockApi } from './mock/mock-api'
+import type { SbxApi } from './client'
 
 export const api: SbxApi =
   import.meta.env.VITE_API_MODE === 'mock' ? createMockApi() : createHttpApi()
@@ -15,8 +17,19 @@ export type {
   SbxApi,
 } from './client'
 export type {
+  BrowseEntry,
+  BrowseResult,
+  CurrentLibraryOut,
+  DocumentEnvelope,
+  DocumentPutRequest,
+  DocumentSummary,
   ErrorBody,
+  ErrorDetail,
   EventKind,
+  FileNode,
+  Issue,
+  LibraryCreateRequest,
+  LibraryOut,
   LibraryRef,
   LogLine,
   LogPage,
@@ -30,12 +43,17 @@ export type {
   OperationStatus,
   OperationStep,
   Params,
+  RenderManifest,
+  RenderManifestAsset,
+  RenderManifestInputs,
   SbxEvent,
   SbxInfo,
   Settings,
   SettingsPatch,
+  SourceFile,
   StepStatus,
   SystemStatus,
+  ValidateOut,
   WsClientMessage,
   WsServerMessage,
 } from './contracts'

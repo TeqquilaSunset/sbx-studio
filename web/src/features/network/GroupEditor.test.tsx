@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
-import { resetMockLibrary, mockListGroups } from './mock-library'
+import { mockListGroups, resetMockLibrary } from '@/shared/api/mock/world'
 import { GroupEditor } from './GroupEditor'
 import { HostLines } from './HostLines'
 
