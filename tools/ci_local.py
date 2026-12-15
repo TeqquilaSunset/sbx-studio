@@ -151,6 +151,7 @@ JOBS: tuple[Job, ...] = (
                 "desktop",
                 ["pnpm", "install", "--frozen-lockfile"],
                 ["pnpm", "build"],
+                ["pnpm", "test"],
                 ["pnpm", "check:security"],
                 name="Оболочка",
             ),

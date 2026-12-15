@@ -1,5 +1,9 @@
 // Проверка контрольного списка NFR-SEC-06, пункты 1–6 (04-architecture.md, 4.7).
-// Статически проверяет исходники и результат сборки desktop/out/.
+// СТАТИЧЕСКИЙ МИНИМУМ по маркерам в исходниках и сборке desktop/out/ — это не
+// доказательство поведения: политика безопасности содержимого рабочего
+// интерфейса приходит от ядра заголовком и проверяется ядром (check:csp,
+// тесты ядра 10.4.4). Поведенческие проверки оболочки — прогонами с подделкой
+// ядра и ручной матрицей.
 // Запуск: pnpm check:security (после pnpm build).
 import { readFileSync, readdirSync } from 'node:fs';
 import * as path from 'node:path';
@@ -21,6 +25,9 @@ function readOut(file) {
 }
 function countMatches(text, pattern) {
   return (text.match(pattern) ?? []).length;
+}
+function allOutJs() {
+  return readdirSync(outDir).filter((name) => name.endsWith('.js'));
 }
 
 // 1. Изолированный контекст включён, интеграция Node выключена, песочница включена.
@@ -66,16 +73,32 @@ function countMatches(text, pattern) {
   check(2, 'CSP в HTML; без инлайн-скриптов', cspOk && inlineOk, detail || 'страницы: ' + htmlFiles.join(', '));
 }
 
-// 3. Открытие ссылок наружу перехватывается и уходит в системный браузер.
+// 3. Открытие ссылок наружу перехватывается и уходит в системный браузер;
+//    редиректы на чужой адрес перехватываются: loadURL молча следует
+//    редиректам и наследует фрагмент #t=<билет>, will-navigate на редирект
+//    не срабатывает. Маркеры во ВСЕХ файлах сборки, не только main.js.
 {
   const source = read('main.ts');
-  const ok =
+  const built = allOutJs().map((name) => readOut(name)).join('\n');
+  const okSource =
     /setWindowOpenHandler/.test(source) &&
     /shell\.openExternal/.test(source) &&
     /action:\s*'deny'/.test(source) &&
     /will-navigate/.test(source) &&
+    /will-redirect/.test(source) &&
+    /did-navigate/.test(source) &&
     /event\.preventDefault\(\)/.test(source);
-  check(3, 'windowOpen → deny + openExternal; will-navigate перехвачен', ok, 'нет в src/main.ts');
+  const okBuilt =
+    /windowOpenHandler|setWindowOpenHandler/.test(built) &&
+    /openExternal/.test(built) &&
+    /will-redirect/.test(built) &&
+    /did-navigate/.test(built);
+  check(
+    3,
+    'windowOpen → deny + openExternal; will-navigate/will-redirect/did-navigate перехвачены',
+    okSource && okBuilt,
+    !okSource ? 'нет в src/main.ts' : 'нет в out/*.js',
+  );
 }
 
 // 4. Запросы разрешений отклоняются.
@@ -109,12 +132,13 @@ function countMatches(text, pattern) {
 }
 
 // 6. Веб-безопасность включена; окно грузит только локальные источники
-//    (петлевой интерфейс ядра и file:// страниц оболочки).
+//    (петлевой интерфейс ядра и file:// каталога сборки оболочки); меню
+//    приложения в собранном виде убрано (DevTools/Reload); ошибка запуска
+//    ядра обрабатывается (child.on('error')) — без неё падает main.
 {
   const source = read('main.ts');
+  const built = allOutJs().map((name) => readOut(name)).join('\n');
   const webSecurity = /webSecurity:\s*true/.test(source);
-  // Строковые адреса http(s) в main — либо петлевой интерфейс ядра, либо
-  // префиксы схемы для распознавания внешних ссылок (isExternalUrl).
   const urlLiterals = source.match(/['"`]https?:\/\/[^'"`]*['"`]/g) ?? [];
   const loopbackOnly =
     urlLiterals.length > 0 &&
@@ -122,19 +146,28 @@ function countMatches(text, pattern) {
       (literal) =>
         literal.includes('http://127.0.0.1') || /^['"`]https?:\/\/['"`]$/.test(literal),
     );
-  // loadURL/loadFile не получают готовых внешних адресов — только helpers ядра и file://.
   const loadArgs = [...source.matchAll(/(?:loadURL|loadFile)\(([^)]*)\)/g)].map((m) => m[1]);
   const noExternalArgs =
     loadArgs.length > 0 && loadArgs.every((arg) => !/['"`]https?:\/\//.test(arg));
-  const ok = webSecurity && loopbackOnly && noExternalArgs;
+  const fileOnlyInsideBuild = /normalize\(pathname\)\.startsWith\(path\.normalize\(__dirname\)\)/.test(source);
+  const menuRemoved =
+    /Menu\.setApplicationMenu\(null\)/.test(source) && /setApplicationMenu/.test(built);
+  const spawnErrorHandled = /\.on\(['"]error['"]/.test(built);
+  const ok = webSecurity && loopbackOnly && noExternalArgs && fileOnlyInsideBuild && menuRemoved && spawnErrorHandled;
   check(
     6,
-    'webSecurity=true; адреса только 127.0.0.1 и file://',
+    'webSecurity=true; адреса только 127.0.0.1 и file:// сборки; меню убрано; ошибка спавна обработана',
     ok,
-    `url literals: ${urlLiterals.join(' | ') || 'нет'}; load args: ${loadArgs.join(' | ') || 'нет'}`,
+    `url: ${urlLiterals.join(' | ') || 'нет'}; menu=${menuRemoved}; spawnError=${spawnErrorHandled}`,
   );
 }
 
 const failed = results.filter((r) => !r.ok);
-console.log(`\nИтог: ${results.length - failed.length}/${results.length} проверок пройдено`);
+console.log(`
+Итог: ${results.length - failed.length}/${results.length} проверок пройдено`);
+console.log(
+  'Примечание: это статический минимум по маркерам в исходниках и сборке, а не доказательство поведения;',
+  'CSP рабочего интерфейса приходит от ядра заголовком и проверяется на стороне ядра (check:csp, тесты 10.4.4),',
+  'поведение оболочки проверяется прогонами с подделкой ядра и ручной матрицей.',
+);
 process.exit(failed.length === 0 ? 0 : 1);

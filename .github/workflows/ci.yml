@@ -131,6 +131,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
+          pnpm test
           pnpm check:security
       - name: Артефакты и контрольные суммы
         shell: pwsh

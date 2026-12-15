@@ -1,10 +1,16 @@
 // Точка входа оболочки: одиночный экземпляр, запуск ядра, окно, выход без сирот.
-import { app, BrowserWindow, session, shell } from 'electron';
+import { app, BrowserWindow, Menu, session, shell } from 'electron';
 import * as crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
-import { splitCommandLine, startCore, type CoreHandle, type CoreReady } from './core';
+import {
+  resolveCoreCommand as resolveCoreCommandFrom,
+  startCore,
+  type CoreHandle,
+  type CoreReady,
+  type ResolvedCoreCommand,
+} from './core';
 
 const WINDOW_WIDTH = 1280;
 const WINDOW_HEIGHT = 800;
@@ -24,26 +30,23 @@ function isExternalUrl(url: string): boolean {
   return url.startsWith('http://') || url.startsWith('https://');
 }
 
-// Разрешён только источник ядра и локальные страницы оболочки; остальное
-// наружу — системным браузером (NFR-SEC-06, п. 3).
-function denyExternalNavigation(window: BrowserWindow): void {
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (isExternalUrl(url)) {
-      void shell.openExternal(url);
-    }
-    return { action: 'deny' };
-  });
-  window.webContents.on('will-navigate', (event, url) => {
-    const allowed = coreOrigin() !== null && url.startsWith(coreOrigin() as string);
-    const local = url.startsWith('file://');
-    if (allowed || local) {
-      return;
-    }
-    event.preventDefault();
-    if (isExternalUrl(url)) {
-      void shell.openExternal(url);
-    }
-  });
+// file:// разрешён только для страниц каталога сборки оболочки: сравнение
+// нормализованного пути, а не префикса протокола.
+function isShellPageUrl(url: string): boolean {
+  if (!url.startsWith('file://')) {
+    return false;
+  }
+  try {
+    const pathname = decodeURIComponent(new URL(url).pathname);
+    return path.normalize(pathname).startsWith(path.normalize(__dirname));
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedUrl(url: string): boolean {
+  const origin = coreOrigin();
+  return (origin !== null && url.startsWith(origin)) || isShellPageUrl(url);
 }
 
 function coreOrigin(): string | null {
@@ -52,6 +55,52 @@ function coreOrigin(): string | null {
 
 function coreUrl(): string {
   return `${coreOrigin()}#t=${coreReady?.ticket ?? ''}`;
+}
+
+// Адрес вне источника ядра и вне страниц оболочки: окно остаётся на
+// странице состояния, адрес наружу не грузится.
+function blockAndShowError(window: BrowserWindow, url: string, reason: string): void {
+  console.error(`${reason}: ${url}`);
+  void window.loadURL(`file://${path.join(__dirname, 'restarting.html#blocked')}`);
+}
+
+// Разрешён только источник ядра и страницы каталога оболочки; остальное
+// наружу — системным браузером (NFR-SEC-06, п. 3). loadURL молча следует
+// HTTP-редиректам, и фрагмент #t=<билет> при редиректе наследуется —
+// поэтому перехватываем will-redirect и did-navigate, не только will-navigate.
+function denyExternalNavigation(window: BrowserWindow): void {
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isExternalUrl(url)) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (isAllowedUrl(url)) {
+      return;
+    }
+    event.preventDefault();
+    if (isExternalUrl(url)) {
+      void shell.openExternal(url);
+    }
+  });
+  window.webContents.on('will-redirect', (event, url) => {
+    if (isAllowedUrl(url)) {
+      return;
+    }
+    // Редирект на чужой адрес унёс бы билет из фрагмента: отменяем и
+    // показываем страницу ошибки.
+    event.preventDefault();
+    blockAndShowError(window, url, 'redirect to foreign origin blocked');
+  });
+  window.webContents.on('did-navigate', (_event, url) => {
+    if (isAllowedUrl(url)) {
+      return;
+    }
+    // Чужая страница всё же загрузилась (все перехватчики пройдены):
+    // выгружаем её, заменяя страницей ошибки.
+    blockAndShowError(window, url, 'foreign origin loaded, replaced');
+  });
 }
 
 function createWindow(target: string): BrowserWindow {
@@ -88,27 +137,17 @@ function denyPermissions(): void {
   session.defaultSession.setPermissionCheckHandler(() => false);
 }
 
-/** Команда запуска ядра: окружение, ресурсы сборки или uv в разработке. */
-function resolveCoreCommand(): { command: string; args: string[]; cwd?: string } {
-  const envCommand = process.env.SBX_STUDIO_CORE_CMD?.trim();
-  if (envCommand !== undefined && envCommand.length > 0) {
-    const parts = splitCommandLine(envCommand);
-    // Команда может уже содержать serve с аргументами — тогда не добавляем свои.
-    const hasServe = parts.slice(1).some((part) => part === 'serve');
-    return { command: parts[0] ?? '', args: hasServe ? [] : parts.slice(1) };
-  }
-  if (app.isPackaged) {
-    return {
-      command: path.join(process.resourcesPath, 'core', 'sbx-studio-core.exe'),
-      args: [],
-    };
-  }
-  // Разработка: ядро из соседнего каталога core/ через uv.
-  return {
-    command: 'uv',
-    args: ['run', 'sbx-studio'],
-    cwd: path.resolve(__dirname, '..', '..', 'core'),
-  };
+/** Команда запуска ядра: окружение (только в разработке), ресурсы сборки, uv. */
+function resolveCoreCommand(): ResolvedCoreCommand {
+  return resolveCoreCommandFrom({
+    envCommand: process.env.SBX_STUDIO_CORE_CMD,
+    isPackaged: app.isPackaged,
+    resourcesCoreExe: path.join(process.resourcesPath, 'core', 'sbx-studio-core.exe'),
+    devCommand: 'uv',
+    devArgs: ['run', 'sbx-studio'],
+    // Разработка: ядро из соседнего каталога core/ через uv.
+    devCwd: path.resolve(__dirname, '..', '..', 'core'),
+  });
 }
 
 function clearReadyTimer(): void {
@@ -121,23 +160,23 @@ function clearReadyTimer(): void {
 function launchCore(): void {
   coreToken = crypto.randomBytes(32).toString('base64url');
   const resolved = resolveCoreCommand();
+  const serveArgs = resolved.includeServeArgs
+    ? ['serve', '--host', '127.0.0.1', '--port', '0']
+    : [];
   const coreInstance = startCore({
     command: resolved.command,
-    args: [
-      ...resolved.args,
-      'serve',
-      '--host',
-      '127.0.0.1',
-      '--port',
-      '0',
-      '--parent-pid',
-      String(process.pid),
-    ],
+    args: [...resolved.args, ...serveArgs],
     cwd: resolved.cwd,
     bootstrapToken: coreToken,
     parentPid: process.pid,
   });
   core = coreInstance;
+
+  // Нет исполняемого файла (uv не найден, битая команда): событие 'error'
+  // в child — без этой записи падает весь процесс оболочки.
+  coreInstance.onError((error) => {
+    console.error(`failed to start core: ${error.message}`);
+  });
 
   coreInstance.onReady((ready) => {
     clearReadyTimer();
@@ -273,6 +312,11 @@ if (!hasLock) {
   });
 
   void app.whenReady().then(() => {
+    // В собранном приложении стандартное меню не нужно: доступ к DevTools и
+    // Reload через меню не оставляем.
+    if (app.isPackaged) {
+      Menu.setApplicationMenu(null);
+    }
     denyPermissions();
     launchCore();
     const shotPath = parseSmokeShotPath();
