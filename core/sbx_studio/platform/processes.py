@@ -39,9 +39,11 @@ logger = logging.getLogger("sbx_studio.sbx.cmd")
 
 #: Быстрые команды (version, ls, port ls) — 10 секунд.
 TIMEOUT_FAST_S = 10.0
-#: Обычные команды (inspect, policy, diagnose, kit validate) — 180 секунд.
+#: Обычные команды (inspect, template ls, policy, secret ls, diagnose,
+#: kit builder status) — 180 секунд: занятый демон отвечает дольше быстрого класса.
 TIMEOUT_NORMAL_S = 180.0
-#: Длительные команды (сборка кита, загрузка шаблона) — без таймаута, отмена вручную.
+#: Длительные команды (kit validate — сборка кита через buildx) — без таймаута,
+#: отмена вручную (10.5.3).
 TIMEOUT_LONG_S: float | None = None
 
 #: Переменные окружения, добавляемые к наследованию (TD-04, проверка CH-18).

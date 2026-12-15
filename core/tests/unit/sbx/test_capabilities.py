@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,10 +12,12 @@ import pytest
 from sbx_studio.platform.processes import ProcessResult
 from sbx_studio.sbx.capabilities import Capabilities, HelpProbe
 from sbx_studio.sbx.capability_table import (
+    KEY_EXEC_ENV,
     KEY_POLICY_LOG_JSON,
     KEY_PORT_GROUP,
     KEY_VERSION_JSON,
     PROBES,
+    has_flag,
     is_verified,
     parse_version,
     table_capabilities,
@@ -132,6 +135,94 @@ def test_version_outside_verified_range_warns_and_probes_help(tmp_path: Path) ->
     assert set(snapshot.capabilities) == {probe.key for probe in PROBES}
     assert snapshot.capabilities[KEY_PORT_GROUP] is True
     assert len(calls) == len(PROBES)
+
+
+def test_table_entry_wins_over_cache(tmp_path: Path) -> None:
+    """P9: запись таблицы по версии первична; кеш хранит только пробы справки."""
+    cache_dir = tmp_path / "capabilities"
+    cache_dir.mkdir()
+    (cache_dir / "v0.56.0.json").write_text(
+        json.dumps(
+            {
+                "version": "v0.56.0",
+                "recordedAt": "2026-12-14T16:00:00Z",
+                "checkedVia": "help",
+                "capabilities": dict.fromkeys((KEY_PORT_GROUP, KEY_VERSION_JSON), False),
+            }
+        ),
+        encoding="utf-8",
+    )
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.56.0", "v0.56.0")), cache_dir=tmp_path
+    )
+
+    snapshot = capabilities.discover()
+
+    assert snapshot.checked_via == "table"
+    assert snapshot.has(KEY_PORT_GROUP) is True
+    assert snapshot.has(KEY_VERSION_JSON) is True
+    assert snapshot.cached_from is None
+
+
+def test_probe_flag_matching_respects_word_boundaries(tmp_path: Path) -> None:
+    """P9: ``--env-file`` в справке не выдаёт возможность ``--env``."""
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=lambda _args: _ok_help("Flags:\n  --env-file FILE  restrict env"),
+        cache_dir=tmp_path,
+    )
+
+    snapshot = capabilities.discover()
+
+    assert snapshot.capabilities[KEY_EXEC_ENV] is False
+
+    exact = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=lambda _args: _ok_help("Flags:\n  --env ENV  set env var"),
+    )
+    assert exact.discover().capabilities[KEY_EXEC_ENV] is True
+
+
+def test_probe_budget_disables_remaining_capabilities(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P9: пробы справки идут под общим бюджетом — исчерпан, остальные недоступны."""
+    from sbx_studio.sbx import capabilities as capabilities_module
+
+    calls: list[tuple[str, ...]] = []
+
+    def slow_probe(args: Any) -> ProcessResult:
+        calls.append(tuple(args))
+        time.sleep(0.1)
+        return _ok_help()
+
+    monkeypatch.setattr(capabilities_module, "PROBE_BUDGET_S", 0.25)
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=slow_probe,
+        cache_dir=tmp_path,
+    )
+
+    snapshot = capabilities.discover()
+
+    assert len(calls) < len(PROBES)  # бюджет остановил серию до конца
+    assert any(value is False for value in snapshot.capabilities.values())
+    assert snapshot.capabilities[KEY_PORT_GROUP] is True  # первая проба успела до бюджета
+
+
+def test_daemon_ready_is_computed_fresh_on_request(tmp_path: Path) -> None:
+    """P9: daemon_ready() пересчитывается новым вызовом version(), не из снимка."""
+    versions = [_versions("v0.56.0", "v0.56.0", state="stopped"), _versions("v0.56.0", "v0.56.0")]
+    client = _StubClient(versions[0])
+    capabilities = Capabilities(client=client, cache_dir=tmp_path)
+
+    snapshot = capabilities.discover()
+    assert snapshot.daemon_ready is False  # на момент выявления демон остановлен
+    assert capabilities.daemon_ready() is False
+
+    client._version = versions[1]  # демон запустился уже после выявления
+
+    assert capabilities.daemon_ready() is True
 
 
 def test_probe_checks_required_flag_in_help_text(tmp_path: Path) -> None:
@@ -294,6 +385,13 @@ def test_capability_table_helpers() -> None:
     assert not is_verified("v0.57.0")
     assert table_capabilities("v0.55.2") is not None
     assert table_capabilities("v0.54.0") is None
+
+
+def test_has_flag_matches_word_boundaries() -> None:
+    assert has_flag("Flags:\n  --env ENV  set variable", "--env")
+    assert has_flag("Flags:\n  --env", "--env")
+    assert not has_flag("Flags:\n  --env-file FILE  restrict env", "--env")
+    assert not has_flag("Flags:\n  -h, --help", "--env")
 
 
 def test_help_probe_runs_through_real_process(tmp_path: Path) -> None:
