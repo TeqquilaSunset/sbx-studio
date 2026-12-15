@@ -9,7 +9,7 @@ import pytest
 
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
-from sbx_studio.sbx.parsers import SbxError
+from sbx_studio.sbx.parsers import FAKE_STDERR_BUILD_FAILED, SbxError
 
 FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "sbx"
 
@@ -61,11 +61,13 @@ def test_fake_scenario_exit_125() -> None:
 
 
 def test_fake_scenario_fail_build_hits_only_kit_validate() -> None:
+    """P10: неудавшаяся сборка — вердикт «не пройдено», как у настоящего клиента."""
     fake = FakeSbx(_store(), scenario="fail-build")
 
-    with pytest.raises(SbxError) as kit_error:
-        fake.kit_validate("./kit")
-    assert kit_error.value.exit_code == 1
+    result = fake.kit_validate("./kit")
+    assert result.passed is False
+    assert result.cancelled is False
+    assert FAKE_STDERR_BUILD_FAILED in result.raw
 
     version = fake.version()  # остальные команды работают
     assert version.client.version == "v0.56.0"
@@ -154,3 +156,10 @@ def test_fake_kit_validate_returns_verdict_not_error() -> None:
 
     assert result.passed is False
     assert "does not exist" in result.raw
+
+
+def test_fake_cancel_active_is_noop() -> None:
+    """Идущих процессов у подделки нет: cancel_active возвращает 0 (P6, SbxApi)."""
+    fake: FakeSbx = FakeSbx(_store())
+
+    assert fake.cancel_active() == 0

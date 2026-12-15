@@ -49,8 +49,10 @@ class SbxError(Exception):
 
     Коды: ``sbx.parse_failed`` — ответ не разобран (сырой фрагмент в параметрах);
     ``sbx.command_failed`` — CLI вернул ненулевой код выхода; ``sbx.timeout`` —
-    превышен таймаут класса команды; ``sbx.demo_no_record`` — в записях демо-режима
-    нет ответа для этих аргументов.
+    превышен таймаут класса команды; ``sbx.cancelled`` — команда отменена
+    потребителем; ``sbx.start_failed`` — исполняемый файл не найден или не
+    запустился; ``sbx.demo_no_record`` — в записях демо-режима нет ответа
+    для этих аргументов.
 
     Полный сырой ответ — в атрибуте ``raw``, код выхода — в ``exit_code``.
     """
@@ -368,7 +370,6 @@ def parse_secrets(payload: Any, *, raw: str = "") -> SecretsList:
 
 def parse_diagnose(payload: Any, *, raw: str = "") -> DiagnoseReport:
     data = expect_mapping(payload, what="diagnose", raw=raw)
-    summary = get_mapping(data, "summary")
     checks = [
         DiagnoseCheck(
             id=get_str(item, "id"),
@@ -384,7 +385,19 @@ def parse_diagnose(payload: Any, *, raw: str = "") -> DiagnoseReport:
     return DiagnoseReport(
         version=get_str(data, "version"),
         checks=checks,
-        summary=DiagnoseSummary.model_validate(summary),
+        summary=_diagnose_summary(get_mapping(data, "summary")),
+    )
+
+
+def _diagnose_summary(summary: dict[str, Any]) -> DiagnoseSummary:
+    """Сводка диагностики: ключ CLI — ``pass``; неверный тип читается как ноль."""
+    return DiagnoseSummary.model_validate(
+        {
+            "pass": get_int(summary, "pass", 0) or 0,
+            "warn": get_int(summary, "warn", 0) or 0,
+            "fail": get_int(summary, "fail", 0) or 0,
+            "skip": get_int(summary, "skip", 0) or 0,
+        }
     )
 
 
@@ -425,13 +438,20 @@ def parse_kit_builder_status(text: str) -> KitBuilderStatus:
             status.builder_kit = value or None
         elif label == "Kit registry":
             status.kit_registry = value or None
-            status.registry_reachable = value.endswith("reachable")
+            # Точное слово после разделителя: «unreachable» не должен дать True.
+            tail = value.replace("—", "-").rsplit("-", 1)[-1].strip()
+            status.registry_reachable = tail == "reachable"
     return status
 
 
-def parse_kit_validate(text: str, *, exit_code: int | None) -> KitValidateResult:
-    """Итог ``kit validate``: вердикт по коду выхода, текст целиком."""
-    return KitValidateResult(raw=text, passed=exit_code == 0)
+def parse_kit_validate(
+    text: str, *, exit_code: int | None, cancelled: bool = False
+) -> KitValidateResult:
+    """Итог ``kit validate``: вердикт по коду выхода, текст целиком.
+
+    Отменённый вызов не даёт вердикта «не пройдено» — только пометку ``cancelled``.
+    """
+    return KitValidateResult(raw=text, passed=exit_code == 0 and not cancelled, cancelled=cancelled)
 
 
 def filter_service_templates(templates: Sequence[TemplateImage]) -> list[TemplateImage]:

@@ -1,8 +1,9 @@
 """Выявление возможностей установленной версии CLI (10.5.4, T-1.3.3).
 
 При старте выполняется ``sbx version --json`` (CH-19: работает и при несовпадении
-версий клиента и демона). По версии берутся возможности из таблицы 7.6; записи нет —
-пробы справки, результат кешируется в данных приложения по ``client.version``.
+версий клиента и демона). Возможности берутся сначала из таблицы 7.6 по версии;
+записи нет — пробы справки, результат кешируется в данных приложения по
+``client.version``; при следующем старте запись таблицы по-прежнему первична.
 Предупреждения: ``sbx.version_unverified`` (версия вне проверенного диапазона,
 FR-GEN-12) и ``sbx.version_mismatch`` (клиент и демон разных версий — операции
 с демоном не выполнять до обновления, CH-19).
@@ -17,10 +18,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from sbx_studio.platform.processes import TIMEOUT_FAST_S, ProcessResult, ProcessRunner
+from sbx_studio.platform.processes import ProcessResult, ProcessRunner
 from sbx_studio.sbx.capability_table import (
     PROBES,
     CapabilityProbe,
+    has_flag,
     is_verified,
     table_capabilities,
 )
@@ -35,12 +37,17 @@ logger = logging.getLogger("sbx_studio.sbx.capabilities")
 #: Проба справки: аргументы команды -> исход процесса (инъекция для тестов).
 HelpProbe = Callable[[Sequence[str]], ProcessResult]
 
+#: Таймаут одной пробы справки: пробы идут серией, каждая должна быть короткой.
+PROBE_TIMEOUT_S = 3.0
+#: Общий бюджет серии проб: после его исчерпания остальные возможности недоступны.
+PROBE_BUDGET_S = 20.0
+
 
 def make_help_probe(runner: ProcessRunner, executable: Sequence[str]) -> HelpProbe:
     """Стандартная проба: запуск ``<префикс> <аргументы>`` настоящим ProcessRunner."""
 
     def probe(args: Sequence[str]) -> ProcessResult:
-        return runner.run([*executable, *args], stdin=b"", timeout=TIMEOUT_FAST_S)
+        return runner.run([*executable, *args], stdin=b"", timeout=PROBE_TIMEOUT_S)
 
     return probe
 
@@ -61,7 +68,7 @@ class CapabilitySnapshot:
 
     @property
     def daemon_ready(self) -> bool:
-        """Демон работает и версии клиента и демона совпадают (CH-19)."""
+        """Демон готов на момент выявления; свежее состояние даёт ``Capabilities.daemon_ready``."""
         return (
             self.version.server.state == "running"
             and self.version.server.version == self.version.client.version
@@ -91,7 +98,9 @@ class Capabilities:
     def discover(self, *, force: bool = False) -> CapabilitySnapshot:
         """Выполняет ``version --json``, определяет возможности и предупреждения.
 
-        Повторный вызов возвращает снимок из памяти, если версия не менялась.
+        Порядок источников (10.5.4): таблица по версии; записи нет — кеш; кеша
+        нет — пробы справки. Повторный вызов возвращает снимок из памяти,
+        если версия не менялась.
         """
         if self._snapshot is not None and not force:
             return self._snapshot
@@ -120,30 +129,34 @@ class Capabilities:
             )
             logger.warning("client version %s is outside the verified range", client_version)
 
-        cached = self._load_cache(client_version)
-        if cached is not None:
+        table = table_capabilities(client_version)
+        if table is not None:
+            # Запись таблицы первична: кеш нужен только версиям без записи,
+            # и сама запись таблицы в кеш не попадает.
             snapshot = CapabilitySnapshot(
                 version=version,
-                capabilities=cached.capabilities,
-                checked_via="cache",
+                capabilities=table,
+                checked_via="table",
                 warnings=warnings,
-                cached_from=cached.path,
             )
         else:
-            table = table_capabilities(client_version)
-            if table is not None:
-                capabilities = table
-                checked_via = "table"
+            cached = self._load_cache(client_version)
+            if cached is not None:
+                snapshot = CapabilitySnapshot(
+                    version=version,
+                    capabilities=cached.capabilities,
+                    checked_via="cache",
+                    warnings=warnings,
+                    cached_from=cached.path,
+                )
             else:
-                capabilities = self._probe_help()
-                checked_via = "help"
-            snapshot = CapabilitySnapshot(
-                version=version,
-                capabilities=capabilities,
-                checked_via=checked_via,
-                warnings=warnings,
-            )
-            self._save_cache(client_version, snapshot)
+                snapshot = CapabilitySnapshot(
+                    version=version,
+                    capabilities=self._probe_help(),
+                    checked_via="help",
+                    warnings=warnings,
+                )
+                self._save_cache(client_version, snapshot)
 
         self._snapshot = snapshot
         logger.info(
@@ -155,13 +168,37 @@ class Capabilities:
         )
         return snapshot
 
+    def daemon_ready(self) -> bool:
+        """Демон работает и версии клиента и демона совпадают — по свежему ``version()``.
+
+        Состояние демона меняется со временем, поэтому при явном запросе
+        пересчитывается новым вызовом CLI, а не берётся из снимка выявления (CH-19).
+        """
+        version = self._client.version()
+        return (
+            version.server.state == "running" and version.server.version == version.client.version
+        )
+
     # --- пробы справки ------------------------------------------------------
 
     def _probe_help(self) -> dict[str, bool]:
         if self._probe is None:
             logger.warning("no help probe configured; assuming capabilities of v0.56.0")
             return dict(table_capabilities("0.56.0") or {})
-        return {probe.key: self._run_probe(probe) for probe in PROBES}
+        # Серия проб идёт под общим бюджетом: исчерпан — оставшиеся недоступны.
+        results: dict[str, bool] = {}
+        deadline = self._clock() + PROBE_BUDGET_S
+        for probe in PROBES:
+            if self._clock() >= deadline:
+                logger.warning(
+                    "capability probe budget of %.0fs exhausted; %s assumed absent",
+                    PROBE_BUDGET_S,
+                    probe.key,
+                )
+                results[probe.key] = False
+                continue
+            results[probe.key] = self._run_probe(probe)
+        return results
 
     def _run_probe(self, probe: CapabilityProbe) -> bool:
         if self._probe is None:  # pragma: no cover — проверяется в _probe_help
@@ -174,7 +211,7 @@ class Capabilities:
         if result.timed_out or result.exit_code != 0:
             return False
         if probe.requires_flag is not None:
-            return probe.requires_flag in result.stdout
+            return has_flag(result.stdout, probe.requires_flag)
         return True
 
     # --- кеш в данных приложения (10.5.4) -----------------------------------

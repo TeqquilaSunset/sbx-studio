@@ -79,6 +79,15 @@ PROBES: tuple[CapabilityProbe, ...] = (
     CapabilityProbe(KEY_VERSION_JSON, ("version", "--help"), "--json"),
 )
 
+_FLAG_PATTERN = r"(?<![\w-]){flag}(?![\w-])"
+
+
+def has_flag(text: str, flag: str) -> bool:
+    """Ищет флаг по границам слов: ``--env`` не совпадает с ``--env-file``."""
+    pattern = re.compile(_FLAG_PATTERN.format(flag=re.escape(flag)))
+    return pattern.search(text) is not None
+
+
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 
 

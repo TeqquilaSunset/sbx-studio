@@ -9,8 +9,13 @@ fixtures/sbx/ и из вариантов, подготовленных в тес
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -236,3 +241,138 @@ def test_scenario_exit_125_through_environment(tmp_path: Path) -> None:
         client.list_sandboxes()
 
     assert excinfo.value.exit_code == 125
+
+
+# --- отмена идущей команды (P6) ----------------------------------------------
+
+
+def test_cancel_active_stops_running_kit_validate(tmp_path: Path) -> None:
+    """P6: идущая команда отменяется cancel_active; отмена не даёт вердикта «не пройдено»."""
+    _record(tmp_path, "kit-validate.json", ["kit", "validate", "./kit"])
+    client = _client(tmp_path, FAKE_SBX_SCENARIO="timeout")  # подделка ждёт отмены
+    outcomes: list[Any] = []
+
+    def call() -> None:
+        outcomes.append(client.kit_validate("./kit"))
+
+    thread = threading.Thread(target=call)
+    thread.start()
+
+    cancelled = 0
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline:
+        cancelled = client.cancel_active()
+        if cancelled > 0:
+            break
+        time.sleep(0.05)
+    thread.join(timeout=30.0)
+
+    assert cancelled == 1
+    kit_result = outcomes[0]
+    assert kit_result.cancelled is True
+    assert kit_result.passed is False
+    assert not thread.is_alive()
+
+
+def test_cancel_active_without_running_commands_is_zero(tmp_path: Path) -> None:
+    _record(tmp_path, "version.json", ["version", "--json"])
+    client = _client(tmp_path)
+
+    client.version()
+
+    assert client.cancel_active() == 0
+
+
+def test_cancel_active_stops_running_command_and_raises_cancelled(tmp_path: Path) -> None:
+    """Отмена обычной команды (не kit validate) доходит как sbx.cancelled."""
+    _record(tmp_path, "diagnose.json", ["diagnose", "--json"])
+    client = _client(tmp_path, FAKE_SBX_SCENARIO="timeout")
+    errors: list[Exception] = []
+
+    def call() -> None:
+        try:
+            client.diagnose()
+        except Exception as exc:  # проверяем именно код ошибки
+            errors.append(exc)
+
+    thread = threading.Thread(target=call)
+    thread.start()
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline:
+        if client.cancel_active() > 0:
+            break
+        time.sleep(0.05)
+    thread.join(timeout=30.0)
+
+    assert len(errors) == 1
+    assert isinstance(errors[0], SbxError)
+    assert errors[0].body.code == "sbx.cancelled"
+
+
+# --- исполняемая подделка: варианты исходов и exitCode null (P8) -------------
+
+
+def _run_fake_tool(
+    directory: Path, args: list[str], **env_vars: str
+) -> subprocess.CompletedProcess[bytes]:
+    env = {**os.environ, "FAKE_SBX_FIXTURES": str(directory)}
+    env.update(env_vars)
+    return subprocess.run(  # фиксированный интерпретатор и сценарий
+        [sys.executable, str(FAKE_SCRIPT), *args],
+        capture_output=True,
+        env=env,
+        timeout=30,
+        check=False,
+    )
+
+
+def test_fake_tool_base_record_not_shadowed_by_variant(tmp_path: Path) -> None:
+    """P8: вариант ls--exit125.json (сортируется раньше) не затмевает базовый ответ."""
+    _record(tmp_path, "ls.json", ["ls", "--format", "json"], stdout='["base"]')
+    _record(
+        tmp_path,
+        "ls--exit125.json",
+        ["ls", "--format", "json"],
+        exitCode=125,
+        stdout="",
+        stderr="boom",
+    )
+
+    result = _run_fake_tool(tmp_path, ["ls", "--format", "json"])
+
+    assert result.returncode == 0
+    assert b'["base"]' in result.stdout
+
+
+def test_fake_tool_variant_is_selected_explicitly(tmp_path: Path) -> None:
+    _record(tmp_path, "ls.json", ["ls", "--format", "json"], stdout='["base"]')
+    _record(
+        tmp_path,
+        "ls--exit125.json",
+        ["ls", "--format", "json"],
+        exitCode=125,
+        stdout="",
+        stderr="boom",
+    )
+
+    result = _run_fake_tool(tmp_path, ["ls", "--format", "json"], FAKE_SBX_VARIANT="exit125")
+
+    assert result.returncode == 125
+    assert b"boom" in result.stderr
+
+
+def test_fake_tool_exit_code_null_is_an_error_like_fakesbx(tmp_path: Path) -> None:
+    """P8: exitCode null из записи — ошибка вызова, а не код 0 (как FakeSbx)."""
+    _record(
+        tmp_path,
+        "ls.json",
+        ["ls", "--format", "json"],
+        exitCode=None,
+        stdout="",
+        stderr="interrupted",
+    )
+
+    result = _run_fake_tool(tmp_path, ["ls", "--format", "json"])
+
+    assert result.returncode != 0
+    assert b"interrupted" in result.stderr

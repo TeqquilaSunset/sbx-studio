@@ -61,6 +61,16 @@ def test_diagnose_summary_reads_keyword_alias() -> None:
     assert report.summary.model_dump(by_alias=True)["pass"] == 3
 
 
+def test_diagnose_summary_wrong_types_read_as_zero() -> None:
+    """P4: неверный тип поля сводки не даёт сырой ValidationError."""
+    report = parse_diagnose({"summary": {"pass": "many", "warn": None, "fail": 1.5, "skip": []}})
+
+    assert report.summary.passed == 0
+    assert report.summary.warn == 0
+    assert report.summary.fail == 0
+    assert report.summary.skip == 0
+
+
 def test_diagnose_skips_non_object_checks() -> None:
     report = parse_diagnose({"checks": [{"id": "a"}, "garbage", 42, None]})
 
@@ -93,6 +103,23 @@ def test_kit_builder_status_garbage_keeps_raw() -> None:
     assert status.raw == "something unreadable\n"
     assert status.builder_name is None
     assert status.state is None
+
+
+def test_kit_builder_status_unreachable_is_not_reachable() -> None:
+    """P5: «unreachable» — это не «reachable» (точное слово после разделителя)."""
+    status = parse_kit_builder_status("Kit registry:  127.0.0.1:5411 — unreachable\n")
+
+    assert status.registry_reachable is False
+
+    reachable = parse_kit_builder_status("Kit registry:  127.0.0.1:5411 — reachable\n")
+    assert reachable.registry_reachable is True
+
+
+def test_kit_builder_status_reachable_with_hyphen_minus() -> None:
+    """Разделитель — и тире, и дефис-минус."""
+    status = parse_kit_builder_status("Kit registry:  registry.local:5000 - reachable\n")
+
+    assert status.registry_reachable is True
 
 
 def test_parse_json_garbage_raises_with_fragment() -> None:
