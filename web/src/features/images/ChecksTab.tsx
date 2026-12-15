@@ -194,7 +194,10 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
           {t('checks.validate')}
         </Button>
         {result ? (
-          result.issues.length === 0 ? (
+          result.bodyOnly ? (
+            // Операция упала без подробностей: ошибка — не пустой успех
+            <StatusBadge tone="danger">{t('checks.notPassed')}</StatusBadge>
+          ) : result.issues.length === 0 ? (
             <StatusBadge tone="success">{t('checks.ok')}</StatusBadge>
           ) : result.errors.length === 0 ? (
             <StatusBadge tone="warning">
@@ -284,7 +287,7 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
           ))}
         </ul>
       ) : null}
-      {result && result.issues.length === 0 ? (
+      {result && !result.bodyOnly && result.issues.length === 0 ? (
         <p className="m-0 flex items-center gap-2 text-md">
           <CircleCheck aria-hidden className="size-4 text-success" />
           {t('checks.noIssues')}

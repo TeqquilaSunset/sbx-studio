@@ -162,5 +162,6 @@
   "render.kit.asset_incomplete": "У ассета {{target}} не заполнены адрес или хеш",
   "render.kit.asset_target_prefix": "Цель ассета {{target}} вне assets/ (ожидался префикс {{expected_prefix}})",
   "tool.not_found": "Инструмент «{{value}}» не известен ядру",
-  "yaml.unreadable": "Файл {{file}} не читается: {{message}}"
+  "yaml.unreadable": "Файл {{file}} не читается: {{message}}",
+  "checks.notPassed": "Проверка не прошла"
 }

@@ -13,10 +13,11 @@ export function ticketFromHash(hash: string): string | null {
  * При старте приложения: если в адресе есть билет — удаляет фрагмент
  * (history.replaceState) и обменивает его на сессию. Отказ (401) не бросается:
  * последующая проверка входа покажет состояние «Нет входа».
+ * Возвращает true, когда билет был обменян успешно.
  */
-export async function restoreSessionFromHash(api: SbxApi): Promise<void> {
+export async function restoreSessionFromHash(api: SbxApi): Promise<boolean> {
   const ticket = ticketFromHash(window.location.hash)
-  if (!ticket) return
+  if (!ticket) return false
   window.history.replaceState(
     null,
     '',
@@ -24,7 +25,9 @@ export async function restoreSessionFromHash(api: SbxApi): Promise<void> {
   )
   try {
     await api.exchangeTicket(decodeURIComponent(ticket))
+    return true
   } catch {
     // Нет входа: состояние покажет проверка сессии
+    return false
   }
 }

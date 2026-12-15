@@ -87,6 +87,22 @@ describe('createEventsConnection', () => {
     connection.close()
   })
 
+  it('по умолчанию подписывается на все события: «*», а не пустой набор', () => {
+    // Пустой набор тем у ядра означает «не доставлять ничего» (events/bus.py):
+    // каркас без явных тем обязан подписаться на «*», иначе события не идут
+    const connection = createEventsConnection(fakeSocketFactory())
+    connection.setHandlers(noopHandlers)
+    connection.connect()
+    const socket = FakeWebSocket.instances[0]
+    socket?.simulateOpen()
+    const subscribe = socket?.sent.find((message) =>
+      message.includes('subscribe'),
+    )
+    expect(subscribe).toBeDefined()
+    expect(JSON.parse(subscribe ?? '{}').topics).toEqual(['*'])
+    connection.close()
+  })
+
   it('доставляет события по порядку и игнорирует повторы seq', () => {
     const received: SbxEvent[] = []
     const connection = createEventsConnection(fakeSocketFactory())

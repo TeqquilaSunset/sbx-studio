@@ -162,5 +162,6 @@
   "render.kit.asset_incomplete": "Asset {{target}} is missing its URL or digest",
   "render.kit.asset_target_prefix": "Asset target {{target}} is outside assets/ (expected prefix {{expected_prefix}})",
   "tool.not_found": "Tool “{{value}}” is not known to the core",
-  "yaml.unreadable": "File {{file}} is not readable: {{message}}"
+  "yaml.unreadable": "File {{file}} is not readable: {{message}}",
+  "checks.notPassed": "Validation did not pass"
 }

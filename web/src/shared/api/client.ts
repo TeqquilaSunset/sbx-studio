@@ -149,7 +149,9 @@ export interface SbxApi {
   readImageRender(id: string): Promise<RenderManifest>
 }
 
-// Cookie сессии отправляется с каждым запросом того же источника
+// Cookie сессии отправляется с каждым запросом того же источника; для
+// методов, меняющих состояние, ядро требует заголовок `X-Sbx-Studio: 1`
+// (10.4.2, защита от межсайтовых запросов) — он идёт со всеми запросами.
 const REQUEST_INIT = { credentials: 'same-origin' } as const
 
 // Документ формы: типы полей знает экран; схема ядра ждёт карту JsonValue
@@ -169,7 +171,9 @@ export function createEventsConnection(
   let ws: WebSocket | null = null
   let lastSeq: number | null = null
   let attempts = 0
-  let topics: string[] = []
+  // Каркас подписывается на все события: пустой набор тем у ядра означает
+  // «не доставлять ничего» (events/bus.py interested), «*» — все виды (10.6.5)
+  let topics: string[] = ['*']
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let keepaliveTimer: ReturnType<typeof setInterval> | null = null
   let closedByUser = false
@@ -294,7 +298,10 @@ export function createEventsConnection(
 
 /** Клиент HTTP: openapi-fetch с типами из схемы ядра (gen:api) */
 export function createHttpApi(): SbxApi {
-  const client = createClient<paths>({ credentials: 'same-origin' })
+  const client = createClient<paths>({
+    credentials: 'same-origin',
+    headers: { 'X-Sbx-Studio': '1' },
+  })
 
   // Типы ответов уже зафиксированы схемой; unwrap проверяет конверт ошибки
   const unwrap = async <T>(
