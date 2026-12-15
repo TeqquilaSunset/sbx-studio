@@ -1,0 +1,29 @@
+# ДЕМО: провайдер моделей «Демо-облако» (выдуманный сервис).
+# Значение ключа НЕ хранится в библиотеке: только ссылка на переменную
+# окружения песочницы (credentialRef, 5.2.3) - подставляет её среда запуска.
+schema: 1
+title: Демо-облако
+endpoint: https://api.demo-cloud.test/v1
+local: false
+auth:
+  secret:
+    env: DEMO_CLOUD_API_KEY
+network:
+  groups:
+    - demo-cloud
+certificates:
+  - demo-ca
+models:
+  - id: demo-large
+    title: Демо-большая
+    context: 262144
+    output: 32768
+  - id: demo-fast
+    title: Демо-быстрая
+    context: 131072
+    output: 16384
+defaultModel: demo-fast
+agent:
+  opencode:
+    name: Демо-облако
+    npm: "@demo/opencode-provider"
