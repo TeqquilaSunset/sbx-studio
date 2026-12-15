@@ -1,0 +1,17 @@
+# ДЕМО: агент OpenCode с провайдером и сертификатом.
+# Рендер собирает конфигурацию агента из провайдера (ключ - ссылкой на
+# переменную окружения) и кладёт сертификат в системное хранилище доверия.
+schema: 1
+title: "Демо: агент с провайдером и сертификатом"
+version: "1.0.0"
+agent:
+  kind: opencode
+network:
+  groups:
+    - demo-cloud
+certificates:
+  - demo-ca
+provider: demo-cloud
+server:
+  autostart: true
+  port: 4096

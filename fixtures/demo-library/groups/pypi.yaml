@@ -1,0 +1,6 @@
+# ДЕМО: сетевая группа каталога пакетов Python (адреса выдуманы).
+schema: 1
+title: PyPI (демо)
+hosts:
+  - pypi.demo:443
+  - "*.pypi.demo:443"

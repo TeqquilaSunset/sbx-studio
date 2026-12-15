@@ -1,0 +1,6 @@
+# ДЕМО: сетевая группа провайдера «Демо-облако» (адреса выдуманы).
+schema: 1
+title: Демо-облако
+hosts:
+  - "*.demo-cloud.test:443"
+  - gateway.demo-cloud.test:8443

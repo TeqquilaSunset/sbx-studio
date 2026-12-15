@@ -1,0 +1,15 @@
+# ДЕМО: локальный провайдер моделей (выдуманный сервис на хосте).
+# Локальному провайдеру ключ не нужен: auth пустой, сеть - только хост.
+schema: 1
+title: Демо-локальный
+endpoint: http://localhost:11434/v1
+local: true
+network:
+  hostServices:
+    - localhost:11434
+models:
+  - id: demo-local-8b
+    title: Демо-локальная 8B
+    context: 32768
+    output: 8192
+defaultModel: demo-local-8b
