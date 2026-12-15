@@ -160,7 +160,7 @@ export function ErrorState({
         </p>
       ) : null}
       {retry ? (
-        <Button variant="outline" size="sm" onClick={retry}>
+        <Button variant="secondary" size="sm" onClick={retry}>
           {t('states.retry')}
         </Button>
       ) : null}
