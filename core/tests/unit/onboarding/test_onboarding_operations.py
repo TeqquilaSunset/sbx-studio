@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import pytest
 
+import sbx_studio.onboarding.service as service_module
 from sbx_studio.diagnostics.health import HealthDeps, HealthService
 from sbx_studio.events.bus import EventBus
 from sbx_studio.library.service import LibraryService
@@ -17,7 +18,14 @@ from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import OperationStatus
 from sbx_studio.sbx.client import SbxApi
-from sbx_studio.sbx.models import DiagnoseCheck, DiagnoseReport, DiagnoseSummary
+from sbx_studio.sbx.models import (
+    DiagnoseCheck,
+    DiagnoseReport,
+    DiagnoseSummary,
+    ServerVersion,
+    VersionInfo,
+)
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.store.settings import SettingsStore
@@ -46,9 +54,13 @@ class _SetupStub:
         *,
         reports: Sequence[DiagnoseReport] = (),
         settings_output: str = "Updated setting telemetry.disabled\n  Value:   true\n",
+        not_ready: int = 0,
     ) -> None:
         self._reports = list(reports)
         self._settings_output = settings_output
+        # Сколько первых обращений `version` демон ещё не отвечает (перезапуск)
+        self._not_ready = not_ready
+        self.version_calls = 0
         self.calls: list[tuple[str, Any]] = []
 
     def diagnose(self, *, on_output: Any = None) -> DiagnoseReport:
@@ -56,6 +68,18 @@ class _SetupStub:
         if len(self._reports) > 1:
             return self._reports.pop(0)
         return self._reports[0]
+
+    def version(self, *, on_output: Any = None) -> VersionInfo:
+        del on_output
+        self.version_calls += 1
+        self.calls.append(("version", self.version_calls))
+        if self.version_calls <= self._not_ready:
+            raise SbxError(
+                "sbx.command_failed",
+                {"args": ["version", "--json"]},
+                "daemon is not running",
+            )
+        return VersionInfo(server=ServerVersion(state="running", version="v0.56.0"))
 
     def policy_init(self, mode: str, *, on_output: Any = None) -> str:
         del on_output
@@ -151,10 +175,63 @@ async def test_policy_apply_resets_then_initializes_other_mode(tmp_path: Path) -
     op = await service.submit_policy_apply()
     final = await engine.wait_terminal(op.id)
     assert final.status is OperationStatus.SUCCEEDED
-    assert client.calls == [("policy_reset", True), ("policy_init", "deny-all")]
-    assert [step.id for step in final.steps] == ["check", "reset", "init", "verify"]
+    # После сброса — ожидание демона, только затем init
+    assert client.calls == [
+        ("policy_reset", True),
+        ("version", 1),
+        ("policy_init", "deny-all"),
+    ]
+    assert [step.id for step in final.steps] == ["check", "reset", "wait", "init", "verify"]
     log = engine.logs.read_text(op.id)
     assert "policy reset --force" in log
+
+
+async def test_policy_apply_waits_until_daemon_is_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Сброс перезапускает демона: init идёт только после ответа `version`."""
+    monkeypatch.setattr(service_module, "DAEMON_WAIT_SLICE_SEC", 0.01)
+    client = _SetupStub(
+        reports=[
+            _report("pass", "initialized (balanced)"),
+            _report("pass", "initialized (deny-all)"),
+        ],
+        not_ready=3,
+    )
+    service, engine = _service(tmp_path, client)
+    op = await service.submit_policy_apply()
+    final = await engine.wait_terminal(op.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    assert [name for name, _detail in client.calls] == [
+        "policy_reset",
+        "version",
+        "version",
+        "version",
+        "version",
+        "policy_init",
+    ]
+
+
+async def test_policy_apply_fails_when_daemon_does_not_come_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Демон не вернулся за отведённое время — операция падает кодом, init не запускается."""
+    monkeypatch.setattr(service_module, "DAEMON_WAIT_SLICE_SEC", 0.01)
+    monkeypatch.setattr(service_module, "DAEMON_WAIT_SEC", 0.05)
+    client = _SetupStub(
+        reports=[
+            _report("pass", "initialized (balanced)"),
+            _report("pass", "initialized (deny-all)"),
+        ],
+        not_ready=10**9,
+    )
+    service, engine = _service(tmp_path, client)
+    op = await service.submit_policy_apply()
+    final = await engine.wait_terminal(op.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "onboarding.daemon_not_ready"
+    assert ("policy_init", "deny-all") not in client.calls
 
 
 async def test_policy_apply_fails_when_policy_not_applied(tmp_path: Path) -> None:

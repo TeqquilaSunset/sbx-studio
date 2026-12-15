@@ -189,5 +189,6 @@
   "step.policy.init": "Инициализация политики deny-all",
   "step.policy.verify": "Повторная проверка политики",
   "step.settings.set": "Применение настройки {{key}}",
-  "step.settings.restart": "Требуется перезапуск демона"
+  "step.settings.restart": "Требуется перезапуск демона",
+  "step.policy.wait": "Ожидание демона после сброса политики"
 }

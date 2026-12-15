@@ -147,5 +147,6 @@
     "disabledHint": "Tar import and builds arrive in package 2.3 — the buttons are unavailable for now"
   },
   "onboarding.step_unknown": "Unknown wizard step: {{step}}",
-  "onboarding.policy_not_applied": "The global policy is not deny-all: mode {{mode}}"
+  "onboarding.policy_not_applied": "The global policy is not deny-all: mode {{mode}}",
+  "onboarding.daemon_not_ready": "The sbx daemon did not answer within {{seconds}} s after the policy reset — wait until it starts and repeat the step"
 }

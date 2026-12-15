@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -53,6 +54,10 @@ _POLICY_NOT_INITIALIZED_MARKERS = (
     "no global",
 )
 _POLICY_MODES = ("deny-all", "allow-all", "balanced")
+
+#: Ожидание демона после сброса политики: перезапуск занимает 10-20 с.
+DAEMON_WAIT_SEC = 60.0
+DAEMON_WAIT_SLICE_SEC = 1.0
 
 type SettingsValue = str | bool | int | float
 
@@ -359,6 +364,33 @@ async def _log_output(ctx: OperationContext, output: str) -> None:
             await ctx.log(line)
 
 
+async def _wait_daemon(ctx: OperationContext, client: SbxApi) -> None:
+    """Ждёт, пока демон ответит после перезапуска; отменяем на каждом такте."""
+    deadline = time.monotonic() + DAEMON_WAIT_SEC
+    attempts = 0
+    while True:
+        await _checkpoint(ctx)
+        attempts += 1
+        try:
+            version = await asyncio.to_thread(client.version)
+        except SbxError as error:
+            _logger.info("daemon not ready after reset: %s", error.body.code)
+        else:
+            if version.server.state == "running":
+                await ctx.log(f"daemon is running again after {attempts} attempt(s)")
+                return
+        if time.monotonic() >= deadline:
+            await ctx.log("daemon did not come back after the policy reset", LogLevel.ERROR)
+            raise CodeError(
+                ErrorBody(
+                    code="onboarding.daemon_not_ready",
+                    params={"seconds": int(DAEMON_WAIT_SEC)},
+                    technical=f"daemon is not running {DAEMON_WAIT_SEC:.0f} s after policy reset",
+                )
+            )
+        await asyncio.sleep(DAEMON_WAIT_SLICE_SEC)
+
+
 def _require_client(client: SbxApi | None) -> SbxApi:
     if client is None:
         raise SbxError(
@@ -412,6 +444,10 @@ async def _run_policy_apply(
         output = await asyncio.to_thread(source.policy_reset, force=True)
         await _log_output(ctx, output)
         ctx.step("reset", _step("step.policy.reset"), OpStepStatus.SUCCEEDED)
+        # Сброс перезапускает демона (10-20 с): init раньше времени падает на отсутствии демона
+        ctx.step("wait", _step("step.policy.wait"), OpStepStatus.RUNNING)
+        await _wait_daemon(ctx, source)
+        ctx.step("wait", _step("step.policy.wait"), OpStepStatus.SUCCEEDED)
 
     await _checkpoint(ctx)
     ctx.step("init", _step("step.policy.init"), OpStepStatus.RUNNING)

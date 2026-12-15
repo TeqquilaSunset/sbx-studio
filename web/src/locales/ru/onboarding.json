@@ -147,5 +147,6 @@
     "disabledHint": "Импорт тара и сборка появятся в пакете 2.3 — сейчас кнопки недоступны"
   },
   "onboarding.step_unknown": "Неизвестный шаг мастера: {{step}}",
-  "onboarding.policy_not_applied": "Глобальная политика не стала deny-all: режим {{mode}}"
+  "onboarding.policy_not_applied": "Глобальная политика не стала deny-all: режим {{mode}}",
+  "onboarding.daemon_not_ready": "Демон sbx не ответил за {{seconds}} с после сброса политики — подождите, пока он запустится, и повторите шаг"
 }
