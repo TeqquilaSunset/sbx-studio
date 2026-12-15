@@ -66,6 +66,9 @@ class _StubSbx:
     def list_sandboxes(self, *, on_output: Any = None) -> list[Any]:
         raise AssertionError("pollers are not expected without subscribers")
 
+    def cancel_active(self) -> int:
+        return 0
+
 
 def _as_api(stub: Any) -> SbxApi:
     return cast(SbxApi, stub)

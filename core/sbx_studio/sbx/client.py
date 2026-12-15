@@ -6,10 +6,12 @@
 
 Значения ключей передаются только стандартным вводом (NFR-SEC-07); таймауты —
 по классам из 10.5.3; строки вывода долгих команд уходят в ``on_output``.
+Идущая команда отменяется ``cancel_active`` (остановка дерева процессов).
 """
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from typing import Any, Protocol, cast
 
@@ -20,6 +22,7 @@ from sbx_studio.platform.processes import (
     TIMEOUT_LONG_S,
     TIMEOUT_NORMAL_S,
     OutputCallback,
+    ProcessHandle,
     ProcessResult,
     ProcessRunner,
 )
@@ -149,9 +152,16 @@ class SbxApi(Protocol):
         self, path: str, *, offline: bool = False, on_output: OutputCallback | None = None
     ) -> KitValidateResult: ...
 
+    def cancel_active(self) -> int:
+        """Отменяет все идущие сейчас команды; возвращает число отменённых."""
+
 
 class SbxClient:
-    """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы."""
+    """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
+
+    Идущие команды запоминаются, чтобы потребитель мог отменить их
+    ``cancel_active`` (10.5.3: длительные команды — без таймаута, но с отменой).
+    """
 
     def __init__(
         self,
@@ -163,6 +173,8 @@ class SbxClient:
         self._runner = runner
         self._executable = [executable] if isinstance(executable, str) else list(executable)
         self._env_extra = env_extra
+        self._active: set[ProcessHandle] = set()
+        self._active_lock = threading.Lock()
 
     def prefix(self) -> list[str]:
         return list(self._executable)
@@ -175,13 +187,41 @@ class SbxClient:
         timeout: float | None = TIMEOUT_NORMAL_S,
         on_output: OutputCallback | None = None,
     ) -> ProcessResult:
-        return self._runner.run(
-            [*self._executable, *args],
-            stdin=stdin,
-            timeout=timeout,
-            env_extra=self._env_extra,
-            on_output=on_output,
-        )
+        try:
+            handle = self._runner.start(
+                [*self._executable, *args],
+                stdin=stdin,
+                timeout=timeout,
+                env_extra=self._env_extra,
+                on_output=on_output,
+            )
+        except OSError as exc:
+            # Исполняемый файл не найден или не запустился: наружу — кодированная
+            # ошибка, а не сырой OSError (NFR-REL-05). Значения ключей в текст не
+            # попадают: они передаются стандартным вводом (NFR-SEC-07).
+            raise SbxError(
+                "sbx.start_failed",
+                {"args": list(args), "reason": type(exc).__name__},
+                f"sbx failed to start: {exc}",
+            ) from exc
+        with self._active_lock:
+            self._active.add(handle)
+        try:
+            return handle.wait()
+        finally:
+            with self._active_lock:
+                self._active.discard(handle)
+
+    def cancel_active(self) -> int:
+        """Завершает деревья всех идущих сейчас команд этого клиента.
+
+        Возвращает число отменённых вызовов; уже завершившиеся не считаются.
+        """
+        with self._active_lock:
+            running = [handle for handle in self._active if not handle.finished]
+        for handle in running:
+            handle.cancel()
+        return len(running)
 
     def _run_and_parse_json(
         self,
@@ -197,6 +237,13 @@ class SbxClient:
 
     def _payload(self, result: ProcessResult, args: Sequence[str], what: str) -> Any:
         """Проверяет исход вызова и разбирает JSON из стандартного вывода."""
+        if result.cancelled:
+            raise SbxError(
+                "sbx.cancelled",
+                {"args": list(args)},
+                f"{what}: command was cancelled",
+                raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
+            )
         if result.timed_out:
             raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
         if result.exit_code != 0:
@@ -225,7 +272,7 @@ class SbxClient:
 
     def inspect(self, name: str, *, on_output: OutputCallback | None = None) -> SandboxInfo:
         payload = self._run_and_parse_json(
-            inspect_args(name), what="inspect", timeout=TIMEOUT_FAST_S, on_output=on_output
+            inspect_args(name), what="inspect", timeout=TIMEOUT_NORMAL_S, on_output=on_output
         )
         return parse_sandbox_info(payload, raw="")
 
@@ -271,6 +318,10 @@ class SbxClient:
         """Статус сборщика: машинного флага нет (камень 13) — разбор текста."""
         args = kit_builder_status_args()
         result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        if result.cancelled:
+            raise SbxError(
+                "sbx.cancelled", {"args": list(args)}, "kit builder status was cancelled"
+            )
         if result.timed_out:
             raise SbxError("sbx.timeout", _timeout_params(args), "kit builder status timed out")
         if result.exit_code != 0:
@@ -286,10 +337,16 @@ class SbxClient:
     def kit_validate(
         self, path: str, *, offline: bool = False, on_output: OutputCallback | None = None
     ) -> KitValidateResult:
-        """Проверка кита; сборка кита через buildx — длительная команда без таймаута."""
+        """Проверка кита; сборка кита через buildx — длительная команда без таймаута.
+
+        Отмена не превращается в вердикт «не пройдено»: результат помечается
+        ``cancelled=True`` (10.5.3: длительная команда — с отменой).
+        """
         args = kit_validate_args(path, offline=offline)
         result = self._run(args, timeout=TIMEOUT_LONG_S, on_output=on_output)
         text = "\n".join(part for part in (result.stdout, result.stderr) if part)
+        if result.cancelled:
+            return parse_kit_validate(text, exit_code=result.exit_code, cancelled=True)
         if result.timed_out:
             raise SbxError("sbx.timeout", _timeout_params(args), "kit validate timed out")
         return parse_kit_validate(text, exit_code=result.exit_code)

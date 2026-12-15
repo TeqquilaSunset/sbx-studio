@@ -142,3 +142,48 @@ def test_read_missing_group_is_not_found(env: Env) -> None:
     response = env.client.get("/api/v1/network/groups/ghost")
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "file.not_found"
+
+
+# --- Пути: обратный слэш в имени не выводит файл за корень библиотеки ---
+
+
+def test_put_group_with_backslash_escape_is_rejected(env: Env) -> None:
+    response = env.client.put(
+        "/api/v1/network/groups/..%5C..%5Cpwned",
+        json={"document": {"schema": 1, "title": "Захват", "hosts": ["example.org"]}},
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "group.name_invalid"
+    # Файл не появился ни в корне библиотеки, ни вне его.
+    assert not (env.root.parent.parent / "pwned.yaml").exists()
+    assert not (env.root / "pwned.yaml").exists()
+    assert not (env.root.parent / "pwned.yaml").exists()
+
+
+def test_get_and_delete_with_backslash_escape_are_rejected(env: Env) -> None:
+    outside = env.root.parent.parent / "victim.yaml"
+    outside.write_bytes(b"schema: 1\n")
+    try:
+        read = env.client.get("/api/v1/network/groups/..%5Cvictim")
+        assert read.status_code == 400
+        assert read.json()["error"]["code"] == "group.name_invalid"
+
+        deleted = env.client.delete("/api/v1/network/groups/..%5Cvictim")
+        assert deleted.status_code == 400
+        assert deleted.json()["error"]["code"] == "group.name_invalid"
+        assert outside.is_file()  # чужой файл не тронут
+    finally:
+        outside.unlink()
+
+
+def test_group_name_with_slash_never_creates_a_file(env: Env) -> None:
+    # %2F разворачивается до маршрутизации: путь с косой чертой не доходит до
+    # обработчика (404), документ за корнем не появляется ни в каком виде.
+    response = env.client.put(
+        "/api/v1/network/groups/..%2F..%2Fpwned",
+        json={"document": {"schema": 1, "title": "Захват", "hosts": ["example.org"]}},
+    )
+    assert response.status_code in (400, 404)
+    assert not (env.root.parent.parent / "pwned.yaml").exists()
+    assert not (env.root.parent / "pwned.yaml").exists()
+    assert not (env.root / "pwned.yaml").exists()

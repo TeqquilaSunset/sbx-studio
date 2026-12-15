@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -19,6 +20,8 @@ from typing import Literal
 from pydantic import Field, JsonValue
 
 from sbx_studio.shared.models import CamelModel
+
+_logger = logging.getLogger(__name__)
 
 POLL_INTERVAL_SEC = 2.0
 
@@ -159,4 +162,7 @@ class LibraryWatcher:
             self._sleep(self._interval)
             if self._stop_event.is_set():
                 break
-            self.run_once(callback)
+            try:
+                self.run_once(callback)
+            except Exception:  # сбой шага не убивает поток наблюдателя
+                _logger.exception("library watcher step failed")

@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import json
 import logging
+import subprocess
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import psutil  # type: ignore[import-untyped]
 import pytest
@@ -118,7 +120,7 @@ def test_environment_is_inherited_with_two_added_variables(tmp_path: Path) -> No
     script = (
         "import json, os;"
         "print(json.dumps({k: os.environ.get(k)"
-        " for k in ('SBX_NO_TELEMETRY', 'NO_COLOR', 'PATH')}))"
+        " for k in ('SBX_NO_TELEMETRY', 'NO_COLOR', 'PATH', 'SBX_STUDIO_TEST_VAR')}))"
     )
     env_extra = {"SBX_STUDIO_TEST_VAR": "probe-value"}
 
@@ -129,7 +131,21 @@ def test_environment_is_inherited_with_two_added_variables(tmp_path: Path) -> No
     assert values["SBX_NO_TELEMETRY"] == "1"
     assert values["NO_COLOR"] == "1"
     assert values["PATH"]  # наследуется
-    assert "SBX_STUDIO_TEST_VAR" not in result.stdout  # чужая переменная не просачивается
+    assert values["SBX_STUDIO_TEST_VAR"] is None  # чужая переменная не просачивается
+
+
+def test_sbx_studio_variables_do_not_reach_the_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    """10.3.3, NFR-SEC-07: SBX_STUDIO_* (включая пропуск запуска) не попадают в CLI."""
+    script = (
+        "import json, os;"
+        "print(json.dumps(sorted(k for k in os.environ if k.startswith('SBX_STUDIO_'))))"
+    )
+    monkeypatch.setenv("SBX_STUDIO_BOOTSTRAP", "probe-startup-secret")
+    monkeypatch.setenv("SBX_STUDIO_CORE_CMD", "dev-command-value")
+
+    result = ProcessRunner().run(_script(script))
+
+    assert json.loads(result.stdout) == []
 
 
 def test_stdout_decoded_as_utf8_with_replacement() -> None:
@@ -263,6 +279,82 @@ def test_cancel_after_completion_is_harmless() -> None:
 
     assert result.exit_code == 0
     assert not result.cancelled
+
+
+def test_cancel_after_completion_does_not_taskkill_raw_pid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """P1: отмена завершившейся команды не убивает по сырому PID (переиспользование)."""
+    calls: list[list[str]] = []
+    real_run = subprocess.run
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        calls.append([str(arg) for arg in args[0]])
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", spy)  # тот же объект модуля, что у ядра
+    runner = ProcessRunner()
+    handle = runner.start(_script("print('done')"))
+    result = handle.wait()
+    assert result.exit_code == 0
+
+    handle.cancel()
+
+    assert not any(args and args[0] == "taskkill" for args in calls)
+
+
+def test_verify_tree_killed_ignores_reused_pid(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Чужой процесс на переиспользованном PID не считается сиротой и не ждёт 3 с."""
+    from sbx_studio.platform import processes as processes_module
+
+    runner = ProcessRunner()
+    handle = runner.start(_script("print('done')"))
+    handle.wait()
+    execution = handle._execution  # внутреннее состояние — цель именно этого теста
+    assert execution._create_time is not None
+    monkeypatch.setattr(psutil, "pid_exists", lambda _pid: True)  # тот же объект модуля
+    monkeypatch.setattr(
+        processes_module,
+        "_process_create_time",
+        lambda _pid: execution._create_time + 1000.0,
+    )
+
+    started = time.monotonic()
+    with caplog.at_level(logging.INFO, logger="sbx_studio.sbx.cmd"):
+        execution._verify_tree_killed()
+
+    assert time.monotonic() - started < 1.0  # старый код ждал бы ORPHAN_CHECK_TIMEOUT_S
+    assert not any("orphan" in record.message for record in caplog.records)
+
+
+def test_taskkill_skipped_when_pid_reused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Запасной путь: taskkill не выполняется, если PID занят чужим процессом."""
+    from sbx_studio.platform import processes as processes_module
+
+    calls: list[list[str]] = []
+    real_run = subprocess.run
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        calls.append([str(arg) for arg in args[0]])
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", spy)
+    runner = ProcessRunner()
+    handle = runner.start(_script("print('done')"))
+    handle.wait()
+    execution = handle._execution
+    monkeypatch.setattr(
+        processes_module,
+        "_process_create_time",
+        lambda _pid: (execution._create_time or 0.0) + 1000.0,
+    )
+
+    execution._taskkill_tree()
+
+    assert calls == []
 
 
 def test_cancel_terminates_process_tree_without_orphans(tmp_path: Path) -> None:

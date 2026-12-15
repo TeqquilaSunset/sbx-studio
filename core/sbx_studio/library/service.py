@@ -10,13 +10,16 @@
 `library.last_one`, `library.path_invalid`, `library.path_escape`,
 `library.name_invalid`, `library.file_changed`, `library.validation_failed`,
 `network.group_in_use`, `file.not_found`, `file.unreadable`, `file.invalid`,
-`file.not_text`, `image.name_invalid`.
+`file.not_text`, `file.kind_invalid`, `image.name_invalid`, `group.name_invalid`,
+`provider.name_invalid`, `store.name_invalid`, `yaml.unsupported`.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import re
+import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -44,8 +47,11 @@ from sbx_studio.library.watcher import (
 )
 from sbx_studio.library.yaml_io import (
     NEW_FORMATTING,
+    YamlDecodeError,
     YamlFormatting,
     YamlReadError,
+    dump_bytes,
+    load_bytes,
     load_file,
     merge_map,
     new_map,
@@ -57,13 +63,26 @@ from sbx_studio.shared.models import CamelModel, format_utc
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.text import Params
 from sbx_studio.store.atomic import atomic_write_bytes
-from sbx_studio.store.settings import LibraryRef, SettingsStore, new_library_id
+from sbx_studio.store.settings import (
+    LIBRARY_NAME_MAX_LENGTH,
+    LibraryRef,
+    SettingsStore,
+    new_library_id,
+)
 
 _logger = logging.getLogger(__name__)
 
 MANIFEST_NAME = "library.yaml"
 GITIGNORE_CONTENT = ".studio/\n"
 DOCUMENT_KINDS: tuple[str, ...] = ("group", "provider", "image", "store", "certificate")
+
+# Имя документа (имя файла без расширения) — одно строгое правило для всех видов:
+# буквы, цифры, дефисы, длина 2-41 (5.2.5 для образов; остальные виды — так же).
+# Слэши, точки и служебные символы запрещены: имя уходит в путь как есть.
+DOCUMENT_NAME_PATTERN = IMAGE_NAME_PATTERN
+
+# Предел глубины дерева файлов; глубже — узел без детей (NFR-перф: ответ конечен).
+MAX_TREE_DEPTH = 16
 
 
 class LibraryInfo(CamelModel):
@@ -137,6 +156,9 @@ class Library:
         self.watcher = LibraryWatcher(root)
         self._change_handlers: list[Callable[[LibraryChange], None]] = []
         self._notifying = False
+        # Последовательность «проверка → вливание → запись → история» атомарна
+        # между потоками: два одновременных сохранения не теряют правку молча.
+        self._lock = threading.RLock()
 
     # --- Внешние изменения (10.7.5) ---
 
@@ -173,32 +195,29 @@ class Library:
     def manifest(self) -> LibraryDocument:
         return self.read_document("manifest", None)
 
-    def read_document(self, kind: str, name: str | None) -> LibraryDocument:
-        """Читает документ; перед чтением проверяет внешние изменения (10.7.5)."""
-        self.check_external_changes()
-        relative = _relative_path(kind, name)
-        path = self.root.joinpath(*relative.parts)
+    def read_document(
+        self, kind: str, name: str | None, *, check_changes: bool = True
+    ) -> LibraryDocument:
+        """Читает документ; перед чтением проверяет внешние изменения (10.7.5).
+
+        `check_changes=False` — для списков: опрос один на список, иначе каждая
+        строка стоила бы обхода всех файлов (NFR-PERF-04).
+        """
+        if check_changes:
+            self.check_external_changes()
+        _check_model_kind(kind)
+        relative, path = self._document_path(kind, name)
         if not path.is_file():
             raise CodeError(_error_body("file.not_found", {"file": str(relative)}))
-        raw = path.read_bytes()
         try:
-            node, formatting = load_file(path)
-        except YamlReadError as error:
+            raw = path.read_bytes()
+            stat = path.stat()
+        except OSError as error:
+            # Файл, запертый другой программой, — кодированная ошибка, не 500.
             raise CodeError(
-                _error_body(
-                    "file.unreadable",
-                    {"file": str(relative)},
-                    details=[
-                        Issue(
-                            file=str(relative),
-                            line=error.line,
-                            column=error.column,
-                            code="yaml.syntax",
-                            params={"message": error.message},
-                        )
-                    ],
-                )
+                _error_body("file.unreadable", {"file": str(relative)}, technical=_os_error(error))
             ) from error
+        node, formatting = _parse_document(raw, relative)
         model: Any
         try:
             model = MODEL_BY_KIND[kind].model_validate(to_plain(node))
@@ -221,7 +240,6 @@ class Library:
                     ],
                 )
             ) from error
-        stat = path.stat()
         return LibraryDocument(
             relative=relative,
             node=node,
@@ -232,19 +250,30 @@ class Library:
         )
 
     def list_documents(self, kind: str) -> list[DocumentSummary]:
-        """Список документов каталога: идентификатор, название, хеш, время."""
+        """Список документов каталога: идентификатор, название, хеш, время.
+
+        Внешние изменения проверяются один раз на список; дальше файлы читаются
+        без опроса — иначе список был бы квадратичен по числу документов.
+        """
+        if kind not in DIR_BY_KIND:
+            raise CodeError(_error_body("file.kind_invalid", {"kind": kind}))
+        self.check_external_changes()
         summaries: list[DocumentSummary] = []
         folder = self.root / DIR_BY_KIND[kind]
         if not folder.is_dir():
             return summaries
         for path in sorted(folder.glob("*.pem" if kind == "certificate" else "*.yaml")):
-            stat = path.stat()
-            hash_value = content_hash(path.read_bytes())
-            modified = format_utc(datetime.fromtimestamp(stat.st_mtime, tz=UTC))
             title = path.stem
-            if kind != "certificate":
+            if kind == "certificate":
                 try:
-                    document = self.read_document(kind, path.stem)
+                    stat = path.stat()
+                    hash_value = content_hash(path.read_bytes())
+                except OSError:
+                    continue  # недоступный сертификат перечисляет проверка
+                modified = format_utc(datetime.fromtimestamp(stat.st_mtime, tz=UTC))
+            else:
+                try:
+                    document = self.read_document(kind, path.stem, check_changes=False)
                 except CodeError:
                     continue  # битые файлы перечисляет проверка, а не список
                 title = str(getattr(document.model, "title", path.stem))
@@ -265,10 +294,14 @@ class Library:
         return result
 
     def files_tree(self) -> FileNode:
-        """Дерево файлов библиотеки без генерируемого `.studio/` и скрытых каталогов."""
-        return self._tree(self.root, "")
+        """Дерево файлов библиотеки без генерируемого `.studio/` и скрытых каталогов.
 
-    def _tree(self, folder: Path, prefix: str) -> FileNode:
+        Глубина ограничена, в точки повторного входа (замкнутый junction,
+        символическая ссылка на предка) наблюдатель не заходит: ответ конечен.
+        """
+        return self._tree(self.root, "", 0, {os.path.realpath(self.root)})
+
+    def _tree(self, folder: Path, prefix: str, depth: int, visited: set[str]) -> FileNode:
         children: list[FileNode] = []
         try:
             entries = sorted(folder.iterdir(), key=lambda item: (item.is_file(), item.name.lower()))
@@ -279,7 +312,12 @@ class Library:
                 continue  # .studio/, .gitignore и прочее генерируемое или служебное
             relative = f"{prefix}{entry.name}"
             if entry.is_dir():
-                children.append(self._tree(entry, f"{relative}/"))
+                node = FileNode(name=entry.name, path=relative, kind="dir")
+                real = os.path.realpath(entry)
+                if depth < MAX_TREE_DEPTH and real not in visited:
+                    visited.add(real)
+                    node.children = self._tree(entry, f"{relative}/", depth + 1, visited).children
+                children.append(node)
             elif entry.is_file():
                 children.append(FileNode(name=entry.name, path=relative, kind="file"))
         name = folder.name or self.root.name
@@ -315,68 +353,132 @@ class Library:
             raise CodeError(_error_body("library.path_escape", {"path": relative})) from error
         return resolved
 
+    def _document_path(self, kind: str, name: str | None) -> tuple[PurePosixPath, Path]:
+        """Путь документа по виду и имени: имя по правилам, путь не выходит за корень."""
+        relative = _relative_path(kind, name)
+        return relative, self._contained_path(relative)
+
+    def _contained_path(self, relative: PurePosixPath) -> Path:
+        """Второй слой защиты путей: итоговый путь обязан остаться внутри корня."""
+        path = self.root.joinpath(*relative.parts)
+        try:
+            path.resolve().relative_to(self.root.resolve())
+        except ValueError as error:
+            raise CodeError(_error_body("library.path_escape", {"path": str(relative)})) from error
+        return path
+
     # --- Запись и удаление ---
 
     def write_document(
         self, kind: str, name: str | None, data: dict[str, Any], base_hash: str | None
     ) -> LibraryDocument:
-        """Сохраняет документ формы: проверка, вливание с сохранением комментариев (10.7.4)."""
+        """Сохраняет документ формы: проверка, вливание с сохранением комментариев (10.7.4).
+
+        Последовательность «проверка хеша → вливание → запись → история» выполняется
+        под блокировкой и по одному чтению файла: два одновременных сохранения с одним
+        `baseHash` дают один успех, проигравший получает `library.file_changed`.
+        Файл с конструкциями вне обратного круга (10.7.2) сохранению не подлежит:
+        первое же сохранение переписало бы их молча.
+        """
+        _check_model_kind(kind)
         relative = _relative_path(kind, name)
-        path = self.root.joinpath(*relative.parts)
-        formatting = NEW_FORMATTING
-        node: CommentedMap
-        if path.is_file():
-            current_hash = content_hash(path.read_bytes())
-            if base_hash != current_hash:
+        with self._lock:
+            path = self._contained_path(relative)
+            formatting = NEW_FORMATTING
+            node: CommentedMap
+            if path.is_file():
+                try:
+                    raw = path.read_bytes()
+                except OSError as error:
+                    raise CodeError(
+                        _error_body(
+                            "file.unreadable", {"file": str(relative)}, technical=_os_error(error)
+                        )
+                    ) from error
+                current_hash = content_hash(raw)
+                if base_hash != current_hash:
+                    raise CodeError(
+                        _error_body(
+                            "library.file_changed",
+                            {"file": str(relative)},
+                            technical=(
+                                f"base hash mismatch for {relative}: "
+                                f"client {base_hash!r}, file {current_hash!r}"
+                            ),
+                        )
+                    )
+                node, formatting = _parse_document(raw, relative)
+                if dump_bytes(node, formatting) != raw:
+                    # Круг не воспроизводит исходник: правка через форму переписала бы
+                    # файл за пределами правки. Чтение и проверка продолжают работать.
+                    raise CodeError(
+                        _error_body(
+                            "yaml.unsupported",
+                            {"file": str(relative)},
+                            technical=f"round trip of {relative} is not byte-identical",
+                            hints=["yaml.edit_source"],
+                        )
+                    )
+                merge_map(node, data)
+            else:
+                node = new_map(data)
+            issues = validate_document(kind, name, node)
+            if issues:
                 raise CodeError(
                     _error_body(
-                        "library.file_changed",
-                        {"file": str(relative)},
-                        technical=(
-                            f"base hash mismatch for {relative}: "
-                            f"client {base_hash!r}, file {current_hash!r}"
-                        ),
+                        "library.validation_failed", {"file": str(relative)}, details=issues
                     )
                 )
-            node, formatting = load_file(path)
-            merge_map(node, data)
-        else:
-            node = new_map(data)
-        issues = validate_document(kind, name, node)
-        if issues:
-            raise CodeError(
-                _error_body("library.validation_failed", {"file": str(relative)}, details=issues)
-            )
-        save_document(self.root, relative, node, formatting)
-        return self.read_document(kind, name)
+            save_document(self.root, relative, node, formatting)
+            document = self.read_document(kind, name)
+            # Снимок после своего сохранения: таймер не увидит изменения повторно,
+            # событие `library.changed` об изменении — одно (10.7.5).
+            self.watcher.snapshot()
+            return document
 
     def delete_document(self, kind: str, name: str) -> None:
         """Удаляет файл документа; предыдущая версия остаётся в истории (10.7.4)."""
-        relative = _relative_path(kind, name)
-        path = self.root.joinpath(*relative.parts)
-        if not path.is_file():
-            raise CodeError(_error_body("file.not_found", {"file": str(relative)}))
-        if kind == "group":
-            referencers = self.group_referencers(name)
-            if referencers:
+        with self._lock:
+            relative, path = self._document_path(kind, name)
+            if not path.is_file():
+                raise CodeError(_error_body("file.not_found", {"file": str(relative)}))
+            if kind == "group":
+                referencers = self.group_referencers(name)
+                if referencers:
+                    raise CodeError(
+                        _error_body(
+                            "network.group_in_use",
+                            {"group": name},
+                            details=[
+                                Issue(
+                                    file=ref.file,
+                                    key=ref.key,
+                                    code="network.group_in_use.reference",
+                                    params={"id": name, "kind": ref.kind},
+                                )
+                                for ref in referencers
+                            ],
+                        )
+                    )
+            try:
+                raw = path.read_bytes()
+            except OSError as error:
                 raise CodeError(
                     _error_body(
-                        "network.group_in_use",
-                        {"group": name},
-                        details=[
-                            Issue(
-                                file=ref.file,
-                                key=ref.key,
-                                code="network.group_in_use.reference",
-                                params={"id": name, "kind": ref.kind},
-                            )
-                            for ref in referencers
-                        ],
+                        "file.unreadable", {"file": str(relative)}, technical=_os_error(error)
                     )
-                )
-        save_history(self.root, relative, path.read_bytes())
-        path.unlink()
-        self.check_external_changes()
+                ) from error
+            # Прежняя версия — в историю до удаления: файл не пропадает бесследно.
+            save_history(self.root, relative, raw)
+            try:
+                path.unlink()
+            except OSError as error:
+                raise CodeError(
+                    _error_body(
+                        "file.unreadable", {"file": str(relative)}, technical=_os_error(error)
+                    )
+                ) from error
+            self.check_external_changes()
 
     # --- Ссылки ---
 
@@ -475,14 +577,23 @@ class LibraryService:
     # --- Создание и подключение ---
 
     def create_library(self, path: Path, name: str | None = None) -> LibraryInfo:
-        """Создаёт библиотеку со стартовым набором (5.2.7) и подключает её."""
+        """Создаёт библиотеку со стартовым набором (5.2.7) и подключает её.
+
+        Имя проверяется до любых файлов на диске: недопустимое имя не оставляет
+        папку со стартовым набором; недоступный корень — кодированная ошибка.
+        """
         path = _absolute(path)
         if path.exists() and not path.is_dir():
             raise CodeError(_error_body("library.path_invalid", {"path": str(path)}))
         if (path / MANIFEST_NAME).exists():
             raise CodeError(_error_body("library.already_exists", {"path": str(path)}))
         title = _valid_name(name if name is not None else path.name)
-        _write_starter_set(path, title)
+        try:
+            _write_starter_set(path, title)
+        except OSError as error:
+            raise CodeError(
+                _error_body("library.path_invalid", {"path": str(path)}, technical=_os_error(error))
+            ) from error
         return self._attach(path, title)
 
     def attach_library(self, path: Path, name: str | None = None) -> LibraryInfo:
@@ -494,6 +605,14 @@ class LibraryService:
         if name is None:
             try:
                 node, _ = load_file(manifest)
+            except YamlDecodeError as error:
+                raise CodeError(
+                    _error_body(
+                        "library.manifest_invalid",
+                        {"path": str(path)},
+                        technical=error.message,
+                    )
+                ) from error
             except YamlReadError as error:
                 raise CodeError(
                     _error_body(
@@ -508,6 +627,14 @@ class LibraryService:
                                 params={"message": error.message},
                             )
                         ],
+                    )
+                ) from error
+            except OSError as error:
+                raise CodeError(
+                    _error_body(
+                        "file.unreadable",
+                        {"file": MANIFEST_NAME},
+                        technical=_os_error(error),
                     )
                 ) from error
             raw_title = node.get("title")
@@ -584,8 +711,12 @@ class LibraryService:
 
     def _attach(self, path: Path, title: str) -> LibraryInfo:
         normalized = str(path)
+        # Одна папка — одна запись в списке: пути сравниваются по реальному адресу,
+        # чтобы 8.3-имена и junction не подключали каталог дважды. В списке остаётся
+        # исходное написание.
+        real = os.path.realpath(path)
         for item in self._settings.data.libraries:
-            if Path(item.path) == path:
+            if os.path.realpath(item.path) == real:
                 raise CodeError(_error_body("library.already_attached", {"path": normalized}))
         library_id = new_library_id()
         reference = LibraryRef(id=library_id, name=title, path=normalized)
@@ -595,7 +726,14 @@ class LibraryService:
             if data.current_library is None:
                 data.current_library = library_id
 
-        self._settings.update(mutate)
+        try:
+            self._settings.update(mutate)
+        except OSError as error:
+            raise CodeError(
+                _error_body(
+                    "library.path_invalid", {"path": normalized}, technical=_os_error(error)
+                )
+            ) from error
         _logger.info("library attached: %s at %s", library_id, normalized)
         if self._watching:
             # Библиотека, подключённая при работающем ядре, тоже следит за файлами
@@ -620,17 +758,21 @@ class LibraryService:
 
 
 def _write_starter_set(path: Path, title: str) -> None:
-    """Стартовый набор (5.2.7): манифест, группа opencode, образ opencode, .gitignore."""
+    """Стартовый набор (5.2.7): манифест, группа opencode, образ opencode, .gitignore.
+
+    Манифест собирается YAML-записью, а не интерполяцией: имя с двоеточием,
+    решёткой или скобками обязано дать читаемый манифест со строкой в `title`.
+    """
     path.mkdir(parents=True, exist_ok=True)
     (path / DIR_BY_KIND["group"]).mkdir(exist_ok=True)
     (path / DIR_BY_KIND["image"]).mkdir(exist_ok=True)
+    manifest = new_map({"schema": 1, "title": title})
+    manifest.yaml_set_start_comment(
+        "Манифест библиотеки образов.\n"
+        "Имя файла без расширения — идентификатор сущности (модель данных, 5.2)."
+    )
     files: dict[Path, bytes] = {
-        path / MANIFEST_NAME: (
-            "# Манифест библиотеки образов.\n"
-            "# Имя файла без расширения — идентификатор сущности (модель данных, 5.2).\n"
-            "schema: 1\n"
-            f"title: {title}\n"
-        ).encode(),
+        path / MANIFEST_NAME: dump_bytes(manifest, NEW_FORMATTING),
         path / DIR_BY_KIND["group"] / "opencode.yaml": (
             "# Сетевая группа агента OpenCode: сайт и каталог моделей.\n"
             "# Хосты — домены, шаблоны одним уровнем, с портом или без (модель данных, 5.2.2).\n"
@@ -667,6 +809,9 @@ def _write_starter_set(path: Path, title: str) -> None:
 
 
 def _relative_path(kind: str, name: str | None) -> PurePosixPath:
+    """Относительный путь документа: имя проходит строгий паттерн, вид известен."""
+    if kind not in DIR_BY_KIND:
+        raise CodeError(_error_body("file.kind_invalid", {"kind": kind}))
     if kind == "manifest":
         return PurePosixPath(MANIFEST_NAME)
     if name is None:
@@ -674,9 +819,65 @@ def _relative_path(kind: str, name: str | None) -> PurePosixPath:
     directory = DIR_BY_KIND[kind]
     if directory == ".":
         return PurePosixPath(MANIFEST_NAME)
-    if kind == "image" and re.fullmatch(IMAGE_NAME_PATTERN, name) is None:
-        raise CodeError(_error_body("image.name_invalid", {"name": name}))
+    if re.fullmatch(DOCUMENT_NAME_PATTERN, name) is None:
+        raise CodeError(_error_body(f"{kind}.name_invalid", {"name": name}))
     return PurePosixPath(directory) / f"{name}.yaml"
+
+
+def _check_model_kind(kind: str) -> None:
+    """Вид, для которого модели ещё нет (например, certificate), — кодированная ошибка."""
+    if kind not in MODEL_BY_KIND:
+        raise CodeError(
+            _error_body(
+                "file.kind_invalid",
+                {"kind": kind},
+                technical=f"kind {kind!r} has no document model yet",
+            )
+        )
+
+
+def _parse_document(raw: bytes, relative: PurePosixPath) -> tuple[CommentedMap, YamlFormatting]:
+    """Разбирает байты документа: вне UTF-8 — `file.not_text`, синтаксис — `file.unreadable`."""
+    try:
+        return load_bytes(raw)
+    except YamlDecodeError as error:
+        raise CodeError(
+            _error_body(
+                "file.not_text",
+                {"file": str(relative)},
+                technical=error.message,
+                details=[
+                    Issue(
+                        file=str(relative),
+                        line=error.line,
+                        column=error.column,
+                        code="file.not_text",
+                        params={"message": error.message},
+                    )
+                ],
+            )
+        ) from error
+    except YamlReadError as error:
+        raise CodeError(
+            _error_body(
+                "file.unreadable",
+                {"file": str(relative)},
+                details=[
+                    Issue(
+                        file=str(relative),
+                        line=error.line,
+                        column=error.column,
+                        code="yaml.syntax",
+                        params={"message": error.message},
+                    )
+                ],
+            )
+        ) from error
+
+
+def _os_error(error: OSError) -> str:
+    """Технический текст файловой ошибки для журналов."""
+    return f"{type(error).__name__}: {error}"
 
 
 def _absolute(path: Path) -> Path:
@@ -686,16 +887,25 @@ def _absolute(path: Path) -> Path:
 
 
 def _valid_name(name: str) -> str:
+    """Имя библиотеки: без управляющих символов и переводов строк, до 80 символов."""
     title = name.strip()
-    if not 1 <= len(title) <= 120:
+    controls = any(ord(ch) < 32 or ord(ch) == 127 or ch in "\x85\u2028\u2029" for ch in title)
+    if not 1 <= len(title) <= LIBRARY_NAME_MAX_LENGTH or controls:
         raise CodeError(_error_body("library.name_invalid", {"name": name}))
     return title
 
 
 def _error_body(
-    code: str, params: Params, *, technical: str = "", details: list[Issue] | None = None
+    code: str,
+    params: Params,
+    *,
+    technical: str = "",
+    details: list[Issue] | None = None,
+    hints: list[str] | None = None,
 ) -> ErrorBody:
-    return ErrorBody(code=code, params=params, technical=technical, details=details or [])
+    return ErrorBody(
+        code=code, params=params, technical=technical, details=details or [], hints=hints or []
+    )
 
 
 __all__ = [

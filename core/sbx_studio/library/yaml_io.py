@@ -60,6 +60,10 @@ class YamlReadError(Exception):
         self.column = column
 
 
+class YamlDecodeError(YamlReadError):
+    """Файл не в UTF-8: декодирование не удалось; потребители дают `file.not_text`."""
+
+
 class IndentedSeqEmitter(RoundTripEmitter):
     """rt-эмиттер ruamel 0.19 с отступом элементов блочных последовательностей.
 
@@ -136,19 +140,31 @@ def formatting_from_bytes(raw: bytes) -> YamlFormatting:
 
 
 def load_file(path: Path) -> tuple[CommentedMap, YamlFormatting]:
-    """Читает файл YAML в байтах и возвращает дерево узлов с его оформлением."""
+    """Читает файл YAML в байтах и возвращает дерево узлов с его оформлением.
+
+    Чтение одно: декодирование и оформление определяются по одним и тем же байтам;
+    файл вне UTF-8 даёт YamlDecodeError, как и весь разбор в `load_bytes`.
+    """
     raw = path.read_bytes()
-    formatting = formatting_from_bytes(raw)
-    return load_bytes(raw, formatting)
+    return load_bytes(raw)
 
 
 def load_bytes(
     raw: bytes, formatting: YamlFormatting | None = None
 ) -> tuple[CommentedMap, YamlFormatting]:
-    """Разбирает байты YAML; синтаксическая ошибка даёт YamlReadError со строкой и столбцом."""
+    """Разбирает байты YAML; синтаксическая ошибка даёт YamlReadError со строкой и столбцом.
+
+    Файл вне UTF-8 — тоже YamlReadError (подкласс YamlDecodeError): один испорченный
+    файл не должен ронять список, проверку и удаление (10.7.3).
+    """
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise YamlDecodeError(
+            f"file is not valid UTF-8: {error.reason} at byte {error.start}", 1, 1
+        ) from error
     if formatting is None:
         formatting = formatting_from_bytes(raw)
-    text = raw.decode("utf-8-sig")
     yaml = make_yaml(formatting)
     try:
         node = yaml.load(text)
@@ -192,15 +208,20 @@ def save_document(
     """Атомарно заменяет файл; предыдущая версия — в `.studio/history/` (10.7.4).
 
     Возвращает истину, если файл изменился; неизменённый документ не пишется.
+    Ротация истории выполняется после успешной записи: иначе падение записи
+    оставило бы текущую версию в истории как «предыдущую».
     """
     path = root.joinpath(*relative.parts)
     data = dump_bytes(node, formatting)
+    previous: bytes | None = None
     if path.exists():
         current = path.read_bytes()
         if current == data:
             return False
-        save_history(root, relative, current)
+        previous = current
     atomic_write_bytes(path, data)
+    if previous is not None:
+        save_history(root, relative, previous)
     return True
 
 

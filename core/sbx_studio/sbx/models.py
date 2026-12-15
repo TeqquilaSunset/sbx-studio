@@ -271,7 +271,12 @@ class KitBuilderStatus(TolerantModel):
 
 
 class KitValidateResult(TolerantModel):
-    """Итог ``sbx kit validate``: вывод целиком и вердикт по коду выхода."""
+    """Итог ``sbx kit validate``: вывод целиком и вердикт по коду выхода.
+
+    ``cancelled=True`` — вызов был прерван потребителем; вердикта нет,
+    ``passed=False`` только как значение по умолчанию.
+    """
 
     raw: str = ""
     passed: bool = False
+    cancelled: bool = False

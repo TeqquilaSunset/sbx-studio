@@ -8,6 +8,7 @@ import pytest
 
 from sbx_studio.library.yaml_io import (
     HISTORY_LIMIT,
+    YamlDecodeError,
     YamlFormatting,
     YamlReadError,
     dump_bytes,
@@ -207,3 +208,48 @@ def test_merge_map_rebuilds_list_of_different_length() -> None:
     node, formatting = load_bytes(raw)
     merge_map(node, {"schema": 1, "hosts": ["a", "b", "c"]})
     assert dump_bytes(node, formatting) == b"schema: 1\nhosts:\n  - a\n  - b\n  - c\n"
+
+
+# --- Файл вне UTF-8: одна ошибка чтения, а не падение (10.7.3) ---
+
+
+def test_load_bytes_rejects_non_utf8() -> None:
+    raw = "schema: 1\ntitle: Образ\n".encode("cp1251")
+    with pytest.raises(YamlDecodeError) as caught:
+        load_bytes(raw)
+    assert isinstance(caught.value, YamlReadError)  # потребители ловят один вид ошибки
+    assert "UTF-8" in caught.value.message
+
+
+def test_load_file_rejects_non_utf8(tmp_path: Path) -> None:
+    path = tmp_path / "doc.yaml"
+    path.write_bytes("title: Образ\n".encode("cp1251"))
+    with pytest.raises(YamlDecodeError):
+        load_file(path)
+
+
+def test_save_document_writes_history_only_after_successful_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "groups").mkdir()
+    path = tmp_path / "groups" / "opencode.yaml"
+    path.write_bytes(BASE_DOC)
+    relative = PurePosixPath("groups/opencode.yaml")
+    node, formatting = load_file(path)
+    data = to_plain(node)
+    assert isinstance(data, dict)
+    data["title"] = "Другой"
+    merge_map(node, data)
+    history = tmp_path / ".studio" / "history" / "groups" / "opencode.yaml.1"
+
+    def failing_write(path: Path, data: bytes) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr("sbx_studio.library.yaml_io.atomic_write_bytes", failing_write)
+    with pytest.raises(PermissionError):
+        save_document(tmp_path, relative, node, formatting)
+    assert not history.exists()  # падение записи не оставило «предыдущую» версию
+    monkeypatch.undo()
+    assert save_document(tmp_path, relative, node, formatting) is True
+    assert path.read_bytes() == BASE_DOC.replace("Тест".encode(), "Другой".encode())
+    assert history.read_bytes() == BASE_DOC  # прежняя версия попала в историю после записи

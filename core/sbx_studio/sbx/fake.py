@@ -3,7 +3,8 @@
 Для демо-режима и быстрых тестов: отвечает из записей с настраиваемой задержкой,
 сценариями сбоев (``fail-build``, ``exit-125``, ``timeout``, ``stream``) и
 потоковой выдачей строк журнала. Настоящий запуск процессов проверяется
-исполняемым сценарием ``tools/fake_sbx.py``.
+исполняемым сценарием ``tools/fake_sbx.py``. Отмена (``cancel_active``) — заглушка:
+идущих процессов у подделки нет.
 """
 
 from __future__ import annotations
@@ -94,6 +95,8 @@ class FakeSbx:
 
         ``raise_on_error=False`` — для команд, чей ненулевой код выхода является
         результатом (``kit validate`` возвращает вердикт, а не ошибку).
+        Сценарий ``fail-build`` обрабатывается в ``kit_validate`` — как у клиента:
+        неудавшаяся сборка даёт вердикт «не пройдено», а не ошибку вызова.
         """
         if self._scenario == "exit-125":
             raise SbxError(
@@ -109,14 +112,6 @@ class FakeSbx:
                 {"args": list(args)},
                 f"fake sbx: timeout scenario for {list(args)}",
             )
-        if self._scenario == "fail-build" and tuple(args)[:2] == ("kit", "validate"):
-            raise SbxError(
-                "sbx.command_failed",
-                {"args": list(args), "exitCode": 1},
-                f"fake sbx: build failed for {list(args)}",
-                raw=FAKE_STDERR_BUILD_FAILED,
-                exit_code=1,
-            )
         if self._delay_ms > 0:
             self._sleep(self._delay_ms / 1000)
         record = self._records.find(args)
@@ -126,7 +121,7 @@ class FakeSbx:
                 {"args": list(args)},
                 f"fake sbx: no record for {list(args)}",
             )
-        if raise_on_error and record.exit_code != 0:
+        if raise_on_error and record.exit_code not in (0, None):
             raise SbxError(
                 "sbx.command_failed",
                 {"args": list(args), "exitCode": record.exit_code},
@@ -221,8 +216,21 @@ class FakeSbx:
         self, path: str, *, offline: bool = False, on_output: OutputCallback | None = None
     ) -> KitValidateResult:
         args = kit_validate_args(path, offline=offline)
+        if self._scenario == "fail-build":
+            # Как у настоящего клиента: неудавшаяся сборка — вердикт «не пройдено»,
+            # а не ошибка вызова.
+            self._sleep_delay()
+            return KitValidateResult(raw=FAKE_STDERR_BUILD_FAILED, passed=False)
         # Ненулевой код выхода — вердикт проверки, а не ошибка вызова (как у клиента).
         record = self._emulate_call(args, raise_on_error=False)
         self._stream(record, on_output)
         # Сборка кита может идти долго: записи с потоком отдаются построчно.
         return parse_kit_validate(record.output_text(), exit_code=record.exit_code)
+
+    def cancel_active(self) -> int:
+        """Идущих процессов у подделки нет; всегда 0 (совместимость с ``SbxApi``)."""
+        return 0
+
+    def _sleep_delay(self) -> None:
+        if self._delay_ms > 0:
+            self._sleep(self._delay_ms / 1000)
