@@ -112,9 +112,6 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
   }
 
   const titleId = 'settings-libraries-title'
-  const pathId = 'settings-library-path'
-  const nameId = 'settings-library-name'
-  const renameNameId = 'settings-library-rename-name'
 
   const dialogLibrary = dialog?.library ?? null
   const dialogOpen = dialog !== null
@@ -229,7 +226,6 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
         <div className="flex flex-col gap-3">
           <Field label={t('libraries.renameLabel')}>
             <Input
-              id={renameNameId}
               value={renameName}
               maxLength={80}
               autoComplete="off"
@@ -272,7 +268,6 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
         <h3 className="m-0 text-md font-medium">{t('libraries.addTitle')}</h3>
         <Field label={t('libraries.pathLabel')} hint={t('libraries.pathHint')}>
           <Input
-            id={pathId}
             mono
             value={addPath}
             autoComplete="off"
@@ -285,7 +280,6 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
         </Field>
         <Field label={t('libraries.nameLabel')}>
           <Input
-            id={nameId}
             value={addName}
             maxLength={80}
             placeholder={t('libraries.namePlaceholder')}

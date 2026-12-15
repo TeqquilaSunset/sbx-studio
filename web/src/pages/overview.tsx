@@ -82,7 +82,7 @@ export function OverviewPage() {
           size="sm"
           className="ml-auto"
           onClick={refresh}
-          aria-label={t('refreshAria')}
+          title={t('refreshAria')}
         >
           <RefreshCw aria-hidden />
           {t('refresh')}
