@@ -174,3 +174,83 @@ def test_browse_endpoint(client: TestClient, workspace: Path) -> None:
     missing = client.get("/api/v1/browse", params={"path": str(workspace / "нет")})
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "browse.not_found"
+
+
+# --- Имя библиотеки: слишком длинное даёт кодированную ошибку без файлов на диске ---
+
+
+def test_long_name_operations_are_coded_errors(client: TestClient, workspace: Path) -> None:
+    long_name = "Д" * 81
+    created = client.post(
+        "/api/v1/libraries",
+        json={"path": str(workspace / "big"), "name": long_name, "create": True},
+    )
+    assert created.status_code == 400
+    assert created.json()["error"]["code"] == "library.name_invalid"
+    assert not (workspace / "big").exists()  # папка со стартовым набором не создана
+
+    # Подключение с длинным именем — та же кодированная ошибка.
+    existing = workspace / "exists"
+    existing.mkdir()
+    (existing / "library.yaml").write_bytes("schema: 1\ntitle: Существующая\n".encode())
+    attached = client.post(
+        "/api/v1/libraries",
+        json={"path": str(existing), "name": long_name, "create": False},
+    )
+    assert attached.status_code == 400
+    assert attached.json()["error"]["code"] == "library.name_invalid"
+
+    # Переименование в длинное — тоже кодированная ошибка.
+    ok = client.post("/api/v1/libraries", json={"path": str(workspace / "demo"), "create": True})
+    library_id = ok.json()["id"]
+    renamed = client.patch(f"/api/v1/libraries/{library_id}", json={"name": long_name})
+    assert renamed.status_code == 400
+    assert renamed.json()["error"]["code"] == "library.name_invalid"
+
+
+def test_tricky_name_manifest_is_readable(client: TestClient, workspace: Path) -> None:
+    name = "Работа: проекты"
+    created = client.post(
+        "/api/v1/libraries",
+        json={"path": str(workspace / "tricky"), "name": name, "create": True},
+    )
+    assert created.status_code == 201
+    assert created.json()["name"] == name
+    current = client.get("/api/v1/library")
+    assert current.status_code == 200
+    assert current.json()["manifest"]["title"] == name  # строка, а не другой тип
+    source = client.get("/api/v1/library/files/source", params={"path": "library.yaml"})
+    assert source.status_code == 200
+
+
+# --- Файл вне UTF-8 не ломает список, проверку и удаление (10.7.3) ---
+
+
+def test_not_text_file_keeps_list_validate_and_delete_working(
+    client: TestClient, workspace: Path
+) -> None:
+    client.post("/api/v1/libraries", json={"path": str(workspace / "demo"), "create": True})
+    root = workspace / "demo"
+    (root / "images" / "cp1251.yaml").write_bytes(
+        "schema: 1\ntitle: Образ\nversion: 1.0.0\nagent:\n  kind: shell\n".encode("cp1251")
+    )
+
+    listing = client.get("/api/v1/images")
+    assert listing.status_code == 200
+    assert [item["id"] for item in listing.json()] == ["opencode"]  # остальные на месте
+
+    validated = client.post("/api/v1/library/validate")
+    assert validated.status_code == 200
+    issues = validated.json()["issues"]
+    assert any(
+        issue["file"] == "images/cp1251.yaml" and issue["code"] == "file.not_text"
+        for issue in issues
+    )
+
+    spare = client.put(
+        "/api/v1/network/groups/spare",
+        json={"document": {"schema": 1, "title": "Запасная", "hosts": ["spare.example.com"]}},
+    )
+    assert spare.status_code == 200
+    removed = client.delete("/api/v1/network/groups/spare")
+    assert removed.status_code == 204  # индекс ссылок пережил испорченный файл

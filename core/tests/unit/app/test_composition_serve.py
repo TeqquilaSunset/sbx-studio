@@ -229,16 +229,20 @@ def test_second_serve_with_same_data_dir_is_rejected(
         core.stop()
 
 
-def test_demo_serve_reports_demo_without_sbx(
+def test_demo_serve_reports_demo_and_fake_sbx(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Демо-запуск: `demo: true` в строке готовности, `sbx: null` без предупреждения."""
+    """Демо-запуск (10.12): `demo: true` в строке готовности, статус `sbx` из записей."""
     core = _Core(tmp_path, monkeypatch, demo=True)
     try:
         assert core.ready["demo"] is True
         status = core.get("/api/v1/system/status").json()
         assert status["demo"] is True
-        assert status["sbx"] is None
+        assert status["sbx"] == {
+            "clientVersion": "v0.56.0",
+            "serverVersion": "v0.56.0",
+            "daemonState": "running",
+        }
         assert status["warning"] is None
     finally:
         core.stop()

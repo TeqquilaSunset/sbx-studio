@@ -274,16 +274,23 @@ async def test_sbx_version_mismatch_warns(make_state: Callable[..., AppState]) -
     await composition.shutdown()
 
 
-async def test_demo_mode_never_touches_sbx(make_state: Callable[..., AppState]) -> None:
-    """Демо-режим: `sbx: null`, предупреждения нет, CLI не запускается вовсе."""
+async def test_demo_mode_runs_on_record_fake(make_state: Callable[..., AppState]) -> None:
+    """Демо-режим (10.12): статус `sbx` — из записей, предупреждений нет.
+
+    Подмена `sbx_api` тестом не передана: корень композиции сам собирает
+    `FakeSbx` на записях `fixtures/sbx`; настоящий CLI не запускается (шпион
+    на процессах — в `test_demo_composition.py`).
+    """
     state = make_state(demo=True)
-    stub = _StubSbx()
-    composition = compose(state, sbx_api=_as_api(stub))
+    composition = compose(state)
     await composition.startup()
 
-    assert composition.sbx_provider.sbx_info() is None
+    info = composition.sbx_provider.sbx_info()
+    assert info is not None
+    assert info.client_version == "v0.56.0"
+    assert info.server_version == "v0.56.0"
+    assert info.daemon_state == "running"
     assert composition.sbx_provider.warning is None
-    assert stub.version_calls == 0  # выявление возможностей не запускалось
     await composition.shutdown()
 
 

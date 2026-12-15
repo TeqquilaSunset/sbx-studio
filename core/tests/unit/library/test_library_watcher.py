@@ -6,6 +6,8 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 from sbx_studio.library.watcher import (
     POLL_INTERVAL_SEC,
     FileChange,
@@ -133,3 +135,31 @@ def test_library_change_model() -> None:
     change = LibraryChange(library="lib-00000000", files=["groups/main.yaml"], data={})
     assert change.kind == "library.changed"
     assert change.model_dump(mode="json", by_alias=True)["kind"] == "library.changed"
+
+
+def test_loop_survives_step_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Сбой шага не убивает поток наблюдателя навсегда (10.7.5)."""
+    root = make_library(tmp_path)
+    watcher = LibraryWatcher(root, interval=0.02)
+    watcher.poll()
+    calls = {"count": 0}
+    original_poll = watcher.poll
+
+    def flaky_poll() -> list[FileChange]:
+        calls["count"] += 1
+        if calls["count"] == 2:
+            raise RuntimeError("сбой шага наблюдателя")
+        return original_poll()
+
+    monkeypatch.setattr(watcher, "poll", flaky_poll)
+    received: list[list[FileChange]] = []
+    watcher.start(received.append)
+    try:
+        deadline = time.monotonic() + 2.0
+        while calls["count"] < 4 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert watcher._thread is not None and watcher._thread.is_alive()
+        assert calls["count"] >= 4  # шаг после сбоя выполнен
+    finally:
+        monkeypatch.undo()
+        watcher.stop()

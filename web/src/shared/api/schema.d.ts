@@ -670,6 +670,9 @@ export interface components {
         /**
          * LibraryRenameRequest
          * @description Тело PATCH /libraries/{id}.
+         *
+         *     Предел длины проверяет служба: слишком длинное имя даёт кодированную
+         *     `library.name_invalid` (400), а не сырую ошибку проверки модели.
          */
         LibraryRenameRequest: {
             /** Name */
@@ -694,7 +697,7 @@ export interface components {
             level: "debug" | "info" | "warning" | "error";
             /**
              * Retentiondays
-             * @default 14
+             * @default 30
              */
             retentionDays: number;
         };
@@ -841,7 +844,7 @@ export interface components {
             /**
              * @default {
              *       "level": "info",
-             *       "retentionDays": 14
+             *       "retentionDays": 30
              *     }
              */
             logging: components["schemas"]["LoggingSettings"];
