@@ -73,6 +73,17 @@ const cloneSettings = (settings: Settings): Settings => ({
   onboarding: { ...settings.onboarding },
 })
 
+/*
+   Настройки живут на уровне модуля: клиент создаётся один раз на процесс.
+   Тесты сбрасывают их между сценариями через resetMockSettings.
+*/
+let settingsStore = seedSettings()
+
+/** Тестам: вернуть настройки заглушки к значениям по умолчанию */
+export function resetMockSettings(): void {
+  settingsStore = seedSettings()
+}
+
 function buildFiniteLog(startedAt: string): LogLine[] {
   const base = new Date(startedAt).getTime()
   const entries: Array<[string]> = [
@@ -394,9 +405,6 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     store.set(op.id, { op: cloneOp(op), lines, streaming: false })
   }
 
-  /** Настройки в памяти; PATCH меняет их до перезагрузки страницы */
-  let settings = seedSettings()
-
   const status: SystemStatus = {
     version: '0.1.0',
     demo: true,
@@ -472,12 +480,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     },
 
     async getSettings() {
-      return cloneSettings(settings)
+      return cloneSettings(settingsStore)
     },
 
     async patchSettings(patch: SettingsPatch) {
       // Как ядро: применяются только заданные поля; проверка типов — схема
-      const next = cloneSettings(settings)
+      const next = cloneSettings(settingsStore)
       const entries = Object.entries(patch) as [string, unknown][]
       for (const [key, value] of entries) {
         if (value === undefined) continue
@@ -503,8 +511,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       if (!next.currentLibrary || !ids.includes(next.currentLibrary)) {
         next.currentLibrary = ids[0] ?? null
       }
-      settings = next
-      return cloneSettings(settings)
+      settingsStore = next
+      return cloneSettings(settingsStore)
     },
 
     async listOperations(limit = 50) {

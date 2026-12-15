@@ -11,8 +11,8 @@ import { useTranslation } from 'react-i18next'
 import { api, queryKeys, restoreSessionFromHash } from '@/shared/api'
 import { useOperations, useSession } from '@/shared/api/queries'
 import type { Operation } from '@/shared/api/contracts'
+import { useTheme } from '@/shared/lib/theme-context'
 
-import { applyTheme, currentTheme } from './theme'
 import { commandRegistry } from './commands'
 import { navLeaves } from './nav'
 import {
@@ -27,6 +27,7 @@ import { TopBar } from './TopBar'
 import { OperationsPanel } from './OperationsPanel'
 import { CommandPalette } from './CommandPalette'
 import { useShellUi } from './shell-ui-context'
+import { useAppearanceActions } from '@/features/settings/use-appearance'
 import { useCancelOperation } from '@/features/operations/OperationListItem'
 import './shell.css'
 
@@ -38,6 +39,8 @@ export function AppShell() {
   const session = useSession()
   const operations = useOperations()
   const cancel = useCancelOperation()
+  const { resolvedTheme } = useTheme()
+  const appearance = useAppearanceActions()
 
   // Вход по билету из адреса: обменять фрагмент и перепроверить сессию
   useEffect(() => {
@@ -60,12 +63,24 @@ export function AppShell() {
 
   // Свежие данные для источников команд — через ссылки, чтобы реестр
   // перерегистрировался только при смене языка
-  const latestRef = useRef<{ operations: Operation[]; cancel: typeof cancel }>({
+  const latestRef = useRef<{
+    operations: Operation[]
+    cancel: typeof cancel
+    resolvedTheme: 'light' | 'dark'
+    appearance: typeof appearance
+  }>({
     operations: [],
     cancel,
+    resolvedTheme,
+    appearance,
   })
   useEffect(() => {
-    latestRef.current = { operations: operations.data ?? [], cancel }
+    latestRef.current = {
+      operations: operations.data ?? [],
+      cancel,
+      resolvedTheme,
+      appearance,
+    }
   })
 
   // Команды палитры: разделы, операции, приложение
@@ -95,13 +110,14 @@ export function AppShell() {
         })),
     )
     const unregisterApp = commandRegistry.register('app', () => [
-      currentTheme() === 'dark'
+      // Тема — дизайн-система (useTheme); выбор сохраняется в настройках ядра
+      latestRef.current.resolvedTheme === 'dark'
         ? {
             id: 'theme:light',
             groupKey: 'shell:commands.groupApp',
             label: t('commands.themeToLight'),
             run: () => {
-              applyTheme('light')
+              latestRef.current.appearance.setTheme('light')
             },
           }
         : {
@@ -109,7 +125,7 @@ export function AppShell() {
             groupKey: 'shell:commands.groupApp',
             label: t('commands.themeToDark'),
             run: () => {
-              applyTheme('dark')
+              latestRef.current.appearance.setTheme('dark')
             },
           },
       i18n.language === 'ru'
@@ -118,7 +134,7 @@ export function AppShell() {
             groupKey: 'shell:commands.groupApp',
             label: t('commands.languageToEn'),
             run: () => {
-              void i18n.changeLanguage('en')
+              latestRef.current.appearance.setLanguage('en')
             },
           }
         : {
@@ -126,7 +142,7 @@ export function AppShell() {
             groupKey: 'shell:commands.groupApp',
             label: t('commands.languageToRu'),
             run: () => {
-              void i18n.changeLanguage('ru')
+              latestRef.current.appearance.setLanguage('ru')
             },
           },
     ])

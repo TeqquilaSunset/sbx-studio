@@ -1,11 +1,21 @@
 // Запросы серверного состояния. Серверное состояние живёт только в кеше
 // TanStack Query; обновление — по событиям (10.10.3).
 
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query'
 
 import { api } from './index'
 import { queryKeys } from './events'
-import type { Operation, Settings, SystemStatus } from './contracts'
+import type {
+  Operation,
+  Settings,
+  SettingsPatch,
+  SystemStatus,
+} from './contracts'
 
 export function useSystemStatus(): UseQueryResult<SystemStatus> {
   return useQuery({
@@ -21,6 +31,17 @@ export function useSettings(): UseQueryResult<Settings> {
     queryKey: queryKeys.settings,
     queryFn: () => api.getSettings(),
     staleTime: 60_000,
+  })
+}
+
+/** Частичное обновление настроек; кеш получает сохранённые целиком */
+export function useUpdateSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: SettingsPatch) => api.patchSettings(patch),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(queryKeys.settings, settings)
+    },
   })
 }
 

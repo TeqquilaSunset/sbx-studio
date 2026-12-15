@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
+import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderShell(path = '/') {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -19,8 +20,10 @@ function renderShell(path = '/') {
 
 afterEach(async () => {
   await i18n.changeLanguage('ru')
+  resetMockSettings()
   window.localStorage.clear()
-  document.documentElement.classList.remove('dark')
+  delete document.documentElement.dataset.theme
+  delete document.documentElement.dataset.accent
 })
 
 describe('AppShell (каркас)', () => {
@@ -110,7 +113,7 @@ describe('AppShell (каркас)', () => {
     expect(router.state.location.pathname).toBe('/runs')
   }, 20_000)
 
-  it('палитра команд: команда темы переключает класс тёмной темы', async () => {
+  it('палитра команд: команда темы включает тёмную тему без второго механизма', async () => {
     const user = userEvent.setup()
     renderShell('/')
     await screen.findByRole('navigation')
@@ -123,7 +126,9 @@ describe('AppShell (каркас)', () => {
       target: { value: 'Тема' },
     })
     await user.keyboard('{Enter}')
-    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    // Атрибут дизайн-системы; класса «dark» больше нет
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
 
   it('палитра команд: команда языка переключает язык и атрибут lang', async () => {
