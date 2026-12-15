@@ -7,6 +7,8 @@ import {
 } from './domains/diagnostics'
 import { createHttpLoginApi } from './domains/login'
 import type { LoginApi } from './domains/login'
+import { createHttpOnboardingApi } from './domains/onboarding'
+import type { OnboardingApi } from './domains/onboarding'
 import { ApiError, asErrorBody } from './errors'
 import type { components, paths } from './schema'
 import type {
@@ -55,7 +57,8 @@ export interface EventsConnection {
 /** Поверхность API: одна реализация для HTTP, другая — для режима-заглушки.
  * Домены расширяют её своими методами (каталог — domains/catalog, диагностика —
  * domains/diagnostics, вход — domains/login). */
-export interface SbxApi extends CatalogDomain, DiagnosticsApi, LoginApi {
+export interface SbxApi
+  extends CatalogDomain, DiagnosticsApi, LoginApi, OnboardingApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -317,6 +320,9 @@ export function createHttpApi(): SbxApi {
 
     // Домен «Доктор»: разворачивание ответов — общий unwrap этого клиента
     ...createHttpDiagnosticsApi(client, unwrap),
+
+    // Домен «Мастер первого запуска»
+    ...createHttpOnboardingApi({ client, unwrap }),
 
     getCatalog: catalogHttp.getCatalog,
 

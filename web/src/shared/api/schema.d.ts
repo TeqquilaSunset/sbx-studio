@@ -658,6 +658,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Onboarding */
+        get: operations["read_onboarding_api_v1_onboarding_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/steps/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Onboarding Step */
+        post: operations["update_onboarding_step_api_v1_onboarding_steps__step_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish Onboarding */
+        post: operations["finish_onboarding_api_v1_onboarding_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Onboarding Library */
+        post: operations["create_onboarding_library_api_v1_onboarding_library_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Onboarding Policy */
+        post: operations["apply_onboarding_policy_api_v1_onboarding_policy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/telemetry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disable Onboarding Telemetry */
+        post: operations["disable_onboarding_telemetry_api_v1_onboarding_telemetry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1101,6 +1203,83 @@ export interface components {
             tail?: string[];
         };
         /**
+         * OnboardingFinishBody
+         * @description Завершение мастера; ``skipped`` помечает оставшиеся шаги пропущенными.
+         */
+        OnboardingFinishBody: {
+            /**
+             * Skipped
+             * @default false
+             */
+            skipped: boolean;
+        };
+        /**
+         * OnboardingLibraryBody
+         * @description Папка для стартовой библиотеки (абсолютный путь).
+         */
+        OnboardingLibraryBody: {
+            /** Path */
+            path: string;
+        };
+        /**
+         * OnboardingState
+         * @description Состояние мастера: флаги запуска и завершения плюс статусы шагов.
+         */
+        OnboardingState: {
+            /**
+             * Started
+             * @default false
+             */
+            started: boolean;
+            /**
+             * Completed
+             * @default false
+             */
+            completed: boolean;
+            /** Completedat */
+            completedAt?: string | null;
+            /** Steps */
+            steps?: {
+                [key: string]: components["schemas"]["StepState"];
+            };
+        };
+        /**
+         * OnboardingStepBody
+         * @description Новый статус шага: ``pending``, ``done`` или ``skipped``.
+         */
+        OnboardingStepBody: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "done" | "skipped";
+        };
+        /**
+         * OnboardingStepView
+         * @description Шаг мастера: статус из сохранённого состояния и живые факты шага.
+         */
+        OnboardingStepView: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "done" | "skipped";
+            data: components["schemas"]["JsonValue"];
+        };
+        /**
+         * OnboardingView
+         * @description Ответ мастера: состояние, первый незавершённый шаг и все шаги по порядку.
+         */
+        OnboardingView: {
+            state: components["schemas"]["OnboardingState"];
+            /** Nextstep */
+            nextStep: string | null;
+            /** Steps */
+            steps: components["schemas"]["OnboardingStepView"][];
+        };
+        /**
          * Operation
          * @description Объект операции: то, что интерфейс получает списком и по событиям.
          */
@@ -1339,6 +1518,20 @@ export interface components {
             hash: string;
             /** Modifiedat */
             modifiedAt: string;
+        };
+        /**
+         * StepState
+         * @description Статус одного шага и момент его изменения.
+         */
+        StepState: {
+            /**
+             * Status
+             * @default pending
+             * @enum {string}
+             */
+            status: "pending" | "done" | "skipped";
+            /** At */
+            at?: string | null;
         };
         /**
          * StepStatus
@@ -2608,6 +2801,167 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Catalog"];
+                };
+            };
+        };
+    };
+    read_onboarding_api_v1_onboarding_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingView"];
+                };
+            };
+        };
+    };
+    update_onboarding_step_api_v1_onboarding_steps__step_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                step_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingStepBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_onboarding_api_v1_onboarding_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingFinishBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_onboarding_library_api_v1_onboarding_library_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingLibraryBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_onboarding_policy_api_v1_onboarding_policy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+        };
+    };
+    disable_onboarding_telemetry_api_v1_onboarding_telemetry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
         };

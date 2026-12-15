@@ -147,6 +147,24 @@ export type ToolEntry = components['schemas']['ToolEntry']
 /** Каталог агентов и инструментов движка */
 export type Catalog = components['schemas']['Catalog']
 
+// ——— Мастер первого запуска (SC-23, FR-ONB-01..08) ——————————————————
+
+/** Статус шага мастера */
+export type OnboardingStepStatus =
+  components['schemas']['OnboardingStepView']['status']
+
+/** Состояние шага в настройках */
+export type OnboardingStepState = components['schemas']['StepState']
+
+/** Состояние мастера (settings.onboarding) */
+export type OnboardingState = components['schemas']['OnboardingState']
+
+/** Шаг мастера с живыми фактами из кеша «Доктора» */
+export type OnboardingStepView = components['schemas']['OnboardingStepView']
+
+/** Ответ GET /onboarding */
+export type OnboardingView = components['schemas']['OnboardingView']
+
 // ——— render.json: в схеме это dict[str, object], структура — из ядра ———
 // (core/sbx_studio/render/manifest.py build_manifest)
 

@@ -18,10 +18,16 @@ import type {
   SbxApi,
 } from '../client'
 import { createCatalogMock } from '../domains/catalog'
+import {
+  createMockOnboardingApi,
+  defaultMockOnboardingState,
+  type OnboardingStepId,
+} from '../domains/onboarding'
 import type {
   BrowseResult,
   LibraryCreateRequest,
   LibraryOut,
+  OnboardingState,
   Operation,
   SbxEvent,
   Settings,
@@ -96,7 +102,7 @@ function seedSettings(): Settings {
     logging: { level: 'info', retentionDays: 14 },
     advancedMode: false,
     demo: false,
-    onboarding: {},
+    onboarding: defaultMockOnboardingState(),
   }
 }
 
@@ -565,12 +571,155 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
   const catalogDomain = createCatalogMock(MOCK_CATALOG)
 
+  // --- Мастер первого запуска: состояние в настройках, операции в store ---
+  let mockPolicyMode = 'deny-all'
+  let mockTelemetryDisabled = true
+  let mockOperationSeq = 0
+
+  const createOnboardingOperation = (
+    type: 'policy.apply' | 'settings.apply',
+    key?: string,
+  ): Operation => {
+    mockOperationSeq += 1
+    const startedAt = iso(new Date())
+    const id = `op-onboarding-${mockOperationSeq}`
+    const isPolicy = type === 'policy.apply'
+    if (isPolicy) mockPolicyMode = 'deny-all'
+    else mockTelemetryDisabled = true
+    const stepId = isPolicy ? 'check' : 'set'
+    const title = isPolicy
+      ? { code: 'op.policy.apply', params: {} }
+      : { code: 'op.settings.apply', params: { key: key ?? '' } }
+    const stepTitle = isPolicy
+      ? { code: 'step.policy.check', params: {} }
+      : { code: 'step.settings.set', params: { key: key ?? '' } }
+    const operation: Operation = {
+      id,
+      type,
+      status: 'succeeded',
+      title,
+      object: isPolicy ? null : (key ?? null),
+      queueClass: isPolicy ? 'policy' : 'settings',
+      createdAt: startedAt,
+      startedAt,
+      finishedAt: startedAt,
+      steps: [
+        {
+          id: stepId,
+          title: stepTitle,
+          status: 'succeeded',
+          detail: isPolicy
+            ? { mode: 'deny-all' }
+            : { key: key ?? '', requiresRestart: false },
+          startedAt,
+          finishedAt: startedAt,
+        },
+      ],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 1,
+      error: null,
+    }
+    const text = isPolicy
+      ? 'global network policy is deny-all'
+      : `running sbx settings set ${key ?? ''} true`
+    const lines = [makeLine(1, startedAt, text)]
+    store.set(id, { op: operation, lines, streaming: false })
+    return cloneOp(operation)
+  }
+
+  const onboardingMock = createMockOnboardingApi({
+    getState: () =>
+      (settingsStore.onboarding ??
+        defaultMockOnboardingState()) as unknown as OnboardingState,
+    setState: (next) => {
+      settingsStore = { ...settingsStore, onboarding: next }
+    },
+    getStepData: (stepId: OnboardingStepId): unknown => {
+      const current = (settingsStore.libraries ?? []).find(
+        (library) => library.id === settingsStore.currentLibrary,
+      )
+      switch (stepId) {
+        case 'sbx':
+          return {
+            found: true,
+            path: 'C:/sbx-demo/bin/sbx.exe',
+            clientVersion: 'v0.56.0',
+            verified: true,
+            verifiedRange: '0.55.2-0.56.0',
+          }
+        case 'install':
+          return true
+        case 'login':
+          return 'authenticated'
+        case 'policy':
+          return mockPolicyMode
+        case 'telemetry':
+          return { disabled: mockTelemetryDisabled }
+        case 'library':
+          return current
+            ? { connected: true, id: current.id, name: current.name }
+            : { connected: false, id: null, name: null }
+        case 'image':
+          return { count: current ? 3 : 0 }
+      }
+    },
+    createOperation: createOnboardingOperation,
+    async createLibrary(path: string) {
+      const trimmed = path.trim()
+      if (trimmed === '') {
+        throw libraryError(
+          400,
+          'library.path_invalid',
+          { path: trimmed },
+          'mock: empty library path',
+        )
+      }
+      const normalized = normalizePath(trimmed)
+      if (manifestPaths.has(normalized)) {
+        throw libraryError(
+          409,
+          'library.already_exists',
+          { path: trimmed },
+          'mock: library already exists at path',
+        )
+      }
+      if (
+        (settingsStore.libraries ?? []).some(
+          (library) => normalizePath(library.path) === normalized,
+        )
+      ) {
+        throw libraryError(
+          409,
+          'library.already_attached',
+          { path: trimmed },
+          'mock: path is already attached',
+        )
+      }
+      manifestPaths.add(normalized)
+      const ref: LibraryRef = {
+        id: newLibraryId(),
+        name: basename(trimmed),
+        path: trimmed,
+      }
+      const next = cloneSettings(settingsStore)
+      next.libraries = [...(next.libraries ?? []), { ...ref }]
+      next.currentLibrary = ref.id
+      settingsStore = normalizeCurrent(next)
+      return { ...ref }
+    },
+  })
+
   return {
     ...login,
     mode: 'mock',
 
     // Домен «Доктор»: фиксированные данные в памяти (mock/diagnostics.ts)
     ...createMockDiagnosticsApi(),
+
+    // Домен «Мастер первого запуска»: состояние в настройках заглушки
+    ...onboardingMock,
 
     getCatalog: catalogDomain.getCatalog,
 
