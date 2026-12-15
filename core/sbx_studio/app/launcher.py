@@ -67,6 +67,8 @@ INSTANCE_FILE_TIMEOUT_SEC = 10.0
 INSTANCE_POLL_INTERVAL_SEC = 0.1
 # Опрос "процесс отвечает" при ожидании остановки.
 STOP_POLL_INTERVAL_SEC = 0.1
+# Ожидание смерти дерева неудавшегося запуска после kill.
+KILL_TIMEOUT_SEC = 5.0
 # Блокировка параллельных запусков: считаем устаревшей по pid или возрасту.
 LAUNCH_LOCK_STALE_SEC = 60.0
 WILDCARD_ADDRESSES = ("0.0.0.0", "::")
@@ -428,6 +430,17 @@ def _spawn_core_detached(
     return process, log_path, offset
 
 
+def _kill_spawned(process: subprocess.Popen[bytes]) -> None:
+    """Завершает дерево порождённого ядра: запуск не удался — сирот не оставляем."""
+    with contextlib.suppress(psutil.Error, OSError):
+        root = psutil.Process(process.pid)
+        for child in root.children(recursive=True):
+            child.kill()
+        root.kill()
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        process.wait(timeout=KILL_TIMEOUT_SEC)
+
+
 def _wait_for_ready(
     process: subprocess.Popen[bytes],
     log_path: Path,
@@ -616,14 +629,24 @@ def open_or_start(
             port,
             demo,
         )
-        ready = _wait_for_ready(process, log_path, offset, host, ready_timeout_s)
-        ready_port = ready.get("port")
-        ready_ticket = ready.get("ticket")
-        if not isinstance(ready_port, int) or not isinstance(ready_ticket, str) or not ready_ticket:
-            raise LauncherError("ready line malformed")
-        instance = _wait_for_instance_file(
-            resolved_dir, ready_port, process, INSTANCE_FILE_TIMEOUT_SEC
-        )
+        try:
+            ready = _wait_for_ready(process, log_path, offset, host, ready_timeout_s)
+            ready_port = ready.get("port")
+            ready_ticket = ready.get("ticket")
+            if (
+                not isinstance(ready_port, int)
+                or not isinstance(ready_ticket, str)
+                or not ready_ticket
+            ):
+                raise LauncherError("ready line malformed")
+            instance = _wait_for_instance_file(
+                resolved_dir, ready_port, process, INSTANCE_FILE_TIMEOUT_SEC
+            )
+        except BaseException:
+            # Запуск не удался (нет готовности, чужой порт, нет instance.json) —
+            # порождённое ядро не остаётся сиротом (NFR-REL-07).
+            _kill_spawned(process)
+            raise
     finally:
         _release_launch_lock(resolved_dir)
 

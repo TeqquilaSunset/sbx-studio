@@ -234,6 +234,10 @@ async def _serve_and_report(
             await composed.startup()
         except Exception:
             _logger.exception("composition startup failed")
+            # Службы не поднялись — сокет больше не принимает соединения. Без
+            # этого ожидание serveTask не завершится и ядро останется сиротом,
+            # держа блокировку каталога и порт (10.3.2, NFR-REL-07).
+            server.should_exit = True
             await serve_task
             return EXIT_FAILED
     ticket = state.auth.issue_ticket()

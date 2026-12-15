@@ -117,25 +117,38 @@ def demo_sbx_api() -> FakeSbx:
 def copy_demo_library(target: Path, source: Traversable | None = None) -> bool:
     """Копирует демо-библиотеку в каталог данных; идемпотентно (10.12).
 
-    Если в целевом каталоге уже есть манифест, ничего не копируется: правки
-    пользователя в демо-библиотеке переживают перезапуск. Возвращает истину,
-    если копия создана при этом вызове.
+    Существующие файлы не перезаписываются — правки пользователя переживают
+    перезапуск; дописывается только то, чего в целевом каталоге нет (первая
+    копия или прерванная посреди). Манифест пишется последним: пока его нет,
+    копия считается незавершённой. Возвращает истину, если при этом вызове
+    записан хотя бы один файл.
     """
-    if (target / MANIFEST_NAME).is_file():
-        return False
-    _copy_tree(source if source is not None else demo_library_source(), target)
-    _logger.info("demo library copied to %s", target)
-    return True
-
-
-def _copy_tree(source: Traversable, target: Path) -> None:
+    origin = source if source is not None else demo_library_source()
     target.mkdir(parents=True, exist_ok=True)
+    written = _copy_missing(origin, target, skip={MANIFEST_NAME})
+    manifest = target / MANIFEST_NAME
+    if not manifest.exists():
+        manifest.write_bytes((origin / MANIFEST_NAME).read_bytes())
+        written = True
+    if written:
+        _logger.info("demo library copied to %s", target)
+    return written
+
+
+def _copy_missing(source: Traversable, target: Path, *, skip: set[str]) -> bool:
+    """Рекурсивно копирует только отсутствующие файлы; существующие не трогает."""
+    written = False
     for entry in source.iterdir():
+        if entry.name in skip:
+            continue
         path = target / entry.name
         if entry.is_dir():
-            _copy_tree(entry, path)
-        else:
+            path.mkdir(parents=True, exist_ok=True)
+            written = _copy_missing(entry, path, skip=set()) or written
+        elif not path.exists():
             path.write_bytes(entry.read_bytes())
+            written = True
+    return written
 
 
 def attach_demo_library(settings: SettingsStore, root: Path) -> bool:
@@ -235,12 +248,16 @@ class DemoAssetFetcher:
 
 
 def _image_of(destination: Path) -> str | None:
-    """Имя образа из пути кита `<библиотека>/.studio/images/<имя>/kit/...`."""
+    """Имя образа из пути кита `<библиотека>/.studio/images/<имя>/kit/...`.
+
+    `images` ищется после `.studio`: в самом пути к каталогу данных тоже может
+    быть каталог `images` — по нему сценарий сбоя не распознаётся.
+    """
     parts = destination.parts
-    if "images" in parts:
-        index = parts.index("images")
-        if index + 1 < len(parts):
-            return parts[index + 1]
+    if ".studio" in parts:
+        rest = parts[parts.index(".studio") + 1 :]
+        if len(rest) >= 2 and rest[0] == "images":
+            return rest[1]
     return None
 
 

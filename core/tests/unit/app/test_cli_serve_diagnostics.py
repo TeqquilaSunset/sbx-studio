@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import socket
+import time
 from pathlib import Path
 
 import pytest
@@ -80,3 +81,23 @@ def test_serve_already_running_reports_on_stderr(
         assert "already running" in captured.err
     finally:
         lock.release()
+
+
+def test_serve_startup_failure_releases_instance(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Сбой служб на старте: код 1, сокет закрыт, блокировка каталога свободна.
+
+    Дефект из ревью: ожидание незавершающегося serveTask оставлял ядро сиротой —
+    со строкой готовности так и не напечатанной, но с блокировкой и портом.
+    """
+    (tmp_path / "history").mkdir()
+    (tmp_path / "history" / "operations.jsonl").mkdir()  # файл истории не читается
+    started = time.monotonic()
+    code = cli.main(["serve", "--data-dir", str(tmp_path), "--port", "0"])
+    assert code == EXIT_FAILED
+    assert time.monotonic() - started < 15
+    lock = InstanceLock(tmp_path)
+    assert lock.acquire() is True
+    lock.release()
+    assert "failed to start" in capsys.readouterr().err

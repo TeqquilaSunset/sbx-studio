@@ -625,7 +625,9 @@ def test_files_tree_does_not_follow_reentry(settings: SettingsStore, workspace: 
 # --- Список на много документов: один опрос внешних изменений (NFR-PERF-04) ---
 
 
-def test_list_documents_of_many_files_stays_fast(settings: SettingsStore, workspace: Path) -> None:
+def test_list_documents_of_many_files_stays_fast(
+    settings: SettingsStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     service = LibraryService(settings)
     service.create_library(workspace / "demo")
     library = service.current()
@@ -633,12 +635,24 @@ def test_list_documents_of_many_files_stays_fast(settings: SettingsStore, worksp
         (library.root / "images" / f"perf-{number:03d}.yaml").write_bytes(
             f"schema: 1\ntitle: Образ {number}\nversion: 1.0.0\nagent:\n  kind: shell\n".encode()
         )
+    polls = 0
+    real_poll = library.watcher.poll
+
+    def counting_poll(*args: object, **kwargs: object) -> object:
+        nonlocal polls
+        polls += 1
+        return real_poll(*args, **kwargs)
+
+    monkeypatch.setattr(library.watcher, "poll", counting_poll)
     started = time.perf_counter()
     items = library.list_documents("image")
     elapsed = time.perf_counter() - started
     assert len(items) == 301
-    # До исправления список был квадратичен: ~5 с на 300 документов (опрос на каждый).
-    assert elapsed < 2.0, f"list_documents took {elapsed:.2f}s"
+    # Один опрос на список, а не на каждый документ: до исправления список был
+    # квадратичен (~300 опросов, ~5 с на 300 документов на свободной машине).
+    assert polls == 1
+    # Порог с запасом под нагруженную машину: линейный список идёт ~0,6 с.
+    assert elapsed < 8.0, f"list_documents took {elapsed:.2f}s"
 
 
 def test_list_documents_reports_external_change_once(

@@ -268,7 +268,8 @@ async def _checkpoint(ctx: OperationContext) -> None:
 async def _run_render(ctx: OperationContext, service: RenderService, name: str) -> None:
     await _checkpoint(ctx)
     ctx.step("load", _step_title("load"), StepStatus.RUNNING)
-    inputs = service.resolve_inputs(name)
+    # Чтение YAML библиотеки и хеширование — в потоке: цикл событий не замирает (10.3.1).
+    inputs = await asyncio.to_thread(service.resolve_inputs, name)
     await ctx.log(
         f"image {name} v{inputs.image.version}: agent={inputs.image.agent.kind},"
         f" tools={list(inputs.image.tools)},"
@@ -320,7 +321,7 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
 
     await _checkpoint(ctx)
     ctx.step("write", _step_title("write"), StepStatus.RUNNING)
-    report = write_kit(service.kit_dir(name), result)
+    report = await asyncio.to_thread(write_kit, service.kit_dir(name), result)
     await ctx.log(
         f"kit written: {len(report.written)} written, {len(report.unchanged)} unchanged,"
         f" {len(report.removed)} removed"
@@ -337,8 +338,11 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
     # Ассеты проверяются по хешам, только когда все на месте и они настоящие:
     # без загрузчика они честно помечены «missing», в демо-режиме — имитация
     # (NFR-PKG-05); в обоих случаях проверяются только файлы кита.
-    if not verify_kit(
-        service.kit_dir(name), result, with_assets=service.verify_assets and missing == 0
+    if not await asyncio.to_thread(
+        verify_kit,
+        service.kit_dir(name),
+        result,
+        with_assets=service.verify_assets and missing == 0,
     ):
         raise CodeError(
             ErrorBody(
@@ -441,7 +445,7 @@ def _file_matches(path: Path, digest: str, algorithm: str) -> bool:
 async def _run_validate(ctx: OperationContext, service: RenderService, name: str) -> None:
     await _checkpoint(ctx)
     ctx.step("load", _step_title("load"), StepStatus.RUNNING)
-    inputs = service.resolve_inputs(name)
+    inputs = await asyncio.to_thread(service.resolve_inputs, name)
     await ctx.log(f"validating image {name} v{inputs.image.version}")
     ctx.step("load", _step_title("load"), StepStatus.SUCCEEDED)
 

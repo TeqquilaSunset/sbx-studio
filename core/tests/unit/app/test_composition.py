@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -491,3 +492,34 @@ async def test_hard_restart_marks_running_operation_interrupted(
     await comp1.engine.wait_terminal(op.id)
     await comp1.shutdown()
     await comp2.shutdown()
+
+
+# --- поздний результат выявления sbx -----------------------------------------
+
+
+async def test_late_discovery_result_updates_status(
+    make_state: Callable[..., AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Выявление не уложилось в бюджет готовности: сначала «версии не подтверждены»,
+    поздний успешный результат всё равно применяется (10.5.4)."""
+
+    class SlowStub(_StubSbx):
+        def version(self, *, on_output: Any = None) -> VersionInfo:
+            time.sleep(0.4)
+            return super().version(on_output=on_output)
+
+    monkeypatch.setattr(composition_module, "CAPABILITIES_TIMEOUT_SEC", 0.1)
+    state = make_state()
+    composition = compose(state, sbx_api=_as_api(SlowStub()))
+    await composition.startup()
+    try:
+        warning = composition.sbx_provider.warning
+        assert warning is not None and warning.code == "sbx.version_unverified"
+        for _ in range(60):
+            await asyncio.sleep(0.05)
+            if composition.sbx_provider.warning is None:
+                break
+        assert composition.sbx_provider.warning is None
+        assert composition.sbx_provider.sbx_info() is not None
+    finally:
+        await composition.shutdown()
