@@ -12,8 +12,9 @@
 
 Зеркало: все файлы источника попадают в приёмник, файлы приёмника, которых
 нет в источнике, удаляются. `__init__.py` приёмника не трогается — это пакет
-Python, а не часть сборки. Без `web/dist` — ошибка с кодом 2: сначала
-`pnpm --dir web install --frozen-lockfile && pnpm --dir web build`.
+Python, а не часть сборки; `__pycache__` тоже вне зеркала — артефакты Python
+может держать открытым работающее ядро. Без `web/dist` — ошибка с кодом 2:
+сначала `pnpm --dir web install --frozen-lockfile && pnpm --dir web build`.
 """
 
 from __future__ import annotations
@@ -27,17 +28,26 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE = REPO_ROOT / "web" / "dist"
 TARGET = REPO_ROOT / "core" / "sbx_studio" / "webui"
 PROTECTED = {"__init__.py"}  # пакет ядра, не часть сборки интерфейса
+IGNORED_DIRS = {"__pycache__"}  # артефакты Python в приёмнике — не часть зеркала
 
 EXIT_OK = 0
 EXIT_MISMATCH = 1
 EXIT_NO_SOURCE = 2
 
 
+def _ignored(relative: Path) -> bool:
+    return bool(IGNORED_DIRS.intersection(relative.parts))
+
+
 def relative_files(root: Path) -> set[Path]:
-    """Все файлы каталога с относительными путями (POSIX-вид)."""
+    """Все файлы каталога с относительными путями (POSIX-вид), кроме служебных."""
     if not root.is_dir():
         return set()
-    return {path.relative_to(root) for path in root.rglob("*") if path.is_file()}
+    return {
+        path.relative_to(root)
+        for path in root.rglob("*")
+        if path.is_file() and not _ignored(path.relative_to(root))
+    }
 
 
 def sync(*, check_only: bool = False) -> int:
@@ -102,7 +112,8 @@ def remove_stale_directories(source: Path, target: Path) -> None:
         reverse=True,
     )
     for directory in target_dirs:
-        if directory.relative_to(target) in source_dirs:
+        relative = directory.relative_to(target)
+        if relative in source_dirs or _ignored(relative):
             continue
         try:
             directory.rmdir()  # удаётся, только если каталог пуст

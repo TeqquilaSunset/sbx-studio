@@ -60,6 +60,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Типы клиента из схемы ядра — актуальны
+        run: pnpm gen:api:check
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm format:check
@@ -118,6 +120,8 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
           pnpm check:csp
+      - name: Зеркало интерфейса в пакете ядра
+        run: uv run --no-project --python 3.12 python tools/sync_webui.py
       - name: Пакет ядра
         working-directory: core
         run: |

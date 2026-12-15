@@ -93,6 +93,11 @@ JOBS: tuple[Job, ...] = (
         title="Интерфейс",
         steps=(
             _run("web", ["pnpm", "install", "--frozen-lockfile"]),
+            _run(
+                "web",
+                ["pnpm", "gen:api:check"],
+                name="Типы клиента из схемы ядра — актуальны",
+            ),
             _run("web", ["pnpm", "lint"]),
             _run("web", ["pnpm", "typecheck"]),
             _run("web", ["pnpm", "format:check"]),
@@ -120,6 +125,14 @@ JOBS: tuple[Job, ...] = (
                 ["pnpm", "build"],
                 ["pnpm", "check:csp"],
                 name="Интерфейс",
+            ),
+            Step(
+                name="Зеркало интерфейса в пакете ядра",
+                cwd=".",
+                commands=(
+                    ("uv", "run", "--no-project", "--python", "3.12", "python", "tools/sync_webui.py"),
+                ),
+                requires=("web/dist", "tools/sync_webui.py"),
             ),
             _run(
                 "core",
