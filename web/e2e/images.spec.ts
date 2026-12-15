@@ -1,0 +1,82 @@
+// Сквозные сценарии образов (T-1.8.3): открыть образ и проверить его,
+// форма и исходник — один документ, предпросмотр рендера. Тесты идут на
+// режиме-заглушке (VITE_API_MODE=mock), без настоящего ядра.
+
+import { expect, test } from '@playwright/test'
+
+test.describe('Образы', () => {
+  test('открыть образ и проверить его: проблемы с переходом к строке', async ({
+    page,
+  }) => {
+    await page.goto('/images')
+    await expect(page.getByRole('heading', { name: 'Образы' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: /dotnet10/ })).toBeVisible()
+
+    await page
+      .getByRole('row', { name: /legacy/ })
+      .getByRole('button', { name: 'Открыть' })
+      .click()
+    await expect(
+      page.getByText('images/legacy.yaml', { exact: true }),
+    ).toBeVisible()
+
+    await page.getByRole('tab', { name: /Проверки/ }).click()
+    await page.getByRole('button', { name: 'Проверить' }).click()
+
+    await expect(page.getByText(/Схема в записи не нужна/)).toBeVisible()
+    await expect(
+      page.getByText(/Инструмент «python» встречается дважды/),
+    ).toBeVisible()
+    await expect(
+      page.getByText(/Имя переменной «2BAD_NAME» не подходит/),
+    ).toBeVisible()
+
+    await page
+      .getByRole('button', { name: /строка \d+/ })
+      .first()
+      .click()
+    await expect(page.locator('.bg-accent-bg')).toBeVisible()
+  })
+
+  test('форма и исходник показывают один документ', async ({ page }) => {
+    await page.goto('/images')
+    await page
+      .getByRole('row', { name: /dotnet10/ })
+      .getByRole('button', { name: 'Открыть' })
+      .click()
+    await expect(
+      page.getByText('images/dotnet10.yaml', { exact: true }),
+    ).toBeVisible()
+
+    const source = page.locator('div[role="document"]')
+    await expect(source).toContainText('DOTNET_CLI_TELEMETRY_OPTOUT')
+
+    // Правка не попадает в исходник до сохранения
+    const title = page.getByLabel('Название')
+    await title.fill('Переименованный образ')
+    await expect(source).toContainText('.NET 10 SDK + OpenCode')
+
+    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await expect(source).toContainText('Переименованный образ')
+  })
+
+  test('предпросмотр рендера: файлы кита', async ({ page }) => {
+    await page.goto('/images')
+    await page
+      .getByRole('row', { name: /dotnet10/ })
+      .getByRole('button', { name: 'Открыть' })
+      .click()
+    await expect(
+      page.getByText('images/dotnet10.yaml', { exact: true }),
+    ).toBeVisible()
+
+    await page.getByRole('tab', { name: /Проверки/ }).click()
+    await page.getByRole('button', { name: 'Предпросмотр рендера' }).click()
+
+    await expect(page.getByText('Файлы кита')).toBeVisible()
+    await expect(page.getByRole('button', { name: /kit\.yaml$/ })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /Dockerfile$/ }),
+    ).toBeVisible()
+  })
+})

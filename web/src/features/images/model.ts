@@ -1,0 +1,177 @@
+// Документ образа `images/<имя>.yaml` (5.2.5) — поля как у ядра
+// (core/sbx_studio/library/models.py Image), camelCase.
+// Неизвестные поля ядром запрещены (extra="forbid"); release — только для
+// агента opencode (проверка ядра _release_only_for_opencode).
+
+export type AgentKind = 'opencode' | 'shell'
+
+export interface ImageAgentDocument {
+  kind: AgentKind
+  release?: string | null
+}
+
+export interface ImageNetworkDocument {
+  groups: string[]
+  allow: string[]
+  deny: string[]
+  hostServices: string[]
+}
+
+export interface ImageServerDocument {
+  autostart: boolean
+  port: number
+}
+
+export type ImageToolEntry = string | Record<string, unknown>
+
+export interface ImageDocument {
+  schema: number
+  title: string
+  version: string
+  agent: ImageAgentDocument
+  tools: ImageToolEntry[]
+  network: ImageNetworkDocument
+  env: Record<string, string>
+  certificates: string[]
+  provider?: string | null
+  server: ImageServerDocument
+  instructions?: string | null
+}
+
+/** Новый документ образа для формы создания (стартовый вид — как 5.2.7) */
+export function emptyImageDocument(title: string): ImageDocument {
+  return {
+    schema: 1,
+    title,
+    version: '0.1.0',
+    agent: { kind: 'opencode' },
+    tools: [],
+    network: { groups: [], allow: [], deny: [], hostServices: [] },
+    env: {},
+    certificates: [],
+    provider: null,
+    server: { autostart: true, port: 4096 },
+    instructions: null,
+  }
+}
+
+/** Приводит прочитанный документ к типу, заполняя пропуски значениями по умолчанию */
+export function normalizeImageDocument(
+  raw: Record<string, unknown>,
+): ImageDocument {
+  const agent = (raw.agent ?? {}) as Record<string, unknown>
+  const network = (raw.network ?? {}) as Record<string, unknown>
+  const server = (raw.server ?? {}) as Record<string, unknown>
+  const strList = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value.filter((v): v is string => typeof v === 'string')
+      : []
+  const tools = Array.isArray(raw.tools) ? (raw.tools as ImageToolEntry[]) : []
+  const env: Record<string, string> = {}
+  if (raw.env && typeof raw.env === 'object') {
+    for (const [key, value] of Object.entries(
+      raw.env as Record<string, unknown>,
+    )) {
+      if (typeof value === 'string') env[key] = value
+    }
+  }
+  return {
+    schema: typeof raw.schema === 'number' ? raw.schema : 1,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    version: typeof raw.version === 'string' ? raw.version : '',
+    agent: {
+      kind: agent.kind === 'shell' ? 'shell' : 'opencode',
+      release: typeof agent.release === 'string' ? agent.release : null,
+    },
+    tools,
+    network: {
+      groups: strList(network.groups),
+      allow: strList(network.allow),
+      deny: strList(network.deny),
+      hostServices: strList(network.hostServices),
+    },
+    env,
+    certificates: strList(raw.certificates),
+    provider: typeof raw.provider === 'string' ? raw.provider : null,
+    server: {
+      autostart: server.autostart !== false,
+      port: typeof server.port === 'number' ? server.port : 4096,
+    },
+    instructions:
+      typeof raw.instructions === 'string' ? raw.instructions : null,
+  }
+}
+
+/** Чистый документ для отправки: пустые строки и пропуски убираются */
+export function normalizeImageDocumentForSave(
+  document: ImageDocument,
+): ImageDocument {
+  const release = document.agent.release?.trim()
+  const provider = document.provider?.trim()
+  const instructions = document.instructions?.trim()
+  const port = Number.isInteger(document.server.port)
+    ? document.server.port
+    : 4096
+  return {
+    schema: document.schema,
+    title: document.title.trim(),
+    version: document.version.trim(),
+    agent: {
+      kind: document.agent.kind,
+      ...(document.agent.kind === 'opencode' && release
+        ? { release }
+        : { release: null }),
+    },
+    tools: document.tools,
+    network: {
+      groups: document.network.groups,
+      allow: document.network.allow.filter((v) => v.trim() !== ''),
+      deny: document.network.deny.filter((v) => v.trim() !== ''),
+      hostServices: document.network.hostServices.filter(
+        (v) => v.trim() !== '',
+      ),
+    },
+    env: document.env,
+    certificates: document.certificates.filter((v) => v.trim() !== ''),
+    ...(provider ? { provider } : { provider: null }),
+    server: { autostart: document.server.autostart, port },
+    ...(instructions ? { instructions } : { instructions: null }),
+  }
+}
+
+/** Имя образа — имя файла: буквы, цифры, дефисы, длина 2-41 (5.2.5) */
+export function isValidImageId(id: string): boolean {
+  return /^[a-zA-Z0-9-]{2,41}$/.test(id)
+}
+
+/** Версия образа — MAJOR.MINOR.PATCH (5.2.5) */
+export function isValidImageVersion(version: string): boolean {
+  return /^\d+\.\d+\.\d+$/.test(version)
+}
+
+/** Имя переменной окружения (правило ядра ENV_NAME_PATTERN) */
+export function isValidEnvName(name: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
+}
+
+/** Название инструмента записи `{имя: параметры}` */
+export function toolEntryName(entry: ImageToolEntry): string {
+  return typeof entry === 'string' ? entry : (Object.keys(entry)[0] ?? '')
+}
+
+/** Параметры инструмента записи `{имя: параметры}`; без параметров — null */
+export function toolEntryParams(entry: ImageToolEntry): unknown {
+  if (typeof entry === 'string') return null
+  const value = Object.values(entry)[0]
+  return value ?? null
+}
+
+/** Инструменты в порядке следования, без дублей и без пустых */
+export function uniqueToolNames(document: ImageDocument): string[] {
+  const seen = new Set<string>()
+  return document.tools.map(toolEntryName).filter((name) => {
+    if (name === '' || seen.has(name)) return false
+    seen.add(name)
+    return true
+  })
+}
