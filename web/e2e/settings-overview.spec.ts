@@ -1,0 +1,120 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// Сквозные сценарии T-1.8.1/T-1.8.5 на режиме-заглушке (VITE_API_MODE=mock):
+// тема и язык без перезагрузки, добавление библиотеки, переход на журнал
+// с обзора, проход клавиатурой.
+
+/** Живой маркер окна: перезагрузка его стирает */
+const noReload = (page: Page) =>
+  page.evaluate(() => {
+    ;(window as unknown as { sbxNoReload?: boolean }).sbxNoReload = true
+  })
+
+const noReloadKept = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { sbxNoReload?: boolean }).sbxNoReload === true,
+  )
+
+test('настройки: тема и язык применяются без перезагрузки', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  await expect(
+    page.getByRole('heading', { name: 'Настройки приложения' }),
+  ).toBeVisible()
+  await noReload(page)
+
+  // Тема: радио «Тёмная» — атрибут html меняется сразу
+  await page.getByRole('radio', { name: 'Тёмная' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+
+  // Язык: выбор English — словарь и атрибут lang меняются сразу
+  await page.getByLabel('Язык').selectOption('en')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(
+    page.getByRole('heading', { name: 'Application settings' }),
+  ).toBeVisible()
+
+  // Всё это время окно не перезагружалось
+  expect(await noReloadKept(page)).toBe(true)
+})
+
+test('настройки: библиотека добавляется в список', async ({ page }) => {
+  await page.goto('/settings')
+  await expect(
+    page.getByRole('heading', { name: 'Библиотеки образов' }),
+  ).toBeVisible()
+
+  await page.getByLabel('Папка').fill('C:/sbx-e2e/library')
+  await page.getByRole('button', { name: 'Создать новую' }).click()
+
+  // Новая строка таблицы: имя по умолчанию — имя папки
+  const table = page.getByRole('table', { name: 'Список библиотек образов' })
+  await expect(table.getByText('library')).toBeVisible()
+  await expect(table.getByText('C:/sbx-e2e/library')).toBeVisible()
+})
+
+test('обзор: клик по операции открывает журнал', async ({ page }) => {
+  await page.goto('/')
+  await expect(
+    page.getByRole('heading', { name: 'Последние операции' }),
+  ).toBeVisible()
+
+  await page
+    .getByRole('button', {
+      name: 'Открыть журнал операции Сборка образа nginx-base:1.0',
+    })
+    .first()
+    .click()
+
+  await expect(page).toHaveURL(/\/operations\/img-nginx-build$/)
+  await expect(
+    page.getByRole('region', { name: 'Журнал операции' }),
+  ).toBeVisible()
+})
+
+test('настройки: полный проход клавиатурой с видимым фокусом', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  await expect(
+    page.getByRole('heading', { name: 'Настройки приложения' }),
+  ).toBeVisible()
+
+  // Папка заполнена: кнопки добавления активны и входят в обход
+  await page.getByLabel('Папка').fill('C:/sbx-e2e/library')
+  // Обход содержимого экрана начинается с первого элемента формы настроек
+  await page.getByLabel('Язык').focus()
+
+  // Проход по экрану: фокус по очереди попадает на интерактивные элементы,
+  // рамка фокуса (outline по :focus-visible) видна на каждом. В радиогруппе
+  // таб-стоп — только отмеченный элемент («Системная», «Синий»)
+  const focused: string[] = []
+  for (let step = 0; step < 40; step += 1) {
+    await page.keyboard.press('Tab')
+    const info = await page.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null
+      if (!element || element === document.body) return null
+      const style = getComputedStyle(element)
+      const label =
+        element.getAttribute('aria-label') ??
+        (element as HTMLInputElement).labels?.[0]?.textContent?.trim() ??
+        element.getAttribute('title') ??
+        element.textContent?.trim() ??
+        ''
+      return {
+        label: label.slice(0, 40),
+        outline: style.outlineStyle !== 'none',
+      }
+    })
+    if (info === null) break
+    focused.push(info.label)
+    expect(info.outline, `фокус не виден на «${info.label}»`).toBe(true)
+  }
+  // Обход захватил оформление и библиотеки, дошёл до действия добавления
+  const path = focused.join(' | ')
+  expect(path).toContain('Системная')
+  expect(path).toContain('Синий')
+  expect(path).toContain('Папка')
+  expect(path).toContain('Создать новую')
+})

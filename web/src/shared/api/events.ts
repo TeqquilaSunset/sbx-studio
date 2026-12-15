@@ -18,6 +18,7 @@ import type {
 export const queryKeys = {
   auth: ['auth'] as const,
   status: ['system', 'status'] as const,
+  settings: ['settings'] as const,
   operations: ['operations', 'list'] as const,
   operation: (id: string) => ['operations', 'detail', id] as const,
   notifications: ['notifications'] as const,

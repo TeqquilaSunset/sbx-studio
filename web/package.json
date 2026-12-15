@@ -18,7 +18,8 @@
     "e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check:csp": "node scripts/check-csp.mjs"
+    "check:csp": "node scripts/check-csp.mjs",
+    "gen:api": "openapi-typescript ../core/sbx_studio/api/openapi.json --output src/shared/api/schema.d.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.16",
@@ -32,7 +33,6 @@
     "i18next": "^27.2.12",
     "lucide-react": "^1.91.0",
     "openapi-fetch": "^0.17.0",
-    "openapi-typescript": "^7.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",
@@ -43,6 +43,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "openapi-typescript": "^7.13.0",
     "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",

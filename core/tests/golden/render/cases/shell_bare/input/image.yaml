@@ -1,0 +1,7 @@
+schema: 1
+title: Bare shell
+version: "0.2.0"
+agent:
+  kind: shell
+server:
+  autostart: false

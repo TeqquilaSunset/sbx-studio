@@ -12,7 +12,8 @@ import { ArrowDownToLine, Download, Pause, Play } from 'lucide-react'
 
 import { api } from '@/shared/api'
 
-import { useLocale, formatTime } from '@/features/shell/format'
+import { formatTime } from '@/shared/lib/format'
+import { useLocale } from '@/shared/lib/language'
 import { ErrorState, LoadingState } from '@/features/shell/states'
 
 import { useOperationLog } from './use-operation-log'
@@ -181,7 +182,10 @@ export function LogViewer({
                 >
                   <span className="sbx-log-line-no">{line.line}</span>
                   <span className="sbx-log-ts">
-                    {formatTime(line.ts, locale)}
+                    {formatTime(new Date(line.ts), {
+                      lang: locale,
+                      seconds: true,
+                    })}
                   </span>
                   <span className="sbx-log-text">{line.text}</span>
                 </div>

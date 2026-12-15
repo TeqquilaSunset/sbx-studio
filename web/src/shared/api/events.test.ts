@@ -36,7 +36,7 @@ const sampleStatus: SystemStatus = {
   startedAt: '2026-12-14T09:00:00.000Z',
   sbx: null,
   warning: null,
-  devOrigin: false,
+  devOrigin: null,
 }
 
 const logLine = (line: number): LogLine => ({

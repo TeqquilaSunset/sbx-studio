@@ -87,8 +87,11 @@ class EventBus:
             if buffer is None:
                 buffer = deque(maxlen=self._per_op_size)
                 self._per_op[op] = buffer
+            before = len(buffer)
             buffer.append(envelope)
-            self._per_op_count += 1
+            # maxlen теряет старые события — считаем фактическую длину буфера,
+            # иначе счётчик растёт фиктивно и вытесняет буферы живых операций.
+            self._per_op_count += len(buffer) - before
             self._evict_op_buffers()
         self._fan_out(envelope)
         return envelope

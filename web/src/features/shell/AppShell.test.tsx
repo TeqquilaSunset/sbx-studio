@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
+import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderShell(path = '/') {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -19,8 +20,10 @@ function renderShell(path = '/') {
 
 afterEach(async () => {
   await i18n.changeLanguage('ru')
+  resetMockSettings()
   window.localStorage.clear()
-  document.documentElement.classList.remove('dark')
+  delete document.documentElement.dataset.theme
+  delete document.documentElement.dataset.accent
 })
 
 describe('AppShell (каркас)', () => {
@@ -30,10 +33,9 @@ describe('AppShell (каркас)', () => {
     expect(within(nav).getByRole('link', { name: 'Обзор' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Ключи' })).toBeInTheDocument()
 
-    // Демо-режим из SystemStatus демо-заглушки
-    expect(
-      await screen.findByText('Демо: без настоящего sbx'),
-    ).toBeInTheDocument()
+    // Демо-режим из SystemStatus демо-заглушки: в верхней строке и на обзоре
+    const demoMarks = await screen.findAllByText('Демо: без настоящего sbx')
+    expect(demoMarks.length).toBeGreaterThan(0)
 
     // Кнопка операций со счётчиком выполняющихся
     expect(
@@ -110,7 +112,7 @@ describe('AppShell (каркас)', () => {
     expect(router.state.location.pathname).toBe('/runs')
   }, 20_000)
 
-  it('палитра команд: команда темы переключает класс тёмной темы', async () => {
+  it('палитра команд: команда темы включает тёмную тему без второго механизма', async () => {
     const user = userEvent.setup()
     renderShell('/')
     await screen.findByRole('navigation')
@@ -123,7 +125,9 @@ describe('AppShell (каркас)', () => {
       target: { value: 'Тема' },
     })
     await user.keyboard('{Enter}')
-    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    // Атрибут дизайн-системы; класса «dark» больше нет
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
 
   it('палитра команд: команда языка переключает язык и атрибут lang', async () => {

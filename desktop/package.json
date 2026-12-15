@@ -12,6 +12,7 @@
     "start": "electron .",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/unit.mjs",
     "check:security": "node scripts/check-security.mjs"
   },
   "devDependencies": {

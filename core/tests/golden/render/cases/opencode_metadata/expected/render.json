@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "image": {
+    "name": "opencode_metadata"
+  },
+  "inputs": {
+    "image": "7eee65a9f9f69030f90e96b5434a034bdcbf51cf645fd1a6fb870cd66f7710e1",
+    "groups": {
+      "nuget": "7c30d022081baefb25cb8ada7af88017e74d02579076e189c969729121d6916d"
+    },
+    "provider": null,
+    "certificates": {},
+    "catalog": "b79f5e556f13f74fecefd95e889fe94bf9c78d82597f7db2aff0cc5f295c8d3d",
+    "arch": "x64"
+  },
+  "outputs": {
+    "checks.sh": "8e86f6b0a730acbe3ae252e124139c915f11bbaddf641655900ebf5f91add3e5",
+    "instructions.md": "471878d4b44ce80d952bbc6395f09de8ff36285ce34f55a398ffef8c9a7c4aec",
+    "kit.dockerfile": "b969029cef4863910aaf38ed80bf18916b402cd749d1abb2c1187e82995bc2ed",
+    "kit.yaml": "9475cda88e138abcf3c17beceb03225ce7a2a73edb7b36e218eae16b1e97c4f2"
+  },
+  "assets": [
+    {
+      "target": "assets/dotnet-sdk-10.0.101-linux-x64.tar.gz",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.101/dotnet-sdk-10.0.101-linux-x64.tar.gz",
+      "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "algorithm": "sha512",
+      "size": null
+    },
+    {
+      "target": "assets/opencode-linux-x64-baseline.tar.gz",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-baseline.tar.gz",
+      "digest": "44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def",
+      "algorithm": "sha256",
+      "size": 134247627
+    }
+  ]
+}

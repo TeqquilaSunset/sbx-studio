@@ -1,0 +1,19 @@
+{
+  "title": "Overview",
+  "refresh": "Refresh",
+  "refreshAria": "Refresh the environment state and operations",
+  "environment": "Environment",
+  "core": {
+    "version": "Core version",
+    "port": "Port",
+    "startedAt": "Started",
+    "client": "sbx client",
+    "server": "sbx server",
+    "daemon": "sbx daemon"
+  },
+  "sbxMissingAction": "Open settings",
+  "warningTitle": "Core warning",
+  "operations": "Recent operations",
+  "operationsEmpty": "No operations yet",
+  "operationsEmptyHint": "Builds, runs and downloads will appear here"
+}

@@ -95,6 +95,56 @@ async def test_truncation_keeps_marker_and_tail(tmp_path: Path) -> None:
     assert page.lines[-1].text.endswith("040")  # хвост цел
 
 
+async def test_flush_failure_keeps_batch(tmp_path: Path) -> None:
+    """Сбой диска возвращает пакет в очередь: строки не теряются, попытка повторяется.
+
+    До правки пакет очищался до записи — сбой терял строки навсегда.
+    """
+    logs = OperationLogs(tmp_path)
+    writer = logs.open_writer("op_stuck")
+    await writer.write("line-1")
+    await writer.write("line-2")
+
+    blocker = tmp_path / "logs"  # каталог на месте каталога журналов — запись падает
+    blocker.write_text("blocker", encoding="utf-8")
+
+    with pytest.raises(OSError):
+        await writer.flush()
+    assert len(writer._pending) == 2  # пакет вернулся в очередь
+
+    blocker.unlink()  # устранили проблему — те же строки дошли до диска
+    await writer.flush()
+    page = logs.read("op_stuck")
+    assert [line.text for line in page.lines] == ["line-1", "line-2"]
+
+
+async def test_truncation_repeats_and_counts_accumulate(tmp_path: Path) -> None:
+    """Повторная обрезка суммирует отметки: число удалённых строк считается верно."""
+    logs = OperationLogs(tmp_path)
+    limit = 2_000
+    writer = logs.open_writer("op_repeat", max_bytes=limit)
+
+    for number in range(1, 41):
+        await writer.write("y" * 80 + f" {number:03d}")
+    for number in range(41, 81):
+        await writer.write("z" * 80 + f" {number:03d}")
+    await writer.close()
+
+    raw_path = logs.path("op_repeat")
+    assert raw_path.stat().st_size <= limit
+
+    with raw_path.open(encoding="utf-8") as handle:
+        first_line = handle.readline().strip()
+    removed = int(first_line.split()[2])
+    assert removed >= 40  # обе волны строк: старые отрезаны суммарно
+
+    page = logs.read("op_repeat")
+    numbers = [line.line for line in page.lines]
+    assert numbers == list(range(removed + 1, 81))
+    assert page.lines[-1].text.endswith("080")
+    assert not list(tmp_path.rglob("*.trunc"))  # временный файл заменён и убран
+
+
 async def test_read_text_returns_raw_lines(tmp_path: Path) -> None:
     """format=text: сырые строки файла, включая отметку об обрезке в начале."""
     logs = OperationLogs(tmp_path)

@@ -169,8 +169,13 @@ async def test_second_same_class_waits_with_explanation(
     final2 = await engine.wait_terminal(op2.id)
     assert final1.status is OperationStatus.SUCCEEDED
     assert final2.status is OperationStatus.SUCCEEDED
-    # Шаг-пояснение закрыт как пропущенный: он не выполнялся.
-    assert final2.steps[0].id == "queued" or final2.steps[-1].status is StepStatus.SKIPPED
+    # Шаг-пояснение закрыт как пропущенный: он не выполнялся (проверка по id шага).
+    note_step = next(step for step in final2.steps if step.id == "queued")
+    assert note_step.status is StepStatus.SKIPPED
+    assert note_step.finished_at is not None
+    # Шаг работы, напротив, выполнен.
+    work_step = next(step for step in final2.steps if step.id == "work")
+    assert work_step.status is StepStatus.SUCCEEDED
 
 
 async def test_keyed_classes_run_in_parallel_per_key(engine: OperationEngine) -> None:

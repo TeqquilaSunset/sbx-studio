@@ -1,0 +1,339 @@
+"""Тесты операций рендера на настоящем двигателе операций (T-1.6.5).
+
+`OperationEngine` из `ops.engine` — общий контракт (10.6.2): очередь, статусы,
+журнал, отмена. Служба рендера работает на нём же; здесь проверяются шаги,
+журнал, идемпотентность записи, проверка кита и разрешение метаданных.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sbx_studio.events.bus import EventBus
+from sbx_studio.library.models import Image, ImageAgent, ImageNetwork, ImageServer, NetworkGroup
+from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.history import OperationHistory
+from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.render.operations import RenderService, _checkpoint
+from sbx_studio.render.ports import LibraryChecker
+from sbx_studio.shared.problems import CodeError, Issue
+from sbx_studio.shared.scrubber import SecretScrubber
+
+from .fakes import (
+    FAKE_ASSET_CONTENT,
+    FAKE_ASSET_DIGEST,
+    FakeFetcher,
+    FakeLibrary,
+    FakeMetadata,
+    FakeStore,
+    metadata_payload,
+    mini_catalog,
+)
+
+
+def opencode_image(**extra: object) -> Image:
+    fields: dict[str, object] = {
+        "schema_version": 1,
+        "title": "Ops test",
+        "version": "1.0.0",
+        "agent": ImageAgent(kind="opencode"),
+        "tools": ["fake"],
+        "network": ImageNetwork(groups=["net"]),
+        "server": ImageServer(port=4096),
+    }
+    fields.update(extra)
+    return Image.model_validate(fields)
+
+
+def net_group() -> NetworkGroup:
+    return NetworkGroup(schema_version=1, title="Net", hosts=["a.example.com:443"])
+
+
+def make_engine(tmp_path: Path) -> OperationEngine:
+    """Настоящий двигатель операций с журналом во временном каталоге."""
+    return OperationEngine(
+        EventBus(),
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+        cancel_grace=0.3,
+    )
+
+
+def make_service(
+    tmp_path: Path,
+    library: FakeLibrary | None = None,
+    engine: OperationEngine | None = None,
+    asset_store: FakeStore | None = None,
+    asset_fetcher: FakeFetcher | None = None,
+    metadata_fetcher: FakeMetadata | None = None,
+    library_checker: LibraryChecker | None = None,
+) -> RenderService:
+    """Служба рендера: настоящий движок, каталог кита во временном каталоге."""
+    return RenderService(
+        engine=engine or make_engine(tmp_path),
+        library=library
+        or FakeLibrary(images={"ops": opencode_image()}, groups={"net": net_group()}),
+        catalog=mini_catalog(),
+        studio_dir=tmp_path / "studio",
+        asset_store=asset_store,
+        asset_fetcher=asset_fetcher,
+        metadata_fetcher=metadata_fetcher,
+        library_checker=library_checker,
+    )
+
+
+async def test_render_operation_steps_and_files(tmp_path: Path) -> None:
+    """image.render: шаги load→resolve→render→assets→write→verify, файлы на диске."""
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine, asset_fetcher=FakeFetcher())
+    operation = await service.submit_render("ops")
+    assert operation.type == "image.render"
+    assert operation.object == "ops"
+    assert operation.queue_class == "render"  # класс из реестра типов (10.6.3)
+    assert operation.cancellable is True
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    assert [step.id for step in final.steps] == [
+        "load",
+        "resolve",
+        "render",
+        "assets",
+        "write",
+        "verify",
+    ]
+    kit_dir = tmp_path / "studio" / "images" / "ops" / "kit"
+    assert (kit_dir / "kit.yaml").exists()
+    assert (kit_dir / "render.json").exists()
+    assert (kit_dir / "assets" / "fake-2.0.0-linux-x64.tar.gz").exists()
+    log = engine.logs.read_text(operation.id)
+    assert "downloaded" in log
+
+
+async def test_render_twice_changes_nothing(tmp_path: Path) -> None:
+    """Повторный рендер без правок: clean=True, в журнале «no file changed»."""
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine, asset_fetcher=FakeFetcher())
+    first = await service.submit_render("ops")
+    await engine.wait_terminal(first.id)
+    second = await service.submit_render("ops")
+    final = await engine.wait_terminal(second.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    write_step = next(step for step in final.steps if step.id == "write")
+    assert write_step.detail == {"written": 0, "unchanged": 5}
+    verify_step = next(step for step in final.steps if step.id == "verify")
+    assert verify_step.detail == {"unchanged": True}
+    assert "no file changed" in engine.logs.read_text(second.id)
+
+
+async def test_render_asset_from_store_cache(tmp_path: Path) -> None:
+    """Ассет из кэша хоста копируется; ассет агента скачивается загрузчиком."""
+    cached = tmp_path / "cache" / "fake.tar.gz"
+    cached.parent.mkdir(parents=True)
+    cached.write_bytes(FAKE_ASSET_CONTENT)
+    engine = make_engine(tmp_path)
+    service = make_service(
+        tmp_path,
+        engine=engine,
+        asset_store=FakeStore({FAKE_ASSET_DIGEST: cached}),
+        asset_fetcher=FakeFetcher(),
+    )
+    operation = await service.submit_render("ops")
+    await engine.wait_terminal(operation.id)
+    log = engine.logs.read_text(operation.id)
+    assert "copied from cache" in log
+    assert "downloaded" in log
+
+
+async def test_render_without_fetcher_warns_missing(tmp_path: Path) -> None:
+    """Нет ни кэша, ни загрузчика: предупреждение и счётчик missing в шаге."""
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine)
+    operation = await service.submit_render("ops")
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    assets_step = next(step for step in final.steps if step.id == "assets")
+    detail = assets_step.detail
+    assert detail is not None
+    missing = detail["missing"]
+    assert isinstance(missing, int) and missing >= 1
+    assert "missing" in engine.logs.read_text(operation.id)
+
+
+async def test_render_unknown_image(tmp_path: Path) -> None:
+    """Рендер несуществующего образа — render.image_not_found до операции."""
+    service = make_service(tmp_path)
+    with pytest.raises(CodeError) as error:
+        await service.submit_render("ghost")
+    assert error.value.body.code == "render.image_not_found"
+
+
+async def test_render_invalid_name_rejected(tmp_path: Path) -> None:
+    """Имя с путём не проходит по шаблону — render.image_not_found."""
+    service = make_service(tmp_path)
+    with pytest.raises(CodeError) as error:
+        await service.submit_render("../escape")
+    assert error.value.body.code == "render.image_not_found"
+
+
+async def test_render_missing_group_fails(tmp_path: Path) -> None:
+    """Ссылка на отсутствующую группу — операция провалена с кодом библиотеки."""
+    engine = make_engine(tmp_path)
+    library = FakeLibrary(images={"ops": opencode_image()}, groups={})
+    service = make_service(tmp_path, library, engine=engine)
+    operation = await service.submit_render("ops")
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "library.group_not_found"
+
+
+async def test_validate_operation_lists_assets_and_passes_kit(tmp_path: Path) -> None:
+    """image.validate: перечень ассетов с размером и кэшем, собственная проверка кита."""
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine)
+    operation = await service.submit_validate("ops")
+    assert operation.type == "image.validate"
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    kit_step = next(step for step in final.steps if step.id == "kit")
+    assert kit_step.detail == {"issues": 0}
+    log = engine.logs.read_text(operation.id)
+    assert "cached" in log or "to download" in log
+
+
+async def test_validate_failed_on_broken_kit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Кит с дефектом — шаг kit провален, операция failed с Issue в подробностях."""
+    import sbx_studio.render.operations as operations_module
+
+    def broken(result: object) -> list[Issue]:
+        return [Issue(file="kit.yaml", code="render.kit.missing_file", params={"path": "x"})]
+
+    monkeypatch.setattr(operations_module, "validate_kit", broken)
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine)
+    operation = await service.submit_validate("ops")
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "render.kit_invalid"
+    assert [issue.code for issue in final.error.details] == ["render.kit.missing_file"]
+    kit_step = next(step for step in final.steps if step.id == "kit")
+    assert kit_step.status is StepStatus.FAILED
+
+
+async def test_metadata_resolution_through_fetcher(tmp_path: Path) -> None:
+    """Метаданные выпусков запрашиваются через протокол и попадают в рендер."""
+    payload = metadata_payload("9.9.9", "met-9.9.9-linux-x64.tar.gz", "cc" * 64)
+    metadata = FakeMetadata({"https://example.com/met/9.9/releases.json": payload})
+    library = FakeLibrary(
+        images={"ops": opencode_image(tools=[{"met": {"sdk": "9.9.9"}}], network=ImageNetwork())},
+        groups={},
+    )
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, library, engine=engine, metadata_fetcher=metadata)
+    operation = await service.submit_render("ops")
+    await engine.wait_terminal(operation.id)
+    assert metadata.requested == ["https://example.com/met/9.9/releases.json"]
+    kit_dir = tmp_path / "studio" / "images" / "ops" / "kit"
+    dockerfile = (kit_dir / "kit.dockerfile").read_text(encoding="utf-8")
+    assert "assets/met-9.9.9-linux-x64.tar.gz" in dockerfile
+
+
+async def test_metadata_unavailable(tmp_path: Path) -> None:
+    """Нет загрузчика метаданных при выпуске вне каталога — render.metadata_unavailable."""
+    library = FakeLibrary(
+        images={"ops": opencode_image(tools=[{"met": {"sdk": "9.9.9"}}], network=ImageNetwork())},
+        groups={},
+    )
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, library, engine=engine)
+    operation = await service.submit_render("ops")
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "render.metadata_unavailable"
+
+
+async def test_library_check_operation(tmp_path: Path) -> None:
+    """library.check: делегирует обработчику библиотеки через протокол; issues — провал."""
+    issues = [Issue(file="images/x.yaml", code="library.link_missing", params={"name": "x"})]
+
+    async def checker(ctx: object) -> list[Issue]:
+        return issues
+
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine, library_checker=checker)
+    operation = await service.submit_library_check()
+    assert operation.type == "library.check"
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "render.library_invalid"
+    assert final.error.details == issues
+    assert [step.id for step in final.steps] == ["check", "report"]
+    assert "library issue" in engine.logs.read_text(operation.id)
+
+
+async def test_library_check_success(tmp_path: Path) -> None:
+    """Библиотека без проблем — операция успешна."""
+
+    async def checker(ctx: object) -> list[Issue]:
+        return []
+
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine, library_checker=checker)
+    operation = await service.submit_library_check()
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED
+
+
+async def test_library_check_unavailable(tmp_path: Path) -> None:
+    """Без обработчика библиотеки — render.library_check_unavailable."""
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine)
+    operation = await service.submit_library_check()
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "render.library_check_unavailable"
+
+
+async def test_cancel_marks_interrupted(tmp_path: Path) -> None:
+    """Отмена из очереди — операция «прервано» с кодом op.cancelled (10.6.6)."""
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine, asset_fetcher=FakeFetcher())
+    operation = await service.submit_render("ops")
+    engine.cancel(operation.id)
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.INTERRUPTED
+    assert final.error is not None
+    assert final.error.code == "op.cancelled"
+
+
+async def test_checkpoint_raises_on_cancel() -> None:
+    """Точка отмены: взведённое событие даёт CancelledError на границе шагов.
+
+    Подложка повторяет единственное поле контекста, которое читает
+    `_checkpoint`, — событие отмены; подставляется как `Any`.
+    """
+    ctx: Any = _CheckpointProbe()
+    ctx.cancel.set()
+    with pytest.raises(asyncio.CancelledError):
+        await _checkpoint(ctx)
+    ctx.cancel.clear()
+    await _checkpoint(ctx)  # не взведено — просто проходит
+
+
+class _CheckpointProbe:
+    """Минимальная подложка точки отмены: только атрибут cancel."""
+
+    def __init__(self) -> None:
+        self.cancel = asyncio.Event()

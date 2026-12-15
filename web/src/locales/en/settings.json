@@ -1,0 +1,57 @@
+{
+  "title": "Application settings",
+  "appearance": {
+    "title": "Appearance",
+    "language": "Language",
+    "languageHint": "Applied immediately, without a reload",
+    "theme": "Theme",
+    "themeHint": "System follows the operating system setting",
+    "accent": "Accent",
+    "accentHint": "Highlight color of the interface"
+  },
+  "libraries": {
+    "title": "Image libraries",
+    "tableLabel": "Image library list",
+    "name": "Name",
+    "path": "Path",
+    "current": "current",
+    "makeCurrent": "Make current",
+    "makeCurrentAria": "Make {{name}} the current library",
+    "rename": "Rename",
+    "renameAria": "Rename library {{name}}",
+    "remove": "Remove",
+    "removeAria": "Remove library {{name}} from the list",
+    "empty": "No libraries yet",
+    "emptyHint": "Add the first image library",
+    "addTitle": "New library",
+    "pathLabel": "Folder",
+    "pathHint": "Folder on this machine, e.g. C:/sbx/library",
+    "nameLabel": "Name",
+    "namePlaceholder": "Defaults to the folder name",
+    "create": "Create new",
+    "createHint": "Adds a list entry; the folder itself appears when the library service adopts it",
+    "attach": "Attach existing",
+    "attachHint": "The folder already contains an image library",
+    "renameTitle": "Rename library",
+    "renameLabel": "Library name",
+    "renameApply": "Rename",
+    "removeTitle": "Remove library {{name}} from the list",
+    "removeText": "The library will disappear from the settings list.",
+    "removeConsequence": "the entry for library {{name}} ({{path}})",
+    "removeKeep": "library files on disk are not touched",
+    "removeApply": "Remove",
+    "addError": "Library was not added"
+  },
+  "server": {
+    "title": "Server",
+    "port": "Port",
+    "portHint": "0 — chosen automatically; applies at the next start of the core",
+    "save": "Save",
+    "invalid": "Port is a number from 0 to 65535"
+  },
+  "saveError": {
+    "title": "Change was not saved",
+    "what": "The core rejected the change.",
+    "whatToDo": "Check the value and save again; what you typed is kept."
+  }
+}

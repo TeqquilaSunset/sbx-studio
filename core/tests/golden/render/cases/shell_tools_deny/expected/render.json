@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "image": {
+    "name": "shell_tools_deny"
+  },
+  "inputs": {
+    "image": "2c132781db79c908eda9cf5a30f485604e1b0f2bdf62a9f72f49ccb2850f30f0",
+    "groups": {
+      "npm": "5c239072cb4ea65021a615f29d56269ffab2980fe1af63972d990029a3e1f778",
+      "pypi": "6123b2d9753b878df2a47c81bfda10436c93e04e7111ea58abaf5f627acb22ae"
+    },
+    "provider": null,
+    "certificates": {},
+    "catalog": "b79f5e556f13f74fecefd95e889fe94bf9c78d82597f7db2aff0cc5f295c8d3d",
+    "arch": "x64"
+  },
+  "outputs": {
+    "checks.sh": "311ee42eabb43e7011a15caa6e97e34643ac3ef4e3eb14ea99c2805d14a56f7d",
+    "instructions.md": "98fdff0280393e807b7508628a4b0ee0e7823ae69e694691a5919e0e687e771e",
+    "kit.dockerfile": "d0b250603e7b52750f649f4bfb083871e7a34c157b29f62390626bbe49e4de1c",
+    "kit.yaml": "46583d188243e650beb2ad540f92bae00184c1e107416d920faabeb3850b4997"
+  },
+  "assets": [
+    {
+      "target": "assets/cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only.tar.gz",
+      "digest": "cd959f38722c05b785b263c2514ef9fae32ee0f216de415986e673d6af73dda7",
+      "algorithm": "sha256",
+      "size": null
+    },
+    {
+      "target": "assets/node-v26.15.0-linux-x64.tar.gz",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz",
+      "digest": "a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0",
+      "algorithm": "sha256",
+      "size": null
+    }
+  ]
+}

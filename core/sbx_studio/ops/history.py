@@ -133,9 +133,17 @@ class OperationHistory:
             self._file.write_text(content, encoding="utf-8", newline="\n")
         return purged
 
+    def retention_cutoff(self, now: datetime | None = None) -> datetime:
+        """Момент, раньше которого записи и журналы подлежат очистке — для `prune_archived`."""
+        moment = now or self._clock()
+        return moment - timedelta(days=self._retention_days)
+
     async def start(self) -> None:
-        """Очистка при запуске и раз в сутки; интервал и часы инъецируются для тестов."""
-        self.cleanup()
+        """Очистка при запуске и раз в сутки; интервал и часы инъецируются для тестов.
+
+        Очистка читает и переписывает весь файл — уходит в поток, не блокируя цикл.
+        """
+        await asyncio.to_thread(self.cleanup)
         if self._timer is None:
             self._timer = asyncio.get_running_loop().create_task(self._run_timer())
 
@@ -149,7 +157,7 @@ class OperationHistory:
     async def _run_timer(self) -> None:
         while True:
             await asyncio.sleep(self._cleanup_interval)
-            self.cleanup()
+            await asyncio.to_thread(self.cleanup)
 
     def _snapshot(self, operation: Operation) -> dict[str, Any]:
         error = operation.error
@@ -167,6 +175,10 @@ class OperationHistory:
             "object": operation.object,
             "queueClass": operation.queue_class,
             "logPath": f"logs/operations/{operation.id}.log",
+            # Размер журнала на момент записи: восстановленная операция показывает
+            # его в карточке, пока журнал читается с диска (5.5, поле добавлено).
+            "logLines": operation.log_lines,
+            "logSize": operation.log_size,
         }
 
     def _to_operation(self, record: dict[str, Any]) -> Operation:
@@ -189,6 +201,8 @@ class OperationHistory:
             created_at=_parse_stamp(record.get("createdAt")) or self._clock(),
             started_at=_parse_stamp(record.get("startedAt")),
             finished_at=_parse_stamp(record.get("finishedAt")),
+            log_lines=int(record.get("logLines") or 0),
+            log_size=int(record.get("logSize") or 0),
             error=error,
         )
 

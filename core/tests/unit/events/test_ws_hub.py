@@ -176,6 +176,25 @@ async def test_reset_sent_when_since_older_than_buffer() -> None:
     await close_handle(task)
 
 
+async def test_non_integer_since_sends_reset() -> None:
+    """Кривой `since` не трактуется как «всё получено»: клиенту уходит reset (10.6.5)."""
+    bus = EventBus()
+    for number in range(1, 4):
+        bus.publish("op.log", {"line": number})
+    hub = EventsHub(bus)
+    websocket = FakeWebSocket(query={"since": "abc"})
+    task = asyncio.get_running_loop().create_task(hub.handle(cast("WebSocket", websocket)))
+
+    await run_until(lambda: len(websocket.sent) >= 1)
+
+    delivered = messages_of(websocket)
+    assert delivered[0] == {"type": "reset", "data": {"from": 1}}
+    # После сброса повтор из буфера не идёт: клиент начнёт догонять сам.
+    assert len(delivered) == 1
+
+    await close_handle(task)
+
+
 async def test_slow_client_closed_with_1013() -> None:
     bus = EventBus()
     hub = EventsHub(bus)

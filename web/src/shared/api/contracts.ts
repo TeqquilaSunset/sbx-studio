@@ -1,76 +1,52 @@
-// Контракты ядра (разделы 10.6 и 10.9 технического дизайна). Пока OpenAPI-схема
-// не генерируется ядром, типы описаны вручную; позже они будут сверены со схемой.
+// Контракты: модели API — из схемы OpenAPI ядра (schema.d.ts, gen:api),
+// типы потока событий и журнала — здесь, потому что WebSocket и формат=text
+// в схеме не описаны (10.6.5). Имена полей — контракт: не переименовывать.
+
+import type { components } from './schema'
+
+// ——— Модели ядра: алиасы над сгенерированными типами ————————————————
 
 /** Сообщение из ядра: код и параметры для словаря интерфейса (10.9) */
-export interface MessageCode {
-  code: string
-  params?: Record<string, string | number>
-}
+export type MessageCode = components['schemas']['Localized']
 
-export type OperationStatus =
-  'queued' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'interrupted'
+/** Параметры сообщения: значения подставляются в перевод словарём */
+export type Params = components['schemas']['Params']
 
-export type StepStatus =
-  'pending' | 'running' | 'succeeded' | 'failed' | 'skipped'
+export type OperationStatus = components['schemas']['OperationStatus']
 
-export interface OperationStep {
-  id: string
-  title: MessageCode
-  status: StepStatus
-  detail: string | null
-  startedAt: string | null
-  finishedAt: string | null
-}
+export type StepStatus = components['schemas']['StepStatus']
 
-export interface OperationProgress {
-  done: number
-  total: number
-  unit: string
-  rate: number | null
-}
+export type OperationStep = components['schemas']['OperationStep']
 
-export interface ErrorDetail {
-  file?: string
-  key?: string
-  line?: number
-  column?: number
-  code: string
-  params?: Record<string, string | number>
-  hint?: string
-}
+/** Числа прогресса; `rate` — единиц в секунду */
+export type OperationProgress = components['schemas']['Progress']
 
-export interface ErrorBody {
-  code: string
-  params?: Record<string, string | number>
-  /** Технический текст на английском — для журналов, пользователю не показывается */
-  technical: string
-  details: ErrorDetail[]
-  /** Коды подсказок — переводятся словарём интерфейса */
-  hints: string[]
-}
+/** Одна подробность ошибки: где и что не так */
+export type ErrorDetail = components['schemas']['Issue']
 
-export interface Operation {
-  id: string
-  type: string
-  status: OperationStatus
-  title: MessageCode
-  object: string | null
-  queueClass: string | null
-  /** UTC, ISO 8601 с миллисекундами */
-  createdAt: string
-  startedAt: string | null
-  finishedAt: string | null
-  steps: OperationStep[]
-  progress: OperationProgress | null
-  cancellable: boolean
-  logSize: number
-  logLines: number
-  error: ErrorBody | null
-}
+export type ErrorBody = components['schemas']['ErrorBody']
 
+export type Operation = components['schemas']['Operation']
+
+/** Список операций: в схеме ядро отдаёт `Record<string, Operation[]>` */
 export interface OperationList {
   items: Operation[]
 }
+
+export type SbxInfo = components['schemas']['SbxInfo']
+
+export type SystemStatus = components['schemas']['SystemStatus']
+
+/** Настройки приложения (5.4); имена полей — camelCase */
+export type Settings = components['schemas']['Settings']
+
+/** Частичное обновление настроек: заданные поля применяются, прочие остаются */
+export type SettingsPatch = components['schemas']['SettingsPatch']
+
+/** Библиотека образов в списке настроек */
+export type LibraryRef = components['schemas']['LibraryRef']
+
+// ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 
 export type LogStream = 'stdout' | 'stderr' | 'core'
 
@@ -90,23 +66,7 @@ export interface LogPage {
   next: number
 }
 
-export interface SbxInfo {
-  clientVersion: string
-  serverVersion: string
-  daemonState: string
-}
-
-export interface SystemStatus {
-  version: string
-  demo: boolean
-  pid: number
-  port: number
-  startedAt: string
-  sbx: SbxInfo | null
-  warning: MessageCode | null
-  devOrigin: boolean
-}
-
+/** Список операций: в схеме ядро отдаёт `Record<string, Operation[]>` */
 export type EventKind =
   'op.updated' | 'op.log' | 'library.changed' | 'system.status' | 'notify'
 
@@ -116,7 +76,11 @@ export interface NotifyData {
   params?: Record<string, string | number>
 }
 
-/** Событие шины (10.6.5); `op` — идентификатор операции для событий операции */
+/**
+ * Событие шины (10.6.5); `op` — идентификатор операции для событий операции.
+ * В ядре — EventEnvelope; `data` приходит как объект-параметры, получатель
+ * сужает тип по `kind`.
+ */
 export interface SbxEvent {
   seq: number
   ts: string

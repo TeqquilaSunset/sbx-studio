@@ -71,6 +71,24 @@ def test_per_op_buffer_keeps_last_events() -> None:
     assert bus.events_for_op("op_absent") == []
 
 
+def test_per_op_count_matches_actual_buffer_length() -> None:
+    """Счётчик равен сумме фактических длин буферов: maxlen теряет старые события.
+
+    До правки счётчик рос за каждую публикацию: буфер активной долгой операции
+    вытеснялся целиком и догонение по `seq` ломалось.
+    """
+    bus = EventBus(op_buffer_size=3)
+    for number in range(10):
+        bus.publish("op.log", {"line": number}, op="op_a")
+
+    assert len(bus._per_op["op_a"]) == 3
+    assert bus._per_op_count == 3  # не 10: старые события уже вытеснены maxlen
+
+    bus.publish("op.log", {"line": 99}, op="op_b")
+    assert bus._per_op_count == 4  # 3 + 1
+    assert bus._per_op_count == sum(len(buffer) for buffer in bus._per_op.values())
+
+
 def test_per_op_total_cap_evicts_oldest_operation() -> None:
     bus = EventBus(op_buffer_size=OP_BUFFER_SIZE, op_buffer_total=6)
     for number in range(4):
