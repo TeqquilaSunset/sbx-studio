@@ -3,7 +3,15 @@
 // ядро отвечает 403 auth.state_header_required. Дефект ловится здесь:
 // режим-заглушка заголовков не видит (SbxApi не передаёт HTTP-слой).
 
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest'
 
 import { createHttpApi } from './client'
 
@@ -17,17 +25,23 @@ const jsonResponse = (data: unknown, status = 200): Response => {
   })
 }
 
-const emptyResponse = (status = 204): Response =>
-  new Response(null, { status })
+const emptyResponse = (status = 204): Response => new Response(null, { status })
 
-/** Последний вызов fetch: адрес и заголовки запроса */
+/** Последний вызов fetch: адрес, метод и заголовки запроса */
 function lastCall(fetchMock: FetchLike): {
   url: string
   method: string
   header: string | null
 } {
   const call = fetchMock.mock.calls.at(-1)
-  const [input, init] = call as [string, RequestInit]
+  const [input, init] = call as [RequestInfo | URL, RequestInit?]
+  if (input instanceof Request) {
+    return {
+      url: input.url,
+      method: input.method,
+      header: input.headers.get('x-sbx-studio'),
+    }
+  }
   const headers = new Headers(init?.headers)
   return {
     url: String(input),
@@ -48,6 +62,16 @@ describe('HTTP-клиент: заголовок состояния на мути
       return jsonResponse({})
     }) as unknown as FetchLike
     vi.stubGlobal('fetch', fetchMock)
+    // openapi-fetch строит Request с относительным адресом — вне браузера
+    // нужен базовый URL
+    vi.stubGlobal(
+      'Request',
+      class extends Request {
+        constructor(input: RequestInfo | URL, init?: RequestInit) {
+          super(new URL(String(input), 'http://127.0.0.1:1'), init)
+        }
+      },
+    )
   })
 
   afterEach(() => {
@@ -69,8 +93,7 @@ describe('HTTP-клиент: заголовок состояния на мути
     ],
     [
       'createOrAttachLibrary: POST /libraries',
-      () =>
-        api().createOrAttachLibrary({ path: 'C:/lib', create: true }),
+      () => api().createOrAttachLibrary({ path: 'C:/lib', create: true }),
       '/libraries',
     ],
     [
@@ -133,8 +156,8 @@ describe('HTTP-клиент: заголовок состояния на мути
 
   it('заголовок идёт вместе с cookie того же источника', async () => {
     await api().createOrAttachLibrary({ path: 'C:/lib', create: false })
-    const call = fetchMock.mock.calls.at(-1) as [string, RequestInit]
-    const headers = new Headers(call[1]?.headers)
-    expect(headers.get('x-sbx-studio')).toBe('1')
+    const call = lastCall(fetchMock)
+    expect(call.header).toBe('1')
+    expect(call.url).toContain('/libraries')
   })
 })
