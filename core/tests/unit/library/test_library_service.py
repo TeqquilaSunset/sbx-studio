@@ -3,17 +3,28 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from ruamel.yaml.comments import CommentedMap
 
+from sbx_studio.library import service as library_service_module
 from sbx_studio.library.service import (
     MANIFEST_NAME,
+    MAX_TREE_DEPTH,
     LibraryDocument,
     LibraryService,
 )
+from sbx_studio.library.validate import validate_document
 from sbx_studio.library.watcher import LibraryChange
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.library.yaml_io import load_file
+from sbx_studio.shared.problems import CodeError, Issue
 from sbx_studio.store.settings import SettingsStore
 
 
@@ -313,3 +324,339 @@ def test_validate_library_through_service(settings: SettingsStore, workspace: Pa
     result = library.validate()
     assert not result.ok
     assert any(issue.code == "image.name_invalid" for issue in result.issues)
+
+
+# --- Пути: имя документа не выходит за корень (10.7, защита путей) ---
+
+
+def test_write_document_rejects_name_escaping_root(
+    settings: SettingsStore, workspace: Path
+) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    document = library.read_document("group", "opencode")
+    with pytest.raises(CodeError) as caught:
+        library.write_document("group", "..\\..\\pwned", document.document_json(), document.hash)
+    assert caught.value.body.code == "group.name_invalid"
+    # Файл за корнем не появился ни на одном уровне.
+    assert not (workspace / "pwned.yaml").exists()
+    assert not (workspace.parent / "pwned.yaml").exists()
+
+
+def test_read_and_delete_reject_names_escaping_root(
+    settings: SettingsStore, workspace: Path
+) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    outside = workspace / "victim.yaml"
+    outside.write_bytes(b"schema: 1\n")
+    with pytest.raises(CodeError) as caught:
+        library.read_document("group", "..\\victim")
+    assert caught.value.body.code == "group.name_invalid"
+    with pytest.raises(CodeError) as caught:
+        library.delete_document("group", "..\\victim")
+    assert caught.value.body.code == "group.name_invalid"
+    assert outside.is_file()  # чужой файл не тронут
+
+
+def test_unknown_kind_is_coded_error(settings: SettingsStore, workspace: Path) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    with pytest.raises(CodeError) as caught:
+        library.read_document("no-such-kind", "x")
+    assert caught.value.body.code == "file.kind_invalid"
+    with pytest.raises(CodeError) as caught:
+        library.write_document("no-such-kind", "x", {}, None)
+    assert caught.value.body.code == "file.kind_invalid"
+
+
+def test_certificate_without_model_is_coded_error(settings: SettingsStore, workspace: Path) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    with pytest.raises(CodeError) as caught:
+        library.read_document("certificate", "somecert")
+    assert caught.value.body.code == "file.kind_invalid"
+    with pytest.raises(CodeError) as caught:
+        library.write_document("certificate", "somecert", {"schema": 1}, None)
+    assert caught.value.body.code == "file.kind_invalid"
+
+
+# --- Гонка параллельных сохранений (10.7.4, FR-LIB-06) ---
+
+
+def test_parallel_saves_with_same_base_hash_exactly_one_wins(
+    settings: SettingsStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    document = library.read_document("group", "opencode")
+    base_hash = document.hash
+    original = (library.root / "groups" / "opencode.yaml").read_bytes()
+
+    real_validate = validate_document
+    first_in_rules = threading.Event()
+
+    def slow_validate(kind: str, name: str | None, node: CommentedMap) -> list[Issue]:
+        # Первый поток задержан внутри проверки: второй успевает дойти до блокировки.
+        if not first_in_rules.is_set():
+            first_in_rules.set()
+            time.sleep(0.2)
+        return real_validate(kind, name, node)
+
+    monkeypatch.setattr(library_service_module, "validate_document", slow_validate)
+
+    def save(title: str) -> LibraryDocument | CodeError:
+        data = document.document_json()
+        data["title"] = title
+        try:
+            return library.write_document("group", "opencode", data, base_hash)
+        except CodeError as error:
+            return error
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(save, "Первая правка")
+        second = pool.submit(save, "Вторая правка")
+        results = (first.result(), second.result())
+
+    outcomes = []
+    for result in results:
+        if isinstance(result, LibraryDocument):
+            outcomes.append(("saved", result.model.title))
+        else:
+            assert isinstance(result, CodeError)
+            outcomes.append(("failed", result.body.code))
+    winners = [title for state, title in outcomes if state == "saved"]
+    assert len(winners) == 1, outcomes  # ровно один успех
+    assert all(
+        state == "failed" and title == "library.file_changed"
+        for state, title in outcomes
+        if state == "failed"
+    ), outcomes
+    saved = (library.root / "groups" / "opencode.yaml").read_text("utf-8")
+    assert winners[0] in saved  # победившая правка записана
+    history = library.root / ".studio" / "history" / "groups" / "opencode.yaml.1"
+    assert history.read_bytes() == original  # исходник — в истории
+
+
+# --- События своего сохранения (10.7.5) ---
+
+
+def test_own_save_emits_single_change_event(settings: SettingsStore, workspace: Path) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    received: list[LibraryChange] = []
+    service.set_change_handler(received.append)
+    service.start_watching()
+    try:
+        document = library.read_document("group", "opencode")
+        data = document.document_json()
+        data["title"] = "Правка"
+        library.write_document("group", "opencode", data, document.hash)
+        # Тики таймера наблюдателя: своего изменения он не видит повторно.
+        for _ in range(3):
+            library.watcher.run_once(
+                lambda changes: received.append(
+                    LibraryChange(
+                        library=library.id, files=[item.path for item in changes], data={}
+                    )
+                )
+            )
+    finally:
+        service.stop_watching()
+    assert len(received) == 1
+    assert received[0].files == ["groups/opencode.yaml"]
+
+
+# --- Стартовый набор: манифест и предел имени ---
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Работа: проекты", "[x]", "123", "true", "null", "#коммент", 'кавычки" внутри', "- тире"],
+)
+def test_starter_manifest_survives_tricky_names(
+    settings: SettingsStore, workspace: Path, name: str
+) -> None:
+    service = LibraryService(settings)
+    target = workspace / f"lib{abs(hash(name)) % 100000}"
+    info = service.create_library(target, name)
+    node, _ = load_file(Path(info.path) / MANIFEST_NAME)
+    assert str(node.get("title")) == name  # тип строки и значение на месте
+
+
+def test_long_name_is_rejected_before_any_files(settings: SettingsStore, workspace: Path) -> None:
+    service = LibraryService(settings)
+    target = workspace / "longname"
+    with pytest.raises(CodeError) as caught:
+        service.create_library(target, "Д" * 81)
+    assert caught.value.body.code == "library.name_invalid"
+    assert not target.exists()  # никаких файлов на диске
+    with pytest.raises(CodeError) as caught:
+        service.create_library(target, "с переводом\nстроки")
+    assert caught.value.body.code == "library.name_invalid"
+    assert not target.exists()
+
+
+# --- Файловые ошибки наружу не выходят ---
+
+
+def test_locked_file_gives_coded_error(
+    settings: SettingsStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+
+    def locked(path: Path) -> bytes:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(Path, "read_bytes", locked)
+    with pytest.raises(CodeError) as caught:
+        library.read_document("group", "opencode")
+    monkeypatch.undo()
+    assert caught.value.body.code == "file.unreadable"
+    assert caught.value.body.technical.startswith("PermissionError")
+
+
+def test_create_library_in_protected_root_gives_coded_error(
+    settings: SettingsStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def denied(path: Path, data: bytes) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(library_service_module, "atomic_write_bytes", denied)
+    target = workspace / "denied"
+    with pytest.raises(CodeError) as caught:
+        LibraryService(settings).create_library(target, "Новая")
+    monkeypatch.undo()
+    assert caught.value.body.code == "library.path_invalid"
+    assert caught.value.body.technical.startswith("PermissionError")
+    assert not (target / MANIFEST_NAME).exists()
+
+
+# --- Подключение той же папки под другим написанием ---
+
+
+def test_attach_same_root_via_link_is_rejected(settings: SettingsStore, workspace: Path) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    link = workspace / "demo-link"
+    created = False
+    if sys.platform == "win32":
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(workspace / "demo")],
+            capture_output=True,
+            check=False,
+        )
+        created = result.returncode == 0
+    else:
+        try:
+            os.symlink(workspace / "demo", link)
+            created = True
+        except OSError:
+            created = False
+    if not created:
+        pytest.skip("не удалось создать junction/symlink в этом окружении")
+    try:
+        with pytest.raises(CodeError) as caught:
+            service.attach_library(link)
+        assert caught.value.body.code == "library.already_attached"
+        # В списке одна запись с исходным написанием пути.
+        assert [item.path for item in service.list_libraries()] == [str(workspace / "demo")]
+    finally:
+        os.rmdir(link)  # убирает только саму ссылку, не цель
+
+
+# --- Дерево файлов: глубина и точки повторного входа ---
+
+
+def _depth(node: object) -> int:
+    children = getattr(node, "children", [])
+    return 1 + max((_depth(child) for child in children), default=0)
+
+
+def test_files_tree_depth_is_limited(settings: SettingsStore, workspace: Path) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    deep = library.root / Path(*[f"level-{n}" for n in range(24)])
+    deep.mkdir(parents=True)
+    (deep / "deep.yaml").write_bytes(b"schema: 1\n")
+    tree = library.files_tree()
+    # Корень плюс не более MAX_TREE_DEPTH уровней каталогов; глубже — узлы без детей.
+    assert _depth(tree) <= MAX_TREE_DEPTH + 2
+
+
+def test_files_tree_does_not_follow_reentry(settings: SettingsStore, workspace: Path) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    loop = library.root / "loop"
+    created = False
+    if sys.platform == "win32":
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(loop), str(library.root)],
+            capture_output=True,
+            check=False,
+        )
+        created = result.returncode == 0
+    else:
+        try:
+            os.symlink(library.root, loop)
+            created = True
+        except OSError:
+            created = False
+    if not created:
+        pytest.skip("не удалось создать junction/symlink в этом окружении")
+    try:
+        tree = library.files_tree()  # замкнутая ссылка не уводит ответ в бесконечность
+        loop_node = next(child for child in tree.children if child.name == "loop")
+        assert loop_node.children == []
+    finally:
+        os.rmdir(loop)
+
+
+# --- Список на много документов: один опрос внешних изменений (NFR-PERF-04) ---
+
+
+def test_list_documents_of_many_files_stays_fast(settings: SettingsStore, workspace: Path) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    for number in range(300):
+        (library.root / "images" / f"perf-{number:03d}.yaml").write_bytes(
+            f"schema: 1\ntitle: Образ {number}\nversion: 1.0.0\nagent:\n  kind: shell\n".encode()
+        )
+    started = time.perf_counter()
+    items = library.list_documents("image")
+    elapsed = time.perf_counter() - started
+    assert len(items) == 301
+    # До исправления список был квадратичен: ~5 с на 300 документов (опрос на каждый).
+    assert elapsed < 2.0, f"list_documents took {elapsed:.2f}s"
+
+
+def test_list_documents_reports_external_change_once(
+    settings: SettingsStore, workspace: Path
+) -> None:
+    """Единственный опрос на список не теряет событие внешнего изменения (10.7.5)."""
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    received: list[LibraryChange] = []
+    service.set_change_handler(received.append)
+    time.sleep(0.01)
+    (library.root / "groups" / "external.yaml").write_bytes(
+        "schema: 1\ntitle: Внешняя\nhosts:\n  - external.example.com\n".encode()
+    )
+    items = library.list_documents("group")
+    assert [item.id for item in items] == ["external", "opencode"]
+    assert len(received) == 1  # событие при списке не потерялось
+    assert received[0].files == ["groups/external.yaml"]
+    library.list_documents("group")  # повторный список без изменений молчит
+    assert len(received) == 1

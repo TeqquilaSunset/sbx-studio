@@ -31,9 +31,11 @@ STATUS_BY_CODE: dict[str, int] = {
     "browse.access_denied": 403,
     "browse.not_found": 404,
     "file.invalid": 400,
+    "file.kind_invalid": 400,
     "file.not_found": 404,
     "file.not_text": 400,
     "file.unreadable": 400,
+    "group.name_invalid": 400,
     "image.name_invalid": 400,
     "library.already_attached": 409,
     "library.already_exists": 409,
@@ -48,6 +50,9 @@ STATUS_BY_CODE: dict[str, int] = {
     "library.path_invalid": 400,
     "library.validation_failed": 400,
     "network.group_in_use": 409,
+    "provider.name_invalid": 400,
+    "store.name_invalid": 400,
+    "yaml.unsupported": 409,
 }
 
 
@@ -80,9 +85,13 @@ class LibraryCreateRequest(CamelModel):
 
 
 class LibraryRenameRequest(CamelModel):
-    """Тело PATCH /libraries/{id}."""
+    """Тело PATCH /libraries/{id}.
 
-    name: str = Field(min_length=1, max_length=120)
+    Предел длины проверяет служба: слишком длинное имя даёт кодированную
+    `library.name_invalid` (400), а не сырую ошибку проверки модели.
+    """
+
+    name: str = Field(min_length=1)
 
 
 class LibraryOut(CamelModel):
