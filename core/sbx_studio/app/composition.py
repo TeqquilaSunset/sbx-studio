@@ -33,6 +33,7 @@ from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
+from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.demo import (
     DemoAssetFetcher,
     demo_sbx_api,
@@ -377,6 +378,9 @@ def compose(
             ),
         ]
 
+    # Часть «Каталог»: статический каталог агентов и инструментов движка.
+    catalog = build_catalog_part()
+
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
@@ -449,7 +453,7 @@ def compose(
         library_service=library,
         render=render,
         sbx_provider=status,
-        routers=_versioned_routers(engine, hub, library, render),
+        routers=_versioned_routers(engine, hub, library, render, catalog.router),
         startup=startup,
         shutdown=shutdown,
     )
@@ -542,7 +546,11 @@ def _make_capabilities(
 
 
 def _versioned_routers(
-    engine: OperationEngine, hub: EventsHub, library: LibraryService, render: RenderGateway
+    engine: OperationEngine,
+    hub: EventsHub,
+    library: LibraryService,
+    render: RenderGateway,
+    catalog: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер.
 
@@ -561,4 +569,6 @@ def _versioned_routers(
     # Гейтвей привязывает службу рендера к текущей библиотеке и повторяет
     # поверхность `RenderOperations` — её же реализует сама служба рендера.
     versioned.include_router(build_render_router(render), prefix=API_VERSION_PREFIX)
+    # Часть «Каталог»: агенты и инструменты движка для мастера и редактора.
+    versioned.include_router(catalog, prefix=API_VERSION_PREFIX)
     return [versioned]

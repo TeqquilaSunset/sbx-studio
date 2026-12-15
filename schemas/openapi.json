@@ -1082,10 +1082,76 @@
           }
         }
       }
+    },
+    "/api/v1/catalog": {
+      "get": {
+        "summary": "Read Catalog",
+        "operationId": "read_catalog_api_v1_catalog_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "versionKind": {
+            "$ref": "#/components/schemas/VersionKind"
+          },
+          "serverPort": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serverport"
+          },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseEntry"
+            },
+            "type": "array",
+            "title": "Releases"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "versionKind",
+          "releases"
+        ],
+        "title": "AgentEntry",
+        "description": "Агент каталога для мастера и редактора образа."
+      },
       "BrowseEntry": {
         "properties": {
           "name": {
@@ -1152,6 +1218,32 @@
         "type": "object",
         "title": "BrowseResult",
         "description": "Ответ браузера: текущая папка, родительская и записи; корень — список дисков."
+      },
+      "Catalog": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEntry"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolEntry"
+            },
+            "type": "array",
+            "title": "Tools"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "agents",
+          "tools"
+        ],
+        "title": "Catalog",
+        "description": "Каталог движка: агенты и инструменты по порядку записей."
       },
       "CurrentLibraryOut": {
         "properties": {
@@ -1853,6 +1945,38 @@
         "title": "Progress",
         "description": "Числа прогресса; `rate` — единиц в секунду."
       },
+      "ReleaseEntry": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "releasedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasedat"
+          },
+          "default": {
+            "type": "boolean",
+            "title": "Default",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "ReleaseEntry",
+        "description": "Выпуск в списке выбора интерфейса."
+      },
       "SbxInfo": {
         "properties": {
           "clientVersion": {
@@ -2312,6 +2436,70 @@
         "title": "TicketRequest",
         "description": "Тело обмена билета: билет из фрагмента адреса."
       },
+      "ToolEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "versionKind": {
+            "$ref": "#/components/schemas/VersionKind"
+          },
+          "versionParam": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versionparam"
+          },
+          "paramsSchema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Paramsschema"
+          },
+          "defaultParams": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Defaultparams"
+          },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseEntry"
+            },
+            "type": "array",
+            "title": "Releases"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "versionKind",
+          "paramsSchema",
+          "defaultParams",
+          "releases"
+        ],
+        "title": "ToolEntry",
+        "description": "Инструмент каталога: описание формы, параметры и выпуски для выбора."
+      },
       "ValidateOut": {
         "properties": {
           "ok": {
@@ -2374,6 +2562,17 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionKind": {
+        "type": "string",
+        "enum": [
+          "none",
+          "fixed",
+          "release-table",
+          "metadata"
+        ],
+        "title": "VersionKind",
+        "description": "Вид версии: откуда интерфейс берёт список и выбирает выпуск.\n\n- `none` — версии нет вовсе (агент shell);\n- `fixed` — версия закреплена в каталоге (python, node);\n- `release-table` — таблица выпусков из каталога (агент opencode);\n- `metadata` — живой список из метаданных поставщика, произвольное\n  закрепление разрешено (dotnet; исходные запросы — пункт 4.13.1)."
       }
     }
   }
