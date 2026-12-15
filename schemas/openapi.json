@@ -1347,37 +1347,39 @@
         "properties": {
           "id": {
             "type": "string",
-            "title": "Id",
-            "default": ""
+            "title": "Id"
           },
           "name": {
             "type": "string",
-            "title": "Name",
-            "default": ""
+            "title": "Name"
           },
           "status": {
             "type": "string",
-            "title": "Status",
-            "default": ""
+            "title": "Status"
           },
           "message": {
             "type": "string",
-            "title": "Message",
-            "default": ""
+            "title": "Message"
           },
           "detail": {
             "type": "string",
-            "title": "Detail",
-            "default": ""
+            "title": "Detail"
           },
           "hint": {
             "type": "string",
-            "title": "Hint",
-            "default": ""
+            "title": "Hint"
           }
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "message",
+          "detail",
+          "hint"
+        ],
         "title": "DiagnoseCheckOut",
         "description": "Проверка отчёта ``sbx diagnose --json``: тексты CLI без изменений."
       },
@@ -1401,6 +1403,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "checks",
+          "summary",
           "checkedAt"
         ],
         "title": "DiagnoseReportOut",
@@ -1410,27 +1414,29 @@
         "properties": {
           "pass": {
             "type": "integer",
-            "title": "Pass",
-            "default": 0
+            "title": "Pass"
           },
           "warn": {
             "type": "integer",
-            "title": "Warn",
-            "default": 0
+            "title": "Warn"
           },
           "fail": {
             "type": "integer",
-            "title": "Fail",
-            "default": 0
+            "title": "Fail"
           },
           "skip": {
             "type": "integer",
-            "title": "Skip",
-            "default": 0
+            "title": "Skip"
           }
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "pass",
+          "warn",
+          "fail",
+          "skip"
+        ],
         "title": "DiagnoseSummaryOut",
         "description": "Сводка отчёта диагностики; ключ CLI — ``pass`` (зарезервированное слово)."
       },
@@ -1529,8 +1535,7 @@
           },
           "cached": {
             "type": "boolean",
-            "title": "Cached",
-            "default": false
+            "title": "Cached"
           },
           "sbx": {
             "anyOf": [
@@ -1556,7 +1561,11 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "checkedAt"
+          "checkedAt",
+          "cached",
+          "sbx",
+          "checks",
+          "summary"
         ],
         "title": "EnvironmentHealth",
         "description": "Отчёт «Доктора»: снимок ``sbx``, строки проверок и сводка."
@@ -1656,7 +1665,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "code"
+          "code",
+          "params"
         ],
         "title": "HealthAction",
         "description": "Действие исправления: стабильный код; маршрут или обработчик знает интерфейс."
@@ -1665,8 +1675,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "title": "Id",
-            "default": ""
+            "title": "Id"
           },
           "status": {
             "type": "string",
@@ -1677,8 +1686,7 @@
               "unknown",
               "skipped"
             ],
-            "title": "Status",
-            "default": "unknown"
+            "title": "Status"
           },
           "detail": {
             "$ref": "#/components/schemas/Localized"
@@ -1717,39 +1725,49 @@
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "id",
+          "status",
+          "detail",
+          "problem",
+          "action",
+          "diagnoseId"
+        ],
         "title": "HealthCheck",
-        "description": "Строка проверки: статус, значение или пояснение, проблема и действие.\n\n``detail`` — значение в норме или пояснение; ``problem`` — что не в норме;\n``diagnoseId`` — идентификатор проверки ``sbx diagnose``, если строка\nоснована на ней."
+        "description": "Строка проверки: статус, значение или пояснение, проблема и действие.\n\n``detail`` — значение в норме или пояснение; ``problem`` — что не в норме;\n``diagnoseId`` — идентификатор проверки ``sbx diagnose``, если строка\nоснована на ней. Все поля присутствуют в ответе всегда: без значений по\nумолчанию схема API делает их обязательными для клиента."
       },
       "HealthSummary": {
         "properties": {
           "ok": {
             "type": "integer",
-            "title": "Ok",
-            "default": 0
+            "title": "Ok"
           },
           "warn": {
             "type": "integer",
-            "title": "Warn",
-            "default": 0
+            "title": "Warn"
           },
           "fail": {
             "type": "integer",
-            "title": "Fail",
-            "default": 0
+            "title": "Fail"
           },
           "unknown": {
             "type": "integer",
-            "title": "Unknown",
-            "default": 0
+            "title": "Unknown"
           },
           "skipped": {
             "type": "integer",
-            "title": "Skipped",
-            "default": 0
+            "title": "Skipped"
           }
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "ok",
+          "warn",
+          "fail",
+          "unknown",
+          "skipped"
+        ],
         "title": "HealthSummary",
         "description": "Число строк по статусам; сходится с длиной ``checks``."
       },
@@ -2247,8 +2265,7 @@
         "properties": {
           "found": {
             "type": "boolean",
-            "title": "Found",
-            "default": false
+            "title": "Found"
           },
           "path": {
             "anyOf": [
@@ -2296,8 +2313,7 @@
           },
           "verified": {
             "type": "boolean",
-            "title": "Verified",
-            "default": false
+            "title": "Verified"
           },
           "verifiedRange": {
             "anyOf": [
@@ -2313,6 +2329,15 @@
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "found",
+          "path",
+          "clientVersion",
+          "daemonState",
+          "daemonVersion",
+          "verified",
+          "verifiedRange"
+        ],
         "title": "SbxHealth",
         "description": "Сведения об установленном ``sbx``; не найден — ``found=False``."
       },

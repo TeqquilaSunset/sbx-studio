@@ -241,6 +241,20 @@ def test_sbx_path_found(tmp_path: Path) -> None:
     assert result.detail.params == {"path": "C:/tools/sbx.exe"}
 
 
+def test_sbx_path_bare_client_name_resolves_through_which(tmp_path: Path) -> None:
+    result = _run(
+        check_sbx_path,
+        _box(
+            tmp_path,
+            client=None,
+            client_path="sbx",
+            which=lambda name: "C:/DockerSandboxes/bin/sbx.exe" if name == "sbx" else None,
+        ),
+    )
+    assert _status(result) == "ok"
+    assert result.detail.params == {"path": "C:/DockerSandboxes/bin/sbx.exe"}
+
+
 def test_sbx_path_missing_fails_with_onboarding(tmp_path: Path) -> None:
     result = _run(check_sbx_path, _box(tmp_path, client=None))
     assert _status(result) == "fail"

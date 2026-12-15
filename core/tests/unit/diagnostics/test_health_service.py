@@ -54,7 +54,14 @@ def _provider(
             await asyncio.sleep(delay)
         if error is not None:
             raise error
-        return HealthCheck(status=status, detail=Localized(code="health.detail.service_test"))
+        return HealthCheck(
+            id="",
+            status=status,
+            detail=Localized(code="health.detail.service_test"),
+            problem=None,
+            action=None,
+            diagnose_id=None,
+        )
 
     return provider
 
@@ -120,7 +127,14 @@ async def test_refresh_forces_network_computation(tmp_path: Path) -> None:
 
     async def provider(ctx: _Compute) -> HealthCheck:
         seen.append(ctx.network)
-        return HealthCheck(status="ok", detail=Localized(code="health.detail.service_test"))
+        return HealthCheck(
+            id="",
+            status="ok",
+            detail=Localized(code="health.detail.service_test"),
+            problem=None,
+            action=None,
+            diagnose_id=None,
+        )
 
     ticks = [0.0]
     service = HealthService(

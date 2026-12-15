@@ -99,7 +99,7 @@ class HealthAction(CamelModel):
     """Действие исправления: стабильный код; маршрут или обработчик знает интерфейс."""
 
     code: str
-    params: Params = Field(default_factory=dict)
+    params: Params
 
 
 class HealthCheck(CamelModel):
@@ -107,74 +107,75 @@ class HealthCheck(CamelModel):
 
     ``detail`` — значение в норме или пояснение; ``problem`` — что не в норме;
     ``diagnoseId`` — идентификатор проверки ``sbx diagnose``, если строка
-    основана на ней.
+    основана на ней. Все поля присутствуют в ответе всегда: без значений по
+    умолчанию схема API делает их обязательными для клиента.
     """
 
-    id: str = ""
-    status: CheckStatus = "unknown"
-    detail: Localized = Field(default_factory=lambda: Localized(code="health.check.unknown"))
-    problem: Localized | None = None
-    action: HealthAction | None = None
-    diagnose_id: str | None = None
+    id: str
+    status: CheckStatus
+    detail: Localized
+    problem: Localized | None
+    action: HealthAction | None
+    diagnose_id: str | None
 
 
 class HealthSummary(CamelModel):
     """Число строк по статусам; сходится с длиной ``checks``."""
 
-    ok: int = 0
-    warn: int = 0
-    fail: int = 0
-    unknown: int = 0
-    skipped: int = 0
+    ok: int
+    warn: int
+    fail: int
+    unknown: int
+    skipped: int
 
 
 class SbxHealth(CamelModel):
     """Сведения об установленном ``sbx``; не найден — ``found=False``."""
 
-    found: bool = False
-    path: str | None = None
-    client_version: str | None = None
-    daemon_state: str | None = None
-    daemon_version: str | None = None
-    verified: bool = False
-    verified_range: str | None = None
+    found: bool
+    path: str | None
+    client_version: str | None
+    daemon_state: str | None
+    daemon_version: str | None
+    verified: bool
+    verified_range: str | None
 
 
 class EnvironmentHealth(CamelModel):
     """Отчёт «Доктора»: снимок ``sbx``, строки проверок и сводка."""
 
     checked_at: UtcDateTime
-    cached: bool = False
-    sbx: SbxHealth | None = None
-    checks: list[HealthCheck] = Field(default_factory=list)
-    summary: HealthSummary = Field(default_factory=HealthSummary)
+    cached: bool
+    sbx: SbxHealth | None
+    checks: list[HealthCheck]
+    summary: HealthSummary
 
 
 class DiagnoseCheckOut(CamelModel):
     """Проверка отчёта ``sbx diagnose --json``: тексты CLI без изменений."""
 
-    id: str = ""
-    name: str = ""
-    status: str = ""
-    message: str = ""
-    detail: str = ""
-    hint: str = ""
+    id: str
+    name: str
+    status: str
+    message: str
+    detail: str
+    hint: str
 
 
 class DiagnoseSummaryOut(CamelModel):
     """Сводка отчёта диагностики; ключ CLI — ``pass`` (зарезервированное слово)."""
 
-    passed: int = Field(default=0, alias="pass")
-    warn: int = 0
-    fail: int = 0
-    skip: int = 0
+    passed: int = Field(alias="pass")
+    warn: int
+    fail: int
+    skip: int
 
 
 class DiagnoseReportOut(CamelModel):
     """Отчёт ``sbx diagnose --json`` без потерь плюс момент проверки."""
 
-    checks: list[DiagnoseCheckOut] = Field(default_factory=list)
-    summary: DiagnoseSummaryOut = Field(default_factory=DiagnoseSummaryOut)
+    checks: list[DiagnoseCheckOut]
+    summary: DiagnoseSummaryOut
     checked_at: UtcDateTime
 
 
@@ -320,12 +321,31 @@ class _Compute:
 # --- сборка аргументов провайдеров: помощь для повторяющихся случаев --------
 
 
+def _check(
+    status: CheckStatus,
+    detail: Localized,
+    *,
+    problem: Localized | None = None,
+    action: HealthAction | None = None,
+    diagnose_id: str | None = None,
+) -> HealthCheck:
+    """Строка проверки; идентификатор проставит служба по имени провайдера."""
+    return HealthCheck(
+        id="",
+        status=status,
+        detail=detail,
+        problem=problem,
+        action=action,
+        diagnose_id=diagnose_id,
+    )
+
+
 def _no_sbx() -> HealthCheck:
-    return HealthCheck(status="unknown", detail=Localized(code="health.check.no_sbx"))
+    return _check(status="unknown", detail=Localized(code="health.check.no_sbx"))
 
 
 def _failed(reason: str) -> HealthCheck:
-    return HealthCheck(
+    return _check(
         status="unknown",
         detail=Localized(code="health.check.failed", params={"reason": reason}),
     )
@@ -356,15 +376,15 @@ def _action(code: str, **params: JsonValue) -> HealthAction:
 def _find_sbx_path(deps: HealthDeps) -> str | None:
     """Путь к исполняемому файлу клиента: префикс адаптера плюс ``shutil.which``.
 
-    Путь от ``which`` уже проверен на существование; префикс адаптера может
-    быть и голым именем — его существование подтверждает ``which``.
+    Голое имя в префиксе адаптера разрешает ``which`` — в отчёт идёт найденный
+    полный путь; префикс-путь проверяется на существование как есть.
     """
     candidate = deps.client_path
     if candidate is None:
         return deps.which("sbx")
     if "/" in candidate or "\\" in candidate:
         return candidate if Path(candidate).is_file() else None
-    return candidate if deps.which(candidate) is not None else None
+    return deps.which(candidate)
 
 
 # --- провайдеры проверок (порядок — таблица 6.6) -----------------------------
@@ -373,11 +393,11 @@ def _find_sbx_path(deps: HealthDeps) -> str | None:
 def check_sbx_path(ctx: _Compute) -> HealthCheck:
     path = _find_sbx_path(ctx.deps)
     if path is not None:
-        return HealthCheck(
+        return _check(
             status="ok",
             detail=Localized(code="health.detail.sbx_path", params={"path": path}),
         )
-    return HealthCheck(
+    return _check(
         status="fail",
         detail=Localized(code="health.detail.sbx_path_missing"),
         problem=Localized(code="health.problem.sbx_path_missing"),
@@ -391,11 +411,11 @@ def check_sbx_version(ctx: _Compute) -> HealthCheck:
         return _no_sbx() if ctx.deps.client is None else _failed("unavailable")
     version = snapshot.client_version
     if is_verified(version):
-        return HealthCheck(
+        return _check(
             status="ok",
             detail=Localized(code="health.detail.sbx_version", params={"version": version}),
         )
-    return HealthCheck(
+    return _check(
         status="warn",
         detail=Localized(code="health.detail.sbx_version", params={"version": version}),
         problem=Localized(
@@ -415,7 +435,7 @@ def check_daemon(ctx: _Compute) -> HealthCheck:
         diagnose_check is None or diagnose_check.status == "pass"
     )
     if not daemon_healthy:
-        return HealthCheck(
+        return _check(
             status="fail",
             detail=Localized(code="health.detail.daemon_down"),
             problem=Localized(
@@ -428,7 +448,7 @@ def check_daemon(ctx: _Compute) -> HealthCheck:
     uptime = status.uptime if status is not None else None
     detail_code = "health.detail.daemon_up_uptime" if uptime else "health.detail.daemon_up"
     params: Params = {"uptime": uptime} if uptime else {}
-    return HealthCheck(
+    return _check(
         status="ok",
         detail=Localized(code=detail_code, params=params),
         diagnose_id="daemon",
@@ -440,10 +460,10 @@ def check_auth(ctx: _Compute) -> HealthCheck:
     if check is None:
         return _source_failed(ctx)
     if check.status == "pass":
-        return HealthCheck(
+        return _check(
             status="ok", detail=Localized(code="health.detail.auth_ok"), diagnose_id=check.id
         )
-    return HealthCheck(
+    return _check(
         status="fail",
         detail=Localized(code="health.detail.auth_required"),
         problem=Localized(code="health.problem.auth_required"),
@@ -457,12 +477,12 @@ def check_virtualization(ctx: _Compute) -> HealthCheck:
     if check is None:
         return _source_failed(ctx)
     if check.status == "pass":
-        return HealthCheck(
+        return _check(
             status="ok",
             detail=Localized(code="health.detail.virtualization_ok"),
             diagnose_id=check.id,
         )
-    return HealthCheck(
+    return _check(
         status="fail",
         detail=Localized(code="health.detail.virtualization_bad"),
         problem=Localized(code="health.problem.virtualization"),
@@ -476,10 +496,10 @@ def check_policy(ctx: _Compute) -> HealthCheck:
     if check is None:
         return _source_failed(ctx)
     if check.status == "pass" and "deny-all" in check.message:
-        return HealthCheck(
+        return _check(
             status="ok", detail=Localized(code="health.detail.policy_ok"), diagnose_id=check.id
         )
-    return HealthCheck(
+    return _check(
         status="fail",
         detail=Localized(code="health.detail.policy_not_deny_all"),
         problem=Localized(code="health.problem.policy"),
@@ -493,8 +513,8 @@ def check_telemetry(ctx: _Compute) -> HealthCheck:
     if entry is None:
         return _source_failed(ctx)
     if entry.value is True:
-        return HealthCheck(status="ok", detail=Localized(code="health.detail.telemetry_off"))
-    return HealthCheck(
+        return _check(status="ok", detail=Localized(code="health.detail.telemetry_off"))
+    return _check(
         status="warn",
         detail=Localized(code="health.detail.telemetry_on"),
         problem=Localized(code="health.problem.telemetry_on"),
@@ -507,11 +527,11 @@ def check_ssh(ctx: _Compute) -> HealthCheck:
     if check is None:
         return _source_failed(ctx)
     if check.status == "pass":
-        return HealthCheck(
+        return _check(
             status="ok", detail=Localized(code="health.detail.ssh_ok"), diagnose_id=check.id
         )
     # Шаг необязательный: не пройден — предупреждение, не сбой (таблица 6.6).
-    return HealthCheck(
+    return _check(
         status="warn",
         detail=Localized(code="health.detail.ssh_bad"),
         problem=Localized(code="health.problem.ssh"),
@@ -523,32 +543,32 @@ def check_ssh(ctx: _Compute) -> HealthCheck:
 def check_builder(ctx: _Compute) -> HealthCheck:
     provider = ctx.deps.builder
     if provider is None:
-        return HealthCheck(status="unknown", detail=Localized(code="health.detail.builder_unknown"))
+        return _check(status="unknown", detail=Localized(code="health.detail.builder_unknown"))
     status = provider.builder_status()
     if status is None:
-        return HealthCheck(status="unknown", detail=Localized(code="health.detail.builder_unknown"))
+        return _check(status="unknown", detail=Localized(code="health.detail.builder_unknown"))
     if not status.exists:
-        return HealthCheck(
+        return _check(
             status="fail",
             detail=Localized(code="health.detail.builder_missing"),
             problem=Localized(code="health.problem.builder_missing"),
             action=_action("health.action.bootstrap_builder"),
         )
     if status.error is not None:
-        return HealthCheck(
+        return _check(
             status="fail",
             detail=Localized(code="health.detail.builder_error"),
             problem=status.error,
             action=_action("health.action.bootstrap_builder"),
         )
     if not status.running:
-        return HealthCheck(
+        return _check(
             status="warn",
             detail=Localized(code="health.detail.builder_stopped"),
             problem=Localized(code="health.problem.builder_stopped"),
             action=_action("health.action.bootstrap_builder"),
         )
-    return HealthCheck(
+    return _check(
         status="ok",
         detail=Localized(code="health.detail.builder_ok", params={"name": status.name}),
     )
@@ -557,13 +577,13 @@ def check_builder(ctx: _Compute) -> HealthCheck:
 async def check_registry(ctx: _Compute) -> HealthCheck:
     outcome = await ctx.registry()
     if outcome is None:
-        return HealthCheck(
+        return _check(
             status="unknown",
             detail=Localized(code="health.detail.registry_not_probed"),
             action=_action("health.action.recheck"),
         )
     if outcome.status == "ok":
-        return HealthCheck(
+        return _check(
             status="ok",
             detail=Localized(
                 code="health.detail.registry_ok",
@@ -579,7 +599,7 @@ async def check_registry(ctx: _Compute) -> HealthCheck:
             code="health.problem.registry_unexpected",
             params={"status": outcome.http_status if outcome.http_status else 0},
         )
-    return HealthCheck(
+    return _check(
         status="fail",
         detail=Localized(code="health.detail.registry_bad"),
         problem=problem,
@@ -590,9 +610,7 @@ async def check_registry(ctx: _Compute) -> HealthCheck:
 async def check_proxy(ctx: _Compute) -> HealthCheck:
     outcome = await ctx.registry()
     if outcome is None:
-        return HealthCheck(
-            status="unknown", detail=Localized(code="health.detail.proxy_not_checked")
-        )
+        return _check(status="unknown", detail=Localized(code="health.detail.proxy_not_checked"))
     proxy = ctx.settings().get("proxy")
     no_proxy = ctx.settings().get("no_proxy")
     configured = bool(proxy and isinstance(proxy.value, str) and proxy.value) or bool(
@@ -600,9 +618,9 @@ async def check_proxy(ctx: _Compute) -> HealthCheck:
     )
     if outcome.status == "ok" or configured:
         detail_code = "health.detail.proxy_set" if configured else "health.detail.proxy_direct"
-        return HealthCheck(status="ok", detail=Localized(code=detail_code))
+        return _check(status="ok", detail=Localized(code=detail_code))
     # Сеть не прошла, а прокси не задан: возможно, сеть требует прокси.
-    return HealthCheck(
+    return _check(
         status="warn",
         detail=Localized(code="health.detail.proxy_unset"),
         problem=Localized(code="health.problem.proxy_required"),
@@ -613,7 +631,7 @@ async def check_proxy(ctx: _Compute) -> HealthCheck:
 def check_library(ctx: _Compute) -> HealthCheck:
     validation = ctx.validation()
     if validation is None:
-        return HealthCheck(
+        return _check(
             status="fail",
             detail=Localized(code="health.detail.no_library"),
             problem=Localized(code="health.problem.no_library"),
@@ -624,11 +642,11 @@ def check_library(ctx: _Compute) -> HealthCheck:
     except CodeError:
         name = ""
     if validation.ok:
-        return HealthCheck(
+        return _check(
             status="ok",
             detail=Localized(code="health.detail.library_ok", params={"name": name}),
         )
-    return HealthCheck(
+    return _check(
         status="fail",
         detail=Localized(code="health.detail.library_issues"),
         problem=Localized(
@@ -641,7 +659,7 @@ def check_library(ctx: _Compute) -> HealthCheck:
 def check_images(ctx: _Compute) -> HealthCheck:
     validation = ctx.validation()
     if validation is None:
-        return HealthCheck(
+        return _check(
             status="fail",
             detail=Localized(code="health.detail.no_library"),
             problem=Localized(code="health.problem.no_library"),
@@ -659,11 +677,11 @@ def check_images(ctx: _Compute) -> HealthCheck:
             count = len(ctx.deps.library.current().list_documents("image"))
         except CodeError:
             count = 0
-        return HealthCheck(
+        return _check(
             status="ok",
             detail=Localized(code="health.detail.images_ok", params={"count": count}),
         )
-    return HealthCheck(
+    return _check(
         status="fail",
         detail=Localized(code="health.detail.images_broken", params={"images": ", ".join(broken)}),
         problem=Localized(code="health.problem.images", params={"images": ", ".join(broken)}),
@@ -675,11 +693,11 @@ def check_disk(ctx: _Compute) -> HealthCheck:
     usage = ctx.deps.disk_usage or shutil.disk_usage
     _total, _used, free = usage(ctx.deps.data_dir)
     if free >= DISK_BUILD_MIN_BYTES:
-        return HealthCheck(
+        return _check(
             status="ok",
             detail=Localized(code="health.detail.disk_ok", params={"free": free}),
         )
-    return HealthCheck(
+    return _check(
         status="fail",
         detail=Localized(code="health.detail.disk_low", params={"free": free}),
         problem=Localized(code="health.problem.disk", params={"free": free}),
@@ -697,8 +715,8 @@ def check_build_sandboxes(ctx: _Compute) -> HealthCheck:
         if sandbox.name.startswith(BUILD_SANDBOX_PREFIX) and sandbox.name != BUILDER_SANDBOX_NAME
     ]
     if not leftovers:
-        return HealthCheck(status="ok", detail=Localized(code="health.detail.build_sandboxes_ok"))
-    return HealthCheck(
+        return _check(status="ok", detail=Localized(code="health.detail.build_sandboxes_ok"))
+    return _check(
         status="warn",
         detail=Localized(code="health.detail.build_sandboxes_left"),
         problem=Localized(
@@ -710,43 +728,39 @@ def check_build_sandboxes(ctx: _Compute) -> HealthCheck:
 
 def check_profile_ports(ctx: _Compute) -> HealthCheck:
     del ctx  # профилей запуска в этой версии ещё нет
-    return HealthCheck(
-        status="skipped", detail=Localized(code="health.detail.profile_ports_skipped")
-    )
+    return _check(status="skipped", detail=Localized(code="health.detail.profile_ports_skipped"))
 
 
 def check_server_password(ctx: _Compute) -> HealthCheck:
     del ctx  # источник пароля сервера агента появится вместе с профилями запуска
-    return HealthCheck(
-        status="skipped", detail=Localized(code="health.detail.server_password_skipped")
-    )
+    return _check(status="skipped", detail=Localized(code="health.detail.server_password_skipped"))
 
 
 def check_approvals(ctx: _Compute) -> HealthCheck:
     source = ctx.deps.approvals
     pending = len(source()) if source is not None else 0
     if pending:
-        return HealthCheck(
+        return _check(
             status="warn",
             detail=Localized(code="health.detail.approvals_pending", params={"count": pending}),
             problem=Localized(code="health.problem.approvals", params={"count": pending}),
             action=_action("health.action.open_approvals"),
         )
-    return HealthCheck(status="ok", detail=Localized(code="health.detail.approvals_none"))
+    return _check(status="ok", detail=Localized(code="health.detail.approvals_none"))
 
 
 def check_certificates(ctx: _Compute) -> HealthCheck:
     resolve = ctx.deps.certificates_dir
     directory = resolve() if resolve is not None else None
     if directory is None:
-        return HealthCheck(status="unknown", detail=Localized(code="health.detail.no_library"))
+        return _check(status="unknown", detail=Localized(code="health.detail.no_library"))
     findings = inspect_certificates(directory, now=ctx.deps.clock())
     if not findings:
-        return HealthCheck(status="ok", detail=Localized(code="health.detail.certificates_none"))
+        return _check(status="ok", detail=Localized(code="health.detail.certificates_none"))
     status = worst_status(findings)
     if status == "fail":
         files = ", ".join(names_by_status(findings, "fail"))
-        return HealthCheck(
+        return _check(
             status="fail",
             detail=Localized(code="health.detail.certificates_bad", params={"files": files}),
             problem=Localized(code="health.problem.certificates_bad", params={"files": files}),
@@ -754,13 +768,13 @@ def check_certificates(ctx: _Compute) -> HealthCheck:
         )
     if status == "warn":
         files = ", ".join(names_by_status(findings, "warn"))
-        return HealthCheck(
+        return _check(
             status="warn",
             detail=Localized(code="health.detail.certificates_expiring", params={"files": files}),
             problem=Localized(code="health.problem.certificates_expiring", params={"files": files}),
             action=_action("health.action.open_certificates"),
         )
-    return HealthCheck(
+    return _check(
         status="ok",
         detail=Localized(code="health.detail.certificates_ok", params={"count": len(findings)}),
     )
@@ -768,14 +782,14 @@ def check_certificates(ctx: _Compute) -> HealthCheck:
 
 def check_sandbox_certificates(ctx: _Compute) -> HealthCheck:
     del ctx  # сертификаты в песочницах появятся вместе с экраном сертификатов
-    return HealthCheck(
+    return _check(
         status="skipped", detail=Localized(code="health.detail.sandbox_certificates_skipped")
     )
 
 
 def check_stores(ctx: _Compute) -> HealthCheck:
     del ctx  # хранилища образов — версия 0.2
-    return HealthCheck(status="skipped", detail=Localized(code="health.detail.stores_skipped"))
+    return _check(status="skipped", detail=Localized(code="health.detail.stores_skipped"))
 
 
 def build_providers() -> list[tuple[str, CheckProvider]]:
