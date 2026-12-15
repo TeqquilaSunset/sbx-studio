@@ -8,7 +8,10 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
+
+import pytest
 
 from sbx_studio.app.composition import RenderGateway
 from sbx_studio.events.bus import EventBus
@@ -125,3 +128,30 @@ async def test_gateway_reserves_new_service_for_new_library(tmp_path: Path) -> N
     await engine.wait_terminal(second.id)
     kit_beta = tmp_path / "beta" / ".studio" / "images" / "opencode" / "kit" / "kit.yaml"
     assert "Beta image" in kit_beta.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="предел 260 символов актуален только на Windows")
+def test_gateway_passes_extended_length_studio_root(tmp_path: Path) -> None:
+    """Шлюз передаёт службе каталог `.studio` с префиксом длинных путей (NFR-CMP-04)."""
+    settings = SettingsStore(tmp_path / "settings.json")
+    service = LibraryService(settings)
+    alpha = service.create_library(tmp_path / "alpha", "Alpha")
+    service.set_current(alpha.id)
+
+    engine = OperationEngine(
+        EventBus(),
+        OperationLogs(tmp_path / "data"),
+        OperationHistory(tmp_path / "data"),
+        SecretScrubber(),
+    )
+    gateway = RenderGateway(
+        engine=engine,
+        library=service,
+        data_dir=tmp_path / "data",
+        demo=True,
+        scrubber=SecretScrubber(),
+    )
+
+    studio_root = gateway._service()._studio_dir
+    # pathlib нормализует префикс к форме `//?/...`: то же расширение длины.
+    assert str(studio_root).replace("/", "\\").startswith("\\\\?\\")

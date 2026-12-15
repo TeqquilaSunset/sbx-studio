@@ -52,6 +52,7 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import EventEnvelope, Operation
+from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
@@ -189,7 +190,9 @@ class RenderGateway:
                     engine=self._engine,
                     library=BoundLibraryPort(bound),
                     catalog=load_catalogs(),
-                    studio_dir=root,
+                    # Prefixed root: render does not import platform (contract 10.2),
+                    # the long path (NFR-CMP-04) is set by the one who passes the directory.
+                    studio_dir=Path(long_path(root)),
                     asset_store=HttpAssetStore(self._data_dir / "assets"),
                     asset_fetcher=None if self._demo else HttpAssetFetcher(scrubber=self._scrubber),
                     metadata_fetcher=None
