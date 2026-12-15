@@ -30,6 +30,20 @@ describe('messageText', () => {
     )
     expect(hintText(i18n, 'no.such_hint')).toBe('Подсказка ядра: no.such_hint')
   })
+
+  it('причина и действие известной ошибки CLI переводятся из common (T-2.1.13)', () => {
+    expect(
+      messageText(i18n, {
+        code: 'cli.sandbox_not_found.cause',
+        params: { name: 'demo' },
+      }),
+    ).toBe(
+      'Песочница «demo» не найдена: имя указано с опечаткой или песочницу уже удалили.',
+    )
+    expect(hintText(i18n, 'cli.sandbox_not_found.action')).toBe(
+      'Откройте раздел «Песочницы», нажмите «Обновить» и сверьте имя с сообщением о причине; список песочниц выводит команда sbx ls.',
+    )
+  })
 })
 
 describe('queueLabel', () => {
