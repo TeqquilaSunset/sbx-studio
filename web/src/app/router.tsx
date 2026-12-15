@@ -8,6 +8,7 @@ import {
 import { AppRoot } from '@/app/root'
 import { GalleryPage } from '@/pages/gallery'
 import { ImagesPage } from '@/pages/images'
+import { LoginPage } from '@/pages/login'
 import { NetworkPage } from '@/pages/network'
 import { OverviewPage } from '@/pages/overview'
 import { OperationsPage } from '@/pages/operations'
@@ -88,6 +89,13 @@ function buildRouteTree() {
     component: ImagesPage,
   })
 
+  // Вход в Docker (FR-ONB-04); в навигацию не добавляется — шаг онбординга
+  const loginRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/login',
+    component: LoginPage,
+  })
+
   const placeholderRoutes = placeholderPaths.map((path) =>
     createRoute({
       getParentRoute: () => rootRoute,
@@ -104,6 +112,7 @@ function buildRouteTree() {
     operationDetailRoute,
     networkRoute,
     imagesRoute,
+    loginRoute,
     ...placeholderRoutes,
   ])
 }

@@ -4,15 +4,19 @@
 
 import { i18n } from './i18n'
 
+import enLogin from '@/locales/en/login.json'
 import enOperations from '@/locales/en/operations.json'
 import enShell from '@/locales/en/shell.json'
+import ruLogin from '@/locales/ru/login.json'
 import ruOperations from '@/locales/ru/operations.json'
 import ruShell from '@/locales/ru/shell.json'
 
 void i18n.addResourceBundle('ru', 'shell', ruShell, true, true)
 void i18n.addResourceBundle('ru', 'operations', ruOperations, true, true)
+void i18n.addResourceBundle('ru', 'login', ruLogin, true, true)
 void i18n.addResourceBundle('en', 'shell', enShell, true, true)
 void i18n.addResourceBundle('en', 'operations', enOperations, true, true)
+void i18n.addResourceBundle('en', 'login', enLogin, true, true)
 
 /** Обновляет атрибут языка у документа (12.12, пункт 5) */
 export function applyDocumentLanguage(language: string) {
