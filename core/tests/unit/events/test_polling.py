@@ -102,3 +102,58 @@ async def test_stop_cancels_loop() -> None:
     fetches = 0
     await asyncio.sleep(INTERVAL * 4)
     assert fetches == 0
+
+
+async def test_first_fetch_is_immediate_after_subscriber_appears() -> None:
+    """Первый подписчик получает данные сразу, без ожидания интервала (NFR-PERF-06)."""
+    counts = {"sandboxes.updated": 0}
+    stamps: list[float] = []
+
+    async def fetch() -> None:
+        stamps.append(asyncio.get_running_loop().time())
+
+    poller = SubscriptionPoller(
+        "sandboxes.updated", INTERVAL * 5, lambda topic: counts.get(topic, 0), fetch
+    )
+    poller.start()
+    await asyncio.sleep(INTERVAL)
+    assert stamps == []  # подписчиков нет — чтения нет
+
+    counts["sandboxes.updated"] = 1
+    # Цикл без подписчиков просыпается раз в интервал: подписчик замечен в первый
+    # же такт (~0,1 с), чтение происходит сразу после этого, а не через интервал
+    # после его появления. Ждём чуть больше одного такта и требуем ровно одно чтение.
+    await asyncio.sleep(INTERVAL * 6)
+    assert len(stamps) == 1
+    await poller.stop()
+
+
+async def test_fetches_are_spaced_by_interval() -> None:
+    """Пока подписчик есть, чтения идут не чаще интервала."""
+    counts = {"approvals.updated": 1}
+
+    async def fetch() -> None:
+        pass
+
+    poller = SubscriptionPoller(
+        "approvals.updated", INTERVAL * 4, lambda topic: counts.get(topic, 0), fetch
+    )
+    poller.start()
+    await asyncio.sleep(INTERVAL)
+    assert poller.calls == 1  # первое чтение сразу
+    await asyncio.sleep(INTERVAL)
+    assert poller.calls == 1  # раньше интервала второго не было
+    await asyncio.sleep(INTERVAL * 4)
+    assert poller.calls >= 2
+    await poller.stop()
+
+
+async def test_zero_interval_is_rejected() -> None:
+    """Интервал опроса должен быть положительным."""
+    counts = {"op.log": 1}
+
+    async def fetch() -> None:
+        pass
+
+    with pytest.raises(ValueError):
+        SubscriptionPoller("op.log", 0, lambda topic: counts.get(topic, 0), fetch)

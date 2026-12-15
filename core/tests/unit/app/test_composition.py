@@ -1,0 +1,351 @@
+"""Корень композиции: сборка служб, статус `sbx` во всех состояниях, мост событий.
+
+Поддельный `sbx` — `FakeSbx` на записанных ответах (и заглушки для сбоев);
+запуск и остановка служб — вызовами `composition.startup`/`shutdown` на цикле
+теста, полный запуск ядра — в `test_composition_serve.py`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
+
+from fastapi.testclient import TestClient
+
+from sbx_studio.api.security import BOOTSTRAP_HEADER, STATE_HEADER, STATE_HEADER_VALUE
+from sbx_studio.app.composition import EventBridge, compose
+from sbx_studio.app.lifecycle import _shutdown
+from sbx_studio.app.state import AppState
+from sbx_studio.ops.models import EventEnvelope, Operation, OperationStatus
+from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.fake import FakeSbx
+from sbx_studio.sbx.fixtures import RecordStore
+from sbx_studio.sbx.models import ClientVersion, ServerVersion, VersionInfo
+from sbx_studio.shared.models import utcnow
+from sbx_studio.shared.text import Localized
+
+BOOTSTRAP = "b" * 43
+FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "sbx"
+
+
+def _fake_sbx() -> FakeSbx:
+    return FakeSbx(RecordStore(FIXTURES))
+
+
+class _StubSbx:
+    """Заглушка `SbxApi`: версии подменяются, прочие команды не ожидаются."""
+
+    def __init__(
+        self,
+        *,
+        client_version: str | None = "v0.56.0",
+        server_version: str | None = "v0.56.0",
+        server_state: str | None = "running",
+        error: Exception | None = None,
+    ) -> None:
+        self._client_version = client_version
+        self._server_version = server_version
+        self._server_state = server_state
+        self._error = error
+        self.version_calls = 0
+
+    def version(self, *, on_output: Any = None) -> VersionInfo:
+        self.version_calls += 1
+        if self._error is not None:
+            raise self._error
+        return VersionInfo(
+            client=ClientVersion(version=self._client_version or ""),
+            server=ServerVersion(
+                state=self._server_state or "", version=self._server_version or ""
+            ),
+        )
+
+    def list_sandboxes(self, *, on_output: Any = None) -> list[Any]:
+        raise AssertionError("pollers are not expected without subscribers")
+
+
+def _as_api(stub: Any) -> SbxApi:
+    return cast(SbxApi, stub)
+
+
+def _session(client: TestClient) -> None:
+    headers = {STATE_HEADER: STATE_HEADER_VALUE, BOOTSTRAP_HEADER: BOOTSTRAP}
+    ticket = client.post("/api/v1/auth/tickets", headers=headers).json()["ticket"]
+    response = client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=headers)
+    assert response.status_code == 204
+
+
+# --- сборка и маршруты -------------------------------------------------------
+
+
+def test_compose_wires_services_and_versioned_routes(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    composition = compose(state, sbx_api=_fake_sbx())
+
+    assert composition.engine is not None
+    assert composition.bus is not None
+    assert composition.library_service is not None
+    assert composition.sbx_provider is not None
+    # Слоты состояния ещё пусты: их заполняет служба запуска из Composition.
+    assert state.engine is None
+
+    client = make_client(state, extra_routers=composition.routers)
+    _session(client)
+    paths = client.get("/api/v1/openapi.json").json()["paths"]
+    for route in (
+        "/api/v1/operations",
+        "/api/v1/libraries",
+        "/api/v1/network/groups",
+        "/api/v1/images",
+        "/api/v1/library/validate",
+        "/api/v1/library/check",
+    ):
+        assert route in paths, f"{route} is not mounted"
+
+
+def test_versioned_router_keeps_contract_order(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    """Операции, события, библиотека, сеть, образы — в этом порядке после ядра."""
+    from sbx_studio.api.app import create_app
+
+    state = make_state()
+    composition = compose(state, sbx_api=_fake_sbx())
+    assert len(composition.routers) == 1
+
+    create_app(state, extra_routers=composition.routers)  # сборка не падает
+    client = make_client(state, extra_routers=composition.routers)
+    _session(client)
+    # Порядок маршрутов виден в OpenAPI: он собирается в порядке регистрации.
+    paths = list(client.get("/api/v1/openapi.json").json()["paths"])
+    assert paths[0].startswith("/api/v1/auth")  # ядро идёт первым
+    first_extra = min(
+        paths.index(path)
+        for path in paths
+        if path
+        in ("/api/v1/operations", "/api/v1/library", "/api/v1/network/groups", "/api/v1/images")
+    )
+    assert paths[first_extra] == "/api/v1/operations"
+    assert paths.index("/api/v1/library") < paths.index("/api/v1/network/groups")
+    assert paths.index("/api/v1/network/groups") < paths.index("/api/v1/images")
+    assert "/api/v1/library/check" in paths
+
+
+# --- запуск и остановка служб ------------------------------------------------
+
+
+async def test_startup_restores_operations_before_service_is_ready(
+    make_state: Callable[..., AppState],
+) -> None:
+    """Незавершённая операция из истории помечена «прервано» до строки готовности."""
+    state = make_state()
+    composition = compose(state, sbx_api=_fake_sbx())
+    composition.history.append(
+        Operation(
+            id="op_seed",
+            type="library.check",
+            status=OperationStatus.RUNNING,
+            title=Localized(code="op.title.library_check"),
+            created_at=utcnow(),
+        )
+    )
+
+    await composition.startup()
+
+    restored = {op.id: op for op in composition.engine.list()}
+    assert restored["op_seed"].status is OperationStatus.INTERRUPTED
+    assert restored["op_seed"].error is not None
+    assert restored["op_seed"].error.code == "op.restarted"
+
+    await composition.shutdown()
+
+
+async def test_watching_publishes_changes_and_survives_library_attached_later(
+    make_state: Callable[..., AppState], tmp_path: Path
+) -> None:
+    """Событие `library.changed` идёт в шину и для библиотеки, подключённой на ходу."""
+    state = make_state()
+    composition = compose(state, sbx_api=_fake_sbx())
+    composition.library_service.create_library(tmp_path / "lib")
+    image_file = tmp_path / "lib" / "images" / "opencode.yaml"
+
+    await composition.startup()
+    subscription = composition.bus.subscribe(topics={"library.changed"})
+
+    image_file.write_text("schema: 1\ntitle: changed\n", encoding="utf-8")
+    await asyncio.sleep(2.5)  # интервал наблюдателя — 2 с (10.7.5)
+    kinds = [subscription.queue.get_nowait().kind for _ in range(subscription.queue.qsize())]
+    assert "library.changed" in kinds  # файл изменён — событие доставлено
+
+    # Библиотека, подключённая после старта, следит за файлами без перезапуска ядра.
+    composition.library_service.create_library(tmp_path / "lib2")
+    second_file = tmp_path / "lib2" / "images" / "opencode.yaml"
+    second_file.write_text("schema: 1\ntitle: changed\n", encoding="utf-8")
+    await asyncio.sleep(2.5)
+    assert subscription.queue.qsize() >= 1
+
+    await composition.shutdown()
+    subscription.close()
+
+
+async def test_shutdown_stops_polling_and_watching(
+    make_state: Callable[..., AppState], tmp_path: Path
+) -> None:
+    """После остановки: опроса без подписчиков нет, изменения файлов не публикуются."""
+    state = make_state()
+    composition = compose(state, sbx_api=_fake_sbx())
+    composition.library_service.create_library(tmp_path / "lib")
+    await composition.startup()
+    subscription = composition.bus.subscribe(topics={"library.changed"})
+
+    await composition.shutdown()
+
+    # Событий после остановки нет даже при изменении файлов библиотеки.
+    image_file = tmp_path / "lib" / "images" / "opencode.yaml"
+    image_file.write_text("schema: 1\ntitle: changed\n", encoding="utf-8")
+    await asyncio.sleep(2.5)
+    assert subscription.queue.empty()
+
+
+# --- статус окружения: все состояния -----------------------------------------
+
+
+async def test_sbx_found_gives_versions_and_no_warning(
+    make_state: Callable[..., AppState],
+) -> None:
+    state = make_state()
+    composition = compose(state, sbx_api=_fake_sbx())
+    await composition.startup()
+
+    info = composition.sbx_provider.sbx_info()
+    assert info is not None
+    assert info.client_version == "v0.56.0"
+    assert info.server_version == "v0.56.0"
+    assert info.daemon_state == "running"
+    assert composition.sbx_provider.warning is None
+    await composition.shutdown()
+
+
+async def test_sbx_not_found_means_null_and_warning(
+    make_state: Callable[..., AppState],
+) -> None:
+    """`sbx` не найден: ядро живо, `sbx: null`, предупреждение `sbx.not_found`."""
+    state = make_state()
+    stub = _StubSbx(error=FileNotFoundError("sbx is not installed"))
+    composition = compose(state, sbx_api=_as_api(stub))
+    await composition.startup()
+
+    assert composition.sbx_provider.sbx_info() is None
+    assert composition.sbx_provider.warning == Localized(code="sbx.not_found")
+    await composition.shutdown()
+
+
+async def test_sbx_out_of_verified_range_warns(make_state: Callable[..., AppState]) -> None:
+    state = make_state()
+    composition = compose(
+        state, sbx_api=_as_api(_StubSbx(client_version="0.1.0", server_version="0.1.0"))
+    )
+    await composition.startup()
+
+    warning = composition.sbx_provider.warning
+    assert warning is not None and warning.code == "sbx.version_unverified"
+    assert warning.params["version"] == "0.1.0"
+    assert composition.sbx_provider.sbx_info() is not None
+    await composition.shutdown()
+
+
+async def test_sbx_version_mismatch_warns(make_state: Callable[..., AppState]) -> None:
+    state = make_state()
+    composition = compose(state, sbx_api=_as_api(_StubSbx(server_version="v0.55.2")))
+    await composition.startup()
+
+    warning = composition.sbx_provider.warning
+    assert warning is not None and warning.code == "sbx.version_mismatch"
+    assert warning.params["client"] == "v0.56.0"
+    assert warning.params["server"] == "v0.55.2"
+    await composition.shutdown()
+
+
+async def test_demo_mode_never_touches_sbx(make_state: Callable[..., AppState]) -> None:
+    """Демо-режим: `sbx: null`, предупреждения нет, CLI не запускается вовсе."""
+    state = make_state(demo=True)
+    stub = _StubSbx()
+    composition = compose(state, sbx_api=_as_api(stub))
+    await composition.startup()
+
+    assert composition.sbx_provider.sbx_info() is None
+    assert composition.sbx_provider.warning is None
+    assert stub.version_calls == 0  # выявление возможностей не запускалось
+    await composition.shutdown()
+
+
+# --- мост событий ------------------------------------------------------------
+
+
+async def test_bridge_publishes_on_the_loop_thread(make_state: Callable[..., AppState]) -> None:
+    composition = compose(make_state(), sbx_api=_fake_sbx())
+    bridge = EventBridge(composition.bus)
+    bridge.attach(asyncio.get_running_loop())
+    subscription = composition.bus.subscribe()
+
+    envelope = bridge.publish("library.changed", {"library": "lib-1", "files": []})
+
+    assert isinstance(envelope, EventEnvelope)
+    got = subscription.queue.get_nowait()
+    assert got.kind == "library.changed"
+    bridge.detach()
+
+
+async def test_bridge_publishes_from_foreign_thread(make_state: Callable[..., AppState]) -> None:
+    composition = compose(make_state(), sbx_api=_fake_sbx())
+    bridge = EventBridge(composition.bus)
+    loop = asyncio.get_running_loop()
+    bridge.attach(loop)
+    subscription = composition.bus.subscribe()
+
+    def foreign() -> None:
+        assert bridge.publish("library.changed", {"library": "lib-2", "files": []}) is None
+
+    await loop.run_in_executor(None, foreign)
+    await asyncio.sleep(0)
+    assert subscription.queue.qsize() == 1
+
+    bridge.detach()
+
+
+async def test_bridge_without_loop_drops_events(make_state: Callable[..., AppState]) -> None:
+    composition = compose(make_state(), sbx_api=_fake_sbx())
+    bridge = EventBridge(composition.bus)
+    assert bridge.publish("library.changed", {"library": "lib-3", "files": []}) is None
+
+
+# --- порядок остановки ядра --------------------------------------------------
+
+
+def test_exit_cancels_operations_before_stopping_services(
+    make_state: Callable[..., AppState],
+) -> None:
+    """Порядок 10.3.4: отмена операций, затем остановка служб композиции."""
+    events: list[str] = []
+
+    class StubEngine:
+        def cancel_all(self) -> None:
+            events.append("cancel")
+
+    async def stop_services() -> None:
+        events.append("services")
+
+    loop = asyncio.new_event_loop()
+    try:
+        state = make_state()
+        state.engine = cast(Any, StubEngine())
+        _shutdown(loop, state, cast(Any, SimpleNamespace(shutdown=stop_services)))
+    finally:
+        loop.close()
+
+    assert events == ["cancel", "services"]

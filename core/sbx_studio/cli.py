@@ -129,9 +129,10 @@ def _serve(args: argparse.Namespace) -> int:
     except ConfigError as error:
         print(f"sbx-studio: {error}", file=sys.stderr)
         return EXIT_USAGE
+    from sbx_studio.app.composition import compose as compose_state
     from sbx_studio.app.lifecycle import serve as serve_core
 
-    return serve_core(config, emit_ready=_emit_ready)
+    return serve_core(config, emit_ready=_emit_ready, compose=compose_state)
 
 
 def _emit_ready(payload: dict[str, Any]) -> None:

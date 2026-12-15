@@ -24,6 +24,7 @@ from sbx_studio import __version__
 from sbx_studio.api.app import create_app
 from sbx_studio.api.security import SecurityPolicy
 from sbx_studio.app.auth import TICKET_TTL_SEC, AuthService, new_token
+from sbx_studio.app.composition import Composition
 from sbx_studio.app.config import BOOTSTRAP_ENV, LOOPBACK_HOST, AppConfig
 from sbx_studio.app.logging_setup import setup_app_logging
 from sbx_studio.app.paths import AppPaths
@@ -41,6 +42,8 @@ EXIT_ALREADY_RUNNING = 3
 EXIT_FAILED = 1
 # Предел мягкой остановки uvicorn: уложиться в 5 секунд (NFR-REL-07, 10.3.4).
 EXIT_GRACE_SEC = 2
+# Предел остановки служб композиции: вместе с грациозным остановом — меньше 5 с.
+EXIT_SHUTDOWN_SEC = 2.5
 PARENT_POLL_SEC = 2.0
 
 _LOG_LEVELS = {"debug": 10, "info": 20, "warning": 30, "error": 40}
@@ -59,6 +62,7 @@ def serve(
     config: AppConfig,
     *,
     emit_ready: Callable[[dict[str, Any]], None],
+    compose: Callable[[AppState], Composition] | None = None,
     engine: Any | None = None,
     bus: Any | None = None,
     library_service: Any | None = None,
@@ -67,8 +71,10 @@ def serve(
 ) -> int:
     """Запускает ядро и блокируется до остановки; возвращает код выхода.
 
-    Готовые объекты других пакетов (двигатель операций, шина событий, библиотека,
-    провайдер `sbx`) передаются аргументами — это точки подключения на интеграции.
+    Службы ядра приходят одним из двух способов: `compose` — корень композиции,
+    который строит их вокруг состояния и даёт маршруты `/api/v1` и точки
+    жизненного цикла; либо готовые объекты других пакетов (`engine`, `bus`,
+    `library_service`, `sbx_provider`) — так служба проверяется в тестах.
     `emit_ready` выводит строку готовности; печать в стандартный поток — только в cli.
     """
     lock = InstanceLock(config.data_dir)
@@ -79,6 +85,7 @@ def serve(
         return _run(
             config,
             emit_ready,
+            compose=compose,
             engine=engine,
             bus=bus,
             library_service=library_service,
@@ -96,6 +103,7 @@ def _run(
     config: AppConfig,
     emit_ready: Callable[[dict[str, Any]], None],
     *,
+    compose: Callable[[AppState], Composition] | None,
     engine: Any | None,
     bus: Any | None,
     library_service: Any | None,
@@ -127,13 +135,22 @@ def _run(
             started_at=utcnow(),
         )
         state.pid = os.getpid()
-        # Явные точки подключения других пакетов; на интеграции объекты приходят извне.
-        state.engine = engine
-        state.bus = bus
-        state.library_service = library_service
-        state.sbx_provider = sbx_provider
+        composed: Composition | None = None
+        if compose is not None:
+            composed = compose(state)
+            state.engine = composed.engine
+            state.bus = composed.bus
+            state.library_service = composed.library_service
+            state.sbx_provider = composed.sbx_provider
+        else:
+            # Явные точки подключения других пакетов (проверки службы запуска).
+            state.engine = engine
+            state.bus = bus
+            state.library_service = library_service
+            state.sbx_provider = sbx_provider
 
-        app = create_app(state)
+        extra_routers = composed.routers if composed is not None else ()
+        app = create_app(state, extra_routers=extra_routers)
         server = _make_server(app, config, actual_port)
         state.attach_exit_hook(_stop_hook(server))
         if config.parent_pid is not None:
@@ -143,7 +160,7 @@ def _run(
                 name="sbx-parent-watch",
                 daemon=True,
             ).start()
-        return _serve_loop(server, sock, state, paths, emit_ready)
+        return _serve_loop(server, sock, state, paths, emit_ready, composed)
     finally:
         stop_watcher.set()
         sock.close()
@@ -180,14 +197,15 @@ def _serve_loop(
     state: AppState,
     paths: AppPaths,
     emit_ready: Callable[[dict[str, Any]], None],
+    composed: Composition | None,
 ) -> int:
     loop = asyncio.ProactorEventLoop() if sys.platform == "win32" else asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
         exit_code = loop.run_until_complete(
-            _serve_and_report(server, sock, state, paths, emit_ready)
+            _serve_and_report(server, sock, state, paths, emit_ready, composed)
         )
-        _cancel_engine(loop, state)
+        _shutdown(loop, state, composed)
         return exit_code
     finally:
         loop.close()
@@ -200,6 +218,7 @@ async def _serve_and_report(
     state: AppState,
     paths: AppPaths,
     emit_ready: Callable[[dict[str, Any]], None],
+    composed: Composition | None,
 ) -> int:
     serve_task = asyncio.ensure_future(server.serve(sockets=[sock]))
     # Ждём готовности сокета, чтобы печатать строку готовности после начала приёма.
@@ -208,6 +227,15 @@ async def _serve_and_report(
     if not server.started:
         await serve_task
         return EXIT_FAILED
+    # Службы композиции — до строки готовности: восстановление операций, история,
+    # слежение библиотеки, выявление sbx (10.3.2, 10.6.6).
+    if composed is not None:
+        try:
+            await composed.startup()
+        except Exception:
+            _logger.exception("composition startup failed")
+            await serve_task
+            return EXIT_FAILED
     ticket = state.auth.issue_ticket()
     # Ровно одна строка JSON в стандартный вывод (10.3.2); печатает cli через emit_ready.
     emit_ready(
@@ -236,16 +264,29 @@ async def _serve_and_report(
     return 0
 
 
-def _cancel_engine(loop: asyncio.AbstractEventLoop, state: AppState) -> None:
-    """Отмена операций при выходе; `cancel_all` может быть и сопрограммой."""
-    if state.engine is None:
+def _shutdown(
+    loop: asyncio.AbstractEventLoop, state: AppState, composed: Composition | None
+) -> None:
+    """Остановка при выходе (10.3.4): операции, службы композиции; суммарно быстро.
+
+    Ядро закрывается не дольше 5 секунд (NFR-REL-07): грациозный останов uvicorn
+    занимает до `EXIT_GRACE_SEC`, на службы композиции отведено `EXIT_SHUTDOWN_SEC`.
+    """
+    if state.engine is not None:
+        try:
+            result = state.engine.cancel_all()
+            if inspect.isawaitable(result):
+                loop.run_until_complete(result)
+        except Exception:
+            _logger.exception("cancelling operations on exit failed")
+    if composed is None:
         return
     try:
-        result = state.engine.cancel_all()
-        if inspect.isawaitable(result):
-            loop.run_until_complete(result)
+        loop.run_until_complete(asyncio.wait_for(composed.shutdown(), timeout=EXIT_SHUTDOWN_SEC))
+    except TimeoutError:
+        _logger.warning("composition shutdown exceeded %.1f s", EXIT_SHUTDOWN_SEC)
     except Exception:
-        _logger.exception("cancelling operations on exit failed")
+        _logger.exception("composition shutdown failed")
 
 
 def _watch_parent(pid: int, poll_sec: float, server: uvicorn.Server, stop: threading.Event) -> None:

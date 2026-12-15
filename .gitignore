@@ -27,9 +27,10 @@ web/playwright-report/
 web/test-results/
 web/blob-report/
 
-# Собранный интерфейс внутри пакета ядра (укладывается при сборке)
-core/sbx_studio/webui/assets/
-core/sbx_studio/webui/index.html
+# Собранный интерфейс внутри пакета ядра — зеркало web/dist (tools/sync_webui.py);
+# в пакете остаётся только __init__.py
+core/sbx_studio/webui/*
+!core/sbx_studio/webui/__init__.py
 
 # Рабочие деревья агентов
 .worktrees/
