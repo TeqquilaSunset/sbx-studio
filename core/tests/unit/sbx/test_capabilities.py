@@ -98,6 +98,17 @@ class _StubClient:
     ) -> None:
         raise NotImplementedError
 
+    def policy_init(self, mode: str, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def policy_reset(self, *, force: bool = True, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def settings_set(
+        self, key: str, value: str | bool | int | float, *, on_output: Any = None
+    ) -> str:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

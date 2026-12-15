@@ -31,6 +31,7 @@ from ruamel.yaml.comments import CommentedMap
 
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image, Provider, Store
 from sbx_studio.library.refs import DocumentRef, ReferenceIndex, collect_references
+from sbx_studio.library.starter import MANIFEST_NAME, create_starter_library
 from sbx_studio.library.validate import (
     DIR_BY_KIND,
     KNOWN_TOOLS,
@@ -72,8 +73,6 @@ from sbx_studio.store.settings import (
 
 _logger = logging.getLogger(__name__)
 
-MANIFEST_NAME = "library.yaml"
-GITIGNORE_CONTENT = ".studio/\n"
 DOCUMENT_KINDS: tuple[str, ...] = ("group", "provider", "image", "store", "certificate")
 
 # Имя документа (имя файла без расширения) — одно строгое правило для всех видов:
@@ -589,7 +588,7 @@ class LibraryService:
             raise CodeError(_error_body("library.already_exists", {"path": str(path)}))
         title = _valid_name(name if name is not None else path.name)
         try:
-            _write_starter_set(path, title)
+            create_starter_library(path, title=title, writer=atomic_write_bytes)
         except OSError as error:
             raise CodeError(
                 _error_body("library.path_invalid", {"path": str(path)}, technical=_os_error(error))
@@ -755,57 +754,6 @@ class LibraryService:
                 library.add_change_listener(handler)
             self._libraries[library_id] = library
         return library
-
-
-def _write_starter_set(path: Path, title: str) -> None:
-    """Стартовый набор (5.2.7): манифест, группа opencode, образ opencode, .gitignore.
-
-    Манифест собирается YAML-записью, а не интерполяцией: имя с двоеточием,
-    решёткой или скобками обязано дать читаемый манифест со строкой в `title`.
-    """
-    path.mkdir(parents=True, exist_ok=True)
-    (path / DIR_BY_KIND["group"]).mkdir(exist_ok=True)
-    (path / DIR_BY_KIND["image"]).mkdir(exist_ok=True)
-    manifest = new_map({"schema": 1, "title": title})
-    manifest.yaml_set_start_comment(
-        "Манифест библиотеки образов.\n"
-        "Имя файла без расширения — идентификатор сущности (модель данных, 5.2)."
-    )
-    files: dict[Path, bytes] = {
-        path / MANIFEST_NAME: dump_bytes(manifest, NEW_FORMATTING),
-        path / DIR_BY_KIND["group"] / "opencode.yaml": (
-            "# Сетевая группа агента OpenCode: сайт и каталог моделей.\n"
-            "# Хосты — домены, шаблоны одним уровнем, с портом или без (модель данных, 5.2.2).\n"
-            "schema: 1\n"
-            'title: "OpenCode"\n'
-            "comment: >\n"
-            "  Сайт и каталог моделей агента: документация, выпуски, список моделей.\n"
-            "hosts:\n"
-            "  - opencode.ai:443\n"
-            '  - "*.opencode.ai:443"\n'
-            "  - models.dev:443\n"
-            '  - "*.models.dev:443"\n'
-            "probe: https://opencode.ai\n"
-        ).encode(),
-        path / DIR_BY_KIND["image"] / "opencode.yaml": (
-            "# Образ с агентом OpenCode — стартовый набор (модель данных, 5.2.7).\n"
-            "# Агент без инструментов; инструменты добавляются списком по порядку.\n"
-            "schema: 1\n"
-            'title: "OpenCode"\n'
-            'version: "0.1.0"\n'
-            "agent:\n"
-            "  kind: opencode\n"
-            "network:\n"
-            "  groups:\n"
-            "    - opencode\n"
-            "server:\n"
-            "  autostart: true\n"
-            "  port: 4096\n"
-        ).encode(),
-        path / ".gitignore": GITIGNORE_CONTENT.encode("utf-8"),
-    }
-    for target, data in files.items():
-        atomic_write_bytes(target, data)
 
 
 def _relative_path(kind: str, name: str | None) -> PurePosixPath:

@@ -45,6 +45,7 @@ STATUS_BY_CODE: dict[str, int] = {
     "library.manifest_missing": 400,
     "library.name_invalid": 400,
     "library.no_current": 409,
+    "library.not_empty": 409,
     "library.not_found": 404,
     "library.path_escape": 400,
     "library.path_invalid": 400,

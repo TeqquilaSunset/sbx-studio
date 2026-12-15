@@ -194,9 +194,10 @@ class RegistryOutcome:
 class HealthDeps:
     """Источники данных провайдеров; собирает корень композиции.
 
-    Необязательные порты (``builder``, ``approvals``, ``registry_probe``)
-    подключаются по мере готовности слайсов; сетевые и дисковые функции
-    подменяются в тестах.
+    Необязательные порты (``builder``, ``approvals``, ``registry_probe``,
+    ``hypervisor``) подключаются по мере готовности слайсов; сетевые и
+    дисковые функции подменяются в тестах. ``hypervisor`` — проверка
+    платформы гипервизора без ``sbx`` (FR-ONB-03): ``True``/``False``/``None``.
     """
 
     library: LibraryService
@@ -204,6 +205,7 @@ class HealthDeps:
     client: SbxApi | None = None
     client_path: str | None = None
     capabilities: Capabilities | None = None
+    hypervisor: Callable[[], bool | None] | None = None
     builder: BuilderStatusProvider | None = None
     approvals: Callable[[], list[object]] | None = None
     certificates_dir: Callable[[], Path | None] | None = None
@@ -260,6 +262,13 @@ class _Compute:
         if self.deps.client is None:
             return None
         return cast(DiagnoseReport | None, self._once("diagnose", self.deps.client.diagnose))
+
+    def hypervisor(self) -> bool | None:
+        """Проверка гипервизора без ``sbx``; источника нет — ``None``."""
+        source = self.deps.hypervisor
+        if source is None:
+            return None
+        return cast(bool | None, self._once("hypervisor", source))
 
     def settings(self) -> dict[str, SettingEntry]:
         if self.deps.client is None:
@@ -474,21 +483,35 @@ def check_auth(ctx: _Compute) -> HealthCheck:
 
 def check_virtualization(ctx: _Compute) -> HealthCheck:
     check = _diagnose_check(ctx, "virtualization")
-    if check is None:
-        return _source_failed(ctx)
-    if check.status == "pass":
+    if check is not None:
+        if check.status == "pass":
+            return _check(
+                status="ok",
+                detail=Localized(code="health.detail.virtualization_ok"),
+                diagnose_id=check.id,
+            )
         return _check(
-            status="ok",
-            detail=Localized(code="health.detail.virtualization_ok"),
+            status="fail",
+            detail=Localized(code="health.detail.virtualization_bad"),
+            problem=Localized(code="health.problem.virtualization"),
+            action=_action("health.action.enable_virtualization"),
             diagnose_id=check.id,
         )
-    return _check(
-        status="fail",
-        detail=Localized(code="health.detail.virtualization_bad"),
-        problem=Localized(code="health.problem.virtualization"),
-        action=_action("health.action.enable_virtualization"),
-        diagnose_id=check.id,
-    )
+    # Отчёта diagnose нет (нет sbx или он недоступен): отвечаем по собственной
+    # проверке платформы гипервизора — та же способность, что у sbx diagnose.
+    value = ctx.hypervisor()
+    if value is True:
+        return _check(status="ok", detail=Localized(code="health.detail.virtualization_ok"))
+    if value is False:
+        return _check(
+            status="fail",
+            detail=Localized(code="health.detail.virtualization_bad"),
+            problem=Localized(code="health.problem.virtualization"),
+            action=_action("health.action.enable_virtualization"),
+        )
+    if ctx.deps.hypervisor is None:
+        return _source_failed(ctx)
+    return _check(status="unknown", detail=Localized(code="health.check.unknown"))
 
 
 def check_policy(ctx: _Compute) -> HealthCheck:
@@ -849,6 +872,7 @@ class HealthService:
         self._cache: tuple[float, EnvironmentHealth] | None = None
         self._diagnose_lock = threading.Lock()
         self._diagnose_cache: tuple[float, DiagnoseReportOut] | None = None
+        self._last_diagnose: DiagnoseReport | None = None
 
     async def health(self) -> EnvironmentHealth:
         """Отчёт из кеша; кеша нет или истёк — вычисление без сетевых проб."""
@@ -875,6 +899,7 @@ class HealthService:
                 ]
             )
             report = self._assemble(ctx, checks)
+            self._last_diagnose = ctx.diagnose()
             self._cache = (self._clock() + self._ttl_sec, report)
             return report
 
@@ -949,6 +974,17 @@ class HealthService:
             verified=is_verified(client_version) if client_version else False,
             verified_range=VERIFIED_RANGE if client_version else None,
         )
+
+    def latest_diagnose(self) -> DiagnoseReport | None:
+        """Сырой отчёт образа последнего вычисления (для живых фактов мастера)."""
+        return self._last_diagnose
+
+    def invalidate(self) -> None:
+        """Сбрасывает кеш отчёта и diagnose: после смены политики или настроек."""
+        self._cache = None
+        with self._diagnose_lock:
+            self._diagnose_cache = None
+        self._last_diagnose = None
 
     # --- отчёт sbx diagnose и хвост журнала ---------------------------------
 

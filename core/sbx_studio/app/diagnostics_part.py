@@ -30,6 +30,7 @@ from sbx_studio.diagnostics.ports import BuilderStatusProvider
 from sbx_studio.events.bus import EventBus
 from sbx_studio.library.service import LibraryService
 from sbx_studio.platform.http import create_client
+from sbx_studio.platform.virtualization import hypervisor_present
 from sbx_studio.sbx.capabilities import Capabilities
 from sbx_studio.sbx.client import SbxApi, SbxClient
 from sbx_studio.shared.problems import CodeError
@@ -91,6 +92,7 @@ def build_diagnostics_part(
         approvals=approvals,
         certificates_dir=_certificates_dir(library),
         registry_probe=probe_registry if with_network else None,
+        hypervisor=None if demo else hypervisor_present,
         demo=demo,
     )
     watcher: DaemonLogWatcher | None = None
