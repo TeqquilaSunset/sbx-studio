@@ -11,6 +11,7 @@ import pytest
 
 from sbx_studio.events.bus import EventBus, Subscription
 from sbx_studio.ops.engine import OperationContext, OperationEngine
+from sbx_studio.ops.logs import OperationLogWriter
 from sbx_studio.ops.models import LogLevel, OperationStatus, StepStatus
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
@@ -391,3 +392,67 @@ async def test_list_is_newest_first_with_filter_and_limit(
     release.set()
     for op in (first, third):
         await engine.wait_terminal(op.id)
+
+
+async def test_log_write_failure_does_not_fail_operation(
+    engine: OperationEngine, bus: EventBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Сбой диска при записи строки журнала не меняет исход операции (NFR-REL-01).
+
+    До правки OSError выходил из `ctx.log`, обработчик падал — операция
+    становилась failed из-за сбоя журнала, вопреки докстрингу (ревью P3).
+    """
+
+    async def broken_flush(self: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(OperationLogWriter, "flush", broken_flush)
+
+    async def handler(ctx: OperationContext) -> None:
+        await ctx.log("the only line")
+
+    subscription = bus.subscribe()
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    result = await engine.wait_terminal(op.id)
+
+    assert result.status is OperationStatus.SUCCEEDED
+    assert result.error is None
+    assert result.log_lines == 1  # строка учтена писателем
+    events = [data for kind, data in _drain(bus, subscription) if kind == "op.log"]
+    assert [event["text"] for event in events] == ["the only line"]  # событие ушло
+
+
+async def test_cancel_all_without_running_loop_marks_interrupted(engine: OperationEngine) -> None:
+    """cancel_all() вне живого цикла (остановка ядра) — операции «прервано», без исключений.
+
+    До правки `cancel()` для running-операции звал `asyncio.get_running_loop()`
+    и падал с RuntimeError: статус уже switching в cancelling, watcher не
+    создавался, цикл отмены обрывался — остальные операции не отменялись
+    (ревью P2).
+    """
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        started.set()
+        await release.wait()
+
+    async def queued(ctx: OperationContext) -> None:
+        pass
+
+    running = engine.submit(holder, type="image.render", title=RENDER_TITLE)
+    await started.wait()
+    # Тот же класс очереди: операция остаётся в очереди, пока держится первая.
+    queued_op = engine.submit(queued, type="image.render", title=RENDER_TITLE)
+
+    # Как в app.lifecycle._shutdown: цикл не запущен (worker-поток без цикла).
+    await asyncio.to_thread(engine.cancel_all)
+
+    assert running.status is OperationStatus.INTERRUPTED
+    assert running.error is not None and running.error.code == "op.cancelled"
+    assert queued_op.status is OperationStatus.INTERRUPTED
+
+    # Хвост: обработчик дорабатывает, финализация идемпотентна.
+    release.set()
+    final = await engine.wait_terminal(running.id)
+    assert final.status is OperationStatus.INTERRUPTED
