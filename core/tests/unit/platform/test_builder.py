@@ -223,6 +223,18 @@ def test_builder_status_daemon_unreachable(tmp_path: Path) -> None:
     assert state.error.code == "builder.daemon_unreachable"
 
 
+def test_builder_status_unexpected_failure_is_not_unreachable(tmp_path: Path) -> None:
+    """Нераспознанный сбой осмотра не выдаёт себя за недоступный демон."""
+    manager, _, scenario = _manager(tmp_path)
+    _set_scenario(scenario, {"inspect": {"exit": 1, "stderr": "something else entirely\n"}})
+
+    state = manager.builder_status()
+
+    assert state.error is not None
+    assert state.error.code == "builder.inspect_failed"
+    assert state.error.params == {"exitCode": 1}
+
+
 def test_ensure_creates_and_bootstraps_with_output(tmp_path: Path) -> None:
     manager, calls, scenario = _manager(tmp_path)
     _set_scenario(

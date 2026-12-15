@@ -73,8 +73,8 @@ def test_roundtrip_with_fake_backend() -> None:
     backend = FakeBackend()
     store = KeyringCredentialStore(backend)
 
-    assert isinstance(store, CredentialStore)
-    assert store.available() is True
+    typed: CredentialStore = store  # структура соответствует протоколу
+    assert typed.available() is True
 
     key = server_password_key("dotnet10")
     assert store.get(key) is None

@@ -102,7 +102,7 @@ def _classify_failure(result: ProcessResult) -> str:
         return "docker_desktop_channel"
     if result.exit_code == 125:
         return "hypervisor_or_registry"
-    if result.exit_code == 502:
+    if result.exit_code == 502 or "502 bad gateway" in lower:
         return "network_or_proxy"
     if any(
         token in lower
@@ -318,7 +318,7 @@ class BuilderManager:
                 error=None,
             )
         logger.warning("docker buildx inspect failed unexpectedly: exit=%s", result.exit_code)
-        return self._unavailable("builder.daemon_unreachable")
+        return self._unavailable("builder.inspect_failed", {"exitCode": result.exit_code})
 
     def _failure(self, code: str, result: ProcessResult) -> Localized:
         params: Params = {"exitCode": result.exit_code}

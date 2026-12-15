@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 
 import keyring
 from keyring.backends.fail import Keyring as FailKeyring
@@ -27,7 +27,6 @@ def server_password_key(sandbox: str) -> str:
     return f"agent-server:{sandbox}"
 
 
-@runtime_checkable
 class CredentialStore(Protocol):
     """Хранилище значений по ключу; наружу отдаются только значения и коды ошибок."""
 
@@ -40,95 +39,50 @@ class CredentialStore(Protocol):
     def delete(self, key: str) -> None: ...
 
 
-def _is_missing_backend(backend: object) -> bool:
-    """Бэкенд-пустышка keyring означает, что хранилища ОС нет."""
-    if isinstance(backend, FailKeyring):
-        return True
-    module = type(backend).__module__
-    return module == "keyring.backends.fail" or module.startswith("keyring.backends.fail.")
+class _PasswordBackend(Protocol):
+    """Часть интерфейса бэкенда keyring, которая нужна хранилищу."""
+
+    def get_password(self, service: str, username: str) -> str | None: ...
+
+    def set_password(self, service: str, username: str, password: str) -> None: ...
+
+    def delete_password(self, service: str, username: str) -> None: ...
 
 
-def _as_value(raw: object) -> str | None:
-    if raw is None or isinstance(raw, str):
-        return raw
-    raise TypeError(f"credential value has unexpected type: {type(raw).__name__}")
-
-
-def _call_get(backend: object, key: str) -> str | None:
-    get_password = getattr(backend, "get_password", None)
-    if callable(get_password):
-        raw: object = get_password(SERVICE_NAME, key)
-        return _as_value(raw)
-    get = getattr(backend, "get", None)
-    if callable(get):
-        raw = get(SERVICE_NAME, key)
-        return _as_value(raw)
-    get_credential = getattr(backend, "get_credential", None)
-    if callable(get_credential):
-        credential = get_credential(SERVICE_NAME, key)
-        if credential is None:
-            return None
-        return _as_value(getattr(credential, "password", None))
-    raise AttributeError("keyring backend has no get method")
-
-
-def _call_set(backend: object, key: str, value: str) -> None:
-    set_password = getattr(backend, "set_password", None)
-    if callable(set_password):
-        set_password(SERVICE_NAME, key, value)
-        return
-    set_value = getattr(backend, "set", None)
-    if callable(set_value):
-        set_value(SERVICE_NAME, key, value)
-        return
-    raise AttributeError("keyring backend has no set method")
-
-
-def _call_delete(backend: object, key: str) -> None:
-    delete_password = getattr(backend, "delete_password", None)
-    if callable(delete_password):
-        delete_password(SERVICE_NAME, key)
-        return
-    delete = getattr(backend, "delete", None)
-    if callable(delete):
-        delete(SERVICE_NAME, key)
-        return
-    raise AttributeError("keyring backend has no delete method")
-
-
-class KeyringCredentialStore(CredentialStore):
+class KeyringCredentialStore:
     """Хранилище поверх keyring; по умолчанию — системный бэкенд."""
 
-    def __init__(self, backend: object | None = None) -> None:
+    def __init__(self, backend: _PasswordBackend | None = None) -> None:
         self._backend = backend
 
-    def _active_backend(self) -> object:
+    def _active_backend(self) -> _PasswordBackend:
         if self._backend is None:
             self._backend = keyring.get_keyring()
         return self._backend
 
     def available(self) -> bool:
+        """Ложь, когда хранилища ОС нет: keyring подставляет бэкенд-пустышку."""
         try:
             backend = self._active_backend()
         except KeyringError:
             return False
-        return not _is_missing_backend(backend)
+        return not isinstance(backend, FailKeyring)
 
     def get(self, key: str) -> str | None:
         try:
-            return _call_get(self._active_backend(), key)
+            return self._active_backend().get_password(SERVICE_NAME, key)
         except KeyringError as error:
             raise self._failure("get", error) from None
 
     def set(self, key: str, value: str) -> None:
         try:
-            _call_set(self._active_backend(), key, value)
+            self._active_backend().set_password(SERVICE_NAME, key, value)
         except KeyringError as error:
             raise self._failure("set", error) from None
 
     def delete(self, key: str) -> None:
         try:
-            _call_delete(self._active_backend(), key)
+            self._active_backend().delete_password(SERVICE_NAME, key)
         except KeyringError as error:
             raise self._failure("delete", error) from None
 
