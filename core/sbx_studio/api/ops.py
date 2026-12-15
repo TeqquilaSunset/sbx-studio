@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
@@ -60,13 +61,17 @@ def build_operation_router(engine: OperationEngine, logs: OperationLogs) -> APIR
         limit: Annotated[int, Query(ge=1, le=MAX_LOG_LIMIT)] = DEFAULT_LOG_LIMIT,
         format: str = "json",  # noqa: A002 — имя параметра запроса зафиксировано контрактом
     ) -> Response:
-        """Журнал с позиции: `LogPage` или сырой текст (FR-OPS-02)."""
+        """Журнал с позиции: `LogPage` или сырой текст (FR-OPS-02).
+
+        Чтение файла — в потоке: большой журнал не задерживает цикл событий;
+        файл читается одним потоковым проходом с позиции `from` (10.9).
+        """
         if not _known_operation(engine, op_id):
             raise not_found("operation.not_found", params={"id": op_id})
         if format == "text":
-            text = logs.read_text(op_id, from_line=from_line, limit=limit)
+            text = await asyncio.to_thread(logs.read_text, op_id, from_line=from_line, limit=limit)
             return PlainTextResponse(content=text, media_type="text/plain; charset=utf-8")
-        page = logs.read(op_id, from_line=from_line, limit=limit)
+        page = await asyncio.to_thread(logs.read, op_id, from_line=from_line, limit=limit)
         return JSONResponse(content=page.model_dump(mode="json", by_alias=True))
 
     @router.post("/operations/{op_id}/cancel")
