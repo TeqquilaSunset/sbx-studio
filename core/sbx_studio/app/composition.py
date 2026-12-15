@@ -209,7 +209,7 @@ class RenderGateway:
                     asset_store=HttpAssetStore(self._data_dir / "assets"),
                     asset_fetcher=self._asset_fetcher,
                     metadata_fetcher=self._metadata_fetcher,
-                    library_checker=library_checker(self._library),
+                    library_checker=library_checker(bound),
                     verify_assets=self._verify_assets,
                 ),
             )
@@ -388,13 +388,14 @@ def compose(
         """
         if capabilities is None:
             return  # клиента нет (демо без записей): sbx: null без предупреждения
+        discovery = asyncio.ensure_future(asyncio.to_thread(capabilities.discover))
         try:
-            snapshot = await asyncio.wait_for(
-                asyncio.to_thread(capabilities.discover), CAPABILITIES_TIMEOUT_SEC
-            )
+            snapshot = await asyncio.wait_for(asyncio.shield(discovery), CAPABILITIES_TIMEOUT_SEC)
         except TimeoutError:
             _logger.warning("sbx discovery did not finish in %.1f s", CAPABILITIES_TIMEOUT_SEC)
             status.fail("sbx.version_unverified")
+            # Поток выявления не отменить: поздний результат всё равно применяется.
+            _apply_late_discovery(discovery, status)
         except SbxError as error:
             _logger.warning("sbx discovery failed: %s", error.body.code)
             status.fail(
@@ -459,6 +460,27 @@ async def _finish_task(task: asyncio.Task[None]) -> None:
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError, Exception):
         await task
+
+
+def _apply_late_discovery(discovery: asyncio.Future[CapabilitySnapshot], status: SbxStatus) -> None:
+    """Поздний результат выявления (после таймаута готовности) применяется к статусу.
+
+    Без этого ядро до перезапуска показывало бы «версии не подтверждены», хотя
+    выявление успешно закончилось на несколько секунд позже (10.5.4).
+    """
+
+    async def apply() -> None:
+        try:
+            snapshot = await discovery
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            _logger.warning("late sbx discovery failed: %s", type(error).__name__)
+            return
+        _logger.info("late sbx discovery finished; status updated")
+        status.apply(snapshot)
+
+    asyncio.get_running_loop().create_task(apply())
 
 
 async def _prune_loop(engine: OperationEngine, history: OperationHistory) -> None:

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import cast
 
 from sbx_studio.library.models import Image
-from sbx_studio.library.service import Library, LibraryService
+from sbx_studio.library.service import Library
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.platform.http import (
     DownloadProgress,
@@ -127,12 +127,17 @@ class HttpMetadataFetcher:
         return response.json()
 
 
-def library_checker(service: LibraryService) -> LibraryChecker:
-    """Проверка библиотеки тем, что даёт пакет библиотеки (`FR-LIB-05`)."""
+def library_checker(bound: Library) -> LibraryChecker:
+    """Проверка библиотеки тем, что даёт пакет библиотеки (`FR-LIB-05`).
+
+    Как и порт входов, привязана к библиотеке, снятой при создании службы:
+    операция проверяет ту библиотеку, какой была подана, даже если текущая
+    сменилась, пока операция ждала очереди.
+    """
 
     async def check(ctx: OperationContext) -> list[Issue]:
         del ctx  # точки отмены между шагами делает сама служба рендера
-        return await asyncio.to_thread(lambda: service.current().validate().issues)
+        return await asyncio.to_thread(lambda: bound.validate().issues)
 
     return check
 

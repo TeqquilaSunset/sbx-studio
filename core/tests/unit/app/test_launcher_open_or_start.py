@@ -200,6 +200,24 @@ def test_open_or_start_raises_when_core_never_ready(tmp_path: Path) -> None:
             os.environ["SBX_FAKE_CORE_CRASH"] = env_marker
 
 
+def test_open_or_start_kills_core_when_never_ready(tmp_path: Path) -> None:
+    """Ядро, не сообщившее готовность, завершается: пусковая команда не оставляет сирот."""
+    with pytest.raises(launcher.LauncherError, match="did not report ready"):
+        launcher.open_or_start(
+            data_dir=tmp_path,
+            opener=lambda url: None,
+            core_command=[sys.executable, "-c", "import time; time.sleep(60)"],
+            ready_timeout_s=1.0,
+        )
+    time.sleep(0.3)
+    sleepers = [
+        proc.info["pid"]
+        for proc in psutil.process_iter(["pid", "cmdline"])
+        if proc.info["cmdline"] and "time.sleep(60)" in " ".join(proc.info["cmdline"])
+    ]
+    assert sleepers == []
+
+
 def test_default_core_command_runs_cli_module_in_development() -> None:
     """В обычном окружении ядро запускается модулем cli."""
     assert launcher._default_core_command() == [sys.executable, "-m", "sbx_studio.cli"]

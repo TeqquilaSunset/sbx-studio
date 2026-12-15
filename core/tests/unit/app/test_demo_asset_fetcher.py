@@ -18,6 +18,7 @@ from sbx_studio.app.demo import (
     DEMO_ASSET_FAIL_CODE,
     DEMO_FAILING_IMAGES,
     DemoAssetFetcher,
+    _image_of,
 )
 from sbx_studio.render.ports import AssetRef
 from sbx_studio.shared.problems import CodeError
@@ -103,3 +104,10 @@ async def test_cancel_stops_fetch_without_orphans(tmp_path: Path) -> None:
     await asyncio.sleep(0)
     pending = [item for item in asyncio.all_tasks() if item is not asyncio.current_task()]
     assert not pending
+
+
+def test_image_of_ignores_images_in_data_dir_path() -> None:
+    """Маркер сбоя ищется после `.studio`, а не по первому `images` в пути."""
+    destination = Path("C:/data/images/x/demo-library/.studio/images/demo-asset-fail/kit/a.tgz")
+    assert _image_of(destination) == "demo-asset-fail"
+    assert _image_of(Path("C:/plain/library/groups/pypi.yaml")) is None

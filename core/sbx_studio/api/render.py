@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import NoReturn, Protocol
 
 from fastapi import APIRouter
@@ -48,7 +49,8 @@ def build_render_router(service: RenderOperations) -> APIRouter:
     @router.post("/images/{image_id}/render", status_code=202, response_model=Operation)
     async def submit_render(image_id: str) -> Operation:
         try:
-            service.ensure_image(image_id)
+            # Чтение документа библиотеки — в потоке, как в остальных маршрутах.
+            await asyncio.to_thread(service.ensure_image, image_id)
         except CodeError as error:
             _as_not_found(error)
         return await service.submit_render(image_id)
@@ -56,7 +58,7 @@ def build_render_router(service: RenderOperations) -> APIRouter:
     @router.post("/images/{image_id}/validate", status_code=202, response_model=Operation)
     async def submit_validate(image_id: str) -> Operation:
         try:
-            service.ensure_image(image_id)
+            await asyncio.to_thread(service.ensure_image, image_id)
         except CodeError as error:
             _as_not_found(error)
         return await service.submit_validate(image_id)
@@ -64,7 +66,7 @@ def build_render_router(service: RenderOperations) -> APIRouter:
     @router.get("/images/{image_id}/render", response_model=dict[str, object])
     async def read_render(image_id: str) -> dict[str, object]:
         try:
-            return service.read_manifest(image_id)
+            return await asyncio.to_thread(service.read_manifest, image_id)
         except CodeError as error:
             _as_not_found(error)
 

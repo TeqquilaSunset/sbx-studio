@@ -46,6 +46,12 @@ packages = ["sbx_studio"]
 # Собранный интерфейс (копия web/dist) не хранится в git, но должен попасть в колесо.
 artifacts = ["sbx_studio/webui/**"]
 
+# Демо-данные (10.12): в репозитории — fixtures/, в колесе для PyPI — внутри пакета,
+# под теми именами, что читает app/demo.py и что несёт заморозка (10.13).
+[tool.hatch.build.targets.wheel.force-include]
+"../fixtures/demo-library" = "sbx_studio/demo_library"
+"../fixtures/sbx" = "sbx_studio/demo_records"
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

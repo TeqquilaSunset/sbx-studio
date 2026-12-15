@@ -164,3 +164,29 @@ def test_demo_certificate_is_parseable_long_lived_and_keyless() -> None:
     common_name = certificate.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
     assert common_name[0].value == "sbx-studio Demo CA"
     assert certificate.not_valid_after_utc - datetime.now(tz=UTC) > timedelta(days=3650)
+
+
+def test_copy_demo_library_repairs_partial_copy(tmp_path: Path) -> None:
+    """Прерванная копия дописывается; существующие файлы не перезаписываются."""
+    assert copy_demo_library(tmp_path) is True
+    lost = tmp_path / "images" / "demo-shell.yaml"
+    lost.unlink()
+    manifest = tmp_path / "library.yaml"
+    manifest.write_text("# user edit\n" + manifest.read_text(encoding="utf-8"), "utf-8")
+
+    assert copy_demo_library(tmp_path) is True  # дописан один файл
+    assert lost.is_file()
+    assert manifest.read_text(encoding="utf-8").startswith("# user edit\n")
+    assert copy_demo_library(tmp_path) is False  # дальше копия полная
+
+
+def test_copy_demo_library_restores_manifest_without_overwriting(tmp_path: Path) -> None:
+    """Удалённый манифест восстанавливается, правки пользователя — нет."""
+    assert copy_demo_library(tmp_path) is True
+    group = tmp_path / "groups" / "pypi.yaml"
+    group.write_text("# user edit\n" + group.read_text(encoding="utf-8"), "utf-8")
+    (tmp_path / "library.yaml").unlink()
+
+    assert copy_demo_library(tmp_path) is True
+    assert (tmp_path / "library.yaml").is_file()
+    assert group.read_text(encoding="utf-8").startswith("# user edit\n")
