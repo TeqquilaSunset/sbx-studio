@@ -1,0 +1,227 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { vi, describe, expect, it } from 'vitest'
+
+import '@/app/i18n'
+
+import ruCommon from '@/locales/ru/common.json'
+import ruUi from '@/locales/ru/ui.json'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
+import { Dialog } from '@/shared/ui/dialog'
+
+function DialogHarness({
+  onClose,
+  onConfirm,
+  ...props
+}: {
+  onClose?: () => void
+  onConfirm?: () => void
+  destructive?: boolean
+  requireName?: string
+  consequences?: string[]
+  keeps?: string[]
+}) {
+  const [open, setOpen] = useState(true)
+  return (
+    <ConfirmDialog
+      open={open}
+      onClose={() => {
+        setOpen(false)
+        onClose?.()
+      }}
+      onConfirm={() => {
+        onConfirm?.()
+      }}
+      title={ruUi.dialog.confirmTitle}
+      description={ruUi.dialog.confirmText}
+      {...props}
+    />
+  )
+}
+
+describe('Dialog', () => {
+  it('роль dialog, заголовок связан, aria-modal', () => {
+    render(
+      <Dialog open onClose={() => {}} title={ruUi.dialog.confirmTitle}>
+        {ruUi.dialog.confirmText}
+      </Dialog>,
+    )
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(screen.getByText(ruUi.dialog.confirmText)).toBeInTheDocument()
+  })
+
+  it('закрыт — ничего не рисует', () => {
+    render(
+      <Dialog
+        open={false}
+        onClose={() => {}}
+        title={ruUi.dialog.confirmTitle}
+      />,
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('Escape закрывает', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(<Dialog open onClose={onClose} title={ruUi.dialog.confirmTitle} />)
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('Tab не выходит за пределы диалога', async () => {
+    const user = userEvent.setup()
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title={ruUi.dialog.confirmTitle}
+        footer={<button type="button">{ruCommon.actions.confirm}</button>}
+      >
+        <button type="button">{ruCommon.actions.open}</button>
+      </Dialog>,
+    )
+    const dialog = screen.getByRole('dialog')
+    const close = screen.getByRole('button', { name: ruCommon.actions.close })
+    // Панель получает фокус при открытии
+    expect(dialog).toHaveFocus()
+    // Обход по кругу: закрыть → содержимое → подвал → снова закрыть
+    await user.tab()
+    expect(close).toHaveFocus()
+    await user.tab()
+    expect(
+      screen.getByRole('button', { name: ruCommon.actions.open }),
+    ).toHaveFocus()
+    await user.tab()
+    expect(
+      screen.getByRole('button', { name: ruCommon.actions.confirm }),
+    ).toHaveFocus()
+    await user.tab()
+    expect(close).toHaveFocus()
+    // В обратную сторону — тоже
+    await user.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(
+      screen.getByRole('button', { name: ruCommon.actions.confirm }),
+    ).toHaveFocus()
+    expect(dialog).toBeInTheDocument()
+  })
+
+  it('фокус возвращается на открывший элемент после закрытия', async () => {
+    const user = userEvent.setup()
+    function Harness() {
+      const [open, setOpen] = useState(false)
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            {ruCommon.actions.open}
+          </button>
+          <Dialog
+            open={open}
+            onClose={() => setOpen(false)}
+            title={ruUi.dialog.confirmTitle}
+          />
+        </div>
+      )
+    }
+    render(<Harness />)
+    await user.click(
+      screen.getByRole('button', { name: ruCommon.actions.open }),
+    )
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: ruCommon.actions.open }),
+    ).toHaveFocus()
+  })
+
+  it('клик по подложке закрывает', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(<Dialog open onClose={onClose} title={ruUi.dialog.confirmTitle} />)
+    const overlay = screen.getByRole('dialog').parentElement?.firstElementChild
+    if (overlay) {
+      await user.click(overlay)
+    }
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+})
+
+describe('ConfirmDialog', () => {
+  it('подтверждение и отмена', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    const onClose = vi.fn()
+    render(<DialogHarness onConfirm={onConfirm} onClose={onClose} />)
+    await user.click(
+      screen.getByRole('button', { name: ruCommon.actions.confirm }),
+    )
+    expect(onConfirm).toHaveBeenCalledOnce()
+    await user.click(
+      screen.getByRole('button', { name: ruCommon.actions.cancel }),
+    )
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('перечень последствий: что пропадёт и что сохранится', () => {
+    render(
+      <DialogHarness
+        destructive
+        consequences={[ruUi.dialog.consequence1, ruUi.dialog.consequence2]}
+        keeps={[ruUi.dialog.keep1]}
+      />,
+    )
+    expect(screen.getByText(ruUi.dialog.consequencesTitle)).toBeInTheDocument()
+    expect(screen.getByText(ruUi.dialog.consequence1)).toBeInTheDocument()
+    expect(screen.getByText(ruUi.dialog.consequence2)).toBeInTheDocument()
+    expect(screen.getByText(ruUi.dialog.keepsTitle)).toBeInTheDocument()
+  })
+
+  it('разрушающее действие: кнопка неактивна до совпадения имени', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    render(
+      <DialogHarness
+        destructive
+        requireName="corp-oc 1.0.0"
+        onConfirm={onConfirm}
+      />,
+    )
+    const confirm = screen.getByRole('button', { name: ruUi.dialog.delete })
+    expect(confirm).toBeDisabled()
+    const input = screen.getByLabelText(ruUi.dialog.nameLabel)
+    await user.type(input, 'corp-oc')
+    expect(confirm).toBeDisabled()
+    await user.type(input, ' 1.0.0')
+    expect(input).toHaveValue('corp-oc 1.0.0')
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+    expect(onConfirm).toHaveBeenCalledOnce()
+  })
+
+  it('Ctrl+Enter подтверждает при совпадении имени', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    render(
+      <DialogHarness
+        destructive
+        requireName="corp-oc 1.0.0"
+        onConfirm={onConfirm}
+      />,
+    )
+    await user.type(
+      screen.getByLabelText(ruUi.dialog.nameLabel),
+      'corp-oc 1.0.0',
+    )
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onConfirm).toHaveBeenCalledOnce()
+  })
+
+  it('поле имени получает фокус при открытии', async () => {
+    render(<DialogHarness destructive requireName="corp-oc 1.0.0" />)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getByLabelText(ruUi.dialog.nameLabel)).toHaveFocus()
+  })
+})

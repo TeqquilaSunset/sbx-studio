@@ -1,0 +1,313 @@
+"""Клиент CLI: одна точка вызова ``sbx`` — по методу на команду ранних экранов (T-1.3.2).
+
+``SbxApi`` — общий протокол клиента и подделки (демо-режим, тесты). Исполняемый
+файл задаётся адаптеру: строка (имя в PATH или путь) либо префикс из нескольких
+аргументов — так тесты подставляют ``[python, tools/fake_sbx.py]`` (TD-11).
+
+Значения ключей передаются только стандартным вводом (NFR-SEC-07); таймауты —
+по классам из 10.5.3; строки вывода долгих команд уходят в ``on_output``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any, Protocol, cast
+
+from pydantic import JsonValue
+
+from sbx_studio.platform.processes import (
+    TIMEOUT_FAST_S,
+    TIMEOUT_LONG_S,
+    TIMEOUT_NORMAL_S,
+    OutputCallback,
+    ProcessResult,
+    ProcessRunner,
+)
+from sbx_studio.sbx.models import (
+    DiagnoseReport,
+    KitBuilderStatus,
+    KitValidateResult,
+    PolicyLog,
+    PolicyRules,
+    PortMapping,
+    SandboxInfo,
+    SandboxSummary,
+    SecretsList,
+    TemplateImage,
+    VersionInfo,
+)
+from sbx_studio.sbx.parsers import (
+    FAKE_STDERR_BUILD_FAILED,
+    FAKE_STDERR_EXIT_125,
+    SbxError,
+    combine_fragments,
+    filter_service_templates,
+    parse_diagnose,
+    parse_json,
+    parse_kit_builder_status,
+    parse_kit_validate,
+    parse_policy_log,
+    parse_policy_rules,
+    parse_ports,
+    parse_sandbox_info,
+    parse_sandboxes,
+    parse_secrets,
+    parse_templates,
+    parse_version,
+    raw_fragment,
+)
+from sbx_studio.shared.text import Params
+
+# --- сборка аргументов (общая для клиента и подделки) -----------------------
+
+
+def version_args() -> list[str]:
+    return ["version", "--json"]
+
+
+def list_sandboxes_args() -> list[str]:
+    return ["ls", "--format", "json"]
+
+
+def inspect_args(name: str) -> list[str]:
+    return ["inspect", name, "--format", "json"]
+
+
+def list_templates_args() -> list[str]:
+    return ["template", "ls", "--json"]
+
+
+def policy_list_args() -> list[str]:
+    return ["policy", "ls", "--json"]
+
+
+def policy_log_args(limit: int) -> list[str]:
+    return ["policy", "log", "--json", "--limit", str(limit)]
+
+
+def list_secrets_args(sandbox: str | None) -> list[str]:
+    args = ["secret", "ls"]
+    if sandbox:
+        args += ["--sandbox", sandbox]
+    args.append("--json")
+    return args
+
+
+def diagnose_args() -> list[str]:
+    return ["diagnose", "--json"]
+
+
+def list_ports_args(name: str) -> list[str]:
+    return ["port", "ls", name, "--format", "json"]
+
+
+def kit_builder_status_args() -> list[str]:
+    return ["kit", "builder", "status"]
+
+
+def kit_validate_args(path: str, *, offline: bool = False) -> list[str]:
+    args = ["kit", "validate", path]
+    if offline:
+        args.append("--offline")
+    return args
+
+
+class SbxApi(Protocol):
+    """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``."""
+
+    def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
+
+    def list_sandboxes(
+        self, *, on_output: OutputCallback | None = None
+    ) -> list[SandboxSummary]: ...
+
+    def inspect(self, name: str, *, on_output: OutputCallback | None = None) -> SandboxInfo: ...
+
+    def list_templates(self, *, on_output: OutputCallback | None = None) -> list[TemplateImage]: ...
+
+    def policy_list(self, *, on_output: OutputCallback | None = None) -> PolicyRules: ...
+
+    def policy_log(
+        self, limit: int = 20, *, on_output: OutputCallback | None = None
+    ) -> PolicyLog: ...
+
+    def list_secrets(
+        self, sandbox: str | None = None, *, on_output: OutputCallback | None = None
+    ) -> SecretsList: ...
+
+    def diagnose(self, *, on_output: OutputCallback | None = None) -> DiagnoseReport: ...
+
+    def list_ports(
+        self, name: str, *, on_output: OutputCallback | None = None
+    ) -> list[PortMapping]: ...
+
+    def kit_builder_status(
+        self, *, on_output: OutputCallback | None = None
+    ) -> KitBuilderStatus: ...
+
+    def kit_validate(
+        self, path: str, *, offline: bool = False, on_output: OutputCallback | None = None
+    ) -> KitValidateResult: ...
+
+
+class SbxClient:
+    """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы."""
+
+    def __init__(
+        self,
+        *,
+        runner: ProcessRunner,
+        executable: str | Sequence[str] = "sbx",
+        env_extra: dict[str, str] | None = None,
+    ) -> None:
+        self._runner = runner
+        self._executable = [executable] if isinstance(executable, str) else list(executable)
+        self._env_extra = env_extra
+
+    def prefix(self) -> list[str]:
+        return list(self._executable)
+
+    def _run(
+        self,
+        args: Sequence[str],
+        *,
+        stdin: bytes | None = None,
+        timeout: float | None = TIMEOUT_NORMAL_S,
+        on_output: OutputCallback | None = None,
+    ) -> ProcessResult:
+        return self._runner.run(
+            [*self._executable, *args],
+            stdin=stdin,
+            timeout=timeout,
+            env_extra=self._env_extra,
+            on_output=on_output,
+        )
+
+    def _run_and_parse_json(
+        self,
+        args: Sequence[str],
+        *,
+        what: str,
+        stdin: bytes | None = None,
+        timeout: float | None = TIMEOUT_NORMAL_S,
+        on_output: OutputCallback | None = None,
+    ) -> Any:
+        result = self._run(args, stdin=stdin, timeout=timeout, on_output=on_output)
+        return self._payload(result, args, what)
+
+    def _payload(self, result: ProcessResult, args: Sequence[str], what: str) -> Any:
+        """Проверяет исход вызова и разбирает JSON из стандартного вывода."""
+        if result.timed_out:
+            raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
+        if result.exit_code != 0:
+            raise SbxError(
+                "sbx.command_failed",
+                _params(args, result.exit_code),
+                f"{what}: sbx exited with code {result.exit_code}",
+                raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
+                exit_code=result.exit_code,
+            )
+        return parse_json(result.stdout, what=what, raw=result.stdout + result.stderr)
+
+    # --- команды ранних экранов --------------------------------------------
+
+    def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo:
+        payload = self._run_and_parse_json(
+            version_args(), what="version", timeout=TIMEOUT_FAST_S, on_output=on_output
+        )
+        return parse_version(payload, raw="")
+
+    def list_sandboxes(self, *, on_output: OutputCallback | None = None) -> list[SandboxSummary]:
+        payload = self._run_and_parse_json(
+            list_sandboxes_args(), what="ls", timeout=TIMEOUT_FAST_S, on_output=on_output
+        )
+        return parse_sandboxes(payload, raw="")
+
+    def inspect(self, name: str, *, on_output: OutputCallback | None = None) -> SandboxInfo:
+        payload = self._run_and_parse_json(
+            inspect_args(name), what="inspect", timeout=TIMEOUT_FAST_S, on_output=on_output
+        )
+        return parse_sandbox_info(payload, raw="")
+
+    def list_templates(self, *, on_output: OutputCallback | None = None) -> list[TemplateImage]:
+        payload = self._run_and_parse_json(
+            list_templates_args(), what="template ls", on_output=on_output
+        )
+        return filter_service_templates(parse_templates(payload, raw=""))
+
+    def policy_list(self, *, on_output: OutputCallback | None = None) -> PolicyRules:
+        payload = self._run_and_parse_json(
+            policy_list_args(), what="policy ls", on_output=on_output
+        )
+        return parse_policy_rules(payload, raw="")
+
+    def policy_log(self, limit: int = 20, *, on_output: OutputCallback | None = None) -> PolicyLog:
+        payload = self._run_and_parse_json(
+            policy_log_args(limit), what="policy log", on_output=on_output
+        )
+        return parse_policy_log(payload, raw="")
+
+    def list_secrets(
+        self, sandbox: str | None = None, *, on_output: OutputCallback | None = None
+    ) -> SecretsList:
+        payload = self._run_and_parse_json(
+            list_secrets_args(sandbox), what="secret ls", on_output=on_output
+        )
+        return parse_secrets(payload, raw="")
+
+    def diagnose(self, *, on_output: OutputCallback | None = None) -> DiagnoseReport:
+        payload = self._run_and_parse_json(diagnose_args(), what="diagnose", on_output=on_output)
+        return parse_diagnose(payload, raw="")
+
+    def list_ports(
+        self, name: str, *, on_output: OutputCallback | None = None
+    ) -> list[PortMapping]:
+        payload = self._run_and_parse_json(
+            list_ports_args(name), what="port ls", timeout=TIMEOUT_FAST_S, on_output=on_output
+        )
+        return parse_ports(payload, raw="")
+
+    def kit_builder_status(self, *, on_output: OutputCallback | None = None) -> KitBuilderStatus:
+        """Статус сборщика: машинного флага нет (камень 13) — разбор текста."""
+        args = kit_builder_status_args()
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        if result.timed_out:
+            raise SbxError("sbx.timeout", _timeout_params(args), "kit builder status timed out")
+        if result.exit_code != 0:
+            raise SbxError(
+                "sbx.command_failed",
+                _params(args, result.exit_code),
+                f"kit builder status: sbx exited with code {result.exit_code}",
+                raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
+                exit_code=result.exit_code,
+            )
+        return parse_kit_builder_status(result.stdout)
+
+    def kit_validate(
+        self, path: str, *, offline: bool = False, on_output: OutputCallback | None = None
+    ) -> KitValidateResult:
+        """Проверка кита; сборка кита через buildx — длительная команда без таймаута."""
+        args = kit_validate_args(path, offline=offline)
+        result = self._run(args, timeout=TIMEOUT_LONG_S, on_output=on_output)
+        text = "\n".join(part for part in (result.stdout, result.stderr) if part)
+        if result.timed_out:
+            raise SbxError("sbx.timeout", _timeout_params(args), "kit validate timed out")
+        return parse_kit_validate(text, exit_code=result.exit_code)
+
+
+def _params(args: Sequence[str], exit_code: int | None) -> Params:
+    """Параметры ошибки: аргументы и код выхода; список строк валиден как JsonValue."""
+    return {"args": cast(JsonValue, list(args)), "exitCode": exit_code}
+
+
+def _timeout_params(args: Sequence[str]) -> Params:
+    return {"args": cast(JsonValue, list(args))}
+
+
+__all__ = [
+    "FAKE_STDERR_BUILD_FAILED",
+    "FAKE_STDERR_EXIT_125",
+    "SbxApi",
+    "SbxClient",
+    "SbxError",
+]

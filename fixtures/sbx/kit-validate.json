@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "kit",
+    "validate",
+    "./definitely-missing-kit",
+    "--offline"
+  ],
+  "exitCode": 1,
+  "durationMs": 125,
+  "stdout": "",
+  "stderr": "error: kit path ./definitely-missing-kit does not exist\n  try: sbx kit validate --help\n",
+  "recordedAt": "2026-12-14T16:44:45Z",
+  "redactions": []
+}

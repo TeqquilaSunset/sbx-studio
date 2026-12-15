@@ -1,0 +1,6 @@
+# Списки без отступа (indentless-стиль).
+schema: 1
+title: Без отступа списков
+hosts:
+- alpha.example.com
+- beta.example.com

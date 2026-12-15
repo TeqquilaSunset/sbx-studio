@@ -40,21 +40,31 @@ _ALL_ARCHES = frozenset({AssetArch.X64, AssetArch.ARM64})
 
 
 class _Rules:
-    """Копилка замечаний одного файла данных; тело ошибки называет файл."""
+    """Копилка замечаний одного файла данных; тело ошибки называет файл.
+
+    Пояснение разработчику каталога — английский технический текст — уходит
+    в `technical` тела ошибки; в подробностях остаются коды и параметры,
+    чтобы интерфейс переводил их по словарю, а не показывал чужой текст.
+    """
 
     def __init__(self, source: str) -> None:
         self._source = source
         self._issues: list[Issue] = []
+        self._notes: list[str] = []
 
-    def add(self, key: str, code: str, hint: str, **params: JsonValue) -> None:
-        self._issues.append(Issue(key=key, code=code, params=params, hint=hint))
+    def add(self, key: str, code: str, note: str, **params: JsonValue) -> None:
+        self._issues.append(Issue(key=key, code=code, params=params))
+        shown = ", ".join(f"{name}={value!r}" for name, value in params.items())
+        self._notes.append(
+            f"{key}: {code} ({shown}) — {note}" if shown else f"{key}: {code} — {note}"
+        )
 
     def raise_if_any(self) -> None:
         if self._issues:
             raise CodeError(
                 ErrorBody(
                     code="catalog.invalid",
-                    technical=f"catalog data is invalid: {self._source}",
+                    technical=f"catalog data is invalid: {self._source}: " + "; ".join(self._notes),
                     details=self._issues,
                 )
             )
@@ -160,6 +170,8 @@ def _check_recipe(
         if check.id in check_ids:
             rules.add(check_key, "catalog.checks.duplicate", "duplicate check id")
         check_ids.add(check.id)
+        _check_placeholders(rules, f"{check_key}.command", check.command, params)
+        _check_placeholders(rules, f"{check_key}.expect", check.expect, params)
         try:
             re.compile(check.expect)
         except re.error:
@@ -170,6 +182,7 @@ def _check_recipe(
             "catalog.checks.empty",
             "tool has no version check",
         )
+    _check_placeholders(rules, f"{record_key}.recipe.instructions", recipe.instructions, params)
     for env_key in recipe.env:
         if not _ENV_KEY.fullmatch(env_key):
             rules.add(
@@ -248,9 +261,11 @@ def _check_agent(rules: _Rules, record_key: str, agent: AgentRecord) -> None:
 def _check_tool(rules: _Rules, record_key: str, tool: ToolRecord) -> None:
     if tool.id != record_key:
         rules.add(f"{record_key}.id", "catalog.id.mismatch", "record id differs from catalog key")
+    schema_valid = True
     try:
         jsonschema.Draft202012Validator.check_schema(tool.params_schema)
     except jsonschema.SchemaError as error:
+        schema_valid = False
         rules.add(
             f"{record_key}.paramsSchema", "catalog.schema.invalid", f"invalid JSON Schema: {error}"
         )
@@ -266,14 +281,16 @@ def _check_tool(rules: _Rules, record_key: str, tool: ToolRecord) -> None:
             "catalog.schema.closed",
             "unknown params must be rejected",
         )
-    try:
-        jsonschema.validate(tool.default_params, tool.params_schema)
-    except jsonschema.ValidationError as error:
-        rules.add(
-            f"{record_key}.defaultParams",
-            "catalog.defaults.invalid",
-            f"defaults do not match params schema: {error.message}",
-        )
+    # Проверять значения по негодной схеме нельзя: сам разбор схемы уронит проверку.
+    if schema_valid:
+        try:
+            jsonschema.validate(tool.default_params, tool.params_schema)
+        except jsonschema.ValidationError as error:
+            rules.add(
+                f"{record_key}.defaultParams",
+                "catalog.defaults.invalid",
+                f"defaults do not match params schema: {error.message}",
+            )
     if tool.version_kind is VersionKind.METADATA:
         if tool.version_source is None:
             rules.add(
@@ -303,14 +320,19 @@ def _check_tool(rules: _Rules, record_key: str, tool: ToolRecord) -> None:
             )
     else:
         rules.add(f"{record_key}.versionKind", "catalog.kind.tool", "tools need a version")
+    params = frozenset(tool.default_params)
     if tool.version_source is not None:
         source_key = f"{record_key}.versionSource"
         _check_url(rules, f"{source_key}.url", tool.version_source.url)
+        _check_placeholders(rules, f"{source_key}.url", tool.version_source.url, params)
         if not _ID.fullmatch(tool.version_source.asset_id):
             rules.add(
                 f"{source_key}.assetId", "catalog.asset.id", "asset id must be lowercase-dashed"
             )
         # assetName — шаблон с подстановками; скобки заменяем, остальное должно быть именем файла
+        _check_placeholders(
+            rules, f"{source_key}.assetName", tool.version_source.asset_name, params
+        )
         resolved_name = re.sub(r"\{[^}]+\}", "x", tool.version_source.asset_name)
         _check_filename(rules, f"{source_key}.assetName", resolved_name)
     for i, release in enumerate(tool.releases):
@@ -322,7 +344,7 @@ def _check_tool(rules: _Rules, record_key: str, tool: ToolRecord) -> None:
         rules,
         record_key,
         tool.recipe,
-        params=frozenset(tool.default_params),
+        params=params,
         asset_ids=asset_ids,
         require_checks=True,
     )
@@ -354,7 +376,7 @@ def build_catalog(agents_data: object, tools_data: object) -> Catalog:
 
 
 def _validate_shape(data: object, root: str, source: str) -> dict[str, object]:
-    """Корень файла — отображение записей; Pydantic разбирайет значения позже."""
+    """Корень файла — отображение записей; Pydantic разбирает значения позже."""
     if not isinstance(data, dict) or not isinstance(data.get(root), dict):
         raise CodeError(
             ErrorBody(

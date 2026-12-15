@@ -1,0 +1,12 @@
+# Сетевая группа: NuGet.org.
+# Хосты — точные домены, шаблоны одним уровнем, IP и CIDR, с портом или без.
+schema: 1
+title: "NuGet.org"
+comment: >
+  Восстановление и установка пакетов, инструменты dotnet,
+  проверка подписей.
+hosts:
+  - api.nuget.org:443
+  - www.nuget.org:443
+  - "*.nuget.org:443"
+probe: https://api.nuget.org/v3/index.json

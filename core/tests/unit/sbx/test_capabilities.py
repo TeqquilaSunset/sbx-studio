@@ -1,0 +1,338 @@
+"""Capabilities (T-1.3.3): таблица по версии, пробы справки, кеш, предупреждения CH-19."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sbx_studio.platform.processes import ProcessResult
+from sbx_studio.sbx.capabilities import Capabilities, HelpProbe
+from sbx_studio.sbx.capability_table import (
+    KEY_POLICY_LOG_JSON,
+    KEY_PORT_GROUP,
+    KEY_VERSION_JSON,
+    PROBES,
+    is_verified,
+    parse_version,
+    table_capabilities,
+)
+from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.models import (
+    ClientVersion,
+    DiagnoseReport,
+    KitBuilderStatus,
+    KitValidateResult,
+    PolicyLog,
+    PolicyRules,
+    PortMapping,
+    SandboxInfo,
+    SandboxSummary,
+    SecretsList,
+    ServerVersion,
+    TemplateImage,
+    VersionInfo,
+)
+from sbx_studio.shared.text import Localized
+
+
+class _StubClient:
+    """Заглушка SbxApi: возвращает заданный ответ version; остальные методы не нужны."""
+
+    def __init__(self, version: VersionInfo) -> None:
+        self._version = version
+
+    def version(self, *, on_output: Any = None) -> VersionInfo:
+        return self._version
+
+    def list_sandboxes(self, *, on_output: Any = None) -> list[SandboxSummary]:
+        raise NotImplementedError
+
+    def inspect(self, name: str, *, on_output: Any = None) -> SandboxInfo:
+        raise NotImplementedError
+
+    def list_templates(self, *, on_output: Any = None) -> list[TemplateImage]:
+        raise NotImplementedError
+
+    def policy_list(self, *, on_output: Any = None) -> PolicyRules:
+        raise NotImplementedError
+
+    def policy_log(self, limit: int = 20, *, on_output: Any = None) -> PolicyLog:
+        raise NotImplementedError
+
+    def list_secrets(self, sandbox: str | None = None, *, on_output: Any = None) -> SecretsList:
+        raise NotImplementedError
+
+    def diagnose(self, *, on_output: Any = None) -> DiagnoseReport:
+        raise NotImplementedError
+
+    def list_ports(self, name: str, *, on_output: Any = None) -> list[PortMapping]:
+        raise NotImplementedError
+
+    def kit_builder_status(self, *, on_output: Any = None) -> KitBuilderStatus:
+        raise NotImplementedError
+
+    def kit_validate(
+        self, path: str, *, offline: bool = False, on_output: Any = None
+    ) -> KitValidateResult:
+        raise NotImplementedError
+
+
+def _versions(client: str, server: str, state: str = "running") -> VersionInfo:
+    return VersionInfo(
+        client=ClientVersion(version=client),
+        server=ServerVersion(version=server, state=state),
+    )
+
+
+def _ok_help(text: str = "") -> ProcessResult:
+    return ProcessResult(
+        exit_code=0, stdout=text or "Flags:\n  --json  output in JSON", stderr="", duration_ms=1
+    )
+
+
+def test_verified_version_uses_table_without_warnings(tmp_path: Path) -> None:
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.56.0", "v0.56.0")), cache_dir=tmp_path
+    )
+
+    snapshot = capabilities.discover()
+
+    assert snapshot.checked_via == "table"
+    assert snapshot.warnings == []
+    assert snapshot.daemon_ready is True
+    assert snapshot.has(KEY_PORT_GROUP)
+    assert snapshot.has(KEY_VERSION_JSON)
+    assert snapshot.capabilities == dict(table_capabilities("v0.56.0") or {})
+
+
+def test_version_outside_verified_range_warns_and_probes_help(tmp_path: Path) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def probe(args: Any) -> ProcessResult:
+        calls.append(tuple(args))
+        return _ok_help()
+
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=probe,
+        cache_dir=tmp_path,
+    )
+
+    snapshot = capabilities.discover()
+
+    codes = [warning.code for warning in snapshot.warnings]
+    assert codes == ["sbx.version_unverified"]
+    assert snapshot.checked_via == "help"
+    assert set(snapshot.capabilities) == {probe.key for probe in PROBES}
+    assert snapshot.capabilities[KEY_PORT_GROUP] is True
+    assert len(calls) == len(PROBES)
+
+
+def test_probe_checks_required_flag_in_help_text(tmp_path: Path) -> None:
+    def probe(args: Any) -> ProcessResult:
+        # В справке нет --json: возможности JSON должны быть недоступны.
+        return ProcessResult(
+            exit_code=0,
+            stdout="Usage: sbx policy log\nFlags:\n  -h, --help",
+            stderr="",
+            duration_ms=1,
+        )
+
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=probe,
+        cache_dir=tmp_path,
+    )
+
+    snapshot = capabilities.discover()
+
+    assert snapshot.capabilities[KEY_POLICY_LOG_JSON] is False
+    assert snapshot.capabilities[KEY_PORT_GROUP] is True  # достаточно кода выхода 0
+
+
+def test_failed_probe_disables_capability(tmp_path: Path) -> None:
+    def probe(args: Any) -> ProcessResult:
+        return ProcessResult(exit_code=2, stdout="", stderr="boom", duration_ms=1)
+
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=probe,
+        cache_dir=tmp_path,
+    )
+
+    snapshot = capabilities.discover()
+
+    assert not any(snapshot.capabilities.values())
+
+
+def test_capabilities_are_cached_per_client_version(tmp_path: Path) -> None:
+    probe_calls: list[tuple[str, ...]] = []
+
+    def probe(args: Any) -> ProcessResult:
+        probe_calls.append(tuple(args))
+        return _ok_help()
+
+    first = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=probe,
+        cache_dir=tmp_path,
+    )
+    first.discover()
+    assert len(probe_calls) == len(PROBES)  # пробы выполнены и закешированы
+
+    second = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=probe,
+        cache_dir=tmp_path,
+    )
+    snapshot = second.discover()
+
+    assert snapshot.checked_via == "cache"
+    assert snapshot.cached_from is not None and snapshot.cached_from.is_file()
+    assert len(probe_calls) == len(PROBES)  # при кеш-попадании пробы не повторяются
+
+
+def test_cache_file_content_is_machine_readable(tmp_path: Path) -> None:
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=lambda _args: _ok_help(),
+        cache_dir=tmp_path,
+    )
+    capabilities.discover()
+
+    cache_file = tmp_path / "capabilities" / "v0.99.0.json"
+    assert cache_file.is_file()
+    document = json.loads(cache_file.read_text(encoding="utf-8"))
+    assert document["version"] == "v0.99.0"
+    assert document["checkedVia"] == "help"
+    assert isinstance(document["capabilities"], dict)
+    assert document["recordedAt"].endswith("Z")
+
+
+def test_unreadable_cache_is_rediscovered(tmp_path: Path) -> None:
+    cache_dir = tmp_path / "capabilities"
+    cache_dir.mkdir()
+    (cache_dir / "v0.99.0.json").write_text("{broken", encoding="utf-8")
+
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=lambda _args: _ok_help(),
+        cache_dir=tmp_path,
+    )
+
+    snapshot = capabilities.discover()
+
+    assert snapshot.checked_via == "help"
+
+
+def test_version_mismatch_warns_and_daemon_not_ready(tmp_path: Path) -> None:
+    """CH-19: клиент 0.55.2 против демона 0.56.0 — предупреждение, демону не доверяем."""
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.55.2", "v0.56.0")), cache_dir=tmp_path
+    )
+
+    snapshot = capabilities.discover()
+
+    codes = [warning.code for warning in snapshot.warnings]
+    assert codes == ["sbx.version_mismatch"]
+    assert snapshot.daemon_ready is False
+
+
+def test_version_mismatch_also_outside_range_gives_two_warnings(tmp_path: Path) -> None:
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.10.0", "v0.56.0")), cache_dir=tmp_path
+    )
+
+    snapshot = capabilities.discover()
+
+    assert [warning.code for warning in snapshot.warnings] == [
+        "sbx.version_mismatch",
+        "sbx.version_unverified",
+    ]
+
+
+def test_stopped_daemon_is_reported(tmp_path: Path) -> None:
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.56.0", "v0.56.0", state="stopped")),
+        cache_dir=tmp_path,
+    )
+
+    snapshot = capabilities.discover()
+
+    assert snapshot.warnings == []
+    assert snapshot.daemon_ready is False
+
+
+def test_discover_is_memoized_until_version_changes() -> None:
+    versions = [_versions("v0.56.0", "v0.56.0"), _versions("v0.99.0", "v0.99.0")]
+    client = _StubClient(versions[0])
+    capabilities = Capabilities(client=client)
+
+    first = capabilities.discover()
+    second = capabilities.discover()
+
+    assert first is second
+
+    client._version = versions[1]
+    forced = capabilities.discover(force=True)
+    assert [warning.code for warning in forced.warnings] == ["sbx.version_unverified"]
+
+
+def test_capability_table_helpers() -> None:
+    assert parse_version("v0.56.0") == (0, 56, 0)
+    assert parse_version("0.55.2") == (0, 55, 2)
+    assert parse_version("garbage") is None
+    assert is_verified("v0.56.0")
+    assert is_verified("v0.55.2")
+    assert not is_verified("v0.55.1")
+    assert not is_verified("v0.57.0")
+    assert table_capabilities("v0.55.2") is not None
+    assert table_capabilities("v0.54.0") is None
+
+
+def test_help_probe_runs_through_real_process(tmp_path: Path) -> None:
+    """Стандартная проба запускает процесс: python -c печатает справку (без настоящего sbx)."""
+    import sys
+
+    from sbx_studio.platform.processes import ProcessRunner
+    from sbx_studio.sbx.capabilities import make_help_probe
+
+    runner = ProcessRunner()
+    helper = tmp_path / "help_probe.py"
+    helper.write_text("import sys; print('Flags:\\n  --json  output')", encoding="utf-8")
+
+    probe: HelpProbe = make_help_probe(runner, [sys.executable, str(helper)])
+    capabilities = Capabilities(
+        client=_StubClient(_versions("v0.99.0", "v0.99.0")),
+        probe=probe,
+    )
+
+    snapshot = capabilities.discover()
+
+    assert snapshot.capabilities[KEY_PORT_GROUP] is True
+    assert snapshot.capabilities[KEY_VERSION_JSON] is True
+
+
+def test_stub_client_satisfies_api_protocol() -> None:
+    """Заглушка типизирована как SbxApi: интерфейс клиента и подделки совпадает."""
+    stub: SbxApi = _StubClient(_versions("v0.56.0", "v0.56.0"))
+    assert isinstance(stub.version(), VersionInfo)
+
+
+def test_warning_localized_has_params() -> None:
+    warning = Localized(
+        code="sbx.version_mismatch", params={"client": "v0.55.2", "server": "v0.56.0"}
+    )
+    assert warning.params["client"] == "v0.55.2"
+
+
+@pytest.mark.parametrize(
+    ("client", "server", "expected"),
+    [("v0.55.2", "v0.55.2", True), ("v0.56.0", "v0.56.0", True), ("v0.55.2", "v0.56.0", False)],
+)
+def test_daemon_ready_matrix(tmp_path: Path, client: str, server: str, expected: bool) -> None:
+    capabilities = Capabilities(client=_StubClient(_versions(client, server)), cache_dir=tmp_path)
+    assert capabilities.discover().daemon_ready is expected

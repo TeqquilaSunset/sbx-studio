@@ -1,0 +1,26 @@
+# Провайдер моделей: корпоративный Open WebUI.
+# Значение ключа не хранится — только домен и имя переменной (5.2.3).
+schema: 1
+title: "Корпоративный Open WebUI"
+endpoint: "https://ai.example.local/api/v1"
+auth:
+  secret:
+    host: ai.example.local
+    env: OPENWEBUI_API_KEY
+network:
+  groups:
+    - openwebui
+  hostServices:
+    - localhost:1234
+certificates:
+  - corp-root-ca
+models:
+  - id: qwen3-coder:30b
+    title: Qwen3 Coder 30B
+    context: 262144
+    output: 64000
+defaultModel: qwen3-coder:30b
+agent:
+  opencode:
+    name: "Open WebUI"
+    npm: "@ai-sdk/openai-compatible"

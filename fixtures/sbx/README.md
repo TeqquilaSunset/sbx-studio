@@ -50,6 +50,7 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 |---|---|---|
 | `version.json` | `version --json` | JSON: версии клиента и демона |
 | `ls.json` | `ls --format json` | JSON: массив песочниц |
+| `inspect.json` | `inspect dotnet10 --format json` | JSON: карточка остановленной песочницы |
 | `template-ls.json` | `template ls --json` | JSON: массив шаблонов |
 | `policy-ls.json` | `policy ls --json` | JSON: правила сети |
 | `policy-log.json` | `policy log --json --limit 20` | JSON: журнал отсечённых (на момент записи пуст) |
@@ -57,3 +58,4 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `diagnose.json` | `diagnose --json` | JSON: отчёт диагностики |
 | `port-ls.json` | `port ls dotnet10 --format json` | JSON: порты песочницы |
 | `kit-builder-status.json` | `kit builder status` | текст без машинного флага (у команды нет `--format`/`--json`) |
+| `kit-validate.json` | `kit validate ./definitely-missing-kit --offline` | ошибка: пути не существует, код 1 (записан запасной исход — валидация существующего кита v3 запускает сборку) |

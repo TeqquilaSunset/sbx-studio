@@ -14,3 +14,7 @@
 *.dll binary
 *.node binary
 *.pdf binary
+
+# Корпус CH-04 и демо-библиотека: байты файлов значимы, git не нормализует переводы строк
+fixtures/yaml-corpus/** -text
+fixtures/demo-library/** -text
