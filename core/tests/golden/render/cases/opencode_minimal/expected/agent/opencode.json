@@ -1,0 +1,19 @@
+{
+  "provider": {
+    "lmstudio": {
+      "name": "LM Studio (local)",
+      "options": {
+        "baseURL": "http://localhost:1234/v1"
+      },
+      "models": {
+        "qwen3-coder:30b": {
+          "limit": {
+            "context": 262144,
+            "output": 64000
+          }
+        }
+      }
+    }
+  },
+  "model": "qwen3-coder:30b"
+}

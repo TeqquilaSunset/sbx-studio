@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "image": {
+    "name": "opencode_tools"
+  },
+  "inputs": {
+    "image": "4f3d195b86e28209cb07b5cac0cc0d6c1c99fe04f58aad108c3e9902b09a1157",
+    "groups": {
+      "github": "ff32871c0046fc4c5399ad5305d0177061a05ef7afb3406dc1d9a9f7489cc63a",
+      "npm": "5c239072cb4ea65021a615f29d56269ffab2980fe1af63972d990029a3e1f778",
+      "nuget": "29590b4d0b63ca8126e82a338a5831a05e2030cb977e967113811aa8ecbd5aca",
+      "opencode": "5e4b871f3c36b1bc7d436badb7ec7f25fd8b893484a87c09936a0cd8b1e1579c",
+      "pypi": "6123b2d9753b878df2a47c81bfda10436c93e04e7111ea58abaf5f627acb22ae"
+    },
+    "provider": {
+      "name": "corp",
+      "sha256": "e00a565c065040f02d866de9e71a440d40464ddb1f1650351539532248a6ff33"
+    },
+    "certificates": {
+      "corp-ca": "a8ed19f4445350e91cf636c04551558896b3768747c3bbb91d565ca15de6458d"
+    },
+    "catalog": "28031a71759b51120abadabfc91c00e22724051525995678b3206f3c4f038afe",
+    "arch": "x64"
+  },
+  "outputs": {
+    "agent/opencode.json": "5ca70949818214eaeb967108c9f801f784f965438a72cec7baa42a61d5963b21",
+    "checks.sh": "9bac5bc79292f05a0574761b6c148c5c017aa64e1e273fa18a76ba264c1e3ffa",
+    "instructions.md": "a12a73b5cf6f2b2163a1f3c41d2fab5b6f0bf3c160e92e169e7f293bb0100d0a",
+    "kit.dockerfile": "22b5f584a675f5e24583f6dfaf605736adbb56d4763a8f4f38d9211380f70283",
+    "kit.yaml": "81f797ff3cafb39dbb8f5b8f83eb977dafe3307a3c47ff6d7ada437db13fe26c"
+  },
+  "assets": [
+    {
+      "target": "assets/cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only.tar.gz",
+      "digest": "cd959f38722c05b785b263c2514ef9fae32ee0f216de415986e673d6af73dda7",
+      "algorithm": "sha256",
+      "size": null
+    },
+    {
+      "target": "assets/dotnet-sdk-10.0.405-linux-x64.tar.gz",
+      "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-linux-x64.tar.gz",
+      "digest": "04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5",
+      "algorithm": "sha512",
+      "size": null
+    },
+    {
+      "target": "assets/node-v26.15.0-linux-x64.tar.gz",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz",
+      "digest": "a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0",
+      "algorithm": "sha256",
+      "size": null
+    },
+    {
+      "target": "assets/opencode-linux-x64-baseline.tar.gz",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-baseline.tar.gz",
+      "digest": "44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def",
+      "algorithm": "sha256",
+      "size": 134247627
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+schema: 1
+title: Corp Open WebUI
+endpoint: https://corp.example.local/api/v1
+auth:
+  secret:
+    host: corp.example.local
+    env: CORP_API_KEY
+network:
+  groups: [opencode, nuget]
+  hostServices:
+    - localhost:4097
+certificates: [corp-ca]
+models:
+  - id: qwen3-coder:30b
+    context: 262144
+    output: 64000
+  - id: qwen4-35b-a3b-oq4e-mtp
+    context: 360000
+    output: 64000
+defaultModel: qwen3-coder:30b
+agent:
+  opencode:
+    name: Corp Open WebUI
+    npm: "@ai-sdk/openai-compatible"

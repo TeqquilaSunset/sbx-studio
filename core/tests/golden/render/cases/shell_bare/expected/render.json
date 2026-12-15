@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "image": {
+    "name": "shell_bare"
+  },
+  "inputs": {
+    "image": "8dfd7d183016593044539df6be6c97f38c2fab1d64cde8a8fb520171b671e3e5",
+    "groups": {},
+    "provider": null,
+    "certificates": {},
+    "catalog": "28031a71759b51120abadabfc91c00e22724051525995678b3206f3c4f038afe",
+    "arch": "x64"
+  },
+  "outputs": {
+    "checks.sh": "7e87ec480e84d4e739f665d1735bb1afd8a7b638446363b1fea69e271f72177b",
+    "instructions.md": "e3873aaee53a781f3aa2dd5b5b2b168a4e02a42397a8d470e610986d4dd40d2a",
+    "kit.dockerfile": "c2014e6c5473f9c55a807a3e484487b2e747da6507bc5f1559621f142aa83baf",
+    "kit.yaml": "ba1f3e1867c2aada721dabbd4b84d7c7cd8a5e47c2a18ce65a29f437a51a541a"
+  },
+  "assets": []
+}

@@ -1,0 +1,21 @@
+schema: 1
+title: Shell with node and python
+version: "0.3.0"
+agent:
+  kind: shell
+tools:
+  - node
+  - python
+network:
+  groups: [npm, pypi]
+  allow:
+    - mirror.example.com:443
+  deny:
+    - telemetry.example.com
+  hostServices:
+    - localhost:7800
+    - localhost:1234
+env:
+  NPM_CONFIG_UPDATE_NOTIFIER: "false"
+server:
+  autostart: false
