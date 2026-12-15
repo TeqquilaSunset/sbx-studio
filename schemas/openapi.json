@@ -1433,6 +1433,185 @@
           }
         }
       }
+    },
+    "/api/v1/onboarding": {
+      "get": {
+        "summary": "Read Onboarding",
+        "operationId": "read_onboarding_api_v1_onboarding_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/steps/{step_id}": {
+      "post": {
+        "summary": "Update Onboarding Step",
+        "operationId": "update_onboarding_step_api_v1_onboarding_steps__step_id__post",
+        "parameters": [
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Step Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingStepBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/finish": {
+      "post": {
+        "summary": "Finish Onboarding",
+        "operationId": "finish_onboarding_api_v1_onboarding_finish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingFinishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/library": {
+      "post": {
+        "summary": "Create Onboarding Library",
+        "operationId": "create_onboarding_library_api_v1_onboarding_library_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingLibraryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryRef"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/policy": {
+      "post": {
+        "summary": "Apply Onboarding Policy",
+        "operationId": "apply_onboarding_policy_api_v1_onboarding_policy_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/telemetry": {
+      "post": {
+        "summary": "Disable Onboarding Telemetry",
+        "operationId": "disable_onboarding_telemetry_api_v1_onboarding_telemetry_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2476,6 +2655,154 @@
         "title": "LoginSessionInfo",
         "description": "Сессия входа: состояние, ссылка, времена, ошибка и хвост вывода (10.9)."
       },
+      "OnboardingFinishBody": {
+        "properties": {
+          "skipped": {
+            "type": "boolean",
+            "title": "Skipped",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OnboardingFinishBody",
+        "description": "Завершение мастера; ``skipped`` помечает оставшиеся шаги пропущенными."
+      },
+      "OnboardingLibraryBody": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "OnboardingLibraryBody",
+        "description": "Папка для стартовой библиотеки (абсолютный путь)."
+      },
+      "OnboardingState": {
+        "properties": {
+          "started": {
+            "type": "boolean",
+            "title": "Started",
+            "default": false
+          },
+          "completed": {
+            "type": "boolean",
+            "title": "Completed",
+            "default": false
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completedat"
+          },
+          "steps": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StepState"
+            },
+            "type": "object",
+            "title": "Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OnboardingState",
+        "description": "Состояние мастера: флаги запуска и завершения плюс статусы шагов."
+      },
+      "OnboardingStepBody": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "done",
+              "skipped"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "OnboardingStepBody",
+        "description": "Новый статус шага: ``pending``, ``done`` или ``skipped``."
+      },
+      "OnboardingStepView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "done",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "data"
+        ],
+        "title": "OnboardingStepView",
+        "description": "Шаг мастера: статус из сохранённого состояния и живые факты шага."
+      },
+      "OnboardingView": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/OnboardingState"
+          },
+          "nextStep": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextstep"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStepView"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "nextStep",
+          "steps"
+        ],
+        "title": "OnboardingView",
+        "description": "Ответ мастера: состояние, первый незавершённый шаг и все шаги по порядку."
+      },
       "Operation": {
         "properties": {
           "id": {
@@ -3171,6 +3498,35 @@
         ],
         "title": "SourceFile",
         "description": "Исходник файла: только чтение (правка текста — FR-LIB-07, версия 0.2)."
+      },
+      "StepState": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "done",
+              "skipped"
+            ],
+            "title": "Status",
+            "default": "pending"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StepState",
+        "description": "Статус одного шага и момент его изменения."
       },
       "StepStatus": {
         "type": "string",

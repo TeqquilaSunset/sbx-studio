@@ -1,0 +1,127 @@
+"""Состояние мастера первого запуска: умолчания, шаги, nextStep, сохранение."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from sbx_studio.onboarding.service import OnboardingService
+from sbx_studio.onboarding.state import (
+    ONBOARDING_STEPS,
+    is_empty_state,
+    mark_demo_completed,
+    next_step,
+    parse_state,
+    state_to_settings,
+)
+from sbx_studio.store.settings import SettingsStore
+
+
+def _service(tmp_path: Path) -> OnboardingService:
+    settings = SettingsStore(tmp_path / "settings.json")
+    # Для проверок состояния службе достаточно хранилища; прочие зависимости
+    # не вызываются, поэтому допустимы заглушки-объекты.
+    return OnboardingService(
+        settings=settings,
+        health=object(),  # type: ignore[arg-type]
+        library=object(),  # type: ignore[arg-type]
+        client=None,
+        engine=object(),  # type: ignore[arg-type]
+    )
+
+
+def test_missing_fields_mean_not_started_and_all_pending() -> None:
+    state = parse_state({})
+    assert state.started is False
+    assert state.completed is False
+    assert state.completed_at is None
+    assert [state.steps[step].status for step in ONBOARDING_STEPS] == ["pending"] * 7
+    assert next_step(state) == "sbx"
+
+
+def test_parse_tolerates_partial_and_foreign_values() -> None:
+    state = parse_state(
+        {
+            "started": True,
+            "steps": {
+                "sbx": {"status": "done", "at": "2026-12-15T10:00:00.000Z"},
+                "unknown": {"status": "done"},
+                "login": {"status": "странный"},
+            },
+        }
+    )
+    assert state.started is True
+    assert state.steps["sbx"].status == "done"
+    assert state.steps["login"].status == "pending"
+    assert "unknown" not in state.steps
+    assert next_step(state) == "install"
+
+
+def test_set_step_advances_next_and_persists_across_restart(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    service.set_step("sbx", "done")
+    state = service.set_step("install", "skipped")
+    assert state.started is True
+    assert state.completed is False
+    assert state.steps["sbx"].status == "done"
+    assert state.steps["sbx"].at is not None
+    assert state.steps["install"].status == "skipped"
+    assert next_step(state) == "login"
+
+    # Новый экземпляр хранилища читает тот же файл.
+    reread = OnboardingService(
+        settings=SettingsStore(tmp_path / "settings.json"),
+        health=object(),  # type: ignore[arg-type]
+        library=object(),  # type: ignore[arg-type]
+        client=None,
+        engine=object(),  # type: ignore[arg-type]
+    ).state()
+    assert reread == state
+
+
+def test_pending_resets_timestamp(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    service.set_step("sbx", "done")
+    state = service.set_step("sbx", "pending")
+    assert state.steps["sbx"].status == "pending"
+    assert state.steps["sbx"].at is None
+
+
+def test_finish_with_skipped_marks_remaining_steps(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    service.set_step("sbx", "done")
+    state = service.finish(skipped=True)
+    assert state.completed is True
+    assert state.started is True
+    assert state.completed_at is not None
+    assert state.steps["sbx"].status == "done"
+    assert all(state.steps[step].status == "skipped" for step in ONBOARDING_STEPS[1:])
+    assert all(state.steps[step].at is not None for step in ONBOARDING_STEPS[1:])
+    assert next_step(state) is None
+
+
+def test_finish_without_skipped_keeps_pending_but_next_is_null(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    state = service.finish(skipped=False)
+    assert state.completed is True
+    assert state.steps["sbx"].status == "pending"
+    assert next_step(state) is None
+
+
+def test_state_roundtrip_to_settings_shape() -> None:
+    state = parse_state(state_to_settings(parse_state({"started": True})))
+    assert state.started is True
+    assert set(state.steps) == set(ONBOARDING_STEPS)
+
+
+def test_demo_mark_only_on_empty_state(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    assert is_empty_state(settings.data.onboarding)
+    assert mark_demo_completed(settings) is True
+    state = parse_state(settings.data.onboarding)
+    assert state.started is True and state.completed is True
+    assert state.completed_at is not None
+    assert next_step(state) is None
+
+    # Непустое состояние демо-старт не перезаписывает.
+    assert mark_demo_completed(settings) is False
+    assert parse_state(SettingsStore(settings.path).data.onboarding).completed is True

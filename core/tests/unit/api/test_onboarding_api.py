@@ -1,0 +1,199 @@
+"""Маршруты мастера первого запуска: контракт, заголовок состояния, ошибки."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sbx_studio.api.security import BOOTSTRAP_HEADER, STATE_HEADER, STATE_HEADER_VALUE
+from sbx_studio.app.composition import compose
+from sbx_studio.app.state import AppState
+from sbx_studio.sbx.fake import FakeSbx
+from sbx_studio.sbx.fixtures import RecordStore
+from sbx_studio.store.settings import SettingsStore
+
+FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "sbx"
+BOOTSTRAP = "b" * 43
+STATE_HEADERS = {STATE_HEADER: STATE_HEADER_VALUE, BOOTSTRAP_HEADER: BOOTSTRAP}
+POST_HEADERS = {STATE_HEADER: STATE_HEADER_VALUE}
+
+
+@pytest.fixture
+def client(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> TestClient:
+    state = make_state()
+    composition = compose(
+        state,
+        sbx_api=FakeSbx(RecordStore(FIXTURES)),
+        network_ports=False,
+    )
+    built = make_client(state, extra_routers=composition.routers)
+    ticket = built.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    session = built.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+    assert session.status_code == 204
+    return built
+
+
+def test_get_onboarding_default_contract(client: TestClient) -> None:
+    response = client.get("/api/v1/onboarding")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["state"]["started"] is False
+    assert body["state"]["completed"] is False
+    assert body["state"]["completedAt"] is None
+    assert body["nextStep"] == "sbx"
+    assert [step["id"] for step in body["steps"]] == [
+        "sbx",
+        "install",
+        "login",
+        "policy",
+        "telemetry",
+        "library",
+        "image",
+    ]
+    by_id = {step["id"]: step for step in body["steps"]}
+    assert by_id["sbx"]["status"] == "pending"
+    assert set(by_id["sbx"]["data"]) == {
+        "found",
+        "path",
+        "clientVersion",
+        "verified",
+        "verifiedRange",
+    }
+    assert by_id["install"]["data"] is True
+    assert by_id["login"]["data"] == "authenticated"
+    assert by_id["policy"]["data"] == "deny-all"
+    assert by_id["telemetry"]["data"] == {"disabled": True}
+    assert by_id["library"]["data"]["connected"] is False
+    assert by_id["image"]["data"] == {"count": 0}
+
+
+def test_post_step_requires_state_header_and_updates_next(client: TestClient) -> None:
+    no_header = client.post("/api/v1/onboarding/steps/sbx", json={"status": "done"})
+    assert no_header.status_code == 403
+    assert no_header.json()["error"]["code"] == "auth.state_header_required"
+
+    response = client.post(
+        "/api/v1/onboarding/steps/sbx",
+        json={"status": "done"},
+        headers=POST_HEADERS,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["state"]["started"] is True
+    assert body["state"]["steps"]["sbx"]["status"] == "done"
+    assert body["steps"][0]["status"] == "done"
+    assert body["nextStep"] == "install"
+
+    skipped = client.post(
+        "/api/v1/onboarding/steps/install",
+        json={"status": "skipped"},
+        headers=POST_HEADERS,
+    )
+    assert skipped.status_code == 200
+    assert skipped.json()["nextStep"] == "login"
+
+
+def test_post_step_unknown_is_404(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/onboarding/steps/nope",
+        json={"status": "done"},
+        headers=POST_HEADERS,
+    )
+    assert response.status_code == 404
+    error = response.json()["error"]
+    assert error["code"] == "onboarding.step_unknown"
+    assert error["params"]["step"] == "nope"
+
+
+def test_finish_skips_remaining_and_completes(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/onboarding/finish",
+        json={"skipped": True},
+        headers=POST_HEADERS,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["state"]["started"] is True
+    assert body["state"]["completed"] is True
+    assert body["state"]["completedAt"] is not None
+    assert body["nextStep"] is None
+    assert all(step["status"] == "skipped" for step in body["steps"])
+
+
+def test_onboarding_library_creates_current_and_rejects_non_empty(
+    client: TestClient, tmp_path: Path
+) -> None:
+    target = tmp_path / "starter"
+    response = client.post(
+        "/api/v1/onboarding/library",
+        json={"path": str(target)},
+        headers=POST_HEADERS,
+    )
+    assert response.status_code == 201
+    ref = response.json()
+    assert ref["name"] == "starter"
+    assert ref["path"] == str(target)
+    assert (target / "library.yaml").is_file()
+
+    current = client.get("/api/v1/library")
+    assert current.status_code == 200
+    assert current.json()["id"] == ref["id"]
+
+    busy = tmp_path / "busy"
+    busy.mkdir()
+    (busy / "x.txt").write_text("x", encoding="utf-8")
+    rejected = client.post(
+        "/api/v1/onboarding/library",
+        json={"path": str(busy)},
+        headers=POST_HEADERS,
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] == "library.not_empty"
+
+
+def test_onboarding_policy_and_telemetry_submit_operations(client: TestClient) -> None:
+    policy = client.post("/api/v1/onboarding/policy", headers=POST_HEADERS)
+    assert policy.status_code == 202
+    assert policy.json()["type"] == "policy.apply"
+    assert policy.json()["queueClass"] == "policy"
+
+    telemetry = client.post("/api/v1/onboarding/telemetry", headers=POST_HEADERS)
+    assert telemetry.status_code == 202
+    assert telemetry.json()["type"] == "settings.apply"
+    assert telemetry.json()["queueClass"] == "settings"
+
+
+def test_onboarding_state_persists_across_store_restart(
+    make_state: Callable[..., AppState],
+    make_client: Callable[..., TestClient],
+    tmp_path: Path,
+) -> None:
+    data_dir = tmp_path / "data"
+    state = make_state(data_dir=data_dir)
+    composition = compose(
+        state,
+        sbx_api=FakeSbx(RecordStore(FIXTURES)),
+        network_ports=False,
+    )
+    built = make_client(state, extra_routers=composition.routers)
+    ticket = built.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    built.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+    built.post(
+        "/api/v1/onboarding/steps/sbx",
+        json={"status": "done"},
+        headers=POST_HEADERS,
+    )
+
+    # Перезапуск: новый экземпляр хранилища читает тот же файл.
+    reread = SettingsStore(data_dir / "settings.json")
+    from sbx_studio.onboarding.state import next_step, parse_state
+
+    restored = parse_state(reread.data.onboarding)
+    assert restored.started is True
+    assert restored.steps["sbx"].status == "done"
+    assert next_step(restored) == "install"

@@ -1,0 +1,167 @@
+"""Служба мастера: живые факты шагов из кеша «Доктора» и стартовая библиотека."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from sbx_studio.diagnostics.health import HealthDeps, HealthService
+from sbx_studio.events.bus import EventBus
+from sbx_studio.library.service import LibraryService
+from sbx_studio.onboarding.service import OnboardingService
+from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.history import OperationHistory
+from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.sbx.fake import FakeSbx
+from sbx_studio.sbx.fixtures import RecordStore
+from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.store.settings import SettingsStore
+
+FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "sbx"
+
+
+def _engine(tmp_path: Path) -> OperationEngine:
+    return OperationEngine(
+        EventBus(),
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+    )
+
+
+async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    info = library.create_library(tmp_path / "starter", "Старт")
+    fake = FakeSbx(RecordStore(FIXTURES))
+    health = HealthService(
+        HealthDeps(
+            library=library,
+            data_dir=tmp_path,
+            client=fake,
+            client_path="C:/tools/sbx.exe",
+            disk_usage=lambda _path: (100, 10, 50 * 1024**3),
+            which=lambda _name: None,
+        )
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=fake,
+        engine=_engine(tmp_path),
+    )
+
+    view = await service.view()
+
+    assert view.state.started is False
+    assert view.state.completed is False
+    assert view.next_step == "sbx"
+    by_id = {step.id: step for step in view.steps}
+    assert [step.id for step in view.steps] == [
+        "sbx",
+        "install",
+        "login",
+        "policy",
+        "telemetry",
+        "library",
+        "image",
+    ]
+    assert by_id["sbx"].data == {
+        "found": True,
+        "path": None,
+        "clientVersion": "v0.56.0",
+        "verified": True,
+        "verifiedRange": "0.55.2-0.56.0",
+    }
+    assert by_id["install"].data is True
+    assert by_id["login"].data == "authenticated"
+    assert by_id["policy"].data == "deny-all"
+    assert by_id["telemetry"].data == {"disabled": True}
+    assert by_id["library"].data == {
+        "connected": True,
+        "id": info.id,
+        "name": "Старт",
+    }
+    assert by_id["image"].data == {"count": 1}
+
+
+async def test_view_without_library_and_without_client(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    health = HealthService(
+        HealthDeps(
+            library=library,
+            data_dir=tmp_path,
+            client=None,
+            disk_usage=lambda _path: (100, 10, 50 * 1024**3),
+            which=lambda _name: None,
+        )
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+    )
+    view = await service.view()
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["sbx"].data == {
+        "found": False,
+        "path": None,
+        "clientVersion": None,
+        "verified": False,
+        "verifiedRange": None,
+    }
+    assert by_id["install"].data is None
+    assert by_id["login"].data == "unknown"
+    assert by_id["policy"].data == "unknown"
+    assert by_id["telemetry"].data == {"disabled": None}
+    assert by_id["library"].data == {"connected": False, "id": None, "name": None}
+    assert by_id["image"].data == {"count": 0}
+
+
+def test_create_library_makes_it_current(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    first = library.create_library(tmp_path / "first", "Первая")
+    health = HealthService(
+        HealthDeps(library=library, data_dir=tmp_path, disk_usage=lambda _p: (1, 0, 50))
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+    )
+    ref = service.create_library(tmp_path / "starter")
+    assert ref.path == str(tmp_path / "starter")
+    assert ref.name == "starter"
+    assert library.current().id == ref.id
+    assert library.current().id != first.id
+    assert (tmp_path / "starter" / "library.yaml").is_file()
+
+
+def test_create_library_rejects_non_empty_folder(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    health = HealthService(
+        HealthDeps(library=library, data_dir=tmp_path, disk_usage=lambda _p: (1, 0, 50))
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+    )
+    busy = tmp_path / "busy"
+    busy.mkdir()
+    (busy / "file.txt").write_text("x", encoding="utf-8")
+    with pytest.raises(CodeError) as caught:
+        service.create_library(busy)
+    assert caught.value.body.code == "library.not_empty"

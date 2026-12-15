@@ -35,6 +35,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "profile.launch",
         "policy.apply",
         "policy.init",
+        "settings.apply",
         "secret.set",
         "secret.remove",
         "secret.check",
@@ -59,7 +60,13 @@ def test_registry_contains_all_names_from_architecture() -> None:
     assert set(registry.names()) == expected
 
     implemented = [spec.name for spec in registry.implemented()]
-    assert implemented == ["image.render", "image.validate", "library.check"]
+    assert implemented == [
+        "image.render",
+        "image.validate",
+        "library.check",
+        "policy.apply",
+        "settings.apply",
+    ]
 
 
 def test_queue_class_is_derived_from_type() -> None:
