@@ -113,7 +113,9 @@ export function OperationDetailPage() {
         </dl>
       </header>
 
-      {item.error ? <ErrorCard error={item.error} /> : null}
+      {item.error ? (
+        <ErrorCard error={item.error} logLink={{ href: '#operation-log' }} />
+      ) : null}
 
       {(item.steps ?? []).length > 0 ? (
         <section aria-label={t('detail.steps')} className="flex flex-col gap-2">
@@ -141,7 +143,11 @@ export function OperationDetailPage() {
         </section>
       ) : null}
 
-      <section aria-label={t('detail.log')} className="flex flex-col gap-2">
+      <section
+        id="operation-log"
+        aria-label={t('detail.log')}
+        className="flex scroll-mt-4 flex-col gap-2"
+      >
         <h2 className="m-0 text-sm font-medium">{t('detail.log')}</h2>
         <LogViewer operationId={id} />
       </section>

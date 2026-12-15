@@ -228,6 +228,7 @@ describe('SettingsPage (T-1.8.1)', () => {
         technical: 'no library.yaml at path',
         details: [],
         hints: [],
+        output: '',
       }),
     )
     renderPage()

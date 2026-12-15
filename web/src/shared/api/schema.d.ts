@@ -562,6 +562,9 @@ export interface components {
         /**
          * ErrorBody
          * @description Тело ошибки: код для интерфейса, технический текст для журналов.
+         *
+         *     `output` — ограниченный фрагмент вывода CLI для карточки ошибки (FR-GEN-03);
+         *     у ошибок не из CLI он пуст.
          */
         ErrorBody: {
             /** Code */
@@ -576,6 +579,11 @@ export interface components {
             details?: components["schemas"]["Issue"][];
             /** Hints */
             hints?: string[];
+            /**
+             * Output
+             * @default
+             */
+            output: string;
         };
         /**
          * FileNode

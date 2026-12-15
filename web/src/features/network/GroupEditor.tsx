@@ -271,6 +271,7 @@ function GroupForm({
           technical: String(error),
           details: [],
           hints: [],
+          output: '',
         })
       }
     } finally {
@@ -295,6 +296,7 @@ function GroupForm({
               technical: String(error),
               details: [],
               hints: [],
+              output: '',
             },
       )
     }

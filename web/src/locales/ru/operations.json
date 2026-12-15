@@ -39,7 +39,10 @@
     "notFound": "Операция не найдена",
     "errorWhatHappened": "Что случилось",
     "errorWhy": "Почему",
-    "errorWhatToDo": "Что сделать"
+    "errorWhatToDo": "Что сделать",
+    "errorExitCode": "Код выхода",
+    "errorOutput": "Вывод команды",
+    "errorOpenLog": "Открыть журнал операции"
   },
   "log": {
     "filter": "Фильтр по тексту",

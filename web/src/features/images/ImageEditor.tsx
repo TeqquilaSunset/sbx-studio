@@ -328,6 +328,7 @@ function ImageForm({
           technical: String(error),
           details: [],
           hints: [],
+          output: '',
         })
       }
     } finally {

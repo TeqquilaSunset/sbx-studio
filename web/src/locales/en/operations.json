@@ -39,7 +39,10 @@
     "notFound": "Operation not found",
     "errorWhatHappened": "What happened",
     "errorWhy": "Why",
-    "errorWhatToDo": "What to do"
+    "errorWhatToDo": "What to do",
+    "errorExitCode": "Exit code",
+    "errorOutput": "Command output",
+    "errorOpenLog": "Open operation log"
   },
   "log": {
     "filter": "Filter by text",
