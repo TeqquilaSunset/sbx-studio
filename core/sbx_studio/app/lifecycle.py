@@ -318,11 +318,15 @@ def _bind_loopback(port: int) -> socket.socket:
 def _resolve_bootstrap(paths: AppPaths) -> str:
     """Пропуск запуска: переменная окружения или файл `run/bootstrap.token` (10.3.3).
 
-    Файл создаётся при старте, если переменной нет; существующий используется,
-    чтобы повторные запуски оболочки подключались к работающему ядру.
+    Пропуск из переменной окружения записывается в файл атомарно: файл и
+    переменная обязаны совпадать во всех режимах запуска — `sbx-studio stop`
+    и повторное подключение читают только файл (10.3.3–10.3.4). Перезапись
+    тем же значением (оболочка пишет файл перед запуском ядра) безвредна.
+    Без переменной используется существующий файл, иначе создаётся новый.
     """
     env_token = os.environ.get(BOOTSTRAP_ENV)
     if env_token:
+        atomic_write_bytes(paths.bootstrap_file, env_token.encode("utf-8"))
         return env_token
     token_file = paths.bootstrap_file
     if token_file.exists():

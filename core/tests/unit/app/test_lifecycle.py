@@ -21,6 +21,7 @@ import pytest
 
 from sbx_studio.app.config import BOOTSTRAP_ENV, AppConfig
 from sbx_studio.app.lifecycle import EXIT_ALREADY_RUNNING, serve
+from sbx_studio.app.launcher import request_ticket
 from sbx_studio.store.settings import Settings, SettingsStore
 
 BOOTSTRAP = "b" * 43
@@ -247,5 +248,41 @@ def test_bootstrap_file_created_when_env_missing(
         assert config2.bootstrap_source == "file"
     finally:
         _stop_core(int(ready["port"]), bootstrap=token)
+        thread.join(READY_TIMEOUT_SEC)
+    assert result["code"] == 0
+
+
+def test_bootstrap_from_env_is_written_to_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Пропуск из переменной окружения попадает в `run/bootstrap.token` (10.3.3).
+
+    Дефект из ревью: оболочка передаёт пропуск только переменной, файл не
+    обновлялся — `stop` и повторное подключение читали устаревший пропуск.
+    """
+    # Устаревший пропуск прошлой сессии: ядро обязан перезаписать его значением
+    # из переменной, чтобы файл и переменная совпадали.
+    run_dir = tmp_path / "run"
+    run_dir.mkdir(parents=True)
+    (run_dir / "bootstrap.token").write_text("a" * 43 + "\n", encoding="ascii")
+    monkeypatch.setenv(BOOTSTRAP_ENV, BOOTSTRAP)
+    config = AppConfig.create(data_dir=tmp_path)
+
+    ready_event = threading.Event()
+    ready: dict[str, Any] = {}
+    result: dict[str, int] = {}
+    thread = threading.Thread(
+        daemon=True, target=lambda: result.update(code=_run_serve(config, ready, ready_event))
+    )
+    thread.start()
+    try:
+        assert ready_event.wait(READY_TIMEOUT_SEC)
+        token_file = tmp_path / "run" / "bootstrap.token"
+        assert token_file.read_text(encoding="ascii").strip() == BOOTSTRAP
+        # Пусковая команда подключается по файлу: билет выдаётся без 401.
+        ticket = request_ticket(int(ready["port"]), BOOTSTRAP)
+        assert len(ticket) == 43
+    finally:
+        _stop_core(int(ready["port"]), bootstrap=BOOTSTRAP)
         thread.join(READY_TIMEOUT_SEC)
     assert result["code"] == 0
