@@ -1,0 +1,545 @@
+// Тесты мастера первого запуска (SC-23, T-2.1.2…T-2.1.9): порядок статусов,
+// пропуск, «Далее», завершение, перенаправление первого запуска и основные
+// состояния каждого шага.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { createAppRouter } from '@/app/router'
+import { api } from '@/shared/api'
+import type {
+  OnboardingView,
+  Operation,
+  SystemStatus,
+} from '@/shared/api/contracts'
+import { resetMockSettings } from '@/shared/api/mock/mock-api'
+
+function renderAt(path = '/onboarding') {
+  const history = createMemoryHistory({ initialEntries: [path] })
+  const router = createAppRouter(history)
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+function stepButton(id: string): HTMLElement {
+  const element = document.querySelector<HTMLElement>(`[data-step-id="${id}"]`)
+  if (!element) throw new Error(`no step button ${id}`)
+  return element
+}
+
+async function currentView(): Promise<OnboardingView> {
+  return structuredClone(await api.getOnboarding())
+}
+
+function withStepData(
+  view: OnboardingView,
+  stepId: string,
+  data: OnboardingView['steps'][number]['data'],
+): OnboardingView {
+  return {
+    ...view,
+    steps: view.steps.map((step) =>
+      step.id === stepId ? { ...step, data } : step,
+    ),
+  }
+}
+
+async function nonDemoStatus(): Promise<SystemStatus> {
+  const status = await api.systemStatus()
+  return { ...status, demo: false }
+}
+
+async function unstartedView(): Promise<OnboardingView> {
+  const view = await currentView()
+  const steps: NonNullable<OnboardingView['state']['steps']> = {}
+  for (const step of view.steps) {
+    steps[step.id] = { status: 'pending', at: null }
+  }
+  return {
+    ...view,
+    state: { started: false, completed: false, completedAt: null, steps },
+    nextStep: 'sbx',
+    steps: view.steps.map((step) => ({ ...step, status: 'pending' })),
+  }
+}
+
+afterEach(async () => {
+  await i18n.changeLanguage('ru')
+  resetMockSettings()
+  vi.restoreAllMocks()
+  delete document.documentElement.dataset.theme
+  delete document.documentElement.dataset.accent
+})
+
+describe('OnboardingWizard: ход мастера', () => {
+  it('открывается на nextStep, «Пропустить» двигает вперёд, «Завершить» ведёт на обзор', async () => {
+    const user = userEvent.setup()
+    const router = renderAt()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
+    ).toBeInTheDocument()
+    const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    expect(within(nav).getAllByRole('button')).toHaveLength(7)
+    expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
+    expect(stepButton('sbx')).toHaveTextContent('текущий')
+    expect(stepButton('login')).toHaveTextContent('впереди')
+
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    await waitFor(() =>
+      expect(stepButton('sbx')).toHaveAttribute('data-status', 'skipped'),
+    )
+    expect(stepButton('sbx')).toHaveTextContent('пропущен')
+    expect(stepButton('install')).toHaveAttribute('aria-current', 'step')
+
+    await user.click(screen.getByRole('button', { name: 'Завершить' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    await waitFor(async () => {
+      const state = (await api.getSettings()).onboarding as
+        OnboardingView['state'] | undefined
+      expect(state?.completed).toBe(true)
+      expect(state?.steps?.sbx?.status).toBe('skipped')
+    })
+  })
+
+  it('«Далее» отмечает выполненный шаг и ведёт к следующему', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    const next = screen.getByRole('button', { name: 'Далее' })
+    expect(next).toBeEnabled()
+    await user.click(next)
+    await waitFor(() =>
+      expect(stepButton('sbx')).toHaveAttribute('data-status', 'done'),
+    )
+    expect(stepButton('sbx')).toHaveTextContent('выполнен')
+    expect(stepButton('install')).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('первый запуск один раз перенаправляет на /onboarding', async () => {
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(await unstartedView())
+    const router = renderAt('/')
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/onboarding'),
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
+    ).toBeInTheDocument()
+
+    await router.navigate({ to: '/settings' })
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/settings'),
+    )
+    expect(router.state.location.pathname).not.toBe('/onboarding')
+  })
+})
+
+describe('шаг sbx и установка', () => {
+  it('sbx не найден: экран установки и «Перепроверить»', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    const notFound = withStepData(base, 'sbx', {
+      found: false,
+      path: null,
+      clientVersion: null,
+      verified: false,
+      verifiedRange: null,
+    })
+    vi.spyOn(api, 'getOnboarding')
+      .mockResolvedValueOnce(notFound)
+      .mockResolvedValue(base)
+    const health = await api.getHealth()
+    const refresh = vi.spyOn(api, 'refreshHealth').mockResolvedValue(health)
+    renderAt()
+
+    expect(
+      await screen.findByText('sbx не найден на этой машине'),
+    ).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Перепроверить' })
+    await user.click(button)
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('sbx найден')).toBeInTheDocument()
+  })
+
+  it('версия вне диапазона: предупреждение и команда обновления', async () => {
+    const original = navigator.userAgent
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      configurable: true,
+    })
+    try {
+      const base = await currentView()
+      vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+        withStepData(base, 'sbx', {
+          found: true,
+          path: 'C:/tools/sbx.exe',
+          clientVersion: 'v0.50.0',
+          verified: false,
+          verifiedRange: '0.55.2-0.56.0',
+        }),
+      )
+      renderAt()
+      expect(await screen.findByText('Обновите sbx')).toBeInTheDocument()
+      expect(screen.getByText('winget upgrade Docker.sbx')).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: original,
+        configurable: true,
+      })
+    }
+  })
+
+  it('для Windows видна платформа гипервизора и инструкция включения', async () => {
+    const user = userEvent.setup()
+    const original = navigator.userAgent
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      configurable: true,
+    })
+    try {
+      const base = await currentView()
+      vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+        withStepData(base, 'install', false),
+      )
+      renderAt()
+      await screen.findByRole('navigation', { name: 'Шаги мастера' })
+      await user.click(stepButton('install'))
+      expect(
+        await screen.findByText('Платформа гипервизора'),
+      ).toBeInTheDocument()
+      expect(screen.getByText('недоступна')).toBeInTheDocument()
+      expect(
+        screen.getByText(
+          'Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All',
+        ),
+      ).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: original,
+        configurable: true,
+      })
+    }
+  })
+})
+
+describe('шаг входа', () => {
+  it('уже выполнен вход — «Далее» доступна', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('login'))
+    expect(
+      await screen.findByText('Уже выполнен вход — нажмите «Далее»'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeEnabled()
+  })
+
+  it('нет авторизации — «Войти» показывает встроенный терминал', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'login', 'not_authenticated'),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('login'))
+    expect(await screen.findByText('Нет авторизации')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Войти' }))
+    expect(
+      await screen.findByRole('region', { name: 'Терминал входа' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('шаг политики', () => {
+  it('в демо объясняет, что настройки не меняются', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'policy', 'balanced'),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('policy'))
+    expect(
+      await screen.findByText('Демо-режим: настройки sbx не меняются'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', {
+        name: 'Запретить всё, что не разрешено явно',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('подтверждение с последствиями и применения deny-all', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'policy', 'balanced'),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('policy'))
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Запретить всё, что не разрешено явно',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запретить всё, что не разрешено явно?',
+    })
+    expect(
+      within(dialog).getByText(
+        'Правила сети будут удалены, демон перезапустится, запущенные песочницы остановятся',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Запретить всё' }),
+    )
+    await waitFor(() =>
+      expect(stepButton('policy')).toHaveAttribute('data-status', 'done'),
+    )
+    expect(
+      await screen.findByText(
+        'Политика уже запрещает всё, что не разрешено явно',
+      ),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('шаг телеметрии', () => {
+  it('включена: предупреждение о перезапуске и отключение', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'telemetry', { disabled: false }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('telemetry'))
+    expect(
+      await screen.findByText(
+        'Нужно перезапустить демона, чтобы применить настройку. Запущенные песочницы остановятся на 10–20 с',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: 'Отключить телеметрию' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Отключить телеметрию sbx?',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Отключить телеметрию' }),
+    )
+    await waitFor(() =>
+      expect(stepButton('telemetry')).toHaveAttribute('data-status', 'done'),
+    )
+    expect(
+      await screen.findByText('Телеметрия sbx отключена'),
+    ).toBeInTheDocument()
+  })
+
+  it('замечание о перезапуске после успешной операции показывает команду', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'telemetry', { disabled: false }),
+    )
+    const started = new Date().toISOString()
+    const operation: Operation = {
+      id: 'op-telemetry-restart',
+      type: 'settings.apply',
+      status: 'succeeded',
+      title: {
+        code: 'op.settings.apply',
+        params: { key: 'telemetry.disabled' },
+      },
+      object: 'telemetry.disabled',
+      queueClass: 'settings',
+      createdAt: started,
+      startedAt: started,
+      finishedAt: started,
+      steps: [
+        {
+          id: 'set',
+          title: {
+            code: 'step.settings.set',
+            params: { key: 'telemetry.disabled' },
+          },
+          status: 'succeeded',
+          detail: { requiresRestart: true },
+          startedAt: started,
+          finishedAt: started,
+        },
+        {
+          id: 'restart',
+          title: { code: 'step.settings.restart' },
+          status: 'skipped',
+          detail: { requiresRestart: true },
+          startedAt: null,
+          finishedAt: started,
+        },
+      ],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    }
+    vi.spyOn(api, 'disableOnboardingTelemetry').mockResolvedValue(operation)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation)
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('telemetry'))
+    await user.click(
+      await screen.findByRole('button', { name: 'Отключить телеметрию' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Отключить телеметрию sbx?',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Отключить телеметрию' }),
+    )
+    expect(
+      await screen.findByText(
+        'Настройка применена. Чтобы она вступила в силу, перезапустите демона:',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText('sbx daemon restart')).toBeInTheDocument()
+  })
+})
+
+describe('шаг библиотеки', () => {
+  it('показывает две карточки и создаёт стартовую библиотеку', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'library', { connected: false, id: null, name: null }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('library'))
+    expect(
+      await screen.findByRole('heading', { name: 'Создать стартовую' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Открыть существующую' }),
+    ).toBeInTheDocument()
+
+    const inputs = screen.getAllByLabelText('Папка')
+    await user.type(inputs[0] as HTMLElement, 'C:/new/onboarding-lib')
+    await user.click(screen.getByRole('button', { name: 'Создать' }))
+    expect(
+      await screen.findByText('Стартовая библиотека создана'),
+    ).toBeInTheDocument()
+    await waitFor(async () => {
+      const settings = await api.getSettings()
+      expect(
+        settings.libraries?.some(
+          (library) => library.path === 'C:/new/onboarding-lib',
+        ),
+      ).toBe(true)
+    })
+  })
+
+  it('открывает существующую папку и показывает результат проверки', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'library', { connected: false, id: null, name: null }),
+    )
+    const attach = vi.spyOn(api, 'createOrAttachLibrary').mockResolvedValue({
+      id: 'lib-1234abcd',
+      name: 'Existing',
+      path: 'C:/existing',
+      isCurrent: true,
+    })
+    vi.spyOn(api, 'validateLibrary').mockResolvedValue({ ok: true, issues: [] })
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('library'))
+    const inputs = await screen.findAllByLabelText('Папка')
+    await user.type(inputs[1] as HTMLElement, 'C:/existing')
+    await user.click(
+      screen.getByRole('button', { name: 'Открыть и проверить' }),
+    )
+    expect(
+      await screen.findByText('Библиотека подключена и проверена'),
+    ).toBeInTheDocument()
+    expect(attach).toHaveBeenCalledWith({ path: 'C:/existing', create: false })
+  })
+
+  it('браузер каталогов выбирает папку', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'library', { connected: false, id: null, name: null }),
+    )
+    const browse = vi
+      .spyOn(api, 'browseDirectories')
+      .mockResolvedValueOnce({
+        path: null,
+        parent: null,
+        entries: [
+          { name: 'C:', path: 'C:/', kind: 'drive', hasManifest: false },
+        ],
+      })
+      .mockResolvedValueOnce({
+        path: 'C:/',
+        parent: null,
+        entries: [
+          { name: 'empty', path: 'C:/empty', kind: 'dir', hasManifest: false },
+        ],
+      })
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('library'))
+    const chooseButtons = await screen.findAllByRole('button', {
+      name: 'Выбрать папку',
+    })
+    await user.click(chooseButtons[0] as HTMLElement)
+    const dialog = await screen.findByRole('dialog', { name: 'Выбор папки' })
+    await user.click(await within(dialog).findByRole('button', { name: /C:/ }))
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'empty' }),
+    )
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Выбрать эту папку' }),
+    )
+    const inputs = screen.getAllByLabelText('Папка')
+    await waitFor(() => expect(inputs[0]).toHaveValue('C:/empty'))
+    expect(browse).toHaveBeenCalled()
+  })
+})
+
+describe('шаг первого образа', () => {
+  it('импорт и сборка недоступны, «Отложить» пропускает шаг', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('image'))
+    expect(
+      await screen.findByText(
+        'Импорт тара и сборка образа придут в следующем пакете обновления — пока их можно отложить.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Импортировать тар' }),
+    ).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Собрать образ' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Отложить' }))
+    await waitFor(() =>
+      expect(stepButton('image')).toHaveAttribute('data-status', 'skipped'),
+    )
+  })
+})

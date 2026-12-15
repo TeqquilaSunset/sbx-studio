@@ -27,6 +27,7 @@ from sbx_studio.platform.processes import (
     ProcessRunner,
 )
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsApi, DiagnosticsCommands
+from sbx_studio.sbx.commands.setup import SetupApi, SetupCommands
 from sbx_studio.sbx.models import (
     DiagnoseReport,
     KitBuilderStatus,
@@ -116,11 +117,12 @@ def kit_validate_args(path: str, *, offline: bool = False) -> list[str]:
     return args
 
 
-class SbxApi(DiagnosticsApi, Protocol):
+class SbxApi(DiagnosticsApi, SetupApi, Protocol):
     """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``.
 
     Команды ранних экранов объявлены здесь; команды диагностики добавлены
-    примесью ``DiagnosticsApi`` (пакет ``sbx/commands``, T-2.1.10).
+    примесью ``DiagnosticsApi`` (пакет ``sbx/commands``, T-2.1.10), команды
+    настройки окружения — примесью ``SetupApi`` (онбординг, FR-ONB-05/06).
     """
 
     def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
@@ -161,12 +163,13 @@ class SbxApi(DiagnosticsApi, Protocol):
         """Отменяет все идущие сейчас команды; возвращает число отменённых."""
 
 
-class SbxClient(DiagnosticsCommands):
+class SbxClient(SetupCommands, DiagnosticsCommands):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
 
     Идущие команды запоминаются, чтобы потребитель мог отменить их
     ``cancel_active`` (10.5.3: длительные команды — без таймаута, но с отменой).
-    Команды диагностики добавлены примесью ``DiagnosticsCommands``.
+    Команды диагностики добавлены примесью ``DiagnosticsCommands``, команды
+    настройки окружения — примесью ``SetupCommands``.
     """
 
     def __init__(

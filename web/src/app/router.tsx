@@ -14,6 +14,7 @@ import { LoginPage } from '@/pages/login'
 import { NetworkPage } from '@/pages/network'
 import { OverviewPage } from '@/pages/overview'
 import { OperationsPage } from '@/pages/operations'
+import { OnboardingPage } from '@/pages/onboarding'
 import { OperationDetailPage } from '@/pages/operation-detail'
 import { PlaceholderPage } from '@/pages/placeholder'
 import { SettingsPage } from '@/pages/settings'
@@ -111,6 +112,13 @@ function buildRouteTree() {
     component: LoginPage,
   })
 
+  // Мастер первого запуска (SC-23); в навигацию не добавляется
+  const onboardingRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/onboarding',
+    component: OnboardingPage,
+  })
+
   const placeholderRoutes = placeholderPaths.map((path) =>
     createRoute({
       getParentRoute: () => rootRoute,
@@ -130,6 +138,7 @@ function buildRouteTree() {
     diagnosticsRoute,
     daemonLogRoute,
     loginRoute,
+    onboardingRoute,
     ...placeholderRoutes,
   ])
 }

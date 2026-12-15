@@ -42,6 +42,7 @@ from sbx_studio.app.demo import (
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
 from sbx_studio.app.login_part import build_login_part
+from sbx_studio.app.onboarding_part import build_onboarding_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
     HttpAssetFetcher,
@@ -58,6 +59,7 @@ from sbx_studio.events.ws import EventsHub
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.watcher import LibraryChange
+from sbx_studio.onboarding.state import mark_demo_completed
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
@@ -402,6 +404,16 @@ def compose(
     # Часть «Каталог»: статический каталог агентов и инструментов движка.
     catalog = build_catalog_part()
 
+    # Часть «Мастер первого запуска» (FR-ONB-01..08): состояние, живые факты
+    # шагов из кеша «Доктора», операции политики и телеметрии.
+    onboarding = build_onboarding_part(
+        settings=state.settings,
+        health=diagnostics.service,
+        library=library,
+        client=client,
+        engine=engine,
+    )
+
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
@@ -446,6 +458,8 @@ def compose(
         if state.demo:
             # Копия демо-библиотеки и регистрация — до слежения за файлами (10.12).
             await asyncio.to_thread(_ensure_demo_library, state)
+            # В демо мастер не открывается сам: пустое состояние — завершённое.
+            await asyncio.to_thread(_ensure_demo_onboarding, state)
         # Восстановление операций — синхронно и быстро (файл истории), до готовности.
         engine.restore()
         await history.start()  # очистка журналов уводится в поток самой историей
@@ -487,6 +501,7 @@ def compose(
             login.router,
             catalog.router,
             sandboxes.router,
+            onboarding.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -551,6 +566,14 @@ def _ensure_demo_library(state: AppState) -> None:
         _logger.exception("demo library setup failed")
 
 
+def _ensure_demo_onboarding(state: AppState) -> None:
+    """Демо: пустое состояние мастера помечается завершённым; сбой не валит старт."""
+    try:
+        mark_demo_completed(state.settings)
+    except Exception:
+        _logger.exception("demo onboarding state setup failed")
+
+
 def _asset_fetcher(state: AppState, network_ports: bool | None) -> AssetFetcher | None:
     """Порт загрузки ассетов: имитация в демо, ничего без сети, HTTP иначе (10.12)."""
     if state.demo:
@@ -588,8 +611,10 @@ def _versioned_routers(
     login_router: APIRouter,
     catalog: APIRouter,
     sandboxes: APIRouter,
+    onboarding: APIRouter,
 ) -> list[APIRouter]:
-    """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер, вход, диагностика.
+    """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
+    вход, диагностика, каталог, мастер первого запуска.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -613,4 +638,6 @@ def _versioned_routers(
 
     # Часть «Каталог»: агенты и инструменты движка для мастера и редактора.
     versioned.include_router(catalog, prefix=API_VERSION_PREFIX)
+    # Часть «Мастер первого запуска»: состояние шагов, живые факты, операции.
+    versioned.include_router(onboarding, prefix=API_VERSION_PREFIX)
     return [versioned]

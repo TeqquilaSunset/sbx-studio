@@ -81,5 +81,8 @@
   "settings.invalid": "The settings did not pass validation",
   "settings.invalid_field": "The settings field “{{key}}” is malformed",
   "unknownCode": "Error {{code}}",
-  "unknownHint": "Hint: {{code}}"
+  "unknownHint": "Hint: {{code}}",
+  "library.not_empty": "Folder {{path}} is not empty — choose an empty folder for the starter library",
+  "settings.key_not_allowed": "Setting {{key}} is not allowed in this version",
+  "onboardingWizard": "First-run wizard"
 }

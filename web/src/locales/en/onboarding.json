@@ -1,0 +1,152 @@
+{
+  "title": "First-run wizard",
+  "stepsLabel": "Wizard steps",
+  "loading": "Loading the wizard state…",
+  "loadError": "The wizard state is unavailable",
+  "demoNote": "Demo mode: sbx settings are not changed",
+  "steps": {
+    "sbx": "sbx check",
+    "install": "Installation",
+    "login": "Docker sign-in",
+    "policy": "Network policy",
+    "telemetry": "Telemetry",
+    "library": "Image library",
+    "image": "First image"
+  },
+  "stepStatus": {
+    "pending": "ahead",
+    "current": "current",
+    "done": "done",
+    "skipped": "skipped"
+  },
+  "actions": {
+    "skip": "Skip step",
+    "next": "Next",
+    "finish": "Finish",
+    "recheck": "Recheck",
+    "login": "Sign in",
+    "applyPolicy": "Deny everything not explicitly allowed",
+    "disableTelemetry": "Disable telemetry",
+    "chooseFolder": "Choose folder",
+    "create": "Create",
+    "open": "Open and validate",
+    "defer": "Defer",
+    "up": "Up",
+    "close": "Close",
+    "confirm": "Confirm",
+    "cancel": "Cancel"
+  },
+  "sbx": {
+    "found": "sbx found",
+    "path": "Path",
+    "version": "Version",
+    "verified": "Version is in the verified range {{range}}",
+    "verifiedUnknown": "Version is in the verified range",
+    "unverified": "Version {{version}} is outside the verified range {{range}} — some features are unavailable",
+    "updateTitle": "Update sbx",
+    "updateHint": "Run the update command and press Recheck",
+    "notFound": "sbx is not found on this machine",
+    "notFoundHint": "Install sbx following the instructions below and press Recheck",
+    "checking": "Checking the environment…",
+    "verifiedRange": "Verified range: {{range}}"
+  },
+  "install": {
+    "intro": "Install the Docker Sandboxes CLI for your operating system.",
+    "os": {
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux"
+    },
+    "commandLabel": "Install command",
+    "docsLink": "Docker Sandboxes documentation",
+    "hypervisor": {
+      "title": "Hypervisor platform",
+      "available": "available",
+      "unavailable": "unavailable",
+      "unknown": "unknown",
+      "enableHint": "Enable the hypervisor platform in an elevated PowerShell and restart the computer:",
+      "commandLabel": "Enable command"
+    }
+  },
+  "login": {
+    "statusLabel": "Sign-in status",
+    "authenticated": "Signed in",
+    "notAuthenticated": "Not signed in",
+    "unknown": "Sign-in status is unknown",
+    "already": "Already signed in — press Next",
+    "intro": "Sign-in is required for sbx to pull templates and images.",
+    "showTerminal": "Sign-in terminal"
+  },
+  "policy": {
+    "modeLabel": "Current mode",
+    "mode": {
+      "deny-all": "Everything not explicitly allowed is denied",
+      "allow-all": "Everything is allowed",
+      "balanced": "Balanced",
+      "not_initialized": "Policy is not initialized",
+      "not_deny_all": "Does not deny everything else",
+      "unknown": "Unknown"
+    },
+    "ok": "The policy already denies everything not explicitly allowed",
+    "why": "Deny-by-default prevents sandboxes from reaching the network without an explicit allow rule, so accidental leaks or unwanted downloads cannot pass.",
+    "confirmTitle": "Deny everything not explicitly allowed?",
+    "confirmText": "The global sbx policy will be switched to deny-all.",
+    "consequenceDefault": "Sandboxes will be able to reach only hosts from explicit rules",
+    "consequenceInit": "A global deny-all policy will be created",
+    "consequenceReset": "Network rules will be deleted, the daemon will restart, running sandboxes will stop",
+    "confirm": "Deny all",
+    "running": "Applying the policy…",
+    "failed": "The policy was not applied"
+  },
+  "telemetry": {
+    "stateLabel": "sbx telemetry",
+    "disabled": "Disabled",
+    "enabled": "Enabled",
+    "unknown": "State is unknown",
+    "ok": "sbx telemetry is disabled",
+    "why": "Telemetry sends usage information about sbx. Disabling it reduces the amount of shared data.",
+    "warning": "The daemon must restart to apply the setting. Running sandboxes will stop for 10–20 s",
+    "confirmTitle": "Disable sbx telemetry?",
+    "confirmText": "The telemetry.disabled setting will be set to true.",
+    "confirm": "Disable telemetry",
+    "running": "Disabling telemetry…",
+    "failed": "The setting was not applied",
+    "restartAfter": "The setting is applied. To take effect, restart the daemon:",
+    "restartCommandLabel": "Daemon restart command"
+  },
+  "library": {
+    "connected": "Library connected: {{name}}",
+    "notConnected": "No library is connected yet",
+    "connectedHint": "You can move to the next step or choose another library",
+    "createTitle": "Create starter",
+    "createText": "The chosen empty folder will get the library.yaml manifest, the opencode network group and the opencode image.",
+    "openTitle": "Open existing",
+    "openText": "Attach a folder with an existing library (library.yaml) and validate its files.",
+    "pathLabel": "Folder",
+    "created": "Starter library created",
+    "opened": "Library attached and validated",
+    "validateFailed": "Library validation found issues",
+    "createError": "Library was not created",
+    "openError": "Library was not attached",
+    "picker": {
+      "title": "Choose folder",
+      "empty": "No child folders",
+      "chooseCurrent": "Choose this folder",
+      "loading": "Reading the folder…",
+      "manifestMark": "library"
+    },
+    "imagesCount": "Images in the library: {{count}}"
+  },
+  "image": {
+    "title": "First image",
+    "intro": "Tar import and image builds arrive in the next package update — for now you can defer them.",
+    "deferHint": "Defer the step and return to import or build later in the Images section.",
+    "unavailable": "Tar import and image builds are not available yet",
+    "tarImport": "Import tar",
+    "build": "Build image",
+    "disabledHint": "Tar import and builds arrive in package 2.3 — the buttons are unavailable for now"
+  },
+  "onboarding.step_unknown": "Unknown wizard step: {{step}}",
+  "onboarding.policy_not_applied": "The global policy is not deny-all: mode {{mode}}",
+  "onboarding.daemon_not_ready": "The sbx daemon did not answer within {{seconds}} s after the policy reset — wait until it starts and repeat the step"
+}

@@ -1,0 +1,129 @@
+// Логика шагов мастера: чтение живых фактов из ответа ядра, выбор текущего
+// шага и условие перехода «Далее» (FR-ONB-01, SC-23).
+
+import type { OnboardingStepView, OnboardingView } from '@/shared/api/contracts'
+import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
+
+export interface SbxStepData {
+  found: boolean
+  path: string | null
+  clientVersion: string | null
+  verified: boolean
+  verifiedRange: string | null
+}
+
+export interface TelemetryStepData {
+  disabled: boolean | null
+}
+
+export interface LibraryStepData {
+  connected: boolean
+  id: string | null
+  name: string | null
+}
+
+export interface ImageStepData {
+  count: number
+}
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : {}
+
+const asString = (value: unknown): string | null =>
+  typeof value === 'string' ? value : null
+
+export function readSbxData(value: unknown): SbxStepData {
+  const data = asRecord(value)
+  return {
+    found: data['found'] === true,
+    path: asString(data['path']),
+    clientVersion: asString(data['clientVersion']),
+    verified: data['verified'] === true,
+    verifiedRange: asString(data['verifiedRange']),
+  }
+}
+
+export function readVirtualizationData(value: unknown): boolean | null {
+  if (value === true) return true
+  if (value === false) return false
+  return null
+}
+
+export function readAuthData(value: unknown): string {
+  return typeof value === 'string' ? value : 'unknown'
+}
+
+export function readPolicyData(value: unknown): string {
+  return typeof value === 'string' ? value : 'unknown'
+}
+
+export function readTelemetryData(value: unknown): TelemetryStepData {
+  const data = asRecord(value)
+  const disabled = data['disabled']
+  return {
+    disabled: disabled === true ? true : disabled === false ? false : null,
+  }
+}
+
+export function readLibraryData(value: unknown): LibraryStepData {
+  const data = asRecord(value)
+  return {
+    connected: data['connected'] === true,
+    id: asString(data['id']),
+    name: asString(data['name']),
+  }
+}
+
+export function readImageData(value: unknown): ImageStepData {
+  const data = asRecord(value)
+  const count = data['count']
+  return { count: typeof count === 'number' ? count : 0 }
+}
+
+/** Шаг, на котором открывается мастер: nextStep, иначе первый pending/первый */
+export function initialStepId(view: OnboardingView): OnboardingStepId {
+  const ids = view.steps.map((step) => step.id)
+  if (view.nextStep && ids.includes(view.nextStep)) {
+    return view.nextStep as OnboardingStepId
+  }
+  const pending = view.steps.find((step) => step.status === 'pending')
+  if (pending) return pending.id as OnboardingStepId
+  return (ids[0] ?? 'sbx') as OnboardingStepId
+}
+
+/** Следующий шаг по порядку после текущего */
+export function nextStepId(
+  view: OnboardingView,
+  currentId: OnboardingStepId,
+): OnboardingStepId | null {
+  const index = view.steps.findIndex((step) => step.id === currentId)
+  if (index < 0) return null
+  const next = view.steps[index + 1]
+  return next ? (next.id as OnboardingStepId) : null
+}
+
+/** Доступна ли кнопка «Далее» для шага */
+export function canAdvance(step: OnboardingStepView | undefined): boolean {
+  if (!step) return false
+  if (step.status === 'done' || step.status === 'skipped') return true
+  switch (step.id) {
+    case 'sbx':
+      return readSbxData(step.data).found
+    case 'install':
+      return true
+    case 'login':
+      return readAuthData(step.data) === 'authenticated'
+    case 'policy':
+      return readPolicyData(step.data) === 'deny-all'
+    case 'telemetry':
+      return readTelemetryData(step.data).disabled === true
+    case 'library':
+      return readLibraryData(step.data).connected
+    case 'image':
+      return false
+    default:
+      return false
+  }
+}

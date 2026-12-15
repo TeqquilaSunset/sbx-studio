@@ -116,6 +116,7 @@ function namespaceOf(code: string): string {
     health: 'diagnostics',
     diagnose: 'diagnostics',
     daemon_logs: 'diagnostics',
+    onboarding: 'onboarding',
   }
   return byPrefix[prefix] ?? 'common'
 }

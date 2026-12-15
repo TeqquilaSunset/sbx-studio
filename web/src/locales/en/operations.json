@@ -75,7 +75,9 @@
     "build": "Build",
     "template": "Templates",
     "library": "Library",
-    "sandbox": "Sandbox"
+    "sandbox": "Sandbox",
+    "policy": "Policy",
+    "settings": "Settings"
   },
   "op.cancelled": "Operation cancelled",
   "op.failed": "Operation failed: an internal core error",
@@ -179,5 +181,14 @@
   "demo.hint.retry_render": "Run the render again: a repeated attempt usually succeeds after a dropped connection",
   "demo.hint.try_another_image": "This image is marked as failing in the demo library: to see a successful render, pick another image",
   "render.hint.metadata": "Check network access to the release metadata host and run the render again",
-  "demo.source_missing": "Demo data is not in the build ({{what}}) — a repository checkout or full install is required"
+  "demo.source_missing": "Demo data is not in the build ({{what}}) — a repository checkout or full install is required",
+  "op.policy.apply": "Deny everything not explicitly allowed",
+  "op.settings.apply": "Change setting {{key}}",
+  "step.policy.check": "Checking the global policy",
+  "step.policy.reset": "Resetting network rules",
+  "step.policy.init": "Initializing the deny-all policy",
+  "step.policy.verify": "Verifying the policy again",
+  "step.settings.set": "Applying setting {{key}}",
+  "step.settings.restart": "Daemon restart required",
+  "step.policy.wait": "Waiting for the daemon after the policy reset"
 }

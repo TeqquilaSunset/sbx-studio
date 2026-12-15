@@ -101,8 +101,9 @@ def default_registry() -> OperationTypeRegistry:
     add("state.backup", queue_prefix="sandbox")
     add("state.restore", queue_prefix="sandbox")
     # Сеть и ключи: быстрые операции, без ограничений.
-    add("policy.apply")
+    add("policy.apply", queue_class="policy", implemented=True)
     add("policy.init")
+    add("settings.apply", queue_class="settings", implemented=True)
     add("secret.set")
     add("secret.remove")
     add("secret.check")

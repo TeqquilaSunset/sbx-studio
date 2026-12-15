@@ -31,7 +31,12 @@ const TERMINAL_ROWS_FALLBACK = 24
 const CHAR_WIDTH = 8
 const LINE_HEIGHT = 18
 
-export function LoginTerminal() {
+export interface LoginTerminalProps {
+  /** Смена статуса сессии: вход выполнен или сессия завершилась иначе */
+  onStatusChange?: (status: LoginStatus | null) => void
+}
+
+export function LoginTerminal({ onStatusChange }: LoginTerminalProps = {}) {
   const { t, i18n } = useTranslation('login')
   const login: LoginSessionController = useLoginSession()
   const [draft, setDraft] = useState('')
@@ -41,6 +46,11 @@ export function LoginTerminal() {
   const lastSizeRef = useRef<{ cols: number; rows: number } | null>(null)
 
   const status = login.session?.status ?? null
+
+  // Мастер первого запуска узнаёт о завершении входа по смене статуса.
+  useEffect(() => {
+    onStatusChange?.(status)
+  }, [status, onStatusChange])
   const pending = status === 'pending'
   const authUrl = login.session?.authUrl ?? null
   const canRetry =

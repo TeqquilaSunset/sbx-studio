@@ -81,5 +81,8 @@
   "settings.invalid": "Настройки не прошли проверку",
   "settings.invalid_field": "Поле настроек «{{key}}» заполнено неверно",
   "unknownCode": "Ошибка {{code}}",
-  "unknownHint": "Подсказка: {{code}}"
+  "unknownHint": "Подсказка: {{code}}",
+  "library.not_empty": "Папка {{path}} не пуста — выберите пустую папку для стартовой библиотеки",
+  "settings.key_not_allowed": "Настройка {{key}} не разрешена в этой версии",
+  "onboardingWizard": "Мастер первого запуска"
 }
