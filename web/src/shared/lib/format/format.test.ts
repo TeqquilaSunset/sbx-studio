@@ -18,17 +18,19 @@ import {
 const NBSP = '\u00A0'
 
 describe('formatNumber', () => {
-  it('русская локаль: запятая в дробях, неразрывный разделитель групп', () => {
-    expect(formatNumber(1234.5)).toBe(`1${NBSP}234,5`)
+  it('русская локаль: запятая в дробях, группы разрядов не разделяются (12.6.3)', () => {
+    expect(formatNumber(1234.5)).toBe('1234,5')
     expect(formatNumber(0.25)).toBe('0,25')
   })
 
-  it('технические значения — без групп разрядов (12.6.3)', () => {
-    expect(formatNumber(4096, { grouping: false })).toBe('4096')
+  it('крупные количества — с неразрывным разделителем групп по явному запросу', () => {
+    expect(formatNumber(1234.5, { grouping: true })).toBe(`1${NBSP}234,5`)
+    expect(formatNumber(100000, { grouping: true })).toBe(`100${NBSP}000`)
   })
 
-  it('английская локаль: точка и запятые в группах', () => {
-    expect(formatNumber(1234.5, { lang: 'en' })).toBe('1,234.5')
+  it('английская локаль: точка в дробях, без групп', () => {
+    expect(formatNumber(1234.5, { lang: 'en' })).toBe('1234.5')
+    expect(formatNumber(1234.5, { lang: 'en', grouping: true })).toBe('1,234.5')
   })
 
   it('ограничение дробной части', () => {

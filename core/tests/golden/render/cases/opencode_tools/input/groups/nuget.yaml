@@ -1,0 +1,7 @@
+schema: 1
+title: NuGet
+hosts:
+  - api.nuget.org:443
+  - www.nuget.org:443
+  - "*.nuget.org:443"
+probe: https://api.nuget.org/v3/index.json

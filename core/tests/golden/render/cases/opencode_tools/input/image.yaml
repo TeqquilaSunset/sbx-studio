@@ -1,0 +1,28 @@
+schema: 1
+title: Corp opencode with tools
+version: "1.2.0"
+agent:
+  kind: opencode
+tools:
+  - dotnet:
+      sdk: "10.0.405"
+  - python
+  - node
+network:
+  groups: [opencode, nuget, github, pypi, npm]
+  allow:
+    - corp.example.local:443
+  deny:
+    - telemetry.example.com
+  hostServices:
+    - localhost:4097
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  NOTE: "value with spaces"
+certificates: [corp-ca]
+provider: corp
+server:
+  autostart: true
+  port: 4096
+instructions: |
+  Before reporting a task done, run `dotnet build` and the tests.

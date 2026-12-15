@@ -66,6 +66,9 @@ tools:
         DOTNET_CLI_TELEMETRY_OPTOUT: "1"
         DOTNET_NOLOGO: "1"
         DOTNET_GENERATE_ASPNET_CERTIFICATE: "false"
+        # В базовом шаблоне нет libicu, а у сборочной песочницы нет сети: без
+        # инвариантной глобализации dotnet падает на старте (CH-26).
+        DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
       network:
         domains:
           - api.nuget.org:443

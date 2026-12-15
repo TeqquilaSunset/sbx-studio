@@ -1,14 +1,14 @@
 /*
    Числа через Intl (NFR-L10N-04, 12.6.3): в русской локали дробная часть —
-   запятая, группы разрядов разделяются неразрывным пробелом; для технических
-   значений (порт, счётчик) группировка выключается.
+   запятая; группы разрядов по умолчанию не разделяются (порты, счётчики,
+   технические значения). Для крупных количеств группировку включают явно.
 */
 
 export interface FormatNumberOptions {
   lang?: string
   minimumFractionDigits?: number
   maximumFractionDigits?: number
-  /** Группы разрядов; по умолчанию включены */
+  /** Группы разрядов; по умолчанию выключены (12.6.3, п. 4) */
   grouping?: boolean
 }
 
@@ -21,14 +21,14 @@ function getFormatter(
   const { grouping, minimumFractionDigits, maximumFractionDigits } = options
   const key = [
     lang,
-    grouping === false ? '0' : 'g',
+    grouping === true ? 'g' : '0',
     minimumFractionDigits ?? '',
     maximumFractionDigits ?? '',
   ].join('|')
   let formatter = formatters.get(key)
   if (!formatter) {
     formatter = new Intl.NumberFormat(lang, {
-      useGrouping: grouping,
+      useGrouping: grouping === true,
       ...(minimumFractionDigits === undefined ? {} : { minimumFractionDigits }),
       ...(maximumFractionDigits === undefined ? {} : { maximumFractionDigits }),
     })

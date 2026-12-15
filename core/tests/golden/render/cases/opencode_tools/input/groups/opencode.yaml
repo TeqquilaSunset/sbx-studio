@@ -1,0 +1,6 @@
+schema: 1
+title: OpenCode
+hosts:
+  - opencode.ai:443
+  - api.opencode.ai:443
+probe: https://api.opencode.ai

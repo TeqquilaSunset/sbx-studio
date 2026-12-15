@@ -1,0 +1,4 @@
+schema: 1
+title: NuGet
+hosts:
+  - api.nuget.org:443

@@ -1,0 +1,13 @@
+schema: 1
+title: OpenCode minimal
+version: "0.1.0"
+agent:
+  kind: opencode
+network:
+  groups: [opencode]
+provider: lmstudio
+server:
+  autostart: true
+  port: 4096
+instructions: |
+  Answer in the workspace language; keep answers short.

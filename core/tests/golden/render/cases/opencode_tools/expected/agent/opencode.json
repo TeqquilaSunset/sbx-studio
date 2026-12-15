@@ -1,0 +1,27 @@
+{
+  "provider": {
+    "corp": {
+      "name": "Corp Open WebUI",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "https://corp.example.local/api/v1",
+        "apiKey": "{env:CORP_API_KEY}"
+      },
+      "models": {
+        "qwen3-coder:30b": {
+          "limit": {
+            "context": 262144,
+            "output": 64000
+          }
+        },
+        "qwen4-35b-a3b-oq4e-mtp": {
+          "limit": {
+            "context": 360000,
+            "output": 64000
+          }
+        }
+      }
+    }
+  },
+  "model": "qwen3-coder:30b"
+}

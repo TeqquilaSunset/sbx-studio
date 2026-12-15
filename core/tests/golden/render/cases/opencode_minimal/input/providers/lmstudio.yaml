@@ -1,0 +1,16 @@
+schema: 1
+title: LM Studio on this machine
+endpoint: http://localhost:1234/v1
+local: true
+network:
+  hostServices:
+    - localhost:1234
+models:
+  - id: qwen3-coder:30b
+    title: Qwen3 Coder 30B
+    context: 262144
+    output: 64000
+defaultModel: qwen3-coder:30b
+agent:
+  opencode:
+    name: LM Studio (local)
