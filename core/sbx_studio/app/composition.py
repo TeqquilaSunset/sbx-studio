@@ -38,6 +38,7 @@ from sbx_studio.app.demo import (
     demo_sbx_api,
     ensure_demo_library,
 )
+from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
     HttpAssetFetcher,
@@ -377,6 +378,21 @@ def compose(
             ),
         ]
 
+    # Часть «Доктор» (T-2.1.12): служба здоровья, роутер, слежение за журналом
+    # демона. Сборщик китов и источник разрешений подключают свои слайсы;
+    # сейчас строка builder — unknown, разрешения — пустой список (этап 1).
+    diagnostics = build_diagnostics_part(
+        client=client,
+        client_path=client_path_of(client),
+        capabilities=capabilities,
+        library=library,
+        data_dir=state.config.data_dir,
+        demo=state.demo,
+        bus=bus,
+        publish=bridge.publish,
+        approvals=lambda: [],
+    )
+
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
@@ -426,11 +442,13 @@ def compose(
         prune_task = asyncio.get_running_loop().create_task(_prune_loop(engine, history))
         await asyncio.to_thread(library.start_watching)
         await discover_sbx()
+        await diagnostics.start()
         for poller in pollers:
             poller.start()
 
     async def shutdown() -> None:
         """После закрытия сокета: опрос, суточная задача, история, слежение."""
+        await diagnostics.stop()
         for poller in pollers:
             await poller.stop()
         if prune_task is not None:
@@ -449,7 +467,7 @@ def compose(
         library_service=library,
         render=render,
         sbx_provider=status,
-        routers=_versioned_routers(engine, hub, library, render),
+        routers=_versioned_routers(engine, hub, library, render, diagnostics.router),
         startup=startup,
         shutdown=shutdown,
     )
@@ -542,7 +560,11 @@ def _make_capabilities(
 
 
 def _versioned_routers(
-    engine: OperationEngine, hub: EventsHub, library: LibraryService, render: RenderGateway
+    engine: OperationEngine,
+    hub: EventsHub,
+    library: LibraryService,
+    render: RenderGateway,
+    diagnostics: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер.
 
@@ -561,4 +583,6 @@ def _versioned_routers(
     # Гейтвей привязывает службу рендера к текущей библиотеке и повторяет
     # поверхность `RenderOperations` — её же реализует сама служба рендера.
     versioned.include_router(build_render_router(render), prefix=API_VERSION_PREFIX)
+    # Часть «Доктор»: состояние окружения, отчёт diagnose, журнал демона.
+    versioned.include_router(diagnostics, prefix=API_VERSION_PREFIX)
     return [versioned]

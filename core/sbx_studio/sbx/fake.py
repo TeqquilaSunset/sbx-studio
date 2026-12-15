@@ -27,6 +27,7 @@ from sbx_studio.sbx.client import (
     policy_log_args,
     version_args,
 )
+from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
 from sbx_studio.sbx.fixtures import RecordStore, SbxRecord
 from sbx_studio.sbx.models import (
     DiagnoseReport,
@@ -66,8 +67,11 @@ STREAM_MARKER_PREFIX = "stream"
 STREAM_DEFAULT_LINES = 10
 
 
-class FakeSbx:
-    """Отвечает как CLI из записей; конструктор повторяет настройки записи."""
+class FakeSbx(DiagnosticsFake):
+    """Отвечает как CLI из записей; конструктор повторяет настройки записи.
+
+    Команды диагностики добавлены примесью ``DiagnosticsFake`` (T-2.1.10).
+    """
 
     def __init__(
         self,

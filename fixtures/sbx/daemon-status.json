@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "daemon",
+    "status"
+  ],
+  "exitCode": 0,
+  "durationMs": 125,
+  "stdout": "  Status:  ● running\n  Socket:  \\\\.\\pipe\\docker_sandboxd\n  Logs:    C:\\Users\\User\\AppData\\Local\\DockerSandboxes\\sandboxes\\state\\sandboxd\\daemon.log\n",
+  "stderr": "",
+  "recordedAt": "2026-12-15T15:35:22Z",
+  "redactions": [
+    "home",
+    "host"
+  ]
+}

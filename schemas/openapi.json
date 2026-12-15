@@ -1082,6 +1082,107 @@
           }
         }
       }
+    },
+    "/api/v1/system/health": {
+      "get": {
+        "summary": "Read Health",
+        "operationId": "read_health_api_v1_system_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentHealth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/health/refresh": {
+      "post": {
+        "summary": "Refresh Health",
+        "description": "Полная проверка, включая сетевые пробы; результат идёт в кеш.",
+        "operationId": "refresh_health_api_v1_system_health_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentHealth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/diagnose": {
+      "get": {
+        "summary": "Read Diagnose",
+        "operationId": "read_diagnose_api_v1_system_diagnose_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnoseReportOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/daemon-logs": {
+      "get": {
+        "summary": "Read Daemon Logs",
+        "operationId": "read_daemon_logs_api_v1_system_daemon_logs_get",
+        "parameters": [
+          {
+            "name": "maxLines",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Maxlines"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonLogTail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1194,6 +1295,145 @@
         "title": "CurrentLibraryOut",
         "description": "Текущая библиотека: свойства, манифест и счётчики сущностей."
       },
+      "DaemonLogLine": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "n",
+          "text"
+        ],
+        "title": "DaemonLogLine",
+        "description": "Строка журнала: номер в окне ответа и текст как есть."
+      },
+      "DaemonLogTail": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DaemonLogLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "firstLine": {
+            "type": "integer",
+            "title": "Firstline"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lines",
+          "firstLine",
+          "truncated"
+        ],
+        "title": "DaemonLogTail",
+        "description": "Хвост журнала демона: строки окна, его первая строка и метка усечения."
+      },
+      "DiagnoseCheckOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": ""
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DiagnoseCheckOut",
+        "description": "Проверка отчёта ``sbx diagnose --json``: тексты CLI без изменений."
+      },
+      "DiagnoseReportOut": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/DiagnoseCheckOut"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DiagnoseSummaryOut"
+          },
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "checkedAt"
+        ],
+        "title": "DiagnoseReportOut",
+        "description": "Отчёт ``sbx diagnose --json`` без потерь плюс момент проверки."
+      },
+      "DiagnoseSummaryOut": {
+        "properties": {
+          "pass": {
+            "type": "integer",
+            "title": "Pass",
+            "default": 0
+          },
+          "warn": {
+            "type": "integer",
+            "title": "Warn",
+            "default": 0
+          },
+          "fail": {
+            "type": "integer",
+            "title": "Fail",
+            "default": 0
+          },
+          "skip": {
+            "type": "integer",
+            "title": "Skip",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DiagnoseSummaryOut",
+        "description": "Сводка отчёта диагностики; ключ CLI — ``pass`` (зарезервированное слово)."
+      },
       "DocumentEnvelope": {
         "properties": {
           "document": {
@@ -1281,6 +1521,46 @@
         "title": "DocumentSummary",
         "description": "Краткое описание документа для списков."
       },
+      "EnvironmentHealth": {
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "default": false
+          },
+          "sbx": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SbxHealth"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/HealthCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/HealthSummary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "checkedAt"
+        ],
+        "title": "EnvironmentHealth",
+        "description": "Отчёт «Доктора»: снимок ``sbx``, строки проверок и сводка."
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -1362,6 +1642,116 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HealthAction": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "params": {
+            "$ref": "#/components/schemas/Params"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "HealthAction",
+        "description": "Действие исправления: стабильный код; маршрут или обработчик знает интерфейс."
+      },
+      "HealthCheck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warn",
+              "fail",
+              "unknown",
+              "skipped"
+            ],
+            "title": "Status",
+            "default": "unknown"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/Localized"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Localized"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HealthAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "diagnoseId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diagnoseid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "HealthCheck",
+        "description": "Строка проверки: статус, значение или пояснение, проблема и действие.\n\n``detail`` — значение в норме или пояснение; ``problem`` — что не в норме;\n``diagnoseId`` — идентификатор проверки ``sbx diagnose``, если строка\nоснована на ней."
+      },
+      "HealthSummary": {
+        "properties": {
+          "ok": {
+            "type": "integer",
+            "title": "Ok",
+            "default": 0
+          },
+          "warn": {
+            "type": "integer",
+            "title": "Warn",
+            "default": 0
+          },
+          "fail": {
+            "type": "integer",
+            "title": "Fail",
+            "default": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown",
+            "default": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "HealthSummary",
+        "description": "Число строк по статусам; сходится с длиной ``checks``."
       },
       "ImagePutRequest": {
         "properties": {
@@ -1852,6 +2242,79 @@
         "type": "object",
         "title": "Progress",
         "description": "Числа прогресса; `rate` — единиц в секунду."
+      },
+      "SbxHealth": {
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "title": "Found",
+            "default": false
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "clientVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientversion"
+          },
+          "daemonState": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daemonstate"
+          },
+          "daemonVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daemonversion"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified",
+            "default": false
+          },
+          "verifiedRange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verifiedrange"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SbxHealth",
+        "description": "Сведения об установленном ``sbx``; не найден — ``found=False``."
       },
       "SbxInfo": {
         "properties": {
