@@ -26,13 +26,26 @@ repo_root = spec_dir.parent
 entry_override = os.environ.get("SBX_FREEZE_ENTRY")
 minimal_mode = bool(entry_override)
 if minimal_mode:
+    # Подмена точки входа — только для проверок CH-01; предупреждение, чтобы
+    # сборка «не того» ядра не осталась незамеченной в журнале CI.
+    print(
+        "WARNING: SBX_FREEZE_ENTRY is set, freezing the check entry point "
+        f"instead of the real core: {entry_override}"
+    )
     entry_script = str(Path(entry_override).resolve())
 else:
     entry_script = str(repo_root / "core" / "sbx_studio" / "cli.py")
 
 datas = []
 web_dist = repo_root / "web" / "dist"
-if not minimal_mode and web_dist.exists():
+if not minimal_mode:
+    # Без интерфейса ядро в заморозке не сможет открыть окно: падаем сразу
+    # с внятной ошибкой, а не молча собираем неполное ядро.
+    if not web_dist.exists():
+        raise SystemExit(
+            f"web interface build not found: {web_dist} — run 'pnpm build' in web/ first "
+            "(or set SBX_FREEZE_ENTRY for the CH-01 check core)"
+        )
     datas.append((str(web_dist), "sbx_studio/webui"))
 
 # Скрытые импорты, найденные проверкой CH-01
