@@ -33,6 +33,8 @@ export interface ConfirmDialogProps {
   destructive?: boolean
   /** Имя сущности для ввода; кнопка неактивна до совпадения */
   requireName?: string
+  /** Подпись поля имени: какая сущность вводится (по умолчанию — образ) */
+  nameLabel?: ReactNode
   confirmLabel?: ReactNode
   cancelLabel?: ReactNode
   className?: string
@@ -117,6 +119,7 @@ export function ConfirmDialog({
   keeps,
   destructive = false,
   requireName,
+  nameLabel,
   confirmLabel,
   cancelLabel,
   className,
@@ -185,7 +188,7 @@ export function ConfirmDialog({
         {requireName && (
           <NameInput
             onNameChange={setTypedName}
-            nameLabel={t('ui:dialog.nameLabel')}
+            nameLabel={nameLabel ?? t('ui:dialog.nameLabel')}
             nameHint={t('ui:dialog.nameHint')}
           />
         )}
