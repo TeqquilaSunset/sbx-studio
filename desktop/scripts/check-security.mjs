@@ -137,9 +137,10 @@ function allOutJs() {
 //    ядра обрабатывается (child.on('error')) — без неё падает main.
 {
   const source = read('main.ts');
+  const navigation = read('navigation.ts');
   const built = allOutJs().map((name) => readOut(name)).join('\n');
   const webSecurity = /webSecurity:\s*true/.test(source);
-  const urlLiterals = source.match(/['"`]https?:\/\/[^'"`]*['"`]/g) ?? [];
+  const urlLiterals = `${source}\n${navigation}`.match(/['"`]https?:\/\/[^'"`]*['"`]/g) ?? [];
   const loopbackOnly =
     urlLiterals.length > 0 &&
     urlLiterals.every(
@@ -149,7 +150,11 @@ function allOutJs() {
   const loadArgs = [...source.matchAll(/(?:loadURL|loadFile)\(([^)]*)\)/g)].map((m) => m[1]);
   const noExternalArgs =
     loadArgs.length > 0 && loadArgs.every((arg) => !/['"`]https?:\/\//.test(arg));
-  const fileOnlyInsideBuild = /normalize\(pathname\)\.startsWith\(path\.normalize\(__dirname\)\)/.test(source);
+  // file:// разрешён только внутри каталога сборки: проверка вложенности пути
+  // (path.relative) и тот же каталог сборки (__dirname) в правиле навигации main.ts
+  const fileOnlyInsideBuild =
+    /path\.relative\(path\.resolve\(shellDir\), path\.resolve\(page\)\)/.test(navigation) &&
+    /isShellPageUrl\(url, __dirname\)/.test(source);
   const menuRemoved =
     /Menu\.setApplicationMenu\(null\)/.test(source) && /setApplicationMenu/.test(built);
   const spawnErrorHandled = /\.on\(['"]error['"]/.test(built);
