@@ -67,6 +67,53 @@ def test_registered_secret_is_scrubbed(tmp_path: Path) -> None:
     assert MASK in text
 
 
+def test_exception_traceback_is_scrubbed(tmp_path: Path) -> None:
+    """Секрет в тексте исключения не попадает в журнал (NFR-SEC-07, NFR-OBS-03).
+
+    Дефект из ревью: фильтр переписывал только сообщение, трассировка
+    форматировалась позже из exc_info мимо сокрытия.
+    """
+    log_file = tmp_path / "app.log"
+    scrubber = SecretScrubber()
+    secret = "traceback-secret-value-777"
+    scrubber.register(secret)
+    setup_app_logging(log_file, scrubber)
+
+    try:
+        raise RuntimeError(f"boom with {secret}")
+    except RuntimeError:
+        logging.getLogger("sbx_studio.test").exception("operation failed")
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+
+    text = log_file.read_text(encoding="utf-8")
+    assert secret not in text
+    assert MASK in text
+    # Трассировка на месте: тип исключения виден, скрыто только значение.
+    assert "RuntimeError" in text
+    assert "Traceback" in text
+
+
+def test_exception_args_are_scrubbed_in_traceback(tmp_path: Path) -> None:
+    """Секрет в аргументах исключения тоже прячется: форматирование через %s."""
+    log_file = tmp_path / "app.log"
+    scrubber = SecretScrubber()
+    secret = "exc-args-secret-value-888"
+    scrubber.register(secret)
+    setup_app_logging(log_file, scrubber)
+
+    try:
+        raise RuntimeError("boom with %s", secret)
+    except RuntimeError:
+        logging.getLogger("sbx_studio.test").exception("operation failed")
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+
+    text = log_file.read_text(encoding="utf-8")
+    assert secret not in text
+    assert MASK in text
+
+
 def test_scrubbing_filter_replaces_pattern_like_secrets() -> None:
     scrubber = SecretScrubber()
     record = logging.LogRecord(

@@ -48,6 +48,7 @@ from pathlib import Path
 import psutil  # type: ignore[import-untyped]
 
 from sbx_studio.app import paths
+from sbx_studio.store.atomic import atomic_write_bytes
 from sbx_studio.store.settings import SettingsStore
 
 _logger = logging.getLogger(__name__)
@@ -358,7 +359,14 @@ def _log_tail_from(log_path: Path, offset: int, limit: int = 2000) -> str:
 
 
 def _default_core_command() -> list[str]:
-    """Команда запуска ядра: интерпретатор текущего окружения и cli."""
+    """Команда запуска ядра: интерпретатор текущего окружения и cli.
+
+    В замороженной сборке `sys.executable` — сам `sbx-studio-core.exe`;
+    `-m sbx_studio.cli` туда не подходит (аргументы парсит точка входа),
+    а `serve` дописывает `_spawn_core_detached`.
+    """
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
     return [sys.executable, "-m", "sbx_studio.cli"]
 
 
@@ -395,8 +403,16 @@ def _spawn_core_detached(
     creationflags = 0
     if sys.platform == "win32":
         creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    log_stream = log_path.open("ab")
+    # Журнал содержит билеты и stderr ядра — режим 0600, а не 0644 по умолчанию
+    # (10.3.3); на Windows файл наследует защищённый DACL каталога run/.
+    # Файловый объект с позицией в конце: ребёнок пишет в текущую позицию
+    # дескриптора (на Windows O_APPEND у унаследованного fd не действует).
+    log_stream = os.fdopen(
+        os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, paths.RUN_FILE_MODE),
+        "ab",
+    )
     try:
+        log_stream.seek(0, os.SEEK_END)
         process = subprocess.Popen(
             args,
             stdin=subprocess.DEVNULL,
@@ -586,10 +602,11 @@ def open_or_start(
 
     try:
         bootstrap = secrets.token_urlsafe(32)
-        # Пропуск запуска браузерного режима живёт в файле рядом с экземпляром.
-        run_dir = resolved_dir / "run"
-        run_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / "bootstrap.token").write_text(bootstrap + "\n", encoding="utf-8")
+        # Пропуск запуска браузерного режима живёт в файле рядом с экземпляром;
+        # запись атомарная, как у ядра (NFR-REL-02).
+        atomic_write_bytes(
+            resolved_dir / "run" / "bootstrap.token", (bootstrap + "\n").encode("ascii")
+        )
 
         process, log_path, offset = _spawn_core_detached(
             core_command if core_command is not None else _default_core_command(),

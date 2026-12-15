@@ -37,7 +37,8 @@ def test_ui_missing_returns_503_with_code(
     _session(client)
     api_missing = client.get("/api/v1/nowhere")
     assert api_missing.status_code == 404
-    assert api_missing.json()["error"]["code"] == "system.not_found"
+    # Единый код для ответов самого сервера: request.not_found (api/errors).
+    assert api_missing.json()["error"]["code"] == "request.not_found"
 
 
 def test_ui_serves_index_and_files_with_spa_fallback(
@@ -135,3 +136,6 @@ def test_unknown_method_gets_error_envelope(
     response = client.patch("/api/v1/system/status", headers={STATE_HEADER: STATE_HEADER_VALUE})
     assert response.status_code == 405
     assert response.json()["error"]["code"] == "request.method_not_allowed"
+    # Заголовки ответа сервера сохраняются (дефект из ревью: дублирующий
+    # обработчик их терял).
+    assert response.headers["allow"] == "GET"

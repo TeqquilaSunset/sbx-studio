@@ -11,12 +11,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.responses import FileResponse, Response
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from sbx_studio.api.auth import router as auth_router
-from sbx_studio.api.errors import ApiError, error_response, install_error_handlers, not_found
+from sbx_studio.api.errors import ApiError, install_error_handlers, not_found
 from sbx_studio.api.security import (
     SecurityPolicy,
     SessionAuthenticator,
@@ -24,7 +23,6 @@ from sbx_studio.api.security import (
 )
 from sbx_studio.api.settings import router as settings_router
 from sbx_studio.api.system import router as system_router
-from sbx_studio.shared.problems import ErrorBody
 
 UI_ENTRY = "index.html"
 
@@ -65,7 +63,6 @@ def create_app(state: AppRuntime, *, extra_routers: Sequence[object] = ()) -> Fa
     )
     app.state.sbx_studio = state
     install_error_handlers(app)
-    _install_http_exception_handler(app)
     install_security_middleware(app, policy=state.policy, auth=state.auth)
 
     app.include_router(auth_router)
@@ -77,23 +74,14 @@ def create_app(state: AppRuntime, *, extra_routers: Sequence[object] = ()) -> Fa
     return app
 
 
-def _install_http_exception_handler(app: FastAPI) -> None:
-    # Необработанные маршруты и методы получают тот же конверт ошибки, что и всё остальное.
-    @app.exception_handler(StarletteHTTPException)
-    async def _http_exception(request: Request, error: StarletteHTTPException) -> Response:
-        code = {404: "system.not_found", 405: "request.method_not_allowed"}.get(
-            error.status_code, "request.failed"
-        )
-        return error_response(error.status_code, ErrorBody(code=code, technical=str(error.detail)))
-
-
 def _install_ui_routes(app: FastAPI) -> None:
     @app.get("/{path:path}", include_in_schema=False)
     async def serve_ui(path: str) -> Response:
         state: AppRuntime = app.state.sbx_studio
         if path == "api" or path.startswith("api/"):
-            # Неизвестные API-пути отвечают конвертом ошибки, а не страницей интерфейса.
-            raise not_found("system.not_found", technical=f"no route for /{path}")
+            # Неизвестные API-пути отвечают конвертом ошибки, а не страницей
+            # интерфейса; код тот же, что у ответов самого сервера (10.9).
+            raise not_found("request.not_found", technical=f"no route for /{path}")
         entry = state.webui_dir / UI_ENTRY
         if not entry.is_file():
             raise ApiError(

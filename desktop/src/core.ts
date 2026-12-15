@@ -70,6 +70,15 @@ export function splitCommandLine(line: string): string[] {
   return parts;
 }
 
+/**
+ * URL без фрагмента: в фрагменте `#t=<билет>` живёт одноразовый билет,
+ * поэтому в журналы оболочки он не попадает.
+ */
+export function stripUrlFragment(url: string): string {
+  const hashIndex = url.indexOf('#');
+  return hashIndex === -1 ? url : url.slice(0, hashIndex);
+}
+
 /** Разбор строки готовности: одна строка JSON с event === 'ready'. */
 export function parseReadyLine(line: string): CoreReady | null {
   const trimmed = line.trim();

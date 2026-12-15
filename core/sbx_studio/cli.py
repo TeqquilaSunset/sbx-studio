@@ -45,13 +45,16 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="запустить ядро и напечатать строку готовности")
     serve.add_argument("--host", default="127.0.0.1", help="только 127.0.0.1 (NFR-SEC-01)")
     serve.add_argument("--port", type=int, default=0, help="0 — свободный порт")
-    serve.add_argument("--data-dir", default=None, help="каталог данных приложения")
+    # Один источник истины для --data-dir: у подпарсера default=SUPPRESS, чтобы
+    # он не затирал значение родительского парсера (дефект из ревью: serve
+    # молча уходил в каталог по умолчанию). Работают обе позиции аргумента.
+    serve.add_argument("--data-dir", default=argparse.SUPPRESS, help="каталог данных приложения")
     serve.add_argument("--demo", action="store_true", help="демо-режим без настоящего sbx")
     serve.add_argument("--dev-origin", default=None, help="источник разработки для Vite")
     serve.add_argument("--parent-pid", type=int, default=None, help="процесс-родитель для слежения")
     for name, help_text in (("status", "состояние работающего ядра"), ("stop", "остановить ядро")):
         sub_command = sub.add_parser(name, help=help_text)
-        sub_command.add_argument("--data-dir", default=None)
+        sub_command.add_argument("--data-dir", default=argparse.SUPPRESS)
     return parser
 
 
@@ -130,9 +133,34 @@ def _serve(args: argparse.Namespace) -> int:
         print(f"sbx-studio: {error}", file=sys.stderr)
         return EXIT_USAGE
     from sbx_studio.app.composition import compose as compose_state
+    from sbx_studio.app.lifecycle import EXIT_ALREADY_RUNNING, EXIT_FAILED
     from sbx_studio.app.lifecycle import serve as serve_core
 
-    return serve_core(config, emit_ready=_emit_ready, compose=compose_state)
+    code = serve_core(config, emit_ready=_emit_ready, compose=compose_state)
+    # Причина падения — только в logs/app.log; без этого сообщения стандартные
+    # потоки остаются пустыми (NFR-REL-03).
+    if code == EXIT_ALREADY_RUNNING:
+        message = "another core instance is already running for this data dir"
+    elif code == EXIT_FAILED:
+        tail = _app_log_tail(config.data_dir)
+        message = (
+            f"core failed to start; logs/app.log tail:\n{tail}"
+            if tail
+            else "core failed to start; see logs/app.log in the data dir"
+        )
+    else:
+        return code
+    print(f"sbx-studio: {message}", file=sys.stderr)
+    return code
+
+
+def _app_log_tail(data_dir: Path, limit: int = 2000) -> str:
+    """Хвост журнала ядра — для сообщения об ошибке запуска."""
+    log_file = data_dir / "logs" / "app.log"
+    try:
+        return log_file.read_text(encoding="utf-8", errors="replace")[-limit:]
+    except OSError:
+        return ""
 
 
 def _emit_ready(payload: dict[str, Any]) -> None:

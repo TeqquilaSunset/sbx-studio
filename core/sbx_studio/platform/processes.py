@@ -10,8 +10,10 @@
 
 Отмена на Windows завершает всё дерево через объект задания (TD-03) с флагом
 ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE``; запасной путь — ``taskkill /T /F``.
-На других системах — группа процессов. После отмены остающихся процессов
-не должно быть; это проверяется ``psutil`` (NFR-REL-01).
+На других системах — группа процессов. Убивать по сырому PID можно только живой
+процесс: личность сверяется по времени создания (PID переиспользуется быстро).
+После отмены остающихся процессов не должно быть; это проверяется ``psutil``
+(NFR-REL-01).
 """
 
 from __future__ import annotations
@@ -37,9 +39,11 @@ logger = logging.getLogger("sbx_studio.sbx.cmd")
 
 #: Быстрые команды (version, ls, port ls) — 10 секунд.
 TIMEOUT_FAST_S = 10.0
-#: Обычные команды (inspect, policy, diagnose, kit validate) — 180 секунд.
+#: Обычные команды (inspect, template ls, policy, secret ls, diagnose,
+#: kit builder status) — 180 секунд: занятый демон отвечает дольше быстрого класса.
 TIMEOUT_NORMAL_S = 180.0
-#: Длительные команды (сборка кита, загрузка шаблона) — без таймаута, отмена вручную.
+#: Длительные команды (kit validate — сборка кита через buildx) — без таймаута,
+#: отмена вручную (10.5.3).
 TIMEOUT_LONG_S: float | None = None
 
 #: Переменные окружения, добавляемые к наследованию (TD-04, проверка CH-18).
@@ -49,6 +53,16 @@ ADDED_ENV: dict[str, str] = {"SBX_NO_TELEMETRY": "1", "NO_COLOR": "1"}
 TREE_KILL_TIMEOUT_S = 5.0
 #: Сколько ещё ждём исчезновения процесса по psutil после завершения.
 ORPHAN_CHECK_TIMEOUT_S = 3.0
+
+
+def _process_create_time(pid: int) -> float | None:
+    """Время создания процесса по PID; процесс исчез или недоступен — ``None``."""
+    try:
+        created: float = psutil.Process(pid).create_time()
+        return created
+    except (psutil.NoSuchProcess, psutil.AccessDenied, OSError, ValueError):
+        return None
+
 
 OutputStream = Literal["stdout", "stderr"]
 #: Вызов для каждой строки вывода долгой команды: имя потока и строка без конца строки.
@@ -107,6 +121,11 @@ class ProcessHandle:
     def cancelled(self) -> bool:
         """True, если отмена запрошена отменой (не таймаутом — тот даёт ``timed_out``)."""
         return self._execution.cancelled
+
+    @property
+    def finished(self) -> bool:
+        """True, если процесс завершился и результат уже собран."""
+        return self._execution.result_ready
 
     def cancel(self) -> None:
         """Завершает дерево процессов; не дольше TREE_KILL_TIMEOUT_S (NFR-REL-01)."""
@@ -234,15 +253,27 @@ class _Execution:
         self._timed_out = False
         self._started_at = time.monotonic()
         self._result: ProcessResult | None = None
+        # Личность процесса: время создания фиксируется при старте, чтобы после
+        # завершения не убить чужой процесс на переиспользованном PID.
+        self._create_time: float | None = None
         self.pid = -1
+
+    @property
+    def result_ready(self) -> bool:
+        return self._result is not None
 
     # --- запуск ------------------------------------------------------------
 
     def spawn(self) -> None:
         env = os.environ.copy()
-        env.update(ADDED_ENV)
         if self._env_extra:
             env.update(self._env_extra)
+        # Переменные ядра (SBX_STUDIO_*) дочернему CLI не нужны и не должны
+        # просачиваться: пропуск запуска даёт остановку ядра и выпуск билетов
+        # (10.3.3, NFR-SEC-07; клиенту достаточно наследованного окружения — CH-18).
+        for key in [name for name in env if name.startswith("SBX_STUDIO_")]:
+            del env[key]
+        env.update(ADDED_ENV)
 
         self._started_at = time.monotonic()
         # stdin — всегда канал, никогда не терминал и не NUL (символьное устройство):
@@ -259,6 +290,7 @@ class _Execution:
             start_new_session=sys.platform != "win32",
         )
         self.pid = self._proc.pid
+        self._create_time = _process_create_time(self.pid)
         self._assign_job()
 
         if self._proc.stdout is not None:
@@ -393,9 +425,26 @@ class _Execution:
             return
         self._terminate_tree()
 
+    def _pid_is_ours(self) -> bool:
+        """Сверяет личность процесса по времени создания: PID переиспользуется быстро."""
+        if self._create_time is None:
+            # Личность не зафиксирована (процесс исчез до замера): наш — только
+            # живой процесс с оригинальным дескриптором.
+            proc = self._proc
+            return proc is not None and proc.poll() is None
+        created = _process_create_time(self.pid)
+        # create_time одного процесса стабилен между вызовами psutil: несовпадение
+        # означает, что PID занят уже другим процессом.
+        return created is not None and created == self._create_time
+
     def _terminate_tree(self) -> None:
         proc = self._proc
         if proc is None:
+            return
+        if proc.poll() is not None:
+            # Процесс завершился сам: его PID мог достаться чужому процессу,
+            # убивать по PID нельзя (детей завершает KILL_ON_JOB_CLOSE).
+            self._terminate_after_exit()
             return
         started = time.monotonic()
         if sys.platform == "win32":
@@ -411,7 +460,7 @@ class _Execution:
                     self._taskkill_tree()
             else:
                 self._taskkill_tree()
-        else:
+        elif self._pid_is_ours():
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
         try:
@@ -424,9 +473,31 @@ class _Execution:
             )
         self._verify_tree_killed()
 
+    def _terminate_after_exit(self) -> None:
+        """Отмена по уже завершившемуся процессу: по PID ничего не убивается.
+
+        PID переиспользуется быстро: ``taskkill`` по сырому PID может убить чужое
+        дерево процессов. Дети исходного дерева завершаются флагом
+        ``KILL_ON_JOB_CLOSE`` при закрытии задания: если задание ещё открыто —
+        завершаем его, иначе завершать нечего.
+        """
+        job = self._job
+        if job is not None and win32job is not None:
+            try:
+                win32job.TerminateJobObject(job, 1)
+            except OSError:
+                logger.debug(
+                    "TerminateJobObject after exit failed for pid %d", self.pid, exc_info=True
+                )
+            self._close_job()
+        logger.info("process %d already exited; nothing to kill by pid", self.pid)
+
     def _taskkill_tree(self) -> None:
-        """Запасной путь на Windows: taskkill /T /F по идентификатору процесса."""
+        """Запасной путь на Windows: taskkill /T /F, только если PID ещё наш."""
         if self._proc is None:
+            return
+        if not self._pid_is_ours():
+            logger.warning("pid %d no longer belongs to our process; taskkill skipped", self.pid)
             return
         try:
             subprocess.run(
@@ -440,9 +511,13 @@ class _Execution:
             logger.warning("taskkill fallback failed for pid %d", self._proc.pid, exc_info=True)
 
     def _verify_tree_killed(self) -> None:
-        """Проверяет, что процесс исчез; дольше ORPHAN_CHECK_TIMEOUT_S не ждёт."""
+        """Проверяет, что процесс исчез; дольше ORPHAN_CHECK_TIMEOUT_S не ждёт.
+
+        Сравнивается время создания, а не сам факт существования PID: чужой
+        процесс на переиспользованном PID не считается сиротой.
+        """
         deadline = time.monotonic() + ORPHAN_CHECK_TIMEOUT_S
-        while psutil.pid_exists(self.pid):
+        while self._pid_is_ours():
             if time.monotonic() >= deadline:
                 logger.error("orphan detected: pid %d is still alive after cancel", self.pid)
                 return

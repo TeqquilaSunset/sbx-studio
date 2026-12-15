@@ -29,8 +29,6 @@ def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     (target / "__init__.py").write_text("", encoding="utf-8")
     monkeypatch.setattr(module, "SOURCE", source)
     monkeypatch.setattr(module, "TARGET", target)
-    module._source = source
-    module._target = target
     return module
 
 

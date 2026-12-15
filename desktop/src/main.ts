@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import {
   resolveCoreCommand as resolveCoreCommandFrom,
   startCore,
+  stripUrlFragment,
   type CoreHandle,
   type CoreReady,
   type ResolvedCoreCommand,
@@ -58,9 +59,10 @@ function coreUrl(): string {
 }
 
 // Адрес вне источника ядра и вне страниц оболочки: окно остаётся на
-// странице состояния, адрес наружу не грузится.
+// странице состояния, адрес наружу не грузится. В журнале адрес без
+// фрагмента: в `#t=<билет>` одноразовый билет.
 function blockAndShowError(window: BrowserWindow, url: string, reason: string): void {
-  console.error(`${reason}: ${url}`);
+  console.error(`${reason}: ${stripUrlFragment(url)}`);
   void window.loadURL(`file://${path.join(__dirname, 'restarting.html#blocked')}`);
 }
 

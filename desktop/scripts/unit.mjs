@@ -99,6 +99,13 @@ test('resolveCoreCommand: без переменной — uv и каталог c
   assert.equal(resolved.includeServeArgs, true);
 });
 
+test('stripUrlFragment отрезает фрагмент с билетом', () => {
+  // До правки: заблокированный переход логировал полный URL с #t=<билет>.
+  assert.equal(core.stripUrlFragment('http://127.0.0.1:5055/#t=' + 't'.repeat(43)), 'http://127.0.0.1:5055/');
+  assert.equal(core.stripUrlFragment('http://127.0.0.1:5055/'), 'http://127.0.0.1:5055/');
+  assert.equal(core.stripUrlFragment('file:///C:/app/restarting.html#blocked'), 'file:///C:/app/restarting.html');
+});
+
 test('startCore сообщает об ошибке запуска, а не роняет процесс', async () => {
   // До правки: событие 'error' на child без обработчика завершало main.
   const handle = core.startCore({

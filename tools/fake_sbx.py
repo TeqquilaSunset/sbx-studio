@@ -5,6 +5,8 @@
 # Запуск: python tools/fake_sbx.py <аргументы sbx...>
 # Окружение:
 #   FAKE_SBX_FIXTURES    каталог записей (по умолчанию ../fixtures/sbx от сценария)
+#   FAKE_SBX_VARIANT     вариант исхода (файл вида ls--exit125.json); без него
+#                        файлы-варианты базовый ответ не затмевают (как RecordStore)
 #   FAKE_SBX_DELAY_MS    задержка перед ответом, миллисекунды
 #   FAKE_SBX_SCENARIO    fail-build | exit-125 | timeout | stream
 #   FAKE_SBX_STREAM_LINES сколько строк потока журнала печатать (с метками времени)
@@ -12,6 +14,8 @@
 #
 # Ответ берётся из записи, у которой args совпадают с аргументами запуска;
 # воспроизводятся stdout, stderr и exitCode. Неизвестные аргументы — код 2.
+# exitCode: null в записи (вызов прерван при записи) воспроизводится как ошибка
+# вызова — код 1, как FakeSbx поднимает command_failed.
 
 from __future__ import annotations
 
@@ -47,19 +51,46 @@ def write_stream(stream: object, text: str) -> None:
         stream.write(text)  # type: ignore[attr-defined]
 
 
-def load_records(directory: Path) -> dict[tuple[str, ...], dict]:
-    records: dict[tuple[str, ...], dict] = {}
-    if not directory.is_dir():
-        return records
-    for path in sorted(directory.glob("*.json")):
-        try:
-            document = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        args = document.get("args")
-        if isinstance(args, list) and all(isinstance(item, str) for item in args):
-            records.setdefault(tuple(args), document)
-    return records
+class FakeRecords:
+    """Базовые ответы и варианты исходов — та же логика, что в sbx/fixtures.py.
+
+    Файл с ``--`` в имени (``ls--exit125.json``) — вариант исхода: он выбирается
+    только явным запросом варианта и базовый ответ не затмевает (порядок
+    сортировки glob ничего не решает).
+    """
+
+    def __init__(self, directory: Path) -> None:
+        self.base: dict[tuple[str, ...], dict] = {}
+        self.variants: dict[tuple[str, ...], dict[str, dict]] = {}
+        if not directory.is_dir():
+            return
+        for path in sorted(directory.glob("*.json")):
+            try:
+                document = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            args = document.get("args")
+            if not (isinstance(args, list) and all(isinstance(item, str) for item in args)):
+                continue
+            variant = _variant_of(path.name)
+            if variant is None:
+                self.base.setdefault(tuple(args), document)
+            else:
+                self.variants.setdefault(tuple(args), {})[variant] = document
+
+    def find(self, args: list[str], *, variant: str | None = None) -> dict | None:
+        key = tuple(args)
+        if variant is not None:
+            return self.variants.get(key, {}).get(variant)
+        return self.base.get(key)
+
+
+def _variant_of(file_name: str) -> str | None:
+    """Имя вида ``ls--exit125.json`` даёт вариант ``exit125`` (суффикс после ``--``)."""
+    stem = Path(file_name).stem
+    if "--" not in stem:
+        return None
+    return stem.split("--", 1)[1]
 
 
 def sleep_ms(delay_ms: int) -> None:
@@ -105,7 +136,8 @@ def main() -> int:
         time.sleep(TIMEOUT_SCENARIO_SLEEP_S)  # сценарий ждёт отмены или таймаута вызывающего
         return 0
 
-    record = load_records(fixtures_dir()).get(tuple(argv))
+    variant = env.get("FAKE_SBX_VARIANT") or None
+    record = FakeRecords(fixtures_dir()).find(list(argv), variant=variant)
     if record is None:
         write_stream(sys.stderr, f"{FAKE_STDERR_NO_RECORD}: {argv}\n")
         return 2
@@ -123,7 +155,11 @@ def main() -> int:
     sys.stdout.flush()
     sys.stderr.flush()
     exit_code = record.get("exitCode")
-    return exit_code if isinstance(exit_code, int) else 0
+    if isinstance(exit_code, int):
+        return exit_code
+    # exitCode: null — вызов был прерван при записи; мёртвый процесс не может
+    # вернуть null, поэтому воспроизводим ошибку вызова (как FakeSbx: command_failed).
+    return 1
 
 
 if __name__ == "__main__":
