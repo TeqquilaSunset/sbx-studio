@@ -85,9 +85,19 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
+      - name: Ядро — зависимости
+        working-directory: core
+        run: uv sync --frozen
+      - name: Сквозные сценарии против ядра (демо) — русский
+        run: E2E_LANG=ru pnpm e2e:real
+      - name: Сквозные сценарии против ядра (демо) — английский
+        run: E2E_LANG=en pnpm e2e:real
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
