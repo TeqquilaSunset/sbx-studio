@@ -1,15 +1,19 @@
-# Ручные проверки этапа 1 — M-2, M-4, M-5, M-6
+# Ручные проверки этапа 1 — M-2, M-3, M-4, M-5, M-6
 
-Дата: 15.12.2026. Дерево: `.worktrees/checks-core`, ветка `checks/stage1-core`.
+Дата: 15.12.2026. M-2, M-4–M-6 — дерево `.worktrees/checks-core`, ветка
+`checks/stage1-core`; M-3 — дерево `.worktrees/m3-cancel`, ветка `chks/m3-cancel`.
 
 Условия: Windows 11 (сборка 10.0.26300), `sbx` v0.56.0 (сборка 48145090917.1),
 Docker Desktop 29.9.3, Python 3.12 через `uv`, PyInstaller 6.22.3. Настоящий
-`sbx` использовался только в M-2 читающими командами; песочницы `dotnet10` и
-`sbx-kit-builder` не тронуты. Каталог данных ядра во всех прогонах — временный,
-запуск с `--port 0`; значения ключей и билеты нигде не печатались и в
-репозиторий не попали. Пути ниже анонимизированы.
+`sbx` использовался в M-2 читающими командами и в M-3 на временной песочнице
+`sbxstudio-probe-m3` и попытке создания `sbxstudio-probe-m3b` (обе — по
+разрешению пользователя; см. ниже); песочницы `dotnet10` и `sbx-kit-builder`
+не тронуты. В прогонах
+ядра (M-4–M-6) каталог данных временный, запуск с `--port 0`; значения ключей
+и билеты нигде не печатались и в репозиторий не попали. Пути ниже
+анонимизированы.
 
-Скрипты проб: `m2_adapter.py`, `m4_frozen.py`, `m5_library.py`,
+Скрипты проб: `m2_adapter.py`, `m3_cancel.py`, `m4_frozen.py`, `m5_library.py`,
 `m6_operations.py` в этом каталоге (запуск из корня дерева: `uv run --project
 core python tools/checks/manual_stage1/<скрипт> <аргументы>`, у M-4 —
 `uv run --no-project --python 3.12`).
@@ -36,6 +40,114 @@ core python tools/checks/manual_stage1/<скрипт> <аргументы>`, у 
 JSON несуществующий ключ `policyId` (CLI отдаёт `policy_id`) — после правки
 скрипта расхождений нет. Парсер адаптера читает те же ключи, что отдаёт CLI,
 дефектов адаптера не найдено.
+
+## M-3 — отмена настоящего длинного вызова на песочнице: работает
+
+Сценарий — `m3_cancel.py` из этой папки: настоящие `ProcessRunner` и
+`SbxClient`, настоящий `sbx` v0.56.0. Полный вывод команд — в журнале
+`%TEMP%/sbxlab-m3/m3_20261215_223224.log` (временный каталог, вне
+репозитория; личные пути заменены на `C:\Users\User`). База: `sbx ls` —
+`dotnet10(stopped)`, `sbx-kit-builder(stopped)`; процессов `sbx.exe` на хосте —
+1 (`sbx.exe daemon start`, устойчивый снимок из двух одинаковых замеров
+psutil); `sbx daemon status` — `Status: running`.
+
+Песочница `sbxstudio-probe-m3` (агент `shell`, без рабочей папки) создана из
+минимального подходящего локального шаблона
+`docker.io/library/sandbox-kit-assembled:3e09f411a663a519` (165,9 МБ; из
+`sbx template ls --format json` исключены синтетический `synth` и образы
+меньше 10 МБ) командой `sbx create --name sbxstudio-probe-m3 --template
+docker.io/library/sandbox-kit-assembled:3e09f411a663a519 --pull never shell` —
+5,38 с; работоспособность `sbx exec` на этой песочнице проверена руками до
+основного сценария. Замечание: `sbx create` для агента `shell` сам разрешил
+кит `docker.io/sbx/shell:latest` и добавил в локальный список шаблонов тег
+`fe711a9af2f623a6` того же digest (`sha256:4ec245…`); шаблоны не изменялись
+и не удалялись.
+
+### Вариант А — три прогона отмены долгого вызова
+
+Вызов: `sbx exec sbxstudio-probe-m3 -- sh -c "while true; do echo tick; sleep 1; done"`
+через `runner.start(..., on_output=...)`. Ждали не меньше трёх строк `tick`,
+затем ещё 5 с, затем `handle.cancel()` и `handle.wait()`. Строки `tick` шли
+раз в секунду (первая через 0,14 с); к отмене набралось 7 строк.
+
+| Прогон | До отмены, с | Разбор дерева, с | exit_code / cancelled | Сироты на хосте | Потоки Python | Команда внутри сразу / через 30 с | state сразу / через 30 с |
+|---|---|---|---|---|---|---|---|
+| A-1 | 7,14 | 0,02 | `None` / `true` | нет | 1 → 1 (исходно 1) | жива / не жива | running / stopped |
+| A-2 | 7,17 | 0,00 | `None` / `true` | нет | 1 → 1 (исходно 1) | жива / не жива | running / stopped |
+| A-3 | 7,14 | 0,00 | `None` / `true` | нет | 1 → 1 (исходно 1) | жива / не жива | running / stopped |
+
+- Процесс CLI и потомки: PID из `handle` (7344, 16700, 27204) жив=false;
+  потомков до отмены 0; поиском по процессам `sbx.exe` с `sbxstudio-probe-m3`
+  или `while true` — ни одного; всего `sbx.exe` на хосте после каждой отмены —
+  1 (демон).
+- Потоки Python: до прогона 1 (`MainThread`), сразу после `handle.wait()` — 1
+  (насосы вывода `ProcessRunner` завершились).
+- Команда внутри песочницы: `sbx exec sbxstudio-probe-m3 -- pgrep -af sleep`
+  сразу после отмены показывает `sh -c while true; do echo tick; sleep 1; done`
+  и `sleep 1` (плюс базовые `sleep infinity` агента) — команда переживает
+  убийство CLI. Через 30 с — только базовые `sleep infinity`: песочница к этому
+  моменту остановлена, команда исчезла; `pkill -f "while true"` не понадобился.
+- Состояние песочницы: сразу после отмены `inspect` — `state=running`, `sbx ls`
+  — `running`; через 30 с (до `pgrep`) `inspect` — `state=stopped`, `sbx ls` —
+  `stopped`. `pgrep` через `sbx exec` поднимает остановленную песочницу: после
+  него `state` снова `running` (побочный эффект чтения; очистка остановила её).
+- `sbx daemon status`: exit 0, `Status: running` — сразу после отмены и через
+  30 с во всех трёх прогонах.
+
+### Поведение демона (хвост `sbx daemon logs -n 60` и журнал демона)
+
+После убийства CLI демон видит закрытие сеанса и откладывает авто-остановку на
+30 с; запрос `GET /sandbox/sbxstudio-probe-m3/session` (долгий опрос) завершается
+кодом 200 после 7026 мс — в момент обрыва соединения. Агенту команда отмены не
+приходит: процесс `while true` внутри песочницы продолжает идти, пока через
+30 с после последнего разъединения сеанса демон не остановит песочницу
+(`auto-stop grace period expired` → `auto-stopped runtime`). В хвосте логов нет
+строк `context canceled` и ошибок отмены. При авто-остановке в журнал пишется
+уже встречавшаяся в журнале и до этой проверки (в том числе при обычных
+остановках) строка `ERROR stopping Sailor VM and draining output: rpc error: code = NotFound
+desc = process does not exist`. Примеры строк дословно:
+
+```text
+{"time":"2026-12-15T22:32:38.2795376+07:00","level":"INFO","msg":"session disconnected, deferring auto-stop","version":"v0.56.0 2b95432640d336c41dba1c8fe465a6d10d05468d (build 48145090917.1)","runtime":"sbxstudio-probe-m3","delay":30000000000,"gen":3}
+{"time":"2026-12-15T22:33:08.846365+07:00","level":"INFO","msg":"auto-stop grace period expired, stopping runtime","version":"v0.56.0 2b95432640d336c41dba1c8fe465a6d10d05468d (build 48145090917.1)","runtime":"sbxstudio-probe-m3"}
+{"time":"2026-12-15T22:33:09.1134026+07:00","level":"INFO","msg":"auto-stopped runtime after last session disconnected","version":"v0.56.0 2b95432640d336c41dba1c8fe465a6d10d05468d (build 48145090917.1)","runtime":"sbxstudio-probe-m3","backend":"docker-next"}
+```
+
+### Вариант Б — отмена `sbx create` через 3 с
+
+Команда `sbx create --name sbxstudio-probe-m3b --template
+docker.io/library/sandbox-kit-assembled:3e09f411a663a519 --pull never shell`
+(те же аргументы, что для основной песочницы) запускалась через
+`runner.start`, через 3 с — `handle.cancel()`.
+
+| Прогон | Отмена, с | Разбор дерева, с | exit_code / cancelled | В `sbx ls` сразу | В `sbx ls` через 30 с |
+|---|---|---|---|---|---|
+| B-1 | 3,00 | 0,00 | `None` / `true` | нет | нет |
+| B-2 | 3,02 | 0,02 | `None` / `true` | нет | нет |
+
+В обоих прогонах CLI вывел только `info: "shell" now ships as a kit; resolving
+docker.io/sbx/shell:latest`; в журнале демона нет ни одной записи с именем
+`sbxstudio-probe-m3b` (`POST /sandbox` не отправлялся): отмена на 3-й секунде
+пришлась на подготовку CLI до обращения к демону (полное создание занимало
+5,38 с). Песочница `sbxstudio-probe-m3b` не появилась ни сразу, ни через 30 с;
+чистить нечего. Поведение демона при обрыве уже идущего создания этим методом
+не наблюдалось — для этого нужна отмена позже (около 4–5 с), а метод задаёт 3 с.
+
+### Очистка и сверка с базой
+
+`sbx stop sbxstudio-probe-m3` — exit 0 `Stopped sandbox sbxstudio-probe-m3`;
+`sbx rm --force sbxstudio-probe-m3` — exit 0 `Removed sandbox
+sbxstudio-probe-m3` (без терминала `sbx rm` требует `--force`, 7.5 п. 27).
+`sbxstudio-probe-m3b` в `sbx ls` не появлялась — очистка не требовалась. После
+очистки `sbx ls`: `dotnet10(stopped)`, `sbx-kit-builder(stopped)` — как в базе;
+пробных песочниц нет; процессов `sbx.exe` — 1 (демон), как в базе;
+`sbx daemon status` — running.
+
+Итог: **работает**. Время разбора дерева во всех трёх прогонах 0,00–0,02 с
+(предел 5 с), сирот на хосте нет, потоки вернулись к исходному, база
+восстановлена. Отмена CLI убивает только клиентский процесс: команда в
+песочнице живёт до авто-остановки песочницы демоном через 30 с после разрыва
+сеанса; демон переживает отмену и продолжает работать.
 
 ## M-4 — замороженное ядро: работает
 
