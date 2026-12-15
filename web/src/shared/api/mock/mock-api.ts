@@ -281,6 +281,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
         },
       ],
       hints: [],
+      output: '',
     },
   }
   const failedLines = buildFailedLog(failStarted)
@@ -527,6 +528,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         technical: `mock: library ${id} not found`,
         details: [],
         hints: [],
+        output: '',
       })
     }
     return ref
@@ -556,6 +558,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       technical,
       details: [],
       hints: [],
+      output: '',
     })
 
   return {

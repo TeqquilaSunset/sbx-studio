@@ -23,6 +23,7 @@ export const asErrorBody = (value: unknown): ErrorBody => {
       technical: JSON.stringify(value ?? null),
       details: [],
       hints: [],
+      output: '',
     }
   )
 }

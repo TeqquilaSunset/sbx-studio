@@ -52,6 +52,7 @@ function toErrorBody(cause: unknown): ErrorBody {
     technical,
     details: [],
     hints: [],
+    output: '',
   }
 }
 

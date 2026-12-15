@@ -140,3 +140,23 @@ def test_raw_fragment_is_truncated_in_params_but_kept_on_error() -> None:
 
     assert len(fragment) == RAW_FRAGMENT_LIMIT + 1  # плюс многоточие
     assert fragment.endswith("…")
+
+
+def test_sbx_error_body_carries_truncated_output() -> None:
+    from sbx_studio.sbx.parsers import RAW_FRAGMENT_LIMIT, raw_fragment
+    from sbx_studio.shared.problems import ErrorBody
+
+    raw = "error: failed\n"
+    short = SbxError("sbx.command_failed", {"exitCode": 1}, raw=raw, exit_code=1)
+    assert short.body.output == raw
+    assert short.raw == raw
+
+    long = "y" * (RAW_FRAGMENT_LIMIT + 500)
+    error = SbxError("sbx.command_failed", {"exitCode": 1}, raw=long, exit_code=1)
+    assert error.raw == long  # полный вывод остаётся на исключении
+    assert error.body.output == raw_fragment(long)
+    assert len(error.body.output) == RAW_FRAGMENT_LIMIT + 1
+    assert error.body.output.endswith("…")
+
+    # Ошибка не из CLI вывода не несёт.
+    assert ErrorBody(code="op.failed").output == ""

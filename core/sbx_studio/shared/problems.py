@@ -26,13 +26,18 @@ class Issue(CamelModel):
 
 
 class ErrorBody(CamelModel):
-    """Тело ошибки: код для интерфейса, технический текст для журналов."""
+    """Тело ошибки: код для интерфейса, технический текст для журналов.
+
+    `output` — ограниченный фрагмент вывода CLI для карточки ошибки (FR-GEN-03);
+    у ошибок не из CLI он пуст.
+    """
 
     code: str
     params: Params = Field(default_factory=dict)
     technical: str = ""
     details: list[Issue] = Field(default_factory=list)
     hints: list[str] = Field(default_factory=list)
+    output: str = ""
 
 
 class CodeError(Exception):

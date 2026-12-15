@@ -91,6 +91,7 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
               technical: String(error),
               details: [],
               hints: [],
+              output: '',
             },
       )
     },
@@ -155,6 +156,7 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
               technical: String(error),
               details: [],
               hints: [],
+              output: '',
             },
       )
     },
@@ -318,6 +320,7 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
               technical: 'render operation failed',
               details: [],
               hints: [],
+              output: '',
             }
           }
           namespaces={['images', 'network']}

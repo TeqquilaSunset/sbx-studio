@@ -41,12 +41,15 @@ export function issueHintText(
   hint: string,
   namespace: string = 'network',
 ): string {
-  if (!i18n.exists(hint, { ns: namespace, keySeparator: false })) {
-    return i18n.t('unknownHint', {
-      ns: namespace,
-      keySeparator: false,
-      code: hint,
-    })
+  // Запасной слой common: там переведены все коды ядра, включая cli.*.action
+  for (const ns of [namespace, 'common']) {
+    if (i18n.exists(hint, { ns, keySeparator: false })) {
+      return i18n.t(hint, { ns, keySeparator: false })
+    }
   }
-  return i18n.t(hint, { ns: namespace, keySeparator: false })
+  return i18n.t('unknownHint', {
+    ns: namespace,
+    keySeparator: false,
+    code: hint,
+  })
 }

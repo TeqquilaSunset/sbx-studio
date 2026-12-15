@@ -52,11 +52,28 @@ export function EmptyState({
   )
 }
 
+/** Действие карточки ошибки: ссылка или кнопка на журнал операции */
+export interface ErrorCardLogLink {
+  label?: ReactNode
+  href?: string
+  onClick?: () => void
+}
+
 /** Карточка ошибки из трёх частей (12.13): что случилось, почему, что сделать */
-export function ErrorCard({ error }: { error: ErrorBody }) {
+export function ErrorCard({
+  error,
+  logLink,
+}: {
+  error: ErrorBody
+  logLink?: ErrorCardLogLink
+}) {
   const { t, i18n } = useTranslation('operations')
   const details = error.details ?? []
   const hints = error.hints ?? []
+  const exitCode = error.params?.exitCode
+  const output = error.output ?? ''
+  const recognized = details.length > 0 || hints.length > 0
+  const logLabel = logLink?.label ?? t('detail.errorOpenLog')
   return (
     <div className="sbx-surface p-4" role="alert">
       <p className="m-0 mb-2 text-sm font-medium">
@@ -65,6 +82,21 @@ export function ErrorCard({ error }: { error: ErrorBody }) {
       <p className="m-0 mb-3 text-sm">
         {messageText(i18n, { code: error.code, params: error.params })}
       </p>
+      {exitCode !== undefined && exitCode !== null ? (
+        <p className="sbx-mono m-0 mb-3 text-sm">
+          {`${t('detail.errorExitCode')}: ${String(exitCode)}`}
+        </p>
+      ) : null}
+      {output !== '' ? (
+        <details className="mb-3 text-sm">
+          <summary className="sbx-muted mb-1 cursor-pointer text-sm font-medium">
+            {t('detail.errorOutput')}
+          </summary>
+          <pre className="sbx-mono m-0 max-h-64 overflow-auto rounded-xs border border-border bg-surface-2 p-2 font-mono text-xs break-words whitespace-pre-wrap">
+            {output}
+          </pre>
+        </details>
+      ) : null}
       {details.length > 0 ? (
         <>
           <p className="sbx-muted m-0 mb-1 text-sm font-medium">
@@ -109,6 +141,32 @@ export function ErrorCard({ error }: { error: ErrorBody }) {
               <li key={hint}>{hintText(i18n, hint)}</li>
             ))}
           </ul>
+        </>
+      ) : null}
+      {!recognized && logLink ? (
+        <>
+          <p className="sbx-muted m-0 mb-1 text-sm font-medium">
+            {t('detail.errorWhatToDo')}
+          </p>
+          <p className="m-0 text-sm">
+            {logLink.href ? (
+              <a
+                href={logLink.href}
+                onClick={logLink.onClick}
+                className="cursor-pointer underline underline-offset-2 hover:text-fg-muted"
+              >
+                {logLabel}
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={logLink.onClick}
+                className="cursor-pointer underline underline-offset-2 hover:text-fg-muted"
+              >
+                {logLabel}
+              </button>
+            )}
+          </p>
         </>
       ) : null}
     </div>

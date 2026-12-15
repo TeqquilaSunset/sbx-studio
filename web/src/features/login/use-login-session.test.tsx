@@ -146,6 +146,7 @@ describe('useLoginSession', () => {
         technical: 'a login session is already active',
         details: [],
         hints: [],
+        output: '',
       }),
     )
     const { wrapper } = setup()
@@ -169,6 +170,7 @@ describe('useLoginSession', () => {
         technical: 'boom',
         details: [],
         hints: [],
+        output: '',
       }),
     )
     const { wrapper } = setup()

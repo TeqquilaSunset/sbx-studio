@@ -152,6 +152,7 @@ describe('LoginTerminal', () => {
         technical: 'a login session is already active',
         details: [],
         hints: [],
+        output: '',
       }),
     )
     renderWidget()
@@ -173,6 +174,7 @@ describe('LoginTerminal', () => {
           technical: 'login timed out',
           details: [],
           hints: [],
+          output: '',
         },
       }),
     )

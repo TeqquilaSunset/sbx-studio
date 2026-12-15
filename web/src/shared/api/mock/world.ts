@@ -218,6 +218,7 @@ function notFound(what: string): ApiError {
     technical: `mock: ${what} not found`,
     details: [],
     hints: [],
+    output: '',
   })
 }
 
@@ -272,6 +273,7 @@ function writeDoc(
         technical: 'mock: base hash mismatch',
         details: [],
         hints: [],
+        output: '',
       })
     }
   } else if (kind === 'image' && !isValidImageId(id)) {
@@ -281,6 +283,7 @@ function writeDoc(
       technical: 'mock: image id invalid',
       details: [],
       hints: [],
+      output: '',
     })
   }
   const doc: MockDoc = {
@@ -428,6 +431,7 @@ function saveValidationError(
     technical: 'mock: validation failed',
     details,
     hints: [],
+    output: '',
   })
 }
 
@@ -496,6 +500,7 @@ export function mockDeleteGroup(id: string): void {
         params: { id, kind: 'image' },
       })),
       hints: [],
+      output: '',
     })
   }
   groups.delete(id)
@@ -684,6 +689,7 @@ export async function mockSubmitValidate(id: string): Promise<Operation> {
         technical: `mock: own kit check found ${errors.length} issue(s)`,
         details: errors,
         hints: [],
+        output: '',
       },
     )
   }
@@ -775,6 +781,7 @@ export function mockReadRender(id: string): RenderManifest {
       technical: `mock: no render manifest for image ${id}`,
       details: [],
       hints: [],
+      output: '',
     })
   }
   const outputs: Record<string, string> = {}

@@ -203,6 +203,7 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
         technical: 'diagnose requires the sbx client',
         details: [],
         hints: [],
+        output: '',
       }),
     )
 

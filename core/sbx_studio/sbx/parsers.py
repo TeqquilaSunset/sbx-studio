@@ -56,7 +56,8 @@ class SbxError(CodeError):
     для этих аргументов.
 
     Наследует ``CodeError``: тело ошибки (с причиной и действием из справочника)
-    одинаково доходит до операции и конверта ошибки API.
+    одинаково доходит до операции и конверта ошибки API. Фрагмент вывода CLI
+    ограничивается ``raw_fragment`` и кладётся в ``body.output`` для карточки.
     Полный сырой ответ — в атрибуте ``raw``, код выхода — в ``exit_code``.
     """
 
@@ -69,7 +70,12 @@ class SbxError(CodeError):
         raw: str = "",
         exit_code: int | None = None,
     ) -> None:
-        body = ErrorBody(code=code, params=params or {}, technical=technical)
+        body = ErrorBody(
+            code=code,
+            params=params or {},
+            technical=technical,
+            output=raw_fragment(raw),
+        )
         super().__init__(explain(body, exit_code=exit_code, raw=raw))
         self.raw = raw
         self.exit_code = exit_code

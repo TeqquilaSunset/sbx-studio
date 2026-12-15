@@ -133,6 +133,7 @@ const emptyError = (code: string, technical: string) => ({
   technical,
   details: [],
   hints: [],
+  output: '',
 })
 
 function loginError(
@@ -147,6 +148,7 @@ function loginError(
     technical,
     details: [],
     hints: [],
+    output: '',
   })
 }
 
@@ -321,6 +323,7 @@ export function createMockLoginApi(options: MockLoginOptions = {}): LoginApi {
           technical: 'mock: terminal size is invalid',
           details: [],
           hints: [],
+          output: '',
         })
       }
     },
