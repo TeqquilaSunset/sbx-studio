@@ -184,6 +184,9 @@ export interface paths {
         /**
          * Get Operation Log
          * @description Журнал с позиции: `LogPage` или сырой текст (FR-OPS-02).
+         *
+         *     Чтение файла — в потоке: большой журнал не задерживает цикл событий;
+         *     файл читается одним потоковым проходом с позиции `from` (10.9).
          */
         get: operations["get_operation_log_api_v1_operations__op_id__log_get"];
         put?: never;
