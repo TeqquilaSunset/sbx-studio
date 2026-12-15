@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -50,6 +51,20 @@ def test_demo_library_passes_own_validation_except_marked_image() -> None:
     assert {_issue_mark(issue) for issue in result.issues} == EXPECTED_BROKEN_ISSUES
     # Ни ошибок, ни предупреждений, кроме двух намеренных — в демо-данных нет.
     assert len(result.issues) == len(EXPECTED_BROKEN_ISSUES)
+
+
+def test_demo_document_ids_match_strict_pattern() -> None:
+    """Имя файла без расширения — идентификатор: буквы, цифры, дефисы (2-41).
+
+    Ограничение ревью библиотеки: файлы с другим именем список не показывает,
+    а чтение и запись дают `<вид>.name_invalid` — демо-данные обязаны проходить.
+    """
+    pattern = re.compile(r"^[a-zA-Z0-9-]{2,41}$")
+    for directory in ("groups", "images", "providers"):
+        for path in sorted((DEMO_ROOT / directory).glob("*.yaml")):
+            assert pattern.fullmatch(path.stem), f"{path} violates the id pattern"
+    certificate = (DEMO_ROOT / "certs" / "demo-ca.pem").stem
+    assert pattern.fullmatch(certificate)
 
 
 def test_demo_library_composition() -> None:
