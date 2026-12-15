@@ -9,6 +9,7 @@
 // вырезается и `yaml` в чанки не попадает.
 
 import { createMockDiagnosticsApi } from './diagnostics'
+import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
 import type {
@@ -571,6 +572,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
     // Домен «Доктор»: фиксированные данные в памяти (mock/diagnostics.ts)
     ...createMockDiagnosticsApi(),
+
+    // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти
+    ...createMockSandboxesApi(),
 
     getCatalog: catalogDomain.getCatalog,
 

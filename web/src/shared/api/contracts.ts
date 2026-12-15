@@ -37,6 +37,28 @@ export type SbxInfo = components['schemas']['SbxInfo']
 
 export type SystemStatus = components['schemas']['SystemStatus']
 
+// ——— Песочницы: список, карточка, порты (FR-DASH-03) —————————————————
+
+/** Строка списка песочниц (GET /sandboxes) */
+export type SandboxSummary = components['schemas']['SandboxSummary']
+
+/** Подробности песочницы (GET /sandboxes/{name}) */
+export type SandboxInfo = components['schemas']['SandboxInfo']
+
+/** Публикация порта песочницы (GET /sandboxes/{name}/ports) */
+export type PortMapping = components['schemas']['PortMapping']
+
+/** Дополнительная папка песочницы */
+export type WorkspaceMount = components['schemas']['WorkspaceMount']
+
+/** Хостовая папка песочницы */
+export type HostMount = components['schemas']['HostMount']
+
+/** Событие темы `sandbox.updated`: полный список в форме ответа GET /sandboxes */
+export interface SandboxUpdatedData {
+  sandboxes: SandboxSummary[]
+}
+
 // ——— Диагностика: «Доктор» и журнал демона (FR-DIA-01..03) ——————————————
 
 /** Строка проверки «Доктора» */
@@ -204,6 +226,8 @@ export type EventKind =
   | 'op.updated'
   | 'op.log'
   | 'library.changed'
+  | 'sandbox.updated'
+  | 'approval.updated'
   | 'system.status'
   | 'notify'
   | 'login'
