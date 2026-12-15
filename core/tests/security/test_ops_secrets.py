@@ -16,6 +16,7 @@ from sbx_studio.events.bus import EventBus
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
 
@@ -56,6 +57,8 @@ async def client(setup: _Setup) -> AsyncIterator[httpx.AsyncClient]:
 async def run_marker_operation(setup: _Setup) -> list[str]:
     """Операция регистрирует маркер и рассыпает его по журналу, шагам и ошибке.
 
+    Регистрация — в середине операции: строки до `ctx.secret` не содержат
+    значения, ошибки в hints, Issue.hint и Issue.params тоже с ним.
     Возвращает тексты конвертов событий, ушедших подписчикам.
     """
     subscription = setup.bus.subscribe()
@@ -67,11 +70,22 @@ async def run_marker_operation(setup: _Setup) -> list[str]:
             seen_envelopes.append(envelope.model_dump_json(by_alias=True))
 
     async def handler(ctx: OperationContext) -> None:
-        ctx.secret(MARKER)
+        await ctx.log("start without secret")
+        ctx.secret(MARKER)  # регистрация в середине операции
         ctx.step("connect", Localized(code="op.step.connect", params={"token": MARKER}))
         await ctx.log(f"connecting with {MARKER}")
         ctx.progress(done=1, total=2)
-        raise ValueError(f"upload failed with {MARKER}")
+        raise CodeError(
+            ErrorBody(
+                code="store.unreachable",
+                technical=f"upload failed with {MARKER}",
+                params={"store": MARKER},
+                hints=["retry", f"token {MARKER}"],
+                details=[
+                    Issue(code="store.certificate", params={"fingerprint": MARKER}, hint=MARKER)
+                ],
+            )
+        )
 
     collect()  # события подачи и старта
     op = setup.engine.submit(handler, type="store.check", title=TITLE)
@@ -100,7 +114,14 @@ async def test_marker_absent_everywhere(setup: _Setup) -> None:
     # Объект операции: технический текст ошибки скрыт, источник назван.
     assert operation.error is not None
     assert MARKER not in (operation.error.technical or "")
-    assert "ValueError" in (operation.error.technical or "")
+    assert "CodeError" not in (operation.error.technical or "")
+    assert operation.error.code == "store.unreachable"
+    # Тело ошибки целиком: параметры, подсказки и подробности — через фильтр.
+    assert operation.error.params == {"store": "***"}
+    assert operation.error.hints == ["retry", "token ***"]
+    detail = operation.error.details[0]
+    assert detail.hint == "***"
+    assert detail.params == {"fingerprint": "***"}
     # Параметры шага скрыты тем же фильтром.
     step = next(s for s in operation.steps if s.id == "connect")
     assert step.title.params == {"token": "***"}

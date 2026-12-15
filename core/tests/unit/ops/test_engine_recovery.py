@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -189,16 +190,15 @@ async def test_shared_secret_stays_masked_until_all_operations_end(tmp_path: Pat
 
 
 async def test_cancelling_op_finishes_even_if_handler_ignores_cancel(tmp_path: Path) -> None:
-    """Обработчик, проглотивший CancelledError, не держит операцию в `cancelling` вечно (NFR-REL-01)."""
+    """Проглотивший CancelledError обработчик не держит операцию в `cancelling` вечно."""
     engine = _make_engine(tmp_path)
     stop_at = time.monotonic() + 1.5  # «сломанный» обработчик сам остановится позже
 
     async def oblivious(ctx: OperationContext) -> None:
         while time.monotonic() < stop_at:
-            try:
+            # Проглатывает каждую отмену и продолжает работу.
+            with contextlib.suppress(asyncio.CancelledError):
                 await asyncio.sleep(0.05)
-            except asyncio.CancelledError:
-                pass  # проглотил отмену и продолжает
 
     op = engine.submit(oblivious, type="image.render", title=TITLE)
     await _wait_for(lambda: op.status is OperationStatus.RUNNING)
@@ -210,6 +210,7 @@ async def test_cancelling_op_finishes_even_if_handler_ignores_cancel(tmp_path: P
 
     assert finished.status is OperationStatus.INTERRUPTED
     assert elapsed < 5.0
+
     # Слот освобождён: следующая операция класса стартует, не дожидаясь «сломанной» задачи.
     async def quick(ctx: OperationContext) -> None:
         pass
@@ -250,8 +251,7 @@ async def test_terminal_operations_are_pruned_to_limit(tmp_path: Path) -> None:
     # Все операции терминальны ( вытесненные из памяти считаются завершёнными).
     await _wait_for(
         lambda: all(
-            engine.get(op.id) is None
-            or engine.get(op.id).status not in ACTIVE_STATUSES  # type: ignore[union-attr]
+            engine.get(op.id) is None or engine.get(op.id).status not in ACTIVE_STATUSES  # type: ignore[union-attr]
             for op in ops
         )
     )
