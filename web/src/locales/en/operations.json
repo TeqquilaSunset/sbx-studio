@@ -179,5 +179,11 @@
   "demo.hint.retry_render": "Run the render again: a repeated attempt usually succeeds after a dropped connection",
   "demo.hint.try_another_image": "This image is marked as failing in the demo library: to see a successful render, pick another image",
   "render.hint.metadata": "Check network access to the release metadata host and run the render again",
-  "demo.source_missing": "Demo data is not in the build ({{what}}) — a repository checkout or full install is required"
+  "demo.source_missing": "Demo data is not in the build ({{what}}) — a repository checkout or full install is required",
+  "step.policy.check": "Checking sandbox rules",
+  "step.policy.apply": "Applying the rule",
+  "step.policy.remove": "Removing the rule",
+  "step.policy.verify": "Verifying the result",
+  "op.policy.rule": "Network rule {{decision}} for sandbox {{sandbox}}: {{resources}}",
+  "op.policy.rule.remove": "Removing rule {{ruleId}} of sandbox {{sandbox}}"
 }

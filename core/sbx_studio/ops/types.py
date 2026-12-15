@@ -102,6 +102,9 @@ def default_registry() -> OperationTypeRegistry:
     add("state.restore", queue_prefix="sandbox")
     # Сеть и ключи: быстрые операции, без ограничений.
     add("policy.apply")
+    # Правила одной песочницы: по порядку для одной песочницы.
+    add("policy.rule", queue_prefix="sandbox", implemented=True)
+    add("policy.rule.remove", queue_prefix="sandbox", implemented=True)
     add("policy.init")
     add("secret.set")
     add("secret.remove")

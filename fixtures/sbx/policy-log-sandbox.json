@@ -1,0 +1,18 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "policy",
+    "log",
+    "sbxstudio-probe-net",
+    "--json",
+    "--limit",
+    "20"
+  ],
+  "exitCode": 0,
+  "durationMs": 125,
+  "stdout": "{\n  \"allowed\": [\n    {\n      \"sandbox_id\": \"sbxstudio-probe-net\",\n      \"host\": \"example.com:443\",\n      \"proxy_type\": \"forward-bypass\",\n      \"count\": 8,\n      \"first_seen\": \"2026-12-16T01:36:45.1165922+07:00\",\n      \"last_seen\": \"2026-12-16T01:37:09.7020942+07:00\"\n    }\n  ],\n  \"blocked\": [\n    {\n      \"sandbox_id\": \"sbxstudio-probe-net\",\n      \"host\": \"example.com:443\",\n      \"proxy_type\": \"forward\",\n      \"rule\": \"no applicable policies for op(action=net:connect:tcp, resource=net:domain:example.com:443)\",\n      \"reason\": \"No matching allow rule (default deny)\",\n      \"count\": 2,\n      \"first_seen\": \"2026-12-16T01:36:39.4656295+07:00\",\n      \"last_seen\": \"2026-12-16T01:37:27.3753374+07:00\"\n    }\n  ]\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-15T18:37:39Z",
+  "redactions": []
+}

@@ -588,6 +588,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/images/{image_id}/hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Image Hosts */
+        get: operations["read_image_hosts_api_v1_images__image_id__hosts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Sandbox Rules */
+        get: operations["read_sandbox_rules_api_v1_sandboxes__name__rules_get"];
+        put?: never;
+        /** Create Sandbox Rule */
+        post: operations["create_sandbox_rule_api_v1_sandboxes__name__rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Sandbox Rule */
+        delete: operations["remove_sandbox_rule_api_v1_sandboxes__name__rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Network Log */
+        get: operations["read_network_log_api_v1_network_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Global Policy */
+        get: operations["read_global_policy_api_v1_network_policy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/login": {
         parameters: {
             query?: never;
@@ -948,6 +1034,16 @@ export interface components {
             /** Children */
             children?: components["schemas"]["FileNode"][];
         };
+        /**
+         * GlobalPolicyView
+         * @description Режим глобальной политики по отчёту ``sbx diagnose``.
+         */
+        GlobalPolicyView: {
+            /** Mode */
+            mode: string;
+            /** Source */
+            source: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1000,6 +1096,21 @@ export interface components {
             unknown: number;
             /** Skipped */
             skipped: number;
+        };
+        /**
+         * HostEntry
+         * @description Строка списка разрешённых хостов: хост, вид источника и ссылка на него.
+         */
+        HostEntry: {
+            /** Host */
+            host: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "group" | "allow" | "hostService";
+            /** Ref */
+            ref: string;
         };
         /**
          * HostMount
@@ -1106,6 +1217,28 @@ export interface components {
             /** Code */
             code: string;
             params?: components["schemas"]["Params"];
+        };
+        /**
+         * LogEntry
+         * @description Запись журнала в форме API (поля адаптера — camelCase).
+         */
+        LogEntry: {
+            /** Sandboxid */
+            sandboxId: string;
+            /** Host */
+            host: string;
+            /** Proxytype */
+            proxyType: string;
+            /** Rule */
+            rule: string;
+            /** Reason */
+            reason: string;
+            /** Count */
+            count: number;
+            /** Firstseen */
+            firstSeen: string;
+            /** Lastseen */
+            lastSeen: string;
         };
         /** LoggingSettings */
         LoggingSettings: {
@@ -1229,6 +1362,18 @@ export interface components {
             [key: string]: components["schemas"]["JsonValue"];
         };
         /**
+         * PolicyLogView
+         * @description Журнал для экрана: разрешённые и отсечённые записи, число скрытых обращений.
+         */
+        PolicyLogView: {
+            /** Allowed */
+            allowed: components["schemas"]["LogEntry"][];
+            /** Blocked */
+            blocked: components["schemas"]["LogEntry"][];
+            /** Hiddencount */
+            hiddenCount: number;
+        };
+        /**
          * PortMapping
          * @description Публикация порта песочницы (``sbx port ls ИМЯ --format json``).
          */
@@ -1272,6 +1417,39 @@ export interface components {
              * @default false
              */
             default: boolean;
+        };
+        /**
+         * RuleCreateRequest
+         * @description Тело POST правил песочницы: решение и список ресурсов.
+         */
+        RuleCreateRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "allow" | "deny";
+            /** Resources */
+            resources: string[];
+        };
+        /**
+         * RuleView
+         * @description Строка таблицы правил песочницы: решение, ресурсы, источник, действия.
+         */
+        RuleView: {
+            /** Id */
+            id: string;
+            /** Decision */
+            decision: string;
+            /** Resources */
+            resources: string[];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "kit" | "local" | "approval";
+            /** Editable */
+            editable: boolean;
+            note?: components["schemas"]["Localized"] | null;
         };
         /**
          * SandboxInfo
@@ -1457,6 +1635,8 @@ export interface components {
              *     }
              */
             logging: components["schemas"]["LoggingSettings"];
+            /** Hiddenhosts */
+            hiddenHosts?: string[];
             /**
              * Advancedmode
              * @default false
@@ -1492,6 +1672,8 @@ export interface components {
             /** Serverport */
             serverPort?: number | null;
             logging?: components["schemas"]["LoggingSettings"] | null;
+            /** Hiddenhosts */
+            hiddenHosts?: string[] | null;
             /** Advancedmode */
             advancedMode?: boolean | null;
             /** Demo */
@@ -2681,6 +2863,188 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_image_hosts_api_v1_images__image_id__hosts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_sandbox_rules_api_v1_sandboxes__name__rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sandbox_rule_api_v1_sandboxes__name__rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_sandbox_rule_api_v1_sandboxes__name__rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_network_log_api_v1_network_log_get: {
+        parameters: {
+            query?: {
+                sandbox?: string | null;
+                limit?: number;
+                showHidden?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyLogView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_global_policy_api_v1_network_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalPolicyView"];
                 };
             };
         };

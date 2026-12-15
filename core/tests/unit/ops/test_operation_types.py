@@ -34,6 +34,8 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "sandbox.remove",
         "profile.launch",
         "policy.apply",
+        "policy.rule",
+        "policy.rule.remove",
         "policy.init",
         "secret.set",
         "secret.remove",
@@ -59,7 +61,13 @@ def test_registry_contains_all_names_from_architecture() -> None:
     assert set(registry.names()) == expected
 
     implemented = [spec.name for spec in registry.implemented()]
-    assert implemented == ["image.render", "image.validate", "library.check"]
+    assert implemented == [
+        "image.render",
+        "image.validate",
+        "library.check",
+        "policy.rule",
+        "policy.rule.remove",
+    ]
 
 
 def test_queue_class_is_derived_from_type() -> None:
@@ -73,6 +81,8 @@ def test_queue_class_is_derived_from_type() -> None:
     assert registry.require("store.fetch").queue_for("ghcr") == "store:ghcr"
     assert registry.require("library.check").queue_for("main") == "library:main"
     assert registry.require("image.validate").queue_for(None) is None
+    assert registry.require("policy.rule").queue_for("web") == "sandbox:web"
+    assert registry.require("policy.rule.remove").queue_for("web") == "sandbox:web"
 
 
 async def test_engine_uses_registry_queue_class_by_default(tmp_path: Path) -> None:

@@ -90,5 +90,10 @@
   "yaml.mixed_newlines": "File {{file}} mixes CRLF and LF line endings",
   "tool.not_found": "Tool “{{value}}” is not known to the core",
   "file.kind_invalid": "Unknown document kind: {{kind}}",
-  "yaml.unsupported": "File {{file}} cannot be edited via the form: the round trip is not byte-identical"
+  "yaml.unsupported": "File {{file}} cannot be edited via the form: the round trip is not byte-identical",
+  "network.rule_immutable": "The rule is immutable: it came with the kit or is built in and cannot be deleted",
+  "network.rule_conflict": "Sandbox {{sandbox}} already has the opposite rule for the resource ({{existing}})",
+  "network.rule_not_applied": "The {{decision}} rule for {{resources}} did not appear in the list after applying",
+  "network.rule_not_removed": "Rule {{ruleId}} is still in the list after removal",
+  "network.rule_not_found": "Rule {{ruleId}} was not found for sandbox {{sandbox}}"
 }

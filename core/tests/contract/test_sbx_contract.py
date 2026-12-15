@@ -113,7 +113,8 @@ def test_policy_list_and_log_from_records() -> None:
     log = client.policy_log(limit=20)
 
     assert any(rule.resource_type == "filesystem:read" for rule in rules.rules)
-    assert log.allowed == [] and log.blocked == []
+    assert log.allowed and log.blocked
+    assert any(item.host == "example.com:443" for item in log.blocked)
 
 
 def test_secrets_and_diagnose_from_records() -> None:
