@@ -13,6 +13,9 @@ import type { DaemonLogLine } from '@/shared/api/contracts'
 export const DAEMON_LOG_TAIL_LINES = 100_000
 /** Предел строк в показе: самые старые отбрасываются */
 export const DAEMON_LOG_MAX_LINES = 200_000
+/** Такт добавления новых строк: поток событий идёт пачками, а каждая вставка
+ * перестраивает показ и фильтр — на ста тысячах строк это заметно */
+export const DAEMON_LOG_FLUSH_MS = 200
 
 export interface DaemonLog {
   lines: DaemonLogLine[]
@@ -66,25 +69,54 @@ export function useDaemonLog(): DaemonLog {
   const bufferRef = useRef<DaemonLogLine[]>([])
   /** События, пришедшие до ответа хвоста */
   const earlyRef = useRef<DaemonLogLine[]>([])
+  /** Строки, ждущие такта добавления в показ */
+  const flushRef = useRef<DaemonLogLine[]>([])
+  const flushTimer = useRef<number | null>(null)
+
+  const cancelFlush = useCallback(() => {
+    if (flushTimer.current !== null) {
+      window.clearTimeout(flushTimer.current)
+      flushTimer.current = null
+    }
+  }, [])
+
+  /** Добавляет накопленные строки одним обновлением состояния */
+  const scheduleFlush = useCallback(() => {
+    if (flushTimer.current !== null) return
+    flushTimer.current = window.setTimeout(() => {
+      flushTimer.current = null
+      if (!mountedRef.current) return
+      const batch = flushRef.current
+      flushRef.current = []
+      if (batch.length > 0) {
+        setLines((previous) => capLines([...previous, ...batch]))
+      }
+    }, DAEMON_LOG_FLUSH_MS)
+  }, [])
 
   /** Добавляет только строки с новым номером; буфер паузы обновляет счётчик */
-  const acceptLines = useCallback((incoming: unknown[]) => {
-    const fresh: DaemonLogLine[] = []
-    for (const item of incoming) {
-      if (!validLine(item)) continue
-      if (item.n > lastNumberRef.current) {
-        lastNumberRef.current = item.n
-        fresh.push({ n: item.n, text: item.text })
+  const acceptLines = useCallback(
+    (incoming: unknown[]) => {
+      const fresh: DaemonLogLine[] = []
+      for (const item of incoming) {
+        if (!validLine(item)) continue
+        if (item.n > lastNumberRef.current) {
+          lastNumberRef.current = item.n
+          fresh.push({ n: item.n, text: item.text })
+        }
       }
-    }
-    if (fresh.length === 0) return
-    if (pausedRef.current) {
-      bufferRef.current = capLines([...bufferRef.current, ...fresh])
-      setPending(bufferRef.current.length)
-      return
-    }
-    setLines((previous) => capLines([...previous, ...fresh]))
-  }, [])
+      if (fresh.length === 0) return
+      if (pausedRef.current) {
+        bufferRef.current = capLines([...bufferRef.current, ...fresh])
+        setPending(bufferRef.current.length)
+        return
+      }
+      // По одному: spread в push падает на ста тысячах аргументов
+      for (const line of fresh) flushRef.current.push(line)
+      scheduleFlush()
+    },
+    [scheduleFlush],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -94,6 +126,8 @@ export function useDaemonLog(): DaemonLog {
     pausedRef.current = false
     bufferRef.current = []
     lastNumberRef.current = 0
+    cancelFlush()
+    flushRef.current = []
 
     const resetAndLoad = async () => {
       // Загрузка начинается с асинхронного шага: состояние не меняется
@@ -128,8 +162,10 @@ export function useDaemonLog(): DaemonLog {
     return () => {
       cancelled = true
       mountedRef.current = false
+      cancelFlush()
+      flushRef.current = []
     }
-  }, [reloadToken, acceptLines])
+  }, [reloadToken, acceptLines, cancelFlush])
 
   // Подписка на тему daemon.log; отписка при размонтировании
   useEffect(() => {
@@ -171,9 +207,11 @@ export function useDaemonLog(): DaemonLog {
   const clear = useCallback(() => {
     bufferRef.current = []
     earlyRef.current = []
+    cancelFlush()
+    flushRef.current = []
     setPending(0)
     setLines([])
-  }, [])
+  }, [cancelFlush])
 
   const retry = useCallback(() => {
     setReloadToken((value) => value + 1)

@@ -67,17 +67,38 @@ describe('useDaemonLog (FR-DIA-03)', () => {
         ],
       })
     })
-    expect(result.current.lines).toEqual([
-      { n: 1, text: 'line one' },
-      { n: 2, text: 'line two' },
-      { n: 3, text: 'line three' },
-    ])
+    // Строки добавляются тактом (DAEMON_LOG_FLUSH_MS), а не по одному событию
+    await waitFor(() =>
+      expect(result.current.lines).toEqual([
+        { n: 1, text: 'line one' },
+        { n: 2, text: 'line two' },
+        { n: 3, text: 'line three' },
+      ]),
+    )
 
     // Старый номер после очистки тоже не возвращается
     act(() => {
       daemonLogBus.publish({ lines: [{ n: 1, text: 'old line' }] })
     })
     expect(result.current.lines).toHaveLength(3)
+  })
+
+  it('события одного такта добавляются одной пачкой', async () => {
+    vi.spyOn(api, 'getDaemonLogTail').mockResolvedValue(tail([]))
+    const { result, daemonLogBus } = renderDaemonLog()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    act(() => {
+      daemonLogBus.publish({ lines: [{ n: 1, text: 'a' }] })
+    })
+    act(() => {
+      daemonLogBus.publish({ lines: [{ n: 2, text: 'b' }] })
+    })
+    // До такта показ не перестраивался
+    expect(result.current.lines).toEqual([])
+    await waitFor(() =>
+      expect(result.current.lines.map((line) => line.n)).toEqual([1, 2]),
+    )
   })
 
   it('пауза копит строки в буфере со счётчиком, продолжение добавляет', async () => {
@@ -134,7 +155,9 @@ describe('useDaemonLog (FR-DIA-03)', () => {
         ],
       })
     })
-    expect(result.current.lines).toEqual([{ n: 3, text: 'new' }])
+    await waitFor(() =>
+      expect(result.current.lines).toEqual([{ n: 3, text: 'new' }]),
+    )
 
     // Очистка во время паузы сбрасывает и накопленный буфер
     act(() => result.current.pause())
@@ -161,9 +184,11 @@ describe('useDaemonLog (FR-DIA-03)', () => {
     act(() => {
       daemonLogBus.publish({ lines: incoming })
     })
-    expect(result.current.lines).toHaveLength(DAEMON_LOG_MAX_LINES)
-    expect(result.current.lines[0]?.n).toBe(extra + 1)
-    expect(result.current.lines.at(-1)?.n).toBe(DAEMON_LOG_MAX_LINES + extra)
+    await waitFor(() => {
+      expect(result.current.lines).toHaveLength(DAEMON_LOG_MAX_LINES)
+      expect(result.current.lines[0]?.n).toBe(extra + 1)
+      expect(result.current.lines.at(-1)?.n).toBe(DAEMON_LOG_MAX_LINES + extra)
+    })
   }, 30_000)
 
   it('флаг автопрокрутки переключается', async () => {
