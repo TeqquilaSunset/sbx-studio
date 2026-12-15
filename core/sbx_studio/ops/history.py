@@ -2,7 +2,9 @@
 
 Файл дописывается: одна запись на строку; последняя запись по идентификатору —
 действительное состояние операции. Запись снимается при старте операции и при
-каждой смене статуса.
+каждой смене статуса. Очистка переписывает файл атомарно (временный файл и
+замена) под общей блокировкой с дописыванием: читатель всегда видит либо
+старое, либо новое содержание целиком (NFR-REL-02, 10.7.4).
 """
 
 from __future__ import annotations
@@ -10,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -20,13 +24,20 @@ from sbx_studio.ops.models import (
     Operation,
     OperationStatus,
 )
+from sbx_studio.platform.paths import long_path
 from sbx_studio.shared.models import format_utc, utcnow
 from sbx_studio.shared.problems import ErrorBody
 from sbx_studio.shared.text import Localized
+from sbx_studio.store.atomic import atomic_write_bytes
 
 RESTART_ERROR_CODE = "op.restarted"  # причина «ядро перезапущено»
 DEFAULT_RETENTION_DAYS = 30
 DEFAULT_CLEANUP_INTERVAL = 24 * 3600.0
+
+_logger = logging.getLogger(__name__)
+
+# Ключ не читается в валидной строке JSON: строка пропускается с предупреждением.
+_RECORD_ERRORS = (KeyError, ValueError, TypeError, AttributeError)
 
 
 class OperationHistory:
@@ -47,6 +58,9 @@ class OperationHistory:
         self._retention_days = retention_days
         self._cleanup_interval = cleanup_interval
         self._timer: asyncio.Task[None] | None = None
+        # Дописывание идёт из двигателя (в том числе из потоков финализации),
+        # очистка — из задачи с таймером: общий замок убирает гонку записи и перезаписи.
+        self._io_lock = threading.Lock()
 
     @property
     def file(self) -> Path:
@@ -54,12 +68,19 @@ class OperationHistory:
 
     def append(self, operation: Operation) -> None:
         """Дописывает запись о текущем состоянии операции (5.5)."""
-        self._dir.mkdir(parents=True, exist_ok=True)
-        with self._file.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(self._snapshot(operation), ensure_ascii=False) + "\n")
+        line = json.dumps(self._snapshot(operation), ensure_ascii=False) + "\n"
+        with self._io_lock:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            with Path(long_path(self._file)).open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(line)
 
     def read_all(self) -> list[Operation]:
-        """Последняя запись на идентификатор, в порядке появления в файле."""
+        """Последняя запись на идентификатор, в порядке появления в файле.
+
+        Валидный JSON неожиданной структуры (строка-не-объект, запись без
+        обязательных полей, неизвестный статус) пропускается с предупреждением:
+        битая строка не должна останавливать старт ядра (NFR-REL-05).
+        """
         latest: dict[str, dict[str, Any]] = {}
         if not self._file.exists():
             return []
@@ -72,10 +93,23 @@ class OperationHistory:
                     record = json.loads(raw)
                 except json.JSONDecodeError:
                     continue  # обрезанная при падении строка не читается
+                if not isinstance(record, dict):
+                    continue
                 op_id = record.get("id")
                 if isinstance(op_id, str):
                     latest[op_id] = record
-        return [self._to_operation(record) for record in latest.values()]
+        operations: list[Operation] = []
+        for op_id, record in latest.items():
+            try:
+                operations.append(self._to_operation(record))
+            except _RECORD_ERRORS as error:
+                _logger.warning(
+                    "history: skipping unreadable record for operation %s: %s: %s",
+                    op_id,
+                    type(error).__name__,
+                    error,
+                )
+        return operations
 
     def recover(self) -> list[Operation]:
         """При старте ядра: активные операции получают «прервано — ядро перезапущено» (10.6.6)."""
@@ -95,9 +129,16 @@ class OperationHistory:
         return self.read_all()
 
     def cleanup(self, now: datetime | None = None) -> int:
-        """Удаляет записи старше срока хранения и их журналы; возвращает число операций."""
+        """Удаляет записи старше срока хранения и их журналы; возвращает число операций.
+
+        Файл переписывается атомарно под блокировкой с `append` (NFR-REL-02).
+        """
         moment = now or self._clock()
         cutoff = moment - timedelta(days=self._retention_days)
+        with self._io_lock:
+            return self._cleanup_locked(cutoff)
+
+    def _cleanup_locked(self, cutoff: datetime) -> int:
         if not self._file.exists():
             return 0
         latest: dict[str, tuple[dict[str, Any], str]] = {}
@@ -110,6 +151,8 @@ class OperationHistory:
                 try:
                     record = json.loads(stripped)
                 except json.JSONDecodeError:
+                    continue
+                if not isinstance(record, dict):
                     continue
                 op_id = record.get("id")
                 if not isinstance(op_id, str):
@@ -130,7 +173,7 @@ class OperationHistory:
         if purged:
             self._dir.mkdir(parents=True, exist_ok=True)
             content = "".join(line + "\n" for line in keep_lines)
-            self._file.write_text(content, encoding="utf-8", newline="\n")
+            atomic_write_bytes(Path(long_path(self._file)), content.encode("utf-8"))
         return purged
 
     def retention_cutoff(self, now: datetime | None = None) -> datetime:

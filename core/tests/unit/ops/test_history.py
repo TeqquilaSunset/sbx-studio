@@ -192,3 +192,70 @@ def test_corrupted_line_is_skipped(tmp_path: Path) -> None:
 
     restored = history.read_all()
     assert [op.id for op in restored] == ["op_good"]
+
+
+def test_unexpected_record_structures_are_skipped(tmp_path: Path) -> None:
+    """Валидный JSON неожиданной структуры не роняет чтение истории (ревью P3).
+
+    До правки строка-не-объект давала AttributeError, запись без type —
+    KeyError, неизвестный статус — ValueError: ядро не стартовало, пока файл
+    не правлен вручную.
+    """
+    history = OperationHistory(tmp_path)
+    history.file.parent.mkdir(parents=True, exist_ok=True)
+    now = utcnow().isoformat().replace("+00:00", "Z")
+    history.file.write_text(
+        "\n".join(
+            [
+                '"just a string"',  # JSON-строка, не объект
+                "[1, 2, 3]",  # JSON-массив
+                '{"id": "op_no_type"}',  # нет type и status
+                f'{{"id": "op_bad_status", "type": "image.render", "status": "bogus", "createdAt": "{now}"}}',
+                f'{{"id": "op_bad_title", "type": "image.render", "status": "failed", "title": "flat", "createdAt": "{now}"}}',
+                f'{{"id": "op_good", "type": "image.render", "status": "succeeded", "createdAt": "{now}"}}',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    restored = history.read_all()
+    assert [op.id for op in restored] == ["op_good"]
+    assert restored[0].status is OperationStatus.SUCCEEDED
+
+
+def test_cleanup_tolerates_unexpected_structures(tmp_path: Path) -> None:
+    """Очистка не падает на неожиданных структурах и не считает их операциями."""
+    clock = _FakeClock(datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC))
+    history = OperationHistory(tmp_path, clock=clock)
+    history.file.parent.mkdir(parents=True, exist_ok=True)
+    now = clock.now.isoformat().replace("+00:00", "Z")
+    history.file.write_text(
+        "\n".join(
+            [
+                '"a string"',
+                '{"id": 42, "type": "image.render", "status": "succeeded"}',  # id не строка
+                f'{{"id": "op_new", "type": "image.render", "status": "succeeded", "createdAt": "{now}"}}',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    purged = history.cleanup(clock.now)
+    assert purged == 0
+    assert [op.id for op in history.read_all()] == ["op_new"]
+
+
+def test_cleanup_rewrites_file_atomically(tmp_path: Path) -> None:
+    """Очистка: временных файлов не остаётся, содержание переписано целиком (NFR-REL-02)."""
+    clock = _FakeClock(datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC))
+    history = OperationHistory(tmp_path, clock=clock)
+    history.append(_operation(OperationStatus.FAILED, created=clock.now, op_id="op_old"))
+    clock.now += timedelta(days=DEFAULT_RETENTION_DAYS + 1)
+    history.append(_operation(OperationStatus.SUCCEEDED, created=clock.now, op_id="op_new"))
+
+    assert history.cleanup(clock.now) == 1
+    assert [op.id for op in history.read_all()] == ["op_new"]
+    assert not list((tmp_path / "history").glob("*.tmp"))
+    assert not list((tmp_path / "history").glob(".*tmp*"))
