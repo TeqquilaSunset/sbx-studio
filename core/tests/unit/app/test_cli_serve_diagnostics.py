@@ -33,9 +33,7 @@ def _capture_serve(monkeypatch: pytest.MonkeyPatch) -> dict[str, AppConfig]:
     return captured
 
 
-def test_serve_uses_parent_data_dir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_serve_uses_parent_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`--data-dir X serve` создаёт данные в X, а не в каталоге по умолчанию."""
     captured = _capture_serve(monkeypatch)
     assert cli.main(["--data-dir", str(tmp_path), "serve", "--port", "0"]) == 0

@@ -156,8 +156,9 @@ def _serve(args: argparse.Namespace) -> int:
 
 def _app_log_tail(data_dir: Path, limit: int = 2000) -> str:
     """Хвост журнала ядра — для сообщения об ошибке запуска."""
+    log_file = data_dir / "logs" / "app.log"
     try:
-        return (data_dir / "logs" / "app.log").read_text(encoding="utf-8", errors="replace")[-limit:]
+        return log_file.read_text(encoding="utf-8", errors="replace")[-limit:]
     except OSError:
         return ""
 
