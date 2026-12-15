@@ -1,6 +1,6 @@
 // Тесты сведения тем (сводка каркаса, п. 1): тема, акцент и язык с сервера
 // применяются один раз после первой загрузки настроек; до ответа действуют
-// атрибуты index.html; «auto» язык интерфейса не трогает.
+// тема index.html и язык ОС; «auto» разрешается в язык ОС (NFR-L10N-01).
 
 import { render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -26,6 +26,21 @@ function renderWith(client: QueryClient) {
 
 function makeClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } })
+}
+
+/** Подменяет navigator.language на время проверки (jsdom — только чтение) */
+function withNavigatorLanguage(language: string, run: () => Promise<void>) {
+  const original = navigator.language
+  Object.defineProperty(navigator, 'language', {
+    value: language,
+    configurable: true,
+  })
+  return run().finally(() => {
+    Object.defineProperty(navigator, 'language', {
+      value: original,
+      configurable: true,
+    })
+  })
 }
 
 afterEach(async () => {
@@ -59,15 +74,38 @@ describe('ApplyAppearance (сведение тем)', () => {
     expect(document.documentElement.dataset.accent).toBe('blue')
   })
 
-  it('language auto не меняет язык интерфейса', async () => {
+  it('language auto разрешается в язык ОС: английская ОС — английский', async () => {
     await api.patchSettings({ language: 'auto' })
-    document.documentElement.lang = 'en'
-    const before = i18n.language
-    renderWith(makeClient())
-    // Применение настроек не трогает язык: авто — оставить загрузочный
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(document.documentElement.lang).toBe('en')
-    expect(i18n.language).toBe(before)
+    await withNavigatorLanguage('en-US', async () => {
+      renderWith(makeClient())
+      await waitFor(() => {
+        expect(document.documentElement.lang).toBe('en')
+        expect(i18n.language).toBe('en')
+      })
+    })
+  })
+
+  it('language auto разрешается в язык ОС: русская ОС — русский', async () => {
+    await api.patchSettings({ language: 'auto' })
+    await i18n.changeLanguage('en')
+    await withNavigatorLanguage('ru-RU', async () => {
+      renderWith(makeClient())
+      await waitFor(() => {
+        expect(document.documentElement.lang).toBe('ru')
+        expect(i18n.language).toBe('ru')
+      })
+    })
+  })
+
+  it('явные ru и en в настройках побеждают язык ОС', async () => {
+    await api.patchSettings({ language: 'en' })
+    await withNavigatorLanguage('ru-RU', async () => {
+      renderWith(makeClient())
+      await waitFor(() => {
+        expect(document.documentElement.lang).toBe('en')
+        expect(i18n.language).toBe('en')
+      })
+    })
   })
 
   it('повторное обновление кеша не перебивает применённое', async () => {

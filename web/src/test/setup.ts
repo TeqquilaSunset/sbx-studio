@@ -6,6 +6,14 @@ afterEach(() => {
   cleanup()
 })
 
+// NFR-L10N-01: язык интерфейса по умолчанию — язык ОС (navigator.language).
+// В тестовой среде язык ОС — русский: проверки словарей идут на русском;
+// отдельные проверки подменяют язык через Object.defineProperty.
+Object.defineProperty(window.navigator, 'language', {
+  value: 'ru-RU',
+  configurable: true,
+})
+
 // jsdom не реализует ResizeObserver (нужен TanStack Virtual), matchMedia
 // и scrollIntoView — минимальные заглушки только для тестовой среды.
 // Заглушка повторяет уведомление, пока элемент наблюдается: размеры в jsdom

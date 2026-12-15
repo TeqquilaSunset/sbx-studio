@@ -13,15 +13,21 @@ export const DEFAULT_LANGUAGE: SupportedLanguage = 'ru'
 export const NAMESPACES = ['common', 'ui'] as const
 
 /**
-   Язык по умолчанию — из <html lang> (NFR-L10N-01: оболочка ставит язык ОС).
-   Инициализация синхронная: словари — статический импорт, без сети; вспышки
+   Язык ОС (NFR-L10N-01): интерфейс на русском, если язык операционной
+   системы начинается с «ru», иначе — английский. Явный выбор ru/en в
+   настройках побеждает язык ОС.
+*/
+export function osLanguage(): SupportedLanguage {
+  return navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en'
+}
+
+/**
+   Первое приближение до загрузки настроек — язык ОС. Инициализация
+   синхронная: словари — статический импорт, без сети; вспышки
    непереведённого текста нет.
 */
 function initialLanguage(): SupportedLanguage {
-  const lang = document.documentElement.lang.slice(0, 2).toLowerCase()
-  return (SUPPORTED_LANGUAGES as readonly string[]).includes(lang)
-    ? (lang as SupportedLanguage)
-    : DEFAULT_LANGUAGE
+  return osLanguage()
 }
 
 void i18n.use(initReactI18next).init({
@@ -40,6 +46,10 @@ void i18n.use(initReactI18next).init({
     useSuspense: false,
   },
 })
+
+// Атрибут языка документа совпадает с языком интерфейса с самого старта:
+// index.html не может вычислить язык ОС без инлайн-скрипта (10.4.3)
+document.documentElement.lang = i18n.language
 
 /*
    Необязательные пространства имён других исполнителей (shell.json,
