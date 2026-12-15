@@ -23,18 +23,24 @@ _logger = logging.getLogger(__name__)
 
 LIBRARY_ID_PATTERN = r"^lib-[0-9a-f]{8}$"
 
+# Предел имени библиотеки — один на все места: модель настроек, служба библиотеки
+# и запрос переименования. Больший предел дал бы сырую ошибку ValidationError.
+LIBRARY_NAME_MAX_LENGTH = 80
+
 
 class LibraryRef(CamelModel):
     """Библиотека образов в списке настроек; `id` неизменяем, `path` — машинный путь."""
 
     id: str = Field(pattern=LIBRARY_ID_PATTERN)
-    name: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=LIBRARY_NAME_MAX_LENGTH)
     path: str = Field(min_length=1)
 
 
 class LoggingSettings(CamelModel):
     level: Literal["debug", "info", "warning", "error"] = "info"
-    retention_days: int = Field(default=14, ge=1, le=365)
+    # Срок хранения по умолчанию — 30 дней (NFR-OBS-02, FR-OPS-07); тот же срок
+    # использует ops/history.py (DEFAULT_RETENTION_DAYS).
+    retention_days: int = Field(default=30, ge=1, le=365)
 
 
 class Settings(CamelModel):
