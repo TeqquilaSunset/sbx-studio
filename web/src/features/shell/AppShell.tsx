@@ -4,12 +4,13 @@
 // — переходы, отмена операции, тема и язык — регистрируются в реестре.
 
 import { useEffect, useRef } from 'react'
-import { Outlet, useNavigate } from '@tanstack/react-router'
+import { Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { api, queryKeys, restoreSessionFromHash } from '@/shared/api'
 import { useOperations, useSession } from '@/shared/api/queries'
+import { useOnboarding } from '@/features/onboarding/use-onboarding'
 import type { Operation } from '@/shared/api/contracts'
 import { useTheme } from '@/shared/lib/theme-context'
 
@@ -34,6 +35,7 @@ import './shell.css'
 export function AppShell() {
   const { t, i18n } = useTranslation('shell')
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const { paletteOpen, setPaletteOpen } = useShellUi()
   const session = useSession()
@@ -41,6 +43,26 @@ export function AppShell() {
   const cancel = useCancelOperation()
   const { resolvedTheme } = useTheme()
   const appearance = useAppearanceActions()
+  const authorized = session.data?.authorized ?? null
+  const onboarding = useOnboarding(authorized === true)
+  const firstLaunchHandledRef = useRef(false)
+
+  // Первый запуск (FR-ONB-01): если мастер не начат и не завершён —
+  // один раз перенаправляем на /onboarding. На самом мастере не срабатывает,
+  // поэтому петли нет.
+  useEffect(() => {
+    if (firstLaunchHandledRef.current) return
+    if (location.pathname === '/onboarding') {
+      firstLaunchHandledRef.current = true
+      return
+    }
+    const state = onboarding.data?.state
+    if (!state) return
+    if (state.started === false && state.completed === false) {
+      firstLaunchHandledRef.current = true
+      void navigate({ to: '/onboarding', replace: true })
+    }
+  }, [location.pathname, navigate, onboarding.data])
 
   // Вход по билету из адреса: обменять фрагмент и перепроверить сессию.
   // Инвалидации мало: стартовая проверка сеанса могла быть в полёте, когда
@@ -160,8 +182,6 @@ export function AppShell() {
       unregisterApp()
     }
   }, [t, i18n, navigate])
-
-  const authorized = session.data?.authorized ?? null
 
   return (
     <div className="sbx-shell">
