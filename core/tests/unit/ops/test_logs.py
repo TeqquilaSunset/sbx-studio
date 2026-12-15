@@ -14,8 +14,8 @@ from sbx_studio.ops.logs import (
     OperationLogWriter,
     check_operation_id,
 )
-from sbx_studio.platform.paths import long_path
 from sbx_studio.ops.models import LogLevel
+from sbx_studio.platform.paths import long_path
 
 
 async def test_write_and_read_paging(tmp_path: Path) -> None:

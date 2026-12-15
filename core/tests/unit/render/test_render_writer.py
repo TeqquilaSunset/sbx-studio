@@ -114,7 +114,7 @@ def test_verify_kit_matches_hashes(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(os.name != "nt", reason="предел 260 символов актуален только на Windows")
 def test_write_and_verify_with_extended_length_root(tmp_path: Path) -> None:
-    """Кит пишется по корню с префиксом `\?\`: компоновка снимает корень через long_path.
+    r"""Кит пишется по корню с префиксом `\?\`: компоновка снимает корень через long_path.
 
     Пакет render не импортирует platform (контракт «render — чистая функция»):
     префикс ставит тот, кто передаёт каталог (RenderGateway), писатель не ломает

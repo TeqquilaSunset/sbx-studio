@@ -15,8 +15,8 @@ from sbx_studio.ops.history import (
     RESTART_ERROR_CODE,
     OperationHistory,
 )
-from sbx_studio.platform.paths import long_path
 from sbx_studio.ops.models import Operation, OperationStatus, OperationStep
+from sbx_studio.platform.paths import long_path
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import ErrorBody
 from sbx_studio.shared.text import Localized
@@ -208,15 +208,22 @@ def test_unexpected_record_structures_are_skipped(tmp_path: Path) -> None:
     history = OperationHistory(tmp_path)
     history.file.parent.mkdir(parents=True, exist_ok=True)
     now = utcnow().isoformat().replace("+00:00", "Z")
+
+    def record(op_id: str, status: str = "succeeded", extra: str = "") -> str:
+        return (
+            f'{{"id": "{op_id}", "type": "image.render", "status": "{status}",'
+            f'"createdAt": "{now}"{extra}}}'
+        )
+
     history.file.write_text(
         "\n".join(
             [
                 '"just a string"',  # JSON-строка, не объект
                 "[1, 2, 3]",  # JSON-массив
                 '{"id": "op_no_type"}',  # нет type и status
-                f'{{"id": "op_bad_status", "type": "image.render", "status": "bogus", "createdAt": "{now}"}}',
-                f'{{"id": "op_bad_title", "type": "image.render", "status": "failed", "title": "flat", "createdAt": "{now}"}}',
-                f'{{"id": "op_good", "type": "image.render", "status": "succeeded", "createdAt": "{now}"}}',
+                record("op_bad_status", status="bogus"),  # неизвестный статус
+                record("op_bad_title", extra=', "title": "flat"'),  # заголовок не объект
+                record("op_good"),
             ]
         )
         + "\n",
@@ -239,7 +246,10 @@ def test_cleanup_tolerates_unexpected_structures(tmp_path: Path) -> None:
             [
                 '"a string"',
                 '{"id": 42, "type": "image.render", "status": "succeeded"}',  # id не строка
-                f'{{"id": "op_new", "type": "image.render", "status": "succeeded", "createdAt": "{now}"}}',
+                (
+                    '{"id": "op_new", "type": "image.render",'
+                    f' "status": "succeeded", "createdAt": "{now}"}}'
+                ),
             ]
         )
         + "\n",
