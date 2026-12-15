@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-router'
 
 import { AppRoot } from '@/app/root'
+import { DaemonLogPage } from '@/pages/daemon-log'
 import { DiagnosticsPage } from '@/pages/diagnostics'
 import { GalleryPage } from '@/pages/gallery'
 import { ImagesPage } from '@/pages/images'
@@ -96,6 +97,13 @@ function buildRouteTree() {
     component: DiagnosticsPage,
   })
 
+  // Журнал демона (T-2.1.12, SC-19, FR-DIA-03)
+  const daemonLogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/diagnostics/logs',
+    component: DaemonLogPage,
+  })
+
   // Вход в Docker (FR-ONB-04); в навигацию не добавляется — шаг онбординга
   const loginRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -120,6 +128,7 @@ function buildRouteTree() {
     networkRoute,
     imagesRoute,
     diagnosticsRoute,
+    daemonLogRoute,
     loginRoute,
     ...placeholderRoutes,
   ])

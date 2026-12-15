@@ -15,6 +15,7 @@ import {
   Server,
   Settings,
   Share2,
+  ScrollText,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -95,8 +96,21 @@ export const navItems: NavItem[] = [
   {
     id: 'diagnostics',
     labelKey: 'nav.diagnostics',
-    path: '/diagnostics',
     icon: Stethoscope,
+    children: [
+      {
+        id: 'diagnostics-doctor',
+        labelKey: 'nav.diagnosticsDoctor',
+        path: '/diagnostics',
+        icon: Stethoscope,
+      },
+      {
+        id: 'diagnostics-logs',
+        labelKey: 'nav.diagnosticsLogs',
+        path: '/diagnostics/logs',
+        icon: ScrollText,
+      },
+    ],
   },
   {
     id: 'integrations',
@@ -170,16 +184,26 @@ export function navLeaves(): NavLeaf[] {
   return leaves
 }
 
-/** Название раздела для верхней строки: самый длинный префикс пути */
+/** Название раздела для верхней строки: самый длинный префикс пути;
+ * у вложенного пункта показывается название раздела-владельца (6.3) */
 export function sectionTitleKey(pathname: string): string {
   if (pathname.startsWith('/operations')) return 'nav.operations'
   let best: { path: string; labelKey: string } | null = null
-  for (const leaf of navLeaves()) {
-    if (
-      (leaf.path === '/' ? pathname === '/' : pathname.startsWith(leaf.path)) &&
-      (!best || leaf.path.length > best.path.length)
-    ) {
-      best = { path: leaf.path, labelKey: leaf.labelKey }
+  for (const item of navItems) {
+    const leaves = item.path
+      ? [{ path: item.path, labelKey: item.labelKey }]
+      : (item.children ?? [])
+          .filter((child) => child.path !== undefined)
+          .map((child) => ({
+            path: child.path as string,
+            labelKey: item.labelKey,
+          }))
+    for (const leaf of leaves) {
+      const matches =
+        leaf.path === '/' ? pathname === '/' : pathname.startsWith(leaf.path)
+      if (matches && (!best || leaf.path.length > best.path.length)) {
+        best = leaf
+      }
     }
   }
   return best?.labelKey ?? 'nav.overview'

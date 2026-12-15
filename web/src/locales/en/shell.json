@@ -18,6 +18,8 @@
     "distributionTars": "Tars",
     "distributionStores": "Stores",
     "diagnostics": "Diagnostics",
+    "diagnosticsDoctor": "Doctor",
+    "diagnosticsLogs": "Daemon log",
     "integrations": "Integrations",
     "integrationsMcp": "MCP servers",
     "integrationsSkills": "Agent skills",

@@ -18,6 +18,8 @@
     "distributionTars": "Тары",
     "distributionStores": "Хранилища",
     "diagnostics": "Диагностика",
+    "diagnosticsDoctor": "Доктор",
+    "diagnosticsLogs": "Журнал демона",
     "integrations": "Интеграции",
     "integrationsMcp": "MCP-серверы",
     "integrationsSkills": "Навыки агентов",
