@@ -106,7 +106,9 @@ class OperationLogWriter:
                 return
             batch = self._pending
             self._pending = []
-            write_task = asyncio.to_thread(self._write_batch, batch)
+            # Задача, а не сырая корутина: после отмены ожидания её можно
+            # ждать повторно — пакет в полёте не теряется.
+            write_task = asyncio.ensure_future(asyncio.to_thread(self._write_batch, batch))
             try:
                 self._size = await asyncio.shield(write_task)
             except asyncio.CancelledError:
