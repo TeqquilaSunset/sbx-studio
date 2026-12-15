@@ -34,7 +34,7 @@ from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
 from sbx_studio.app.render_ports import (
-    CurrentLibraryPort,
+    BoundLibraryPort,
     HttpAssetFetcher,
     HttpAssetStore,
     HttpMetadataFetcher,
@@ -156,6 +156,9 @@ class RenderGateway:
 
     Каталог кита живёт в `<библиотека>/.studio`, а текущая библиотека может
     смениться на ходу: при смене корня служба пересобирается с новыми портами.
+    Порты входов привязываются к библиотеке, снятой один раз при создании
+    службы: операция из очереди читает образы и пишет кит в одну и ту же
+    библиотеку, даже если текущая сменилась, пока служба ждала очереди.
     В демо-режиме сетевые порты не подаются: рендер работает, ассеты помечаются
     «missing», обращений к сети нет (NFR-PKG-05).
     """
@@ -174,17 +177,17 @@ class RenderGateway:
         self._data_dir = data_dir
         self._demo = demo
         self._scrubber = scrubber
-        self._port = CurrentLibraryPort(library)
         self._cached: tuple[Path, RenderService] | None = None
 
     def _service(self) -> RenderService:
-        root = self._library.current().root / ".studio"
+        bound = self._library.current()
+        root = bound.root / ".studio"
         if self._cached is None or self._cached[0] != root:
             self._cached = (
                 root,
                 RenderService(
                     engine=self._engine,
-                    library=self._port,
+                    library=BoundLibraryPort(bound),
                     catalog=load_catalogs(),
                     studio_dir=root,
                     asset_store=HttpAssetStore(self._data_dir / "assets"),

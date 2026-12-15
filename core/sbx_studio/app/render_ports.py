@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import cast
 
 from sbx_studio.library.models import Image
-from sbx_studio.library.service import LibraryService
+from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.platform.http import (
     DownloadProgress,
@@ -36,29 +36,34 @@ from sbx_studio.shared.scrubber import SecretScrubber
 _logger = logging.getLogger("sbx_studio.render.ports")
 
 
-class CurrentLibraryPort:
-    """`LibraryPort` поверх текущей библиотеки; отсутствие сущности — `CodeError`."""
+class BoundLibraryPort:
+    """`LibraryPort` поверх одной библиотеки; отсутствие сущности — `CodeError`.
 
-    def __init__(self, service: LibraryService) -> None:
-        self._service = service
+    Библиотека фиксируется при создании порта: операция из очереди рендера
+    читает входы той библиотеки, для которой была подана, даже если текущая
+    библиотека сменилась, — входы и каталог кита остаются согласованы.
+    """
+
+    def __init__(self, library: Library) -> None:
+        self._library = library
 
     def image(self, name: str) -> Image:
-        return cast(Image, self._service.current().read_document("image", name).model)
+        return cast(Image, self._library.read_document("image", name).model)
 
     def network_groups(self, ids: Sequence[str]) -> list[GroupSource]:
         return [
-            GroupSource(group_id, self._service.current().read_document("group", group_id).model)
+            GroupSource(group_id, self._library.read_document("group", group_id).model)
             for group_id in ids
         ]
 
     def provider(self, name: str) -> ProviderSource:
-        return ProviderSource(name, self._service.current().read_document("provider", name).model)
+        return ProviderSource(name, self._library.read_document("provider", name).model)
 
     def certificate(self, name: str) -> CertificateSource:
-        path = self._service.current().resolve_path(f"certs/{name}.pem")
+        path = self._library.resolve_path(f"certs/{name}.pem")
         if not path.is_file():
             raise CodeError(ErrorBody(code="library.certificate_not_found", params={"name": name}))
-        return CertificateSource(name, hashlib.sha256(path.read_bytes()).hexdigest())
+        return CertificateSource(name, hashlib.sha256(path.read_bytes()).hexdigest(), path)
 
 
 class HttpAssetStore:
@@ -141,7 +146,7 @@ def _log_progress(asset: AssetRef, progress: DownloadProgress) -> None:
 
 
 __all__ = [
-    "CurrentLibraryPort",
+    "BoundLibraryPort",
     "HttpAssetFetcher",
     "HttpAssetStore",
     "HttpMetadataFetcher",
