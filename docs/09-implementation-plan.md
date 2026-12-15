@@ -284,11 +284,95 @@ CH-20…CH-25 выполнены 14.12.2026 на стенде Nexus Repository 3
 
 ## 9.5 Матрица требований этапа 1
 
-| Состояние на конец этапа | Требования |
-|---|---|
-| Проверено полностью | FR-GEN-05, FR-GEN-09; FR-LIB-01…06; FR-IMG-03, FR-IMG-05…07; FR-OPS-01…04, FR-OPS-06; FR-APP-01, FR-APP-02, FR-APP-04; FR-AGT-05; NFR-PERF-03, NFR-PERF-05, NFR-PERF-06; NFR-SEC-01…05, NFR-SEC-07, NFR-SEC-08, NFR-SEC-11, NFR-SEC-12; NFR-REL-01, NFR-REL-02, NFR-REL-05, NFR-REL-06, NFR-REL-07; NFR-CMP-03, NFR-CMP-04, NFR-CMP-05; NFR-L10N-01…04; NFR-PKG-02, NFR-PKG-03; NFR-OBS-01…03; NFR-PRV-02; NFR-MAINT-01…03, NFR-MAINT-06 |
-| Механизм готов, экран или наполнение — этап 2 | FR-GEN-03 (справочник ошибок), FR-GEN-10, FR-GEN-12, FR-GEN-13 (сверка покрытия); FR-IMG-01 (колонки шаблона, тара, проверок), FR-IMG-04 (таблица выпусков), FR-IMG-08, FR-IMG-13; FR-DASH-05; NFR-SEC-06 (пункты 7–8 со встроенной вкладкой), NFR-SEC-13; NFR-PERF-01, NFR-PERF-04; NFR-PKG-05; NFR-PRV-01; NFR-A11Y-01; NFR-MAINT-04 |
-| Вне этапа | Всё со значением 0.2 и «потом» |
+Каждое требование этапа 1 — отдельная строка; в колонке «Чем проверено» — то, что подтверждает его на конец этапа. Доказательства трёх видов: **автотесты** (путь к файлу теста от корня репозитория: `core/tests/…` — ядро, `web/src/…` — интерфейс, `web/e2e/…` — сквозные, `desktop/scripts/unit.mjs` — оболочка), **проверки CH-…** (результаты — в журнале `docs/check-log.md`, перечень — раздел 9.4; пометка «(выполняется)» — проверку в этот момент ведёт другой исполнитель) и **ручные проверки M-…** (раздел 9.3.5 — выполняются руками с настоящим `sbx`, поверх автотестов и отдельно от них). Если требование закрывается экраном или наполнением этапа 2, это названо в колонке с номером пакета. Матрица обновляется в конце этапа; состояния требований не пересматриваются — расхождения между строкой и кодом отмечаются в отчёте исполнителя.
+
+### Проверено полностью
+
+| Требование | Что требуется (кратко) | Чем проверено |
+|---|---|---|
+| FR-GEN-05 | Значения ключей не покидают поле ввода и следы приложения | `core/tests/security/test_secrets_marker.py`, `core/tests/security/test_ops_secrets.py`, `core/tests/unit/shared/test_scrubber.py` |
+| FR-GEN-09 | Файлы библиотеки — YAML с комментариями; круг чтение–запись побайтов | `core/tests/golden/yaml/test_yaml_round_trip_corpus.py` (CH-04), `core/tests/golden/yaml/test_yaml_edit_nodes.py`, `core/tests/unit/library/test_library_yaml_io.py`, `core/tests/unit/library/test_library_service.py` |
+| FR-LIB-01 | Создание, подключение, несколько библиотек, выбор текущей | `core/tests/unit/library/test_library_service.py`, `core/tests/unit/api/test_library_api.py`, `core/tests/unit/api/test_settings_api.py`, `web/src/pages/settings.test.tsx` |
+| FR-LIB-02 | Стартовая библиотека: opencode, одна группа, образ без инструментов | `core/tests/unit/library/test_library_service.py` |
+| FR-LIB-03 | Сетевые группы: создание, переименование, удаление; используемую нельзя | `core/tests/unit/library/test_library_service.py`, `core/tests/unit/api/test_network_api.py`, `web/src/features/network/GroupEditor.test.tsx` |
+| FR-LIB-04 | Проверка записи хостов: шаблоны, IP/CIDR, порт, дубликаты, покрытие | `core/tests/unit/library/test_library_validate.py`, `core/tests/unit/api/test_network_api.py`, `web/src/features/network/host-entry.test.ts`, `web/src/features/network/GroupEditor.test.tsx` |
+| FR-LIB-05 | Проверка всех файлов библиотеки: файл, ключ, номер строки | `core/tests/unit/library/test_library_validate.py`, `core/tests/unit/api/test_library_api.py`, `core/tests/unit/api/test_images_api.py` |
+| FR-LIB-06 | Сторонние изменения обнаруживаются; несохранённые правки не теряются | `core/tests/unit/library/test_library_watcher.py` (обнаружение до 3 с), `core/tests/unit/library/test_library_service.py`, `web/src/shared/api/events.test.ts` (инвалидация по `library.changed`) |
+| FR-IMG-03 | Редактор описания в форме; форма и исходник дают один разбор | `core/tests/unit/api/test_images_api.py`, `web/src/features/images/ImageEditor.test.tsx`, `web/e2e/images.spec.ts` |
+| FR-IMG-05 | Валидация при вводе: ошибки у полей формы и строк исходника | `core/tests/unit/api/test_images_api.py`, `web/src/features/images/ImageEditor.test.tsx`, `web/e2e/images.spec.ts` |
+| FR-IMG-06 | Исходник YAML: просмотр, один документ с формой | `web/src/features/images/ImageEditor.test.tsx`, `web/e2e/images.spec.ts` |
+| FR-IMG-07 | Предпросмотр рендера без сборки: файлы кита | `core/tests/unit/render/test_render_image.py`, `core/tests/unit/render/test_render_writer.py`, `core/tests/unit/render/test_render_api.py`, `web/src/features/images/ImageEditor.test.tsx`, `web/e2e/images.spec.ts` |
+| FR-OPS-01 | Журнал операций: тип, объект, статус, длительность, шаги | `core/tests/unit/ops/test_engine.py`, `core/tests/unit/ops/test_history.py`, `core/tests/unit/api/test_ops_api.py`, `web/src/shared/ui/operations.test.tsx`, `web/src/features/shell/AppShell.test.tsx` |
+| FR-OPS-02 | Журнал операции: поток строк, поиск, скачивание; секреты скрыты | `core/tests/unit/ops/test_logs.py`, `core/tests/contract/test_ws_stream.py` (CH-05), `core/tests/unit/api/test_ops_api.py`, `core/tests/security/test_ops_secrets.py`, `web/src/features/operations/LogViewer.test.tsx` |
+| FR-OPS-03 | Отмена с завершением дерева процессов, статус «прерывается» | `core/tests/unit/ops/test_engine.py`, `core/tests/unit/platform/test_processes.py`, `core/tests/unit/api/test_ops_api.py`, `web/src/features/shell/AppShell.test.tsx`, `web/e2e/shell.spec.ts` |
+| FR-OPS-04 | Операции переживают перезагрузку; перезапуск помечает «прервано» | `core/tests/unit/ops/test_history.py` (восстановление и «прервано»), `core/tests/unit/ops/test_logs.py` (счётчики журнала), `core/tests/unit/api/test_events_api.py`, `web/src/shared/api/events.test.ts` (дочитывание после reconnect) |
+| FR-OPS-06 | Вторая тяжёлая операция ставится в очередь с пояснением | `core/tests/unit/ops/test_engine.py` |
+| FR-APP-01 | Язык, тема, акцент применяются без перезапуска | `core/tests/unit/api/test_settings_api.py`, `web/src/pages/settings.test.tsx`, `web/src/features/settings/ApplyAppearance.test.tsx`, `web/e2e/settings-overview.spec.ts` |
+| FR-APP-02 | Библиотеки и текущая; корневая папка рабочих папок | `core/tests/unit/store/test_settings.py`, `core/tests/unit/api/test_settings_api.py` (включая `workspacesRoot`), `web/src/pages/settings.test.tsx` |
+| FR-APP-04 | Порт авто или фиксированный; второй запуск не создаёт сервер | `core/tests/unit/app/test_lifecycle.py`, `core/tests/unit/platform/test_instance.py`, `core/tests/unit/app/test_launcher_open_or_start.py`, `core/tests/unit/api/test_system_api.py`, `core/tests/unit/api/test_settings_api.py` |
+| FR-AGT-05 | Агенты — расширяемые адаптеры: opencode и shell | `core/tests/unit/catalogs/test_catalog_data.py`, `core/tests/unit/render/test_render_image.py` (обе ветки агентов) |
+| NFR-PERF-03 | Этап операции без строки состояния не дольше 1 с | `core/tests/unit/ops/test_state_line_rule.py` |
+| NFR-PERF-05 | Журналы виртуализируются; задержка потока не больше 300 мс | `core/tests/contract/test_ws_stream.py` (CH-05: 100 000 строк, 2–11 мс), `web/src/features/operations/LogViewer.test.tsx` |
+| NFR-PERF-06 | Опрос состояния только при подписчиках, с заданными интервалами | `core/tests/unit/events/test_polling.py` |
+| NFR-SEC-01 | Сервер слушает только 127.0.0.1; порт по умолчанию случайный | `core/tests/security/test_listen_address.py`, `core/tests/unit/app/test_lifecycle.py` |
+| NFR-SEC-02 | Пропуск от 256 бит, одноразовый; cookie HttpOnly, SameSite=Strict | `core/tests/unit/app/test_auth_service.py` (длина билета), `core/tests/security/test_ticket_flow.py`, `web/src/shared/api/session.test.ts`, `desktop/scripts/unit.mjs` (удаление фрагмента из адреса) |
+| NFR-SEC-03 | Origin и Host — только своего источника; CORS выключен | `core/tests/security/test_host_origin.py`, `core/tests/security/test_state_header.py` (отказ в preflight) |
+| NFR-SEC-04 | Заголовок изменяющих запросов; WebSocket проверяет Origin | `core/tests/security/test_state_header.py`, `core/tests/security/test_ws_security.py` |
+| NFR-SEC-05 | CSP: ресурсы своего источника, встраивание запрещено | `core/tests/security/test_csp_headers.py`, `web/scripts/check-csp.mjs` (CI `pnpm check:csp`); CH-27 (выполняется) |
+| NFR-SEC-07 | Ключи — только stdin и память; фильтр сокрытия во всех выводах | `core/tests/security/test_secrets_marker.py`, `core/tests/unit/shared/test_scrubber.py`, `core/tests/unit/platform/test_processes.py` (переменные не доходят до детей), `core/tests/unit/app/test_logging_setup.py` |
+| NFR-SEC-08 | Нет «выполни произвольную команду»; пути по разрешённым корням | `core/tests/unit/library/test_library_service.py` (выход за корень библиотеки), `core/tests/unit/render/test_render_validate.py` (ассет вне assets/), `core/tests/unit/platform/test_processes.py` (запуск без оболочки, stdin — канал) |
+| NFR-SEC-11 | Без телеметрии и отчётов об ошибках | `core/tests/unit/platform/test_http_client.py` (при импорте ни клиентов, ни запросов) |
+| NFR-SEC-12 | Зависимости в lock-файлах; CI-проверка уязвимостей | `.github/workflows/ci.yml` — задание «Цепочка поставки»: `uv lock --check`, pip-audit, `pnpm audit` |
+| NFR-REL-01 | Отмена любой операции не дольше 5 с, без оставшихся процессов | `core/tests/unit/platform/test_processes.py` (дерево за 0,01–0,03 с), `core/tests/unit/ops/test_engine.py` (принудительное снятие), `core/tests/contract/test_ws_stream.py` (CH-05) |
+| NFR-REL-02 | Конфигурация пишется атомарно; сбой сохраняет прежнюю версию | `core/tests/unit/store/test_atomic.py`, `core/tests/unit/store/test_settings.py`, `core/tests/unit/library/test_library_yaml_io.py`, `core/tests/unit/api/test_settings_api.py`, `core/tests/unit/app/test_launcher_open_or_start.py` |
+| NFR-REL-05 | Терпимый разбор JSON CLI; ошибка с сырым фрагментом | `core/tests/unit/sbx/test_parsers.py`, `core/tests/contract/test_sbx_contract.py` |
+| NFR-REL-06 | Падение ядра: перезапуск один раз; незавершённые — «прервано» | `core/tests/unit/ops/test_history.py` (пометка «прервано»), CH-01 (перезапуск ядра после падения); «перезапуск один раз» в оболочке — `desktop/src/main.ts`, автотеста нет |
+| NFR-REL-07 | Завершение Electron завершает ядро; сирот нет | `core/tests/unit/app/test_lifecycle.py` (выход по смерти родителя), `desktop/scripts/unit.mjs`; ручная M-6 |
+| NFR-CMP-03 | Платформенное — за интерфейсами ядра | контракты import-linter в `core/pyproject.toml`; проверка `uv run lint-imports` в CI |
+| NFR-CMP-04 | Пути с кириллицей, пробелами, длиннее 260 символов работают | `core/tests/unit/platform/test_paths.py`, `core/tests/unit/library/test_library_browse.py`, CH-12 |
+| NFR-CMP-05 | Файлы библиотеки — YAML стандартом; побайтовый круг | `core/tests/golden/yaml/test_yaml_round_trip_corpus.py` (CH-04) |
+| NFR-L10N-01 | Английский и русский; по умолчанию — язык ОС | `web/src/pages/gallery.test.tsx`, `web/src/features/settings/ApplyAppearance.test.tsx` (словари и переключение); выбор языка ОС в оболочке — автотеста нет |
+| NFR-L10N-02 | Все тексты вынесены; в коде нет строк для пользователя | `web/eslint.config.js` (правило `i18next/no-literal-string`), CI `pnpm lint` |
+| NFR-L10N-03 | Ядро не печатает пользовательский текст | `core/pyproject.toml` (правило ruff T20, печать только в `cli.py`), CI `uv run ruff check .` |
+| NFR-L10N-04 | Даты, числа, размеры по языку; множественные формы | `web/src/shared/lib/format/format.test.ts` |
+| NFR-PKG-02 | PyPI-пакет: pipx, команда открывает интерфейс | `core/tests/unit/app/test_cli_shell_commands.py`, `core/tests/unit/app/test_launcher_open_or_start.py`, сборка пакета в CI (`uv build`); установка через pipx в чистом окружении не прогонялась |
+| NFR-PKG-03 | Ядро — отдельная сборка; старт не дольше 2 с | CH-01 (замер: холодный 1,21 с), `core/tests/unit/test_freeze_spec_guards.py`, шаг «Заморозка ядра» в CI |
+| NFR-OBS-01 | Ротация журнала приложения: 10 файлов по 5 МБ | `core/tests/unit/app/test_logging_setup.py` |
+| NFR-OBS-02 | Отдельный журнал операции; хранение 30 дней | `core/tests/unit/ops/test_logs.py`, `core/tests/unit/ops/test_history.py` (очистка старше 30 дней) |
+| NFR-OBS-03 | Аргументы `sbx` в журнале; секреты и пути значений скрыты | `core/tests/unit/platform/test_processes.py`, `core/tests/security/test_secrets_marker.py`, `core/tests/security/test_ops_secrets.py`, `core/tests/unit/app/test_logging_setup.py` |
+| NFR-PRV-02 | Значения ключей `sbx` доступны только для записи | обзор кода адаптера (метод из спецификации); `core/tests/contract/test_sbx_contract.py` и `fixtures/sbx/secret-ls.json` — значение замаскировано на стороне CLI |
+| NFR-MAINT-01 | Автотесты без настоящего `sbx` — на записях CLI | `core/tests/contract/test_sbx_contract.py`, `core/tests/unit/sbx/test_fake_sbx.py`, `core/tests/unit/sbx/test_fixtures.py`, CH-11 |
+| NFR-MAINT-02 | Повторный рендер без правок даёт те же файлы кита | `core/tests/golden/render/test_render_golden.py` |
+| NFR-MAINT-03 | Контрактные тесты JSON CLI; фиксации в `fixtures/sbx/` | `core/tests/contract/test_sbx_contract.py`, `core/tests/unit/sbx/test_fixtures.py`, `fixtures/sbx/` |
+| NFR-MAINT-06 | Единый стиль: линтеры, форматтеры, типы, Markdown | `.github/workflows/ci.yml` (ruff, формат, mypy, lint-imports, pytest; lint/typecheck/format интерфейса; markdownlint, проверка ссылок) |
+
+### Механизм готов, экран или наполнение — этап 2
+
+| Требование | Что требуется (кратко) | Чем проверено |
+|---|---|---|
+| FR-GEN-03 | Ошибка CLI: код выхода, текст, известная причина и действие | механизм — `core/tests/unit/api/test_errors.py`, `core/tests/unit/app/test_cli_serve_diagnostics.py`; справочник ошибок (наполнение) — этап 2, пакет 2.1 |
+| FR-GEN-10 | Без `sbx` — ограниченный режим с объяснением | `web/src/features/shell/states.test.tsx`, `web/src/pages/overview.test.tsx`; онбординг и полный ограниченный режим — этап 2, пакет 2.1 |
+| FR-GEN-12 | Расхождение версии `sbx` показывается пользователю | `core/tests/unit/sbx/test_capabilities.py` (предупреждения вне диапазона); панель здоровья с предупреждением и списком скрытых функций — этап 2, пакет 2.1 |
+| FR-GEN-13 | Покрытие команд `sbx`: у каждой — экран или действие | `core/tests/unit/sbx/test_capabilities.py` (таблица возможностей); сверка покрытия с интерфейсом — этап 2 |
+| FR-IMG-01 | Список образов: колонки, поиск, фильтр, переход к редактору | `web/e2e/images.spec.ts` (список и открытие); полные колонки — шаблон, тара, проверки, использование — этап 2, пакет 2.2 |
+| FR-IMG-04 | Редактор инструментов: каталог, версии, параметры, порядок | механизм — `core/tests/unit/catalogs/test_catalog_data.py` (таблица выпусков, формы параметров), `core/tests/unit/render/test_render_image.py`; экран редактора — этап 2, пакет 2.2 |
+| FR-IMG-08 | «Проверить перед сборкой»: ассеты и собственная проверка кита | `core/tests/unit/render/test_render_validate.py` (собственная проверка кита); экран и перечень ассетов с кэшем — этап 2, пакет 2.3 |
+| FR-IMG-13 | Подсказки при сбое: известные ошибки с объяснением и действием | механизм — кодированные ошибки: `core/tests/unit/api/test_errors.py`; распознавание по тексту журнала и экран — этап 2, пакет 2.2 |
+| FR-DASH-05 | Последние операции со ссылками на журнал | `web/src/pages/overview.test.tsx`, `web/e2e/settings-overview.spec.ts` (клик открывает журнал); обновление по кнопке и событиям — этап 2, пакет 2.1 |
+| NFR-SEC-06 | Окно Electron изолировано; мост минимальный и типизированный | `desktop/scripts/check-security.mjs` (пункты 1–6, CI `pnpm check:security`); пункты 7–8 — со встроенной вкладкой, этап 3.3 (CH-06) |
+| NFR-SEC-13 | Вызовы `sbx` без телеметрии; «Доктор» советует отключить её | CH-18 (`tools/checks/ch18_env/RESULTS.md`: `SBX_NO_TELEMETRY` работает), `core/tests/unit/platform/test_processes.py` (окружение детей); совет «Доктора» — этап 2, пакет 2.1 |
+| NFR-PERF-01 | Запуск приложения до интерфейса не дольше 3 с | CH-01 (старт ядра 1,21 с — часть бюджета); замер от запуска до первого экрана — этап 2, пакет 2.8 |
+| NFR-PERF-04 | Переходы не дольше 200 мс; длинные списки с виртуализацией | `web/src/features/operations/LogViewer.test.tsx` (виртуализация журнала); замер переходов и списка 1000 песочниц — этап 2, пакет 2.8 |
+| NFR-PKG-05 | Локальные операции работают без сети | автотестов нет; ручная проверка при отключённой сети — этап 2, пакет 2.8 |
+| NFR-PRV-01 | Исходящие запросы — только по явным действиям пользователя | `core/tests/unit/platform/test_http_client.py` (запросов при импорте нет); перечень исходящих запросов (метаданные выпусков, модели провайдеров) — этап 2, пакет 2.7 |
+| NFR-A11Y-01 | Полная работа с клавиатуры; видимый фокус; палитра команд | `web/src/features/shell/AppShell.test.tsx`, `web/src/shared/ui/operations.test.tsx`, `web/e2e/network.spec.ts`, `web/e2e/settings-overview.spec.ts` (проход клавиатурой); полный проход сценариев F-01…F-05 — этап 2 (T-1.9.5 — выполняются) |
+| NFR-MAINT-04 | Сквозные тесты интерфейса на F-01…F-05 в демо-режиме | `web/e2e/*.spec.ts` (smoke, shell, network, images, settings-overview — на заглушке API); сквозные в демо-режиме (T-1.9.5) — выполняются |
+
+### Вне этапа
+
+| Требование | Что требуется (кратко) | Чем проверено |
+|---|---|---|
+| — | Всё со значением 0.2 и «потом» в `02-functional-spec.md` и `03-nonfunctional-requirements.md` | На этап 1 не заявлено; проверяется, когда требование попадает в объём своего этапа |
 
 ## 9.6 Критерии готовности этапа 1 (G2)
 
