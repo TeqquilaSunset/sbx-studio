@@ -11,8 +11,11 @@ import pytest
 
 from sbx_studio.events.bus import EventBus, Subscription
 from sbx_studio.ops.engine import OperationContext, OperationEngine
+from sbx_studio.ops.history import OperationHistory
+from sbx_studio.ops.logs import OperationLogs, OperationLogWriter
 from sbx_studio.ops.models import LogLevel, OperationStatus, StepStatus
 from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
 
 RENDER_TITLE = Localized(code="op.title.render", params={"image": "demo"})
@@ -391,3 +394,117 @@ async def test_list_is_newest_first_with_filter_and_limit(
     release.set()
     for op in (first, third):
         await engine.wait_terminal(op.id)
+
+
+async def test_log_write_failure_does_not_fail_operation(
+    engine: OperationEngine, bus: EventBus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Сбой диска при записи строки журнала не меняет исход операции (NFR-REL-01).
+
+    До правки OSError выходил из `ctx.log`, обработчик падал — операция
+    становилась failed из-за сбоя журнала, вопреки докстрингу (ревью P3).
+    """
+
+    async def broken_flush(self: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(OperationLogWriter, "flush", broken_flush)
+
+    async def handler(ctx: OperationContext) -> None:
+        await ctx.log("the only line")
+
+    subscription = bus.subscribe()
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    result = await engine.wait_terminal(op.id)
+
+    assert result.status is OperationStatus.SUCCEEDED
+    assert result.error is None
+    assert result.log_lines == 1  # строка учтена писателем
+    events = [data for kind, data in _drain(bus, subscription) if kind == "op.log"]
+    assert [event["text"] for event in events] == ["the only line"]  # событие ушло
+
+
+async def test_cancel_all_without_running_loop_marks_interrupted(engine: OperationEngine) -> None:
+    """cancel_all() вне живого цикла (остановка ядра) — операции «прервано», без исключений.
+
+    До правки `cancel()` для running-операции звал `asyncio.get_running_loop()`
+    и падал с RuntimeError: статус уже switching в cancelling, watcher не
+    создавался, цикл отмены обрывался — остальные операции не отменялись
+    (ревью P2).
+    """
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        started.set()
+        await release.wait()
+
+    async def queued(ctx: OperationContext) -> None:
+        pass
+
+    running = engine.submit(holder, type="image.render", title=RENDER_TITLE)
+    await started.wait()
+    # Тот же класс очереди: операция остаётся в очереди, пока держится первая.
+    queued_op = engine.submit(queued, type="image.render", title=RENDER_TITLE)
+
+    # Как в app.lifecycle._shutdown: цикл не запущен (worker-поток без цикла).
+    await asyncio.to_thread(engine.cancel_all)
+
+    assert running.status is OperationStatus.INTERRUPTED
+    assert running.error is not None and running.error.code == "op.cancelled"
+    assert queued_op.status is OperationStatus.INTERRUPTED
+
+    # Хвост: обработчик дорабатывает, финализация идемпотентна.
+    release.set()
+    final = await engine.wait_terminal(running.id)
+    assert final.status is OperationStatus.INTERRUPTED
+
+
+async def test_hard_restart_restores_running_operation_interrupted(tmp_path: Path) -> None:
+    """M-6: ядро убито во время операции — после перезапуска операция «прервано».
+
+    Запись истории появляется при подаче и обновляется при старте: движок,
+    собранный на том же каталоге, восстанавливает операцию без финализации,
+    журнал операции остаётся на месте (10.6.6).
+    """
+    bus = EventBus()
+    engine = OperationEngine(
+        bus, OperationLogs(tmp_path), OperationHistory(tmp_path), SecretScrubber()
+    )
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        started.set()
+        await ctx.log("working line")
+        await release.wait()
+
+    op = engine.submit(holder, type="image.render", title=RENDER_TITLE)
+    await started.wait()
+    for _ in range(50):  # журнал доходит до диска, пока операция running
+        await asyncio.sleep(0.01)
+        if (tmp_path / "logs" / "operations" / f"{op.id}.log").exists():
+            break
+
+    # «Крах»: финализации не было. Читаем историю с диска как новый движок.
+    records = OperationHistory(tmp_path).read_all()
+    assert [record.id for record in records] == [op.id]
+    assert records[0].status is OperationStatus.RUNNING
+
+    restarted = OperationEngine(
+        EventBus(), OperationLogs(tmp_path), OperationHistory(tmp_path), SecretScrubber()
+    )
+    restarted.restore()
+    restored = restarted.get(op.id)
+    assert restored is not None
+    assert restored.status is OperationStatus.INTERRUPTED
+    assert restored.error is not None and restored.error.code == "op.restarted"
+    assert (tmp_path / "logs" / "operations" / f"{op.id}.log").exists()
+
+    # Хвост: если операция всё же доведена до конца, её терминальная запись
+    # становится последней по идентификатору — чтение «последняя запись верна».
+    release.set()
+    await engine.wait_terminal(op.id)
+    final = OperationHistory(tmp_path).read_all()
+    by_id = {record.id: record for record in final}
+    assert by_id[op.id].status is OperationStatus.SUCCEEDED

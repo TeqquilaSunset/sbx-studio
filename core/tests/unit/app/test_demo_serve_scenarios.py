@@ -230,12 +230,14 @@ def test_demo_render_is_idempotent(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         assert card["status"] == "succeeded", json.dumps(card, ensure_ascii=False)
         manifest = core.get("/api/v1/images/demo-provider-cert/render").json()
         assert manifest["image"]["name"] == "demo-provider-cert"
-        assert len(manifest["assets"]) == 1
+        # Ассет выпуска агента и сертификат образа — тоже ассет кита.
+        assert len(manifest["assets"]) == 2
 
         kit = core.data_dir / "demo-library" / ".studio" / "images" / "demo-provider-cert" / "kit"
         assert (kit / "kit.yaml").is_file()
         assert (kit / "agent" / "opencode.json").is_file()  # конфигурация агента из провайдера
         assert (kit / "assets" / "opencode-linux-x64-baseline.tar.gz").is_file()
+        assert (kit / "assets" / "certs" / "demo-ca.pem").is_file()  # сертификат скопирован
         before = _kit_hashes(kit)
 
         second = core.post("/api/v1/images/demo-provider-cert/render")

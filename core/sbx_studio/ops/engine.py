@@ -52,6 +52,14 @@ _CANCELLED_ERROR = ErrorBody(code="op.cancelled")
 _TERMINAL_STEPS = frozenset({StepStatus.SUCCEEDED, StepStatus.FAILED, StepStatus.SKIPPED})
 
 
+def _running_loop() -> asyncio.AbstractEventLoop | None:
+    """Живой цикл событий вызывающей стороны; вне цикла — None (остановка ядра)."""
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+
+
 class OperationHandler(Protocol):
     """Обработчик операции — сопрограмма, получающая OperationContext (10.6.2)."""
 
@@ -78,7 +86,11 @@ class OperationContext:
         self._engine._update_step(self._runtime, id, title, status, detail)
 
     async def log(self, text: str, level: LogLevel = LogLevel.INFO, stream: str = "stdout") -> None:
-        """Пишет строку в журнал операции и в событие; сокрытие — до записи и раздачи."""
+        """Пишет строку в журнал операции и в событие; сокрытие — до записи и раздачи.
+
+        Сбой диска исход операции не меняет: строка остаётся в пакете писателя
+        (повтор при следующем сбросе) и уходит подписчикам событием `op.log`.
+        """
         await self._engine._write_log(self._runtime, text, level, stream)
 
     def progress(
@@ -179,6 +191,9 @@ class OperationEngine:
         runtime = _Runtime(op, handler)
         self._ops[op.id] = runtime
         self._order.append(op.id)
+        # Запись истории с момента подачи (M-6): жёсткое завершение ядра до
+        # финализации не теряет операцию — после перезапуска она «прервано».
+        self._record_history(op)
         self._publish_op(op)
         self._schedule()
         return op
@@ -242,6 +257,10 @@ class OperationEngine:
         """Отменяет операцию; `None` — операция неизвестна или её отменить нельзя.
 
         Повторная отмена уже `cancelling` операции идемпотентна: возвращается операция.
+        Вне живого цикла событий (остановка ядра, `cancel_all` из `_shutdown`)
+        running-операция синхронно переводится в терминальный статус `interrupted`:
+        задача обработчика не завершится сама, а исключение обрывало бы отмену
+        остальных операций (NFR-REL-01).
         """
         runtime = self._ops.get(op_id)
         if runtime is None:
@@ -263,7 +282,12 @@ class OperationEngine:
         runtime.cancel_event.set()
         self._publish_op(op)
         if runtime.watcher is None:
-            runtime.watcher = asyncio.get_running_loop().create_task(self._watch(runtime))
+            loop = _running_loop()
+            if loop is None:
+                # Цикл не живой: наблюдателя запустить некому — сразу в терминал.
+                self._finalize_state(runtime, OperationStatus.INTERRUPTED, _CANCELLED_ERROR)
+                return op
+            runtime.watcher = loop.create_task(self._watch(runtime))
         return op
 
     def cancel_all(self) -> None:
@@ -318,7 +342,14 @@ class OperationEngine:
     # ——— выполнение —————————————————————————————————————————————————————
 
     def _schedule(self) -> None:
-        """Запускает из очереди всё, чей класс параллельности свободен (10.6.3)."""
+        """Запускает из очереди всё, чей класс параллельности свободен (10.6.3).
+
+        Вне живого цикла (остановка ядра) планирование невозможно: запуск задач
+        требует цикла. Оставшиеся в очереди операции в этот момент уже
+        переводятся в `interrupted` синхронным `cancel_all()`.
+        """
+        if _running_loop() is None:
+            return
         for op_id in list(self._order):
             runtime = self._ops[op_id]
             op = runtime.op
@@ -343,6 +374,9 @@ class OperationEngine:
                 step.finished_at = op.started_at
         runtime.writer = self._logs.open_writer(op.id)
         runtime.writer.start_auto_flush()
+        # Обновление истории до запуска задачи: если ядро умрёт, не успев
+        # финализировать, в истории останется running с журналом на месте.
+        self._record_history(op)
         runtime.task = asyncio.get_running_loop().create_task(self._run(runtime))
         self._publish_op(op)
 
@@ -571,7 +605,15 @@ class OperationEngine:
         scrubbed = self._scrubber.hide(text)
         parts = scrubbed.splitlines() or [""]
         for part in parts:
-            number = await writer.write(part, level=level, stream=stream)
+            try:
+                number = await writer.write(part, level=level, stream=stream)
+            except OSError as error:
+                # Сбой строки журнала исход операции не меняет (NFR-REL-01):
+                # строка осталась в пакете писателя и дойдёт при следующем сбросе.
+                _logger.warning(
+                    "engine: log write failed for operation %s: %s", runtime.op.id, error
+                )
+                number = writer.lines  # номер уже выдан, строка ждёт сброса
             runtime.op.log_lines = writer.lines
             runtime.op.log_size = writer.size
             self._bus.publish(

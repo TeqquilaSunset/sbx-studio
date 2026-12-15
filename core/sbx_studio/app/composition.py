@@ -39,7 +39,7 @@ from sbx_studio.app.demo import (
     ensure_demo_library,
 )
 from sbx_studio.app.render_ports import (
-    CurrentLibraryPort,
+    BoundLibraryPort,
     HttpAssetFetcher,
     HttpAssetStore,
     HttpMetadataFetcher,
@@ -57,6 +57,7 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import EventEnvelope, Operation
+from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
@@ -164,6 +165,9 @@ class RenderGateway:
 
     Каталог кита живёт в `<библиотека>/.studio`, а текущая библиотека может
     смениться на ходу: при смене корня служба пересобирается с новыми портами.
+    Порты входов привязываются к библиотеке, снятой один раз при создании
+    службы: операция из очереди читает образы и пишет кит в одну и ту же
+    библиотеку, даже если текущая сменилась, пока служба ждала очереди.
     Сетевые порты выбирает корень композиции: без сети (тесты, окружения без
     сети) портов нет вовсе — ассеты помечаются «missing»; в демо-режиме подаётся
     имитация загрузки `DemoAssetFetcher`, обращений к сети нет (NFR-PKG-05).
@@ -178,6 +182,7 @@ class RenderGateway:
         asset_fetcher: AssetFetcher | None,
         metadata_fetcher: MetadataFetcher | None,
         scrubber: SecretScrubber,
+        verify_assets: bool = True,
     ) -> None:
         self._engine = engine
         self._library = library
@@ -185,23 +190,27 @@ class RenderGateway:
         self._asset_fetcher = asset_fetcher
         self._metadata_fetcher = metadata_fetcher
         self._scrubber = scrubber
-        self._port = CurrentLibraryPort(library)
+        self._verify_assets = verify_assets
         self._cached: tuple[Path, RenderService] | None = None
 
     def _service(self) -> RenderService:
-        root = self._library.current().root / ".studio"
+        bound = self._library.current()
+        root = bound.root / ".studio"
         if self._cached is None or self._cached[0] != root:
             self._cached = (
                 root,
                 RenderService(
                     engine=self._engine,
-                    library=self._port,
+                    library=BoundLibraryPort(bound),
                     catalog=load_catalogs(),
-                    studio_dir=root,
+                    # Длинный путь (NFR-CMP-04) ставит тот, кто передаёт каталог:
+                    # рендер не импортирует platform (контракт 10.2).
+                    studio_dir=Path(long_path(root)),
                     asset_store=HttpAssetStore(self._data_dir / "assets"),
                     asset_fetcher=self._asset_fetcher,
                     metadata_fetcher=self._metadata_fetcher,
                     library_checker=library_checker(self._library),
+                    verify_assets=self._verify_assets,
                 ),
             )
         return self._cached[1]
@@ -308,6 +317,8 @@ def compose(
         asset_fetcher=_asset_fetcher(state, network_ports),
         metadata_fetcher=_metadata_fetcher(state, network_ports),
         scrubber=state.scrubber,
+        # Ассеты демо — имитация, их хеши каталога не повторяют (10.12).
+        verify_assets=not state.demo,
     )
     status = SbxStatus()
 

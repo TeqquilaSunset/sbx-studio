@@ -127,7 +127,8 @@ async def test_demo_render_downloads_assets_by_imitation(
         final = await composition.engine.wait_terminal(operation.id)
         assert final.status is OperationStatus.SUCCEEDED
         assets_step = next(step for step in final.steps if step.id == "assets")
-        assert assets_step.detail == {"assets": 1, "missing": 0}
+        # Ассет выпуска агента и сертификат образа — тоже ассет кита (assets/certs/).
+        assert assets_step.detail == {"assets": 2, "missing": 0}
         kit = (
             demo_state.config.data_dir
             / "demo-library"

@@ -1,9 +1,9 @@
 """Подложки для тестов рендера: мини-каталог, библиотека, кэш и загрузчики.
 
 Мини-каталог собирается через `build_catalog` загрузчика — данные проходят те
-же проверки, что и встроенные каталоги. Хеш ассета инструмента `fake`
-соответствует содержимому `FAKE_ASSET_CONTENT`, поэтому подложка загрузчика
-может класть на диск настоящий файл.
+же проверки, что и встроенные каталоги. Хеши ассетов x64 соответствуют
+содержимому `FAKE_ASSET_CONTENT`: подложка загрузчика кладёт на диск файл,
+чья хеш-сумма совпадает с объявленной (проверку ассетов делает и `verify_kit`).
 """
 
 from __future__ import annotations
@@ -27,11 +27,12 @@ from sbx_studio.render.ports import (
 )
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
-# Содержимое, чей sha256 равен хешу ассета инструмента `fake` в мини-каталоге.
+# Содержимое, чьи sha256 равны хешам ассетов x64 в мини-каталоге.
 FAKE_ASSET_CONTENT = b"fake-asset-content"
 FAKE_ASSET_DIGEST = hashlib.sha256(FAKE_ASSET_CONTENT).hexdigest()
+AGENT_ASSET_CONTENT = b"opencode-asset-content"
+AGENT_ASSET_DIGEST = hashlib.sha256(AGENT_ASSET_CONTENT).hexdigest()
 
-_MINI_DIGEST = "aa" * 32
 _FAKE_ARM_DIGEST = "bb" * 32
 
 AGENTS_YAML = f"""\
@@ -44,7 +45,7 @@ agents:
     serverPort: 4096
     baseTemplate:
       image: example/opencode:tag
-      digest: sha256:{_MINI_DIGEST}
+      digest: sha256:{AGENT_ASSET_DIGEST}
     releases:
       - version: "1.0.0"
         default: true
@@ -52,12 +53,12 @@ agents:
           - id: opencode
             name: opencode-1.0.0-linux-x64.tar.gz
             url: https://example.com/opencode-1.0.0-linux-x64.tar.gz
-            digest: {{algorithm: sha256, value: {_MINI_DIGEST}}}
+            digest: {{algorithm: sha256, value: {AGENT_ASSET_DIGEST}}}
             arch: x64
           - id: opencode
             name: opencode-1.0.0-linux-arm64.tar.gz
             url: https://example.com/opencode-1.0.0-linux-arm64.tar.gz
-            digest: {{algorithm: sha256, value: {_MINI_DIGEST}}}
+            digest: {{algorithm: sha256, value: {AGENT_ASSET_DIGEST}}}
             arch: arm64
       - version: "0.9.0"
         assets:
@@ -219,11 +220,13 @@ class FakeLibrary(LibraryPort):
         groups: dict[str, NetworkGroup] | None = None,
         providers: dict[str, Provider] | None = None,
         certificates: dict[str, str] | None = None,
+        cert_paths: dict[str, Path] | None = None,
     ) -> None:
         self.images = images or {}
         self.groups = groups or {}
         self.providers = providers or {}
         self.certificates = certificates or {}
+        self.cert_paths = cert_paths or {}
 
     def image(self, name: str) -> Image:
         if name not in self.images:
@@ -248,11 +251,11 @@ class FakeLibrary(LibraryPort):
     def certificate(self, name: str) -> CertificateSource:
         if name not in self.certificates:
             raise CodeError(ErrorBody(code="library.certificate_not_found", params={"name": name}))
-        return CertificateSource(name, self.certificates[name])
+        return CertificateSource(name, self.certificates[name], path=self.cert_paths.get(name))
 
 
 class FakeFetcher:
-    """Загрузчик ассетов-подложка: кладёт на диск известное содержимое."""
+    """Загрузчик ассетов-подложка: кладёт содержание, чей хеш объявлен ассетом."""
 
     def __init__(self, payload: bytes = FAKE_ASSET_CONTENT) -> None:
         self.payload = payload
@@ -261,7 +264,11 @@ class FakeFetcher:
     async def fetch(self, asset: AssetRef, destination: Path) -> Path:
         self.fetched.append(asset.target)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(self.payload)
+        content = {
+            FAKE_ASSET_DIGEST: FAKE_ASSET_CONTENT,
+            AGENT_ASSET_DIGEST: AGENT_ASSET_CONTENT,
+        }.get(asset.digest, self.payload)
+        destination.write_bytes(content)
         return destination
 
 

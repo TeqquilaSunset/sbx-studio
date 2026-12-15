@@ -8,13 +8,14 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
+import logging
 import os
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from sbx_studio.ops.models import LogLevel, LogLine, LogPage
+from sbx_studio.platform.paths import long_path
 from sbx_studio.shared.models import format_utc, utcnow
 
 DEFAULT_MAX_BYTES = 100 * 1024 * 1024  # предел файла журнала (10.6.4)
@@ -28,6 +29,8 @@ _MARKER_PREFIX = "# "
 
 # Строка журнала: номер, время, уровень, поток, текст.
 _FIELDS = 5
+
+_logger = logging.getLogger(__name__)
 
 
 def check_operation_id(op_id: str) -> str:
@@ -92,6 +95,9 @@ class OperationLogWriter:
         Запись идёт в потоке — цикл событий не блокируется объёмом пакета.
         Сбой возвращает пакет в очередь: строки не теряются, следующее
         касание журнала повторит попытку (диск полный, файл занят и т.п.).
+        Отмена сброса (close() останавливает периодическую задачу) пакет тоже
+        не теряет: поток уже пишет его на диск — результат дожидается своего
+        хода, затем пакет либо остаётся записанным, либо возвращается в очередь.
         """
         if not self._pending:
             return
@@ -100,36 +106,60 @@ class OperationLogWriter:
                 return
             batch = self._pending
             self._pending = []
+            # Задача, а не сырая корутина: после отмены ожидания её можно
+            # ждать повторно — пакет в полёте не теряется.
+            write_task = asyncio.ensure_future(asyncio.to_thread(self._write_batch, batch))
             try:
-                self._size = await asyncio.to_thread(self._write_batch, batch)
+                self._size = await asyncio.shield(write_task)
+            except asyncio.CancelledError:
+                try:
+                    self._size = await write_task
+                except OSError:
+                    self._pending[:0] = batch  # порядок сохранён
+                raise
             except OSError:
                 self._pending[:0] = batch  # пакет возвращается на место, порядок сохранён
                 raise
 
+    def _fs_path(self) -> Path:
+        """Путь для файловых операций: с префиксом длинных путей (NFR-CMP-04)."""
+        return Path(long_path(self._path))
+
     def _write_batch(self, batch: list[LogLine]) -> int:
         """Пишет пакет и возвращает размер файла; синхронно — вызывается из потока."""
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        with self._path.open("a", encoding="utf-8", newline="\n") as handle:
+        fs_path = self._fs_path()
+        fs_path.parent.mkdir(parents=True, exist_ok=True)
+        with fs_path.open("a", encoding="utf-8", newline="\n") as handle:
             for line in batch:
                 handle.write(self._encode(line))
-        size = self._path.stat().st_size
+        size = fs_path.stat().st_size
         if size > self._max_bytes:
             size = self._truncate(size)
         return size
 
     async def close(self) -> None:
-        """Останавливает периодический сброс и дописывает остаток."""
+        """Останавливает периодический сброс и дописывает остаток.
+
+        Результат задачи сброса забирается без проброса: сбой периодического
+        сброса не мешает финальному. Финальный сброс может упасть (диск) —
+        исключение уходит вызывающему, пакет остаётся в очереди.
+        """
         if self._flusher is not None:
             self._flusher.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._flusher
+            await asyncio.gather(self._flusher, return_exceptions=True)
             self._flusher = None
         await self.flush()
 
     async def _auto_flush(self) -> None:
+        """Периодический сброс переживает сбой записи: одна ошибка не убивает задачу."""
         while True:
             await asyncio.sleep(self._flush_interval)
-            await self.flush()
+            try:
+                await self.flush()
+            except OSError as error:
+                # Файл могло на мгновение занять антивирус, диск мог стать полным:
+                # пакет вернулся в очередь, повтор — на следующем такте (NFR-REL-05).
+                _logger.warning("log flush failed for %s: %s", self._path.name, error)
 
     def _encode(self, line: LogLine) -> str:
         return (
@@ -148,7 +178,7 @@ class OperationLogWriter:
         threshold = max(0, size - budget)  # минимальное смещение, при котором хвост влезает
         cut: int | None = None
         kept_newlines = 0
-        with self._path.open("rb") as handle:
+        with self._fs_path().open("rb") as handle:
             position = 0
             while position < size:
                 block = handle.read(_TRUNCATE_CHUNK)
@@ -186,9 +216,10 @@ class OperationLogWriter:
 
     def _rewrite_tail(self, marker: bytes, cut: int) -> int:
         """Переписывает файл как отметку плюс хвост после `cut`; возвращает новый размер."""
-        tmp = self._path.with_name(self._path.name + ".trunc")
+        fs_path = self._fs_path()
+        tmp = fs_path.with_name(fs_path.name + ".trunc")
         try:
-            with self._path.open("rb") as source, tmp.open("wb") as target:
+            with fs_path.open("rb") as source, tmp.open("wb") as target:
                 target.write(marker)
                 source.seek(cut)
                 while True:
@@ -196,11 +227,11 @@ class OperationLogWriter:
                     if not block:
                         break
                     target.write(block)
-            os.replace(tmp, self._path)
+            os.replace(tmp, fs_path)
         except OSError:
             tmp.unlink(missing_ok=True)
             raise
-        return self._path.stat().st_size
+        return fs_path.stat().st_size
 
 
 def _parse(raw: str) -> LogLine | None:
@@ -233,7 +264,11 @@ class OperationLogs:
         return OperationLogWriter(self.path(op_id), max_bytes=max_bytes)
 
     def read(self, op_id: str, *, from_line: int = 0, limit: int = 1000) -> LogPage:
-        """Читает строки с номерами больше `from_line`; файл читается потоково."""
+        """Читает строки, начиная с номера `from_line` включительно; файл читается потоково.
+
+        Семантика страницы (10.9): `next` в ответе — первая непрочитанная строка;
+        запрос с `from = next` продолжает чтение без пропусков и дублей.
+        """
         page = LogPage(lines=[], next=0)
         if not self.path(op_id).exists():
             return page
@@ -241,7 +276,7 @@ class OperationLogs:
         with self.path(op_id).open(encoding="utf-8") as handle:
             for raw in handle:
                 parsed = _parse(raw)
-                if parsed is None or parsed.line <= from_line:
+                if parsed is None or parsed.line < from_line:
                     continue
                 if collected >= limit:
                     page.next = parsed.line  # есть ещё строки — читать дальше с неё
@@ -251,7 +286,7 @@ class OperationLogs:
         return page
 
     def read_text(self, op_id: str, *, from_line: int = 0, limit: int = 1000) -> str:
-        """Сырые строки файла как есть — для скачивания журнала (format=text)."""
+        """Сырые строки файла с номера `from_line` включительно — для скачивания (format=text)."""
         if not self.path(op_id).exists():
             return ""
         chunks: list[str] = []
@@ -263,7 +298,7 @@ class OperationLogs:
                     if from_line == 0:
                         chunks.append(raw)  # отметку об обрезке видно в начале файла
                     continue
-                if parsed.line <= from_line:
+                if parsed.line < from_line:
                     continue
                 if collected >= limit:
                     break

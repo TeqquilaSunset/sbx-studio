@@ -73,7 +73,9 @@ def render_case(name: str) -> CaseResult:
     if certs_dir.is_dir():
         for path in sorted(certs_dir.glob("*.pem")):
             certificates.append(
-                CertificateSource(path.stem, hashlib.sha256(path.read_bytes()).hexdigest())
+                CertificateSource(
+                    path.stem, hashlib.sha256(path.read_bytes()).hexdigest(), path=path
+                )
             )
 
     metadata = _resolve_metadata(catalog, image, input_dir)

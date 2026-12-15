@@ -64,10 +64,15 @@ class ProviderSource:
 
 @dataclass(frozen=True)
 class CertificateSource:
-    """Сертификат библиотеки: имя и хеш содержания PEM-файла."""
+    """Сертификат библиотеки: имя, хеш содержания PEM-файла и путь к нему.
+
+    Путь нужен шагу размещения ассетов: сертификат попадает в кит файловым
+    ассетом (`file:certs/<имя>.pem`) и копируется из библиотеки, а не скачивается.
+    """
 
     name: str
     sha256: str
+    path: Path | None = None
 
 
 @runtime_checkable

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+import pytest
 
 from sbx_studio.ops.history import (
     DEFAULT_RETENTION_DAYS,
@@ -13,6 +16,7 @@ from sbx_studio.ops.history import (
     OperationHistory,
 )
 from sbx_studio.ops.models import Operation, OperationStatus, OperationStep
+from sbx_studio.platform.paths import long_path
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import ErrorBody
 from sbx_studio.shared.text import Localized
@@ -192,3 +196,102 @@ def test_corrupted_line_is_skipped(tmp_path: Path) -> None:
 
     restored = history.read_all()
     assert [op.id for op in restored] == ["op_good"]
+
+
+def test_unexpected_record_structures_are_skipped(tmp_path: Path) -> None:
+    """Валидный JSON неожиданной структуры не роняет чтение истории (ревью P3).
+
+    До правки строка-не-объект давала AttributeError, запись без type —
+    KeyError, неизвестный статус — ValueError: ядро не стартовало, пока файл
+    не правлен вручную.
+    """
+    history = OperationHistory(tmp_path)
+    history.file.parent.mkdir(parents=True, exist_ok=True)
+    now = utcnow().isoformat().replace("+00:00", "Z")
+
+    def record(op_id: str, status: str = "succeeded", extra: str = "") -> str:
+        return (
+            f'{{"id": "{op_id}", "type": "image.render", "status": "{status}",'
+            f'"createdAt": "{now}"{extra}}}'
+        )
+
+    history.file.write_text(
+        "\n".join(
+            [
+                '"just a string"',  # JSON-строка, не объект
+                "[1, 2, 3]",  # JSON-массив
+                '{"id": "op_no_type"}',  # нет type и status
+                record("op_bad_status", status="bogus"),  # неизвестный статус
+                record("op_bad_title", extra=', "title": "flat"'),  # заголовок не объект
+                record("op_good"),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    restored = history.read_all()
+    assert [op.id for op in restored] == ["op_good"]
+    assert restored[0].status is OperationStatus.SUCCEEDED
+
+
+def test_cleanup_tolerates_unexpected_structures(tmp_path: Path) -> None:
+    """Очистка не падает на неожиданных структурах и не считает их операциями."""
+    clock = _FakeClock(datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC))
+    history = OperationHistory(tmp_path, clock=clock)
+    history.file.parent.mkdir(parents=True, exist_ok=True)
+    now = clock.now.isoformat().replace("+00:00", "Z")
+    history.file.write_text(
+        "\n".join(
+            [
+                '"a string"',
+                '{"id": 42, "type": "image.render", "status": "succeeded"}',  # id не строка
+                (
+                    '{"id": "op_new", "type": "image.render",'
+                    f' "status": "succeeded", "createdAt": "{now}"}}'
+                ),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    purged = history.cleanup(clock.now)
+    assert purged == 0
+    assert [op.id for op in history.read_all()] == ["op_new"]
+
+
+def test_cleanup_rewrites_file_atomically(tmp_path: Path) -> None:
+    """Очистка: временных файлов не остаётся, содержание переписано целиком (NFR-REL-02)."""
+    clock = _FakeClock(datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC))
+    history = OperationHistory(tmp_path, clock=clock)
+    history.append(_operation(OperationStatus.FAILED, created=clock.now, op_id="op_old"))
+    clock.now += timedelta(days=DEFAULT_RETENTION_DAYS + 1)
+    history.append(_operation(OperationStatus.SUCCEEDED, created=clock.now, op_id="op_new"))
+
+    assert history.cleanup(clock.now) == 1
+    assert [op.id for op in history.read_all()] == ["op_new"]
+    assert not list((tmp_path / "history").glob("*.tmp"))
+    assert not list((tmp_path / "history").glob(".*tmp*"))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="предел 260 символов актуален только на Windows")
+def test_deep_path_history_round_trip(tmp_path: Path) -> None:
+    """История в глубоком каталоге: дописывание и очистка работают (NFR-CMP-04)."""
+    deep = tmp_path
+    for _ in range(3):
+        deep = deep / ("h" * 100)
+    assert len(str(deep)) > 260
+    history = OperationHistory(deep)
+    now = utcnow()
+    history.append(_operation(OperationStatus.SUCCEEDED, created=now, op_id="op_deep"))
+
+    assert Path(long_path(history.file)).exists()
+    restored = history.read_all()  # чтение обычным путём: ОС с длинными путями пропускает
+    if restored:
+        assert restored[0].id == "op_deep"
+
+    old = now - timedelta(days=DEFAULT_RETENTION_DAYS + 1)
+    history.append(_operation(OperationStatus.FAILED, created=old, op_id="op_stale"))
+    assert history.cleanup(now) >= 1
+    assert not list(Path(long_path(deep / "history")).glob("*.tmp"))

@@ -198,6 +198,46 @@ def test_render_certificates_layer_and_checks() -> None:
     assert "certificate.corp-root-ca" in result.inputs
 
 
+def test_render_certificate_is_a_file_backed_asset() -> None:
+    """Сертификат — ассет кита с файловым источником: цель объявлена и хеширована.
+
+    До правки PEM не попадал в каталог кита, и кит с сертификатом нельзя было
+    собрать: Dockerfile ссылался на необъявленный путь (ревью P0/P1).
+    """
+    result = render_image(
+        name="mini",
+        image=make_image(),
+        catalog=mini_catalog(),
+        groups=[],
+        provider=None,
+        certificates=[CertificateSource("corp-root-ca", "ef" * 32)],
+    )
+    cert_assets = [asset for asset in result.assets if asset.target.startswith("assets/certs/")]
+    assert [asset.target for asset in cert_assets] == ["assets/certs/corp-root-ca.pem"]
+    asset = cert_assets[0]
+    assert asset.url == "file:certs/corp-root-ca.pem"  # без машинных путей (10.8, п.1)
+    assert asset.digest == "ef" * 32
+    assert asset.algorithm == "sha256"
+
+
+def test_render_recipe_asset_conflicts_with_certificate() -> None:
+    """Ассет рецепта на цели сертификата с другим хешем — render.asset_conflict."""
+    from sbx_studio.render.ports import AssetRef
+    from sbx_studio.render.render import _with_certificate_assets
+
+    base = [
+        AssetRef(
+            url="https://example.com/x.pem",
+            digest="ab" * 32,
+            algorithm="sha256",
+            target="assets/certs/corp-ca.pem",
+        )
+    ]
+    with pytest.raises(CodeError) as error:
+        _with_certificate_assets(base, [CertificateSource("corp-ca", "ef" * 32)])
+    assert error.value.body.code == "render.asset_conflict"
+
+
 def test_render_unknown_tool() -> None:
     """Неизвестный инструмент — CodeError render.tool_unknown."""
     with pytest.raises(CodeError) as tool_error:

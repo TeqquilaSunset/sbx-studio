@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 
 import pytest
@@ -14,10 +15,11 @@ from sbx_studio.ops.logs import (
     check_operation_id,
 )
 from sbx_studio.ops.models import LogLevel
+from sbx_studio.platform.paths import long_path
 
 
 async def test_write_and_read_paging(tmp_path: Path) -> None:
-    """Чтение страницами с позиции `from`; `next` — 0 на конце файла."""
+    """Чтение страницами: `from` включительно, `next` — первая непрочитанная, 0 на конце."""
     logs = OperationLogs(tmp_path)
     writer = logs.open_writer("op_1")
     for number in range(1, 6):
@@ -29,11 +31,14 @@ async def test_write_and_read_paging(tmp_path: Path) -> None:
     assert [line.text for line in page1.lines] == ["line 1", "line 2"]
     assert page1.next == 3
 
-    page2 = logs.read("op_1", from_line=page1.next - 1, limit=10)
+    page2 = logs.read("op_1", from_line=page1.next, limit=10)
     assert [line.line for line in page2.lines] == [3, 4, 5]
     assert page2.next == 0  # конец файла
 
-    empty = logs.read("op_1", from_line=5)
+    # `from` включительно: строка 5 отдаётся; за концом файла — пустая страница.
+    tail = logs.read("op_1", from_line=5)
+    assert [line.line for line in tail.lines] == [5]
+    empty = logs.read("op_1", from_line=6)
     assert empty.lines == [] and empty.next == 0
 
 
@@ -118,6 +123,32 @@ async def test_flush_failure_keeps_batch(tmp_path: Path) -> None:
     assert [line.text for line in page.lines] == ["line-1", "line-2"]
 
 
+async def test_auto_flush_survives_transient_failure(tmp_path: Path) -> None:
+    """Сбой периодического сброса не убивает задачу; хвост журнала доходит до диска.
+
+    До правки одна ошибка записи (файл на мгновение занят антивирусом)
+    завершала задачу навсегда, а close() падал на мёртвой задаче —
+    финальный сброс не выполнялся и хвост терялся (ревью P1).
+    """
+    logs = OperationLogs(tmp_path)
+    blocker = tmp_path / "logs"  # каталог на месте каталога журналов — запись падает
+    blocker.write_text("blocker", encoding="utf-8")
+    writer = OperationLogWriter(logs.path("op_res"), flush_lines=10_000, flush_interval=0.02)
+    writer.start_auto_flush()
+
+    await writer.write("first")
+    await asyncio.sleep(0.08)  # несколько тактов: сброс падал, но задача жива
+    assert writer._flusher is not None and not writer._flusher.done()
+    assert not logs.path("op_res").exists()  # пакет вернулся в очередь, на диск не попал
+
+    blocker.unlink()  # причина ушла — дальнейшие сбросы удачны
+    await writer.write("second")
+    await writer.close()
+
+    page = logs.read("op_res")
+    assert [line.text for line in page.lines] == ["first", "second"]
+
+
 async def test_truncation_repeats_and_counts_accumulate(tmp_path: Path) -> None:
     """Повторная обрезка суммирует отметки: число удалённых строк считается верно."""
     logs = OperationLogs(tmp_path)
@@ -157,7 +188,7 @@ async def test_read_text_returns_raw_lines(tmp_path: Path) -> None:
     assert "hello" in text and "world" in text
     assert text.count("\n") == 2
 
-    tail = logs.read_text("op_text", from_line=1)
+    tail = logs.read_text("op_text", from_line=2)
     assert "hello" not in tail and "world" in tail
 
     missing = logs.read_text("op_absent")
@@ -186,3 +217,19 @@ def test_operation_id_validation(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         check_operation_id("")
     assert check_operation_id("op_abc-123") == "op_abc-123"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="предел 260 символов актуален только на Windows")
+async def test_deep_path_writer_round_trip(tmp_path: Path) -> None:
+    """Журнал в глубоком каталоге пишется и читается: префикс длинных путей (NFR-CMP-04)."""
+    deep = tmp_path
+    for _ in range(3):
+        deep = deep / ("d" * 100)
+    assert len(str(deep)) > 260
+    logs = OperationLogs(deep)
+    writer = OperationLogWriter(logs.path("op_deep"))
+    await writer.write("deep line")
+    await writer.close()
+    assert writer.size > 0
+    raw = Path(long_path(logs.path("op_deep"))).read_text(encoding="utf-8")
+    assert "deep line" in raw

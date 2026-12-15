@@ -36,7 +36,9 @@ def main(argv: list[str]) -> int:
         path.write_text(content, encoding="utf-8", newline="\n")
     print(f"rendered {len(result.files)} files into {dest}")
 
-    # Сертификат — из входа эталонного случая (публичный корневой CA).
+    # Сертификат — из входа эталонного случая (публичный корневой CA). В ките это
+    # файловый ассет (`assets/certs/<имя>.pem`, источник `file:certs/…`): настоящее
+    # ядро кладёт его шагом ассетов из библиотеки, а этот скрипт — руками.
     cert_src = (
         REPO_ROOT
         / "core"
