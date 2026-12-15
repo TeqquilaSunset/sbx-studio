@@ -25,6 +25,8 @@ def test_artifacts_script_hashes_files_only() -> None:
     text = (REPO_ROOT / "tools" / "ci_artifacts.ps1").read_text(encoding="utf-8")
     assert "Get-ChildItem 'core/dist' -File" in text
     assert "core/dist/*" not in text
+    # Служебный .gitignore от uv build — не артефакт, в суммы не попадает.
+    assert ".gitignore" in text
     assert "$ErrorActionPreference = 'stop'" in text
 
 
@@ -32,5 +34,6 @@ def test_ci_local_artifacts_matches_script() -> None:
     """ci_local.py: только файлы, LF вместо os.linesep в SHA256SUMS.txt."""
     text = (REPO_ROOT / "tools" / "ci_local.py").read_text(encoding="utf-8")
     assert "if path.is_file()" in text
+    assert '.gitignore' in text
     assert "os.linesep" not in text
     assert 'line + "\\n"' in text

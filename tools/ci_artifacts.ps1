@@ -19,7 +19,8 @@ Compress-Archive -Path web/dist -DestinationPath web-dist.zip -Force
 Compress-Archive -Path desktop/out -DestinationPath desktop-out.zip -Force
 
 $lines = @()
-$packageFiles = Get-ChildItem 'core/dist' -File
+# .gitignore в core/dist — служебный файл uv build, не артефакт.
+$packageFiles = Get-ChildItem 'core/dist' -File | Where-Object { $_.Name -ne '.gitignore' }
 foreach ($file in $packageFiles) {
   $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
   $lines += '{0}  {1}' -f $hash, $file.Name

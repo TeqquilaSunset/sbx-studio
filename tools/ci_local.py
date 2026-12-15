@@ -402,8 +402,13 @@ def _run_artifacts() -> int:
         _zip_directory(REPO_ROOT / "web" / "dist", REPO_ROOT / "web-dist.zip")
         _zip_directory(REPO_ROOT / "desktop" / "out", REPO_ROOT / "desktop-out.zip")
         core_files = sorted(
-            # Только файлы, как в tools/ci_artifacts.ps1 (core/dist -File).
-            (path for path in (REPO_ROOT / "core" / "dist").iterdir() if path.is_file()),
+            # Только файлы-артефакты, как в tools/ci_artifacts.ps1
+            # (core/dist -File; служебный .gitignore от uv build — не артефакт).
+            (
+                path
+                for path in (REPO_ROOT / "core" / "dist").iterdir()
+                if path.is_file() and path.name != ".gitignore"
+            ),
             key=lambda path: path.name.lower(),
         )
         zip_files = [
