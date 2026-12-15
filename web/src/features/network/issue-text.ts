@@ -5,29 +5,30 @@
 
 import type { i18n as I18nInstance } from 'i18next'
 
-import type { LibraryIssue } from '@/features/images/api-types'
+import type { ErrorDetail } from '@/shared/api/contracts'
 
 const PLACE_KEYS = ['file', 'key', 'line', 'column'] as const
 
 /** Текст одной подробности по коду и параметрам */
 export function issueText(
   i18n: I18nInstance,
-  issue: Pick<LibraryIssue, 'code' | 'params'>,
+  issue: Pick<ErrorDetail, 'code' | 'params'>,
   namespaces: string[] = ['network'],
 ): string {
   const params: Record<string, unknown> = { ...(issue.params ?? {}) }
   for (const key of PLACE_KEYS) {
-    const value = (issue as LibraryIssue)[key]
+    const value = (issue as ErrorDetail)[key]
     if (value != null && params[key] === undefined) {
       params[key] = value
     }
   }
-  for (const ns of namespaces) {
+  // Запасной слой common: там переведены все коды ядра, включая каркасные
+  for (const ns of [...namespaces, 'common']) {
     if (i18n.exists(issue.code, { ns, keySeparator: false, ...params })) {
       return i18n.t(issue.code, { ns, keySeparator: false, ...params })
     }
   }
-  return i18n.t('errors.unknownCode', {
+  return i18n.t('unknownCode', {
     ns: namespaces[0],
     keySeparator: false,
     code: issue.code,
@@ -41,7 +42,7 @@ export function issueHintText(
   namespace: string = 'network',
 ): string {
   if (!i18n.exists(hint, { ns: namespace, keySeparator: false })) {
-    return i18n.t('errors.unknownHint', {
+    return i18n.t('unknownHint', {
       ns: namespace,
       keySeparator: false,
       code: hint,

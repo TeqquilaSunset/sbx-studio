@@ -12,6 +12,8 @@
   "libraries": {
     "title": "Image libraries",
     "tableLabel": "Image library list",
+    "loading": "Loading the library list…",
+    "loadFailed": "The library list is unavailable",
     "name": "Name",
     "path": "Path",
     "current": "current",
@@ -29,9 +31,9 @@
     "nameLabel": "Name",
     "namePlaceholder": "Defaults to the folder name",
     "create": "Create new",
-    "createHint": "Adds a list entry; the folder itself appears when the library service adopts it",
+    "createHint": "The folder is created with a starter set (groups, images) and attached",
     "attach": "Attach existing",
-    "attachHint": "The folder already contains an image library",
+    "attachHint": "The folder already contains an image library (library.yaml)",
     "renameTitle": "Rename library",
     "renameLabel": "Library name",
     "renameApply": "Rename",
@@ -40,7 +42,8 @@
     "removeConsequence": "the entry for library {{name}} ({{path}})",
     "removeKeep": "library files on disk are not touched",
     "removeApply": "Remove",
-    "addError": "Library was not added"
+    "addError": "Library was not added",
+    "actionFailed": "The action was not completed"
   },
   "server": {
     "title": "Server",
@@ -53,5 +56,24 @@
     "title": "Change was not saved",
     "what": "The core rejected the change.",
     "whatToDo": "Check the value and save again; what you typed is kept."
-  }
+  },
+  "library.already_attached": "The folder {{path}} is already attached",
+  "library.already_exists": "Folder {{path}} already contains a library — attach it instead of creating",
+  "library.last_one": "The last library cannot be removed — attach another one first",
+  "library.manifest_invalid": "The library manifest at {{path}} cannot be parsed — check library.yaml",
+  "library.manifest_missing": "Folder {{path}} has no library.yaml — nothing to attach",
+  "library.name_invalid": "Library name is invalid: {{name}} — 1 to 120 characters",
+  "library.not_found": "Library {{id}} not found",
+  "library.no_current": "No current library is selected",
+  "library.path_invalid": "Path {{path}} is invalid: it is not a folder",
+  "library.path_escape": "Path {{path}} is outside the library — relative paths must not leave the root",
+  "browse.access_denied": "Folder {{path}} is not accessible — no read permission",
+  "browse.not_found": "Folder {{path}} not found",
+  "library.validation_failed": "Validation failed: {{file}}",
+  "library.file_changed": "File {{file}} changed outside the app",
+  "library.certificate_not_found": "Certificate {{name}} was not found during render",
+  "settings.invalid": "The settings did not pass validation",
+  "settings.invalid_field": "The settings field “{{key}}” is malformed",
+  "unknownCode": "Error {{code}}",
+  "unknownHint": "Hint: {{code}}"
 }

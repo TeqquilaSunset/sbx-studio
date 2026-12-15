@@ -1,14 +1,21 @@
-// Раздел «Библиотеки образов» (FR-APP-02): список, добавить (создать новую
-// или подключить существующую папку), переименовать, убрать из списка,
-// сделать текущей. Изменения — PATCH настроек; удаление из списка файлы
-// на диске не трогает. Ошибка сохранения — карточка ошибки; диалог остаётся
-// открытым и введённое не теряется, сброс — только после успеха.
+// Раздел «Библиотеки образов» (FR-LIB-01): список — GET /libraries,
+// создать новую и подключить существующую — POST /libraries (create
+// true/false; папка создаётся со стартовым набором или проверяется по
+// манифесту library.yaml), переименовать — PATCH /libraries/{id},
+// убрать — DELETE /libraries/{id} (последнюю из списка убрать нельзя —
+// 409 library.last_one), сделать текущей — PATCH /settings {currentLibrary}.
+// Удаление из списка файлы на диске не трогает. Ошибка — карточка по
+// ErrorBody (коды переводятся словарями), диалог остаётся открытым,
+// введённое не теряется; сброс — только после успеха.
 
 import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import type { LibraryRef, Settings } from '@/shared/api/contracts'
-import { useUpdateSettings } from '@/shared/api/queries'
+import { ApiError, api, queryKeys } from '@/shared/api'
+import type { LibraryCreateRequest, LibraryOut } from '@/shared/api/contracts'
+import { librariesKey, useLibraries } from '@/shared/api/queries'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Dialog } from '@/shared/ui/dialog'
@@ -25,91 +32,92 @@ import {
   TableStateRow,
 } from '@/shared/ui/table'
 
-import { SaveErrorCard } from './SaveErrorCard'
-
 type DialogState =
-  | { kind: 'rename'; library: LibraryRef }
-  | { kind: 'remove'; library: LibraryRef }
+  | { kind: 'rename'; library: LibraryOut }
+  | { kind: 'remove'; library: LibraryOut }
   | null
 
-/** lib-xxxxxxxx по образцу ядра (store/settings.py) */
-function newLibraryId(): string {
-  const bytes = new Uint8Array(4)
-  crypto.getRandomValues(bytes)
-  return (
-    'lib-' + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
-  )
-}
-
-/** Имя по умолчанию — имя папки */
-function basename(path: string): string {
-  const parts = path.split(/[\\/]/).filter((part) => part !== '')
-  return parts.at(-1) ?? path
-}
-
-export function LibrariesSection({ settings }: { settings: Settings }) {
+export function LibrariesSection() {
   const { t } = useTranslation('settings')
-  const update = useUpdateSettings()
-  const libraries = settings.libraries ?? []
-  const currentId = settings.currentLibrary ?? null
+  const queryClient = useQueryClient()
+  const libraries = useLibraries()
 
   const [dialog, setDialog] = useState<DialogState>(null)
   const [renameName, setRenameName] = useState('')
   const [addPath, setAddPath] = useState('')
   const [addName, setAddName] = useState('')
 
+  const rows = libraries.data ?? []
+
+  /** После правки списка ядро могло сменить текущую библиотеку */
+  const invalidateAfter = () => {
+    void queryClient.invalidateQueries({ queryKey: librariesKey })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.settings })
+    void queryClient.invalidateQueries({ queryKey: ['library'] })
+  }
+
+  const add = useMutation({
+    mutationFn: (request: LibraryCreateRequest) =>
+      api.createOrAttachLibrary(request),
+    onSuccess: () => {
+      // Форма очищается только при успехе: при ошибке введённое остаётся
+      setAddPath('')
+      setAddName('')
+      invalidateAfter()
+    },
+  })
+
+  const rename = useMutation({
+    mutationFn: (vars: { id: string; name: string }) =>
+      api.renameLibrary(vars.id, vars.name),
+    onSuccess: () => {
+      setDialog(null)
+      setRenameName('')
+      invalidateAfter()
+    },
+  })
+
+  const remove = useMutation({
+    mutationFn: (id: string) => api.removeLibrary(id),
+    onSuccess: () => {
+      setDialog(null)
+      invalidateAfter()
+    },
+  })
+
+  const makeCurrent = useMutation({
+    mutationFn: (id: string) => api.patchSettings({ currentLibrary: id }),
+    onSuccess: () => invalidateAfter(),
+  })
+
   const closeDialog = () => {
     setDialog(null)
     setRenameName('')
+    add.reset()
   }
 
-  const openRename = (library: LibraryRef) => {
-    setDialog({ kind: 'rename', library })
-    setRenameName(library.name)
-  }
-
-  const addLibrary = () => {
+  const submitAdd = (create: boolean) => {
     const path = addPath.trim()
     if (path === '') return
-    const name = addName.trim() !== '' ? addName.trim() : basename(path)
-    // Форма очищается только при успехе: при ошибке введённое остаётся
-    update.mutate(
-      { libraries: [...libraries, { id: newLibraryId(), name, path }] },
-      {
-        onSuccess: () => {
-          setAddPath('')
-          setAddName('')
-        },
-      },
-    )
+    const name = addName.trim() !== '' ? addName.trim() : undefined
+    add.mutate({ path, name, create })
   }
 
-  const renameLibrary = () => {
+  const submitRename = () => {
     if (!dialog || dialog.kind !== 'rename') return
     const name = renameName.trim()
     if (name === '') return
-    // Диалог закрывается только при успехе
-    update.mutate(
-      {
-        libraries: libraries.map((library) =>
-          library.id === dialog.library.id ? { ...library, name } : library,
-        ),
-      },
-      { onSuccess: closeDialog },
-    )
+    rename.mutate({ id: dialog.library.id, name })
   }
 
-  const removeLibrary = () => {
+  const submitRemove = () => {
     if (!dialog || dialog.kind !== 'remove') return
-    update.mutate(
-      {
-        libraries: libraries.filter(
-          (library) => library.id !== dialog.library.id,
-        ),
-      },
-      { onSuccess: closeDialog },
-    )
+    remove.mutate(dialog.library.id)
   }
+
+  /** Ошибка «сделать текущей»: у кнопки своей карточки в форме нет */
+  const makeCurrentBody =
+    makeCurrent.error instanceof ApiError ? makeCurrent.error.body : null
 
   const titleId = 'settings-libraries-title'
 
@@ -130,76 +138,91 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
             <TableHead className="w-[1%]" colSpan={2} />
           </TableRow>
         </TableHeader>
-        {libraries.length === 0 ? (
+        {libraries.isPending ? (
+          <TableStateRow state="loading" colSpan={4}>
+            {t('libraries.loading')}
+          </TableStateRow>
+        ) : libraries.isError ? (
+          <TableStateRow state="error" colSpan={4}>
+            {t('libraries.loadFailed')}
+          </TableStateRow>
+        ) : rows.length === 0 ? (
           <TableStateRow state="empty" colSpan={4}>
             {t('libraries.empty')}
           </TableStateRow>
         ) : (
           <TableBody>
-            {libraries.map((library) => {
-              const isCurrent = library.id === currentId
-              return (
-                <TableRow key={library.id} data-library-id={library.id}>
-                  <TableCell className="max-w-[240px] truncate font-medium">
-                    {library.name}
-                  </TableCell>
-                  <TableCell className="max-w-[300px] truncate font-mono text-base">
-                    {library.path}
-                  </TableCell>
-                  <TableCell>
-                    {isCurrent ? (
-                      <StatusBadge tone="success">
-                        {t('libraries.current')}
-                      </StatusBadge>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          update.mutate({ currentLibrary: library.id })
-                        }}
-                        aria-label={t('libraries.makeCurrentAria', {
-                          name: library.name,
-                        })}
-                      >
-                        {t('libraries.makeCurrent')}
-                      </Button>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          openRename(library)
-                        }}
-                        aria-label={t('libraries.renameAria', {
-                          name: library.name,
-                        })}
-                      >
-                        {t('libraries.rename')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setDialog({ kind: 'remove', library })
-                        }}
-                        aria-label={t('libraries.removeAria', {
-                          name: library.name,
-                        })}
-                      >
-                        {t('libraries.remove')}
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
+            {rows.map((library) => (
+              <TableRow key={library.id} data-library-id={library.id}>
+                <TableCell className="max-w-[240px] truncate font-medium">
+                  {library.name}
+                </TableCell>
+                <TableCell className="max-w-[300px] truncate font-mono text-base">
+                  {library.path}
+                </TableCell>
+                <TableCell>
+                  {library.isCurrent ? (
+                    <StatusBadge tone="success">
+                      {t('libraries.current')}
+                    </StatusBadge>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      loading={makeCurrent.isPending}
+                      onClick={() => makeCurrent.mutate(library.id)}
+                      aria-label={t('libraries.makeCurrentAria', {
+                        name: library.name,
+                      })}
+                    >
+                      {t('libraries.makeCurrent')}
+                    </Button>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setDialog({ kind: 'rename', library })
+                        setRenameName(library.name)
+                        rename.reset()
+                      }}
+                      aria-label={t('libraries.renameAria', {
+                        name: library.name,
+                      })}
+                    >
+                      {t('libraries.rename')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setDialog({ kind: 'remove', library })
+                        remove.reset()
+                      }}
+                      aria-label={t('libraries.removeAria', {
+                        name: library.name,
+                      })}
+                    >
+                      {t('libraries.remove')}
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
           </TableBody>
         )}
       </Table>
+
+      {makeCurrentBody && !dialogOpen ? (
+        <ApiErrorCard
+          title={t('libraries.actionFailed')}
+          error={makeCurrentBody}
+          namespaces={['settings']}
+        />
+      ) : null}
 
       <Dialog
         open={dialogOpen && dialog?.kind === 'rename'}
@@ -212,11 +235,8 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
             </Button>
             <Button
               variant="primary"
-              disabled={
-                renameName.trim() === '' ||
-                (update.isPending && update.variables?.libraries !== undefined)
-              }
-              onClick={renameLibrary}
+              disabled={renameName.trim() === '' || rename.isPending}
+              onClick={submitRename}
             >
               {t('libraries.renameApply')}
             </Button>
@@ -227,16 +247,21 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
           <Field label={t('libraries.renameLabel')}>
             <Input
               value={renameName}
-              maxLength={80}
+              maxLength={120}
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => {
                 setRenameName(event.target.value)
+                rename.reset()
               }}
             />
           </Field>
-          {dialog?.kind === 'rename' && update.error ? (
-            <SaveErrorCard error={update.error} />
+          {rename.error instanceof ApiError ? (
+            <ApiErrorCard
+              title={t('libraries.actionFailed')}
+              error={rename.error.body}
+              namespaces={['settings']}
+            />
           ) : null}
         </div>
       </Dialog>
@@ -244,7 +269,7 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
       <ConfirmDialog
         open={dialogOpen && dialog?.kind === 'remove'}
         onClose={closeDialog}
-        onConfirm={removeLibrary}
+        onConfirm={submitRemove}
         title={t('libraries.removeTitle', { name: dialogLibrary?.name ?? '' })}
         description={t('libraries.removeText')}
         consequences={[
@@ -255,14 +280,23 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
         ]}
         keeps={[t('libraries.removeKeep')]}
         confirmLabel={t('libraries.removeApply')}
-      />
+      >
+        {/* Ошибка внутри диалога подтверждения: последнюю убрать нельзя */}
+        {remove.error instanceof ApiError ? (
+          <ApiErrorCard
+            title={t('libraries.actionFailed')}
+            error={remove.error.body}
+            namespaces={['settings']}
+          />
+        ) : null}
+      </ConfirmDialog>
 
       <form
         className="flex w-full max-w-[560px] flex-col gap-3"
         aria-label={t('libraries.addTitle')}
         onSubmit={(event) => {
           event.preventDefault()
-          addLibrary()
+          submitAdd(true)
         }}
       >
         <h3 className="m-0 text-md font-medium">{t('libraries.addTitle')}</h3>
@@ -275,13 +309,14 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
             required
             onChange={(event) => {
               setAddPath(event.target.value)
+              add.reset()
             }}
           />
         </Field>
         <Field label={t('libraries.nameLabel')}>
           <Input
             value={addName}
-            maxLength={80}
+            maxLength={120}
             placeholder={t('libraries.namePlaceholder')}
             autoComplete="off"
             spellCheck={false}
@@ -293,9 +328,11 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
           <div className="flex w-[220px] flex-col gap-1">
             <Button
-              type="submit"
+              type="button"
               variant="secondary"
-              disabled={addPath.trim() === '' || update.isPending}
+              loading={add.isPending && add.variables?.create === true}
+              disabled={addPath.trim() === '' || add.isPending}
+              onClick={() => submitAdd(true)}
             >
               {t('libraries.create')}
             </Button>
@@ -305,9 +342,11 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
           </div>
           <div className="flex w-[220px] flex-col gap-1">
             <Button
-              type="submit"
+              type="button"
               variant="secondary"
-              disabled={addPath.trim() === '' || update.isPending}
+              loading={add.isPending && add.variables?.create === false}
+              disabled={addPath.trim() === '' || add.isPending}
+              onClick={() => submitAdd(false)}
             >
               {t('libraries.attach')}
             </Button>
@@ -316,8 +355,12 @@ export function LibrariesSection({ settings }: { settings: Settings }) {
             </p>
           </div>
         </div>
-        {update.error && dialog === null ? (
-          <SaveErrorCard error={update.error} />
+        {add.error instanceof ApiError ? (
+          <ApiErrorCard
+            title={t('libraries.addError')}
+            error={add.error.body}
+            namespaces={['settings']}
+          />
         ) : null}
       </form>
     </section>

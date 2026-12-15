@@ -38,6 +38,8 @@ export interface ConfirmDialogProps {
   confirmLabel?: ReactNode
   cancelLabel?: ReactNode
   className?: string
+  /** Дополнительно после списков: например, карточка ошибки действия */
+  children?: ReactNode
 }
 
 function CheckList({
@@ -123,6 +125,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   className,
+  children,
 }: ConfirmDialogProps) {
   const { t } = useTranslation(['common', 'ui'])
   const [typedName, setTypedName] = useState('')
@@ -192,6 +195,7 @@ export function ConfirmDialog({
             nameHint={t('ui:dialog.nameHint')}
           />
         )}
+        {children}
       </div>
     </Dialog>
   )

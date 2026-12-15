@@ -68,5 +68,31 @@
   "language": {
     "ru": "Русский",
     "en": "English"
-  }
+  },
+  "auth.required": "You are not signed in — open the core address and sign in again",
+  "auth.ticket_invalid": "The sign-in ticket is invalid: expired or already used — open the core address again",
+  "auth.rate_limited": "Too many sign-in attempts — wait a moment and try again",
+  "auth.bootstrap_invalid": "The bootstrap token header did not match — the request was rejected",
+  "auth.state_header_required": "The request has no bootstrap token header and was rejected",
+  "auth.origin_not_allowed": "The page is opened from a foreign address — the core only serves its own interface",
+  "auth.host_not_allowed": "The core only answers on the address it runs on — check the address",
+  "request.not_found": "The core does not know this request — reload the page",
+  "request.method_not_allowed": "The core does not handle such requests for this address",
+  "request.invalid": "The request is malformed",
+  "request.invalid_field": "The field “{{key}}” is malformed",
+  "request.http_error": "The core rejected the request ({{status}})",
+  "internal.error": "Internal core error — see the log for details",
+  "system.ui_missing": "The interface build is not installed into the core — reinstall the app",
+  "group.not_found": "Group “{{value}}” is not in the library",
+  "certificate.not_found": "Certificate “{{value}}” is not in the library",
+  "provider.not_found": "Provider “{{value}}” is not in the library",
+  "provider.default_model_unknown": "The default model “{{value}}” is not among the provider models",
+  "store.endpoint_invalid": "The store endpoint is invalid: “{{value}}” — host or host:port",
+  "store.unused_username": "A username is set for anonymous sign-in — the field is unnecessary",
+  "group.name_invalid": "Group name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
+  "provider.name_invalid": "Provider name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
+  "store.name_invalid": "Store name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
+  "unknownCode": "Error {{code}}",
+  "unknownHint": "Hint: {{code}}",
+  "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario"
 }

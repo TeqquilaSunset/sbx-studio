@@ -62,12 +62,12 @@ describe('AppShell (каркас)', () => {
     await user.click(toggle)
     const dialog = await screen.findByRole('dialog', { name: 'Операции' })
     expect(
-      await within(dialog).findByText('Загрузка demo-assets'),
+      await within(dialog).findByText('Проверка библиотеки'),
     ).toBeInTheDocument()
 
     await user.click(
       within(dialog).getByRole('button', {
-        name: 'Отменить операцию Загрузка demo-assets',
+        name: 'Отменить операцию Проверка библиотеки',
       }),
     )
     // Пока идёт отмена — статус «прерывается»

@@ -46,6 +46,74 @@ export type SettingsPatch = components['schemas']['SettingsPatch']
 /** Библиотека образов в списке настроек */
 export type LibraryRef = components['schemas']['LibraryRef']
 
+/** Библиотека в списке ядра: `isCurrent` отмечает текущую (GET /libraries) */
+export type LibraryOut = components['schemas']['LibraryOut']
+
+/** Тело POST /libraries: путь и признак «создать со стартовым набором» */
+export type LibraryCreateRequest = components['schemas']['LibraryCreateRequest']
+
+/** Текущая библиотека: свойства, манифест и счётчики сущностей */
+export type CurrentLibraryOut = components['schemas']['CurrentLibraryOut']
+
+/** Краткое описание документа для списков библиотеки */
+export type DocumentSummary = components['schemas']['DocumentSummary']
+
+/** Документ с хешем и временем изменения — общий вид чтения и записи */
+export type DocumentEnvelope = components['schemas']['DocumentEnvelope']
+
+/** Тело PUT документа: форма и хеш файла, на котором основана правка */
+export type DocumentPutRequest = components['schemas']['DocumentPutRequest']
+
+/** Исходник файла библиотеки: только чтение */
+export type SourceFile = components['schemas']['SourceFile']
+
+/** Результат синхронной проверки: ошибки делают проверку неудачной */
+export type ValidateOut = components['schemas']['ValidateOut']
+
+/** Одна подробность ошибки: где и что не так (алиас по смыслу раздела 10.9) */
+export type Issue = ErrorDetail
+
+/** Узел дерева файлов библиотеки */
+export type FileNode = components['schemas']['FileNode']
+
+/** Ответ браузера каталогов: текущая папка, родительская и записи */
+export type BrowseResult = components['schemas']['BrowseResult']
+
+/** Запись браузера каталогов: папка или диск */
+export type BrowseEntry = components['schemas']['BrowseEntry']
+
+// ——— render.json: в схеме это dict[str, object], структура — из ядра ———
+// (core/sbx_studio/render/manifest.py build_manifest)
+
+/** Хеши входов рендера: образ, группы, провайдер, сертификаты, каталог */
+export interface RenderManifestInputs {
+  image: string
+  groups: Record<string, string>
+  provider: { name: string; sha256: string } | null
+  certificates: Record<string, string>
+  catalog: string
+  arch: string
+}
+
+/** Ассет кита: цель, адрес, хеш и размер (когда известны) */
+export interface RenderManifestAsset {
+  target: string
+  url: string
+  digest: string
+  algorithm: string
+  size: number | null
+}
+
+/** render.json последнего рендера: хеши входов и выходов (10.8) */
+export interface RenderManifest {
+  schemaVersion: number
+  image: { name: string }
+  inputs: RenderManifestInputs
+  /** Относительный путь файла кита → sha256 содержания */
+  outputs: Record<string, string>
+  assets: RenderManifestAsset[]
+}
+
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 
 export type LogStream = 'stdout' | 'stderr' | 'core'

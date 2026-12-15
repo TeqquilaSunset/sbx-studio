@@ -11,11 +11,23 @@ import {
 import { api } from './index'
 import { queryKeys } from './events'
 import type {
+  LibraryOut,
   Operation,
   Settings,
   SettingsPatch,
   SystemStatus,
 } from './contracts'
+
+/** Ключ кеша: список библиотек ядра (GET /libraries) */
+export const librariesKey = ['libraries', 'list'] as const
+
+/** Список библиотек: `isCurrent` отмечает текущую (FR-LIB-01) */
+export function useLibraries(): UseQueryResult<LibraryOut[]> {
+  return useQuery({
+    queryKey: librariesKey,
+    queryFn: () => api.listLibraries(),
+  })
+}
 
 export function useSystemStatus(): UseQueryResult<SystemStatus> {
   return useQuery({

@@ -12,6 +12,8 @@
   "libraries": {
     "title": "Библиотеки образов",
     "tableLabel": "Список библиотек образов",
+    "loading": "Читаю список библиотек…",
+    "loadFailed": "Список библиотек не получен",
     "name": "Имя",
     "path": "Путь",
     "current": "текущая",
@@ -29,9 +31,9 @@
     "nameLabel": "Имя",
     "namePlaceholder": "По умолчанию — имя папки",
     "create": "Создать новую",
-    "createHint": "Запись в списке; сама папка появится, когда служба библиотек её подключит",
+    "createHint": "Папка будет создана со стартовым набором (groups, images) и подключена",
     "attach": "Подключить существующую",
-    "attachHint": "Папка уже содержит библиотеку образов",
+    "attachHint": "Папка уже содержит библиотеку образов (library.yaml)",
     "renameTitle": "Переименование библиотеки",
     "renameLabel": "Имя библиотеки",
     "renameApply": "Переименовать",
@@ -40,7 +42,8 @@
     "removeConsequence": "запись о библиотеке {{name}} ({{path}})",
     "removeKeep": "файлы библиотеки на диске не трогаются",
     "removeApply": "Убрать",
-    "addError": "Библиотека не добавлена"
+    "addError": "Библиотека не добавлена",
+    "actionFailed": "Действие не выполнено"
   },
   "server": {
     "title": "Сервер",
@@ -53,5 +56,24 @@
     "title": "Изменение не сохранено",
     "what": "Ядро отклонило изменение.",
     "whatToDo": "Проверьте значение и повторите сохранение; введённое не потеряно."
-  }
+  },
+  "library.already_attached": "Папка {{path}} уже подключена",
+  "library.already_exists": "В папке {{path}} уже есть библиотека — подключите её вместо создания",
+  "library.last_one": "Последнюю библиотеку убрать нельзя — сначала подключите другую",
+  "library.manifest_invalid": "Манифест библиотеки в {{path}} не разобрать — проверьте library.yaml",
+  "library.manifest_missing": "В папке {{path}} нет library.yaml — подключать нечего",
+  "library.name_invalid": "Имя библиотеки не подходит: {{name}} — от 1 до 120 символов",
+  "library.not_found": "Библиотека {{id}} не найдена",
+  "library.no_current": "Текущая библиотека не выбрана",
+  "library.path_invalid": "Путь {{path}} не подходит: это не папка",
+  "library.path_escape": "Путь {{path}} вне библиотеки — относительные пути не должны выходить за корень",
+  "browse.access_denied": "Каталог {{path}} недоступен — нет прав на чтение",
+  "browse.not_found": "Каталог {{path}} не найден",
+  "library.validation_failed": "Проверка не прошла: {{file}}",
+  "library.file_changed": "Файл {{file}} изменён вне приложения",
+  "library.certificate_not_found": "Сертификат {{name}} не найден при рендере",
+  "settings.invalid": "Настройки не прошли проверку",
+  "settings.invalid_field": "Поле настроек «{{key}}» заполнено неверно",
+  "unknownCode": "Ошибка {{code}}",
+  "unknownHint": "Подсказка: {{code}}"
 }

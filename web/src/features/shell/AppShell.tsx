@@ -42,10 +42,18 @@ export function AppShell() {
   const { resolvedTheme } = useTheme()
   const appearance = useAppearanceActions()
 
-  // Вход по билету из адреса: обменять фрагмент и перепроверить сессию
+  // Вход по билету из адреса: обменять фрагмент и перепроверить сессию.
+  // Инвалидации мало: стартовая проверка сеанса могла быть в полёте, когда
+  // билет обменялся, — её ответ (401 ещё без cookie) перезатёр бы кеш.
+  // Поэтому полёт отменяется, при успехе обмена сеанс ставится в кеш напрямую.
   useEffect(() => {
-    void restoreSessionFromHash(api).then(() => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.auth })
+    void restoreSessionFromHash(api).then((exchanged) => {
+      void queryClient.cancelQueries({ queryKey: queryKeys.auth }).then(() => {
+        if (exchanged) {
+          queryClient.setQueryData(queryKeys.auth, { authorized: true })
+        }
+        return queryClient.invalidateQueries({ queryKey: queryKeys.auth })
+      })
     })
   }, [queryClient])
 

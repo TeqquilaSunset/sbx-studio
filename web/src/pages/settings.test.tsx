@@ -92,7 +92,7 @@ describe('SettingsPage (T-1.8.1)', () => {
     await screen.findByText('Демо-библиотека')
     await user.type(screen.getByLabelText('Папка'), 'C:/new/library')
     await user.click(screen.getByRole('button', { name: 'Создать новую' }))
-    // Новая запись появилась в таблице
+    // Новая строка появилась в списке GET /libraries
     expect(await screen.findByText('library')).toBeInTheDocument()
     await waitFor(async () => {
       const settings = await api.getSettings()
@@ -111,9 +111,16 @@ describe('SettingsPage (T-1.8.1)', () => {
     await waitFor(async () => {
       expect((await api.getSettings()).currentLibrary).toMatch(/^lib-/)
     })
+    const libraries = await api.listLibraries()
+    expect(
+      libraries.find((item) => item.path === 'C:/new/library')?.isCurrent,
+    ).toBe(true)
+    expect(
+      libraries.find((item) => item.name === 'Демо-библиотека')?.isCurrent,
+    ).toBe(false)
   })
 
-  it('переименование и удаление из списка: файлы не трогаются', async () => {
+  it('переименование, удаление; последнюю из списка убрать нельзя', async () => {
     const user = userEvent.setup()
     renderPage()
 
@@ -135,14 +142,18 @@ describe('SettingsPage (T-1.8.1)', () => {
     )
     expect(await screen.findByText('Основная')).toBeInTheDocument()
     await waitFor(async () => {
-      const settings = await api.getSettings()
-      expect(settings.libraries?.at(0)?.name).toBe('Основная')
+      expect((await api.listLibraries()).at(0)?.name).toBe('Основная')
     })
+
+    // Вторая библиотека: файлы на диске не трогаются
+    await user.type(screen.getByLabelText('Папка'), 'C:/extra/library')
+    await user.click(screen.getByRole('button', { name: 'Создать новую' }))
+    expect(await screen.findByText('library')).toBeInTheDocument()
 
     // Удаление из списка: подтверждение с перечнем
     await user.click(
       screen.getByRole('button', {
-        name: 'Убрать библиотеку Основная из списка',
+        name: 'Убрать библиотеку library из списка',
       }),
     )
     const confirm = screen.getByRole('dialog')
@@ -150,20 +161,36 @@ describe('SettingsPage (T-1.8.1)', () => {
       within(confirm).getByText('файлы библиотеки на диске не трогаются'),
     ).toBeInTheDocument()
     await user.click(within(confirm).getByRole('button', { name: 'Убрать' }))
-    await waitFor(async () => {
-      expect(screen.queryByText('Основная')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('C:/extra/library')).not.toBeInTheDocument()
     })
-    await waitFor(async () => {
-      expect((await api.getSettings()).libraries).toHaveLength(0)
-    })
+
+    // Попытка убрать последнюю: понятная ошибка, диалог открыт, запись на месте
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Убрать библиотеку Основная из списка',
+      }),
+    )
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Убрать',
+      }),
+    )
+    expect(
+      await screen.findByText(
+        'Последнюю библиотеку убрать нельзя — сначала подключите другую',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Основная')).toBeInTheDocument()
   })
 
-  it('ошибка сохранения: карточка ошибки, введённое не теряется', async () => {
+  it('ошибка добавления: карточка по ErrorBody, введённое не теряется', async () => {
     const user = userEvent.setup()
-    vi.spyOn(api, 'patchSettings').mockRejectedValueOnce(
+    vi.spyOn(api, 'createOrAttachLibrary').mockRejectedValueOnce(
       new ApiError(400, {
-        code: 'settings.invalid',
-        technical: 'settings update failed validation',
+        code: 'library.manifest_missing',
+        params: { path: 'C:/broken/library' },
+        technical: 'no library.yaml at path',
         details: [],
         hints: [],
       }),
@@ -176,11 +203,15 @@ describe('SettingsPage (T-1.8.1)', () => {
       screen.getByRole('button', { name: 'Подключить существующую' }),
     )
 
-    // Карточка ошибки с кодом от ядра
+    // Карточка ошибки: код переведён словарём, путь подставлен
     expect(
-      await screen.findByText('Изменение не сохранено'),
+      await screen.findByText('Библиотека не добавлена'),
     ).toBeInTheDocument()
-    expect(screen.getByText('settings.invalid')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'В папке C:/broken/library нет library.yaml — подключать нечего',
+      ),
+    ).toBeInTheDocument()
     // Введённое осталось в форме
     expect(screen.getByLabelText('Папка')).toHaveValue('C:/broken/library')
   })

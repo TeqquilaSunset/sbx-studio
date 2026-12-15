@@ -50,7 +50,16 @@ describe('restoreSessionFromHash', () => {
     const exchange = vi.fn().mockRejectedValue(new Error('401'))
     const api = { exchangeTicket: exchange } as unknown as SbxApi
 
-    await expect(restoreSessionFromHash(api)).resolves.toBeUndefined()
+    // Успех обмена сигнализируется значением: true — обменян, false — отказ
+    await expect(restoreSessionFromHash(api)).resolves.toBe(false)
     expect(window.location.hash).toBe('')
+  })
+
+  it('успешный обмен возвращает true', async () => {
+    window.location.hash = '#t=ok'
+    const exchange = vi.fn().mockResolvedValue(undefined)
+    const api = { exchangeTicket: exchange } as unknown as SbxApi
+
+    await expect(restoreSessionFromHash(api)).resolves.toBe(true)
   })
 })
