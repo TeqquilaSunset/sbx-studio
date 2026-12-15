@@ -16,8 +16,8 @@ from pathlib import Path
 from sbx_studio.events.bus import EventBus
 from sbx_studio.ops.engine import MAX_TERMINAL_OPERATIONS, OperationContext, OperationEngine
 from sbx_studio.ops.history import OperationHistory
-from sbx_studio.ops.logs import OperationLogs
-from sbx_studio.ops.models import ACTIVE_STATUSES, OperationStatus
+from sbx_studio.ops.logs import OperationLogs, OperationLogWriter
+from sbx_studio.ops.models import ACTIVE_STATUSES, Operation, OperationStatus
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
@@ -55,8 +55,8 @@ async def test_slot_freed_when_log_writer_close_fails(tmp_path: Path) -> None:
     logs = engine.logs
     original_open = logs.open_writer
 
-    def broken_open(op_id: str, **kwargs: object) -> object:
-        writer = original_open(op_id, **kwargs)  # type: ignore[arg-type]
+    def broken_open(op_id: str, **kwargs: int) -> OperationLogWriter:
+        writer = original_open(op_id, **kwargs)
         writer._flusher = None  # тестовый писатель без фонового сброса
 
         async def failing_close() -> None:
@@ -156,10 +156,13 @@ async def test_shared_secret_stays_masked_until_all_operations_end(tmp_path: Pat
     async def writer(ctx: OperationContext) -> None:
         ctx.secret(MARKER)
         # Пишем строку строго после завершения первой операции: раньше маску снимала она.
-        while engine.get(finished_id) is None or engine.get(finished_id).status not in (
-            OperationStatus.INTERRUPTED,
-            OperationStatus.SUCCEEDED,
-        ):
+        while True:
+            finished = engine.get(finished_id)
+            if finished is not None and finished.status in (
+                OperationStatus.INTERRUPTED,
+                OperationStatus.SUCCEEDED,
+            ):
+                break
             await asyncio.sleep(0.01)
         await ctx.log(f"using {MARKER} again")
         await release_second.wait()  # держим операцию активной для проверки маски
@@ -289,9 +292,7 @@ async def test_prune_archived_by_cutoff(tmp_path: Path) -> None:
     assert engine.get("op_fresh") is not None
 
 
-def _archived_operation(op_id: str, *, finished: datetime):
-    from sbx_studio.ops.models import Operation
-
+def _archived_operation(op_id: str, *, finished: datetime) -> Operation:
     return Operation(
         id=op_id,
         type="image.validate",

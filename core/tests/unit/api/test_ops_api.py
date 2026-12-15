@@ -184,11 +184,11 @@ async def test_malformed_operation_id_gives_404(
             f"{PREFIX}/operations/{quote(bad)}/log", params={"format": "text"}
         )
         assert response.status_code == 404, bad
-        # Тело ошибки зависит от уровня отсечки: наш обработчик даёт код,
-        # роутер для пути с разделителем — свой 404 без тела.
+        # Тело ошибки зависит от уровня отсечки: наш обработчик даёт operation.not_found,
+        # роутер для пути с разделителем — request.not_found (единый вид 404).
         body = response.json()
         if "error" in body:
-            assert body["error"]["code"] == "operation.not_found", bad
+            assert body["error"]["code"] in ("operation.not_found", "request.not_found"), bad
 
         card = await client.get(f"{PREFIX}/operations/{quote(bad)}")
         assert card.status_code == 404, bad
