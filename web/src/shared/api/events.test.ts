@@ -78,7 +78,7 @@ describe('wireEvents', () => {
     qc.setQueryData(['operations', 'list'], [sampleOperation('old')])
 
     const op = sampleOperation('op-x')
-    connection.emit('op.updated', op.id, op)
+    connection.emit('op.updated', op.id, { operation: op })
 
     expect(
       qc.getQueryData<Operation>(['operations', 'detail', 'op-x']),

@@ -128,7 +128,11 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
     onEvent(event: SbxEvent) {
       switch (event.kind) {
         case 'op.updated': {
-          applyOperation(queryClient, event.data as Operation)
+          // Ядро публикует операцию в конверте: data = {operation: Operation}
+          const payload = event.data as { operation?: Operation }
+          if (payload && typeof payload === 'object' && payload.operation) {
+            applyOperation(queryClient, payload.operation)
+          }
           break
         }
         case 'op.log': {

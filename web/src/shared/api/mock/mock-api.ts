@@ -448,7 +448,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       entry.op.logSize += line.text.length + 1
       connection.emit('op.log', entry.op.id, line)
       if (tick % 4 === 0) {
-        connection.emit('op.updated', entry.op.id, cloneOp(entry.op))
+        connection.emit('op.updated', entry.op.id, {
+          operation: cloneOp(entry.op),
+        })
       }
     }, STREAM_INTERVAL_MS)
   }
@@ -772,12 +774,16 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       const activeConnection = ensureConnection()
       entry.op.status = 'cancelling'
       entry.op.cancellable = false
-      activeConnection.emit('op.updated', entry.op.id, cloneOp(entry.op))
+      activeConnection.emit('op.updated', entry.op.id, {
+        operation: cloneOp(entry.op),
+      })
       // Ядро даёт обработчику до 5 секунд; заглушка — 2 секунды
       setTimeout(() => {
         entry.op.status = 'interrupted'
         entry.op.finishedAt = iso(new Date())
-        activeConnection.emit('op.updated', entry.op.id, cloneOp(entry.op))
+        activeConnection.emit('op.updated', entry.op.id, {
+          operation: cloneOp(entry.op),
+        })
       }, CANCEL_GRACE_MS)
       return cloneOp(entry.op)
     },

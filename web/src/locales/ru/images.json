@@ -163,5 +163,6 @@
   "render.kit.asset_target_prefix": "Цель ассета {{target}} вне assets/ (ожидался префикс {{expected_prefix}})",
   "tool.not_found": "Инструмент «{{value}}» не известен ядру",
   "yaml.unreadable": "Файл {{file}} не читается: {{message}}",
-  "checks.notPassed": "Проверка не прошла"
+  "checks.notPassed": "Проверка не прошла",
+  "demo.asset_download_failed": "Ассет {{asset}} не скачался для образа {{image}} — демо-сценарий сбоя загрузки"
 }

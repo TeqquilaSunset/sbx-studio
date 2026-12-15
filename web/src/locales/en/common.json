@@ -91,5 +91,8 @@
   "store.unused_username": "A username is set for anonymous sign-in — the field is unnecessary",
   "group.name_invalid": "Group name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
   "provider.name_invalid": "Provider name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
-  "store.name_invalid": "Store name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters"
+  "store.name_invalid": "Store name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
+  "unknownCode": "Error {{code}}",
+  "unknownHint": "Hint: {{code}}",
+  "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario"
 }

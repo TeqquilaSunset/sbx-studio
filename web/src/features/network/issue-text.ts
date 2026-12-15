@@ -28,7 +28,7 @@ export function issueText(
       return i18n.t(issue.code, { ns, keySeparator: false, ...params })
     }
   }
-  return i18n.t('errors.unknownCode', {
+  return i18n.t('unknownCode', {
     ns: namespaces[0],
     keySeparator: false,
     code: issue.code,
@@ -42,7 +42,7 @@ export function issueHintText(
   namespace: string = 'network',
 ): string {
   if (!i18n.exists(hint, { ns: namespace, keySeparator: false })) {
-    return i18n.t('errors.unknownHint', {
+    return i18n.t('unknownHint', {
       ns: namespace,
       keySeparator: false,
       code: hint,

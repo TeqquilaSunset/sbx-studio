@@ -163,5 +163,6 @@
   "render.kit.asset_target_prefix": "Asset target {{target}} is outside assets/ (expected prefix {{expected_prefix}})",
   "tool.not_found": "Tool “{{value}}” is not known to the core",
   "yaml.unreadable": "File {{file}} is not readable: {{message}}",
-  "checks.notPassed": "Validation did not pass"
+  "checks.notPassed": "Validation did not pass",
+  "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario"
 }

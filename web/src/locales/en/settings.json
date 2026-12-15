@@ -73,5 +73,7 @@
   "library.file_changed": "File {{file}} changed outside the app",
   "library.certificate_not_found": "Certificate {{name}} was not found during render",
   "settings.invalid": "The settings did not pass validation",
-  "settings.invalid_field": "The settings field “{{key}}” is malformed"
+  "settings.invalid_field": "The settings field “{{key}}” is malformed",
+  "unknownCode": "Error {{code}}",
+  "unknownHint": "Hint: {{code}}"
 }

@@ -73,5 +73,7 @@
   "library.file_changed": "Файл {{file}} изменён вне приложения",
   "library.certificate_not_found": "Сертификат {{name}} не найден при рендере",
   "settings.invalid": "Настройки не прошли проверку",
-  "settings.invalid_field": "Поле настроек «{{key}}» заполнено неверно"
+  "settings.invalid_field": "Поле настроек «{{key}}» заполнено неверно",
+  "unknownCode": "Ошибка {{code}}",
+  "unknownHint": "Подсказка: {{code}}"
 }
