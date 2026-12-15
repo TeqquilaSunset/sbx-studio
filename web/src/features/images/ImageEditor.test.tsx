@@ -10,10 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
-import {
-  editExternalDocument,
-  resetMockLibrary,
-} from '@/shared/api/mock/world'
+import { editExternalDocument, resetMockLibrary } from '@/shared/api/mock/world'
 import { ImageEditor } from './ImageEditor'
 
 function renderWithClient(ui: React.ReactElement) {
@@ -122,7 +119,10 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
   /** Редактор с доступом к кешу: правка файла снаружи и перечитывание */
   function renderEditor() {
     const client = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
     })
     render(
       <QueryClientProvider client={client}>
@@ -151,9 +151,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
     await waitFor(() =>
       expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
     )
-    expect(
-      screen.queryByText(/изменён вне приложения/),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
   })
 
   it('при несохранённых правках баннер показывается, правки не тронуты', async () => {
@@ -179,9 +177,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
     await editOutside(client, 'Внешняя версия')
     await screen.findByText(/изменён вне приложения/)
 
-    await user.click(
-      screen.getByRole('button', { name: 'Показать различия' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Показать различия' }))
     const dialog = screen.getByRole('dialog', {
       name: 'Различия: images/dotnet10.yaml',
     })
@@ -215,9 +211,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
     await waitFor(() =>
       expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
     )
-    expect(
-      screen.queryByText(/изменён вне приложения/),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

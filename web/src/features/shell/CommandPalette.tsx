@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useCommandRegistry } from './commands'
-import { useShellUi } from './shell-ui-context'
+import { useShellUi } from './shell-ui-state'
 
 export function CommandPalette() {
   const { t } = useTranslation('shell')

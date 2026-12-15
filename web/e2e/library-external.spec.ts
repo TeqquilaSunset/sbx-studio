@@ -99,9 +99,7 @@ test.describe('Группа: файл изменён вне приложения
     })
     await expect(page.getByText(/изменён вне приложения/)).toBeVisible()
 
-    await page
-      .getByRole('button', { name: 'Оставить мои правки' })
-      .click()
+    await page.getByRole('button', { name: 'Оставить мои правки' }).click()
     await expect(page.getByText(/изменён вне приложения/)).toHaveCount(0)
     await expect(title).toHaveValue('Моя правка')
 

@@ -1,79 +1,18 @@
 // Общие состояния интерфейса (6.7): загрузка со скелетом, пусто с
 // подсказкой и действием, нет входа, «ядро перезапускается», ошибка.
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
-import type { i18n as I18nInstance } from 'i18next'
 
-import { useIsConnectionLost } from '@/shared/api/bridge'
+import { useIsConnectionLost } from '@/shared/api/bridge-context'
+import { hintText, messageText } from './message-text'
+import { useDelayedFlag } from '@/shared/lib/use-delayed-flag'
 import { ApiError } from '@/shared/api/client'
-import type { ErrorBody, MessageCode, Params } from '@/shared/api/contracts'
+import type { ErrorBody } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
 import { Banner } from '@/shared/ui/banner'
 import { StatusBadge } from '@/shared/ui/status-badge'
-
-const OPERATIONS_NS = 'operations'
-
-/**
- * Текст сообщения ядра по коду; неизвестный код — нейтральная заглушка.
- * Коды лежат в operations плоскими ключами (в кодах есть точки), запасной
- * слой — common, где переведены все коды ядра, включая каркасные.
- */
-export function messageText(
-  i18next: I18nInstance,
-  message: MessageCode,
-): string {
-  const params = message.params ?? {}
-  for (const ns of [OPERATIONS_NS, 'common']) {
-    const options = { ns, keySeparator: false as const, ...params }
-    if (i18next.exists(message.code, options)) {
-      return i18next.t(message.code, options)
-    }
-  }
-  return i18next.t('message.unknown', {
-    ns: OPERATIONS_NS,
-    keySeparator: false,
-    code: message.code,
-  })
-}
-
-/** Текст параметров без кода (OperationStep.detail): «ключ: значение, …» */
-export function paramsText(params: Params): string {
-  return Object.entries(params)
-    .map(([key, value]) =>
-      typeof value === 'string' ||
-      typeof value === 'number' ||
-      typeof value === 'boolean'
-        ? `${key}: ${value}`
-        : `${key}: ${JSON.stringify(value)}`,
-    )
-    .join(', ')
-}
-
-/** Текст подсказки по коду; неизвестный код — нейтральная заглушка */
-export function hintText(i18next: I18nInstance, code: string): string {
-  for (const ns of [OPERATIONS_NS, 'common']) {
-    if (i18next.exists(code, { ns, keySeparator: false })) {
-      return i18next.t(code, { ns, keySeparator: false })
-    }
-  }
-  return i18next.t('error.unknownHint', {
-    ns: OPERATIONS_NS,
-    keySeparator: false,
-    code,
-  })
-}
-
-/** Флаг включается через delay мс — для сообщения о медленной загрузке */
-export function useDelayedFlag(delayMs: number): boolean {
-  const [flag, setFlag] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setFlag(true), delayMs)
-    return () => clearTimeout(timer)
-  }, [delayMs])
-  return flag
-}
 
 export function Skeleton({ width }: { width?: string }) {
   return <div className="sbx-skeleton" style={{ width }} aria-hidden="true" />

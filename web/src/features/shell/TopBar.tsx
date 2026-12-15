@@ -12,7 +12,7 @@ import {
 } from '@/shared/api/queries'
 
 import { sectionTitleKey } from './nav'
-import { useShellUi } from './shell-ui-context'
+import { useShellUi } from './shell-ui-state'
 
 export function TopBar() {
   const { t, i18n } = useTranslation('shell')

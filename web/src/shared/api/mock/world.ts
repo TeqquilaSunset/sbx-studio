@@ -266,7 +266,9 @@ function writeDoc(
     if (baseHash !== existing.hash) {
       throw new ApiError(409, {
         code: 'library.file_changed',
-        params: { file: `${kind === 'group' ? 'groups' : 'images'}/${id}.yaml` },
+        params: {
+          file: `${kind === 'group' ? 'groups' : 'images'}/${id}.yaml`,
+        },
         technical: 'mock: base hash mismatch',
         details: [],
         hints: [],

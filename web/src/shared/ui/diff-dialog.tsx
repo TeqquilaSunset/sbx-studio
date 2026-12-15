@@ -88,7 +88,10 @@ export function DiffDialog({
 }: DiffDialogProps) {
   const { t } = useTranslation('ui')
   const rows = useMemo(
-    () => (baseText !== null && currentText !== null ? diffLines(baseText, currentText) : []),
+    () =>
+      baseText !== null && currentText !== null
+        ? diffLines(baseText, currentText)
+        : [],
     [baseText, currentText],
   )
   const added = rows.filter((row) => row.kind === 'added').length
@@ -117,9 +120,7 @@ export function DiffDialog({
       ) : null}
       {!loading && !error && baseText !== null && currentText !== null ? (
         <div className="flex flex-col gap-2">
-          <p className="sr-only">
-            {t('diff.summary', { added, removed })}
-          </p>
+          <p className="sr-only">{t('diff.summary', { added, removed })}</p>
           {added === 0 && removed === 0 ? (
             <p className="m-0 text-md">{t('diff.noChanges')}</p>
           ) : (

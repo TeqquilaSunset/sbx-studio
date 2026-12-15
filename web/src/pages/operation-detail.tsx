@@ -9,13 +9,8 @@ import { ApiError } from '@/shared/api/client'
 
 import { formatDateTime, formatClock, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
-import {
-  ErrorCard,
-  ErrorState,
-  LoadingState,
-  messageText,
-  paramsText,
-} from '@/features/shell/states'
+import { ErrorCard, ErrorState, LoadingState } from '@/features/shell/states'
+import { messageText, paramsText } from '@/features/shell/message-text'
 import { StatusChip, StepChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
 

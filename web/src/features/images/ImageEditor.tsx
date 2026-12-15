@@ -34,12 +34,12 @@ import {
   GeneralTab,
   NetworkTab,
   ToolsTab,
-  networkListsHaveErrors,
 } from './ImageEditorTabs'
 import {
   emptyImageDocument,
   isValidEnvName,
   isValidImageVersion,
+  networkListsHaveErrors,
   normalizeImageDocument,
   normalizeImageDocumentForSave,
   toolEntryName,
@@ -123,9 +123,7 @@ export function ImageEditor({ id, isNew = false, onBack }: ImageEditorProps) {
     queryFn: async (): Promise<ImageLoad> => {
       const envelope = await readImage(id)
       // Исходник той же версии — база различий при внешнем изменении (FR-LIB-06)
-      const source = await readFileSource(`images/${id}.yaml`).catch(
-        () => null,
-      )
+      const source = await readFileSource(`images/${id}.yaml`).catch(() => null)
       return { envelope, source }
     },
     enabled: !isNew,
@@ -230,7 +228,9 @@ function ImageForm({
     dirty,
     onLoadVersion: (version) => {
       setDraft(
-        normalizeImageDocument(version.document as unknown as Record<string, unknown>),
+        normalizeImageDocument(
+          version.document as unknown as Record<string, unknown>,
+        ),
       )
       setBaseHash(version.hash)
       setBaseText(version.source?.content ?? null)

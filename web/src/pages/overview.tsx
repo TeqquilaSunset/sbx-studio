@@ -26,8 +26,8 @@ import {
   ErrorState,
   LoadingState,
   SbxMissingState,
-  messageText,
 } from '@/features/shell/states'
+import { messageText } from '@/features/shell/message-text'
 
 const RECENT_LIMIT = 5
 

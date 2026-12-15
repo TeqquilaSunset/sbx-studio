@@ -160,7 +160,10 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
   /** Редактор с доступом к кешу: правка файла снаружи и перечитывание */
   function renderEditor() {
     const client = new QueryClient({
-      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
     })
     render(
       <QueryClientProvider client={client}>
@@ -187,9 +190,7 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
     await waitFor(() =>
       expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
     )
-    expect(
-      screen.queryByText(/изменён вне приложения/),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -215,9 +216,7 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
     await editOutside(client, 'Внешняя версия')
     await screen.findByText(/изменён вне приложения/)
 
-    await user.click(
-      screen.getByRole('button', { name: 'Показать различия' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Показать различия' }))
     const dialog = screen.getByRole('dialog', {
       name: 'Различия: groups/opencode.yaml',
     })
@@ -253,9 +252,7 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
     await waitFor(() =>
       expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
     )
-    expect(
-      screen.queryByText(/изменён вне приложения/),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
     // Диалог подтверждения закрыт, баннер скрыт
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

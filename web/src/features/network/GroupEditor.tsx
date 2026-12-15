@@ -90,9 +90,7 @@ export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
     queryFn: async (): Promise<GroupLoad> => {
       const envelope = await readNetworkGroup(id)
       // Исходник той же версии — база различий при внешнем изменении (FR-LIB-06)
-      const source = await readFileSource(`groups/${id}.yaml`).catch(
-        () => null,
-      )
+      const source = await readFileSource(`groups/${id}.yaml`).catch(() => null)
       return { envelope, source }
     },
     enabled: !isNew,

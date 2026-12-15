@@ -9,8 +9,18 @@ describe('diffLines', () => {
   it('одинаковые тексты — только общие строки', () => {
     const rows = diffLines('a\nb\nc', 'a\nb\nc')
     expect(rows.map((row) => row.kind)).toEqual(['same', 'same', 'same'])
-    expect(rows[0]).toEqual({ kind: 'same', text: 'a', oldNumber: 1, newNumber: 1 })
-    expect(rows[2]).toEqual({ kind: 'same', text: 'c', oldNumber: 3, newNumber: 3 })
+    expect(rows[0]).toEqual({
+      kind: 'same',
+      text: 'a',
+      oldNumber: 1,
+      newNumber: 1,
+    })
+    expect(rows[2]).toEqual({
+      kind: 'same',
+      text: 'c',
+      oldNumber: 3,
+      newNumber: 3,
+    })
   })
 
   it('завершающий перевод строки не считается изменением', () => {
@@ -59,8 +69,16 @@ describe('diffLines', () => {
   })
 
   it('смешанное изменение: общий хвост остаётся общим', () => {
-    const rows = diffLines('title: A\nhosts: [x]\nprobe: p', 'title: B\nhosts: [x]\nprobe: p')
-    expect(rows.map((row) => row.kind)).toEqual(['removed', 'added', 'same', 'same'])
+    const rows = diffLines(
+      'title: A\nhosts: [x]\nprobe: p',
+      'title: B\nhosts: [x]\nprobe: p',
+    )
+    expect(rows.map((row) => row.kind)).toEqual([
+      'removed',
+      'added',
+      'same',
+      'same',
+    ])
     expect(rows[2]).toEqual({
       kind: 'same',
       text: 'hosts: [x]',

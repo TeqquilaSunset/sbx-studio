@@ -34,9 +34,7 @@ describe('DiffDialog (FR-LIB-06)', () => {
     // сравнение идёт с нормализованным текстом узла)
     expect(screen.getAllByText('- a.example')).toHaveLength(1)
     // Итог для экранного диктора
-    expect(
-      screen.getByText(/добавлено 1, удалено 1/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/добавлено 1, удалено 1/)).toBeInTheDocument()
     // Метки строк для диктора: удалено и добавлено с номерами
     expect(screen.getByText(/удалено, строка 1: title: OpenCode/))
     expect(screen.getByText(/добавлено, строка 1: title: Внешняя версия/))
@@ -55,7 +53,9 @@ describe('DiffDialog (FR-LIB-06)', () => {
         onRetry={() => {}}
       />,
     )
-    expect(screen.getByText('Различий нет: тексты совпадают.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Различий нет: тексты совпадают.'),
+    ).toBeInTheDocument()
   })
 
   it('чтение текущего файла: загрузка, ошибка с повтором', async () => {
@@ -87,9 +87,7 @@ describe('DiffDialog (FR-LIB-06)', () => {
         onRetry={onRetry}
       />,
     )
-    expect(
-      screen.getByText('Текущий файл не прочитан'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Текущий файл не прочитан')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Повторить' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
@@ -107,8 +105,6 @@ describe('DiffDialog (FR-LIB-06)', () => {
         onRetry={() => {}}
       />,
     )
-    expect(
-      screen.getByText(/Различия недоступны/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/Различия недоступны/)).toBeInTheDocument()
   })
 })

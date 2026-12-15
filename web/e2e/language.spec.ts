@@ -10,13 +10,9 @@ test.describe('язык ОС — английский', () => {
   test('интерфейс сразу на английском, атрибут lang — en', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-    await expect(
-      page.getByRole('heading', { name: 'Overview' }),
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
     // Каркас тоже переведён: раздел навигации на английском
-    await expect(
-      page.getByRole('link', { name: 'Application' }),
-    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Application' })).toBeVisible()
   })
 })
 
@@ -27,8 +23,6 @@ test.describe('язык ОС — русский', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
     await expect(page.getByRole('heading', { name: 'Обзор' })).toBeVisible()
-    await expect(
-      page.getByRole('link', { name: 'Приложения' }),
-    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Приложения' })).toBeVisible()
   })
 })

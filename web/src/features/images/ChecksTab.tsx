@@ -394,29 +394,41 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
               className="sbx-mono flex flex-col gap-0.5 rounded-xs border border-border bg-surface-2 p-3 text-base"
               aria-label={t('render.inputsTitle')}
             >
-              <span>image: {manifest.data.inputs.image}</span>
+              <span>
+                {t('render.inputsImage', {
+                  value: manifest.data.inputs.image,
+                })}
+              </span>
               {Object.entries(manifest.data.inputs.groups).map(
                 ([name, sha]) => (
                   <span key={`group-${name}`}>
-                    group {name}: {sha}
+                    {t('render.inputsGroup', { name, sha })}
                   </span>
                 ),
               )}
               {manifest.data.inputs.provider ? (
                 <span>
-                  provider {manifest.data.inputs.provider.name}:{' '}
-                  {manifest.data.inputs.provider.sha256}
+                  {t('render.inputsProvider', {
+                    name: manifest.data.inputs.provider.name,
+                    sha: manifest.data.inputs.provider.sha256,
+                  })}
                 </span>
               ) : null}
               {Object.entries(manifest.data.inputs.certificates).map(
                 ([name, sha]) => (
                   <span key={`cert-${name}`}>
-                    certificate {name}: {sha}
+                    {t('render.inputsCertificate', { name, sha })}
                   </span>
                 ),
               )}
-              <span>catalog: {manifest.data.inputs.catalog}</span>
-              <span>arch: {manifest.data.inputs.arch}</span>
+              <span>
+                {t('render.inputsCatalog', {
+                  value: manifest.data.inputs.catalog,
+                })}
+              </span>
+              <span>
+                {t('render.inputsArch', { value: manifest.data.inputs.arch })}
+              </span>
             </div>
           </div>
         </div>

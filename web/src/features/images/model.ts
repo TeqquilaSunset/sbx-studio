@@ -5,6 +5,11 @@
 
 import type { ErrorDetail } from '@/shared/api/contracts'
 
+import {
+  checkHostService,
+  collectHostIssues,
+} from '@/features/network/host-entry'
+
 /** Итог проверки образа в кеше сеанса: кладёт ChecksTab, читает список образов */
 export interface ValidateSummary {
   ok: boolean
@@ -182,4 +187,15 @@ export function uniqueToolNames(document: ImageDocument): string[] {
     seen.add(name)
     return true
   })
+}
+
+/** Есть ли ошибки в списках хостов образа (для блокировки сохранения) */
+export function networkListsHaveErrors(draft: ImageDocument): boolean {
+  return (
+    collectHostIssues(draft.network.allow).hasErrors ||
+    collectHostIssues(draft.network.deny).hasErrors ||
+    draft.network.hostServices.some(
+      (service) => checkHostService(service) !== null,
+    )
+  )
 }
