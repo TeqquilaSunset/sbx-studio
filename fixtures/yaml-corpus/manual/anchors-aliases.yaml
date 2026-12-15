@@ -1,0 +1,15 @@
+# Якоря и алиасы: общие значения и ссылки на них.
+schema: 1
+title: Якоря
+defaults: &defaults
+  port: 443
+  tls: true
+hosts:
+  - alpha.example.com:443
+host:
+  <<: *defaults
+  name: alpha.example.com
+list: &shared-list
+  - один
+  - два
+copy: *shared-list

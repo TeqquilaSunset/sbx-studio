@@ -1,0 +1,5 @@
+# Длинные строки не переносятся при записи.
+schema: 1
+title: Длинные строки
+comment: очень длинное пояснение которое занимает больше восьмидесяти символов и продолжает быть длинным и ещё немного текста чтобы точно превысить любой разумный предел ширины вывода
+endpoint: "https://very-long-host-name-for-testing-long-lines.example.internal.local/api/v2/endpoint?with=query&params=1"
