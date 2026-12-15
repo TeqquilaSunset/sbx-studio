@@ -33,6 +33,11 @@ from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
+from sbx_studio.app.demo import (
+    DemoAssetFetcher,
+    demo_sbx_api,
+    ensure_demo_library,
+)
 from sbx_studio.app.render_ports import (
     CurrentLibraryPort,
     HttpAssetFetcher,
@@ -54,8 +59,10 @@ from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import EventEnvelope, Operation
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
+from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
 from sbx_studio.sbx.client import SbxApi, SbxClient
+from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized, Params
 
@@ -156,8 +163,9 @@ class RenderGateway:
 
     Каталог кита живёт в `<библиотека>/.studio`, а текущая библиотека может
     смениться на ходу: при смене корня служба пересобирается с новыми портами.
-    В демо-режиме сетевые порты не подаются: рендер работает, ассеты помечаются
-    «missing», обращений к сети нет (NFR-PKG-05).
+    Сетевые порты выбирает корень композиции: без сети (тесты, окружения без
+    сети) портов нет вовсе — ассеты помечаются «missing»; в демо-режиме подаётся
+    имитация загрузки `DemoAssetFetcher`, обращений к сети нет (NFR-PKG-05).
     """
 
     def __init__(
@@ -166,13 +174,15 @@ class RenderGateway:
         engine: OperationEngine,
         library: LibraryService,
         data_dir: Path,
-        demo: bool,
+        asset_fetcher: AssetFetcher | None,
+        metadata_fetcher: MetadataFetcher | None,
         scrubber: SecretScrubber,
     ) -> None:
         self._engine = engine
         self._library = library
         self._data_dir = data_dir
-        self._demo = demo
+        self._asset_fetcher = asset_fetcher
+        self._metadata_fetcher = metadata_fetcher
         self._scrubber = scrubber
         self._port = CurrentLibraryPort(library)
         self._cached: tuple[Path, RenderService] | None = None
@@ -188,10 +198,8 @@ class RenderGateway:
                     catalog=load_catalogs(),
                     studio_dir=root,
                     asset_store=HttpAssetStore(self._data_dir / "assets"),
-                    asset_fetcher=None if self._demo else HttpAssetFetcher(scrubber=self._scrubber),
-                    metadata_fetcher=None
-                    if self._demo
-                    else HttpMetadataFetcher(scrubber=self._scrubber),
+                    asset_fetcher=self._asset_fetcher,
+                    metadata_fetcher=self._metadata_fetcher,
                     library_checker=library_checker(self._library),
                 ),
             )
@@ -277,7 +285,10 @@ def compose(
     """Собирает службы ядра; вызывается службой запуска после создания состояния.
 
     `sbx_api` — точка подмены для тестов (поддельный `sbx`); без неё настоящий
-    клиент создаётся здесь. В демо-режиме клиент не создаётся вовсе.
+    клиент создаётся здесь. В демо-режиме (10.12) настоящий CLI не запускается
+    вовсе: клиент — `FakeSbx` на записанных ответах (подмена `sbx_api` действует
+    и в демо), библиотека — копия `fixtures/demo-library` в каталоге данных,
+    загрузка ассетов — имитация `DemoAssetFetcher` (NFR-PKG-05: сети нет).
     `network_ports` отключает сетевые порты рендера (загрузку ассетов и живые
     метаданные) — герметичные тесты и окружения без сети; по умолчанию порты
     есть всюду, кроме демо-режима.
@@ -293,7 +304,8 @@ def compose(
         engine=engine,
         library=library,
         data_dir=state.config.data_dir,
-        demo=state.demo or network_ports is False,
+        asset_fetcher=_asset_fetcher(state, network_ports),
+        metadata_fetcher=_metadata_fetcher(state, network_ports),
         scrubber=state.scrubber,
     )
     status = SbxStatus()
@@ -313,7 +325,23 @@ def compose(
 
     capabilities: Capabilities | None = None
     pollers: list[SubscriptionPoller] = []
-    if not state.demo:
+    client: SbxApi | None = None
+    if state.demo:
+        # Демо-режим: настоящий CLI не запускается вовсе; клиент — FakeSbx на
+        # записанных ответах (или подмена тестов). Статус, опрос песочниц и
+        # события работают на записях; выявление возможностей ограничено
+        # таблицей — пробы справки и кеш демо не нужны.
+        client = sbx_api
+        if client is None:
+            try:
+                client = demo_sbx_api()
+            except CodeError as error:
+                # Данных демо нет (некорректная упаковка): ядро живёт, статус —
+                # `sbx: null` без предупреждения, как в прежнем демо-режиме.
+                _logger.warning("demo sbx is unavailable: %s", error.body.technical)
+        if client is not None:
+            capabilities = Capabilities(client=client)
+    else:
         runner: ProcessRunner | None = None
         if sbx_api is not None:
             client = sbx_api
@@ -321,6 +349,7 @@ def compose(
             runner = ProcessRunner()
             client = SbxClient(runner=runner)
         capabilities = _make_capabilities(state.config.data_dir, client, runner)
+    if client is not None:
         pollers = [
             SubscriptionPoller(
                 TOPIC_SANDBOXES,
@@ -341,7 +370,7 @@ def compose(
     async def discover_sbx() -> None:
         """Выявление возможностей — вне цикла событий, с таймаутом (10.5.4)."""
         if capabilities is None:
-            return  # демо-режим: sbx: null без предупреждения, CLI не запускается
+            return  # клиента нет (демо без записей): sbx: null без предупреждения
         try:
             snapshot = await asyncio.wait_for(
                 asyncio.to_thread(capabilities.discover), CAPABILITIES_TIMEOUT_SEC
@@ -356,9 +385,12 @@ def compose(
             status.apply(snapshot)
 
     async def startup() -> None:
-        """До строки готовности: восстановление, история, слежение, `sbx`, опрос."""
+        """До строки готовности: демо-библиотека, восстановление, история, `sbx`, опрос."""
         nonlocal prune_task
         bridge.attach(asyncio.get_running_loop())
+        if state.demo:
+            # Копия демо-библиотеки и регистрация — до слежения за файлами (10.12).
+            await asyncio.to_thread(_ensure_demo_library, state)
         # Восстановление операций — синхронно и быстро (файл истории), до готовности.
         engine.restore()
         await history.start()  # очистка журналов уводится в поток самой историей
@@ -403,6 +435,35 @@ async def _prune_loop(engine: OperationEngine, history: OperationHistory) -> Non
         removed = engine.prune_archived(history.retention_cutoff())
         if removed:
             _logger.info("pruned %d archived operations older than retention", removed)
+
+
+def _ensure_demo_library(state: AppState) -> None:
+    """Копия демо-библиотеки и регистрация в настройках; сбой не валит старт (10.12).
+
+    Данных демо нет при некорректной упаковке (замороженная сборка без `datas`):
+    ядро продолжает без библиотеки — ошибку видно в журнале приложения.
+    """
+    try:
+        ensure_demo_library(state.settings, state.config.data_dir)
+    except Exception:
+        _logger.exception("demo library setup failed")
+
+
+def _asset_fetcher(state: AppState, network_ports: bool | None) -> AssetFetcher | None:
+    """Порт загрузки ассетов: имитация в демо, ничего без сети, HTTP иначе (10.12)."""
+    if state.demo:
+        return DemoAssetFetcher()
+    if network_ports is False:
+        return None
+    return HttpAssetFetcher(scrubber=state.scrubber)
+
+
+def _metadata_fetcher(state: AppState, network_ports: bool | None) -> MetadataFetcher | None:
+    """Порт живых метаданных выпусков: в демо сети нет, закреплённые выпуски —
+    из каталога; без сети и иначе — стандартный HTTP-порт или ничего."""
+    if state.demo or network_ports is False:
+        return None
+    return HttpMetadataFetcher(scrubber=state.scrubber)
 
 
 def _make_capabilities(

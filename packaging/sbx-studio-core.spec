@@ -55,6 +55,16 @@ catalogs_data = repo_root / "core" / "sbx_studio" / "catalogs" / "data"
 if catalogs_data.is_dir():
     datas.append((str(catalogs_data), "sbx_studio/catalogs/data"))
 
+# Демо-данные (10.12): библиотека и записи CLI для FakeSbx. app/demo.py читает
+# их через importlib.resources; без них демо-режим в заморозке остаётся без
+# библиотеки и статуса sbx.
+demo_library_data = repo_root / "fixtures" / "demo-library"
+if demo_library_data.is_dir():
+    datas.append((str(demo_library_data), "sbx_studio/demo_library"))
+demo_records_data = repo_root / "fixtures" / "sbx"
+if demo_records_data.is_dir():
+    datas.append((str(demo_records_data), "sbx_studio/demo_records"))
+
 # Скрытые импорты, найденные проверкой CH-01
 # (tools/checks/ch01_freeze/RESULTS.md): uvicorn выбирает реализацию цикла,
 # HTTP и веб-сокетов условным импортом на запуске; бэкенд keyring для
