@@ -60,6 +60,7 @@ from sbx_studio.ops.models import EventEnvelope, Operation
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
+from sbx_studio.sbx import SbxError
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
 from sbx_studio.sbx.client import SbxApi, SbxClient
 from sbx_studio.shared.problems import CodeError
@@ -368,7 +369,12 @@ def compose(
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
-        """Выявление возможностей — вне цикла событий, с таймаутом (10.5.4)."""
+        """Выявление возможностей — вне цикла событий, с таймаутом (10.5.4).
+
+        Только отсутствующий или незапускающийся `sbx` означает ограниченный
+        режим без него (`sbx.not_found`, FR-GEN-10). Затянувшееся выявление и
+        прочие сбои — `sbx` есть, но версии не подтверждены (`sbx.version_unverified`).
+        """
         if capabilities is None:
             return  # клиента нет (демо без записей): sbx: null без предупреждения
         try:
@@ -377,10 +383,21 @@ def compose(
             )
         except TimeoutError:
             _logger.warning("sbx discovery did not finish in %.1f s", CAPABILITIES_TIMEOUT_SEC)
-            status.fail("sbx.not_found")
-        except Exception as error:  # не найден, сломан, несовместим — ядро продолжает
+            status.fail("sbx.version_unverified")
+        except SbxError as error:
+            _logger.warning("sbx discovery failed: %s", error.body.code)
+            status.fail(
+                "sbx.not_found"
+                if error.body.code == "sbx.start_failed"
+                else "sbx.version_unverified"
+            )
+        except OSError as error:
+            # Подменные клиенты поднимают OSError напрямую — как отсутствие `sbx`.
             _logger.warning("sbx discovery failed: %s: %s", type(error).__name__, error)
             status.fail("sbx.not_found")
+        except Exception as error:  # сломан, несовместим — ядро продолжает
+            _logger.warning("sbx discovery failed: %s: %s", type(error).__name__, error)
+            status.fail("sbx.version_unverified")
         else:
             status.apply(snapshot)
 
@@ -405,9 +422,7 @@ def compose(
         for poller in pollers:
             await poller.stop()
         if prune_task is not None:
-            prune_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await prune_task
+            await _finish_task(prune_task)
         await history.stop()
         # Наблюдатели библиотеки — потоки: остановка в потоке, чтобы не блокировать цикл.
         await asyncio.to_thread(library.stop_watching)
@@ -428,11 +443,27 @@ def compose(
     )
 
 
+async def _finish_task(task: asyncio.Task[None]) -> None:
+    """Останавливает фоновую задачу; её собственный сбой не мешает остановке служб."""
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError, Exception):
+        await task
+
+
 async def _prune_loop(engine: OperationEngine, history: OperationHistory) -> None:
-    """Суточная уборка архива операций — рядом с очисткой файлов истории (5.5)."""
+    """Суточная уборка архива операций — рядом с очисткой файлов истории (5.5).
+
+    Сбой одного прохода записывается в журнал и не останавливает уборку:
+    упавшая задача всплыла бы при остановке ядра и помешала бы остановить
+    остальные службы.
+    """
     while True:
         await asyncio.sleep(DEFAULT_CLEANUP_INTERVAL)
-        removed = engine.prune_archived(history.retention_cutoff())
+        try:
+            removed = engine.prune_archived(history.retention_cutoff())
+        except Exception:
+            _logger.exception("pruning archived operations failed")
+            continue
         if removed:
             _logger.info("pruned %d archived operations older than retention", removed)
 
