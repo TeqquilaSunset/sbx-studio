@@ -34,6 +34,6 @@ def test_ci_local_artifacts_matches_script() -> None:
     """ci_local.py: только файлы, LF вместо os.linesep в SHA256SUMS.txt."""
     text = (REPO_ROOT / "tools" / "ci_local.py").read_text(encoding="utf-8")
     assert "if path.is_file()" in text
-    assert '.gitignore' in text
+    assert ".gitignore" in text
     assert "os.linesep" not in text
     assert 'line + "\\n"' in text
