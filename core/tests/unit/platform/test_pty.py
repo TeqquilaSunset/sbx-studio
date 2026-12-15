@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-import psutil
+import psutil  # type: ignore[import-untyped]  # заглушек типов нет в зависимостях
 import pytest
 
 from sbx_studio.platform.pty import PtySession, cmd_session

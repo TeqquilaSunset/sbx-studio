@@ -6,9 +6,10 @@
 очищенном от VT-последовательностей выводе (первый ``https://…``).
 
 Демо-режим (10.12, NFR-PKG-05): настоящего ``sbx`` нет вовсе —
-``DemoPtySource`` проигрывает записанный транскрипт ``fixtures/sbx/pty-login.json``
-(в заморозке — ресурс пакета ``sbx_studio/demo_records``); имена и коды
-устройств в записи заменены заглушками.
+``DemoPtySource`` проигрывает записанный транскрипт ``fixtures/sbx/pty/pty-login.json``
+(в заморозке — ресурс пакета ``sbx_studio/demo_records/pty``); имена и коды
+устройств в записи заменены заглушками. Транскрипт лежит в подкаталоге, чтобы
+``RecordStore`` не читал его как запись команды (он перебирает ``*.json`` каталога).
 """
 
 from __future__ import annotations
@@ -30,6 +31,9 @@ _logger = logging.getLogger(__name__)
 
 #: Имя записи транскрипта входа (каталог записей, раздел 10.5.6).
 LOGIN_TRANSCRIPT_NAME = "pty-login.json"
+
+#: Подкаталог транскриптов внутри каталога записей: RecordStore берёт только верхний уровень.
+LOGIN_TRANSCRIPT_DIR = "pty"
 
 #: Последовательности VT: OSC с обоими терминаторами, CSI, короткие ESC (CH-03).
 ANSI_RE = re.compile(
@@ -185,12 +189,22 @@ class SbxLoginSource:
 
 def load_login_transcript() -> dict[str, Any]:
     """Транскрипт входа для демо-режима: ресурс пакета или каталог записей репозитория."""
-    candidate: Traversable = package_files("sbx_studio") / "demo_records" / LOGIN_TRANSCRIPT_NAME
+    candidate: Traversable = (
+        package_files("sbx_studio") / "demo_records" / LOGIN_TRANSCRIPT_DIR / LOGIN_TRANSCRIPT_NAME
+    )
     if candidate.is_file():
         return _read_json(candidate)
-    repo = Path(__file__).resolve().parents[3] / "fixtures" / "sbx" / LOGIN_TRANSCRIPT_NAME
+    repo = (
+        Path(__file__).resolve().parents[3]
+        / "fixtures"
+        / "sbx"
+        / LOGIN_TRANSCRIPT_DIR
+        / LOGIN_TRANSCRIPT_NAME
+    )
     if not repo.is_file():
-        raise FileNotFoundError(f"login transcript not found: {LOGIN_TRANSCRIPT_NAME}")
+        raise FileNotFoundError(
+            f"login transcript not found: {LOGIN_TRANSCRIPT_DIR}/{LOGIN_TRANSCRIPT_NAME}"
+        )
     return _read_json(repo)
 
 
