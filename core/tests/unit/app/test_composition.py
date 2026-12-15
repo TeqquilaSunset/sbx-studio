@@ -8,18 +8,22 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
 from fastapi.testclient import TestClient
 
+import sbx_studio.app.composition as composition_module
 from sbx_studio.api.security import BOOTSTRAP_HEADER, STATE_HEADER, STATE_HEADER_VALUE
-from sbx_studio.app.composition import EventBridge, compose
+from sbx_studio.app.composition import EventBridge, _finish_task, _prune_loop, compose
 from sbx_studio.app.lifecycle import _shutdown
 from sbx_studio.app.state import AppState
 from sbx_studio.ops.models import EventEnvelope, Operation, OperationStatus
+from sbx_studio.sbx import SbxError
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
@@ -359,3 +363,71 @@ def test_exit_cancels_operations_before_stopping_services(
         loop.close()
 
     assert events == ["cancel", "services"]
+
+
+# --- сбои выявления sbx и фоновой уборки --------------------------------------
+
+
+async def test_sbx_start_failure_means_missing(make_state: Callable[..., AppState]) -> None:
+    """Исполняемый файл не найден — ограниченный режим без `sbx` (FR-GEN-10)."""
+    state = make_state()
+    stub = _StubSbx(error=SbxError("sbx.start_failed", technical="not installed"))
+    composition = compose(state, sbx_api=_as_api(stub))
+    await composition.startup()
+
+    assert composition.sbx_provider.sbx_info() is None
+    assert composition.sbx_provider.warning == Localized(code="sbx.not_found")
+    await composition.shutdown()
+
+
+async def test_sbx_command_failure_means_unverified_not_missing(
+    make_state: Callable[..., AppState],
+) -> None:
+    """Клиент есть, но ответил сбоем: версии не подтверждены, а не «sbx не найден»."""
+    state = make_state()
+    stub = _StubSbx(error=SbxError("sbx.command_failed", technical="exit code 125"))
+    composition = compose(state, sbx_api=_as_api(stub))
+    await composition.startup()
+
+    assert composition.sbx_provider.sbx_info() is None
+    assert composition.sbx_provider.warning == Localized(code="sbx.version_unverified")
+    await composition.shutdown()
+
+
+async def test_prune_loop_survives_failed_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Сбой одного прохода уборки записывается в журнал и не останавливает задачу."""
+    calls = 0
+
+    class Engine:
+        def prune_archived(self, cutoff: float) -> int:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise OSError("history is busy")
+            return 1
+
+    class History:
+        def retention_cutoff(self) -> float:
+            return 0.0
+
+    monkeypatch.setattr(composition_module, "DEFAULT_CLEANUP_INTERVAL", 0.01)
+    task = asyncio.get_running_loop().create_task(
+        _prune_loop(cast(Any, Engine()), cast(Any, History()))
+    )
+    await asyncio.sleep(0.05)
+    assert not task.done()
+    await _finish_task(task)
+    assert calls >= 2
+
+
+async def test_finish_task_tolerates_already_failed_task() -> None:
+    """Задача, умершая раньше, не мешает остановке остальных служб."""
+
+    async def boom() -> None:
+        raise RuntimeError("already dead")
+
+    task = asyncio.get_running_loop().create_task(boom())
+    with contextlib.suppress(RuntimeError):
+        await asyncio.sleep(0)
+    await _finish_task(task)
+    assert task.done()
