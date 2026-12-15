@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +21,7 @@ DEFAULT_MAX_BYTES = 100 * 1024 * 1024  # предел файла журнала 
 FLUSH_LINES = 256  # пакет: строк или...
 FLUSH_INTERVAL = 0.1  # ...100 мс — что раньше
 _MARKER_RESERVE = 128  # запас под отметку об обрезке в начале файла
+_TRUNCATE_CHUNK = 1 << 20  # обрезка и перезапись читают файл кусками, не целиком
 
 _SEPARATOR = "\t"
 _MARKER_PREFIX = "# "
@@ -54,7 +56,10 @@ class OperationLogWriter:
         self._clock = clock
         self._pending: list[LogLine] = []
         self._flusher: asyncio.Task[None] | None = None
+        self._flush_lock = asyncio.Lock()  # сбросы из записи и таймера не перемешиваются
         self._lines = 0
+        self._removed_lines = 0  # строки, отрезанные прошлыми обрезками
+        self._truncations = 0  # отметки об обрезке — тоже строки в файле
         self._size = path.stat().st_size if path.exists() else 0
 
     @property
@@ -82,18 +87,35 @@ class OperationLogWriter:
         return line.line
 
     async def flush(self) -> None:
-        """Дописывает накопленный пакет на диск; при превышении предела обрезает начало."""
+        """Дописывает накопленный пакет на диск; при превышении предела обрезает начало.
+
+        Запись идёт в потоке — цикл событий не блокируется объёмом пакета.
+        Сбой возвращает пакет в очередь: строки не теряются, следующее
+        касание журнала повторит попытку (диск полный, файл занят и т.п.).
+        """
         if not self._pending:
             return
-        batch = self._pending
-        self._pending = []
+        async with self._flush_lock:
+            if not self._pending:
+                return
+            batch = self._pending
+            self._pending = []
+            try:
+                self._size = await asyncio.to_thread(self._write_batch, batch)
+            except OSError:
+                self._pending[:0] = batch  # пакет возвращается на место, порядок сохранён
+                raise
+
+    def _write_batch(self, batch: list[LogLine]) -> int:
+        """Пишет пакет и возвращает размер файла; синхронно — вызывается из потока."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._path.open("a", encoding="utf-8", newline="\n") as handle:
             for line in batch:
                 handle.write(self._encode(line))
-        self._size = self._path.stat().st_size
-        if self._size > self._max_bytes:
-            self._truncate()
+        size = self._path.stat().st_size
+        if size > self._max_bytes:
+            size = self._truncate(size)
+        return size
 
     async def close(self) -> None:
         """Останавливает периодический сброс и дописывает остаток."""
@@ -115,28 +137,70 @@ class OperationLogWriter:
             f"{line.level.value}{_SEPARATOR}{line.stream}{_SEPARATOR}{line.text}\n"
         )
 
-    def _truncate(self) -> None:
-        """Обрезает начало файла, оставляя отметку о числе удалённых строк (10.6.4)."""
-        raw = self._path.read_bytes()
+    def _truncate(self, size: int) -> int:
+        """Обрезает начало файла до предела, не поднимая его целиком в память (10.6.4).
+
+        Ищет первую границу строки, с которой хвост помещается в бюджет, и переписывает
+        файл за один проход кусками. Возвращает новый размер; число отрезанных строк
+        идёт в отметку в начале файла.
+        """
         budget = self._max_bytes - _MARKER_RESERVE
-        cut = len(raw)
-        start = 0
-        while True:
-            newline = raw.find(b"\n", start)
-            if newline == -1:
-                break  # одна строка длиннее бюджета — остаётся только отметка
-            candidate = newline + 1
-            if len(raw) - candidate <= budget:
-                cut = candidate
-                break
-            start = candidate
-        removed = raw.count(b"\n", 0, cut)
+        threshold = max(0, size - budget)  # минимальное смещение, при котором хвост влезает
+        cut: int | None = None
+        kept_newlines = 0
+        with self._path.open("rb") as handle:
+            position = 0
+            while position < size:
+                block = handle.read(_TRUNCATE_CHUNK)
+                if not block:
+                    break
+                if cut is None:
+                    index = block.find(b"\n")
+                    while index != -1:
+                        candidate = position + index + 1
+                        if candidate >= threshold:
+                            cut = candidate
+                            kept_newlines = block.count(b"\n", index + 1)
+                            break
+                        index = block.find(b"\n", index + 1)
+                    if cut is None:
+                        position += len(block)
+                        continue
+                else:
+                    kept_newlines += block.count(b"\n")
+                position += len(block)
+        if cut is None:
+            cut = size  # одна строка длиннее бюджета — остаётся только отметка
+            kept_newlines = 0
+        # Строк в файле: записанные минус отрезанные раньше плюс прошлые отметки.
+        in_file = self._lines - self._removed_lines + self._truncations
+        removed = in_file - kept_newlines
         marker = (
             f"{_MARKER_PREFIX}removed {removed} earlier lines "
             f"to stay under {self._max_bytes} bytes\n"
         )
-        self._path.write_bytes(marker.encode("utf-8") + raw[cut:])
-        self._size = self._path.stat().st_size
+        new_size = self._rewrite_tail(marker.encode("utf-8"), cut)
+        self._removed_lines += removed
+        self._truncations += 1
+        return new_size
+
+    def _rewrite_tail(self, marker: bytes, cut: int) -> int:
+        """Переписывает файл как отметку плюс хвост после `cut`; возвращает новый размер."""
+        tmp = self._path.with_name(self._path.name + ".trunc")
+        try:
+            with self._path.open("rb") as source, tmp.open("wb") as target:
+                target.write(marker)
+                source.seek(cut)
+                while True:
+                    block = source.read(_TRUNCATE_CHUNK)
+                    if not block:
+                        break
+                    target.write(block)
+            os.replace(tmp, self._path)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
+        return self._path.stat().st_size
 
 
 def _parse(raw: str) -> LogLine | None:

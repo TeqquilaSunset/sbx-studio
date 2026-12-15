@@ -70,6 +70,10 @@ class EventsHub:
         try:
             since = int(raw_since)
         except ValueError:
+            # Кривой `since` нельзя трактовать как «всё получено»: клиент сбрасывает
+            # состояние и догоняет с самого старого события в буфере.
+            first = self._bus.first_seq
+            outgoing.put_nowait({"type": "reset", "data": {"from": first if first else 1}})
             return
         replay, complete = self._bus.events_since(since)
         if not complete:
