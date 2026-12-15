@@ -19,14 +19,14 @@
     "certificates": {
       "corp-ca": "a8ed19f4445350e91cf636c04551558896b3768747c3bbb91d565ca15de6458d"
     },
-    "catalog": "28031a71759b51120abadabfc91c00e22724051525995678b3206f3c4f038afe",
+    "catalog": "b79f5e556f13f74fecefd95e889fe94bf9c78d82597f7db2aff0cc5f295c8d3d",
     "arch": "x64"
   },
   "outputs": {
     "agent/opencode.json": "5ca70949818214eaeb967108c9f801f784f965438a72cec7baa42a61d5963b21",
     "checks.sh": "9bac5bc79292f05a0574761b6c148c5c017aa64e1e273fa18a76ba264c1e3ffa",
     "instructions.md": "a12a73b5cf6f2b2163a1f3c41d2fab5b6f0bf3c160e92e169e7f293bb0100d0a",
-    "kit.dockerfile": "22b5f584a675f5e24583f6dfaf605736adbb56d4763a8f4f38d9211380f70283",
+    "kit.dockerfile": "a295b32169f50ffb267aeb7339f40225eab1fcbc715e4795c762caa5d1adecd5",
     "kit.yaml": "81f797ff3cafb39dbb8f5b8f83eb977dafe3307a3c47ff6d7ada437db13fe26c"
   },
   "assets": [

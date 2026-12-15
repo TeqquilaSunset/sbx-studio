@@ -6,9 +6,9 @@ USER root
 COPY assets/opencode-linux-x64-baseline.tar.gz /tmp/opencode.tgz
 RUN mkdir -p /tmp/opencode-extract && tar -xzf /tmp/opencode.tgz -C /tmp/opencode-extract \
  && BIN="$(find /tmp/opencode-extract -name opencode -type f | head -1)" \
- && install -m 0755 "$BIN" /usr/local/bin/opencode \
+ && install -m 0755 "$BIN" /usr/local/share/npm-global/bin/opencode \
  && rm -rf /tmp/opencode.tgz /tmp/opencode-extract \
- && /usr/local/bin/opencode --version
+ && /usr/local/share/npm-global/bin/opencode --version
 USER agent
 RUN opencode service set hostname 0.0.0.0 && opencode service set port 4096
 USER root
@@ -35,5 +35,6 @@ ENV PATH="/usr/share/dotnet:${PATH}"
 ENV DOTNET_CLI_TELEMETRY_OPTOUT="1"
 ENV DOTNET_GENERATE_ASPNET_CERTIFICATE="false"
 ENV DOTNET_NOLOGO="1"
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT="1"
 
 USER agent
