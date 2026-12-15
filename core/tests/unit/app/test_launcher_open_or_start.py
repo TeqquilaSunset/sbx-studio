@@ -197,3 +197,48 @@ def test_open_or_start_raises_when_core_never_ready(tmp_path: Path) -> None:
             os.environ.pop("SBX_FAKE_CORE_CRASH", None)
         else:
             os.environ["SBX_FAKE_CORE_CRASH"] = env_marker
+
+
+def test_default_core_command_runs_cli_module_in_development() -> None:
+    """В обычном окружении ядро запускается модулем cli."""
+    assert launcher._default_core_command() == [sys.executable, "-m", "sbx_studio.cli"]
+
+
+def test_default_core_command_without_module_in_frozen_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """В заморозке `sys.executable` — сам sbx-studio-core.exe: `-m` даёт код 2.
+
+    Дефект из ревью: команда `[exe, -m, sbx_studio.cli, serve, ...]` попадала
+    в argparse замороженной точки входа. serve дописывает _spawn_core_detached.
+    """
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert launcher._default_core_command() == [sys.executable]
+
+
+def test_open_or_start_writes_bootstrap_token_atomically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Пропуск запуска пишется через atomic_write_bytes, как у ядра (NFR-REL-02)."""
+    real_write = launcher.atomic_write_bytes
+    written: list[Path] = []
+
+    def spy(path: Path, data: bytes) -> None:
+        written.append(path)
+        real_write(path, data)
+
+    monkeypatch.setattr(launcher, "atomic_write_bytes", spy)
+    opened: list[str] = []
+    try:
+        launcher.open_or_start(
+            data_dir=tmp_path,
+            opener=opened.append,
+            core_command=_fake_core_command(),
+            ready_timeout_s=READY_TIMEOUT_S,
+        )
+    finally:
+        _cleanup(tmp_path)
+    token_writes = [path for path in written if path.name == "bootstrap.token"]
+    assert token_writes == [tmp_path / "run" / "bootstrap.token"]
+    token = (tmp_path / "run" / "bootstrap.token").read_text(encoding="ascii").strip()
+    assert len(token) >= 32

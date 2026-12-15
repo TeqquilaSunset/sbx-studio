@@ -48,6 +48,7 @@ from pathlib import Path
 import psutil  # type: ignore[import-untyped]
 
 from sbx_studio.app import paths
+from sbx_studio.store.atomic import atomic_write_bytes
 from sbx_studio.store.settings import SettingsStore
 
 _logger = logging.getLogger(__name__)
@@ -358,7 +359,14 @@ def _log_tail_from(log_path: Path, offset: int, limit: int = 2000) -> str:
 
 
 def _default_core_command() -> list[str]:
-    """Команда запуска ядра: интерпретатор текущего окружения и cli."""
+    """Команда запуска ядра: интерпретатор текущего окружения и cli.
+
+    В замороженной сборке `sys.executable` — сам `sbx-studio-core.exe`;
+    `-m sbx_studio.cli` туда не подходит (аргументы парсит точка входа),
+    а `serve` дописывает `_spawn_core_detached`.
+    """
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
     return [sys.executable, "-m", "sbx_studio.cli"]
 
 
@@ -586,10 +594,11 @@ def open_or_start(
 
     try:
         bootstrap = secrets.token_urlsafe(32)
-        # Пропуск запуска браузерного режима живёт в файле рядом с экземпляром.
-        run_dir = resolved_dir / "run"
-        run_dir.mkdir(parents=True, exist_ok=True)
-        (run_dir / "bootstrap.token").write_text(bootstrap + "\n", encoding="utf-8")
+        # Пропуск запуска браузерного режима живёт в файле рядом с экземпляром;
+        # запись атомарная, как у ядра (NFR-REL-02).
+        atomic_write_bytes(
+            resolved_dir / "run" / "bootstrap.token", (bootstrap + "\n").encode("ascii")
+        )
 
         process, log_path, offset = _spawn_core_detached(
             core_command if core_command is not None else _default_core_command(),
