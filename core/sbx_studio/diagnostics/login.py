@@ -80,7 +80,7 @@ class LoginService:
         source: LoginSource,
         diagnose: Callable[[], DiagnoseReport],
         scrubber: SecretScrubber | None = None,
-        publish: Callable[[str, Params], None] | None = None,
+        publish: Callable[[str, Params], object] | None = None,
         clock: Callable[[], datetime] = utcnow,
         timeout_sec: float = LOGIN_TIMEOUT_SEC,
     ) -> None:
@@ -130,11 +130,7 @@ class LoginService:
                 started_at=now,
                 expires_at=now + timedelta(seconds=self._timeout_sec),
             )
-            try:
-                handle = self._source.open(self._on_output, self._on_exit)
-            except Exception:
-                self._session = None
-                raise
+            handle = self._source.open(self._on_output, self._on_exit)
             self._session = session
             self._handle = handle
             self._transcript = ""
@@ -174,9 +170,10 @@ class LoginService:
             if session.status != "pending":
                 return session  # повторная отмена завершённой — без изменений
             handle = self._handle
-            self._session = session.model_copy(
+            cancelled = session.model_copy(
                 update={"status": "cancelled", "finished_at": self._clock(), "error": None}
             )
+            self._session = cancelled
         if handle is not None:
             # Ctrl+C доставляется только в режиме WinPTY (10.5.5); закрытие — запасной путь.
             handle.ctrl_c()
@@ -184,8 +181,8 @@ class LoginService:
             while handle.is_alive() and time.monotonic() < deadline:
                 time.sleep(0.05)
             handle.close()
-        self._publish_state()
-        return self._session or session
+        self._publish_state(cancelled)
+        return cancelled
 
     def shutdown(self) -> None:
         """Остановка ядра: активная сессия закрывается, сирот не остаётся (10.5.5)."""
@@ -194,12 +191,13 @@ class LoginService:
             handle = self._handle
             if session is None or session.status != "pending":
                 return
-            self._session = session.model_copy(
+            cancelled = session.model_copy(
                 update={"status": "cancelled", "finished_at": self._clock(), "error": None}
             )
+            self._session = cancelled
         if handle is not None:
             handle.close()
-        self._publish_state()
+        self._publish_state(cancelled)
 
     # --- вывод и завершение сессии ------------------------------------------
 
@@ -256,11 +254,11 @@ class LoginService:
             if session is None or session.status != "pending":
                 return
             if authenticated:
-                self._session = session.model_copy(
+                finished = session.model_copy(
                     update={"status": "authenticated", "finished_at": self._clock()}
                 )
             else:
-                self._session = session.model_copy(
+                finished = session.model_copy(
                     update={
                         "status": "failed",
                         "finished_at": self._clock(),
@@ -272,7 +270,8 @@ class LoginService:
                         ),
                     }
                 )
-        self._publish_state(self._session)
+            self._session = finished
+        self._publish_state(finished)
 
     def _watch_expiry(self, session_id: str) -> None:
         """Наблюдатель таймаута: 5 минут от старта — статус ``expired`` (FR-ONB-04)."""
@@ -292,17 +291,18 @@ class LoginService:
             session = self._session
             if session is None or session.id != session_id or session.status != "pending":
                 return
-            self._session = session.model_copy(
+            expired = session.model_copy(
                 update={
                     "status": "expired",
                     "finished_at": self._clock(),
                     "error": ErrorBody(code="login.expired"),
                 }
             )
+            self._session = expired
             handle = self._handle
         if handle is not None:
             handle.close()
-        self._publish_state()
+        self._publish_state(expired)
 
     # --- вспомогательное ----------------------------------------------------
 

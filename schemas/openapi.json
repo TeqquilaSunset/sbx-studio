@@ -1082,6 +1082,238 @@
           }
         }
       }
+    },
+    "/api/v1/system/login": {
+      "get": {
+        "summary": "Get Login Session",
+        "description": "Последняя или активная сессия; входа не было — `null` (после перезагрузки).",
+        "operationId": "get_login_session_api_v1_system_login_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LoginSessionInfo"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Login Session Api V1 System Login Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start Login",
+        "description": "Начать вход: `sbx login` в псевдотерминале (FR-ONB-04).",
+        "operationId": "start_login_api_v1_system_login_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginSessionInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/login/{session_id}": {
+      "get": {
+        "summary": "Get Login Session By Id",
+        "description": "Сессия по идентификатору; неизвестная — 404.",
+        "operationId": "get_login_session_by_id_api_v1_system_login__session_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginSessionInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/login/{session_id}/input": {
+      "post": {
+        "summary": "Post Login Input",
+        "description": "Отправить ввод в терминал сессии (в том числе `\\u0003` — Ctrl+C).",
+        "operationId": "post_login_input_api_v1_system_login__session_id__input_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Post Login Input Api V1 System Login  Session Id  Input Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/login/{session_id}/resize": {
+      "post": {
+        "summary": "Post Login Resize",
+        "description": "Изменить размер терминала сессии.",
+        "operationId": "post_login_resize_api_v1_system_login__session_id__resize_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginResizeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Post Login Resize Api V1 System Login  Session Id  Resize Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/login/{session_id}/cancel": {
+      "post": {
+        "summary": "Post Login Cancel",
+        "description": "Отменить вход: Ctrl+C, затем закрытие сессии; статус `cancelled`.",
+        "operationId": "post_login_cancel_api_v1_system_login__session_id__cancel_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginSessionInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1615,6 +1847,129 @@
         "additionalProperties": false,
         "type": "object",
         "title": "LoggingSettings"
+      },
+      "LoginInputBody": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "LoginInputBody",
+        "description": "Ввод терминала: строка или `\\u0003` — прерывание (Ctrl+C)."
+      },
+      "LoginResizeBody": {
+        "properties": {
+          "cols": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 2.0,
+            "title": "Cols"
+          },
+          "rows": {
+            "type": "integer",
+            "maximum": 300.0,
+            "minimum": 2.0,
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cols",
+          "rows"
+        ],
+        "title": "LoginResizeBody",
+        "description": "Размер терминала в символах; пределы — разумный экран, не окно браузера."
+      },
+      "LoginSessionInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "authenticated",
+              "failed",
+              "expired",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "authUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authurl"
+          },
+          "startedAt": {
+            "type": "string",
+            "title": "Startedat"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tail": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "startedAt"
+        ],
+        "title": "LoginSessionInfo",
+        "description": "Сессия входа: состояние, ссылка, времена, ошибка и хвост вывода (10.9)."
       },
       "Operation": {
         "properties": {

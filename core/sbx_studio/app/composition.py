@@ -38,6 +38,7 @@ from sbx_studio.app.demo import (
     demo_sbx_api,
     ensure_demo_library,
 )
+from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
     HttpAssetFetcher,
@@ -361,6 +362,8 @@ def compose(
             runner = ProcessRunner()
             client = SbxClient(runner=runner)
         capabilities = _make_capabilities(state.config.data_dir, client, runner)
+    # Вход в Docker (FR-ONB-04): служба, маршруты и закрытие сессии на остановке.
+    login = build_login_part(state, publish=bridge.publish, client=client)
     if client is not None:
         pollers = [
             SubscriptionPoller(
@@ -417,6 +420,7 @@ def compose(
         """До строки готовности: демо-библиотека, восстановление, история, `sbx`, опрос."""
         nonlocal prune_task
         bridge.attach(asyncio.get_running_loop())
+        await login.startup()
         if state.demo:
             # Копия демо-библиотеки и регистрация — до слежения за файлами (10.12).
             await asyncio.to_thread(_ensure_demo_library, state)
@@ -430,7 +434,8 @@ def compose(
             poller.start()
 
     async def shutdown() -> None:
-        """После закрытия сокета: опрос, суточная задача, история, слежение."""
+        """После закрытия сокета: вход, опрос, суточная задача, история, слежение."""
+        await login.shutdown()
         for poller in pollers:
             await poller.stop()
         if prune_task is not None:
@@ -449,7 +454,7 @@ def compose(
         library_service=library,
         render=render,
         sbx_provider=status,
-        routers=_versioned_routers(engine, hub, library, render),
+        routers=_versioned_routers(engine, hub, library, render, login.router),
         startup=startup,
         shutdown=shutdown,
     )
@@ -542,9 +547,13 @@ def _make_capabilities(
 
 
 def _versioned_routers(
-    engine: OperationEngine, hub: EventsHub, library: LibraryService, render: RenderGateway
+    engine: OperationEngine,
+    hub: EventsHub,
+    library: LibraryService,
+    render: RenderGateway,
+    login_router: APIRouter,
 ) -> list[APIRouter]:
-    """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер.
+    """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер, вход.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -561,4 +570,5 @@ def _versioned_routers(
     # Гейтвей привязывает службу рендера к текущей библиотеке и повторяет
     # поверхность `RenderOperations` — её же реализует сама служба рендера.
     versioned.include_router(build_render_router(render), prefix=API_VERSION_PREFIX)
+    versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
     return [versioned]
