@@ -24,15 +24,15 @@ def main(argv: list[str]) -> int:
     known = set(case_names())
     for name in names:
         if name not in known:
-            print(f"unknown case: {name} (known: {', '.join(known)})")
+            print(f"unknown case: {name} (known: {', '.join(sorted(known))})")
             return 1
         written = update_case(name)
         stale = remove_stale_expected(name)
         print(f"{name}: wrote {len(written)} file(s)")
         for path in written:
-            print(f"  + {path}")
+            print(f"  + {Path(path).relative_to(REPO_ROOT)}")
         for relative in stale:
-            print(f"  - stale: {relative}")
+            print(f"  - stale (removed nothing, check by hand): {relative}")
     return 0
 
 
