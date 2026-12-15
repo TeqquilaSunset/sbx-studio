@@ -40,11 +40,20 @@
 | Формат | `uv run ruff format --check .` | `pnpm format:check` | — |
 | Типы | `uv run mypy` | `pnpm typecheck` | `pnpm typecheck` |
 | Архитектура | `uv run lint-imports` | — | — |
-| Тесты | `uv run pytest` | `pnpm test` | — |
-| Сборка | `uv build` | `pnpm build`, затем `pnpm check:csp` | `pnpm build` |
+| Тесты | `uv run pytest` | `pnpm test` | `pnpm test` |
+| Сборка | `uv build` | `pnpm build`, затем `pnpm check:csp` | `pnpm build`, затем `pnpm check:security` |
 | Сквозные | — | `pnpm e2e` | — |
 
 Зелёный конвейер — все строки таблицы для затронутых каталогов. То же самое повторяет `.github/workflows/ci.yml`.
+
+Весь конвейер целиком на своей машине — из корня репозитория, без установки чего-либо глобально:
+
+```bash
+uv run --no-project --python 3.12 python tools/ci_local.py            # все задания
+uv run --no-project --python 3.12 python tools/ci_local.py core,web   # только ядро и интерфейс
+```
+
+Перед слиянием в `main` интегратор гоняет полный прогон; отдельные задания (`--list` печатает их состав) — во время работы.
 
 ## Правила кода
 
