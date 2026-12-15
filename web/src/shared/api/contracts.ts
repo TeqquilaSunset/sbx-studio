@@ -37,6 +37,24 @@ export type SbxInfo = components['schemas']['SbxInfo']
 
 export type SystemStatus = components['schemas']['SystemStatus']
 
+/** Сессия входа в Docker (FR-ONB-04); поля camelCase, время — UTC ISO с мс */
+export type LoginSessionInfo = components['schemas']['LoginSessionInfo']
+
+/** Состояние сессии входа */
+export type LoginStatus = LoginSessionInfo['status']
+
+/** Тело ввода терминала (`\u0003` — Ctrl+C) */
+export type LoginInputBody = components['schemas']['LoginInputBody']
+
+/** Тело изменения размера терминала в символах */
+export type LoginResizeBody = components['schemas']['LoginResizeBody']
+
+/** Событие темы `login`: вывод терминала и/или смена состояния сессии */
+export interface LoginEventData {
+  session: LoginSessionInfo
+  text?: string
+}
+
 /** Настройки приложения (5.4); имена полей — camelCase */
 export type Settings = components['schemas']['Settings']
 
@@ -136,7 +154,12 @@ export interface LogPage {
 
 /** Список операций: в схеме ядро отдаёт `Record<string, Operation[]>` */
 export type EventKind =
-  'op.updated' | 'op.log' | 'library.changed' | 'system.status' | 'notify'
+  | 'op.updated'
+  | 'op.log'
+  | 'library.changed'
+  | 'system.status'
+  | 'notify'
+  | 'login'
 
 export interface NotifyData {
   level: 'info' | 'warning' | 'error'

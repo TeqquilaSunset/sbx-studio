@@ -101,5 +101,13 @@
   "yaml.edit_source": "Edit the file in a text editor: the app would save it differently from how it is written",
   "browse.pick_existing": "Pick a folder that exists",
   "browse.pick_another": "Pick another folder or grant access to this one",
-  "render.hint.metadata": "Check network access to the release metadata host and run the render again"
+  "render.hint.metadata": "Check network access to the release metadata host and run the render again",
+  "login.already_running": "Sign-in is already running — wait for it to finish or cancel the current attempt",
+  "login.not_found": "Sign-in session not found — start sign-in again",
+  "login.not_active": "Sign-in session is no longer active — start sign-in again",
+  "login.failed": "Sign-in failed (exit code {{exitCode}}): the sbx diagnose authentication check did not pass",
+  "login.expired": "The sign-in wait timed out (5 minutes) — start sign-in again",
+  "pty.unsupported_platform": "Pseudo-terminal is not available on this platform",
+  "pty.path_too_long": "The path is longer than {{limit}} characters — the pseudo-terminal did not start",
+  "pty.start_failed": "Failed to start the process in the pseudo-terminal ({{reason}})"
 }

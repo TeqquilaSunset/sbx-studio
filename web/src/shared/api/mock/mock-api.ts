@@ -9,6 +9,7 @@
 // вырезается и `yaml` в чанки не попадает.
 
 import { ApiError } from '../client'
+import { createMockLoginApi } from '../domains/login'
 import type {
   EventConnectionState,
   EventsConnection,
@@ -443,6 +444,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   }
 
   let connection: MockEventsConnection | null = null
+  const login = createMockLoginApi({
+    emit: (data) => {
+      connection?.emit('login', undefined, data)
+    },
+  })
   const ensureConnection = () => {
     if (!connection) {
       connection = new MockEventsConnection()
@@ -552,6 +558,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     })
 
   return {
+    ...login,
     mode: 'mock',
 
     async exchangeTicket() {

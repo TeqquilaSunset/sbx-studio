@@ -1,12 +1,14 @@
 import createClient from 'openapi-fetch'
 
+import { ApiError, asErrorBody } from './errors'
+import { createHttpLoginApi } from './domains/login'
+import type { LoginApi } from './domains/login'
 import type { components, paths } from './schema'
 import type {
   BrowseResult,
   CurrentLibraryOut,
   DocumentEnvelope,
   DocumentSummary,
-  ErrorBody,
   LibraryCreateRequest,
   LibraryOut,
   LogPage,
@@ -23,30 +25,7 @@ import type {
   WsServerMessage,
 } from './contracts'
 
-/** Ошибка API: тело `{ error: ErrorBody }` (10.9) */
-export class ApiError extends Error {
-  readonly status: number
-  readonly body: ErrorBody
-
-  constructor(status: number, body: ErrorBody) {
-    super(body.technical || body.code)
-    this.name = 'ApiError'
-    this.status = status
-    this.body = body
-  }
-}
-
-const asErrorBody = (value: unknown): ErrorBody => {
-  const envelope = value as { error?: ErrorBody } | null
-  return (
-    envelope?.error ?? {
-      code: 'api.unknown',
-      technical: JSON.stringify(value ?? null),
-      details: [],
-      hints: [],
-    }
-  )
-}
+export { ApiError } from './errors'
 
 /** Состояние соединения потока событий */
 export type EventConnectionState = 'connecting' | 'open' | 'closed'
@@ -69,7 +48,7 @@ export interface EventsConnection {
 }
 
 /** Поверхность API: одна реализация для HTTP, другая — для режима-заглушки */
-export interface SbxApi {
+export interface SbxApi extends LoginApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -318,7 +297,10 @@ export function createHttpApi(): SbxApi {
     return data as T
   }
 
+  const login = createHttpLoginApi({ client, unwrap })
+
   return {
+    ...login,
     mode: 'http',
 
     async exchangeTicket(ticket: string) {
