@@ -175,6 +175,26 @@ export function resetMockLibrary(): void {
   seed()
 }
 
+/**
+ * Внешняя правка файла (FR-LIB-06, тестовый сценарий e2e): документ меняется
+ * мимо форм, хеш и время пересчитываются — как при правке файла в редакторе.
+ */
+export function editExternalDocument(
+  kind: 'group' | 'image',
+  id: string,
+  change: (document: Record<string, unknown>) => void,
+): void {
+  const store = kind === 'group' ? groups : images
+  const doc = store.get(id)
+  if (!doc) {
+    throw new Error(`mock world: no ${kind} ${id}`)
+  }
+  const document = doc.document as unknown as Record<string, unknown>
+  change(document)
+  doc.hash = hashOf(document)
+  doc.modifiedAt = nowIso()
+}
+
 const summaryList = (store: Map<string, MockDoc>): DocumentSummary[] =>
   [...store.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -246,7 +266,7 @@ function writeDoc(
     if (baseHash !== existing.hash) {
       throw new ApiError(409, {
         code: 'library.file_changed',
-        params: { file: `${kind}/${id}.yaml` },
+        params: { file: `${kind === 'group' ? 'groups' : 'images'}/${id}.yaml` },
         technical: 'mock: base hash mismatch',
         details: [],
         hints: [],

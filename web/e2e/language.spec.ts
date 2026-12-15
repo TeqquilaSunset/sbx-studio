@@ -15,7 +15,7 @@ test.describe('язык ОС — английский', () => {
     ).toBeVisible()
     // Каркас тоже переведён: раздел навигации на английском
     await expect(
-      page.getByRole('link', { name: 'Settings' }),
+      page.getByRole('link', { name: 'Application' }),
     ).toBeVisible()
   })
 })
@@ -28,7 +28,7 @@ test.describe('язык ОС — русский', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
     await expect(page.getByRole('heading', { name: 'Обзор' })).toBeVisible()
     await expect(
-      page.getByRole('link', { name: 'Настройки' }),
+      page.getByRole('link', { name: 'Приложения' }),
     ).toBeVisible()
   })
 })

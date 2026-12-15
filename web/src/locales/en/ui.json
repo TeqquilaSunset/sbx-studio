@@ -115,6 +115,28 @@
     "nameHint": "Matching the name enables the button",
     "delete": "Delete"
   },
+  "diff": {
+    "title": "Differences: {{path}}",
+    "loading": "Reading the current file…",
+    "loadFailed": "The current file could not be read",
+    "unavailable": "Differences are unavailable: the source of the version the form was loaded from was not kept.",
+    "summary": "Differences from the version the form was loaded from: {{added}} added, {{removed}} removed.",
+    "noChanges": "No differences: the texts match.",
+    "addedLine": "added, line {{line}}: {{text}}",
+    "removedLine": "removed, line {{line}}: {{text}}",
+    "sameLine": "line {{line}}: {{text}}"
+  },
+  "external": {
+    "bannerTitle": "File {{file}} changed outside the app",
+    "bannerDescription": "The form has unsaved edits. You can view the differences, load the version from the file, or keep your edits.",
+    "showDiff": "Show differences",
+    "reload": "Reload",
+    "keepMine": "Keep my edits",
+    "reloadTitle": "Reload {{file}}?",
+    "reloadText": "The form will discard unsaved edits and load the version from the file.",
+    "reloadConsequence": "unsaved edits in the form",
+    "reloadKeep": "the file stays as is — the edits were never written to it"
+  },
   "steps": {
     "aria": "Operation steps",
     "statusPending": "pending",

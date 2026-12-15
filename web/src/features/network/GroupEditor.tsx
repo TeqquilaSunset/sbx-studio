@@ -2,7 +2,8 @@
 // хосты построчно с проверкой при вводе, адрес проверки. Сохранение через
 // API с показом ошибок по строкам; удаление с проверкой ссылок (FR-LIB-03).
 // Внешняя часть читает документ запросом, внутренняя форма держит черновик
-// в состоянии — setState только в обработчиках событий.
+// в состоянии — setState только в обработчиках событий. Внешнее изменение
+// файла при несохранённых правках — баннер с различиями (FR-LIB-06).
 
 import { ArrowLeft } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -10,7 +11,13 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError } from '@/shared/api'
-import type { ErrorBody } from '@/shared/api/contracts'
+import type {
+  DocumentEnvelope,
+  ErrorBody,
+  SourceFile,
+} from '@/shared/api/contracts'
+import { readFileSource } from '@/features/images/api'
+import { DiffDialog } from '@/shared/ui/diff-dialog'
 import { ErrorState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -22,6 +29,8 @@ import { deleteNetworkGroup, readNetworkGroup, saveNetworkGroup } from './api'
 import { collectHostIssues } from './host-entry'
 import { HostLines } from './HostLines'
 import { issueText } from './issue-text'
+import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
+import { useExternalChange } from '@/features/library/use-external-change'
 import {
   emptyGroupDocument,
   normalizeGroupDocument,
@@ -67,11 +76,25 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   }
 }
 
+/** Загрузка редактора: документ той версии, с которой прочитан исходник */
+interface GroupLoad {
+  envelope: DocumentEnvelope
+  /** Исходник файла; null — прочитать не удалось */
+  source: SourceFile | null
+}
+
 export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
   const { t } = useTranslation('network')
   const query = useQuery({
     queryKey: ['library', 'network', 'group', id],
-    queryFn: () => readNetworkGroup(id),
+    queryFn: async (): Promise<GroupLoad> => {
+      const envelope = await readNetworkGroup(id)
+      // Исходник той же версии — база различий при внешнем изменении (FR-LIB-06)
+      const source = await readFileSource(`groups/${id}.yaml`).catch(
+        () => null,
+      )
+      return { envelope, source }
+    },
     enabled: !isNew,
   })
 
@@ -82,6 +105,7 @@ export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
         isNew
         initial={emptyGroupDocument('')}
         initialHash={undefined}
+        initialSource={null}
         onBack={onBack}
       />
     )
@@ -118,8 +142,9 @@ export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
   return (
     <GroupForm
       id={id}
-      initial={query.data.document as unknown as NetworkGroupDocument}
-      initialHash={query.data.hash}
+      initial={query.data.envelope.document as unknown as NetworkGroupDocument}
+      initialHash={query.data.envelope.hash}
+      initialSource={query.data.source}
       onBack={onBack}
     />
   )
@@ -130,6 +155,8 @@ interface GroupFormProps {
   isNew?: boolean
   initial: NetworkGroupDocument
   initialHash?: string
+  /** Исходник версии, из которой загружена форма (для различий) */
+  initialSource: SourceFile | null
   onBack: () => void
 }
 
@@ -138,6 +165,7 @@ function GroupForm({
   isNew = false,
   initial,
   initialHash,
+  initialSource,
   onBack,
 }: GroupFormProps) {
   const { t, i18n } = useTranslation('network')
@@ -145,11 +173,42 @@ function GroupForm({
 
   const [draft, setDraft] = useState<NetworkGroupDocument>(initial)
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
+  // Исходник версии, из которой загружена форма: база диалога различий
+  const [baseText, setBaseText] = useState<string | null>(
+    initialSource?.content ?? null,
+  )
   const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [serverIssues, setServerIssues] = useState<ServerIssues | null>(null)
   const [saveError, setSaveError] = useState<ErrorBody | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleteError, setDeleteError] = useState<ErrorBody | null>(null)
+  const [diffOpen, setDiffOpen] = useState(false)
+
+  const sourcePath = `groups/${id}.yaml`
+
+  // FR-LIB-06: файл изменён вне приложения — баннер при несохранённых правках
+  const { external, keepMine, reload, markLoaded } = useExternalChange({
+    isNew,
+    currentHash: initialHash,
+    currentDocument: initial,
+    currentSource: initialSource,
+    dirty,
+    onLoadVersion: (version) => {
+      setDraft(version.document)
+      setBaseHash(version.hash)
+      setBaseText(version.source?.content ?? null)
+      setDirty(false)
+      setServerIssues(null)
+    },
+  })
+
+  // Текущий файл для диалога различий; читается при открытом диалоге
+  const currentSource = useQuery({
+    queryKey: ['library', 'source', sourcePath],
+    queryFn: () => readFileSource(sourcePath),
+    enabled: diffOpen,
+  })
 
   // Проверка при вводе (FR-LIB-04): те же правила, что в check_host_entry ядра
   const clientIssues = useMemo(() => {
@@ -190,6 +249,16 @@ function GroupForm({
       )
       setDraft(saved.document as unknown as NetworkGroupDocument)
       setBaseHash(saved.hash)
+      setDirty(false)
+      markLoaded(saved.hash)
+      // Исходник сохранённой версии — база будущих различий; хеш проверяется:
+      // файл мог измениться снаружи между записью и чтением
+      try {
+        const source = await readFileSource(sourcePath)
+        setBaseText(source.hash === saved.hash ? source.content : null)
+      } catch {
+        setBaseText(null)
+      }
       await queryClient.invalidateQueries({ queryKey: ['library'] })
     } catch (error) {
       if (error instanceof ApiError) {
@@ -268,6 +337,14 @@ function GroupForm({
       </div>
       <p className="sbx-mono sbx-muted m-0 text-base">{`groups/${id}.yaml`}</p>
 
+      {external ? (
+        <ExternalChangeBanner
+          file={sourcePath}
+          onShowDiff={() => setDiffOpen(true)}
+          onReload={reload}
+          onKeepMine={keepMine}
+        />
+      ) : null}
       {saveError ? (
         <ApiErrorCard title={t('editor.saveFailed')} error={saveError} />
       ) : null}
@@ -303,9 +380,10 @@ function GroupForm({
             value={draft.title}
             maxLength={120}
             aria-invalid={clientIssues.title ? true : undefined}
-            onChange={(event) =>
+            onChange={(event) => {
+              setDirty(true)
               setDraft({ ...draft, title: event.target.value })
-            }
+            }}
           />
         </Field>
         <Field
@@ -323,9 +401,10 @@ function GroupForm({
           <Input
             value={draft.comment ?? ''}
             maxLength={500}
-            onChange={(event) =>
+            onChange={(event) => {
+              setDirty(true)
               setDraft({ ...draft, comment: event.target.value })
-            }
+            }}
           />
         </Field>
         <HostLines
@@ -334,6 +413,7 @@ function GroupForm({
           hint={t('editor.hostsHint')}
           placeholder="example.com"
           onChange={(hosts) => {
+            setDirty(true)
             setDraft({ ...draft, hosts })
             setServerIssues(null)
           }}
@@ -356,9 +436,10 @@ function GroupForm({
             value={draft.probe ?? ''}
             placeholder="https://example.com/healthz"
             aria-invalid={clientIssues.probe ? true : undefined}
-            onChange={(event) =>
+            onChange={(event) => {
+              setDirty(true)
               setDraft({ ...draft, probe: event.target.value })
-            }
+            }}
           />
         </Field>
       </div>
@@ -376,6 +457,16 @@ function GroupForm({
         ]}
         nameLabel={t('delete.nameLabel', { id })}
         confirmLabel={t('editor.delete')}
+      />
+      <DiffDialog
+        open={diffOpen}
+        onClose={() => setDiffOpen(false)}
+        path={sourcePath}
+        baseText={baseText}
+        currentText={currentSource.data?.content ?? null}
+        loading={currentSource.isPending}
+        error={currentSource.isError}
+        onRetry={() => void currentSource.refetch()}
       />
     </form>
   )

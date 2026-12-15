@@ -72,7 +72,7 @@ test('настройки: библиотека добавляется в спи�
     page.getByRole('heading', { name: 'Библиотеки образов' }),
   ).toBeVisible()
 
-  await page.getByLabel('Папка').fill('C:/sbx-e2e/library')
+  await page.getByLabel('Папка', { exact: true }).fill('C:/sbx-e2e/library')
   await page.getByRole('button', { name: 'Создать новую' }).click()
 
   // Новая строка таблицы: имя по умолчанию — имя папки. Ячейку имени ищем
@@ -113,7 +113,7 @@ test('настройки: полный проход клавиатурой с в
   ).toBeVisible()
 
   // Папка заполнена: кнопки добавления активны и входят в обход
-  await page.getByLabel('Папка').fill('C:/sbx-e2e/library')
+  await page.getByLabel('Папка', { exact: true }).fill('C:/sbx-e2e/library')
   // Обход содержимого экрана начинается с первого элемента формы настроек
   await page.getByLabel('Язык').focus()
 
