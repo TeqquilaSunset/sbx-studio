@@ -7,7 +7,7 @@
 | `check-doc-links.mjs` | проверка относительных ссылок в документах; запуск: `node tools/check-doc-links.mjs` |
 | `ci_local.py` | локальный прогон заданий `.github/workflows/ci.yml`; запуск: `uv run --no-project --python 3.12 python tools/ci_local.py [--list] [core,web]` |
 | `sync_webui.py` | зеркалирует собранный интерфейс `web/dist` в `core/sbx_studio/webui` (копия и удаление устаревшего; `__init__.py` пакета и `__pycache__` не трогает). Запуск из корня: `uv run --no-project --python 3.12 python tools/sync_webui.py`, сверка без записи — `--check` (код 1 — расходится). Перед сборкой ядра нужен `pnpm --dir web install --frozen-lockfile && pnpm --dir web build` |
-| `checks/` | разовые проверки глав (CH-03, CH-18, CH-19), у каждой свой `RESULTS.md` |
+| `checks/` | разовые проверки этапа (CH-01, 03, 04, 05, 11, 12, 17, 18, 19, 26 и `builder_driver` — выбор сборщика buildx), у каждой свой `RESULTS.md`; `fake_core.py` — подделка ядра для тестов пусковых команд |
 | `lab/nexus/` | стенд Nexus Repository 3 для проверок CH-20…CH-25, см. `tools/lab/nexus/README.md` |
 
 `ci_local.py` без аргументов запускает все задания, `--list` печатает шаги без выполнения,
