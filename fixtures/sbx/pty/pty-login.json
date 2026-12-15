@@ -1,0 +1,30 @@
+{
+  "comment": "Транскрипт sbx login для демо-режима (FR-ONB-04): порядок и формулировки строк сняты пробой sbx login v0.56.0 в псевдотерминале (WinPTY) и строками самого CLI. Имя пользователя и одноразовые коды устройств заменены заглушками, личные данные не записываются.",
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "recordedAt": "2026-12-15T12:00:00Z",
+  "exitCode": 0,
+  "lines": [
+    { "delayMs": 300, "text": "  Your browser will now be opened to:" },
+    {
+      "delayMs": 200,
+      "text": "  https://login.docker.com/activate?user_code=XXXX-XXXX"
+    },
+    {
+      "delayMs": 300,
+      "text": "  Your one-time device confirmation code is: XXXX-XXXX"
+    },
+    {
+      "delayMs": 250,
+      "text": "  Complete sign-in in your browser, then return to this terminal."
+    },
+    { "delayMs": 400, "text": "  Waiting for authentication..." },
+    { "delayMs": 600, "text": "" },
+    { "delayMs": 100, "text": "  You are signed in [username: sbx-studio-demo]" },
+    {
+      "delayMs": 150,
+      "text": "    Governance:  Not active; sandboxes use local policies"
+    }
+  ],
+  "redactions": ["device codes replaced with XXXX-XXXX", "username replaced with sbx-studio-demo"]
+}

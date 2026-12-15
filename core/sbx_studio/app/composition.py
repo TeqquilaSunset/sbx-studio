@@ -39,6 +39,7 @@ from sbx_studio.app.demo import (
     ensure_demo_library,
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
+from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
     HttpAssetFetcher,
@@ -362,6 +363,8 @@ def compose(
             runner = ProcessRunner()
             client = SbxClient(runner=runner)
         capabilities = _make_capabilities(state.config.data_dir, client, runner)
+    # Вход в Docker (FR-ONB-04): служба, маршруты и закрытие сессии на остановке.
+    login = build_login_part(state, publish=bridge.publish, client=client)
     if client is not None:
         pollers = [
             SubscriptionPoller(
@@ -433,6 +436,7 @@ def compose(
         """До строки готовности: демо-библиотека, восстановление, история, `sbx`, опрос."""
         nonlocal prune_task
         bridge.attach(asyncio.get_running_loop())
+        await login.startup()
         if state.demo:
             # Копия демо-библиотеки и регистрация — до слежения за файлами (10.12).
             await asyncio.to_thread(_ensure_demo_library, state)
@@ -447,7 +451,8 @@ def compose(
             poller.start()
 
     async def shutdown() -> None:
-        """После закрытия сокета: опрос, суточная задача, история, слежение."""
+        """После закрытия сокета: вход, «Доктор», опрос, суточная задача, история, слежение."""
+        await login.shutdown()
         await diagnostics.stop()
         for poller in pollers:
             await poller.stop()
@@ -467,7 +472,7 @@ def compose(
         library_service=library,
         render=render,
         sbx_provider=status,
-        routers=_versioned_routers(engine, hub, library, render, diagnostics.router),
+        routers=_versioned_routers(engine, hub, library, render, diagnostics.router, login.router),
         startup=startup,
         shutdown=shutdown,
     )
@@ -565,8 +570,9 @@ def _versioned_routers(
     library: LibraryService,
     render: RenderGateway,
     diagnostics: APIRouter,
+    login_router: APIRouter,
 ) -> list[APIRouter]:
-    """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер.
+    """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер, вход, диагностика.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -585,4 +591,5 @@ def _versioned_routers(
     versioned.include_router(build_render_router(render), prefix=API_VERSION_PREFIX)
     # Часть «Доктор»: состояние окружения, отчёт diagnose, журнал демона.
     versioned.include_router(diagnostics, prefix=API_VERSION_PREFIX)
+    versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
     return [versioned]

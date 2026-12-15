@@ -8,6 +8,7 @@ import type { QueryClient } from '@tanstack/react-query'
 
 import type { EventConnectionState, EventsConnection, SbxApi } from './client'
 import type {
+  LoginEventData,
   NotifyData,
   Operation,
   SbxEvent,
@@ -23,10 +24,28 @@ export const queryKeys = {
   operations: ['operations', 'list'] as const,
   operation: (id: string) => ['operations', 'detail', id] as const,
   notifications: ['notifications'] as const,
+  login: ['login'] as const,
 }
 
 export type LogListener = (line: LogLine) => void
 export type ResyncListener = () => void
+export type LoginEventListener = (event: LoginEventData) => void
+
+/** Шина событий входа: вывод терминала и смена состояния сессии (тема `login`) */
+export class LoginEventBus {
+  private listeners = new Set<LoginEventListener>()
+
+  subscribe(listener: LoginEventListener): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  publish(event: LoginEventData) {
+    this.listeners.forEach((listener) => listener(event))
+  }
+}
 
 /** Шина строк журнала и сигналов перечитывания — между событиями и просмотром */
 export class OperationLogBus {
@@ -100,6 +119,7 @@ export class ConnectionStore {
 export interface EventBridge {
   connection: EventsConnection
   logBus: OperationLogBus
+  loginBus: LoginEventBus
   connectionStore: ConnectionStore
   /** Последний полученный seq — для переподключения с `since` */
   getLastSeq(): number | null
@@ -130,6 +150,7 @@ export function applyOperation(
 /** Подключает поток событий к кешу запросов и шинам; возвращает мост */
 export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
   const logBus = new OperationLogBus()
+  const loginBus = new LoginEventBus()
   const connectionStore = new ConnectionStore()
   const connection = api.connectEvents()
 
@@ -169,12 +190,20 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
           )
           break
         }
+        case 'login': {
+          const payload = event.data as Partial<LoginEventData> | null
+          if (payload && typeof payload === 'object' && payload.session) {
+            loginBus.publish(payload as LoginEventData)
+          }
+          break
+        }
       }
     },
     onReset() {
       // Буфер сервера не покрывает разрыв: перечитываем состояние и журналы
       void queryClient.invalidateQueries({ queryKey: ['operations'] })
       void queryClient.invalidateQueries({ queryKey: queryKeys.status })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.login })
       logBus.publishResync()
     },
     onStateChange(state) {
@@ -187,6 +216,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
   return {
     connection,
     logBus,
+    loginBus,
     connectionStore,
     getLastSeq: () => connection.getLastSeq(),
     close: () => connection.close(),

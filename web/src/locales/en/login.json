@@ -1,0 +1,29 @@
+{
+  "title": "Docker sign-in",
+  "widgetLabel": "Sign-in terminal",
+  "intro": "Sign-in runs in a terminal inside the app: sbx login prints a link, the browser confirms sign-in, and sbx diagnose checks the result. The wait is at most 5 minutes.",
+  "status": {
+    "none": "Not authorized",
+    "pending": "Waiting for sign-in",
+    "authenticated": "Signed in",
+    "failed": "Sign-in failed",
+    "expired": "Sign-in timed out",
+    "cancelled": "Sign-in cancelled"
+  },
+  "actions": {
+    "start": "Start sign-in",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "openAuthPage": "Open sign-in page"
+  },
+  "terminal": {
+    "label": "Sign-in terminal output",
+    "inputLabel": "Sign-in terminal input",
+    "inputPlaceholder": "Type a line and press Enter; Ctrl+C to interrupt",
+    "empty": "The terminal is empty",
+    "waiting": "Starting sbx login…"
+  },
+  "error": {
+    "title": "Sign-in error"
+  }
+}

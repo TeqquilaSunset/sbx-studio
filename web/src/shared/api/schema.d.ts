@@ -537,6 +537,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Login Session
+         * @description Последняя или активная сессия; входа не было — `null` (после перезагрузки).
+         */
+        get: operations["get_login_session_api_v1_system_login_get"];
+        put?: never;
+        /**
+         * Start Login
+         * @description Начать вход: `sbx login` в псевдотерминале (FR-ONB-04).
+         */
+        post: operations["start_login_api_v1_system_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/login/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Login Session By Id
+         * @description Сессия по идентификатору; неизвестная — 404.
+         */
+        get: operations["get_login_session_by_id_api_v1_system_login__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/login/{session_id}/input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Login Input
+         * @description Отправить ввод в терминал сессии (в том числе `\u0003` — Ctrl+C).
+         */
+        post: operations["post_login_input_api_v1_system_login__session_id__input_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/login/{session_id}/resize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Login Resize
+         * @description Изменить размер терминала сессии.
+         */
+        post: operations["post_login_resize_api_v1_system_login__session_id__resize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/login/{session_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Login Cancel
+         * @description Отменить вход: Ctrl+C, затем закрытие сессии; статус `cancelled`.
+         */
+        post: operations["post_login_cancel_api_v1_system_login__session_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -901,6 +1005,48 @@ export interface components {
              * @default 30
              */
             retentionDays: number;
+        };
+        /**
+         * LoginInputBody
+         * @description Ввод терминала: строка или `\u0003` — прерывание (Ctrl+C).
+         */
+        LoginInputBody: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * LoginResizeBody
+         * @description Размер терминала в символах; пределы — разумный экран, не окно браузера.
+         */
+        LoginResizeBody: {
+            /** Cols */
+            cols: number;
+            /** Rows */
+            rows: number;
+        };
+        /**
+         * LoginSessionInfo
+         * @description Сессия входа: состояние, ссылка, времена, ошибка и хвост вывода (10.9).
+         */
+        LoginSessionInfo: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "authenticated" | "failed" | "expired" | "cancelled";
+            /** Authurl */
+            authUrl?: string | null;
+            /** Startedat */
+            startedAt: string;
+            /** Expiresat */
+            expiresAt?: string | null;
+            /** Finishedat */
+            finishedAt?: string | null;
+            error?: components["schemas"]["ErrorBody"] | null;
+            /** Tail */
+            tail?: string[];
         };
         /**
          * Operation
@@ -2153,6 +2299,182 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DaemonLogTail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_login_session_api_v1_system_login_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginSessionInfo"] | null;
+                };
+            };
+        };
+    };
+    start_login_api_v1_system_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginSessionInfo"];
+                };
+            };
+        };
+    };
+    get_login_session_by_id_api_v1_system_login__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginSessionInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_login_input_api_v1_system_login__session_id__input_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginInputBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_login_resize_api_v1_system_login__session_id__resize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginResizeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_login_cancel_api_v1_system_login__session_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginSessionInfo"];
                 };
             };
             /** @description Validation Error */

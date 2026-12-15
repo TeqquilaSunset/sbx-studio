@@ -31,6 +31,11 @@ export type {
   LibraryCreateRequest,
   LibraryOut,
   LibraryRef,
+  LoginEventData,
+  LoginInputBody,
+  LoginResizeBody,
+  LoginSessionInfo,
+  LoginStatus,
   LogLine,
   LogPage,
   LogStream,
@@ -61,13 +66,16 @@ export type { paths } from './schema'
 export {
   applyOperation,
   ConnectionStore,
+  LoginEventBus,
   OperationLogBus,
   queryKeys,
   wireEvents,
   type EventBridge,
   type LogListener,
+  type LoginEventListener,
   type ResyncListener,
 } from './events'
+export type { LoginApi } from './domains/login'
 export {
   mergeOperation,
   mergeOperationLists,

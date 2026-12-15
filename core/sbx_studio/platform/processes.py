@@ -55,6 +55,22 @@ TREE_KILL_TIMEOUT_S = 5.0
 ORPHAN_CHECK_TIMEOUT_S = 3.0
 
 
+def build_child_env(env_extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Окружение дочернего процесса: наследование, добавления TD-04 (проверка CH-18).
+
+    Переменные ядра (``SBX_STUDIO_*``) дочернему CLI не нужны и не должны
+    просачиваться (10.3.3, NFR-SEC-07). Общий для процессов и псевдотерминала
+    (``platform.pty``) сборщик окружения.
+    """
+    env = os.environ.copy()
+    if env_extra:
+        env.update(env_extra)
+    for key in [name for name in env if name.startswith("SBX_STUDIO_")]:
+        del env[key]
+    env.update(ADDED_ENV)
+    return env
+
+
 def _process_create_time(pid: int) -> float | None:
     """Время создания процесса по PID; процесс исчез или недоступен — ``None``."""
     try:
@@ -265,15 +281,10 @@ class _Execution:
     # --- запуск ------------------------------------------------------------
 
     def spawn(self) -> None:
-        env = os.environ.copy()
-        if self._env_extra:
-            env.update(self._env_extra)
         # Переменные ядра (SBX_STUDIO_*) дочернему CLI не нужны и не должны
         # просачиваться: пропуск запуска даёт остановку ядра и выпуск билетов
         # (10.3.3, NFR-SEC-07; клиенту достаточно наследованного окружения — CH-18).
-        for key in [name for name in env if name.startswith("SBX_STUDIO_")]:
-            del env[key]
-        env.update(ADDED_ENV)
+        env = build_child_env(self._env_extra)
 
         self._started_at = time.monotonic()
         # stdin — всегда канал, никогда не терминал и не NUL (символьное устройство):
