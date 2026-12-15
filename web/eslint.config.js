@@ -29,13 +29,37 @@ export default tseslint.config(
     rules: {
       'react-refresh/only-export-components': [
         'warn',
-        { allowConstantExport: true, allowExportNames: ['buttonVariants'] },
+        {
+          allowConstantExport: true,
+          allowExportNames: [
+            'buttonVariants',
+            'useTheme',
+            'useAccent',
+            'useLanguage',
+            'useFieldAria',
+          ],
+        },
       ],
     },
   },
   reactHooks.configs.flat['recommended-latest'],
   // Пользовательские строки только из словаря локализации (NFR-L10N-02)
   i18next.configs['flat/recommended'],
+  {
+    // Тестам строки допустимы: там проверяются сами тексты словаря
+    files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', 'src/test/**'],
+    rules: {
+      'i18next/no-literal-string': 'off',
+    },
+  },
+  {
+    // Файлы соседних исполнителей до их перехода на словари (T-1.7.5):
+    // features, api-клиент и домашняя страница исключены из правила точечно
+    files: ['src/features/**', 'src/shared/api/**', 'src/pages/home.tsx'],
+    rules: {
+      'i18next/no-literal-string': 'off',
+    },
+  },
   {
     // Конфиги, скрипты и e2e-тесты выполняются в Node
     files: ['*.config.{js,mjs,ts}', 'scripts/**/*.mjs', 'e2e/**/*.ts'],

@@ -1,28 +1,35 @@
 """HTTP-клиент ядра и загрузка ассетов (4.4, 4.13; FR-IMG-10, NFR-CMP-06, NFR-SEC-11).
 
 Единая точка всех собственных сетевых запросов ядра: системный прокси
-(`urllib.request.getproxies()` — переменные окружения и реестр Windows),
-системное хранилище доверия (truststore — работает за корпоративным прокси
-с подменой TLS), таймауты и сокрытие секретов в журналах запросов через
-`SecretScrubber`. При импорте модуля никаких запросов не делается; исходящие
-запросы допустимы только из перечня 4.13.
+(`urllib.request.getproxies()` — переменные окружения и реестр Windows) с
+правилами обхода (`proxy_bypass()` — `no_proxy` и список исключений Windows,
+включая `<local>`), системное хранилище доверия (truststore — работает
+за корпоративным прокси с подменой TLS), таймауты и сокрытие секретов
+в журналах запросов через `SecretScrubber`. При импорте модуля никаких
+запросов не делается; исходящие запросы допустимы только из перечня 4.13.
 """
 
 from __future__ import annotations
 
 import asyncio
+import fnmatch
 import hashlib
+import ipaddress
 import logging
 import os
+import re
+import ssl
 import time
 from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.request import getproxies
+from urllib.request import getproxies, proxy_bypass
 
 import httpx
 import truststore
 
+from sbx_studio import __version__
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
@@ -37,6 +44,10 @@ STALL_TIMEOUT = 15.0
 _CHUNK_SIZE = 64 * 1024
 # Прогресс отдаётся не чаще этого интервала, с (события EV-asset.progress).
 _PROGRESS_INTERVAL = 0.25
+# Атомарная замена цели: на Windows её может держать антивирус или индексатор.
+_REPLACE_ATTEMPTS = 6
+_REPLACE_DELAY = 1.0
+_USER_AGENT = f"sbx-studio/{__version__}"
 
 
 class DownloadProgress(CamelModel):
@@ -48,44 +59,154 @@ class DownloadProgress(CamelModel):
     stalled: bool = False
 
 
-def proxy_mounts(proxies: Mapping[str, str | None]) -> dict[str, httpx.AsyncHTTPTransport]:
-    """Монтирования httpx из словаря вида `urllib.request.getproxies()`.
+def getproxies_all() -> dict[str, str]:
+    """Системные прокси: окружение плюс реестр Windows (`getproxies()`)."""
+    proxies = getproxies()
+    return {key: value for key, value in proxies.items() if isinstance(value, str)}
 
-    Ключи "http"/"https" дают прокси-транспорт для соответствующих схем;
-    ключ "no" (список через запятую) даёт прямые монтирования для хостов:
-    запись с ведущей точкой означает суффикс домена (".local" -> "*.local").
-    Записи no_proxy с масками сетей httpx не понимает — они пропускаются.
+
+def proxy_urls(proxies: Mapping[str, str | None]) -> dict[str, str]:
+    """Адреса прокси по схеме запроса; SOCKS не поддерживается и пропускается."""
+    urls: dict[str, str] = {}
+    for scheme in ("all", "http", "https"):
+        url = proxies.get(scheme)
+        if not url:
+            continue
+        if url.partition("://")[0].startswith("socks"):
+            logger.warning("SOCKS proxy is not supported, connecting directly: %s", scheme)
+            continue
+        if "://" not in url:  # как у urllib: адрес без схемы — HTTP-прокси
+            url = f"http://{url}"
+        urls[scheme] = url
+    return urls
+
+
+def is_loopback(host: str) -> bool:
+    """Петлевой адрес или `localhost` — всегда напрямую, независимо от правил ОС."""
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def bypass_from_list(host: str, no_value: str | None) -> bool:
+    """Обходить ли прокси для хоста по списку исключений (`no_proxy`).
+
+    Разделители — запятая или точка с запятой. Записи: `<local>` (имя без точки),
+    маски с `*` и `?`, сеть с маской (`10.0.0.0/8`), ведущая точка — суффикс
+    домена (`.corp.local`); порт в записи не учитывается. Имя хоста в адрес
+    не разрешается — сопоставляются только записи с именами и сетями.
     """
-    mounts: dict[str, httpx.AsyncHTTPTransport] = {}
-    for scheme in ("http", "https"):
-        proxy_url = proxies.get(scheme)
-        if proxy_url:
-            mounts[f"{scheme}://"] = httpx.AsyncHTTPTransport(proxy=proxy_url)
-    for host in _no_proxy_hosts(proxies.get("no")):
-        pattern = f"*{host}" if host.startswith(".") else host
-        mounts.setdefault(f"all://{pattern}", httpx.AsyncHTTPTransport())
-    return mounts
+    if not no_value or not host:
+        return False
+    target = host.lower()
+    try:
+        address: ipaddress.IPv4Address | ipaddress.IPv6Address | None = ipaddress.ip_address(target)
+    except ValueError:
+        address = None
+    for raw in re.split(r"[;,]", no_value):
+        entry = raw.strip().lower()
+        if not entry:
+            continue
+        if entry == "<local>":
+            if "." not in target:
+                return True
+            continue
+        if "://" in entry:
+            entry = entry.partition("://")[2]
+        if entry.count(":") == 1:  # host:port
+            entry = entry.partition(":")[0]
+        elif entry.startswith("["):  # [v6]:port
+            entry = entry.partition("]")[0].lstrip("[")
+        if entry.startswith("*."):  # поддомены вместе с самим доменом — как ведущая точка
+            entry = entry[1:]
+        if "/" in entry:
+            if address is not None and _in_network(address, entry):
+                return True
+        elif any(char in entry for char in "*?["):
+            if fnmatch.fnmatchcase(target, entry):
+                return True
+        elif entry.startswith("."):
+            if target.endswith(entry) or target == entry[1:]:
+                return True
+        elif target == entry:
+            return True
+    return False
 
 
-def _no_proxy_hosts(no_value: str | None) -> list[str]:
-    if not no_value:
-        return []
-    return [entry.strip() for entry in no_value.split(",") if entry.strip() and "/" not in entry]
+def _in_network(address: ipaddress.IPv4Address | ipaddress.IPv6Address, cidr: str) -> bool:
+    try:
+        network = ipaddress.ip_network(cidr, strict=False)
+    except ValueError:
+        return False
+    if network.version != address.version:
+        return False
+    return int(network.network_address) <= int(address) <= int(network.broadcast_address)
+
+
+class ProxyRoutingTransport(httpx.AsyncBaseTransport):
+    """Маршрутизация запросов: через прокси по схеме или напрямую по правилу обхода.
+
+    Решение принимается по хосту запроса до соединения; петлевые адреса всегда
+    идут напрямую. Правило обхода выполняется в потоке: чтение реестра и
+    разрешение имён могут блокировать. Контекст доверия общий для всех
+    транспортов — иначе за прокси проверка сертификата пойдёт мимо системы.
+    """
+
+    def __init__(
+        self,
+        proxies: Mapping[str, str],
+        bypass: Callable[[str], bool] | None = None,
+        *,
+        limits: httpx.Limits = DEFAULT_LIMITS,
+        verify: ssl.SSLContext,
+        transport_factory: Callable[..., httpx.AsyncBaseTransport] = httpx.AsyncHTTPTransport,
+    ) -> None:
+        self._bypass = bypass
+        self._direct = transport_factory(limits=limits, verify=verify)
+        self._proxied = {
+            scheme: transport_factory(limits=limits, verify=verify, proxy=url)
+            for scheme, url in proxies.items()
+        }
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        transport: httpx.AsyncBaseTransport = (
+            self._proxied.get(request.url.scheme) or self._proxied.get("all") or self._direct
+        )
+        use_proxy = transport is not self._direct and not is_loopback(host)
+        if use_proxy and self._bypass is not None:
+            use_proxy = not await asyncio.to_thread(self._bypass, host)
+        if not use_proxy:
+            transport = self._direct
+        return await transport.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        await self._direct.aclose()
+        for transport in self._proxied.values():
+            await transport.aclose()
 
 
 def _scrubbing_hooks(scrubber: SecretScrubber | None) -> SimpleNamespace:
-    """Хуки события httpx: адреса и заголовки проходят через SecretScrubber (NFR-SEC-07)."""
+    """Хуки события httpx: адреса проходят через SecretScrubber (NFR-SEC-07).
+
+    Без переданного фильтра создаётся свой: сокрытие не должно отключаться
+    тем, что фильтр забыли передать.
+    """
+    active = scrubber if scrubber is not None else SecretScrubber()
 
     def hide(text: str) -> str:
-        return scrubber.hide(text) if scrubber is not None else text
+        return active.hide(text)
 
     async def log_request(request: httpx.Request) -> None:
-        headers = "; ".join(f"{name}: {value}" for name, value in request.headers.items())
+        # Значения заголовков не журналируются вовсе: ключ может приехать в любом из них.
         logger.debug(
-            "http request %s %s | %s",
+            "http request %s %s | headers: %s",
             request.method,
             hide(str(request.url)),
-            hide(headers),
+            ", ".join(sorted(request.headers.keys())),
         )
 
     async def log_response(response: httpx.Response) -> None:
@@ -108,19 +229,28 @@ def create_client(
     """Фабрика для всех собственных запросов ядра (стек 4.4).
 
     Прокси берутся из `urllib.request.getproxies()` (окружение плюс системный
-    прокси Windows); `proxies` подменяет их в тестах. Доверие — системное
-    хранилище (truststore), поэтому корпоративная подмена TLS не ломает запросы
-    (NFR-CMP-06). `trust_env=False`: окружение уже учтено в getproxies().
+    прокси Windows), правила обхода — из `proxy_bypass()` (`no_proxy`, список
+    исключений Windows); `proxies` подменяет их в тестах (ключ "no" — список
+    обхода). Доверие — системное хранилище (truststore) с проверкой имени,
+    поэтому корпоративная подмена TLS не ломает запросы (NFR-CMP-06).
+    `trust_env=False`: окружение уже учтено в getproxies().
     """
     if proxies is None:
         proxies = dict(getproxies_all())
-    mounts = proxy_mounts(proxies)
+        bypass: Callable[[str], bool] | None = proxy_bypass
+    else:
+        no_value = proxies.get("no")
+        bypass = None if no_value is None else partial(bypass_from_list, no_value=no_value)
+    urls = proxy_urls(proxies)
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    transport = ProxyRoutingTransport(urls, bypass, limits=limits, verify=context) if urls else None
     hooks = _scrubbing_hooks(scrubber)
     return httpx.AsyncClient(
-        verify=truststore.SSLContext(),
+        verify=context,
         timeout=timeout,
         limits=limits,
-        mounts=mounts or None,
+        transport=transport,
+        headers={"User-Agent": _USER_AGENT},
         follow_redirects=True,
         trust_env=False,
         event_hooks={
@@ -130,18 +260,13 @@ def create_client(
     )
 
 
-def getproxies_all() -> dict[str, str]:
-    """Системные прокси: окружение плюс реестр Windows (`getproxies()`)."""
-    proxies = getproxies()
-    return {key: value for key, value in proxies.items() if isinstance(value, str)}
-
-
 class _ProgressTracker:
     """Счётчик прогресса: скорость между соседними событиями и состояние «стоит».
 
     «Качается» и «стоит» — различимые состояния (FR-IMG-10): простой дольше
     `stall_timeout` включает `stalled`, не обрывая загрузку; новые байты
-    выключают его. Мониторинг идёт фоновой задачей; события отдаются не чаще
+    выключают его. Мониторинг идёт фоновой задачей с момента запроса (простой
+    возможен ещё до ответа сервера); события отдаются не чаще
     `_PROGRESS_INTERVAL`, скорость считается между соседними отдачами.
     """
 
@@ -160,12 +285,18 @@ class _ProgressTracker:
         self._stalled = False
         self._watcher: asyncio.Task[None] | None = None
 
-    def start(self, total_hint: int | None, offset: int) -> None:
-        self.close()  # повторный старт (ретрай после 416) не должен копить мониторы
+    def start(self, offset: int) -> None:
+        """Новый отсчёт (начало загрузки, перезапуск после 416 или после сбоя хеша)."""
+        self.close()  # повторный старт не должен копить мониторы
         self._done = offset
-        self._total = total_hint + offset if total_hint is not None else None
+        self._total = None
+        self._stalled = False
+        self._last_change = time.monotonic()
         if self._callback is not None:
             self._watcher = asyncio.get_running_loop().create_task(self._watch())
+
+    def set_total(self, total: int | None) -> None:
+        self._total = total
 
     def touch(self, nbytes: int) -> None:
         """Новые байты записаны; при выходе из «стоит» событие отдаётся сразу."""
@@ -180,6 +311,7 @@ class _ProgressTracker:
     def close(self) -> None:
         if self._watcher is not None:
             self._watcher.cancel()
+            self._watcher = None
 
     def finish(self) -> None:
         """Финальное событие: не «стоит», полный счётчик."""
@@ -215,6 +347,18 @@ class _ProgressTracker:
                 self._emit()
 
 
+async def _replace_file(source: Path, destination: Path) -> None:
+    """Атомарная замена с повтором: цель на Windows может быть занята на время."""
+    for attempt in range(_REPLACE_ATTEMPTS):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_ATTEMPTS - 1:
+                raise
+            await asyncio.sleep(_REPLACE_DELAY)
+
+
 async def download_asset(
     client: httpx.AsyncClient,
     url: str,
@@ -234,6 +378,8 @@ async def download_asset(
       не обрывая загрузку);
     - докачка: частичный файл `<цель>.part` продолжается запросом `Range`;
       если сервер не поддерживает диапазоны, загрузка начинается заново;
+      если после докачки хеш не сошёлся (ресурс изменили), загрузка один раз
+      повторяется с нуля;
     - отмена: `asyncio`-отмена закрывает поток и сохраняет `.part` для докачки;
     - успех: хеш сверяется с `expected_digest`, `.part` атомарно переименовывается
       в `destination` (`os.replace`).
@@ -241,67 +387,96 @@ async def download_asset(
     """
     part = destination.with_name(destination.name + ".part")
     tracker = _ProgressTracker(progress, stall_timeout)
-    hasher = hashlib.new(algorithm)
-    offset = 0
-    if resume and part.exists():
-        offset = part.stat().st_size
-        _resume_hash(part, hasher)
-    try:
-        while True:
-            headers = {"Range": f"bytes={offset}-"} if offset else None
-            async with client.stream("GET", url, headers=headers) as response:
-                if response.status_code == 416 and offset:
-                    # Частичный файл длиннее, чем ресурс: начинаем заново.
-                    offset = 0
-                    hasher = hashlib.new(algorithm)
-                    continue
-                if offset and response.status_code == 200:
-                    # Диапазоны не поддержаны: перезаписываем частичный файл.
-                    offset = 0
-                    hasher = hashlib.new(algorithm)
-                if response.status_code != 206 and response.status_code != 200:
-                    raise CodeError(
-                        ErrorBody(
-                            code="asset.download.failed",
-                            technical=f"GET {url} failed with {response.status_code}",
-                            params={"status": response.status_code, "url": url},
+    expected = expected_digest.strip().lower()
+    for attempt in range(2):
+        offset = 0
+        hasher = hashlib.new(algorithm)
+        if resume and attempt == 0 and part.exists():
+            offset = part.stat().st_size
+            _resume_hash(part, hasher)
+        resumed = offset > 0
+        tracker.start(offset)
+        try:
+            while True:
+                headers = {"Range": f"bytes={offset}-"} if offset else None
+                async with client.stream("GET", url, headers=headers) as response:
+                    if response.status_code == 416 and offset:
+                        # Частичный файл длиннее, чем ресурс: начинаем заново.
+                        offset = 0
+                        hasher = hashlib.new(algorithm)
+                        tracker.start(0)
+                        continue
+                    if offset and response.status_code == 200:
+                        # Диапазоны не поддержаны: перезаписываем частичный файл.
+                        offset = 0
+                    elif offset and not _range_starts_at(response, offset):
+                        # Сервер отдал не тот диапазон: начинать заново, а не пришивать чужие байты.
+                        offset = 0
+                    if offset == 0 and resumed:
+                        hasher = hashlib.new(algorithm)
+                        tracker.start(0)
+                    if response.status_code != 206 and response.status_code != 200:
+                        raise CodeError(
+                            ErrorBody(
+                                code="asset.download.failed",
+                                technical=f"GET {url} failed with {response.status_code}",
+                                params={"status": response.status_code, "url": url},
+                            )
                         )
-                    )
-                total = response.headers.get("Content-Length")
-                tracker.start(int(total) if total and total.isdigit() else None, offset)
-                mode = "ab" if offset else "wb"
-                with part.open(mode) as sink:
-                    async for chunk in response.aiter_bytes(chunk_size):
-                        sink.write(chunk)
-                        hasher.update(chunk)
-                        tracker.touch(len(chunk))
-                break
-    except asyncio.CancelledError:
-        # Отмена: `.part` остаётся на месте для докачки при возобновлении.
-        raise
-    except httpx.RequestError as error:
-        raise CodeError(
-            ErrorBody(
-                code="asset.download.failed",
-                technical=f"GET {url} failed: {type(error).__name__}: {error}",
-                params={"url": url, "reason": type(error).__name__},
-            )
-        ) from error
-    finally:
-        tracker.close()
-    actual = hasher.hexdigest()
-    if actual != expected_digest.lower():
+                    total = response.headers.get("Content-Length")
+                    tracker.set_total(int(total) + offset if total and total.isdigit() else None)
+                    mode = "ab" if offset else "wb"
+                    with part.open(mode) as sink:
+                        async for chunk in response.aiter_bytes(chunk_size):
+                            sink.write(chunk)
+                            hasher.update(chunk)
+                            tracker.touch(len(chunk))
+                        # Данные должны дойти до диска до переименования цели.
+                        sink.flush()
+                        await asyncio.to_thread(os.fsync, sink.fileno())
+                    break
+        except asyncio.CancelledError:
+            # Отмена: `.part` остаётся на месте для докачки при возобновлении.
+            raise
+        except httpx.RequestError as error:
+            raise CodeError(
+                ErrorBody(
+                    code="asset.download.failed",
+                    technical=f"GET {url} failed: {type(error).__name__}: {error}",
+                    params={"url": url, "reason": type(error).__name__},
+                )
+            ) from error
+        finally:
+            tracker.close()
+        actual = hasher.hexdigest()
+        if actual == expected:
+            break
         part.unlink(missing_ok=True)
-        raise CodeError(
-            ErrorBody(
-                code="asset.hash.mismatch",
-                technical=f"digest mismatch for {url}: expected {expected_digest}, got {actual}",
-                params={"expected": expected_digest, "actual": actual, "algorithm": algorithm},
+        if not resumed:
+            raise CodeError(
+                ErrorBody(
+                    code="asset.hash.mismatch",
+                    technical=(
+                        f"digest mismatch for {url}: expected {expected_digest}, got {actual}"
+                    ),
+                    params={"expected": expected_digest, "actual": actual, "algorithm": algorithm},
+                )
             )
-        )
+        # Ресурс изменили после начала загрузки: повторить с нуля.
     tracker.finish()
-    os.replace(part, destination)  # атомарная замена: цель появляется целиком
+    await _replace_file(part, destination)  # атомарная замена: цель появляется целиком
     return destination
+
+
+def _range_starts_at(response: httpx.Response, offset: int) -> bool:
+    """Ответ 206 продолжает частичный файл с нужной позиции (сверка по Content-Range)."""
+    value = response.headers.get("Content-Range")
+    if value is None:
+        return True  # заголовка нет — доверяем запросу; хеш всё равно проверит целое
+    try:
+        return int(value.removeprefix("bytes").partition("-")[0].strip()) == offset
+    except ValueError:
+        return False
 
 
 def _resume_hash(part: Path, hasher: hashlib._Hash) -> None:
@@ -316,8 +491,11 @@ __all__ = [
     "DEFAULT_TIMEOUT",
     "STALL_TIMEOUT",
     "DownloadProgress",
+    "ProxyRoutingTransport",
+    "bypass_from_list",
     "create_client",
     "download_asset",
     "getproxies_all",
-    "proxy_mounts",
+    "is_loopback",
+    "proxy_urls",
 ]

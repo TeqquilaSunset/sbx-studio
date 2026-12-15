@@ -11,7 +11,8 @@
     "build": "node scripts/build.mjs",
     "start": "electron .",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:security": "node scripts/check-security.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

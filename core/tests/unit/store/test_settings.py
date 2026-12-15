@@ -64,14 +64,43 @@ def test_corrupt_file_is_set_aside_and_defaults_used(tmp_path: Path) -> None:
     assert len(backups) == 1
 
 
-def test_unknown_field_from_newer_version_is_ignored(tmp_path: Path) -> None:
+def test_unknown_fields_and_newer_version_survive_writes(tmp_path: Path) -> None:
+    """Файл более новой версии читается и переживает запись: после возврата к старой
+    версии приложения и обратно ничего не теряется."""
+    store_path = tmp_path / "data" / "settings.json"
+    store_path.parent.mkdir(parents=True)
+    future = {"deep": [1, 2]}
+    store_path.write_text(
+        json.dumps({"version": 2, "theme": "dark", "futureField": future}), encoding="utf-8"
+    )
+    store = SettingsStore(store_path)
+
+    store.update(lambda s: setattr(s, "accent", "teal"))
+    on_disk = json.loads(store.path.read_text(encoding="utf-8"))
+
+    assert on_disk["version"] == 2
+    assert on_disk["futureField"] == future
+    assert on_disk["theme"] == "dark"
+    assert on_disk["accent"] == "teal"
+    assert store.data.theme == "dark"
+    assert list(store.path.parent.glob("settings.json.corrupt-*")) == []
+
+
+@pytest.mark.parametrize("version", [0, -1, "one", None])
+def test_invalid_version_is_set_aside(tmp_path: Path, version: object) -> None:
     store = _store(tmp_path)
     store.path.parent.mkdir(parents=True)
-    store.path.write_text(
-        json.dumps({"version": 1, "theme": "dark", "futureField": 1}), encoding="utf-8"
-    )
+    store.path.write_text(json.dumps({"version": version}), encoding="utf-8")
+    assert SettingsStore(store.path).data == Settings()
+    assert len(list(store.path.parent.glob("settings.json.corrupt-*"))) == 1
 
-    assert SettingsStore(store.path).data.theme == "dark"
+
+def test_non_object_file_is_set_aside(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.path.parent.mkdir(parents=True)
+    store.path.write_text("[1, 2]", encoding="utf-8")
+    assert SettingsStore(store.path).data == Settings()
+    assert len(list(store.path.parent.glob("settings.json.corrupt-*"))) == 1
 
 
 def test_current_library_always_points_to_existing_entry(tmp_path: Path) -> None:

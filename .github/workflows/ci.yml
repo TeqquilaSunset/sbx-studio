@@ -112,33 +112,44 @@ jobs:
           cache-dependency-path: |
             web/pnpm-lock.yaml
             desktop/pnpm-lock.yaml
-      - name: Пакет ядра
-        working-directory: core
-        run: uv build
       - name: Интерфейс
         working-directory: web
         run: |
           pnpm install --frozen-lockfile
           pnpm build
           pnpm check:csp
+      - name: Пакет ядра
+        working-directory: core
+        run: |
+          uv sync --frozen
+          uv build
+      - name: Заморозка ядра (PyInstaller, режим с каталогом)
+        working-directory: core
+        run: uv run python -m PyInstaller ../packaging/sbx-studio-core.spec --noconfirm --distpath ../dist/core --workpath ../build/pyinstaller
       - name: Оболочка
         working-directory: desktop
         run: |
           pnpm install --frozen-lockfile
           pnpm build
+          pnpm check:security
       - name: Артефакты и контрольные суммы
         shell: pwsh
         run: |
+          Compress-Archive -Path dist/core/sbx-studio-core -DestinationPath core-frozen.zip
           Compress-Archive -Path web/dist -DestinationPath web-dist.zip
           Compress-Archive -Path desktop/out -DestinationPath desktop-out.zip
-          $files = @(Get-ChildItem core/dist/*) + @('web-dist.zip', 'desktop-out.zip')
-          $lines = $files | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), (Split-Path $_.FullName -Leaf) }
+          $lines = @()
+          $lines += Get-ChildItem core/dist/* | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+          foreach ($name in @('core-frozen.zip', 'web-dist.zip', 'desktop-out.zip')) {
+            $lines += '{0}  {1}' -f (Get-FileHash $name -Algorithm SHA256).Hash.ToLower(), $name
+          }
           Set-Content -Path SHA256SUMS.txt -Value $lines -Encoding ascii
           Get-Content SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
           name: build
           path: |
+            core-frozen.zip
             core/dist/
             web-dist.zip
             desktop-out.zip

@@ -1,0 +1,7 @@
+# Смешанные стили списков: первый с отступом, второй без.
+schema: 1
+title: Смешанные списки
+hosts:
+  - alpha.example.com
+deny:
+- blocked.example.com

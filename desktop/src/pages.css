@@ -1,4 +1,4 @@
-/* Стили страницы-заглушки этапа 1 */
+/* Стили локальных страниц оболочки (состояние ядра) */
 body {
   margin: 0;
   min-height: 100vh;
@@ -19,18 +19,7 @@ body {
   font-weight: 600;
 }
 
-.stub dl {
-  display: grid;
-  grid-template-columns: max-content max-content;
-  gap: 8px 16px;
-  margin: 0;
-}
-
-.stub dt {
+.state {
+  font-size: 18px;
   color: #9aa4b0;
-}
-
-.stub dd {
-  margin: 0;
-  font-family: ui-monospace, monospace;
 }

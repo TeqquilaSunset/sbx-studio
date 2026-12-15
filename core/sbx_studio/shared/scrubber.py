@@ -9,6 +9,9 @@ from urllib.parse import quote
 
 MASK = "***"
 MIN_LENGTH = 4
+# С какой длины значение скрывается независимо от регистра: у короткого слова слишком
+# легко случайно совпасть с обрывком хеша или идентификатора в журнале.
+CASE_INSENSITIVE_MIN_LENGTH = 12
 
 # Значения, похожие на ключ по виду, скрываются и без регистрации.
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -24,37 +27,65 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+def _variants(value: str) -> tuple[str, ...]:
+    """Кодирования того же значения, которые процесс или журнал могут напечатать."""
+    encoded = value.encode()
+    found = {value}
+    for variant in (
+        base64.b64encode(encoded).decode(),
+        base64.urlsafe_b64encode(encoded).decode(),
+        quote(value, safe=""),
+        encoded.hex(),
+    ):
+        if len(variant) >= MIN_LENGTH:
+            found.add(variant)
+    return tuple(sorted(found))
+
+
 class SecretScrubber:
     """Скрывает зарегистрированные значения и всё, похожее на ключ по виду."""
 
     def __init__(self) -> None:
         self._values: set[str] = set()
+        self._folded: re.Pattern[str] | None = None
 
     def register(self, value: str | None) -> bool:
         """Регистрирует значение на время операции; слишком короткое не регистрируется."""
         if not value or len(value) < MIN_LENGTH:
             return False
-        self._values.add(value)
-        for variant in (base64.b64encode(value.encode()).decode(), quote(value, safe="")):
-            if len(variant) >= MIN_LENGTH:
-                self._values.add(variant)
+        self._values.update(_variants(value))
+        self._folded = None
         return True
 
     def forget(self, value: str | None) -> None:
         if not value:
             return
-        self._values.discard(value)
-        self._values.discard(base64.b64encode(value.encode()).decode())
-        self._values.discard(quote(value, safe=""))
+        self._values.difference_update(_variants(value))
+        self._folded = None
+
+    def _case_insensitive(self) -> re.Pattern[str] | None:
+        """Общий шаблон длинных значений без учёта регистра; собирается один раз."""
+        if self._folded is None:
+            long_values = [
+                re.escape(value)
+                for value in sorted(self._values, key=len, reverse=True)
+                if len(value) >= CASE_INSENSITIVE_MIN_LENGTH
+            ]
+            self._folded = re.compile("|".join(long_values), re.IGNORECASE) if long_values else None
+        return self._folded
 
     def hide(self, text: str) -> str:
         """Заменяет вхождения зарегистрированных значений и строки, похожие на ключ.
 
-        Длинные значения заменяются первыми, чтобы не оставить хвост составного секрета.
+        Длинные значения заменяются первыми, чтобы не оставить хвост составного секрета;
+        значения от `CASE_INSENSITIVE_MIN_LENGTH` символов — в любом регистре.
         """
         for value in sorted(self._values, key=len, reverse=True):
             if value in text:
                 text = text.replace(value, MASK)
+        folded = self._case_insensitive()
+        if folded is not None:
+            text = folded.sub(MASK, text)
         for pattern, replacement in _PATTERNS:
             text = pattern.sub(replacement, text)
         return text
@@ -74,4 +105,7 @@ class SecretScrubber:
 
     def contains_registered(self, text: str) -> bool:
         """Ищет зарегистрированное значение в тексте; так работает автотест с маркером."""
-        return any(value in text for value in self._values)
+        if any(value in text for value in self._values):
+            return True
+        folded = self._case_insensitive()
+        return folded is not None and folded.search(text) is not None

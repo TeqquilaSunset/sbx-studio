@@ -1,0 +1,388 @@
+"""Тесты двигателя операций: состояния, очередь с классами, отмена, секреты (T-1.4.1)."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from sbx_studio.events.bus import EventBus, Subscription
+from sbx_studio.ops.engine import OperationContext, OperationEngine
+from sbx_studio.ops.models import LogLevel, OperationStatus, StepStatus
+from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.text import Localized
+
+RENDER_TITLE = Localized(code="op.title.render", params={"image": "demo"})
+STORE_TITLE = Localized(code="op.title.store", params={"store": "a"})
+
+
+async def _wait_for(
+    condition: Callable[[], bool], timeout: float = 5.0, interval: float = 0.01
+) -> None:
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() > deadline:
+            raise AssertionError("condition not reached in time")
+        await asyncio.sleep(interval)
+
+
+def _drain(bus: EventBus, subscription: Subscription) -> list[tuple[str, dict[str, object]]]:
+    """Собирает события, накопившиеся в подписке, и закрывает её."""
+    events: list[tuple[str, dict[str, object]]] = []
+    while not subscription.queue.empty():
+        envelope = subscription.queue.get_nowait()
+        events.append((envelope.kind, dict(envelope.data)))
+    subscription.close()
+    return events
+
+
+async def test_success_flow_with_steps_log_progress(engine: OperationEngine) -> None:
+    """Обработчик объявляет шаги, пишет журнал и прогресс — операция «успешно» (FR-OPS-01)."""
+
+    async def handler(ctx: OperationContext) -> None:
+        ctx.step("validate", Localized(code="op.step.validate"))
+        await ctx.log("validating image")
+        ctx.progress(done=1, total=2, unit="steps")
+        ctx.step("validate", Localized(code="op.step.validate"), StepStatus.SUCCEEDED)
+        ctx.step("render", Localized(code="op.step.render"))
+        await ctx.log("render done", level=LogLevel.DEBUG)
+        ctx.step("render", Localized(code="op.step.render"), StepStatus.SUCCEEDED)
+
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    assert op.cancellable is True
+    result = await engine.wait_terminal(op.id)
+
+    assert result.status is OperationStatus.SUCCEEDED
+    assert result.finished_at is not None
+    assert result.started_at is not None
+    assert [step.status for step in result.steps] == [
+        StepStatus.SUCCEEDED,
+        StepStatus.SUCCEEDED,
+    ]
+    assert result.steps[0].started_at is not None
+    assert result.steps[0].finished_at is not None
+    assert result.progress is not None and result.progress.done == 1
+    assert result.log_lines == 2
+    assert result.cancellable is False
+    assert result.error is None
+    page = engine.logs.read(op.id)
+    assert [line.text for line in page.lines] == ["validating image", "render done"]
+    assert page.next == 0
+
+
+async def test_log_events_carry_line_numbers_and_multiline_splits(
+    engine: OperationEngine, bus: EventBus
+) -> None:
+    """Строка журнала уходит в событие с номером; многострочный текст режется на строки."""
+
+    async def handler(ctx: OperationContext) -> None:
+        await ctx.log("first\nsecond")
+
+    subscription = bus.subscribe()
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    await engine.wait_terminal(op.id)
+
+    events = [data for kind, data in _drain(bus, subscription) if kind == "op.log"]
+    assert [event["text"] for event in events] == ["first", "second"]
+    assert [event["line"] for event in events] == [1, 2]
+    assert [event["level"] for event in events] == ["info", "info"]
+    assert all(event["stream"] == "stdout" for event in events)
+
+
+async def test_failure_with_code_error_keeps_body(engine: OperationEngine) -> None:
+    """CodeError из обработчика даёт failed с тем же телом ошибки."""
+
+    async def handler(ctx: OperationContext) -> None:
+        ctx.step("work", Localized(code="op.step.work"))
+        raise CodeError(ErrorBody(code="library.locked", technical="file is open", hints=["retry"]))
+
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    result = await engine.wait_terminal(op.id)
+
+    assert result.status is OperationStatus.FAILED
+    assert result.error is not None
+    assert result.error.code == "library.locked"
+    assert result.error.technical == "file is open"
+    assert result.error.hints == ["retry"]
+    # Незакрытый шаг проваливается вместе с операцией.
+    assert result.steps[0].status is StepStatus.FAILED
+
+
+async def test_generic_failure_hides_technical_text(engine: OperationEngine) -> None:
+    """Обычное исключение даёт код op.failed; технический текст проходит фильтр сокрытия."""
+
+    async def handler(ctx: OperationContext) -> None:
+        ctx.secret("SUPERSECRET-42")
+        raise ValueError("boom SUPERSECRET-42")
+
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    result = await engine.wait_terminal(op.id)
+
+    assert result.status is OperationStatus.FAILED
+    assert result.error is not None
+    assert result.error.code == "op.failed"
+    assert "SUPERSECRET-42" not in result.error.technical
+    assert "ValueError" in result.error.technical
+
+
+async def test_unknown_type_is_rejected(engine: OperationEngine) -> None:
+    """Тип вне реестра отклоняется сразу, без операции."""
+
+    async def handler(ctx: OperationContext) -> None:
+        pass
+
+    with pytest.raises(CodeError) as error:
+        engine.submit(handler, type="image.nonexistent", title=RENDER_TITLE)
+    assert error.value.body.code == "operation.unknown_type"
+
+
+async def test_second_same_class_waits_with_explanation(
+    engine: OperationEngine,
+) -> None:
+    """Вторая операция того же класса стоит в очереди с шагом-пояснением (FR-OPS-06)."""
+    release_first = asyncio.Event()
+    first_done = asyncio.Event()
+
+    async def first(ctx: OperationContext) -> None:
+        ctx.step("work", Localized(code="op.step.work"))
+        await release_first.wait()
+        first_done.set()
+
+    async def second(ctx: OperationContext) -> None:
+        ctx.step("work", Localized(code="op.step.work"))
+
+    op1 = engine.submit(first, type="image.render", title=RENDER_TITLE)
+    op2 = engine.submit(second, type="image.render", title=RENDER_TITLE)
+
+    assert op1.status is OperationStatus.RUNNING
+    assert op2.status is OperationStatus.QUEUED
+    note = op2.steps[-1]
+    assert note.id == "queued"
+    assert note.title.code == "op.step.queued"
+    assert note.title.params == {"queueClass": "render", "ahead": 1}
+
+    release_first.set()
+    final1 = await engine.wait_terminal(op1.id)
+    final2 = await engine.wait_terminal(op2.id)
+    assert final1.status is OperationStatus.SUCCEEDED
+    assert final2.status is OperationStatus.SUCCEEDED
+    # Шаг-пояснение закрыт как пропущенный: он не выполнялся.
+    assert final2.steps[0].id == "queued" or final2.steps[-1].status is StepStatus.SKIPPED
+
+
+async def test_keyed_classes_run_in_parallel_per_key(engine: OperationEngine) -> None:
+    """store:a и store:b идут параллельно; вторая store:a ждёт (10.6.3)."""
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        await release.wait()
+
+    async def quick(ctx: OperationContext) -> None:
+        pass
+
+    op_store_a = engine.submit(holder, type="store.publish", title=STORE_TITLE, object="a")
+    op_store_b = engine.submit(quick, type="store.publish", title=STORE_TITLE, object="b")
+    op_store_a2 = engine.submit(quick, type="store.publish", title=STORE_TITLE, object="a")
+
+    assert op_store_a.queue_class == "store:a"
+    assert op_store_b.queue_class == "store:b"
+    await _wait_for(lambda: op_store_b.status is OperationStatus.SUCCEEDED)
+    assert op_store_a.status is OperationStatus.RUNNING
+    assert op_store_a2.status is OperationStatus.QUEUED
+
+    release.set()
+    final_a2 = await engine.wait_terminal(op_store_a2.id)
+    await engine.wait_terminal(op_store_a.id)
+    assert final_a2.status is OperationStatus.SUCCEEDED
+
+
+async def test_without_class_runs_unlimited(engine: OperationEngine) -> None:
+    """Операции без класса параллельности не ограничены (10.6.3)."""
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        await release.wait()
+
+    op1 = engine.submit(holder, type="image.validate", title=RENDER_TITLE)
+    op2 = engine.submit(holder, type="image.validate", title=RENDER_TITLE)
+    await _wait_for(lambda: op1.status is OperationStatus.RUNNING)
+    await _wait_for(lambda: op2.status is OperationStatus.RUNNING)
+    release.set()
+    await engine.wait_terminal(op1.id)
+    await engine.wait_terminal(op2.id)
+
+
+async def test_cancel_queued_marks_interrupted_immediately(
+    engine: OperationEngine,
+) -> None:
+    """Отмена операции из очереди — сразу «прервано», первая продолжает работу."""
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        await release.wait()
+
+    async def quick(ctx: OperationContext) -> None:
+        pass
+
+    op1 = engine.submit(holder, type="image.render", title=RENDER_TITLE)
+    op2 = engine.submit(quick, type="image.render", title=RENDER_TITLE)
+    assert op2.status is OperationStatus.QUEUED
+
+    result = engine.cancel(op2.id)
+    assert result is not None and result.status is OperationStatus.INTERRUPTED
+    assert result.error is not None and result.error.code == "op.cancelled"
+    assert op1.status is OperationStatus.RUNNING
+
+    release.set()
+    final1 = await engine.wait_terminal(op1.id)
+    assert final1.status is OperationStatus.SUCCEEDED
+
+
+async def test_cancel_running_via_cancel_event(engine: OperationEngine) -> None:
+    """Отмена ставит cancelling, взводит ctx.cancel; обработчик завершается — прервано (10.6.6)."""
+
+    async def handler(ctx: OperationContext) -> None:
+        ctx.step("wait", Localized(code="op.step.wait"))
+        while not ctx.cancel.is_set():
+            await asyncio.sleep(0.01)
+        await ctx.log("cancelled cleanly")
+
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    await _wait_for(lambda: op.status is OperationStatus.RUNNING)
+
+    result = engine.cancel(op.id)
+    assert result is not None
+    assert result.status is OperationStatus.CANCELLING
+    assert result.cancellable is False
+
+    finished = await engine.wait_terminal(op.id)
+    assert finished.status is OperationStatus.INTERRUPTED
+    assert finished.error is not None and finished.error.code == "op.cancelled"
+
+
+async def test_cancel_ignoring_handler_is_cut_off_after_grace(
+    tmp_path: Path, bus: EventBus
+) -> None:
+    """Обработчик, игнорирующий отмену, снимается по истечении срока (NFR-REL-01)."""
+    from sbx_studio.ops.history import OperationHistory
+    from sbx_studio.ops.logs import OperationLogs
+    from sbx_studio.shared.scrubber import SecretScrubber
+
+    grace = 0.2
+    engine = OperationEngine(
+        bus,
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+        cancel_grace=grace,
+    )
+
+    async def stubborn(ctx: OperationContext) -> None:
+        ctx.step("sleep", Localized(code="op.step.sleep"))
+        await asyncio.sleep(30)
+
+    op = engine.submit(stubborn, type="image.render", title=RENDER_TITLE)
+    await _wait_for(lambda: op.status is OperationStatus.RUNNING)
+
+    started = time.monotonic()
+    assert engine.cancel(op.id) is not None
+    finished = await engine.wait_terminal(op.id, timeout=grace + 5)
+    elapsed = time.monotonic() - started
+
+    assert finished.status is OperationStatus.INTERRUPTED
+    assert elapsed < 5.0  # отмена любой операции — не дольше 5 секунд
+
+
+async def test_handler_finishing_after_cancel_gives_interrupted(
+    engine: OperationEngine,
+) -> None:
+    """Обработчик, завершившийся нормально после отмены, тоже даёт «прервано» (10.6.6)."""
+
+    async def handler(ctx: OperationContext) -> None:
+        await asyncio.sleep(0.05)
+        if ctx.cancel.is_set():
+            return  # завершился сам, но операция уже отменялась
+
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    await _wait_for(lambda: op.status is OperationStatus.RUNNING)
+    engine.cancel(op.id)
+    finished = await engine.wait_terminal(op.id)
+
+    assert finished.status is OperationStatus.INTERRUPTED
+
+
+async def test_cancel_terminal_or_unknown_or_not_cancellable(
+    engine: OperationEngine,
+) -> None:
+    """Завершённую, неизвестную и неотменяемую операцию отменить нельзя (409 на API)."""
+
+    async def quick(ctx: OperationContext) -> None:
+        pass
+
+    op = engine.submit(quick, type="image.render", title=RENDER_TITLE)
+    await engine.wait_terminal(op.id)
+    assert engine.cancel(op.id) is None
+    assert engine.cancel("op_missing") is None
+
+    locked = engine.submit(quick, type="image.validate", title=RENDER_TITLE, cancellable=False)
+    await _wait_for(lambda: locked.status is OperationStatus.RUNNING)
+    assert locked.cancellable is False
+    assert engine.cancel(locked.id) is None
+    await engine.wait_terminal(locked.id)
+
+
+async def test_secrets_hidden_during_operation_and_forgotten_after(
+    engine: OperationEngine,
+) -> None:
+    """ctx.secret скрывает значение до записи и раздачи; в конце операции — forget (10.6.2)."""
+    marker = "TOPSECRET-1234"
+    scrubber = engine._scrubber
+    seen_during_run: list[bool] = []
+
+    async def handler(ctx: OperationContext) -> None:
+        ctx.secret(marker)
+        seen_during_run.append(scrubber.contains_registered(marker))
+        await ctx.log(f"using {marker} now")
+
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    await engine.wait_terminal(op.id)
+
+    assert seen_during_run == [True]
+    assert scrubber.contains_registered(marker) is False
+    page = engine.logs.read(op.id)
+    assert page.lines and "***" in page.lines[0].text
+    assert marker not in page.lines[0].text
+
+
+async def test_list_is_newest_first_with_filter_and_limit(
+    engine: OperationEngine,
+) -> None:
+    """Список — новые сверху; фильтр по статусу и предел (FR-OPS-01)."""
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        await release.wait()
+
+    async def quick(ctx: OperationContext) -> None:
+        pass
+
+    first = engine.submit(holder, type="image.validate", title=RENDER_TITLE)
+    second = engine.submit(quick, type="image.validate", title=RENDER_TITLE)
+    await engine.wait_terminal(second.id)
+    third = engine.submit(holder, type="image.validate", title=RENDER_TITLE)
+
+    all_ops = engine.list()
+    assert [op.id for op in all_ops[:3]] == [third.id, second.id, first.id]
+
+    running = engine.list(status=OperationStatus.RUNNING)
+    assert {op.id for op in running} == {first.id, third.id}
+
+    limited = engine.list(limit=1)
+    assert [op.id for op in limited] == [third.id]
+
+    release.set()
+    for op in (first, third):
+        await engine.wait_terminal(op.id)

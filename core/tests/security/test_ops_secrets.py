@@ -1,0 +1,125 @@
+"""Автотест сокрытия секретов: маркера нет в файлах, истории, событиях и API (NFR-OBS-03)."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import NamedTuple
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from sbx_studio.api.errors import install_error_handlers
+from sbx_studio.api.ops import build_operation_router
+from sbx_studio.events.bus import EventBus
+from sbx_studio.ops.engine import OperationContext, OperationEngine
+from sbx_studio.ops.history import OperationHistory
+from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shared.text import Localized
+
+MARKER = "sbx-test-secret-token-987654321"
+TITLE = Localized(code="op.title.store", params={"store": "a"})
+PREFIX = "/api/v1"
+
+
+class _Setup(NamedTuple):
+    engine: OperationEngine
+    bus: EventBus
+    data_dir: Path
+
+
+@pytest.fixture
+def setup(tmp_path: Path) -> _Setup:
+    bus = EventBus()
+    engine = OperationEngine(
+        bus,
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+        cancel_grace=5.0,
+    )
+    return _Setup(engine=engine, bus=bus, data_dir=tmp_path)
+
+
+@pytest.fixture
+async def client(setup: _Setup) -> AsyncIterator[httpx.AsyncClient]:
+    app = FastAPI()
+    install_error_handlers(app)
+    app.include_router(build_operation_router(setup.engine, setup.engine.logs), prefix=PREFIX)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://core") as async_client:
+        yield async_client
+
+
+async def run_marker_operation(setup: _Setup) -> list[str]:
+    """Операция регистрирует маркер и рассыпает его по журналу, шагам и ошибке.
+
+    Возвращает тексты конвертов событий, ушедших подписчикам.
+    """
+    subscription = setup.bus.subscribe()
+    seen_envelopes: list[str] = []
+
+    def collect() -> None:
+        while not subscription.queue.empty():
+            envelope = subscription.queue.get_nowait()
+            seen_envelopes.append(envelope.model_dump_json(by_alias=True))
+
+    async def handler(ctx: OperationContext) -> None:
+        ctx.secret(MARKER)
+        ctx.step("connect", Localized(code="op.step.connect", params={"token": MARKER}))
+        await ctx.log(f"connecting with {MARKER}")
+        ctx.progress(done=1, total=2)
+        raise ValueError(f"upload failed with {MARKER}")
+
+    collect()  # события подачи и старта
+    op = setup.engine.submit(handler, type="store.check", title=TITLE)
+    await setup.engine.wait_terminal(op.id)
+    collect()  # события шага, журнала и завершения
+    subscription.close()
+    return seen_envelopes
+
+
+async def test_marker_absent_everywhere(setup: _Setup) -> None:
+    envelopes = await run_marker_operation(setup)
+    operation = setup.engine.list()[0]
+
+    raw_log = (setup.data_dir / "logs" / "operations" / f"{operation.id}.log").read_text("utf-8")
+    raw_history = (setup.data_dir / "history" / "operations.jsonl").read_text("utf-8")
+
+    # Журнал на диске: значение заменено, маркера нет.
+    assert MARKER not in raw_log
+    assert "***" in raw_log
+    # История: технический текст ошибки без маркера.
+    assert MARKER not in raw_history
+    # События: ни один конверт не содержит значения.
+    for envelope in envelopes:
+        assert MARKER not in envelope
+    assert any("***" in envelope for envelope in envelopes)
+    # Объект операции: технический текст ошибки скрыт, источник назван.
+    assert operation.error is not None
+    assert MARKER not in (operation.error.technical or "")
+    assert "ValueError" in (operation.error.technical or "")
+    # Параметры шага скрыты тем же фильтром.
+    step = next(s for s in operation.steps if s.id == "connect")
+    assert step.title.params == {"token": "***"}
+    # Значение забыто после операции.
+    assert setup.engine.scrubber.contains_registered(MARKER) is False
+
+
+async def test_marker_absent_in_api_log_response(setup: _Setup, client: httpx.AsyncClient) -> None:
+    await run_marker_operation(setup)
+    operation = setup.engine.list()[0]
+
+    page = await client.get(f"{PREFIX}/operations/{operation.id}/log")
+    assert page.status_code == 200
+    assert MARKER not in page.text
+    assert "***" in page.text
+
+    text = await client.get(f"{PREFIX}/operations/{operation.id}/log", params={"format": "text"})
+    assert MARKER not in text.text
+
+    card = await client.get(f"{PREFIX}/operations/{operation.id}")
+    assert card.status_code == 200
+    assert MARKER not in card.text

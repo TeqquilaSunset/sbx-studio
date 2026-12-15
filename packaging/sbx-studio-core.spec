@@ -1,0 +1,101 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""Спецификация PyInstaller для ядра sbx-studio (10.13, проверка CH-01).
+
+Режим с каталогом: исполняемый файл ``sbx-studio-core.exe`` и библиотеки
+рядом. По умолчанию замораживается настоящее ядро — точка входа
+``core/sbx_studio/cli.py``; собранный интерфейс ``web/dist`` укладывается в
+``sbx_studio/webui`` (ядро раздаёт его статикой).
+
+Для проверки CH-01 переменная окружения ``SBX_FREEZE_ENTRY`` указывает путь
+к сценарию минимального ядра — тогда интерфейс не укладывается:
+
+    SBX_FREEZE_ENTRY=tools/checks/ch01_freeze/minimal_core.py
+
+Запуск (из каталога ``core/``):
+
+    uv run python -m PyInstaller ../packaging/sbx-studio-core.spec \
+        --noconfirm --distpath ../dist/core --workpath ../build/pyinstaller
+"""
+
+import os
+from pathlib import Path
+
+spec_dir = Path(SPECPATH).resolve()  # каталог packaging/, задаётся PyInstaller
+repo_root = spec_dir.parent
+
+entry_override = os.environ.get("SBX_FREEZE_ENTRY")
+minimal_mode = bool(entry_override)
+if minimal_mode:
+    entry_script = str(Path(entry_override).resolve())
+else:
+    entry_script = str(repo_root / "core" / "sbx_studio" / "cli.py")
+
+datas = []
+web_dist = repo_root / "web" / "dist"
+if not minimal_mode and web_dist.exists():
+    datas.append((str(web_dist), "sbx_studio/webui"))
+
+# Скрытые импорты, найденные проверкой CH-01
+# (tools/checks/ch01_freeze/RESULTS.md): uvicorn выбирает реализацию цикла,
+# HTTP и веб-сокетов условным импортом на запуске; бэкенд keyring для
+# Windows, pywinpty, модули asyncio с подпроцессами на Proactor. Остальной
+# стек зависимостей ядра (ruamel.yaml, httpx, jsonschema, cryptography,
+# pywin32) — условные и ленивые импорты в модулях ядра, перечисляем явно.
+hiddenimports = [
+    "uvicorn.loops.auto",
+    "uvicorn.loops.asyncio",
+    "uvicorn.protocols.http.auto",
+    "uvicorn.protocols.http.h11_impl",
+    "uvicorn.protocols.websockets.auto",
+    "uvicorn.protocols.websockets.websockets_impl",
+    "uvicorn.lifespan.on",
+    "uvicorn.lifespan.off",
+    "websockets.asyncio.server",
+    "websockets.asyncio.client",
+    "websockets.sync.server",
+    "keyring.backends.Windows",
+    "winpty",
+    "truststore",
+    "psutil",
+    "ruamel.yaml",
+    "httpx",
+    "jsonschema",
+    "cryptography",
+    "pywintypes",
+    "win32api",
+    "win32process",
+    "win32job",
+    "asyncio.windows_events",
+    "asyncio.subprocess",
+]
+
+a = Analysis(
+    [entry_script],
+    pathex=[str(repo_root / "core")],
+    hiddenimports=hiddenimports,
+    datas=datas,
+    excludes=["tkinter"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="sbx-studio-core",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=True,
+)
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    name="sbx-studio-core",
+)

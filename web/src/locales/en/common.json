@@ -1,0 +1,72 @@
+{
+  "app": {
+    "name": "sbx-studio"
+  },
+  "sections": {
+    "overview": "Overview",
+    "launches": "Launches",
+    "sandboxes": "Sandboxes",
+    "images": "Images",
+    "network": "Network",
+    "environment": "Environment",
+    "variables": "Variables",
+    "secrets": "Secrets",
+    "providers": "Providers",
+    "certificates": "Certificates",
+    "distribution": "Distribution",
+    "tars": "Tarballs",
+    "stores": "Stores",
+    "diagnostics": "Diagnostics",
+    "integrations": "Integrations",
+    "mcpServers": "MCP servers",
+    "agentSkills": "Agent skills",
+    "volumes": "Volumes",
+    "settings": "Settings",
+    "settingsApps": "Application",
+    "settingsSbx": "sbx"
+  },
+  "actions": {
+    "open": "Open",
+    "close": "Close",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "retry": "Retry",
+    "run": "Run",
+    "stop": "Stop",
+    "copy": "Copy",
+    "show": "Show",
+    "hide": "Hide",
+    "keep": "Keep as is",
+    "openLog": "Open log",
+    "openOperations": "Open operation log"
+  },
+  "states": {
+    "running": "running",
+    "stopped": "stopped",
+    "notCreated": "not created",
+    "creating": "creating…",
+    "downloading": "downloading",
+    "warning": "expiring",
+    "error": "error",
+    "passed": "passed",
+    "failed": "failed",
+    "idle": "idle",
+    "ready": "ready"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "accent": {
+    "blue": "Blue",
+    "teal": "Teal",
+    "plum": "Plum",
+    "graphite": "Graphite"
+  },
+  "language": {
+    "ru": "Русский",
+    "en": "English"
+  }
+}

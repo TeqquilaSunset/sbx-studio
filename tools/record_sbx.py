@@ -1,6 +1,7 @@
 # Запись ответов CLI sbx в fixtures/sbx/ (T-1.0.6).
 # Только стандартная библиотека. Запуск:
-#   uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx --name ls.json -- ls --format json
+#   uv run --no-project --python 3.12 python tools/record_sbx.py \
+#       --out fixtures/sbx --name ls.json -- ls --format json
 # Записывает один JSON-файл на вызов и очищает личные данные (NFR-SEC-07).
 # Значения заменённых секретов нигде не выводятся - ни в файлы, ни в сообщения.
 
@@ -14,7 +15,7 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 TIMEOUT_SECONDS = 60
@@ -25,6 +26,7 @@ TIMEOUT_SECONDS = 60
 # host (имя компьютера), key (ключи и токены), email, mac, ip.
 # Ключевые поля JSON (revision, build_id, digest) и форма "vX.Y.Z <hex> (build ...)"
 # сохраняются: это идентификаторы сборки и хеш-суммы образов, а не секреты.
+
 
 def _build_key_pattern() -> re.Pattern[str]:
     # Порядок альтернатив важен: сначала то, что сохраняем, потом то, что скрываем.
@@ -76,7 +78,9 @@ def _make_scrubber():
             drive = match.group(1).lower()
             tail = match.group(2).replace("\\", "/")
             for prefix in (f"/{drive}/Users/{tail}", f"/mnt/{drive}/Users/{tail}"):
-                home_rules.append((re.compile(re.escape(prefix), re.IGNORECASE), f"/{drive}/Users/User"))
+                home_rules.append(
+                    (re.compile(re.escape(prefix), re.IGNORECASE), f"/{drive}/Users/User")
+                )
 
     user_rules: list[tuple[re.Pattern[str], str]] = []
     if username and len(username) >= 2:
@@ -84,7 +88,9 @@ def _make_scrubber():
 
     host_rules: list[tuple[re.Pattern[str], str]] = []
     if computer and len(computer) >= 4:
-        host_rules.append((re.compile(r"\b" + re.escape(computer) + r"\b", re.IGNORECASE), "[REDACTED:host]"))
+        host_rules.append(
+            (re.compile(r"\b" + re.escape(computer) + r"\b", re.IGNORECASE), "[REDACTED:host]")
+        )
 
     key_pattern = _build_key_pattern()
     email_pattern = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -148,6 +154,7 @@ def scrub_text(text: str) -> tuple[str, list[str]]:
 
 # --- Запуск sbx ------------------------------------------------------------
 
+
 def run_sbx(sbx_path: str, args: list[str]) -> tuple[int | None, float, str, str]:
     # Окружение: наследование + отключение телеметрии и цвета.
     env = dict(os.environ)
@@ -169,7 +176,7 @@ def run_sbx(sbx_path: str, args: list[str]) -> tuple[int | None, float, str, str
         timed_out = True
         proc.kill()
         stdout_raw, stderr_raw = proc.communicate()
-    duration_ms = int(round((time.monotonic() - started) * 1000))
+    duration_ms = round((time.monotonic() - started) * 1000)
 
     # CLI пишет UTF-8; нечитаемые байты заменяем, порядок строк конца - в \n.
     stdout = stdout_raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
@@ -183,12 +190,16 @@ def run_sbx(sbx_path: str, args: list[str]) -> tuple[int | None, float, str, str
 def fetch_client_version(sbx_path: str) -> str:
     exit_code, _duration, stdout, stderr = run_sbx(sbx_path, ["version", "--json"])
     if exit_code != 0:
-        raise SystemExit(f"record_sbx: sbx version --json failed with exit code {exit_code}: {stderr.strip()}")
+        raise SystemExit(
+            f"record_sbx: sbx version --json failed with exit code {exit_code}: {stderr.strip()}"
+        )
     try:
         payload = json.loads(stdout)
         version = payload["client"]["version"]
     except (json.JSONDecodeError, KeyError, TypeError):
-        raise SystemExit("record_sbx: cannot parse client version from sbx version --json") from None
+        raise SystemExit(
+            "record_sbx: cannot parse client version from sbx version --json"
+        ) from None
     if not isinstance(version, str) or not version:
         raise SystemExit("record_sbx: client version is missing in sbx version --json output")
     return version
@@ -196,9 +207,13 @@ def fetch_client_version(sbx_path: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Record one sbx CLI response into fixtures/sbx/")
-    parser.add_argument("--out", default="fixtures/sbx", help="output directory (default: fixtures/sbx)")
+    parser.add_argument(
+        "--out", default="fixtures/sbx", help="output directory (default: fixtures/sbx)"
+    )
     parser.add_argument("--name", required=True, help="output file name, e.g. ls.json")
-    parser.add_argument("--sbx", default="sbx", help="path to the sbx executable (default: sbx on PATH)")
+    parser.add_argument(
+        "--sbx", default="sbx", help="path to the sbx executable (default: sbx on PATH)"
+    )
     parser.add_argument("args", nargs=argparse.REMAINDER, help="sbx arguments after --")
     ns = parser.parse_args()
 
@@ -226,7 +241,7 @@ def main() -> int:
         kinds_args.update(arg_kinds)
     redactions = sorted(set(kinds_out) | set(kinds_err) | kinds_args)
 
-    recorded_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    recorded_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     record = {
         "tool": "sbx",
         "version": version,

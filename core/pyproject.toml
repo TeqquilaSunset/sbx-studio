@@ -43,6 +43,8 @@ build-backend = "hatchling.build"
 # Пакет лежит в core/sbx_studio (плоская раскладка), не в src/
 [tool.hatch.build.targets.wheel]
 packages = ["sbx_studio"]
+# Собранный интерфейс (копия web/dist) не хранится в git, но должен попасть в колесо.
+artifacts = ["sbx_studio/webui/**"]
 
 [tool.ruff]
 line-length = 100
@@ -71,6 +73,7 @@ strict = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.importlinter]
 root_package = "sbx_studio"
