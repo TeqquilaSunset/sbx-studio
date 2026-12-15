@@ -15,7 +15,13 @@ import {
 } from '@tanstack/react-query'
 import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
 
-import { ApiError, api, queryKeys } from '@/shared/api'
+import {
+  ApiError,
+  api,
+  applyOperation,
+  queryKeys,
+  shareOperation,
+} from '@/shared/api'
 import type { ErrorBody, ErrorDetail, Operation } from '@/shared/api/contracts'
 import { EmptyState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -48,6 +54,8 @@ function useOperation(id: string | null): UseQueryResult<Operation> {
       const op = query.state.data as Operation | undefined
       return op !== undefined && !isTerminal(op.status) ? 1000 : false
     },
+    // Ответ опроса не откатывает состояние, полученное событием
+    structuralSharing: shareOperation,
   })
 }
 
@@ -72,7 +80,7 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
     onSuccess: (operation) => {
       setValidateError(null)
       setValidateOpId(operation.id)
-      queryClient.setQueryData(queryKeys.operation(operation.id), operation)
+      applyOperation(queryClient, operation)
     },
     onError: (error) => {
       setValidateError(
@@ -131,7 +139,7 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
       setRenderError(null)
       setRenderUnavailable(false)
       setRenderOpId(operation.id)
-      queryClient.setQueryData(queryKeys.operation(operation.id), operation)
+      applyOperation(queryClient, operation)
     },
     onError: (error) => {
       if (isRenderUnavailable(error)) {

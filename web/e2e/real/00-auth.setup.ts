@@ -32,14 +32,10 @@ test('вход по адресу с билетом: cookie ставится, о�
   expect(cookie?.httpOnly).toBe(true)
 
   // Обзор открылся без действий пользователя; «Нет входа» не показывалось.
-  // Свежее ядро всегда по-русски (настройки по умолчанию), поэтому до
-  // смены языка экран ждём по русской подписи
-  await expect(
-    page.getByRole('heading', {
-      name: lang() === 'ru' ? t('overview') : 'Обзор',
-    }),
-  ).toBeVisible()
-  await expect(page.getByText('Нет входа')).toHaveCount(0)
+  // Язык по умолчанию — «авто», по языку браузера (NFR-L10N-01); браузеру
+  // задан язык прохода, поэтому экран ждём на языке прохода
+  await expect(page.getByRole('heading', { name: t('overview') })).toBeVisible()
+  await expect(page.getByText(t('notAuthorized'))).toHaveCount(0)
 
   // Язык прохода — в настройках ядра (применится после перезагрузки)
   await patchSettings(page.request, { language: lang() })

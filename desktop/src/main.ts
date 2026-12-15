@@ -13,6 +13,12 @@ import {
   type ResolvedCoreCommand,
 } from './core';
 
+import {
+  isExternalUrl,
+  isShellPageUrl,
+  shellPageUrl,
+} from './navigation';
+
 const WINDOW_WIDTH = 1280;
 const WINDOW_HEIGHT = 800;
 const CORE_READY_TIMEOUT_MS = 30_000;
@@ -27,27 +33,10 @@ let quitting = false;
 let shutdownStarted = false;
 let readyTimer: NodeJS.Timeout | null = null;
 
-function isExternalUrl(url: string): boolean {
-  return url.startsWith('http://') || url.startsWith('https://');
-}
-
-// file:// разрешён только для страниц каталога сборки оболочки: сравнение
-// нормализованного пути, а не префикса протокола.
-function isShellPageUrl(url: string): boolean {
-  if (!url.startsWith('file://')) {
-    return false;
-  }
-  try {
-    const pathname = decodeURIComponent(new URL(url).pathname);
-    return path.normalize(pathname).startsWith(path.normalize(__dirname));
-  } catch {
-    return false;
-  }
-}
-
+// Разрешены источник ядра и страницы каталога сборки оболочки.
 function isAllowedUrl(url: string): boolean {
   const origin = coreOrigin();
-  return (origin !== null && url.startsWith(origin)) || isShellPageUrl(url);
+  return (origin !== null && url.startsWith(origin)) || isShellPageUrl(url, __dirname);
 }
 
 function coreOrigin(): string | null {
@@ -63,7 +52,7 @@ function coreUrl(): string {
 // фрагмента: в `#t=<билет>` одноразовый билет.
 function blockAndShowError(window: BrowserWindow, url: string, reason: string): void {
   console.error(`${reason}: ${stripUrlFragment(url)}`);
-  void window.loadURL(`file://${path.join(__dirname, 'restarting.html#blocked')}`);
+  void window.loadURL(shellPageUrl('restarting.html#blocked', __dirname));
 }
 
 // Разрешён только источник ядра и страницы каталога оболочки; остальное
@@ -126,11 +115,12 @@ function createWindow(target: string): BrowserWindow {
 }
 
 function showPage(page: string): void {
+  const target = shellPageUrl(page, __dirname);
   if (mainWindow === null) {
-    mainWindow = createWindow(`file://${path.join(__dirname, page)}`);
+    mainWindow = createWindow(target);
     return;
   }
-  void mainWindow.loadURL(`file://${path.join(__dirname, page)}`);
+  void mainWindow.loadURL(target);
 }
 
 // Все запросы разрешений отклоняются (NFR-SEC-06, п. 4).

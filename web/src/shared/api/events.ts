@@ -14,6 +14,7 @@ import type {
   SystemStatus,
   LogLine,
 } from './contracts'
+import { mergeOperation } from './operations'
 
 export const queryKeys = {
   auth: ['auth'] as const,
@@ -105,17 +106,25 @@ export interface EventBridge {
   close(): void
 }
 
-function applyOperation(queryClient: QueryClient, operation: Operation) {
-  queryClient.setQueryData(queryKeys.operation(operation.id), operation)
+/**
+ * Запись операции в кеш — единственная точка для событий и ответов запросов.
+ * Состояние откатывается только вперёд (см. mergeOperation).
+ */
+export function applyOperation(
+  queryClient: QueryClient,
+  operation: Operation,
+): void {
+  const merge = (previous: Operation | undefined) =>
+    mergeOperation(previous, operation)
+  queryClient.setQueryData<Operation>(queryKeys.operation(operation.id), merge)
   const list = queryClient.getQueryData<Operation[]>(queryKeys.operations)
-  if (list) {
-    const index = list.findIndex((item) => item.id === operation.id)
-    const next =
-      index === -1
-        ? [operation, ...list]
-        : list.map((item) => (item.id === operation.id ? operation : item))
-    queryClient.setQueryData(queryKeys.operations, next)
-  }
+  if (!list) return
+  const index = list.findIndex((item) => item.id === operation.id)
+  const next =
+    index === -1
+      ? [operation, ...list]
+      : list.map((item) => (item.id === operation.id ? merge(item) : item))
+  queryClient.setQueryData(queryKeys.operations, next)
 }
 
 /** Подключает поток событий к кешу запросов и шинам; возвращает мост */

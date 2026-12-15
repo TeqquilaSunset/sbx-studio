@@ -84,7 +84,7 @@ function electronEnv() {
     ...process.env,
     SBX_STUDIO_CORE_CMD: `"${coreExe}" serve --demo --data-dir "${dataDir}" --port 0`,
     // USERPROFILE не перенаправляется: с чужим USERPROFILE процесс Electron
-    // не поднимается (диагностика probe, 16.12.2026 — limitation в RESULTS.md).
+    // не поднимается (диагностика probe, 15.12.2026 — limitation в RESULTS.md).
     // Каталог данных ядра и так внутри перенаправленного LOCALAPPDATA.
     HOME: homeDir,
     LOCALAPPDATA: join(profile, 'localappdata'),

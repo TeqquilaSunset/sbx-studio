@@ -48,14 +48,11 @@ test('длительный рендер: живой журнал в панели
   expect(operationId, 'идентификатор операции в панели').toBeTruthy()
 
   // Отмена: от запроса до статуса «прервано» в ядре. План (9.3.1, п. 5)
-  // обещает «не дольше 5 секунд», 10.12 — мгновенную отмену между шагами
-  // «скачивания». Найденная особенность демо (зафиксирована в журнале
-  // проверок, CH-02/M-1): DemoAssetFetcher ждёт обычным asyncio.sleep и не
-  // смотрит событие отмены (core/sbx_studio/app/demo.py), операцию снимает
-  // льготный таймер двигателя (CANCEL_GRACE = 5.0, ops/engine.py) — итого
-  // 5,2–5,7 с. Здесь сценарий проверяет исход («прервано» появляется),
-  // измеренное время сохраняется в выводе; порог — с запасом на льготу.
-  const CANCEL_OBSERVED_LIMIT_S = 8
+  // обещает «не дольше 5 секунд». Загрузчик об отмене не знает, операция
+  // гонит его с событием отмены (render/operations.py, `_fetch_asset`), поэтому
+  // «прервано» наступает сразу, не дожидаясь конца «скачивания» ассета
+  // (7 с) и не льготным таймером двигателя (CANCEL_GRACE = 5.0).
+  const CANCEL_LIMIT_S = 5
   const started = Date.now()
   await item.getByRole('button', { name: t('cancelAria') }).click()
   let cancelSeconds = -1
@@ -75,12 +72,10 @@ test('длительный рендер: живой журнал в панели
     cancelSeconds,
     `ядро отменило операцию за ${cancelSeconds.toFixed(1)} с`,
   ).toBeGreaterThan(0)
-  // Лимит по плану — 5 с: падение здесь означает дефект демо-отмены,
-  // подробности в комментарии выше и в журнале проверок
   expect(
     cancelSeconds,
-    `ядро отменило операцию за ${cancelSeconds.toFixed(1)} с (предел ${CANCEL_OBSERVED_LIMIT_S} с)`,
-  ).toBeLessThanOrEqual(CANCEL_OBSERVED_LIMIT_S)
+    `ядро отменило операцию за ${cancelSeconds.toFixed(1)} с (предел ${CANCEL_LIMIT_S} с)`,
+  ).toBeLessThanOrEqual(CANCEL_LIMIT_S)
   await expect(item.getByText(t('interrupted'))).toBeVisible({
     timeout: 15_000,
   })

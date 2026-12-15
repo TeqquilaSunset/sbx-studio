@@ -4,8 +4,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { api, queryKeys } from '@/shared/api'
-import type { Operation } from '@/shared/api/contracts'
+import { api, applyOperation } from '@/shared/api'
 
 /** Текущее время, обновляющееся раз в секунду, пока нужно */
 export function useNowLive(intervalMs: number, active: boolean): number {
@@ -22,11 +21,9 @@ export function useCancelOperation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => api.cancelOperation(id),
+    // Ответ отмены (`cancelling`) может опоздать после события `interrupted`
     onSuccess: (operation) => {
-      queryClient.setQueryData(queryKeys.operation(operation.id), operation)
-      queryClient.setQueryData<Operation[]>(queryKeys.operations, (list) =>
-        list?.map((item) => (item.id === operation.id ? operation : item)),
-      )
+      applyOperation(queryClient, operation)
     },
   })
 }
