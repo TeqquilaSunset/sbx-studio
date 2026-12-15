@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -46,15 +47,20 @@ def _wait_running(tmp_path: Path, timeout: float = 10.0) -> launcher.InstanceInf
 
 
 def _kill(pid: int) -> None:
-    """Убирает дерево процессов: трамплин venv порождает реальный Python потомком."""
+    """Убирает дерево процессов: трамплин venv порождает реальный Python потомком.
+
+    Процесс может уйти в любой момент — его останавливает сам тест через
+    ``launcher.stop``; psutil тогда поднимает NoSuchProcess и при создании
+    объекта, и позже, при первом обращении к свойству. Убирать нечего.
+    """
     try:
         process = psutil.Process(pid)
+        children = process.children(recursive=True)
     except psutil.NoSuchProcess:
         return
-    children = process.children(recursive=True)
-    for child in children:
-        child.kill()
-    process.kill()
+    for target in [*children, process]:
+        with contextlib.suppress(psutil.NoSuchProcess):
+            target.kill()
     psutil.wait_procs([*children, process], timeout=5)
 
 

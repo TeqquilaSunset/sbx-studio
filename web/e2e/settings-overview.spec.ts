@@ -48,10 +48,14 @@ test('настройки: библиотека добавляется в спи�
   await page.getByLabel('Папка').fill('C:/sbx-e2e/library')
   await page.getByRole('button', { name: 'Создать новую' }).click()
 
-  // Новая строка таблицы: имя по умолчанию — имя папки
+  // Новая строка таблицы: имя по умолчанию — имя папки. Ячейку имени ищем
+  // точно: в списке уже есть демонстрационная библиотека с тем же именем.
   const table = page.getByRole('table', { name: 'Список библиотек образов' })
-  await expect(table.getByText('library')).toBeVisible()
-  await expect(table.getByText('C:/sbx-e2e/library')).toBeVisible()
+  const row = table.getByRole('row', { name: /C:\/sbx-e2e\/library/ })
+  await expect(row).toBeVisible()
+  await expect(
+    row.getByRole('cell', { name: 'library', exact: true }),
+  ).toBeVisible()
 })
 
 test('обзор: клик по операции открывает журнал', async ({ page }) => {
