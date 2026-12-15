@@ -218,9 +218,6 @@ importers:
       openapi-fetch:
         specifier: ^0.17.0
         version: 0.17.0
-      openapi-typescript:
-        specifier: ^7.13.0
-        version: 7.13.0(typescript@5.9.3)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -291,6 +288,9 @@ importers:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      openapi-typescript:
+        specifier: ^7.13.0
+        version: 7.13.0(typescript@5.9.3)
       prettier:
         specifier: ^3.10.3
         version: 3.10.3

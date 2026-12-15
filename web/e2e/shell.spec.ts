@@ -8,8 +8,8 @@ test('панель операций: отмена долгой операции 
 }) => {
   await page.goto('/')
 
-  // Метка демо-режима в верхней строке
-  await expect(page.getByText('Демо: без настоящего sbx')).toBeVisible()
+  // Метка демо-режима в верхней строке (на обзоре — та же надпись)
+  await expect(page.getByTitle('Демо: без настоящего sbx')).toBeVisible()
 
   // Открыть панель операций
   await page.getByTestId('operations-toggle').click()

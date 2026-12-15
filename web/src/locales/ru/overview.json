@@ -1,0 +1,19 @@
+{
+  "title": "Обзор",
+  "refresh": "Обновить",
+  "refreshAria": "Обновить состояние окружения и операции",
+  "environment": "Окружение",
+  "core": {
+    "version": "Версия ядра",
+    "port": "Порт",
+    "startedAt": "Запущено",
+    "client": "Клиент sbx",
+    "server": "Сервер sbx",
+    "daemon": "Демон sbx"
+  },
+  "sbxMissingAction": "Открыть настройки",
+  "warningTitle": "Предупреждение ядра",
+  "operations": "Последние операции",
+  "operationsEmpty": "Операций пока нет",
+  "operationsEmptyHint": "Сборки, запуски и загрузки появятся здесь"
+}

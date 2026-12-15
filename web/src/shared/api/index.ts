@@ -17,6 +17,7 @@ export type {
 export type {
   ErrorBody,
   EventKind,
+  LibraryRef,
   LogLine,
   LogPage,
   LogStream,
@@ -28,14 +29,17 @@ export type {
   OperationProgress,
   OperationStatus,
   OperationStep,
+  Params,
   SbxEvent,
   SbxInfo,
+  Settings,
+  SettingsPatch,
   StepStatus,
   SystemStatus,
   WsClientMessage,
   WsServerMessage,
 } from './contracts'
-export type { ApiPaths } from './paths'
+export type { paths } from './schema'
 export {
   ConnectionStore,
   OperationLogBus,

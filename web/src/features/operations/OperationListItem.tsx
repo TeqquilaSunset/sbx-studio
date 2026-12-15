@@ -8,11 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { api, queryKeys } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 
-import {
-  formatDuration,
-  formatNumber,
-  formatRateValue,
-} from '@/features/shell/format'
+import { formatClock, formatNumber } from '@/shared/lib/format'
 import { messageText } from '@/features/shell/states'
 
 import { ProgressRing } from './ProgressRing'
@@ -57,25 +53,27 @@ export function OperationListItem({
     operation.status === 'running' || operation.status === 'cancelling'
   const now = useNowLive(1_000, live)
 
-  const currentStep = operation.steps.find((step) => step.status === 'running')
+  const currentStep = (operation.steps ?? []).find(
+    (step) => step.status === 'running',
+  )
   const stepDuration =
-    currentStep !== undefined && currentStep.startedAt !== null
-      ? formatDuration(now - new Date(currentStep.startedAt).getTime())
+    currentStep !== undefined && currentStep.startedAt != null
+      ? formatClock((now - new Date(currentStep.startedAt).getTime()) / 1000)
       : null
   const totalDuration =
-    operation.startedAt !== null && live
-      ? formatDuration(now - new Date(operation.startedAt).getTime())
-      : operation.startedAt !== null && operation.finishedAt !== null
-        ? formatDuration(
-            new Date(operation.finishedAt).getTime() -
-              new Date(operation.startedAt).getTime(),
+    operation.startedAt != null && live
+      ? formatClock((now - new Date(operation.startedAt).getTime()) / 1000)
+      : operation.startedAt != null && operation.finishedAt != null
+        ? formatClock(
+            (new Date(operation.finishedAt).getTime() -
+              new Date(operation.startedAt).getTime()) /
+              1000,
           )
         : null
 
+  const progress = operation.progress
   const ratio =
-    operation.progress && operation.progress.total > 0
-      ? operation.progress.done / operation.progress.total
-      : null
+    progress && progress.total ? (progress.done ?? 0) / progress.total : null
 
   return (
     <div className="sbx-op-item" data-operation-id={operation.id}>
@@ -103,7 +101,7 @@ export function OperationListItem({
             {operation.object}
           </span>
         ) : null}
-        {currentStep !== undefined && currentStep.startedAt !== null ? (
+        {currentStep !== undefined && currentStep.startedAt != null ? (
           <span className="sbx-op-sub sbx-muted">
             {messageText(i18n, currentStep.title)}
             {stepDuration ? (
@@ -111,13 +109,13 @@ export function OperationListItem({
             ) : null}
           </span>
         ) : null}
-        {operation.progress ? (
+        {progress ? (
           <span className="sbx-op-sub sbx-mono">
-            {formatNumber(operation.progress.done, i18n.language)}/
-            {formatNumber(operation.progress.total, i18n.language)}{' '}
-            {operation.progress.unit}
-            {operation.progress.rate !== null
-              ? ` · ${formatRateValue(operation.progress.rate, i18n.language)} ${t('log.rateUnit', { unit: operation.progress.unit })}`
+            {formatNumber(progress.done ?? 0, { lang: i18n.language })}/
+            {formatNumber(progress.total ?? 0, { lang: i18n.language })}{' '}
+            {progress.unit}
+            {progress.rate != null
+              ? ` · ${formatNumber(progress.rate, { lang: i18n.language, maximumFractionDigits: 1 })} ${t('log.rateUnit', { unit: progress.unit ?? '' })}`
               : ''}
           </span>
         ) : null}

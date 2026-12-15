@@ -1,10 +1,8 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
-import en from '@/locales/en.json'
 import enCommon from '@/locales/en/common.json'
 import enUi from '@/locales/en/ui.json'
-import ru from '@/locales/ru.json'
 import ruCommon from '@/locales/ru/common.json'
 import ruUi from '@/locales/ru/ui.json'
 
@@ -12,7 +10,7 @@ const SUPPORTED_LANGUAGES = ['ru', 'en'] as const
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
 export const DEFAULT_LANGUAGE: SupportedLanguage = 'ru'
 
-export const NAMESPACES = ['translation', 'common', 'ui'] as const
+export const NAMESPACES = ['common', 'ui'] as const
 
 /**
    Язык по умолчанию — из <html lang> (NFR-L10N-01: оболочка ставит язык ОС).
@@ -28,12 +26,13 @@ function initialLanguage(): SupportedLanguage {
 
 void i18n.use(initReactI18next).init({
   resources: {
-    ru: { translation: ru, common: ruCommon, ui: ruUi },
-    en: { translation: en, common: enCommon, ui: enUi },
+    ru: { common: ruCommon, ui: ruUi },
+    en: { common: enCommon, ui: enUi },
   },
   lng: initialLanguage(),
   fallbackLng: DEFAULT_LANGUAGE,
   supportedLngs: [...SUPPORTED_LANGUAGES],
+  defaultNS: 'common',
   interpolation: {
     escapeValue: false,
   },
