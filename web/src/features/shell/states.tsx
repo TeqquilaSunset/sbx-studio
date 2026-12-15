@@ -26,7 +26,7 @@ export function messageText(
 ): string {
   const params = message.params ?? {}
   for (const ns of [OPERATIONS_NS, 'common']) {
-    const options = { ns, keySeparator: false, ...params }
+    const options = { ns, keySeparator: false as const, ...params }
     if (i18next.exists(message.code, options)) {
       return i18next.t(message.code, options)
     }

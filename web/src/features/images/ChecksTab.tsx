@@ -112,7 +112,10 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
       ok: op.status === 'succeeded',
       issues: op.status === 'failed' ? (op.error?.details ?? []) : [],
     }
-    queryClient.setQueryData(['library', 'images', imageId, 'validate'], summary)
+    queryClient.setQueryData(
+      ['library', 'images', imageId, 'validate'],
+      summary,
+    )
   }, [validateOp.data, imageId, queryClient])
 
   // ——— Предпросмотр рендера: операция image.render ——————————————————————
@@ -151,7 +154,8 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
 
   const renderRunning =
     renderOpId !== null &&
-    (renderOp.isPending || (renderOp.data !== undefined && !isTerminal(renderOp.data.status)))
+    (renderOp.isPending ||
+      (renderOp.data !== undefined && !isTerminal(renderOp.data.status)))
 
   /** render.json — после успешного завершения операции рендера */
   const manifest = useQuery({
@@ -163,17 +167,17 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
   const [openFile, setOpenFile] = useState<string | null>(null)
 
   const outputs = manifest.data ? Object.keys(manifest.data.outputs) : []
-  const selectedFile = openFile !== null && openFile in (manifest.data?.outputs ?? {})
-    ? openFile
-    : (outputs.find((path) => path === 'kit.yaml') ?? outputs[0] ?? null)
+  const selectedFile =
+    openFile !== null && openFile in (manifest.data?.outputs ?? {})
+      ? openFile
+      : (outputs.find((path) => path === 'kit.yaml') ?? outputs[0] ?? null)
 
   // Итог шага записи: что изменилось при этом рендере (detail шага)
   const writeDetail = renderOp.data?.steps?.find(
     (item) => item.id === 'write',
   )?.detail
-  const verifyClean = renderOp.data?.steps?.find(
-    (item) => item.id === 'verify',
-  )?.detail?.unchanged
+  const verifyClean = renderOp.data?.steps?.find((item) => item.id === 'verify')
+    ?.detail?.unchanged
 
   const result = validateResult
 
@@ -183,7 +187,9 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
         <Button
           variant="secondary"
           onClick={() => validateSubmit.mutate()}
-          loading={validateSubmit.isPending || (validateOpId !== null && !result)}
+          loading={
+            validateSubmit.isPending || (validateOpId !== null && !result)
+          }
         >
           {t('checks.validate')}
         </Button>
@@ -359,7 +365,9 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
 
           {manifest.data.assets.length > 0 ? (
             <div className="flex flex-col gap-1">
-              <p className="m-0 text-md font-medium">{t('render.assetsTitle')}</p>
+              <p className="m-0 text-md font-medium">
+                {t('render.assetsTitle')}
+              </p>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {manifest.data.assets.map((asset) => (
                   <li key={asset.target} className="sbx-mono text-base">
@@ -383,14 +391,14 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
               className="sbx-mono flex flex-col gap-0.5 rounded-xs border border-border bg-surface-2 p-3 text-base"
               aria-label={t('render.inputsTitle')}
             >
-              <span>
-                image: {manifest.data.inputs.image}
-              </span>
-              {Object.entries(manifest.data.inputs.groups).map(([name, sha]) => (
-                <span key={`group-${name}`}>
-                  group {name}: {sha}
-                </span>
-              ))}
+              <span>image: {manifest.data.inputs.image}</span>
+              {Object.entries(manifest.data.inputs.groups).map(
+                ([name, sha]) => (
+                  <span key={`group-${name}`}>
+                    group {name}: {sha}
+                  </span>
+                ),
+              )}
               {manifest.data.inputs.provider ? (
                 <span>
                   provider {manifest.data.inputs.provider.name}:{' '}

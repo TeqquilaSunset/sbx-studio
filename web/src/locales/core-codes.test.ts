@@ -54,6 +54,7 @@ function coreCodes(): Map<string, string[]> {
       pattern.lastIndex = 0
       for (const match of text.matchAll(pattern)) {
         const code = match[1]
+        if (code === undefined) continue
         const files = codes.get(code) ?? []
         files.push(file)
         codes.set(code, files)
@@ -74,6 +75,7 @@ function namespaceOf(code: string): string {
     render: 'operations',
     catalog: 'operations',
     sbx: 'operations',
+    demo: 'operations',
     auth: 'common',
     request: 'common',
     internal: 'common',
@@ -144,6 +146,7 @@ describe('коды ядра покрыты словарями интерфейс
       'render.',
       'catalog.',
       'sbx.',
+      'demo.',
     ]
     const emitted = new Set(codes.keys())
     for (const lang of ['ru', 'en'] as const) {

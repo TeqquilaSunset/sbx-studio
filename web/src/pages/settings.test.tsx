@@ -112,9 +112,9 @@ describe('SettingsPage (T-1.8.1)', () => {
       expect((await api.getSettings()).currentLibrary).toMatch(/^lib-/)
     })
     const libraries = await api.listLibraries()
-    expect(libraries.find((item) => item.path === 'C:/new/library')?.isCurrent).toBe(
-      true,
-    )
+    expect(
+      libraries.find((item) => item.path === 'C:/new/library')?.isCurrent,
+    ).toBe(true)
     expect(
       libraries.find((item) => item.name === 'Демо-библиотека')?.isCurrent,
     ).toBe(false)

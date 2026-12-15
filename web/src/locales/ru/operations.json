@@ -163,5 +163,7 @@
   "step.report": "Отчёт проверки",
   "op.image.render": "Предпросмотр рендера {{name}}",
   "op.image.validate": "Проверка образа {{name}}",
-  "op.library.check": "Проверка библиотеки"
+  "op.library.check": "Проверка библиотеки",
+  "demo.asset_download_failed": "Ассет {{asset}} не скачался для образа {{image}} — демо-сценарий сбоя загрузки",
+  "demo.source_missing": "Демо-данных нет в сборке ({{what}}) — нужен репозиторий или полная установка"
 }

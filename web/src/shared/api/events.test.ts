@@ -12,9 +12,9 @@ import type { LogLine, Operation, SystemStatus } from './contracts'
 
 const sampleOperation = (id: string): Operation => ({
   id,
-  type: 'image.build',
+  type: 'image.render',
   status: 'running',
-  title: { code: 'op.title.image.build', params: { image: 'x:1' } },
+  title: { code: 'op.image.render', params: { name: 'x:1' } },
   object: null,
   queueClass: 'build',
   createdAt: '2026-12-14T10:00:00.000Z',

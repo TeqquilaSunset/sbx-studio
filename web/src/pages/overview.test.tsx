@@ -79,7 +79,7 @@ describe('OverviewPage (T-1.8.5)', () => {
     // Операция из заглушки: сборка nginx-base (она же — в панели операций,
     // поэтому выбираем первую кнопку из совпавших)
     const openButtons = await screen.findAllByRole('button', {
-      name: 'Открыть журнал операции Сборка образа nginx-base:1.0',
+      name: 'Открыть журнал операции Предпросмотр рендера nginx-base:1.0',
     })
     await user.click(openButtons[0] ?? document.body)
     await waitFor(() => {

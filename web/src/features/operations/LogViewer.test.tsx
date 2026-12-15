@@ -26,9 +26,9 @@ vi.mock('@/shared/api', async (importOriginal) => {
 
   const bigOperation: Operation = {
     id: 'big-log',
-    type: 'image.build',
+    type: 'image.render',
     status: 'succeeded',
-    title: { code: 'op.title.image.build', params: { image: 'big:1' } },
+    title: { code: 'op.image.render', params: { name: 'big:1' } },
     object: 'big:1',
     queueClass: 'build',
     createdAt: '2026-12-14T09:00:00.000Z',

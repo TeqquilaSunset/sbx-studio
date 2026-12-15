@@ -2,10 +2,7 @@
 // Пути, разбор ошибок и режим-заглушка — на уровне shared/api (10.10.3).
 
 import { api } from '@/shared/api'
-import type {
-  DocumentEnvelope,
-  DocumentSummary,
-} from '@/shared/api/contracts'
+import type { DocumentEnvelope, DocumentSummary } from '@/shared/api/contracts'
 
 import type { NetworkGroupDocument } from './model'
 import { listImages, readImage } from '@/features/images/api'

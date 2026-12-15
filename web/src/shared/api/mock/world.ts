@@ -19,7 +19,10 @@ import type {
   ValidateOut,
 } from '../contracts'
 
-import { collectHostIssues, checkHostService } from '@/features/network/host-entry'
+import {
+  collectHostIssues,
+  checkHostService,
+} from '@/features/network/host-entry'
 import type { NetworkGroupDocument } from '@/features/network/model'
 import { normalizeGroupDocument } from '@/features/network/model'
 import {
@@ -275,9 +278,7 @@ const isGroupDoc = (
 // --- Проверка документов (как в ядре: validate_document до записи) ---
 
 /** Проверка документа группы; ошибки не дают сохранить файл */
-function validateGroupDoc(
-  document: NetworkGroupDocument,
-): Issue[] {
+function validateGroupDoc(document: NetworkGroupDocument): Issue[] {
   const issues: Issue[] = []
   if (document.title.trim() === '') {
     issues.push({
@@ -553,8 +554,7 @@ function operation(
     type,
     status,
     title: {
-      code:
-        type === 'image.render' ? 'op.image.render' : 'op.image.validate',
+      code: type === 'image.render' ? 'op.image.render' : 'op.image.validate',
       params: { name: id },
     },
     object: id,
@@ -645,27 +645,39 @@ export async function mockSubmitValidate(id: string): Promise<Operation> {
   const errors = issues.filter((issue) => !isWarning(issue))
   if (errors.length > 0) {
     // Как ядро: шаг «kit» падает, ошибки — в error.details операции
-    return operation(id, 'image.validate', 'failed', [
+    return operation(
+      id,
+      'image.validate',
+      'failed',
+      [
+        step('load', 'succeeded'),
+        step('resolve', 'succeeded'),
+        step('render', 'succeeded', { files: 4 }),
+        step('assets', 'succeeded', { assets: 0, cached: 0 }),
+        step('kit', 'failed', { issues: errors.length }),
+      ],
+      {
+        code: 'render.kit_invalid',
+        params: { name: id },
+        technical: `mock: own kit check found ${errors.length} issue(s)`,
+        details: errors,
+        hints: [],
+      },
+    )
+  }
+  return operation(
+    id,
+    'image.validate',
+    'succeeded',
+    [
       step('load', 'succeeded'),
       step('resolve', 'succeeded'),
       step('render', 'succeeded', { files: 4 }),
       step('assets', 'succeeded', { assets: 0, cached: 0 }),
-      step('kit', 'failed', { issues: errors.length }),
-    ], {
-      code: 'render.kit_invalid',
-      params: { name: id },
-      technical: `mock: own kit check found ${errors.length} issue(s)`,
-      details: errors,
-      hints: [],
-    })
-  }
-  return operation(id, 'image.validate', 'succeeded', [
-    step('load', 'succeeded'),
-    step('resolve', 'succeeded'),
-    step('render', 'succeeded', { files: 4 }),
-    step('assets', 'succeeded', { assets: 0, cached: 0 }),
-    step('kit', 'succeeded', { issues: 0 }),
-  ], null)
+      step('kit', 'succeeded', { issues: 0 }),
+    ],
+    null,
+  )
 }
 
 /**
@@ -680,14 +692,20 @@ export async function mockSubmitRender(id: string): Promise<Operation> {
   const writeDetail = first
     ? { written: 4, unchanged: 0 }
     : { written: 0, unchanged: 4 }
-  return operation(id, 'image.render', 'succeeded', [
-    step('load', 'succeeded', { groups: 0, certificates: 0 }),
-    step('resolve', 'succeeded', { metadata: 0 }),
-    step('render', 'succeeded', { files: 4, assets: 0 }),
-    step('assets', 'succeeded', { assets: 0, missing: 0 }),
-    step('write', 'succeeded', writeDetail),
-    step('verify', 'succeeded', { unchanged: !first }),
-  ], null)
+  return operation(
+    id,
+    'image.render',
+    'succeeded',
+    [
+      step('load', 'succeeded', { groups: 0, certificates: 0 }),
+      step('resolve', 'succeeded', { metadata: 0 }),
+      step('render', 'succeeded', { files: 4, assets: 0 }),
+      step('assets', 'succeeded', { assets: 0, missing: 0 }),
+      step('write', 'succeeded', writeDetail),
+      step('verify', 'succeeded', { unchanged: !first }),
+    ],
+    null,
+  )
 }
 
 /** Файлы кита заглушки: те же имена, что даёт рендер ядра */
@@ -715,7 +733,12 @@ function kitFileContent(id: string, doc: MockDoc, path: string): string {
   return image.instructions ?? '# No instructions\nRun the agent server.\n'
 }
 
-const KIT_FILE_PATHS = ['kit.yaml', 'Dockerfile', 'checks.yaml', 'instructions.md']
+const KIT_FILE_PATHS = [
+  'kit.yaml',
+  'Dockerfile',
+  'checks.yaml',
+  'instructions.md',
+]
 
 /**
  * render.json последнего рендера: хеши входов и выходов, как в ядре

@@ -88,5 +88,7 @@
   "schema.invalid": "The document does not pass the schema: {{message}}",
   "yaml.unreadable": "File {{file}} is not readable: {{message}}",
   "yaml.mixed_newlines": "File {{file}} mixes CRLF and LF line endings",
-  "tool.not_found": "Tool “{{value}}” is not known to the core"
+  "tool.not_found": "Tool “{{value}}” is not known to the core",
+  "file.kind_invalid": "Unknown document kind: {{kind}}",
+  "yaml.unsupported": "File {{file}} cannot be edited via the form: the round trip is not byte-identical"
 }

@@ -88,5 +88,8 @@
   "provider.not_found": "Provider “{{value}}” is not in the library",
   "provider.default_model_unknown": "The default model “{{value}}” is not among the provider models",
   "store.endpoint_invalid": "The store endpoint is invalid: “{{value}}” — host or host:port",
-  "store.unused_username": "A username is set for anonymous sign-in — the field is unnecessary"
+  "store.unused_username": "A username is set for anonymous sign-in — the field is unnecessary",
+  "group.name_invalid": "Group name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
+  "provider.name_invalid": "Provider name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
+  "store.name_invalid": "Store name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters"
 }

@@ -163,5 +163,7 @@
   "step.report": "Check report",
   "op.image.render": "Render preview {{name}}",
   "op.image.validate": "Validate image {{name}}",
-  "op.library.check": "Library check"
+  "op.library.check": "Library check",
+  "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario",
+  "demo.source_missing": "Demo data is not in the build ({{what}}) — a repository checkout or full install is required"
 }

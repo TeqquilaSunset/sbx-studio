@@ -88,5 +88,7 @@
   "schema.invalid": "Документ не проходит схему: {{message}}",
   "yaml.unreadable": "Файл {{file}} не читается: {{message}}",
   "yaml.mixed_newlines": "В файле {{file}} смешаны окончания строк CRLF и LF",
-  "tool.not_found": "Инструмент «{{value}}» не известен ядру"
+  "tool.not_found": "Инструмент «{{value}}» не известен ядру",
+  "file.kind_invalid": "Неизвестный вид документа: {{kind}}",
+  "yaml.unsupported": "Файл {{file}} нельзя править через форму: круговая перезапись не воспроизводит исходник байт-в-байт"
 }

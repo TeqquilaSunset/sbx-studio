@@ -26,11 +26,7 @@ import type {
   SystemStatus,
   ValidateOut,
 } from '../contracts'
-import type {
-  LibraryRef,
-  LogLine,
-  OperationStep,
-} from '../contracts'
+import type { LibraryRef, LogLine, OperationStep } from '../contracts'
 
 /** Тип модуля мира: грузится ленивым import() (только режим-заглушка) */
 type WorldModule = typeof import('./world')
@@ -50,9 +46,7 @@ function world(): Promise<WorldModule> {
     worldPromise ??= import('./world')
     return worldPromise
   }
-  return Promise.reject(
-    new Error('mock: world is available only in mock mode'),
-  )
+  return Promise.reject(new Error('mock: world is available only in mock mode'))
 }
 
 /** Пути, в которых у заглушки «лежит» манифест библиотеки */
@@ -155,7 +149,9 @@ const libraryOut = (ref: LibraryRef): LibraryOut => ({
 function buildFiniteLog(startedAt: string): LogLine[] {
   const base = new Date(startedAt).getTime()
   const entries: Array<[string]> = [
-    ['image nginx-base:1.0 v1.0.0: agent=opencode, tools=[], groups=[], certificates=[]'],
+    [
+      'image nginx-base:1.0 v1.0.0: agent=opencode, tools=[], groups=[], certificates=[]',
+    ],
     ['resolving versions: catalog pinned, 0 releases fetched'],
     ['rendered 4 files, 0 assets'],
     ['asset: nothing to place (0 assets)'],
@@ -171,11 +167,20 @@ function buildFailedLog(startedAt: string): LogLine[] {
   const base = new Date(startedAt).getTime()
   const entries: Array<[string, LogLine['level']]> = [
     ['validating image alpine-tools:0.3', 'info'],
-    ['image alpine-tools:0.3 v0.9.9: agent=shell, tools=[python, python]', 'info'],
+    [
+      'image alpine-tools:0.3 v0.9.9: agent=shell, tools=[python, python]',
+      'info',
+    ],
     ['resolving versions: catalog pinned, 0 releases fetched', 'info'],
     ['rendered 4 files, 1 asset', 'info'],
-    ['asset assets/certs/ca.crt: size=1204, digest=sha256:1f2a9c0b..., cached', 'info'],
-    ['kit issue: render.kit.dockerfile_unknown_copy_source ({source: helper.sh})', 'error'],
+    [
+      'asset assets/certs/ca.crt: size=1204, digest=sha256:1f2a9c0b..., cached',
+      'info',
+    ],
+    [
+      'kit issue: render.kit.dockerfile_unknown_copy_source ({source: helper.sh})',
+      'error',
+    ],
     ['own kit check found 1 issue(s)', 'error'],
   ]
   return entries.map(([text, level], index) =>
@@ -204,7 +209,8 @@ const renderStep = (
   status,
   detail: {},
   startedAt: startIso === '' ? null : at(startIso, offsetMs),
-  finishedAt: finishedMs === null || startIso === '' ? null : at(startIso, finishedMs),
+  finishedAt:
+    finishedMs === null || startIso === '' ? null : at(startIso, finishedMs),
 })
 
 function seedEntries(now: number): Map<string, MockEntry> {
@@ -544,7 +550,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     async createOrAttachLibrary(request: LibraryCreateRequest) {
       const path = request.path.trim()
       if (path === '') {
-        throw libraryError(400, 'library.path_invalid', { path }, 'mock: empty path')
+        throw libraryError(
+          400,
+          'library.path_invalid',
+          { path },
+          'mock: empty path',
+        )
       }
       const normalized = normalizePath(path)
       const attached = (settingsStore.libraries ?? []).find(
@@ -564,7 +575,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
           ? trimmedName
           : basename(path)
       if (name === '') {
-        throw libraryError(400, 'library.name_invalid', { name }, 'mock: empty name')
+        throw libraryError(
+          400,
+          'library.name_invalid',
+          { name },
+          'mock: empty name',
+        )
       }
       if (request.create) {
         // Как ядро: в папке уже есть манифест — создавать нельзя
@@ -672,7 +688,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         path,
         parent,
         entries: [
-          { name: '..', path: parent ?? path, kind: 'folder', hasManifest: false },
+          {
+            name: '..',
+            path: parent ?? path,
+            kind: 'folder',
+            hasManifest: false,
+          },
         ],
       }
     },

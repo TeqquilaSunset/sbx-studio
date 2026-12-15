@@ -17,9 +17,9 @@ test('панель операций: отмена долгой операции 
   await expect(dialog).toBeVisible()
 
   // Долгая операция выполняется и отменяется
-  await expect(dialog.getByText('Загрузка demo-assets')).toBeVisible()
+  await expect(dialog.getByText('Проверка библиотеки')).toBeVisible()
   await dialog
-    .getByRole('button', { name: 'Отменить операцию Загрузка demo-assets' })
+    .getByRole('button', { name: 'Отменить операцию Проверка библиотеки' })
     .click()
   await expect(dialog.getByText('прерывается')).toBeVisible()
 
@@ -29,11 +29,11 @@ test('панель операций: отмена долгой операции 
   // Клик по операции открывает журнал
   await dialog
     .getByRole('button', {
-      name: 'Открыть журнал операции Загрузка demo-assets',
+      name: 'Открыть журнал операции Проверка библиотеки',
     })
     .click()
   await expect(
-    page.getByRole('heading', { name: 'Загрузка demo-assets' }),
+    page.getByRole('heading', { name: 'Проверка библиотеки' }),
   ).toBeVisible()
   await expect(
     page.getByRole('region', { name: 'Журнал операции' }),
