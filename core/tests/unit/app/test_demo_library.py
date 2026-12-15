@@ -22,7 +22,8 @@ from sbx_studio.app.demo import (
     ensure_demo_library,
 )
 from sbx_studio.library.service import Library, LibraryService
-from sbx_studio.library.validate import Issue, validate_library
+from sbx_studio.library.validate import validate_library
+from sbx_studio.shared.problems import Issue
 from sbx_studio.store.settings import SettingsStore
 
 DEMO_ROOT = Path(str(demo_library_source()))
