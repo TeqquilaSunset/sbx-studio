@@ -19,6 +19,10 @@ LOG_BACKUP_COUNT = 9
 
 _FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 
+# Отдельный форматировщик только для трассировок: секреты в них прячутся здесь,
+# а не при выводе (NFR-SEC-07).
+_TRACE_FORMATTER = logging.Formatter()
+
 # Текущий обработчик файла, чтобы повторная настройка не задваивала записи.
 _installed: RotatingFileHandler | None = None
 
@@ -34,6 +38,13 @@ class ScrubbingFilter(logging.Filter):
         message = record.getMessage()
         record.msg = self._scrubber.hide(message)
         record.args = None
+        # Трассировка форматируется позже, мимо этого фильтра, поэтому прячем
+        # секреты в готовом тексте и запоминаем его в exc_text (NFR-SEC-07).
+        if record.exc_info is not None:
+            record.exc_text = self._scrubber.hide(_TRACE_FORMATTER.formatException(record.exc_info))
+            record.exc_info = None
+        if record.stack_info:
+            record.stack_info = self._scrubber.hide(record.stack_info)
         return True
 
 
