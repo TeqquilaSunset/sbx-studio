@@ -19,7 +19,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "core"))
 
-from tests.golden.render.cases import render_case  # noqa: E402
+from tests.golden.render.cases import render_case
 
 
 def main(argv: list[str]) -> int:
@@ -38,13 +38,21 @@ def main(argv: list[str]) -> int:
 
     # Сертификат — из входа эталонного случая (публичный корневой CA).
     cert_src = (
-        REPO_ROOT / "core" / "tests" / "golden" / "render" / "cases"
-        / "opencode_tools" / "input" / "certs" / "corp-ca.pem"
+        REPO_ROOT
+        / "core"
+        / "tests"
+        / "golden"
+        / "render"
+        / "cases"
+        / "opencode_tools"
+        / "input"
+        / "certs"
+        / "corp-ca.pem"
     )
     cert_dest = dest / "assets" / "certs" / "corp-ca.pem"
     cert_dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(cert_src, cert_dest)
-    print(f"certificate copied: assets/certs/corp-ca.pem")
+    print("certificate copied: assets/certs/corp-ca.pem")
 
     # Ассеты: в render.json только адреса и хеши; файлы скачиваются на хост.
     import json
@@ -54,19 +62,27 @@ def main(argv: list[str]) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     for asset in manifest["assets"]:
         target = dest / asset["target"]
-        if target.exists() and _digest_of(target, asset["algorithm"]) == asset["digest"]:
+        if (
+            target.exists()
+            and _digest_of(target, asset["algorithm"]) == asset["digest"]
+        ):
             print(f"asset already present: {asset['target']}")
             continue
         # Кэш по хешу: у разных выпусков бывают одинаковые имена файлов.
         cache_path = cache / f"{asset['digest'][:16]}-{Path(asset['target']).name}"
-        if not cache_path.exists() or _digest_of(cache_path, asset["algorithm"]) != asset["digest"]:
+        if (
+            not cache_path.exists()
+            or _digest_of(cache_path, asset["algorithm"]) != asset["digest"]
+        ):
             print(f"downloading {asset['url']} ...")
             import urllib.request
 
             urllib.request.urlretrieve(asset["url"], cache_path)
         actual = _digest_of(cache_path, asset["algorithm"])
         if actual != asset["digest"]:
-            print(f"HASH MISMATCH for {asset['target']}: expected {asset['digest']}, got {actual}")
+            print(
+                f"HASH MISMATCH for {asset['target']}: expected {asset['digest']}, got {actual}"
+            )
             return 1
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(cache_path, target)
