@@ -34,6 +34,8 @@ export interface CoreHandle {
   onReady(listener: (ready: CoreReady) => void): void;
   /** Завершение процесса ядра по любой причине. */
   onExit(listener: (code: number | null) => void): void;
+  /** Ошибка запуска (нет исполняемого файла, битая команда). */
+  onError(listener: (error: Error) => void): void;
   /**
    * Мягкая остановка: POST /api/v1/system/exit с пропуском запуска и
    * ожидание до exitTimeoutMs. true — процесс завершился сам.
@@ -138,6 +140,54 @@ export function isProcessAlive(pid: number): Promise<boolean> {
   });
 }
 
+/** Источники команды запуска ядра: окружение, ресурсы сборки, разработка. */
+export interface CoreCommandSource {
+  /** Значение SBX_STUDIO_CORE_CMD; действует только в разработке. */
+  envCommand?: string;
+  /** Собранное приложение: ядро всегда из ресурсов. */
+  isPackaged: boolean;
+  /** Путь к исполняемому файлу ядра в ресурсах сборки. */
+  resourcesCoreExe?: string;
+  /** Команда запуска в разработке (например, uv). */
+  devCommand?: string;
+  /** Аргументы команды разработки (например, ['run', 'sbx-studio']). */
+  devArgs?: string[];
+  /** Рабочий каталог команды разработки (каталог core/). */
+  devCwd?: string;
+}
+
+export interface ResolvedCoreCommand {
+  command: string;
+  args: string[];
+  cwd?: string;
+  /** true — вызывающий добавляет аргументы serve по умолчанию. */
+  includeServeArgs: boolean;
+}
+
+/** Команда запуска ядра. Переменная окружения работает только в разработке. */
+export function resolveCoreCommand(source: CoreCommandSource): ResolvedCoreCommand {
+  const envCommand = source.envCommand?.trim();
+  if (!source.isPackaged && envCommand !== undefined && envCommand.length > 0) {
+    const parts = splitCommandLine(envCommand);
+    // В команде уже есть serve с аргументами пользователя — не добавляем свои.
+    const hasServe = parts.slice(1).some((part) => part === 'serve');
+    return { command: parts[0] ?? '', args: parts.slice(1), includeServeArgs: !hasServe };
+  }
+  if (source.isPackaged) {
+    return {
+      command: source.resourcesCoreExe ?? '',
+      args: [],
+      includeServeArgs: true,
+    };
+  }
+  return {
+    command: source.devCommand ?? 'uv',
+    args: source.devArgs ?? ['run', 'sbx-studio'],
+    cwd: source.devCwd,
+    includeServeArgs: true,
+  };
+}
+
 /** POST /api/v1/system/exit с пропуском запуска; true — запрос принят (2xx). */
 export function requestSystemExit(port: number, bootstrapToken: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -183,7 +233,23 @@ export function startCore(options: CoreStartOptions): CoreHandle {
   let exitCode: number | null = null;
   const readyListeners: Array<(ready: CoreReady) => void> = [];
   const exitListeners: Array<(code: number | null) => void> = [];
+  const errorListeners: Array<(error: Error) => void> = [];
   const stderrLines: string[] = [];
+
+  // Ошибка запуска (нет uv, битая команда): без обработчика событие 'error'
+  // роняет процесс оболочки — сообщаем слушателям и считаем ядро завершённым.
+  child.on('error', (error: Error) => {
+    for (const listener of errorListeners) {
+      listener(error);
+    }
+    if (!exited) {
+      exited = true;
+      exitCode = null;
+      for (const listener of exitListeners) {
+        listener(null);
+      }
+    }
+  });
 
   if (child.stdout) {
     const lines = readline.createInterface({ input: child.stdout });
@@ -248,6 +314,9 @@ export function startCore(options: CoreStartOptions): CoreHandle {
         exitListeners.push(listener);
       }
     },
+    onError(listener) {
+      errorListeners.push(listener);
+    },
     async stop(exitTimeoutMs): Promise<boolean> {
       if (exited) {
         return true;
@@ -261,16 +330,26 @@ export function startCore(options: CoreStartOptions): CoreHandle {
     },
     async forceKillTree(): Promise<boolean> {
       const pid = child.pid;
-      if (pid === undefined || exited) {
+      if (pid === undefined) {
         return true;
       }
+      // PID может быть переиспользован: перепроверяем состояние непосредственно
+      // перед принудительным завершением.
+      if (exited) {
+        return true;
+      }
+      let taskkillNotFound = false;
       if (process.platform === 'win32') {
         await new Promise<void>((resolve) => {
           execFile(
             'taskkill',
             ['/pid', String(pid), '/T', '/F'],
             { windowsHide: true, timeout: 10000 },
-            () => resolve(),
+            (error) => {
+              // «Процесс не найден» — дерева уже нет, это не ошибка и не сирота.
+              taskkillNotFound = error != null && /not found|не удается найти/i.test(`${error.message}`);
+              resolve();
+            },
           );
         });
       } else {
@@ -281,6 +360,9 @@ export function startCore(options: CoreStartOptions): CoreHandle {
         }
       }
       await waitExit(3000);
+      if (exited || taskkillNotFound) {
+        return true;
+      }
       return !(await isProcessAlive(pid));
     },
     stderrTail() {

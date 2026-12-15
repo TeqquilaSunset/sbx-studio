@@ -122,14 +122,18 @@ def test_stop_stops_running_instance(tmp_path: Path) -> None:
         _kill(process.pid)
 
 
-def test_stop_times_out_when_exit_not_requested(tmp_path: Path) -> None:
-    """Процесс жив, порт молчит: запрос не уходит, остановка не подтверждена."""
+def test_stop_ignores_record_with_dead_port(tmp_path: Path) -> None:
+    """Процесс жив, но порт никто не слушает: запись не наша, пропуск не уходит.
+
+    До правки такая запись считалась живым экземпляром: stop ждал полный
+    таймаут и возвращал running_before=True.
+    """
     run_dir = tmp_path / "run"
     run_dir.mkdir(parents=True)
     alive = {"pid": os.getpid(), "port": 1, "startedAt": "", "version": "0.1.0.dev0"}
     (run_dir / "instance.json").write_text(json.dumps(alive), encoding="utf-8")
     (run_dir / "bootstrap.token").write_text("token\n", encoding="utf-8")
     result = launcher.stop(data_dir=tmp_path, stop_timeout_s=0.5)
-    assert result.running_before is True
+    assert result.running_before is False
     assert result.exit_requested is False
     assert result.stopped is False

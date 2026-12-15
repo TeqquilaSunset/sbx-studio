@@ -131,20 +131,11 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
+          pnpm test
           pnpm check:security
       - name: Артефакты и контрольные суммы
         shell: pwsh
-        run: |
-          Compress-Archive -Path dist/core/sbx-studio-core -DestinationPath core-frozen.zip
-          Compress-Archive -Path web/dist -DestinationPath web-dist.zip
-          Compress-Archive -Path desktop/out -DestinationPath desktop-out.zip
-          $lines = @()
-          $lines += Get-ChildItem core/dist/* | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
-          foreach ($name in @('core-frozen.zip', 'web-dist.zip', 'desktop-out.zip')) {
-            $lines += '{0}  {1}' -f (Get-FileHash $name -Algorithm SHA256).Hash.ToLower(), $name
-          }
-          Set-Content -Path SHA256SUMS.txt -Value $lines -Encoding ascii
-          Get-Content SHA256SUMS.txt
+        run: tools/ci_artifacts.ps1
       - uses: actions/upload-artifact@v7
         with:
           name: build
