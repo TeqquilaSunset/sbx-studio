@@ -191,6 +191,9 @@ class OperationEngine:
         runtime = _Runtime(op, handler)
         self._ops[op.id] = runtime
         self._order.append(op.id)
+        # Запись истории с момента подачи (M-6): жёсткое завершение ядра до
+        # финализации не теряет операцию — после перезапуска она «прервано».
+        self._record_history(op)
         self._publish_op(op)
         self._schedule()
         return op
@@ -371,6 +374,9 @@ class OperationEngine:
                 step.finished_at = op.started_at
         runtime.writer = self._logs.open_writer(op.id)
         runtime.writer.start_auto_flush()
+        # Обновление истории до запуска задачи: если ядро умрёт, не успев
+        # финализировать, в истории останется running с журналом на месте.
+        self._record_history(op)
         runtime.task = asyncio.get_running_loop().create_task(self._run(runtime))
         self._publish_op(op)
 

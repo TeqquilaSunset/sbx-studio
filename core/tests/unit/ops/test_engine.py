@@ -11,9 +11,11 @@ import pytest
 
 from sbx_studio.events.bus import EventBus, Subscription
 from sbx_studio.ops.engine import OperationContext, OperationEngine
-from sbx_studio.ops.logs import OperationLogWriter
+from sbx_studio.ops.history import OperationHistory
+from sbx_studio.ops.logs import OperationLogs, OperationLogWriter
 from sbx_studio.ops.models import LogLevel, OperationStatus, StepStatus
 from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
 
 RENDER_TITLE = Localized(code="op.title.render", params={"image": "demo"})
@@ -456,3 +458,53 @@ async def test_cancel_all_without_running_loop_marks_interrupted(engine: Operati
     release.set()
     final = await engine.wait_terminal(running.id)
     assert final.status is OperationStatus.INTERRUPTED
+
+
+async def test_hard_restart_restores_running_operation_interrupted(tmp_path: Path) -> None:
+    """M-6: ядро убито во время операции — после перезапуска операция «прервано».
+
+    Запись истории появляется при подаче и обновляется при старте: движок,
+    собранный на том же каталоге, восстанавливает операцию без финализации,
+    журнал операции остаётся на месте (10.6.6).
+    """
+    bus = EventBus()
+    engine = OperationEngine(
+        bus, OperationLogs(tmp_path), OperationHistory(tmp_path), SecretScrubber()
+    )
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        started.set()
+        await ctx.log("working line")
+        await release.wait()
+
+    op = engine.submit(holder, type="image.render", title=RENDER_TITLE)
+    await started.wait()
+    for _ in range(50):  # журнал доходит до диска, пока операция running
+        await asyncio.sleep(0.01)
+        if (tmp_path / "logs" / "operations" / f"{op.id}.log").exists():
+            break
+
+    # «Крах»: финализации не было. Читаем историю с диска как новый движок.
+    records = OperationHistory(tmp_path).read_all()
+    assert [record.id for record in records] == [op.id]
+    assert records[0].status is OperationStatus.RUNNING
+
+    restarted = OperationEngine(
+        EventBus(), OperationLogs(tmp_path), OperationHistory(tmp_path), SecretScrubber()
+    )
+    restarted.restore()
+    restored = restarted.get(op.id)
+    assert restored is not None
+    assert restored.status is OperationStatus.INTERRUPTED
+    assert restored.error is not None and restored.error.code == "op.restarted"
+    assert (tmp_path / "logs" / "operations" / f"{op.id}.log").exists()
+
+    # Хвост: если операция всё же доведена до конца, её терминальная запись
+    # становится последней по идентификатору — чтение «последняя запись верна».
+    release.set()
+    await engine.wait_terminal(op.id)
+    final = OperationHistory(tmp_path).read_all()
+    by_id = {record.id: record for record in final}
+    assert by_id[op.id].status is OperationStatus.SUCCEEDED

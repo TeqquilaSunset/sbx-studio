@@ -19,6 +19,7 @@ from sbx_studio.api.security import BOOTSTRAP_HEADER, STATE_HEADER, STATE_HEADER
 from sbx_studio.app.composition import EventBridge, compose
 from sbx_studio.app.lifecycle import _shutdown
 from sbx_studio.app.state import AppState
+from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import EventEnvelope, Operation, OperationStatus
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.fake import FakeSbx
@@ -352,3 +353,59 @@ def test_exit_cancels_operations_before_stopping_services(
         loop.close()
 
     assert events == ["cancel", "services"]
+
+
+async def test_hard_restart_marks_running_operation_interrupted(
+    make_state: Callable[..., AppState],
+    make_client: Callable[..., TestClient],
+    tmp_path: Path,
+) -> None:
+    """M-6 на композиции: ядро брошено без финализации — перезапуск видит «прервано».
+
+    Первое ядро брошено, как при `taskkill /T /F`: ни `shutdown`, ни `cancel_all`
+    не вызывались. Второе ядро на том же каталоге данных восстанавливает
+    операцию из истории (запись появилась при подаче и обновилась при старте),
+    журнал операции остаётся на месте и читается через API (10.6.6).
+    """
+    shared = tmp_path / "data"
+    state1 = make_state(data_dir=shared)
+    comp1 = compose(state1, sbx_api=_fake_sbx(), network_ports=False)
+    await comp1.startup()
+
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        await ctx.log("working line")
+        await release.wait()
+
+    op = comp1.engine.submit(holder, type="image.render", title=Localized(code="op.title.render"))
+    for _ in range(200):
+        await asyncio.sleep(0.01)
+        log_file = shared / "logs" / "operations" / f"{op.id}.log"
+        if op.status is OperationStatus.RUNNING and log_file.exists():
+            break
+    assert op.status is OperationStatus.RUNNING
+    assert log_file.exists()
+
+    # «Краш»: службы брошены без shutdown и без cancel_all — финализации не было.
+    state2 = make_state(data_dir=shared)
+    comp2 = compose(state2, sbx_api=_fake_sbx(), network_ports=False)
+    await comp2.startup()
+
+    restored = {item.id: item for item in comp2.engine.list()}
+    assert restored[op.id].status is OperationStatus.INTERRUPTED
+    error = restored[op.id].error
+    assert error is not None and error.code == "op.restarted"
+
+    client = make_client(state2, extra_routers=comp2.routers)
+    _session(client)
+    items = client.get("/api/v1/operations").json()["items"]
+    assert any(item["id"] == op.id and item["status"] == "interrupted" for item in items), items
+    log = client.get(f"/api/v1/operations/{op.id}/log").json()
+    assert [line["text"] for line in log["lines"]] == ["working line"]
+
+    # Уборка: исходное ядро дорабатывает операцию; обе композиции закрываются.
+    release.set()
+    await comp1.engine.wait_terminal(op.id)
+    await comp1.shutdown()
+    await comp2.shutdown()
