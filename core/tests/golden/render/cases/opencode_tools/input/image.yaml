@@ -3,7 +3,6 @@ title: Corp opencode with tools
 version: "1.2.0"
 agent:
   kind: opencode
-  release: "2.5.0"
 tools:
   - dotnet:
       sdk: "10.0.405"

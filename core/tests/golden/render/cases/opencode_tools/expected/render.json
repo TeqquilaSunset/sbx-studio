@@ -4,7 +4,7 @@
     "name": "opencode_tools"
   },
   "inputs": {
-    "image": "1a1ea1026793b068937a38160a4cc6f6b99e52988ea516b94f1e8b8e7fd959dd",
+    "image": "4f3d195b86e28209cb07b5cac0cc0d6c1c99fe04f58aad108c3e9902b09a1157",
     "groups": {
       "github": "ff32871c0046fc4c5399ad5305d0177061a05ef7afb3406dc1d9a9f7489cc63a",
       "npm": "5c239072cb4ea65021a615f29d56269ffab2980fe1af63972d990029a3e1f778",
@@ -27,7 +27,7 @@
     "checks.sh": "9bac5bc79292f05a0574761b6c148c5c017aa64e1e273fa18a76ba264c1e3ffa",
     "instructions.md": "a12a73b5cf6f2b2163a1f3c41d2fab5b6f0bf3c160e92e169e7f293bb0100d0a",
     "kit.dockerfile": "22b5f584a675f5e24583f6dfaf605736adbb56d4763a8f4f38d9211380f70283",
-    "kit.yaml": "1a04ea298e675dc811c002eb7de0162f5ce72c732204fb85bf6e9b6b41b94f96"
+    "kit.yaml": "81f797ff3cafb39dbb8f5b8f83eb977dafe3307a3c47ff6d7ada437db13fe26c"
   },
   "assets": [
     {
@@ -53,10 +53,10 @@
     },
     {
       "target": "assets/opencode-linux-x64-baseline.tar.gz",
-      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.0/opencode-linux-x64-baseline.tar.gz",
-      "digest": "2f98ccdfaeb230b02cefc2088cf550bd35bc4e25118d1e4def4da953acd3e128",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-baseline.tar.gz",
+      "digest": "44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def",
       "algorithm": "sha256",
-      "size": null
+      "size": 134247627
     }
   ]
 }
