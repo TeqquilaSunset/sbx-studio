@@ -37,6 +37,38 @@ export type SbxInfo = components['schemas']['SbxInfo']
 
 export type SystemStatus = components['schemas']['SystemStatus']
 
+// ——— Диагностика: «Доктор» и журнал демона (FR-DIA-01..03) ——————————————
+
+/** Строка проверки «Доктора» */
+export type HealthCheck = components['schemas']['HealthCheck']
+
+/** Действие исправления: стабильный код; маршрут знает интерфейс */
+export type HealthAction = components['schemas']['HealthAction']
+
+/** Сводка проверки по статусам */
+export type HealthSummary = components['schemas']['HealthSummary']
+
+/** Сведения об установленном sbx */
+export type SbxHealth = components['schemas']['SbxHealth']
+
+/** Отчёт «Доктора»: снимок sbx, строки проверок и сводка */
+export type EnvironmentHealth = components['schemas']['EnvironmentHealth']
+
+/** Проверка отчёта sbx diagnose: тексты CLI без изменений */
+export type DiagnoseCheck = components['schemas']['DiagnoseCheckOut']
+
+/** Сводка отчёта диагностики; ключ CLI — pass */
+export type DiagnoseSummary = components['schemas']['DiagnoseSummaryOut']
+
+/** Отчёт sbx diagnose без потерь плюс момент проверки */
+export type DiagnoseReport = components['schemas']['DiagnoseReportOut']
+
+/** Строка журнала демона: номер в окне ответа и текст */
+export type DaemonLogLine = components['schemas']['DaemonLogLine']
+
+/** Хвост журнала демона */
+export type DaemonLogTail = components['schemas']['DaemonLogTail']
+
 /** Настройки приложения (5.4); имена полей — camelCase */
 export type Settings = components['schemas']['Settings']
 

@@ -8,6 +8,7 @@
 // import() — только в режиме-заглушке; в производственной сборке ветка
 // вырезается и `yaml` в чанки не попадает.
 
+import { createMockDiagnosticsApi } from './diagnostics'
 import { ApiError } from '../client'
 import type {
   EventConnectionState,
@@ -553,6 +554,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
   return {
     mode: 'mock',
+
+    // Домен «Доктор»: фиксированные данные в памяти (mock/diagnostics.ts)
+    ...createMockDiagnosticsApi(),
 
     async exchangeTicket() {
       // Вход в режиме-заглушке считается выполненным

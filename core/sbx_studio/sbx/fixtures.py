@@ -97,6 +97,18 @@ class RecordStore:
             return self._variants.get(key, {}).get(variant)
         return self._by_args.get(key)
 
+    def find_prefix(self, prefix: Sequence[str]) -> SbxRecord | None:
+        """Первая запись, чьи аргументы начинаются с префикса.
+
+        Для команд с числовым аргументом (``daemon logs -n N``): хвост записан
+        для одного N, а потребители просят разные пределы — запись та же.
+        """
+        key = tuple(prefix)
+        for args, record in sorted(self._by_args.items()):
+            if args[: len(key)] == key:
+                return record
+        return None
+
     def count(self) -> int:
         return len(self._by_args) + sum(len(v) for v in self._variants.values())
 

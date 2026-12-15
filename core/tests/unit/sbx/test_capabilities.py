@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ from sbx_studio.sbx.capability_table import (
     table_capabilities,
 )
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.commands.diagnostics import DaemonStatus, SettingEntry
 from sbx_studio.sbx.models import (
     ClientVersion,
     DiagnoseReport,
@@ -80,6 +82,20 @@ class _StubClient:
     def kit_validate(
         self, path: str, *, offline: bool = False, on_output: Any = None
     ) -> KitValidateResult:
+        raise NotImplementedError
+
+    def settings_list(self, *, on_output: Any = None) -> list[SettingEntry]:
+        raise NotImplementedError
+
+    def daemon_status(self, *, on_output: Any = None) -> DaemonStatus:
+        raise NotImplementedError
+
+    def daemon_logs(self, limit: int = 100, *, on_output: Any = None) -> list[str]:
+        raise NotImplementedError
+
+    def daemon_logs_follow(
+        self, *, on_output: Any = None, cancel: threading.Event | None = None
+    ) -> None:
         raise NotImplementedError
 
     def cancel_active(self) -> int:

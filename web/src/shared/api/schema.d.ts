@@ -466,6 +466,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Health */
+        get: operations["read_health_api_v1_system_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/health/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Health
+         * @description Полная проверка, включая сетевые пробы; результат идёт в кеш.
+         */
+        post: operations["refresh_health_api_v1_system_health_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/diagnose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Diagnose */
+        get: operations["read_diagnose_api_v1_system_diagnose_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/daemon-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Daemon Logs */
+        get: operations["read_daemon_logs_api_v1_system_daemon_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -520,6 +591,71 @@ export interface components {
             };
         };
         /**
+         * DaemonLogLine
+         * @description Строка журнала: сквозной номер и текст как есть.
+         */
+        DaemonLogLine: {
+            /** N */
+            n: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * DaemonLogTail
+         * @description Хвост журнала демона: строки окна, его первая строка и метка усечения.
+         */
+        DaemonLogTail: {
+            /** Lines */
+            lines: components["schemas"]["DaemonLogLine"][];
+            /** Firstline */
+            firstLine: number;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /**
+         * DiagnoseCheckOut
+         * @description Проверка отчёта ``sbx diagnose --json``: тексты CLI без изменений.
+         */
+        DiagnoseCheckOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+            /** Message */
+            message: string;
+            /** Detail */
+            detail: string;
+            /** Hint */
+            hint: string;
+        };
+        /**
+         * DiagnoseReportOut
+         * @description Отчёт ``sbx diagnose --json`` без потерь плюс момент проверки.
+         */
+        DiagnoseReportOut: {
+            /** Checks */
+            checks: components["schemas"]["DiagnoseCheckOut"][];
+            summary: components["schemas"]["DiagnoseSummaryOut"];
+            /** Checkedat */
+            checkedAt: string;
+        };
+        /**
+         * DiagnoseSummaryOut
+         * @description Сводка отчёта диагностики; ключ CLI — ``pass`` (зарезервированное слово).
+         */
+        DiagnoseSummaryOut: {
+            /** Pass */
+            pass: number;
+            /** Warn */
+            warn: number;
+            /** Fail */
+            fail: number;
+            /** Skip */
+            skip: number;
+        };
+        /**
          * DocumentEnvelope
          * @description Документ с хешем и временем изменения — общий вид чтения и записи.
          */
@@ -560,6 +696,20 @@ export interface components {
             modifiedAt: string;
         };
         /**
+         * EnvironmentHealth
+         * @description Отчёт «Доктора»: снимок ``sbx``, строки проверок и сводка.
+         */
+        EnvironmentHealth: {
+            /** Checkedat */
+            checkedAt: string;
+            /** Cached */
+            cached: boolean;
+            sbx: components["schemas"]["SbxHealth"] | null;
+            /** Checks */
+            checks: components["schemas"]["HealthCheck"][];
+            summary: components["schemas"]["HealthSummary"];
+        };
+        /**
          * ErrorBody
          * @description Тело ошибки: код для интерфейса, технический текст для журналов.
          */
@@ -595,6 +745,54 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HealthAction
+         * @description Действие исправления: стабильный код; маршрут или обработчик знает интерфейс.
+         */
+        HealthAction: {
+            /** Code */
+            code: string;
+            params: components["schemas"]["Params"];
+        };
+        /**
+         * HealthCheck
+         * @description Строка проверки: статус, значение или пояснение, проблема и действие.
+         *
+         *     ``detail`` — значение в норме или пояснение; ``problem`` — что не в норме;
+         *     ``diagnoseId`` — идентификатор проверки ``sbx diagnose``, если строка
+         *     основана на ней. Все поля присутствуют в ответе всегда: без значений по
+         *     умолчанию схема API делает их обязательными для клиента.
+         */
+        HealthCheck: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "warn" | "fail" | "unknown" | "skipped";
+            detail: components["schemas"]["Localized"];
+            problem: components["schemas"]["Localized"] | null;
+            action: components["schemas"]["HealthAction"] | null;
+            /** Diagnoseid */
+            diagnoseId: string | null;
+        };
+        /**
+         * HealthSummary
+         * @description Число строк по статусам; сходится с длиной ``checks``.
+         */
+        HealthSummary: {
+            /** Ok */
+            ok: number;
+            /** Warn */
+            warn: number;
+            /** Fail */
+            fail: number;
+            /** Unknown */
+            unknown: number;
+            /** Skipped */
+            skipped: number;
         };
         /**
          * ImagePutRequest
@@ -782,6 +980,26 @@ export interface components {
             unit?: string | null;
             /** Rate */
             rate?: number | null;
+        };
+        /**
+         * SbxHealth
+         * @description Сведения об установленном ``sbx``; не найден — ``found=False``.
+         */
+        SbxHealth: {
+            /** Found */
+            found: boolean;
+            /** Path */
+            path: string | null;
+            /** Clientversion */
+            clientVersion: string | null;
+            /** Daemonstate */
+            daemonState: string | null;
+            /** Daemonversion */
+            daemonVersion: string | null;
+            /** Verified */
+            verified: boolean;
+            /** Verifiedrange */
+            verifiedRange: string | null;
         };
         /**
          * SbxInfo
@@ -1844,6 +2062,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_health_api_v1_system_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentHealth"];
+                };
+            };
+        };
+    };
+    refresh_health_api_v1_system_health_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentHealth"];
+                };
+            };
+        };
+    };
+    read_diagnose_api_v1_system_diagnose_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnoseReportOut"];
+                };
+            };
+        };
+    };
+    read_daemon_logs_api_v1_system_daemon_logs_get: {
+        parameters: {
+            query?: {
+                maxLines?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaemonLogTail"];
                 };
             };
             /** @description Validation Error */

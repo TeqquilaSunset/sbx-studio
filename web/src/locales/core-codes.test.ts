@@ -113,6 +113,9 @@ function namespaceOf(code: string): string {
     schema: 'network',
     file: 'network',
     yaml: 'network',
+    health: 'diagnostics',
+    diagnose: 'diagnostics',
+    daemon_logs: 'diagnostics',
   }
   return byPrefix[prefix] ?? 'common'
 }

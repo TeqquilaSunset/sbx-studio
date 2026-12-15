@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-router'
 
 import { AppRoot } from '@/app/root'
+import { DiagnosticsPage } from '@/pages/diagnostics'
 import { GalleryPage } from '@/pages/gallery'
 import { ImagesPage } from '@/pages/images'
 import { NetworkPage } from '@/pages/network'
@@ -26,7 +27,6 @@ const placeholderPaths = [
   '/environment/certificates',
   '/distribution/tars',
   '/distribution/stores',
-  '/diagnostics',
   '/integrations/mcp',
   '/integrations/skills',
   '/integrations/volumes',
@@ -88,6 +88,13 @@ function buildRouteTree() {
     component: ImagesPage,
   })
 
+  // «Доктор»: состояние окружения и отчёт sbx diagnose (T-2.1.10, SC-18)
+  const diagnosticsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/diagnostics',
+    component: DiagnosticsPage,
+  })
+
   const placeholderRoutes = placeholderPaths.map((path) =>
     createRoute({
       getParentRoute: () => rootRoute,
@@ -104,6 +111,7 @@ function buildRouteTree() {
     operationDetailRoute,
     networkRoute,
     imagesRoute,
+    diagnosticsRoute,
     ...placeholderRoutes,
   ])
 }

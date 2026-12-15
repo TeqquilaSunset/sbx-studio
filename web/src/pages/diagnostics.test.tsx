@@ -1,0 +1,230 @@
+// Тесты экрана «Доктор» (SC-18, T-2.1.10, FR-DIA-01..02): строки проверок
+// со статусами, пояснениями и действиями, «Проверить снова», сводка отчёта
+// sbx diagnose из записи diagnose.json, состояние без sbx — отчёт всё равно
+// открывается.
+
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { createAppRouter } from '@/app/router'
+import { api, ApiError } from '@/shared/api'
+import type {
+  DiagnoseReport,
+  HealthCheck,
+} from '@/shared/api/domains/diagnostics'
+import { resetMockSettings } from '@/shared/api/mock/mock-api'
+
+const FIXTURES = resolve(process.cwd(), '..', 'fixtures', 'sbx')
+
+function diagnoseFromFixture(): DiagnoseReport {
+  const record = JSON.parse(
+    readFileSync(resolve(FIXTURES, 'diagnose.json'), 'utf8'),
+  ) as { stdout: string }
+  const report = JSON.parse(record.stdout) as Omit<DiagnoseReport, 'checkedAt'>
+  return { ...report, checkedAt: '2026-12-14T16:01:32.000Z' }
+}
+
+function renderDiagnostics() {
+  const history = createMemoryHistory({ initialEntries: ['/diagnostics'] })
+  const router = createAppRouter(history)
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+function row(checkId: string): HTMLElement {
+  const element = document.querySelector<HTMLElement>(
+    `[data-check-id="${checkId}"]`,
+  )
+  if (!element) throw new Error(`no check row ${checkId}`)
+  return element
+}
+
+afterEach(async () => {
+  await i18n.changeLanguage('ru')
+  resetMockSettings()
+  vi.restoreAllMocks()
+  delete document.documentElement.dataset.theme
+  delete document.documentElement.dataset.accent
+})
+
+describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
+  it('показывает 21 строку проверок со статусами, пояснениями и сводкой', async () => {
+    const base = await api.getHealth()
+    renderDiagnostics()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Доктор' }),
+    ).toBeInTheDocument()
+    const list = await screen.findByTestId('health-checks')
+    expect(within(list).getAllByRole('listitem')).toHaveLength(21)
+
+    const summary = screen.getByTestId('health-summary')
+    expect(summary).toHaveTextContent(`в норме${base.summary.ok}`)
+    expect(summary).toHaveTextContent(`предупреждения${base.summary.warn}`)
+    expect(summary).toHaveTextContent(`сбои${base.summary.fail}`)
+    expect(summary).toHaveTextContent(`неизвестно${base.summary.unknown}`)
+    expect(summary).toHaveTextContent(`пропущено${base.summary.skipped}`)
+
+    // Норма: значок статуса и значение
+    const pathRow = row('sbx-path')
+    expect(within(pathRow).getByText('sbx в PATH')).toBeInTheDocument()
+    expect(
+      within(pathRow).getByRole('img', { name: 'в норме' }),
+    ).toBeInTheDocument()
+    expect(
+      within(pathRow).getByText(/Найден: C:\/sbx-demo\/bin\/sbx\.exe/),
+    ).toBeInTheDocument()
+
+    // Предупреждение: что не в норме и кнопка действия
+    const approvals = row('approvals')
+    expect(
+      within(approvals).getByRole('img', { name: 'предупреждение' }),
+    ).toBeInTheDocument()
+    expect(within(approvals).getByTestId('check-problem')).toHaveTextContent(
+      'Входящие разрешения ожидают решения: 1',
+    )
+    expect(
+      within(approvals).getByRole('button', { name: 'Открыть' }),
+    ).toBeInTheDocument()
+
+    // Пропущенная и неизвестная строки
+    expect(
+      within(row('profile-ports')).getByRole('img', { name: 'пропущено' }),
+    ).toBeInTheDocument()
+    expect(
+      within(row('registry')).getByRole('img', { name: 'неизвестно' }),
+    ).toBeInTheDocument()
+    expect(
+      within(row('registry')).getByRole('button', { name: 'Проверить снова' }),
+    ).toBeInTheDocument()
+  })
+
+  it('кнопка действия ведёт по маршруту, «Проверить снова» обновляет отчёт', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const refresh = vi.spyOn(api, 'refreshHealth').mockResolvedValue({
+      ...base,
+      checkedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const router = renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    // Кнопка в шапке и действие строки registry запускают refresh
+    const headerRefresh = screen.getAllByRole('button', {
+      name: 'Проверить снова',
+    })[0]
+    if (!headerRefresh) throw new Error('no refresh button')
+    await user.click(headerRefresh)
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    await user.click(
+      within(row('registry')).getByRole('button', { name: 'Проверить снова' }),
+    )
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2))
+
+    // Действие строки approvals открывает сетевые группы
+    await user.click(
+      within(row('approvals')).getByRole('button', { name: 'Открыть' }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/network')
+    })
+  })
+
+  it('отчёт sbx diagnose показывает числа из записи diagnose.json', async () => {
+    const report = diagnoseFromFixture()
+    vi.spyOn(api, 'getDiagnoseReport').mockResolvedValue(report)
+    renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    const details = screen.getByTestId('diagnose-report')
+    const expected =
+      `пройдено ${report.summary.pass} · предупреждений ${report.summary.warn}` +
+      ` · сбоев ${report.summary.fail} · пропущено ${report.summary.skip}`
+    expect(await within(details).findByText(expected)).toBeInTheDocument()
+
+    // FR-DIA-02: сумма сводки совпадает с числом проверок записи
+    const summaryTotal =
+      report.summary.pass +
+      report.summary.warn +
+      report.summary.fail +
+      report.summary.skip
+    expect(summaryTotal).toBe(report.checks.length)
+
+    fireEvent.click(details.querySelector('summary') as HTMLElement)
+    const table = within(details).getByTestId('diagnose-table')
+    expect(within(table).getAllByRole('row')).toHaveLength(
+      report.checks.length + 1,
+    )
+    const firstRow = within(table).getByText('CLI binary').closest('tr')
+    expect(firstRow).toHaveTextContent('found')
+  })
+
+  it('без sbx страница открывается, отчёт diagnose показывает ошибку ядра', async () => {
+    const base = await api.getHealth()
+    const checks: HealthCheck[] = base.checks.map((check) =>
+      check.id === 'sbx-path'
+        ? {
+            ...check,
+            status: 'fail',
+            detail: { code: 'health.detail.sbx_path_missing', params: {} },
+            problem: { code: 'health.problem.sbx_path_missing', params: {} },
+            action: { code: 'health.action.open_onboarding', params: {} },
+          }
+        : check,
+    )
+    const summary = {
+      ...base.summary,
+      ok: base.summary.ok - 1,
+      fail: base.summary.fail + 1,
+    }
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      sbx: null,
+      checks,
+      summary,
+    })
+    vi.spyOn(api, 'getDiagnoseReport').mockRejectedValue(
+      new ApiError(503, {
+        code: 'diagnose.unavailable',
+        params: {},
+        technical: 'diagnose requires the sbx client',
+        details: [],
+        hints: [],
+      }),
+    )
+
+    renderDiagnostics()
+    expect(
+      await screen.findByRole('heading', { name: 'Доктор' }),
+    ).toBeInTheDocument()
+    await screen.findByTestId('health-checks')
+    const pathRow = row('sbx-path')
+    expect(within(pathRow).getByText('Не найден')).toBeInTheDocument()
+    expect(
+      within(pathRow).getByText(
+        'Исполняемый файл sbx не найден: установите sbx и проверьте PATH',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(pathRow).getByRole('button', { name: 'Установить sbx' }),
+    ).toBeInTheDocument()
+
+    const details = screen.getByTestId('diagnose-report')
+    expect(
+      await within(details).findByText('Код ошибки: diagnose.unavailable'),
+    ).toBeInTheDocument()
+  })
+})

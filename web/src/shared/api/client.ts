@@ -1,5 +1,9 @@
 import createClient from 'openapi-fetch'
 
+import {
+  createHttpDiagnosticsApi,
+  type DiagnosticsApi,
+} from './domains/diagnostics'
 import type { components, paths } from './schema'
 import type {
   BrowseResult,
@@ -68,8 +72,9 @@ export interface EventsConnection {
   setHandlers(handlers: EventsHandlers): void
 }
 
-/** Поверхность API: одна реализация для HTTP, другая — для режима-заглушки */
-export interface SbxApi {
+/** Поверхность API: одна реализация для HTTP, другая — для режима-заглушки.
+ * Домены расширяют её своими методами (диагностика — domains/diagnostics). */
+export interface SbxApi extends DiagnosticsApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -320,6 +325,9 @@ export function createHttpApi(): SbxApi {
 
   return {
     mode: 'http',
+
+    // Домен «Доктор»: разворачивание ответов — общий unwrap этого клиента
+    ...createHttpDiagnosticsApi(client, unwrap),
 
     async exchangeTicket(ticket: string) {
       await unwrap(() =>
