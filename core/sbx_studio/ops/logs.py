@@ -95,6 +95,9 @@ class OperationLogWriter:
         Запись идёт в потоке — цикл событий не блокируется объёмом пакета.
         Сбой возвращает пакет в очередь: строки не теряются, следующее
         касание журнала повторит попытку (диск полный, файл занят и т.п.).
+        Отмена сброса (close() останавливает периодическую задачу) пакет тоже
+        не теряет: поток уже пишет его на диск — результат дожидается своего
+        хода, затем пакет либо остаётся записанным, либо возвращается в очередь.
         """
         if not self._pending:
             return
@@ -103,8 +106,15 @@ class OperationLogWriter:
                 return
             batch = self._pending
             self._pending = []
+            write_task = asyncio.to_thread(self._write_batch, batch)
             try:
-                self._size = await asyncio.to_thread(self._write_batch, batch)
+                self._size = await asyncio.shield(write_task)
+            except asyncio.CancelledError:
+                try:
+                    self._size = await write_task
+                except OSError:
+                    self._pending[:0] = batch  # порядок сохранён
+                raise
             except OSError:
                 self._pending[:0] = batch  # пакет возвращается на место, порядок сохранён
                 raise
