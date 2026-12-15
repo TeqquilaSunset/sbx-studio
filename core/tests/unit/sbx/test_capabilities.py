@@ -79,6 +79,9 @@ class _StubClient:
     ) -> KitValidateResult:
         raise NotImplementedError
 
+    def cancel_active(self) -> int:
+        raise NotImplementedError
+
 
 def _versions(client: str, server: str, state: str = "running") -> VersionInfo:
     return VersionInfo(
