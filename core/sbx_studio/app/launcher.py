@@ -403,8 +403,16 @@ def _spawn_core_detached(
     creationflags = 0
     if sys.platform == "win32":
         creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    log_stream = log_path.open("ab")
+    # Журнал содержит билеты и stderr ядра — режим 0600, а не 0644 по умолчанию
+    # (10.3.3); на Windows файл наследует защищённый DACL каталога run/.
+    # Файловый объект с позицией в конце: ребёнок пишет в текущую позицию
+    # дескриптора (на Windows O_APPEND у унаследованного fd не действует).
+    log_stream = os.fdopen(
+        os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, paths.RUN_FILE_MODE),
+        "ab",
+    )
     try:
+        log_stream.seek(0, os.SEEK_END)
         process = subprocess.Popen(
             args,
             stdin=subprocess.DEVNULL,

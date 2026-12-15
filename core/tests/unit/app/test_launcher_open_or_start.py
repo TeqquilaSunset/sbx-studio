@@ -18,6 +18,7 @@ import psutil  # type: ignore[import-untyped]
 import pytest
 
 from sbx_studio.app import launcher
+from sbx_studio.store.atomic import atomic_write_bytes as real_atomic_write
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FAKE_CORE = REPO_ROOT / "tools" / "checks" / "fake_core.py"
@@ -220,12 +221,11 @@ def test_open_or_start_writes_bootstrap_token_atomically(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Пропуск запуска пишется через atomic_write_bytes, как у ядра (NFR-REL-02)."""
-    real_write = launcher.atomic_write_bytes
     written: list[Path] = []
 
     def spy(path: Path, data: bytes) -> None:
         written.append(path)
-        real_write(path, data)
+        real_atomic_write(path, data)
 
     monkeypatch.setattr(launcher, "atomic_write_bytes", spy)
     opened: list[str] = []
