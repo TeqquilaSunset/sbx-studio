@@ -31,6 +31,7 @@ class ApiError(Exception):
         technical: str = "",
         details: list[Issue] | None = None,
         hints: list[str] | None = None,
+        output: str = "",
         headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(technical or code)
@@ -41,6 +42,7 @@ class ApiError(Exception):
             technical=technical,
             details=details or [],
             hints=hints or [],
+            output=output,
         )
         self.headers = headers or {}
 

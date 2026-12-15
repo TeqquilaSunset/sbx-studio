@@ -16,6 +16,7 @@ from sbx_studio.events.bus import EventBus
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
@@ -126,6 +127,59 @@ async def test_marker_absent_everywhere(setup: _Setup) -> None:
     step = next(s for s in operation.steps if s.id == "connect")
     assert step.title.params == {"token": "***"}
     # Значение забыто после операции.
+    assert setup.engine.scrubber.contains_registered(MARKER) is False
+
+
+async def test_cli_failure_output_secret_is_scrubbed(
+    setup: _Setup, client: httpx.AsyncClient
+) -> None:
+    """Упавший вызов CLI: маркер в выводе скрыт в карточке, истории, событиях и API."""
+    subscription = setup.bus.subscribe()
+    seen_envelopes: list[str] = []
+
+    def collect() -> None:
+        while not subscription.queue.empty():
+            envelope = subscription.queue.get_nowait()
+            seen_envelopes.append(envelope.model_dump_json(by_alias=True))
+
+    async def handler(ctx: OperationContext) -> None:
+        await ctx.log("start cli call")
+        ctx.secret(MARKER)
+        await ctx.log(f"calling cli, output will contain {MARKER}")
+        raise SbxError(
+            "sbx.command_failed",
+            {"args": ["exec", "demo", "--", MARKER], "exitCode": 1},
+            f"exec: sbx exited with code 1: {MARKER}",
+            raw=f"error: command failed: {MARKER}\n",
+            exit_code=1,
+        )
+
+    collect()
+    op = setup.engine.submit(handler, type="store.check", title=TITLE)
+    await setup.engine.wait_terminal(op.id)
+    collect()
+    subscription.close()
+
+    operation = setup.engine.list()[0]
+    raw_log = (setup.data_dir / "logs" / "operations" / f"{operation.id}.log").read_text("utf-8")
+    raw_history = (setup.data_dir / "history" / "operations.jsonl").read_text("utf-8")
+
+    assert MARKER not in raw_log
+    assert MARKER not in raw_history
+    assert "***" in raw_history
+    assert all(MARKER not in envelope for envelope in seen_envelopes)
+    assert operation.error is not None
+    assert operation.error.code == "sbx.command_failed"
+    assert operation.error.output == "error: command failed: ***\n"
+    assert operation.error.params == {"args": ["exec", "demo", "--", "***"], "exitCode": 1}
+    assert MARKER not in (operation.error.technical or "")
+
+    card = await client.get(f"{PREFIX}/operations/{operation.id}")
+    assert card.status_code == 200
+    assert MARKER not in card.text
+    error = card.json()["error"]
+    assert error["output"] == "error: command failed: ***\n"
+    assert error["params"] == {"args": ["exec", "demo", "--", "***"], "exitCode": 1}
     assert setup.engine.scrubber.contains_registered(MARKER) is False
 
 

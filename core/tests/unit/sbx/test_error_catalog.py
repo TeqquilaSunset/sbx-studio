@@ -372,6 +372,7 @@ async def test_details_and_hints_reach_operation_error(tmp_path: Path) -> None:
     assert result.status is OperationStatus.FAILED
     assert result.error is not None
     assert result.error.params["exitCode"] == 125
+    assert result.error.output == REAL_SANDBOX_NOT_FOUND
     assert [detail.code for detail in result.error.details] == ["cli.sandbox_not_found.cause"]
     assert result.error.details[0].params == {"name": "sbxstudio-no-such-sandbox"}
     assert result.error.hints == ["cli.sandbox_not_found.action"]
@@ -398,6 +399,7 @@ def test_details_and_hints_reach_api_error_envelope() -> None:
     assert response.status_code == 409
     error: dict[str, Any] = response.json()["error"]
     assert error["params"]["exitCode"] == 125
+    assert error["output"] == REAL_SANDBOX_NOT_FOUND
     assert error["details"][0]["code"] == "cli.sandbox_not_found.cause"
     assert error["details"][0]["params"] == {"name": "sbxstudio-no-such-sandbox"}
     assert error["hints"] == ["cli.sandbox_not_found.action"]

@@ -696,13 +696,20 @@ class OperationEngine:
 
     def _scrub_params(self, params: Params) -> Params:
         """Скрывает зарегистрированные значения в строковых параметрах (NFR-OBS-03)."""
-        return {
-            key: self._scrubber.hide(value) if isinstance(value, str) else value
-            for key, value in params.items()
-        }
+        return {key: self._scrub_value(value) for key, value in params.items()}
+
+    def _scrub_value(self, value: JsonValue) -> JsonValue:
+        """Рекурсивно скрывает значения в строках, списках и вложенных параметрах."""
+        if isinstance(value, str):
+            return self._scrubber.hide(value)
+        if isinstance(value, list):
+            return [self._scrub_value(item) for item in value]
+        if isinstance(value, dict):
+            return {key: self._scrub_value(item) for key, item in value.items()}
+        return value
 
     def _scrub_error(self, body: ErrorBody) -> ErrorBody:
-        """Пропускает через фильтр всё тело ошибки: техтекст, параметры, подсказки и подробности."""
+        """Пропускает через фильтр всё тело ошибки: техтекст, параметры, подробности и вывод."""
         technical = self._scrubber.hide(body.technical)
         params = self._scrub_params(body.params)
         hints = [self._scrubber.hide(hint) for hint in body.hints]
@@ -721,4 +728,5 @@ class OperationEngine:
             technical=technical,
             details=details,
             hints=hints,
+            output=self._scrubber.hide(body.output),
         )

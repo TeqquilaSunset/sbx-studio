@@ -59,6 +59,7 @@ def test_api_error_shape(client: TestClient) -> None:
             "technical": "hash mismatch",
             "details": [],
             "hints": [],
+            "output": "",
         }
     }
 
@@ -68,6 +69,24 @@ def test_service_error_becomes_conflict(client: TestClient) -> None:
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "library.locked"
+
+
+def test_api_error_envelope_carries_output(client: TestClient) -> None:
+    response = client.get("/api/v1/boom")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["output"] == ""
+
+
+def test_api_error_keeps_cli_output() -> None:
+    error = ApiError(
+        409,
+        "sbx.command_failed",
+        params={"exitCode": 1},
+        output="error: failure",
+    )
+
+    assert error.body.output == "error: failure"
 
 
 def test_validation_error_lists_fields(client: TestClient) -> None:
@@ -103,6 +122,7 @@ def test_unhandled_error_hides_message(client: TestClient) -> None:
             "technical": "RuntimeError",
             "details": [],
             "hints": [],
+            "output": "",
         }
     }
     assert "secret details" not in response.text

@@ -1308,6 +1308,11 @@
             },
             "type": "array",
             "title": "Hints"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output",
+            "default": ""
           }
         },
         "additionalProperties": false,
@@ -1316,7 +1321,7 @@
           "code"
         ],
         "title": "ErrorBody",
-        "description": "Тело ошибки: код для интерфейса, технический текст для журналов."
+        "description": "Тело ошибки: код для интерфейса, технический текст для журналов.\n\n`output` — ограниченный фрагмент вывода CLI для карточки ошибки (FR-GEN-03);\nу ошибок не из CLI он пуст."
       },
       "FileNode": {
         "properties": {
