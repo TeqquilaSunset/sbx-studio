@@ -7,7 +7,7 @@ check-result() { printf 'check-result %s %s %s\n' "$1" "$2" "$3"; }
 run-check() { id="$1"; expect="$2"; shift 2; if out="$("$@" 2>&1)" && printf '%s\n' "$out" | grep -Eq -- "$expect"; then check-result "$id" pass "$out"; else check-result "$id" fail "$out"; fi; }
 
 # --- agent ---
-run-check opencode-version '^[0-9]+(\.[0-9]+)+$' opencode --version
+run-check opencode-version '^v?[0-9]+(\.[0-9]+)+$' opencode --version
 
 # --- network groups ---
 if curl -fsS --max-time 10 -o /dev/null "https://api.opencode.ai" >/dev/null 2>&1; then check-result group.opencode pass "probe ok"; else check-result group.opencode fail "probe failed"; fi

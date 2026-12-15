@@ -92,7 +92,8 @@ agents:
       checks:
         - id: opencode-version
           command: opencode --version
-          expect: ^[0-9]+(\.[0-9]+)+$
+          # Вывод — «opencode v2.5.1»: с буквенной приставкой перед версией (CH-17 повторно)
+          expect: ^v?[0-9]+(\.[0-9]+)+$
       instructions: >-
         OpenCode is installed as `opencode`. The agent server autostarts on
         port {port} inside the sandbox; the host publishes it on 127.0.0.1.
