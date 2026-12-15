@@ -82,6 +82,21 @@ export type BrowseResult = components['schemas']['BrowseResult']
 /** Запись браузера каталогов: папка или диск */
 export type BrowseEntry = components['schemas']['BrowseEntry']
 
+/** Вид версии агента или инструмента: none, fixed, release-table, metadata */
+export type VersionKind = components['schemas']['VersionKind']
+
+/** Выпуск каталога для выбора версии */
+export type ReleaseEntry = components['schemas']['ReleaseEntry']
+
+/** Агент каталога движка (GET /catalog) */
+export type AgentEntry = components['schemas']['AgentEntry']
+
+/** Инструмент каталога движка: схема параметров и выпуски */
+export type ToolEntry = components['schemas']['ToolEntry']
+
+/** Каталог агентов и инструментов движка */
+export type Catalog = components['schemas']['Catalog']
+
 // ——— render.json: в схеме это dict[str, object], структура — из ядра ———
 // (core/sbx_studio/render/manifest.py build_manifest)
 

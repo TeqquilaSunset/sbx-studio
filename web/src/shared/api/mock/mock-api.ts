@@ -15,6 +15,7 @@ import type {
   EventsHandlers,
   SbxApi,
 } from '../client'
+import { createCatalogMock } from '../domains/catalog'
 import type {
   BrowseResult,
   LibraryCreateRequest,
@@ -27,6 +28,7 @@ import type {
   ValidateOut,
 } from '../contracts'
 import type { LibraryRef, LogLine, OperationStep } from '../contracts'
+import { MOCK_CATALOG } from './catalog'
 
 /** Тип модуля мира: грузится ленивым import() (только режим-заглушка) */
 type WorldModule = typeof import('./world')
@@ -551,8 +553,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       hints: [],
     })
 
+  const catalogDomain = createCatalogMock(MOCK_CATALOG)
+
   return {
     mode: 'mock',
+
+    getCatalog: catalogDomain.getCatalog,
 
     async exchangeTicket() {
       // Вход в режиме-заглушке считается выполненным

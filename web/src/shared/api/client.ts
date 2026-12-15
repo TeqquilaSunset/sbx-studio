@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch'
 
+import { createCatalogHttp, type CatalogDomain } from './domains/catalog'
 import type { components, paths } from './schema'
 import type {
   BrowseResult,
@@ -69,7 +70,7 @@ export interface EventsConnection {
 }
 
 /** Поверхность API: одна реализация для HTTP, другая — для режима-заглушки */
-export interface SbxApi {
+export interface SbxApi extends CatalogDomain {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -318,8 +319,15 @@ export function createHttpApi(): SbxApi {
     return data as T
   }
 
+  const catalogHttp = createCatalogHttp(
+    () => client.GET('/api/v1/catalog', REQUEST_INIT),
+    unwrap,
+  )
+
   return {
     mode: 'http',
+
+    getCatalog: catalogHttp.getCatalog,
 
     async exchangeTicket(ticket: string) {
       await unwrap(() =>
