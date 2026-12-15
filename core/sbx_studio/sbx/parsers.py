@@ -11,6 +11,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from sbx_studio.sbx.error_catalog import explain
 from sbx_studio.sbx.models import (
     ClientVersion,
     CustomSecretInfo,
@@ -34,7 +35,7 @@ from sbx_studio.sbx.models import (
     VersionInfo,
     WorkspaceMount,
 )
-from sbx_studio.shared.problems import ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Params
 
 #: Сколько сырого текста попадает в тело ошибки (полностью хранится на исключении).
@@ -44,7 +45,7 @@ FAKE_STDERR_EXIT_125 = "error: daemon unavailable (exit 125)"
 FAKE_STDERR_BUILD_FAILED = "error: build failed: step 3/7 returned non-zero code"
 
 
-class SbxError(Exception):
+class SbxError(CodeError):
     """Ошибка вызова или разбора ответа CLI.
 
     Коды: ``sbx.parse_failed`` — ответ не разобран (сырой фрагмент в параметрах);
@@ -54,6 +55,8 @@ class SbxError(Exception):
     запустился; ``sbx.demo_no_record`` — в записях демо-режима нет ответа
     для этих аргументов.
 
+    Наследует ``CodeError``: тело ошибки (с причиной и действием из справочника)
+    одинаково доходит до операции и конверта ошибки API.
     Полный сырой ответ — в атрибуте ``raw``, код выхода — в ``exit_code``.
     """
 
@@ -67,8 +70,7 @@ class SbxError(Exception):
         exit_code: int | None = None,
     ) -> None:
         body = ErrorBody(code=code, params=params or {}, technical=technical)
-        super().__init__(technical or code)
-        self.body = body
+        super().__init__(explain(body, exit_code=exit_code, raw=raw))
         self.raw = raw
         self.exit_code = exit_code
 
