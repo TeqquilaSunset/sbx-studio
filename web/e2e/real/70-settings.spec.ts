@@ -1,0 +1,107 @@
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+
+// Настройки на настоящем ядре (9.3.1): тема применяется сразу; порт
+// сохраняется; библиотеки — создать во временном каталоге, переименовать,
+// сделать текущей; попытка убрать последнюю — понятная ошибка. Разрушающая
+// часть (уборка демо-библиотеки из списка) идёт последним сценарием прохода.
+
+import { lang, markNoReload, noReloadKept, t, skipWithoutCore } from './helpers'
+
+// Режим-заглушка собирает весь каталог e2e: без ядра сценарий пропускается
+skipWithoutCore(test)
+
+const LIB_PARENT = process.env.SBX_E2E_LIB_DIR ?? ''
+const LIB_NAME = 'e2e-real-lib'
+
+test('тема применяется без перезагрузки, язык прохода выбран', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  await expect(page.getByRole('heading', { name: t('settings') })).toBeVisible()
+  await markNoReload(page)
+
+  await page.getByRole('radio', { name: t('themeDark') }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('radio', { name: t('themeSystem') }).click()
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark')
+
+  // Язык интерфейса = язык прохода, выставлен в настройках ядра (00-auth)
+  await expect(page.getByLabel(t('language'))).toHaveValue(lang())
+  await expect(await noReloadKept(page)).toBe(true)
+})
+
+test('порт сохраняется в настройках ядра', async ({ page }) => {
+  await page.goto('/settings')
+  const section = page.getByRole('region', { name: new RegExp(t('server')) })
+  // У поля порта 0.1 нет подписи в смысле accessible name (textbox в регионе)
+  const portInput = section.getByRole('textbox')
+  await expect(portInput).toBeVisible()
+  await portInput.fill('5191')
+  await section.getByRole('button', { name: t('save') }).click()
+  // Значение принято ядром (ошибка сохранения показалась бы карточкой)
+  await expect(portInput).toHaveValue('5191')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // Возвращаем автоматический выбор порта
+  await portInput.fill('0')
+  await section.getByRole('button', { name: t('save') }).click()
+  await expect(portInput).toHaveValue('0')
+})
+
+test('библиотеки: создать, переименовать, сделать текущей; последнюю убрать нельзя', async ({
+  page,
+}) => {
+  if (LIB_PARENT === '') throw new Error('SBX_E2E_LIB_DIR is not set')
+  const libPath = join(LIB_PARENT, LIB_NAME)
+  mkdirSync(LIB_PARENT, { recursive: true })
+
+  await page.goto('/settings')
+  await expect(
+    page.getByRole('heading', { name: t('libraries') }),
+  ).toBeVisible()
+
+  // Создание библиотеки во временном каталоге
+  await page.getByLabel(t('folder')).fill(libPath)
+  await page.getByRole('button', { name: t('createNew') }).click()
+  const row = page.getByRole('row', { name: new RegExp(LIB_NAME) })
+  await expect(row).toBeVisible()
+
+  // Переименование
+  await row.getByRole('button', { name: new RegExp(t('rename')) }).click()
+  const renameDialog = page.getByRole('dialog', {
+    name: t('renameDialogTitle'),
+  })
+  await expect(renameDialog).toBeVisible()
+  await renameDialog.getByLabel(t('renameLabel')).fill('E2E library')
+  await renameDialog.getByRole('button', { name: t('renameApply') }).click()
+  await expect(
+    page.getByRole('cell', { name: 'E2E library', exact: true }),
+  ).toBeVisible()
+
+  // Сделать текущей: метка «текущая» (кнопка ищется по видимой подписи:
+  // aria-label с именем библиотеки посередине)
+  const renamedRow = page.getByRole('row', { name: new RegExp(LIB_NAME) })
+  await renamedRow
+    .locator('button')
+    .filter({ hasText: t('makeCurrent') })
+    .click()
+  await expect(renamedRow.getByText(t('libraryCurrent'))).toBeVisible()
+
+  // Убираем демо-библиотеку из списка (файлы на диске не трогаются);
+  // осталась одна — попытка убрать её даёт понятную ошибку
+  const demoRow = page.getByRole('row', { name: /Демо-библиотека/ })
+  await demoRow.getByRole('button', { name: new RegExp(t('remove')) }).click()
+  const removeDialog = page.getByRole('dialog', { name: /Демо-библиотека/ })
+  await expect(removeDialog).toBeVisible()
+  await removeDialog.getByRole('button', { name: t('removeApply') }).click()
+  await expect(demoRow).toHaveCount(0)
+
+  const lastRow = page.getByRole('row', { name: new RegExp(LIB_NAME) })
+  await lastRow.getByRole('button', { name: new RegExp(t('remove')) }).click()
+  const lastDialog = page.getByRole('dialog', { name: /E2E library/ })
+  await lastDialog.getByRole('button', { name: t('removeApply') }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByText(t('lastOneError'))).toBeVisible()
+  await expect(lastRow).toBeVisible()
+})

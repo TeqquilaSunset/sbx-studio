@@ -113,6 +113,25 @@ JOBS: tuple[Job, ...] = (
             _run("web", ["pnpm", "install", "--frozen-lockfile"]),
             _run("web", ["pnpm", "exec", "playwright", "install", "--with-deps", "chromium"]),
             Step(name="pnpm e2e", cwd="web", commands=(("pnpm", "e2e"),), check_port=5173),
+            Step(
+                name="Ядро — зависимости",
+                cwd="core",
+                commands=(("uv", "sync", "--frozen"),),
+            ),
+            Step(
+                name="Сквозные сценарии против ядра (демо) — русский",
+                cwd="web",
+                commands=(("pnpm", "e2e:real"),),
+                env=(("E2E_LANG", "ru"),),
+                check_port=5190,
+            ),
+            Step(
+                name="Сквозные сценарии против ядра (демо) — английский",
+                cwd="web",
+                commands=(("pnpm", "e2e:real"),),
+                env=(("E2E_LANG", "en"),),
+                check_port=5190,
+            ),
         ),
     ),
     Job(
