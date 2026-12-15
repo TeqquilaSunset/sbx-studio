@@ -77,6 +77,8 @@ def test_record_fields_per_data_model(tmp_path: Path) -> None:
     assert record["errorCode"] == "render.unknown_tool"
     assert record["logPath"] == "logs/operations/op_1.log"
     assert record["startedAt"].endswith("Z")
+    assert record["logLines"] == 0
+    assert record["logSize"] == 0
 
     restored = history.read_all()
     assert len(restored) == 1
@@ -84,6 +86,44 @@ def test_record_fields_per_data_model(tmp_path: Path) -> None:
     assert restored[0].status is OperationStatus.FAILED
     assert restored[0].title.code == "op.title.render"
     assert restored[0].error is not None and restored[0].error.code == "render.unknown_tool"
+
+
+def test_restored_operation_keeps_log_counters(tmp_path: Path) -> None:
+    """Восстановленная операция показывает размер журнала, а не нули (5.5, поле добавлено)."""
+    history = OperationHistory(tmp_path)
+    now = utcnow()
+    operation = Operation(
+        id="op_logged",
+        type="image.render",
+        status=OperationStatus.SUCCEEDED,
+        title=Localized(code="op.title.render", params={"image": "demo"}),
+        created_at=now,
+        started_at=now,
+        finished_at=now,
+        log_lines=120_000,
+        log_size=5_400_000,
+    )
+    history.append(operation)
+
+    restored = history.read_all()[0]
+    assert restored.log_lines == 120_000
+    assert restored.log_size == 5_400_000
+
+
+def test_old_records_without_log_counters_are_tolerated(tmp_path: Path) -> None:
+    """Записи без logLines/logSize (старый формат) читаются с нулями, не падают."""
+    history = OperationHistory(tmp_path)
+    history.file.parent.mkdir(parents=True, exist_ok=True)
+    legacy = (
+        '{"id": "op_legacy", "type": "image.validate", "status": "succeeded",'
+        ' "title": {"code": "op.title.render", "params": {}},'
+        ' "createdAt": "2026-12-01T10:00:00.000Z"}'
+    )
+    history.file.write_text(legacy, encoding="utf-8")
+
+    restored = history.read_all()
+    assert restored[0].log_lines == 0
+    assert restored[0].log_size == 0
 
 
 def test_recover_marks_active_operations_interrupted(tmp_path: Path) -> None:
