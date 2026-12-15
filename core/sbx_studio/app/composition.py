@@ -432,15 +432,8 @@ def _versioned_routers(
         build_library_router(library, render.submit_library_check), prefix=API_VERSION_PREFIX
     )
     versioned.include_router(build_network_router(library), prefix=API_VERSION_PREFIX)
-    # Путь /images/{id}/validate — у операции рендера (202); синхронную
-    # проверку документа images-роутер в ядре не регистрирует.
-    versioned.include_router(
-        build_images_router(library, document_validate=False), prefix=API_VERSION_PREFIX
-    )
-    # Гейтвей повторяет поверхность RenderService, нужную роутеру: тип службы
-    # рендера остаётся в пакете render, композиция подставляет адаптер.
-    versioned.include_router(
-        build_render_router(render),  # type: ignore[arg-type]
-        prefix=API_VERSION_PREFIX,
-    )
+    versioned.include_router(build_images_router(library), prefix=API_VERSION_PREFIX)
+    # Гейтвей привязывает службу рендера к текущей библиотеке и повторяет
+    # поверхность `RenderOperations` — её же реализует сама служба рендера.
+    versioned.include_router(build_render_router(render), prefix=API_VERSION_PREFIX)
     return [versioned]

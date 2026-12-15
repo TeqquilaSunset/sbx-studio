@@ -1,4 +1,9 @@
-"""Тесты API образов: список, чтение, сохранение, проверка (только чтение/запись)."""
+"""Тесты API образов: список, чтение, сохранение; проверка — через библиотеку.
+
+Синхронного `POST /images/{id}/validate` в ядре нет: проверка образа — операция
+рендера (`tests/unit/render/test_render_api.py`), отчёт по файлам — `POST
+/library/validate`.
+"""
 
 from __future__ import annotations
 
@@ -12,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from sbx_studio.api.errors import install_error_handlers
 from sbx_studio.api.images import build_images_router
+from sbx_studio.api.library import build_library_router
 from sbx_studio.library.service import LibraryService
 from sbx_studio.store.settings import SettingsStore
 
@@ -28,6 +34,7 @@ def make_env(tmp_path: Path) -> Env:
     service.create_library(tmp_path / "demo")
     app = FastAPI()
     app.include_router(build_images_router(service), prefix="/api/v1")
+    app.include_router(build_library_router(service), prefix="/api/v1")
     install_error_handlers(app)
     return Env(client=TestClient(app), root=tmp_path / "demo")
 
@@ -35,6 +42,13 @@ def make_env(tmp_path: Path) -> Env:
 @pytest.fixture()
 def env(tmp_path: Path) -> Env:
     return make_env(tmp_path)
+
+
+def library_report(client: TestClient) -> dict[str, Any]:
+    response = client.post("/api/v1/library/validate")
+    assert response.status_code == 200
+    body: dict[str, Any] = response.json()
+    return body
 
 
 def image_envelope(client: TestClient) -> tuple[str, dict[str, Any], str]:
@@ -103,11 +117,11 @@ def test_put_image_validates(env: Env) -> None:
     assert any(issue["key"] == "version" for issue in body["details"])
 
 
-def test_image_validate_ok_and_with_issues(env: Env) -> None:
-    clean = env.client.post("/api/v1/images/opencode/validate")
-    assert clean.status_code == 200
-    assert clean.json() == {"ok": True, "issues": []}
+def test_library_validate_reports_clean_starter_set(env: Env) -> None:
+    assert library_report(env.client) == {"ok": True, "issues": []}
 
+
+def test_library_validate_reports_issues_with_file(env: Env) -> None:
     # Неверное сохранение форма отвергает (400): сохранение не меняет файл.
     image_id, document, base_hash = image_envelope(env.client)
     document["agent"] = {"kind": "shell", "release": "2.5.0"}
@@ -119,18 +133,19 @@ def test_image_validate_ok_and_with_issues(env: Env) -> None:
     (env.root / "images" / "opencode.yaml").write_bytes(
         b'schema: 1\ntitle: x\nversion: "0.1.0"\nagent:\n  kind: nope\n'
     )
-    report = env.client.post("/api/v1/images/opencode/validate")
-    assert report.status_code == 200
-    body = report.json()
-    assert body["ok"] is False
-    assert any(issue["code"] == "schema.field_invalid" for issue in body["issues"])
+    report = library_report(env.client)
+    assert report["ok"] is False
+    image_issues = [issue for issue in report["issues"] if issue["file"] == "images/opencode.yaml"]
+    assert any(issue["code"] == "schema.field_invalid" for issue in image_issues)
 
 
-def test_image_validate_unknown_group_reference(env: Env) -> None:
+def test_library_validate_reports_unknown_group_reference(env: Env) -> None:
     image_id, document, base_hash = image_envelope(env.client)
     document["network"]["groups"].append("ghost-group")
-    env.client.put(f"/api/v1/images/{image_id}", json={"document": document, "baseHash": base_hash})
-    report = env.client.post(f"/api/v1/images/{image_id}/validate")
-    body = report.json()
-    assert body["ok"] is False
-    assert any(issue["code"] == "group.not_found" for issue in body["issues"])
+    saved = env.client.put(
+        f"/api/v1/images/{image_id}", json={"document": document, "baseHash": base_hash}
+    )
+    assert saved.status_code == 200
+    report = library_report(env.client)
+    assert report["ok"] is False
+    assert any(issue["code"] == "group.not_found" for issue in report["issues"])

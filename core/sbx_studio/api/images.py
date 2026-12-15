@@ -1,6 +1,9 @@
-"""Маршруты образов: список, чтение, сохранение, проверка (рендер — пакет WP-1.6).
+"""Маршруты образов: список, чтение, сохранение.
 
-Бизнес-логики нет; сохранение и проверка идут через службу библиотеки.
+Проверка образа — операция рендера: `POST /images/{id}/validate` отвечает `202`
+и объектом операции (`api/render.py`). Здесь этот путь не регистрируется:
+одно поведение на одном маршруте.
+Бизнес-логики нет; работа с файлами идёт через службу библиотеки.
 """
 
 from __future__ import annotations
@@ -10,16 +13,9 @@ import asyncio
 from fastapi import APIRouter
 from pydantic import Field, JsonValue
 
-from sbx_studio.api.library import (
-    DocumentEnvelope,
-    ValidateOut,
-    call_service,
-    envelope_of,
-)
+from sbx_studio.api.library import DocumentEnvelope, call_service, envelope_of
 from sbx_studio.library.service import DocumentSummary, LibraryService
-from sbx_studio.library.validate import WARNING_CODES
 from sbx_studio.shared.models import CamelModel
-from sbx_studio.shared.problems import Issue
 
 
 class ImagePutRequest(CamelModel):
@@ -29,14 +25,8 @@ class ImagePutRequest(CamelModel):
     base_hash: str | None = Field(default=None, alias="baseHash")
 
 
-def build_images_router(service: LibraryService, *, document_validate: bool = True) -> APIRouter:
-    """Роутер образов текущей библиотеки.
-
-    `document_validate` держит синхронную проверку документа
-    (`POST /images/{id}/validate`, 200). В работающем ядре путь принадлежит
-    операции рендера (`api/render.py`, 202 и объект операции) — та же проверка
-    плюс проверка кита; дважды маршрут не регистрируется.
-    """
+def build_images_router(service: LibraryService) -> APIRouter:
+    """Роутер образов текущей библиотеки: список, чтение, сохранение."""
     router = APIRouter()
 
     @router.get("/images")
@@ -61,21 +51,6 @@ def build_images_router(service: LibraryService, *, document_validate: bool = Tr
             return envelope_of(saved)
 
         return await asyncio.to_thread(call_service, action)
-
-    if document_validate:
-
-        @router.post("/images/{image_id}/validate")
-        async def validate_image(image_id: str) -> ValidateOut:
-            def action() -> ValidateOut:
-                library = service.current()
-                result = library.validate()
-                relative = f"images/{image_id}.yaml"
-                issues: list[Issue] = [issue for issue in result.issues if issue.file == relative]
-                # Успех определяют только проблемы этого файла; предупреждения не считают ошибкой.
-                ok = all(issue.code in WARNING_CODES for issue in issues)
-                return ValidateOut(ok=ok, issues=issues)
-
-            return await asyncio.to_thread(call_service, action)
 
     return router
 

@@ -7,17 +7,32 @@
 
 from __future__ import annotations
 
-from typing import NoReturn
+from typing import NoReturn, Protocol
 
 from fastapi import APIRouter
 
 from sbx_studio.api.errors import not_found
 from sbx_studio.ops.models import Operation
-from sbx_studio.render.operations import RenderService
 from sbx_studio.shared.problems import CodeError
 
 
-def build_render_router(service: RenderService) -> APIRouter:
+class RenderOperations(Protocol):
+    """Поверхность службы рендера, нужная маршрутам.
+
+    Её реализуют служба рендера (`render.operations.RenderService`) и адаптер
+    корня композиции, который привязывает службу к текущей библиотеке.
+    """
+
+    def ensure_image(self, name: str) -> object: ...
+
+    async def submit_render(self, name: str) -> Operation: ...
+
+    async def submit_validate(self, name: str) -> Operation: ...
+
+    def read_manifest(self, name: str) -> dict[str, object]: ...
+
+
+def build_render_router(service: RenderOperations) -> APIRouter:
     """Маршруты рендера: запуск операций и чтение render.json."""
     router = APIRouter()
 
