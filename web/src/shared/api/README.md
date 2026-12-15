@@ -6,11 +6,12 @@
 ## Типы из схемы ядра
 
 - `schema.d.ts` — сгенерировано `pnpm gen:api` (openapi-typescript) из
-  `core/sbx_studio/api/openapi.json`. Файл в репозитории; после изменения
-  контрактов ядра обновлять: пересобрать схему из `core/` (по образцу
-  `core/tests/unit/app/test_create_app.py`: маршруты auth, system, settings
-  и операции с префиксом `/api/v1`), закоммитить `openapi.json` и выполнить
-  `pnpm gen:api`.
+  `schemas/openapi.json` — схемы API, которую ядро собирает из корня композиции
+  (`tools/gen_schemas.py`, все маршруты `/api/v1`). Файл в репозитории; после
+  изменения контрактов ядра: перегенерировать схему
+  (`uv run --project core python tools/gen_schemas.py`), выполнить `pnpm gen:api`
+  и закоммитить оба файла. Шаг конвейера `pnpm gen:api:check` падает при
+  расхождении.
 - `contracts.ts` — алиасы над `schema.d.ts` (SystemStatus, Operation,
   Settings…) и типы, которых в схеме нет: поток событий (SbxEvent,
   WsServerMessage/WsClientMessage) и журнал (LogLine, LogPage), потому что

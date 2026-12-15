@@ -19,7 +19,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:csp": "node scripts/check-csp.mjs",
-    "gen:api": "openapi-typescript ../core/sbx_studio/api/openapi.json --output src/shared/api/schema.d.ts"
+    "gen:api": "openapi-typescript ../schemas/openapi.json --output src/shared/api/schema.d.ts",
+    "gen:api:check": "openapi-typescript ../schemas/openapi.json --output src/shared/api/schema.d.ts && git diff --exit-code -- src/shared/api/schema.d.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.16",

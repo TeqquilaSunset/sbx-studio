@@ -15,7 +15,7 @@
 | `core/` | Пакет `sbx-studio-core`: Python 3.12+, `uv`, исходники в `core/sbx_studio/`, тесты в `core/tests/` | Платформа, адаптер CLI, запуск, операции, библиотека, рендер |
 | `web/` | Интерфейс: Vite, React, TypeScript, Tailwind, shadcn/ui, pnpm | Интерфейс |
 | `desktop/` | Оболочка Electron: main, preload | Оболочка и сборка |
-| `schemas/` | JSON-схемы, сгенерированные из моделей ядра и зафиксированные | Библиотека |
+| `schemas/` | JSON-схемы файлов библиотеки и схема API (`openapi.json`), сгенерированные из ядра (`tools/gen_schemas.py`) и зафиксированные; интерфейс читает схему API через `pnpm gen:api` | Библиотека; интегратор |
 | `packaging/` | Спецификация PyInstaller, конфигурация electron-builder | Оболочка и сборка |
 | `fixtures/sbx/` | Записанные ответы CLI — очищенные, без личных данных | Адаптер CLI |
 | `fixtures/registries/`, `fixtures/demo-library/` | Записи реестров; библиотека для демо-режима | Реестры; демо-режим |
