@@ -18,10 +18,8 @@ test('метка демо-режима видна в каркасе, обзор 
   // Постоянная метка «Демо: без настоящего sbx» (10.12)
   await expect(page.getByText(t('demoMark')).first()).toBeVisible()
 
-  // Окружение: строки статуса ядра и демона sbx из демо-записей
-  await expect(page.getByText(t('version'))).toBeVisible()
-  await expect(page.getByText(t('client'))).toBeVisible()
-  await expect(page.getByText(t('daemon'))).toBeVisible()
+  // Окружение: сводная строка панели здоровья из демо-записей
+  await expect(page.getByTestId('health-summary')).toContainText('sbx 0.56.0')
 
   // Данные приходят и обновляются без перезагрузки страницы
   await markNoReload(page)

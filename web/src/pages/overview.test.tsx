@@ -1,16 +1,145 @@
-// Тесты обзора (T-1.8.5): окружение по SystemStatus, «sbx не найден»,
-// последние операции с переходом на журнал, обновление по кнопке.
+// Тесты обзора (SC-01, T-2.1.14/17/18): панель здоровья (норма, отклонение
+// с действием, версия вне диапазона), таблица песочниц (состояния, ленивые
+// порты только у работающих, пустое состояние), операции и «Обновить».
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import '@/app/i18n'
+import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
+import type {
+  EnvironmentHealth,
+  HealthCheck,
+} from '@/shared/api/domains/diagnostics'
+import type {
+  PortMapping,
+  SandboxInfo,
+  SandboxSummary,
+} from '@/shared/api/domains/sandboxes'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
+
+const FREE_BYTES = 12_777_527_705 // 11,9 ГБ
+
+function check(
+  id: string,
+  status: HealthCheck['status'],
+  detail: HealthCheck['detail'],
+  extra: Partial<HealthCheck> = {},
+): HealthCheck {
+  return {
+    id,
+    status,
+    detail,
+    problem: null,
+    action: null,
+    diagnoseId: null,
+    ...extra,
+  }
+}
+
+function healthFixture(
+  overrides: Partial<EnvironmentHealth> = {},
+): EnvironmentHealth {
+  const checks = [
+    check('sbx-version', 'ok', {
+      code: 'health.detail.sbx_version',
+      params: { version: 'v0.56.0' },
+    }),
+    check('daemon', 'ok', { code: 'health.detail.daemon_up' }),
+    check('auth', 'ok', { code: 'health.detail.auth_ok' }),
+    check('virtualization', 'ok', {
+      code: 'health.detail.virtualization_ok',
+    }),
+    check('policy', 'ok', { code: 'health.detail.policy_ok' }),
+    check('telemetry', 'ok', { code: 'health.detail.telemetry_off' }),
+    check('disk', 'ok', {
+      code: 'health.detail.disk_ok',
+      params: { free: FREE_BYTES },
+    }),
+    check('approvals', 'ok', { code: 'health.detail.approvals_none' }),
+  ]
+  return {
+    checkedAt: '2026-12-16T10:00:00.000Z',
+    cached: false,
+    sbx: {
+      found: true,
+      path: 'C:/tools/sbx.exe',
+      clientVersion: 'v0.56.0',
+      daemonState: 'running',
+      daemonVersion: 'v0.56.0',
+      verified: true,
+      verifiedRange: '0.55.2-0.56.0',
+    },
+    checks,
+    summary: { ok: 8, warn: 0, fail: 0, unknown: 0, skipped: 0 },
+    ...overrides,
+  }
+}
+
+function sandbox(overrides: Partial<SandboxSummary> = {}): SandboxSummary {
+  return {
+    name: 'dotnet10',
+    id: 'sbx-1',
+    agent: 'shell',
+    status: 'running',
+    lastUsedAt: new Date(Date.now() - 12_000).toISOString(),
+    mounts: [],
+    workspaces: [],
+    createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+    detached: false,
+    cpus: null,
+    memory: null,
+    memoryMib: null,
+    ...overrides,
+  }
+}
+
+function infoFixture(name: string, image = 'sandbox-kit:1'): SandboxInfo {
+  return {
+    id: `${name}-id`,
+    createdAt: '2026-12-14T10:00:00.000Z',
+    name,
+    agent: 'shell',
+    kits: [],
+    state: 'running',
+    createdVersion: 'v0.56.0',
+    uptime: '1h',
+    image,
+    imageDigest: 'sha256:abc',
+    cpus: null,
+    memory: null,
+    workspace: '',
+    additionalWorkspaces: [],
+    network: '',
+    networkPolicy: {},
+    proxy: {},
+    detached: false,
+    mcpGateway: null,
+    mcpMode: null,
+    mcpServers: [],
+    runtimeMounts: [],
+    sessions: null,
+    daemonVersion: 'v0.56.0',
+    daemonUptime: '1h',
+    hostMounts: [],
+    workingDir: '',
+    effectiveWorkingDir: '',
+  }
+}
+
+const PORTS: PortMapping[] = [
+  {
+    hostIp: '127.0.0.1',
+    hostPort: 4096,
+    sandboxPort: 4096,
+    protocol: 'tcp4',
+    inactive: false,
+  },
+]
 
 function renderOverview() {
   const history = createMemoryHistory({ initialEntries: ['/'] })
@@ -27,57 +156,256 @@ afterEach(async () => {
   delete document.documentElement.dataset.accent
 })
 
-describe('OverviewPage (T-1.8.5)', () => {
-  it('показывает окружение: версия, клиент sbx, демон, демо-метка', async () => {
+describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
+  it('в норме: сводная строка, полный список в свёртке и ссылка в «Доктор»', async () => {
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    renderOverview()
+
+    const summary = await screen.findByTestId('health-summary')
+    expect(summary).toHaveTextContent(
+      /sbx 0\.56\.0 · демон работает · авторизовано · виртуализация есть · политика deny-all · телеметрия отключена · свободно 11,9\sГБ/,
+    )
+    expect(screen.queryByTestId('health-problems')).not.toBeInTheDocument()
+
+    const details = screen.getByTestId('health-details')
+    expect(within(details).getByText('Все проверки')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('health-panel-checks')).getAllByRole(
+        'listitem',
+      ),
+    ).toHaveLength(8)
+    expect(
+      within(details).getByRole('link', { name: 'Открыть в «Докторе»' }),
+    ).toHaveAttribute('href', '/diagnostics')
+  })
+
+  it('отклонения показываются строками с действием и ведут по маршруту', async () => {
+    const user = userEvent.setup()
+    const health = healthFixture()
+    health.checks = health.checks.map((item) => {
+      if (item.id === 'approvals') {
+        return check(
+          'approvals',
+          'warn',
+          { code: 'health.detail.approvals_pending', params: { count: 1 } },
+          {
+            problem: {
+              code: 'health.problem.approvals',
+              params: { count: 1 },
+            },
+            action: { code: 'health.action.open_approvals', params: {} },
+          },
+        )
+      }
+      if (item.id === 'daemon') {
+        return check(
+          'daemon',
+          'fail',
+          { code: 'health.detail.daemon_down' },
+          {
+            problem: {
+              code: 'health.problem.daemon_down',
+              params: { state: 'stopped' },
+            },
+            action: { code: 'health.action.start_daemon', params: {} },
+          },
+        )
+      }
+      return item
+    })
+    health.summary = { ok: 6, warn: 1, fail: 1, unknown: 0, skipped: 0 }
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health)
+    const router = renderOverview()
+
+    const problems = await screen.findByTestId('health-problems')
+    expect(within(problems).getAllByRole('listitem')).toHaveLength(2)
+    const approvals = problems.querySelector<HTMLElement>(
+      '[data-check-id="approvals"]',
+    )
+    if (!approvals) throw new Error('no approvals row')
+    expect(
+      within(approvals).getByText('Входящие разрешения ожидают решения: 1'),
+    ).toBeInTheDocument()
+    await user.click(within(approvals).getByRole('button', { name: 'Открыть' }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/network')
+    })
+  })
+
+  it('версия вне проверенного диапазона: предупреждение и перечень скрытых функций', async () => {
+    const user = userEvent.setup()
+    const health = healthFixture()
+    health.sbx = {
+      ...health.sbx!,
+      clientVersion: 'v0.1.0',
+      verified: false,
+      verifiedRange: '0.55.2-0.56.0',
+    }
+    health.checks = health.checks.map((item) =>
+      item.id === 'sbx-version'
+        ? {
+            ...item,
+            status: 'warn',
+            detail: {
+              code: 'health.detail.sbx_version',
+              params: { version: 'v0.1.0' },
+            },
+            problem: {
+              code: 'health.problem.sbx_version',
+              params: { version: 'v0.1.0', range: '0.55.2-0.56.0' },
+            },
+            action: {
+              code: 'health.action.open_onboarding',
+              params: {},
+            },
+          }
+        : item,
+    )
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health)
     renderOverview()
 
     expect(
-      await screen.findByRole('heading', { name: 'Обзор' }),
+      await screen.findByText(/Версия sbx v0\.1\.0 вне проверенного диапазона/),
     ).toBeInTheDocument()
-    expect(screen.getByText('Версия ядра')).toBeInTheDocument()
-    // Заглушка отвечает 0.1.0
-    expect(screen.getByText('0.1.0')).toBeInTheDocument()
-    expect(screen.getByText('Клиент sbx')).toBeInTheDocument()
-    // Клиент и сервер sbx одной версии
-    expect(screen.getAllByText('1.14.2').length).toBe(2)
-    // Демон из заглушки — «работает»: в верхней строке и на обзоре
-    expect(screen.getAllByText('Демон работает').length).toBeGreaterThan(0)
-    // Метка демо-режима
-    expect(
-      screen.getAllByText('Демо: без настоящего sbx').length,
-    ).toBeGreaterThan(0)
+    await user.click(screen.getByTestId('hidden-features-link'))
+    const list = await screen.findByTestId('hidden-features-list')
+    expect(within(list).getByText('сборка китов v3')).toBeInTheDocument()
+    expect(within(list).getByText('импорт таров')).toBeInTheDocument()
   })
 
-  it('sbx не найден: баннер с действием ведёт в настройки', async () => {
-    const user = userEvent.setup()
-    const status = await api.systemStatus()
-    vi.spyOn(api, 'systemStatus').mockResolvedValue({
-      ...status,
-      sbx: null,
-      demo: false,
+  it('ошибка окружения — карточка с повтором', async () => {
+    vi.spyOn(api, 'getHealth').mockRejectedValue(
+      new Error('health endpoint is down'),
+    )
+    renderOverview()
+    expect(
+      await screen.findByText(
+        'Не удалось прочитать состояние окружения',
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Повторить' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('OverviewPage — песочницы (T-2.1.17)', () => {
+  it('состояния, «системная», порты и образ только для работающей', async () => {
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+      sandbox({ name: 'dotnet10', status: 'running' }),
+      sandbox({
+        name: 'sbx-kit-builder',
+        agent: 'sbx-kit-builder',
+        status: 'stopped',
+        lastUsedAt: '',
+        createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+      }),
+    ])
+    const inspectSpy = vi
+      .spyOn(api, 'getSandbox')
+      .mockResolvedValue(infoFixture('dotnet10', 'sandbox-kit-assembled:abc'))
+    const portsSpy = vi.spyOn(api, 'listSandboxPorts').mockResolvedValue(PORTS)
+    renderOverview()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Песочницы (2)' }),
+    ).toBeInTheDocument()
+    const table = await screen.findByTestId('sandboxes-table')
+    expect(within(table).getByText('работает')).toBeInTheDocument()
+    expect(within(table).getByText('остановлена')).toBeInTheDocument()
+    expect(within(table).getByText('системная')).toBeInTheDocument()
+    expect(await within(table).findByText('4096→4096')).toBeInTheDocument()
+    expect(
+      await within(table).findByText('sandbox-kit-assembled:abc'),
+    ).toBeInTheDocument()
+    expect(within(table).getAllByText(/назад/).length).toBeGreaterThan(0)
+
+    await waitFor(() => {
+      expect(inspectSpy).toHaveBeenCalledTimes(1)
+      expect(portsSpy).toHaveBeenCalledTimes(1)
     })
+    expect(inspectSpy).toHaveBeenCalledWith('dotnet10')
+    expect(portsSpy).toHaveBeenCalledWith('dotnet10')
+    const stoppedRow = table.querySelector<HTMLElement>(
+      '[data-sandbox-name="sbx-kit-builder"]',
+    )
+    if (!stoppedRow) throw new Error('no stopped row')
+    expect(stoppedRow).toHaveTextContent('—')
+    expect(stoppedRow.querySelector('.sbx-skeleton')).toBeNull()
+  })
+
+  it('пустое состояние ведёт на /sandboxes', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([])
     const router = renderOverview()
 
-    expect(await screen.findByText('sbx не найден')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Открыть настройки' }))
+    expect(await screen.findByText('Песочниц пока нет')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Открыть песочницы' }))
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/settings')
+      expect(router.state.location.pathname).toBe('/sandboxes')
     })
-    expect(
-      await screen.findByRole('heading', { name: 'Настройки приложения' }),
-    ).toBeInTheDocument()
   })
 
+  it('не больше трёх одновременных запросов клеток; остальные ждут скелетом', async () => {
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    const list = Array.from({ length: 5 }, (_, index) =>
+      sandbox({ name: `sbx-${index}`, status: 'running' }),
+    )
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue(list)
+    let active = 0
+    let maxActive = 0
+    let calls = 0
+    const resolvers: Array<() => void> = []
+    const deferred = <T,>(value: () => T) =>
+      new Promise<T>((resolve) => {
+        calls += 1
+        active += 1
+        maxActive = Math.max(maxActive, active)
+        resolvers.push(() => {
+          active -= 1
+          resolve(value())
+        })
+      })
+    vi.spyOn(api, 'getSandbox').mockImplementation((name) =>
+      deferred(() => infoFixture(name)),
+    )
+    vi.spyOn(api, 'listSandboxPorts').mockImplementation(() =>
+      deferred(() => PORTS),
+    )
+    renderOverview()
+
+    await screen.findByRole('heading', { name: 'Песочницы (5)' })
+    await waitFor(() => expect(resolvers.length).toBe(3))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(resolvers.length).toBe(3)
+    expect(maxActive).toBe(3)
+    expect(document.querySelectorAll('.sbx-skeleton').length).toBeGreaterThan(0)
+
+    for (
+      let step = 0;
+      step < 30 && (calls < 10 || resolvers.length > 0);
+      step += 1
+    ) {
+      resolvers.shift()?.()
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    expect(calls).toBe(10)
+    expect(maxActive).toBeLessThanOrEqual(3)
+  })
+})
+
+describe('OverviewPage — операции и обновление (T-2.1.18)', () => {
   it('клик по операции открывает журнал операции', async () => {
     const user = userEvent.setup()
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
     const router = renderOverview()
 
-    const operationsSection = await screen.findByRole('heading', {
-      name: 'Последние операции',
-    })
-    expect(operationsSection).toBeInTheDocument()
-    // Операция из заглушки: сборка nginx-base (она же — в панели операций,
-    // поэтому выбираем первую кнопку из совпавших)
+    await screen.findByRole('heading', { name: 'Последние операции' })
     const openButtons = await screen.findAllByRole('button', {
       name: 'Открыть журнал операции Предпросмотр рендера nginx-base:1.0',
     })
@@ -90,28 +418,37 @@ describe('OverviewPage (T-1.8.5)', () => {
     ).toBeInTheDocument()
   })
 
-  it('кнопка «Обновить» перечитывает статус и операции', async () => {
+  it('«Обновить» перечитывает окружение GET/health, песочницы и операции без сетевой пробы', async () => {
     const user = userEvent.setup()
-    const spy = vi.spyOn(api, 'systemStatus')
+    const healthSpy = vi
+      .spyOn(api, 'getHealth')
+      .mockResolvedValue(healthFixture())
+    const sandboxesSpy = vi.spyOn(api, 'listSandboxes')
+    const operationsSpy = vi.spyOn(api, 'listOperations')
+    const refreshHealthSpy = vi.spyOn(api, 'refreshHealth')
     renderOverview()
 
-    await screen.findByRole('heading', { name: 'Обзор' })
-    const callsBefore = spy.mock.calls.length
+    await screen.findByTestId('health-summary')
+    await screen.findByTestId('sandboxes-table')
+    const healthBefore = healthSpy.mock.calls.length
+    const sandboxesBefore = sandboxesSpy.mock.calls.length
+    const operationsBefore = operationsSpy.mock.calls.length
+
     await user.click(screen.getByRole('button', { name: 'Обновить' }))
     await waitFor(() => {
-      expect(spy.mock.calls.length).toBeGreaterThan(callsBefore)
+      expect(healthSpy.mock.calls.length).toBeGreaterThan(healthBefore)
+      expect(sandboxesSpy.mock.calls.length).toBeGreaterThan(sandboxesBefore)
+      expect(operationsSpy.mock.calls.length).toBeGreaterThan(operationsBefore)
     })
+    expect(refreshHealthSpy).not.toHaveBeenCalled()
   })
 
-  it('метки и строки окружения читаются с клавиатуры: обновление доступно по Tab', async () => {
-    const user = userEvent.setup()
+  it('кнопка «Обновить» доступна с клавиатуры', async () => {
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
     renderOverview()
     await screen.findByRole('heading', { name: 'Обзор' })
-    // Кнопка обновления — фокусируемый элемент с видимым фокусом (общая рамка)
     const refresh = screen.getByRole('button', { name: 'Обновить' })
     refresh.focus()
     expect(refresh).toHaveFocus()
-    await user.keyboard('{Tab}')
-    expect(document.activeElement).not.toBe(document.body)
   })
 })

@@ -1184,6 +1184,110 @@
         }
       }
     },
+    "/api/v1/sandboxes": {
+      "get": {
+        "summary": "List Sandboxes",
+        "operationId": "list_sandboxes_api_v1_sandboxes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SandboxSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Sandboxes Api V1 Sandboxes Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}": {
+      "get": {
+        "summary": "Read Sandbox",
+        "operationId": "read_sandbox_api_v1_sandboxes__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/ports": {
+      "get": {
+        "summary": "Read Sandbox Ports",
+        "operationId": "read_sandbox_ports_api_v1_sandboxes__name__ports_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortMapping"
+                  },
+                  "title": "Response Read Sandbox Ports Api V1 Sandboxes  Name  Ports Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/login": {
       "get": {
         "summary": "Get Login Session",
@@ -2100,6 +2204,31 @@
         "title": "HealthSummary",
         "description": "Число строк по статусам; сходится с длиной ``checks``."
       },
+      "HostMount": {
+        "properties": {
+          "containerTarget": {
+            "type": "string",
+            "title": "Containertarget"
+          },
+          "hostPath": {
+            "type": "string",
+            "title": "Hostpath"
+          },
+          "readOnly": {
+            "type": "boolean",
+            "title": "Readonly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "containerTarget",
+          "hostPath",
+          "readOnly"
+        ],
+        "title": "HostMount",
+        "description": "Хостовая папка песочницы из ``sbx inspect``."
+      },
       "ImagePutRequest": {
         "properties": {
           "document": {
@@ -2661,6 +2790,41 @@
         },
         "type": "object"
       },
+      "PortMapping": {
+        "properties": {
+          "hostIp": {
+            "type": "string",
+            "title": "Hostip"
+          },
+          "hostPort": {
+            "type": "integer",
+            "title": "Hostport"
+          },
+          "sandboxPort": {
+            "type": "integer",
+            "title": "Sandboxport"
+          },
+          "protocol": {
+            "type": "string",
+            "title": "Protocol"
+          },
+          "inactive": {
+            "type": "boolean",
+            "title": "Inactive"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hostIp",
+          "hostPort",
+          "sandboxPort",
+          "protocol",
+          "inactive"
+        ],
+        "title": "PortMapping",
+        "description": "Публикация порта песочницы (``sbx port ls ИМЯ --format json``)."
+      },
       "Progress": {
         "properties": {
           "done": {
@@ -2744,6 +2908,323 @@
         ],
         "title": "ReleaseEntry",
         "description": "Выпуск в списке выбора интерфейса."
+      },
+      "SandboxInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "kits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Kits"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "createdVersion": {
+            "type": "string",
+            "title": "Createdversion"
+          },
+          "uptime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uptime"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "imageDigest": {
+            "type": "string",
+            "title": "Imagedigest"
+          },
+          "cpus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpus"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory"
+          },
+          "workspace": {
+            "type": "string",
+            "title": "Workspace"
+          },
+          "additionalWorkspaces": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceMount"
+            },
+            "type": "array",
+            "title": "Additionalworkspaces"
+          },
+          "network": {
+            "type": "string",
+            "title": "Network"
+          },
+          "networkPolicy": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Networkpolicy"
+          },
+          "proxy": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Proxy"
+          },
+          "detached": {
+            "type": "boolean",
+            "title": "Detached"
+          },
+          "mcpGateway": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcpgateway"
+          },
+          "mcpMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcpmode"
+          },
+          "mcpServers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mcpservers"
+          },
+          "runtimeMounts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Runtimemounts"
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sessions"
+          },
+          "daemonVersion": {
+            "type": "string",
+            "title": "Daemonversion"
+          },
+          "daemonUptime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daemonuptime"
+          },
+          "hostMounts": {
+            "items": {
+              "$ref": "#/components/schemas/HostMount"
+            },
+            "type": "array",
+            "title": "Hostmounts"
+          },
+          "workingDir": {
+            "type": "string",
+            "title": "Workingdir"
+          },
+          "effectiveWorkingDir": {
+            "type": "string",
+            "title": "Effectiveworkingdir"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "createdAt",
+          "name",
+          "agent",
+          "kits",
+          "state",
+          "createdVersion",
+          "uptime",
+          "image",
+          "imageDigest",
+          "cpus",
+          "memory",
+          "workspace",
+          "additionalWorkspaces",
+          "network",
+          "networkPolicy",
+          "proxy",
+          "detached",
+          "mcpGateway",
+          "mcpMode",
+          "mcpServers",
+          "runtimeMounts",
+          "sessions",
+          "daemonVersion",
+          "daemonUptime",
+          "hostMounts",
+          "workingDir",
+          "effectiveWorkingDir"
+        ],
+        "title": "SandboxInfo",
+        "description": "Подробности песочницы (``sbx inspect ИМЯ --format json``)."
+      },
+      "SandboxSummary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "title": "Lastusedat"
+          },
+          "mounts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mounts"
+          },
+          "workspaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Workspaces"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "detached": {
+            "type": "boolean",
+            "title": "Detached"
+          },
+          "cpus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpus"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory"
+          },
+          "memoryMib": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memorymib"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "id",
+          "agent",
+          "status",
+          "lastUsedAt",
+          "mounts",
+          "workspaces",
+          "createdAt",
+          "detached",
+          "cpus",
+          "memory",
+          "memoryMib"
+        ],
+        "title": "SandboxSummary",
+        "description": "Строка списка песочниц (``sbx ls --format json``)."
       },
       "SbxHealth": {
         "properties": {
@@ -3421,6 +3902,31 @@
         ],
         "title": "VersionKind",
         "description": "Вид версии: откуда интерфейс берёт список и выбирает выпуск.\n\n- `none` — версии нет вовсе (агент shell);\n- `fixed` — версия закреплена в каталоге (python, node);\n- `release-table` — таблица выпусков из каталога (агент opencode);\n- `metadata` — живой список из метаданных поставщика, произвольное\n  закрепление разрешено (dotnet; исходные запросы — пункт 4.13.1)."
+      },
+      "WorkspaceMount": {
+        "properties": {
+          "dir": {
+            "type": "string",
+            "title": "Dir"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "readOnly": {
+            "type": "boolean",
+            "title": "Readonly"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dir",
+          "target",
+          "readOnly"
+        ],
+        "title": "WorkspaceMount",
+        "description": "Дополнительная папка песочницы из ``sbx inspect``."
       }
     }
   }

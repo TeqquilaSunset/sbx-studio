@@ -55,6 +55,10 @@ export type {
   RenderManifest,
   RenderManifestAsset,
   RenderManifestInputs,
+  PortMapping,
+  SandboxInfo,
+  SandboxSummary,
+  SandboxUpdatedData,
   SbxEvent,
   SbxInfo,
   Settings,
@@ -75,6 +79,7 @@ export {
   DaemonLogEventBus,
   LoginEventBus,
   OperationLogBus,
+  SandboxEventBus,
   queryKeys,
   wireEvents,
   type EventBridge,
@@ -82,8 +87,10 @@ export {
   type LogListener,
   type LoginEventListener,
   type ResyncListener,
+  type SandboxUpdatedListener,
 } from './events'
 export type { LoginApi } from './domains/login'
+export type { SandboxesApi } from './domains/sandboxes'
 export {
   mergeOperation,
   mergeOperationLists,

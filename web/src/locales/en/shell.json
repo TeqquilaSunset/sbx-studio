@@ -76,6 +76,10 @@
     "groupOperations": "Operations",
     "groupApp": "Application"
   },
+  "versionFeatures": {
+    "kitBuildV3": "v3 kit builds",
+    "tarImport": "tarball import"
+  },
   "states": {
     "loading": "Reading data…",
     "loadingSlow": "Taking longer than usual…",

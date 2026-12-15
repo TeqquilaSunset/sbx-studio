@@ -12,6 +12,8 @@ import type {
   LoginEventData,
   NotifyData,
   Operation,
+  SandboxSummary,
+  SandboxUpdatedData,
   SbxEvent,
   SystemStatus,
   LogLine,
@@ -26,12 +28,33 @@ export const queryKeys = {
   operation: (id: string) => ['operations', 'detail', id] as const,
   notifications: ['notifications'] as const,
   login: ['login'] as const,
+  sandboxes: ['sandboxes', 'list'] as const,
+  sandbox: (name: string) => ['sandboxes', 'detail', name] as const,
+  sandboxPorts: (name: string) => ['sandboxes', 'ports', name] as const,
 }
 
 export type LogListener = (line: LogLine) => void
 export type ResyncListener = () => void
 export type LoginEventListener = (event: LoginEventData) => void
 export type DaemonLogEventListener = (event: DaemonLogEventData) => void
+
+export type SandboxUpdatedListener = (sandboxes: SandboxSummary[]) => void
+
+/** Шина событий песочниц: полный список из события `sandbox.updated` */
+export class SandboxEventBus {
+  private listeners = new Set<SandboxUpdatedListener>()
+
+  subscribe(listener: SandboxUpdatedListener): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  publish(sandboxes: SandboxSummary[]) {
+    this.listeners.forEach((listener) => listener(sandboxes))
+  }
+}
 
 /** Шина событий входа: вывод терминала и смена состояния сессии (тема `login`) */
 export class LoginEventBus {
@@ -139,6 +162,7 @@ export interface EventBridge {
   logBus: OperationLogBus
   loginBus: LoginEventBus
   daemonLogBus: DaemonLogEventBus
+  sandboxBus: SandboxEventBus
   connectionStore: ConnectionStore
   /** Последний полученный seq — для переподключения с `since` */
   getLastSeq(): number | null
@@ -171,6 +195,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
   const logBus = new OperationLogBus()
   const loginBus = new LoginEventBus()
   const daemonLogBus = new DaemonLogEventBus()
+  const sandboxBus = new SandboxEventBus()
   const connectionStore = new ConnectionStore()
   const connection = api.connectEvents()
 
@@ -193,6 +218,18 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
         }
         case 'library.changed': {
           void queryClient.invalidateQueries({ queryKey: ['library'] })
+          break
+        }
+        case 'sandbox.updated': {
+          // Ядро публикует полный список песочниц: data = {sandboxes: SandboxSummary[]}
+          const payload = event.data as Partial<SandboxUpdatedData> | null
+          if (
+            payload &&
+            typeof payload === 'object' &&
+            Array.isArray(payload.sandboxes)
+          ) {
+            sandboxBus.publish(payload.sandboxes)
+          }
           break
         }
         case 'system.status': {
@@ -236,6 +273,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
       void queryClient.invalidateQueries({ queryKey: ['operations'] })
       void queryClient.invalidateQueries({ queryKey: queryKeys.status })
       void queryClient.invalidateQueries({ queryKey: queryKeys.login })
+      void queryClient.invalidateQueries({ queryKey: ['sandboxes'] })
       logBus.publishResync()
     },
     onStateChange(state) {
@@ -250,6 +288,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
     logBus,
     loginBus,
     daemonLogBus,
+    sandboxBus,
     connectionStore,
     getLastSeq: () => connection.getLastSeq(),
     close: () => connection.close(),

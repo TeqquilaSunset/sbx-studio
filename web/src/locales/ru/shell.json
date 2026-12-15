@@ -76,6 +76,10 @@
     "groupOperations": "Операции",
     "groupApp": "Приложение"
   },
+  "versionFeatures": {
+    "kitBuildV3": "сборка китов v3",
+    "tarImport": "импорт таров"
+  },
   "states": {
     "loading": "Читаю данные…",
     "loadingSlow": "Это занимает дольше обычного…",
