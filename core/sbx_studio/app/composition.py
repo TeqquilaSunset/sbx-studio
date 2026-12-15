@@ -33,6 +33,7 @@ from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
+from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.demo import (
     DemoAssetFetcher,
     demo_sbx_api,
@@ -396,6 +397,9 @@ def compose(
         approvals=lambda: [],
     )
 
+    # Часть «Каталог»: статический каталог агентов и инструментов движка.
+    catalog = build_catalog_part()
+
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
@@ -472,7 +476,9 @@ def compose(
         library_service=library,
         render=render,
         sbx_provider=status,
-        routers=_versioned_routers(engine, hub, library, render, diagnostics.router, login.router),
+        routers=_versioned_routers(
+            engine, hub, library, render, diagnostics.router, login.router, catalog.router
+        ),
         startup=startup,
         shutdown=shutdown,
     )
@@ -571,6 +577,7 @@ def _versioned_routers(
     render: RenderGateway,
     diagnostics: APIRouter,
     login_router: APIRouter,
+    catalog: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер, вход, диагностика.
 
@@ -592,4 +599,7 @@ def _versioned_routers(
     # Часть «Доктор»: состояние окружения, отчёт diagnose, журнал демона.
     versioned.include_router(diagnostics, prefix=API_VERSION_PREFIX)
     versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
+
+    # Часть «Каталог»: агенты и инструменты движка для мастера и редактора.
+    versioned.include_router(catalog, prefix=API_VERSION_PREFIX)
     return [versioned]

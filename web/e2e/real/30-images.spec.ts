@@ -4,7 +4,14 @@ import { expect, test } from '@playwright/test'
 // «Проверить» — у сломанного образа ошибки; «Предпросмотр рендера» дважды —
 // второй раз «изменений нет» (детерминированный рендер, 10.12).
 
-import { demo, markNoReload, noReloadKept, t, skipWithoutCore } from './helpers'
+import {
+  baseUrl,
+  demo,
+  markNoReload,
+  noReloadKept,
+  t,
+  skipWithoutCore,
+} from './helpers'
 
 // Режим-заглушка собирает весь каталог e2e: без ядра сценарий пропускается
 skipWithoutCore(test)
@@ -79,4 +86,82 @@ test('«Предпросмотр рендера» дважды: второй р�
   await expect(page.getByText(t('renderUnchanged'))).toBeVisible({
     timeout: 60_000,
   })
+})
+
+test('мастер создания образа: файл создаётся, исходник и проверка проходят', async ({
+  page,
+}) => {
+  await page.goto('/images')
+  await expect(page.getByRole('heading', { name: t('images') })).toBeVisible()
+  await page.getByRole('button', { name: t('createImage') }).click()
+  await expect(
+    page.getByRole('heading', { name: t('wizardTitle') }),
+  ).toBeVisible()
+
+  await page.getByLabel(t('fileName')).fill('e2e-wizard')
+  await page.getByLabel(t('titleField')).fill('E2E wizard image')
+  await page.getByLabel(t('versionLabel')).fill('1.2.3')
+  const release = page.getByLabel(t('agentReleaseLabel'))
+  await expect(release).toHaveValue('2.5.1')
+  await release.selectOption('2.5.0')
+
+  await page.getByRole('button', { name: t('toolAdd'), exact: true }).click()
+  await page.getByRole('button', { name: /^Python/ }).click()
+  await page.getByRole('checkbox', { name: /pypi/i }).check()
+
+  await page.getByRole('button', { name: t('create'), exact: true }).click()
+  await expect(
+    page.getByText('images/e2e-wizard.yaml', { exact: true }),
+  ).toBeVisible()
+  const source = page.locator('div[role="document"]')
+  await expect(source).toContainText('E2E wizard image')
+  await expect(source).toContainText('2.5.0')
+  await expect(source).toContainText('python')
+  await expect(source).toContainText('pypi')
+
+  await page.getByRole('tab', { name: t('checksTab') }).click()
+  await page.getByRole('button', { name: t('validate') }).click()
+  await expect(page.getByText(t('validateOk'))).toBeVisible({
+    timeout: 30_000,
+  })
+
+  // Файл проходит проверку библиотеки
+  const report = await page.request.post(
+    `${baseUrl()}/api/v1/library/validate`,
+    { headers: { 'X-Sbx-Studio': '1' } },
+  )
+  expect(report.ok()).toBeTruthy()
+  const body = (await report.json()) as {
+    issues: Array<{ file?: string | null }>
+  }
+  expect(
+    body.issues.filter((issue) => issue.file === 'images/e2e-wizard.yaml'),
+  ).toEqual([])
+
+  await page.getByRole('button', { name: t('backToList') }).click()
+  await expect(page.getByRole('row', { name: /e2e-wizard/ })).toBeVisible()
+})
+
+test('вкладка «Инструменты»: dotnet — версия из выпусков и своя версия', async ({
+  page,
+}) => {
+  await openImage(page, demo.agentTools)
+  await page.getByRole('tab', { name: t('toolsTab') }).click()
+  await expect(page.getByText(t('toolsOrderHint'))).toBeVisible()
+
+  const version = page.getByLabel(t('toolVersionLabel'), { exact: true })
+  await expect(version).toHaveValue('10.0.405')
+  await expect(version.locator('option:checked')).toContainText(/10\.0\.405/)
+
+  const custom = page.getByLabel(t('customVersionLabel'), { exact: true })
+  await custom.fill('10.0.999')
+  await expect(custom).toHaveValue('10.0.999')
+  await expect(version).toHaveValue('')
+  await custom.fill('')
+  await expect(version).toHaveValue('10.0.405')
+
+  // У python и node выбора версии нет: поле выбора одно — у dotnet
+  await expect(
+    page.getByLabel(t('toolVersionLabel'), { exact: true }),
+  ).toHaveCount(1)
 })

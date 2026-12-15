@@ -2,9 +2,18 @@
 // Пути, разбор ошибок и режим-заглушка — на уровне shared/api (10.10.3).
 
 import { ApiError, api } from '@/shared/api'
-import type { DocumentEnvelope, DocumentSummary } from '@/shared/api/contracts'
+import type {
+  Catalog,
+  DocumentEnvelope,
+  DocumentSummary,
+} from '@/shared/api/contracts'
 
 import type { ImageDocument } from './model'
+
+/** Каталог агентов и инструментов движка (FR-IMG-04) */
+export function readCatalog(): Promise<Catalog> {
+  return api.getCatalog()
+}
 
 /** Список образов текущей библиотеки */
 export function listImages(): Promise<DocumentSummary[]> {

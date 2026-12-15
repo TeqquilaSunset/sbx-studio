@@ -1,5 +1,5 @@
-// Экран «Образы» (T-1.8.3): список образов и редактор образа.
-// Маршрут /images; список и редактор — состояния одного экрана.
+// Экран «Образы» (T-2.2.3): список образов, мастер создания и редактор образа.
+// Маршрут /images; список, мастер и редактор — состояния одного экрана.
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,25 +7,31 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui/button'
 import { ImageEditor } from '@/features/images/ImageEditor'
 import { ImageList } from '@/features/images/ImageList'
-import { NewImageDialog } from '@/features/images/NewImageDialog'
+import { ImageWizard } from '@/features/images/ImageWizard'
 
 export function ImagesPage() {
   const { t } = useTranslation('images')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [isNew, setIsNew] = useState(false)
   const [creating, setCreating] = useState(false)
+
+  if (creating) {
+    return (
+      <section aria-label={t('title')}>
+        <ImageWizard
+          onClose={() => setCreating(false)}
+          onCreated={(id) => {
+            setCreating(false)
+            setSelectedId(id)
+          }}
+        />
+      </section>
+    )
+  }
 
   if (selectedId !== null) {
     return (
       <section aria-label={t('title')}>
-        <ImageEditor
-          id={selectedId}
-          isNew={isNew}
-          onBack={() => {
-            setSelectedId(null)
-            setIsNew(false)
-          }}
-        />
+        <ImageEditor id={selectedId} onBack={() => setSelectedId(null)} />
       </section>
     )
   }
@@ -46,15 +52,6 @@ export function ImagesPage() {
       <ImageList
         onOpen={(id) => setSelectedId(id)}
         onCreate={() => setCreating(true)}
-      />
-      <NewImageDialog
-        open={creating}
-        onClose={() => setCreating(false)}
-        onCreated={(id) => {
-          setCreating(false)
-          setSelectedId(id)
-          setIsNew(true)
-        }}
       />
     </section>
   )

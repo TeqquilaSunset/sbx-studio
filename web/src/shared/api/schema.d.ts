@@ -641,10 +641,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Catalog */
+        get: operations["read_catalog_api_v1_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AgentEntry
+         * @description Агент каталога для мастера и редактора образа.
+         */
+        AgentEntry: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            versionKind: components["schemas"]["VersionKind"];
+            /** Serverport */
+            serverPort?: number | null;
+            /** Releases */
+            releases: components["schemas"]["ReleaseEntry"][];
+        };
         /**
          * BrowseEntry
          * @description Запись каталога: папка или диск; `has_manifest` — папка является библиотекой.
@@ -673,6 +707,16 @@ export interface components {
             parent?: string | null;
             /** Entries */
             entries?: components["schemas"]["BrowseEntry"][];
+        };
+        /**
+         * Catalog
+         * @description Каталог движка: агенты и инструменты по порядку записей.
+         */
+        Catalog: {
+            /** Agents */
+            agents: components["schemas"]["AgentEntry"][];
+            /** Tools */
+            tools: components["schemas"]["ToolEntry"][];
         };
         /**
          * CurrentLibraryOut
@@ -1136,6 +1180,21 @@ export interface components {
             rate?: number | null;
         };
         /**
+         * ReleaseEntry
+         * @description Выпуск в списке выбора интерфейса.
+         */
+        ReleaseEntry: {
+            /** Version */
+            version: string;
+            /** Releasedat */
+            releasedAt?: string | null;
+            /**
+             * Default
+             * @default false
+             */
+            default: boolean;
+        };
+        /**
          * SbxHealth
          * @description Сведения об установленном ``sbx``; не найден — ``found=False``.
          */
@@ -1328,6 +1387,31 @@ export interface components {
             ticket: string;
         };
         /**
+         * ToolEntry
+         * @description Инструмент каталога: описание формы, параметры и выпуски для выбора.
+         */
+        ToolEntry: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            versionKind: components["schemas"]["VersionKind"];
+            /** Versionparam */
+            versionParam?: string | null;
+            /** Paramsschema */
+            paramsSchema: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Defaultparams */
+            defaultParams: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Releases */
+            releases: components["schemas"]["ReleaseEntry"][];
+        };
+        /**
          * ValidateOut
          * @description Результат проверки: ошибки делают проверку неудачной, предупреждения — нет.
          */
@@ -1350,6 +1434,18 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * VersionKind
+         * @description Вид версии: откуда интерфейс берёт список и выбирает выпуск.
+         *
+         *     - `none` — версии нет вовсе (агент shell);
+         *     - `fixed` — версия закреплена в каталоге (python, node);
+         *     - `release-table` — таблица выпусков из каталога (агент opencode);
+         *     - `metadata` — живой список из метаданных поставщика, произвольное
+         *       закрепление разрешено (dotnet; исходные запросы — пункт 4.13.1).
+         * @enum {string}
+         */
+        VersionKind: "none" | "fixed" | "release-table" | "metadata";
     };
     responses: never;
     parameters: never;
@@ -2492,6 +2588,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_catalog_api_v1_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
                 };
             };
         };

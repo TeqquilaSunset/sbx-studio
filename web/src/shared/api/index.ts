@@ -17,8 +17,10 @@ export type {
   SbxApi,
 } from './client'
 export type {
+  AgentEntry,
   BrowseEntry,
   BrowseResult,
+  Catalog,
   CurrentLibraryOut,
   DocumentEnvelope,
   DocumentPutRequest,
@@ -48,6 +50,7 @@ export type {
   OperationStatus,
   OperationStep,
   Params,
+  ReleaseEntry,
   RenderManifest,
   RenderManifestAsset,
   RenderManifestInputs,
@@ -58,7 +61,9 @@ export type {
   SourceFile,
   StepStatus,
   SystemStatus,
+  ToolEntry,
   ValidateOut,
+  VersionKind,
   WsClientMessage,
   WsServerMessage,
 } from './contracts'

@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch'
 
+import { createCatalogHttp, type CatalogDomain } from './domains/catalog'
 import {
   createHttpDiagnosticsApi,
   type DiagnosticsApi,
@@ -52,8 +53,9 @@ export interface EventsConnection {
 }
 
 /** Поверхность API: одна реализация для HTTP, другая — для режима-заглушки.
- * Домены расширяют её своими методами (диагностика — domains/diagnostics, вход — domains/login). */
-export interface SbxApi extends DiagnosticsApi, LoginApi {
+ * Домены расширяют её своими методами (каталог — domains/catalog, диагностика —
+ * domains/diagnostics, вход — domains/login). */
+export interface SbxApi extends CatalogDomain, DiagnosticsApi, LoginApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -304,12 +306,19 @@ export function createHttpApi(): SbxApi {
 
   const login = createHttpLoginApi({ client, unwrap })
 
+  const catalogHttp = createCatalogHttp(
+    () => client.GET('/api/v1/catalog', REQUEST_INIT),
+    unwrap,
+  )
+
   return {
     ...login,
     mode: 'http',
 
     // Домен «Доктор»: разворачивание ответов — общий unwrap этого клиента
     ...createHttpDiagnosticsApi(client, unwrap),
+
+    getCatalog: catalogHttp.getCatalog,
 
     async exchangeTicket(ticket: string) {
       await unwrap(() =>
