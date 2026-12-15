@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -16,7 +18,7 @@ from sbx_studio.events.bus import EventBus
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
-from sbx_studio.ops.models import OperationStatus
+from sbx_studio.ops.models import Operation, OperationStatus
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
 
@@ -138,6 +140,83 @@ async def test_operation_log_json_and_text(
     assert missing.status_code == 404
 
 
+async def test_log_and_list_limits_are_validated(
+    engine: OperationEngine, client: httpx.AsyncClient
+) -> None:
+    """Границы страниц: гигантский limit и отрицательный from отвергаются, файл не втягивается."""
+
+    async def handler(ctx: OperationContext) -> None:
+        for number in range(1, 4):
+            await ctx.log(f"row {number}")
+
+    op = engine.submit(handler, type="image.render", title=TITLE)
+    await engine.wait_terminal(op.id)
+
+    huge = await client.get(f"{PREFIX}/operations/{op.id}/log", params={"limit": 10**9})
+    assert huge.status_code == 400  # request.invalid через обработчик ошибок
+
+    zero = await client.get(f"{PREFIX}/operations/{op.id}/log", params={"limit": 0})
+    assert zero.status_code == 400
+
+    negative_from = await client.get(f"{PREFIX}/operations/{op.id}/log", params={"from": -1})
+    assert negative_from.status_code == 400
+
+    huge_list = await client.get(f"{PREFIX}/operations", params={"limit": 10**9})
+    assert huge_list.status_code == 400
+
+    # Границы принимаются: страница и список работают.
+    ok = await client.get(f"{PREFIX}/operations/{op.id}/log", params={"limit": 10_000})
+    assert ok.status_code == 200
+    ok_list = await client.get(f"{PREFIX}/operations", params={"limit": 1_000})
+    assert ok_list.status_code == 200
+
+
+async def test_malformed_operation_id_gives_404(
+    engine: OperationEngine, client: httpx.AsyncClient
+) -> None:
+    """Кривой идентификатор — 404 operation.not_found, а не 500 internal.error.
+
+    Идентификатор с разделителями не должен доходить до файловых операций:
+    он мог бы прийти из истории с повреждённой строкой.
+    """
+    for bad in ["weird id", "../settings.json", "..", "a/b"]:
+        response = await client.get(
+            f"{PREFIX}/operations/{quote(bad)}/log", params={"format": "text"}
+        )
+        assert response.status_code == 404, bad
+        # Тело ошибки зависит от уровня отсечки: наш обработчик даёт код,
+        # роутер для пути с разделителем — свой 404 без тела.
+        body = response.json()
+        if "error" in body:
+            assert body["error"]["code"] == "operation.not_found", bad
+
+        card = await client.get(f"{PREFIX}/operations/{quote(bad)}")
+        assert card.status_code == 404, bad
+
+
+async def test_malformed_id_from_history_gives_404(
+    engine: OperationEngine, client: httpx.AsyncClient
+) -> None:
+    """Операция с кривым id, пришедшая из повреждённой истории, не роняет маршрут журнала.
+
+    До правки `logs.read` бросал ValueError на таком id — 500 internal.error.
+    """
+    now = datetime.now(UTC)
+    engine._archived["weird id"] = Operation(
+        id="weird id",
+        type="image.render",
+        status=OperationStatus.INTERRUPTED,
+        title=TITLE,
+        created_at=now,
+        started_at=now,
+        finished_at=now,
+    )
+
+    response = await client.get(f"{PREFIX}/operations/weird%20id/log")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "operation.not_found"
+
+
 async def test_cancel_endpoint_states(engine: OperationEngine, client: httpx.AsyncClient) -> None:
     """Отмена: running → cancelling; завершённая — 409; неизвестная — 404 (FR-OPS-03)."""
 
@@ -155,6 +234,11 @@ async def test_cancel_endpoint_states(engine: OperationEngine, client: httpx.Asy
     response = await client.post(f"{PREFIX}/operations/{held.id}/cancel")
     assert response.status_code == 200
     assert response.json()["status"] == "cancelling"
+
+    # Повторная отмена уже `cancelling` операции идемпотентна: не 409.
+    repeat = await client.post(f"{PREFIX}/operations/{held.id}/cancel")
+    assert repeat.status_code == 200
+    assert repeat.json()["status"] == "cancelling"
 
     finished_held = await engine.wait_terminal(held.id)
     assert finished_held.status is OperationStatus.INTERRUPTED
