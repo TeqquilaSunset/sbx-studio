@@ -256,6 +256,51 @@ def test_mixed_newlines_reported(tmp_path: Path) -> None:
     assert "yaml.mixed_newlines" in codes(issues)
 
 
+def test_store_endpoint_port_must_be_in_range(tmp_path: Path) -> None:
+    root = make_library(
+        tmp_path,
+        {
+            "library.yaml": "schema: 1\ntitle: Тест\n",
+            "stores/bad.yaml": (
+                "schema: 1\ntitle: Bad\nkind: oci\nendpoint: registry.local:99999\n"
+                "namespace: lib\nauth:\n  method: anonymous\n"
+            ),
+            "stores/good.yaml": (
+                "schema: 1\ntitle: Good\nkind: oci\nendpoint: registry.local:65535\n"
+                "namespace: lib\nauth:\n  method: anonymous\n"
+            ),
+            "stores/zero.yaml": (
+                "schema: 1\ntitle: Zero\nkind: oci\nendpoint: registry.local:0\n"
+                "namespace: lib\nauth:\n  method: anonymous\n"
+            ),
+        },
+    )
+    files_with_errors = {issue.file for issue in issues_of(root)}
+    assert "stores/bad.yaml" in files_with_errors
+    assert "stores/zero.yaml" in files_with_errors
+    assert "stores/good.yaml" not in files_with_errors
+
+
+def test_not_text_file_is_reported_with_file(tmp_path: Path) -> None:
+    root = make_library(
+        tmp_path,
+        {
+            "library.yaml": "schema: 1\ntitle: Тест\n",
+            "groups/main.yaml": "schema: 1\ntitle: Main\nhosts:\n  - a.example.com\n",
+        },
+    )
+    # Файл в cp1251: не UTF-8, но и не синтаксическая ошибка YAML.
+    (root / "images").mkdir()
+    (root / "images" / "cp1251.yaml").write_bytes(
+        "schema: 1\ntitle: Образ\nversion: 1.0.0\nagent:\n  kind: shell\n".encode("cp1251")
+    )
+    issues = issues_of(root)
+    assert any(
+        issue.code == "file.not_text" and issue.file == "images/cp1251.yaml" for issue in issues
+    )
+    assert not result_ok(issues)
+
+
 def test_validate_document_single(tmp_path: Path) -> None:
     node, _ = load_bytes(b"schema: 1\ntitle: Main\nhosts:\n  - https://bad\n")
     issues = validate_document("group", "main", node)

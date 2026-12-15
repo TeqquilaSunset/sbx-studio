@@ -28,7 +28,13 @@ from sbx_studio.library.models import (
     Provider,
     Store,
 )
-from sbx_studio.library.yaml_io import YamlReadError, has_mixed_newlines, load_file, to_plain
+from sbx_studio.library.yaml_io import (
+    YamlDecodeError,
+    YamlReadError,
+    has_mixed_newlines,
+    load_file,
+    to_plain,
+)
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import Issue
 from sbx_studio.shared.text import Params
@@ -94,6 +100,10 @@ def validate_library(root: Path, *, known_tools: Iterable[str] = KNOWN_TOOLS) ->
             issues.extend(_mixed_newlines_issue(relative, path))
             try:
                 node, _ = load_file(path)
+            except YamlDecodeError as error:
+                # Файл вне UTF-8: одна ошибка с файлом, а не падение проверки (10.7.3).
+                issues.append(_issue(relative, "file.not_text", params={"message": error.message}))
+                continue
             except YamlReadError as error:
                 issues.append(
                     _issue(
@@ -326,7 +336,10 @@ def _store_rules(file: str, node: CommentedMap) -> list[Issue]:
     issues: list[Issue] = []
     if plain.get("kind") == "oci":
         endpoint = str(plain.get("endpoint", ""))
-        if re.fullmatch(r"[\w.-]+(:\d{1,5})?", endpoint) is None:
+        match = re.fullmatch(r"([\w.-]+)(?::(\d{1,5}))?", endpoint)
+        port = match.group(2) if match else None
+        # Порт реестра — как в записи хоста: 1-65535 (5.2.3), не любая комбинация цифр.
+        if match is None or (port is not None and not 1 <= int(port) <= 65535):
             line, column = _find_position(node, ["endpoint"])
             issues.append(
                 _issue(
