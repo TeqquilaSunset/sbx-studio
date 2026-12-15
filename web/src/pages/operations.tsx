@@ -15,7 +15,9 @@ export function OperationsPage() {
 
   return (
     <section aria-label={t('list.title')}>
-      <h1 className="m-0 mb-4 text-lg font-semibold">{t('list.title')}</h1>
+      <h1 className="m-0 mb-4 text-xl font-medium tracking-[-0.01em]">
+        {t('list.title')}
+      </h1>
       {operations.isPending ? <LoadingState label={t('list.title')} /> : null}
       {operations.isError ? (
         <ErrorState

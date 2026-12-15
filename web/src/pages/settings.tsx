@@ -19,7 +19,9 @@ export function SettingsPage() {
 
   return (
     <section aria-label={t('title')}>
-      <h1 className="m-0 mb-4 text-lg font-semibold">{t('title')}</h1>
+      <h1 className="m-0 mb-4 text-xl font-medium tracking-[-0.01em]">
+        {t('title')}
+      </h1>
       {settings.isPending ? (
         <LoadingState label={t('title')} />
       ) : settings.isError ? (

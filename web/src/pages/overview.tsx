@@ -1,8 +1,9 @@
 // Обзор (T-1.8.5, FR-DASH-01/05/06, FR-GEN-10/12): состояние окружения
 // по SystemStatus — версия, клиент и демон sbx, предупреждение кодом из
-// словаря, «sbx не найден», метка демо — и последние операции; клик по
-// операции открывает журнал. Обновление — по кнопке и по событиям
-// system.status и op.updated через мост (shared/api/bridge).
+// словаря, «sbx не найден» — и последние операции; клик по операции открывает
+// журнал. Метка демо-режима — одна, в верхней строке каркаса (6.7).
+// Обновление — по кнопке и по событиям system.status и op.updated через мост
+// (shared/api/bridge).
 
 import { useId } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -21,7 +22,6 @@ import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
 
 import { OperationListItem } from '@/features/operations/OperationListItem'
 import {
-  DemoMark,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -75,8 +75,9 @@ export function OverviewPage() {
   return (
     <section aria-label={t('title')} className="flex flex-col gap-6">
       <div className="flex items-center gap-3">
-        <h1 className="m-0 text-lg font-semibold">{t('title')}</h1>
-        {data?.demo ? <DemoMark /> : null}
+        <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
+          {t('title')}
+        </h1>
         <Button
           variant="secondary"
           size="sm"
@@ -118,7 +119,7 @@ export function OverviewPage() {
           ) : null}
 
           <section aria-labelledby={envTitleId} className="flex flex-col gap-3">
-            <h2 id={envTitleId} className="m-0 text-lg font-semibold">
+            <h2 id={envTitleId} className="m-0 text-lg font-medium">
               {t('environment')}
             </h2>
             <KeyValueList
@@ -154,7 +155,7 @@ export function OverviewPage() {
           </section>
 
           <section aria-labelledby={opsTitleId} className="flex flex-col gap-3">
-            <h2 id={opsTitleId} className="m-0 text-lg font-semibold">
+            <h2 id={opsTitleId} className="m-0 text-lg font-medium">
               {t('operations')}
             </h2>
             {operations.isPending ? (

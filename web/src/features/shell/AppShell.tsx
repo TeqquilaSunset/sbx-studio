@@ -181,7 +181,10 @@ export function AppShell() {
               retry={() => void session.refetch()}
             />
           ) : authorized === false ? (
-            <NotAuthorizedState code="auth.required" />
+            <NotAuthorizedState
+              code="auth.required"
+              retry={() => void session.refetch()}
+            />
           ) : (
             <Outlet />
           )}

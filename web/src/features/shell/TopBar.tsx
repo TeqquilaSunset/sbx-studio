@@ -53,7 +53,7 @@ export function TopBar() {
 
   return (
     <header className="sbx-topbar">
-      <div className="min-w-0 flex-1 truncate text-sm font-semibold">
+      <div className="min-w-0 flex-1 truncate text-sm font-medium">
         {t(sectionTitleKey(pathname))}
       </div>
 

@@ -12,7 +12,6 @@ import { ApiError } from '@/shared/api/client'
 import type { ErrorBody } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
 import { Banner } from '@/shared/ui/banner'
-import { StatusBadge } from '@/shared/ui/status-badge'
 
 export function Skeleton({ width }: { width?: string }) {
   return <div className="sbx-skeleton" style={{ width }} aria-hidden="true" />
@@ -60,7 +59,7 @@ export function ErrorCard({ error }: { error: ErrorBody }) {
   const hints = error.hints ?? []
   return (
     <div className="sbx-surface p-4" role="alert">
-      <p className="m-0 mb-2 text-sm font-semibold">
+      <p className="m-0 mb-2 text-sm font-medium">
         {t('detail.errorWhatHappened')}
       </p>
       <p className="m-0 mb-3 text-sm">
@@ -68,7 +67,7 @@ export function ErrorCard({ error }: { error: ErrorBody }) {
       </p>
       {details.length > 0 ? (
         <>
-          <p className="sbx-muted m-0 mb-1 text-sm font-semibold">
+          <p className="sbx-muted m-0 mb-1 text-sm font-medium">
             {t('detail.errorWhy')}
           </p>
           <ul className="m-0 mb-3 list-disc pl-5 text-sm">
@@ -102,7 +101,7 @@ export function ErrorCard({ error }: { error: ErrorBody }) {
       ) : null}
       {hints.length > 0 ? (
         <>
-          <p className="sbx-muted m-0 mb-1 text-sm font-semibold">
+          <p className="sbx-muted m-0 mb-1 text-sm font-medium">
             {t('detail.errorWhatToDo')}
           </p>
           <ul className="m-0 list-disc pl-5 text-sm">
@@ -143,18 +142,33 @@ export function ErrorState({
   )
 }
 
-/** Состояние «Нет входа» (auth.required) */
-export function NotAuthorizedState({ code }: { code: string }) {
+/** Состояние «Нет входа» (auth.required): пояснение, код и повторная проверка.
+ * Вход — по адресу с билетом от команды запуска (10.4); повтор помогает, когда
+ * сеанс появился в другом окне — cookie общая. */
+export function NotAuthorizedState({
+  code,
+  retry,
+}: {
+  code: string
+  retry?: () => void
+}) {
   const { t } = useTranslation('shell')
   return (
     <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
-      <h1 className="m-0 text-xl font-semibold">{t('states.notAuthorized')}</h1>
+      <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
+        {t('states.notAuthorized')}
+      </h1>
       <p className="sbx-muted m-0 max-w-md text-sm">
         {t('states.notAuthorizedHint')}
       </p>
       <p className="sbx-mono sbx-subtle m-0 text-xs">
         {t('states.errorCode', { code })}
       </p>
+      {retry ? (
+        <Button variant="secondary" size="sm" onClick={retry}>
+          {t('states.notAuthorizedRetry')}
+        </Button>
+      ) : null}
     </div>
   )
 }
@@ -177,7 +191,7 @@ export function PlaceholderSection({ title }: { title: string }) {
   const { t } = useTranslation('shell')
   return (
     <div className="flex flex-col items-center justify-center gap-2 p-12 text-center">
-      <h1 className="m-0 text-xl font-semibold">{title}</h1>
+      <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">{title}</h1>
       <p className="sbx-muted m-0 text-sm">{t('states.placeholder')}</p>
       <p className="sbx-subtle m-0 text-sm">{t('states.placeholderHint')}</p>
     </div>
@@ -194,15 +208,5 @@ export function SbxMissingState({ action }: { action?: ReactNode }) {
       description={t('states.sbxMissingHint')}
       action={action}
     />
-  )
-}
-
-/** Метка демо-режима: без настоящего sbx (10.12) */
-export function DemoMark() {
-  const { t } = useTranslation('shell')
-  return (
-    <StatusBadge tone="warning" variant="pill">
-      {t('demo')}
-    </StatusBadge>
   )
 }

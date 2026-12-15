@@ -10,7 +10,11 @@ import { ApiError } from '@/shared/api/client'
 import { formatDateTime, formatClock, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { ErrorCard, ErrorState, LoadingState } from '@/features/shell/states'
-import { messageText, paramsText } from '@/features/shell/message-text'
+import {
+  messageText,
+  paramsText,
+  queueLabel,
+} from '@/features/shell/message-text'
 import { StatusChip, StepChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
 
@@ -27,7 +31,9 @@ export function OperationDetailPage() {
     if (operation.error instanceof ApiError && operation.error.status === 404) {
       return (
         <div className="flex flex-col gap-3">
-          <h1 className="m-0 text-lg font-semibold">{t('detail.notFound')}</h1>
+          <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
+            {t('detail.notFound')}
+          </h1>
           <Link to="/operations" className="sbx-nav-item">
             {t('detail.back')}
           </Link>
@@ -56,7 +62,7 @@ export function OperationDetailPage() {
     <article className="flex flex-col gap-4">
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-3">
-          <h1 className="m-0 text-lg font-semibold">
+          <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
             {messageText(i18n, item.title)}
           </h1>
           <StatusChip status={item.status} />
@@ -71,7 +77,7 @@ export function OperationDetailPage() {
           {item.queueClass ? (
             <>
               <dt className="sbx-muted">{t('detail.queue')}</dt>
-              <dd className="sbx-mono m-0">{item.queueClass}</dd>
+              <dd className="m-0">{queueLabel(i18n, item.queueClass)}</dd>
             </>
           ) : null}
           {item.startedAt ? (
@@ -111,7 +117,7 @@ export function OperationDetailPage() {
 
       {(item.steps ?? []).length > 0 ? (
         <section aria-label={t('detail.steps')} className="flex flex-col gap-2">
-          <h2 className="m-0 text-sm font-semibold">{t('detail.steps')}</h2>
+          <h2 className="m-0 text-sm font-medium">{t('detail.steps')}</h2>
           <ol className="m-0 flex list-none flex-col gap-1 p-0">
             {(item.steps ?? []).map((step) => (
               <li key={step.id} className="flex items-center gap-2 text-sm">
@@ -136,7 +142,7 @@ export function OperationDetailPage() {
       ) : null}
 
       <section aria-label={t('detail.log')} className="flex flex-col gap-2">
-        <h2 className="m-0 text-sm font-semibold">{t('detail.log')}</h2>
+        <h2 className="m-0 text-sm font-medium">{t('detail.log')}</h2>
         <LogViewer operationId={id} />
       </section>
     </article>

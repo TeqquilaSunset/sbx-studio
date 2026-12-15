@@ -1,5 +1,5 @@
-// Тесты общих состояний (T-1.8.6): «sbx не найден», метка демо,
-// загрузка со скелетом и сообщением о медленной загрузке.
+// Тесты общих состояний (T-1.8.6): «sbx не найден», «Нет входа» с повторной
+// проверкой, загрузка со скелетом и сообщением о медленной загрузке.
 
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import { i18n } from '@/app/i18n'
 
-import { DemoMark, LoadingState, SbxMissingState } from './states'
+import { LoadingState, NotAuthorizedState, SbxMissingState } from './states'
 
 afterEach(async () => {
   await i18n.changeLanguage('ru')
@@ -38,9 +38,21 @@ describe('Общие состояния (T-1.8.6)', () => {
     expect(clicked).toBe(true)
   })
 
-  it('метка демо-режима — точка и слово', () => {
-    render(<DemoMark />)
-    expect(screen.getByText('Демо: без настоящего sbx')).toBeInTheDocument()
+  it('«Нет входа»: пояснение, код и кнопка повторной проверки (6.7)', async () => {
+    const user = userEvent.setup()
+    let checks = 0
+    render(
+      <NotAuthorizedState code="auth.required" retry={() => (checks += 1)} />,
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Нет входа' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Откройте приложение заново по ссылке с билетом/),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Код ошибки: auth.required')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Проверить снова' }))
+    expect(checks).toBe(1)
   })
 
   it('загрузка: скелет, а после двух секунд — сообщение о медленной загрузке', () => {

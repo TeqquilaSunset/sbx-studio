@@ -82,6 +82,7 @@
     "placeholderHint": "Раздел появится при доводке интерфейса",
     "notAuthorized": "Нет входа",
     "notAuthorizedHint": "Сессия не подтверждена ядром. Откройте приложение заново по ссылке с билетом.",
+    "notAuthorizedRetry": "Проверить снова",
     "errorCode": "Код ошибки: {{code}}",
     "connectionLost": "Ядро перезапускается…",
     "connectionLostHint": "Соединение восстановится автоматически",

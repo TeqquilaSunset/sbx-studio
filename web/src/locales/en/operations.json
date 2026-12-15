@@ -67,6 +67,13 @@
     "mb": "MB",
     "gb": "GB"
   },
+  "queueNames": {
+    "render": "Render",
+    "build": "Build",
+    "template": "Templates",
+    "library": "Library",
+    "sandbox": "Sandbox"
+  },
   "op.cancelled": "Operation cancelled",
   "op.failed": "Operation failed: an internal core error",
   "op.restarted": "Operation interrupted: the core was restarted",
@@ -165,5 +172,9 @@
   "op.image.validate": "Validate image {{name}}",
   "op.library.check": "Library check",
   "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario",
+  "demo.asset_download_unreachable": "Host {{host}} dropped the connection a couple of steps into the transfer",
+  "demo.hint.retry_render": "Run the render again: a repeated attempt usually succeeds after a dropped connection",
+  "demo.hint.try_another_image": "This image is marked as failing in the demo library: to see a successful render, pick another image",
+  "render.hint.metadata": "Check network access to the release metadata host and run the render again",
   "demo.source_missing": "Demo data is not in the build ({{what}}) — a repository checkout or full install is required"
 }

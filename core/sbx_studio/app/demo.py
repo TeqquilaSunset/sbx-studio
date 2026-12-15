@@ -19,12 +19,13 @@ from collections.abc import Awaitable, Callable
 from importlib.resources import files as package_files
 from importlib.resources.abc import Traversable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from sbx_studio.library.service import MANIFEST_NAME
 from sbx_studio.render.ports import AssetRef
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.text import Params
 from sbx_studio.store.settings import LibraryRef, Settings, SettingsStore, new_library_id
 
@@ -44,8 +45,11 @@ DEMO_LIBRARY_NAME = "Демо-библиотека"
 # имя файла библиотеки; в самих данных стоит комментарий-пояснение.
 DEMO_FAILING_IMAGES: frozenset[str] = frozenset({"demo-asset-fail"})
 
-#: Код ошибки сценария сбоя; параметры и подробности — в `demo.asset_fail` словарях интерфейса.
+#: Код ошибки сценария сбоя; параметры и подробности — в словарях интерфейса.
 DEMO_ASSET_FAIL_CODE = "demo.asset_download_failed"
+
+#: Подробность («почему») карточки сценария сбоя; действия — кодами в `_fail_error`.
+DEMO_ASSET_WHY_CODE = "demo.asset_download_unreachable"
 
 # Имитация загрузки (10.12): «несколько секунд на ассет, 20-40 секунд на образ
 # с инструментами» — по умолчанию 7 с на ассет (у образа с тремя инструментами
@@ -227,19 +231,12 @@ class DemoAssetFetcher:
         self._fill_bytes = fill_bytes
 
     async def fetch(self, asset: AssetRef, destination: Path) -> Path:
+        step = self._seconds / self._steps
         image = _image_of(destination)
         if image is not None and image in self._failing_images:
-            await self._sleep(self._seconds / self._steps)
-            await self._sleep(self._seconds / self._steps)
-            raise CodeError(
-                ErrorBody(
-                    code=DEMO_ASSET_FAIL_CODE,
-                    params=_fail_params(asset, image),
-                    technical=f"demo scenario: asset download of {asset.target} "
-                    f"failed for image {image}",
-                )
-            )
-        step = self._seconds / self._steps
+            await self._sleep(step)
+            await self._sleep(step)
+            raise CodeError(_fail_error(asset, image))
         for _ in range(self._steps):
             await self._sleep(step)
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -265,6 +262,25 @@ def _fail_params(asset: AssetRef, image: str) -> Params:
     return {"asset": asset.target, "image": image, "url": asset.url}
 
 
+def _fail_error(asset: AssetRef, image: str) -> ErrorBody:
+    """Карточка ошибки из трёх частей (12.13): что случилось, почему, что сделать.
+
+    Сценарий сбоя существует ради этой карточки (10.12): причина и действия
+    идут кодами, интерфейс переводит по словарю.
+    """
+    host = urlsplit(asset.url).netloc
+    return ErrorBody(
+        code=DEMO_ASSET_FAIL_CODE,
+        params=_fail_params(asset, image),
+        details=[Issue(code=DEMO_ASSET_WHY_CODE, params={"host": host})],
+        hints=[
+            "demo.hint.retry_render",
+            "demo.hint.try_another_image",
+        ],
+        technical=f"demo scenario: asset download of {asset.target} failed for image {image}",
+    )
+
+
 def _demo_bytes(asset: AssetRef, size: int) -> bytes:
     """Детерминированное содержание «скачанного» ассета: хеш ассета в шапке."""
     header = (
@@ -280,6 +296,7 @@ def _demo_bytes(asset: AssetRef, size: int) -> bytes:
 __all__ = [
     "DEMO_ASSET_FAIL_CODE",
     "DEMO_ASSET_SECONDS",
+    "DEMO_ASSET_WHY_CODE",
     "DEMO_FAILING_IMAGES",
     "DEMO_LIBRARY_DIRNAME",
     "DEMO_LIBRARY_ID",

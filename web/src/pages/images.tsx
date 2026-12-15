@@ -33,7 +33,9 @@ export function ImagesPage() {
   return (
     <section aria-label={t('title')}>
       <div className="mb-4 flex items-center gap-3">
-        <h1 className="m-0 flex-1 text-lg font-semibold">{t('title')}</h1>
+        <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
+          {t('title')}
+        </h1>
         <Button variant="secondary" onClick={() => setCreating(true)}>
           {t('list.create')}
         </Button>
