@@ -48,6 +48,13 @@ if not minimal_mode:
         )
     datas.append((str(web_dist), "sbx_studio/webui"))
 
+# Встроенные каталоги агентов и инструментов (catalogs/loader.py читает их через
+# importlib.resources): PyInstaller данные пакетов сам не собирает, а без них
+# рендер в заморозке не стартует. Найдено проверкой CH-01 на настоящем ядре.
+catalogs_data = repo_root / "core" / "sbx_studio" / "catalogs" / "data"
+if catalogs_data.is_dir():
+    datas.append((str(catalogs_data), "sbx_studio/catalogs/data"))
+
 # Скрытые импорты, найденные проверкой CH-01
 # (tools/checks/ch01_freeze/RESULTS.md): uvicorn выбирает реализацию цикла,
 # HTTP и веб-сокетов условным импортом на запуске; бэкенд keyring для
