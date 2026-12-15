@@ -10,7 +10,7 @@ from sbx_studio.library.models import Image
 from sbx_studio.render.render import RenderResult, render_image
 from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
 
-from .fakes import FAKE_ASSET_CONTENT, mini_catalog
+from .fakes import AGENT_ASSET_CONTENT, FAKE_ASSET_CONTENT, FAKE_ASSET_DIGEST, mini_catalog
 
 
 def render() -> RenderResult:
@@ -63,27 +63,48 @@ def test_second_write_changes_nothing(tmp_path: Path) -> None:
     assert before == after
 
 
-def test_write_keeps_assets_and_removes_stale(tmp_path: Path) -> None:
-    """Каталог assets/ не трогается; лишний файл кита удаляется."""
+def test_write_keeps_referenced_asset_and_removes_stale(tmp_path: Path) -> None:
+    """Ссылка результата сохраняет ассет, нессылочные файлы `assets/` удаляются.
+
+    До правки устаревшие ассеты (сменилась закреплённая версия инструмента)
+    оставались в ките навсегда.
+    """
     result = render()
     kit_dir = tmp_path / "kit"
-    (kit_dir / "assets").mkdir(parents=True)
-    (kit_dir / "assets" / "keep.tar.gz").write_bytes(FAKE_ASSET_CONTENT)
+    kept = next(asset.target for asset in result.assets)
+    (kit_dir / kept).parent.mkdir(parents=True)
+    (kit_dir / kept).write_bytes(FAKE_ASSET_CONTENT)
+    (kit_dir / "assets" / "stale.tar.gz").write_bytes(FAKE_ASSET_CONTENT)
     (kit_dir / "stale.txt").write_text("stale\n", encoding="utf-8")
     report = write_kit(kit_dir, result)
-    assert report.removed == ["stale.txt"]
-    assert (kit_dir / "assets" / "keep.tar.gz").read_bytes() == FAKE_ASSET_CONTENT
-    assert "assets/keep.tar.gz" not in report.written
+    assert report.removed == ["assets/stale.tar.gz", "stale.txt"]
+    assert (kit_dir / kept).read_bytes() == FAKE_ASSET_CONTENT
+    assert "assets/stale.tar.gz" not in report.written
+    # Повторная запись: удалять больше нечего, отчёт чистый.
+    assert write_kit(kit_dir, result).clean
 
 
 def test_verify_kit_matches_hashes(tmp_path: Path) -> None:
-    """Проверка по хешам: после записи — истина; после правки файла — ложь."""
+    """Проверка по хешам: файлы и ассеты; отсутствие или порча ассета — ложь."""
     result = render()
     kit_dir = tmp_path / "kit"
     write_kit(kit_dir, result)
+    # Без ассетов на диске проверка с ассетами — ложь, без них — истина
+    # (демо-режим: ассеты честно помечены отсутствующими, NFR-PKG-05).
+    assert not verify_kit(kit_dir, result)
+    assert verify_kit(kit_dir, result, with_assets=False)
+    for asset in result.assets:
+        asset_path = kit_dir / asset.target
+        asset_path.parent.mkdir(parents=True, exist_ok=True)
+        asset_path.write_bytes(
+            FAKE_ASSET_CONTENT if asset.digest == FAKE_ASSET_DIGEST else AGENT_ASSET_CONTENT
+        )
     assert verify_kit(kit_dir, result)
     target = kit_dir / "instructions.md"
     original = target.read_bytes()
     os.utime(target, (1, 1))
     target.write_bytes(original + b"tampered\n")
     assert not verify_kit(kit_dir, result)
+    target.write_bytes(original)
+    (kit_dir / next(iter(result.assets)).target).write_bytes(b"tampered payload")
+    assert not verify_kit(kit_dir, result)  # хеш ассета не совпал

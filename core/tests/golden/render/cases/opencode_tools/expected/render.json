@@ -31,6 +31,13 @@
   },
   "assets": [
     {
+      "target": "assets/certs/corp-ca.pem",
+      "url": "file:certs/corp-ca.pem",
+      "digest": "a8ed19f4445350e91cf636c04551558896b3768747c3bbb91d565ca15de6458d",
+      "algorithm": "sha256",
+      "size": null
+    },
+    {
       "target": "assets/cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only.tar.gz",
       "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16+20261211-x86_64-unknown-linux-gnu-install_only.tar.gz",
       "digest": "cd959f38722c05b785b263c2514ef9fae32ee0f216de415986e673d6af73dda7",

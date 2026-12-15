@@ -63,6 +63,8 @@ KIT_INSTRUCTIONS_NAME = "instructions.md"
 
 # Префикс путей ассетов внутри кита (5.2.6).
 ASSETS_PREFIX = "assets/"
+# Подкаталог сертификатов внутри кита и в библиотеке (5.2.6).
+CERTS_SUBDIR = "certs/"
 
 # Типы capabilities — образец кита v3 и spec docker/sandbox-kit-spec.
 _CAP_SBX = "com.docker.sandbox/sbx@1"
@@ -141,7 +143,7 @@ def render_image(
     layers = [agent]
     layers += _tool_layers(catalog, image, arch, resolved, agent.final_user)
 
-    assets = _collect_assets(layers)
+    assets = _with_certificate_assets(_collect_assets(layers), certificates)
     allow = _sorted_hosts(
         [
             *(domain for layer in layers for domain in layer.domains),
@@ -341,6 +343,42 @@ def _collect_assets(layers: list[_Layer]) -> list[AssetRef]:
     return [collected[target] for target in sorted(collected)]
 
 
+def certificate_target(name: str) -> str:
+    """Путь сертификата внутри кита: `assets/certs/<имя>.pem` (5.2.6)."""
+    return f"{ASSETS_PREFIX}{CERTS_SUBDIR}{name}.pem"
+
+
+def _with_certificate_assets(
+    base: list[AssetRef], certificates: list[CertificateSource]
+) -> list[AssetRef]:
+    """Добавляет к ассетам сертификаты — файловые ассеты из библиотеки (CH-26).
+
+    Сертификат — ассет с источником `file:certs/<имя>.pem` относительно корня
+    библиотеки: Dockerfile делает COPY на его цель, поэтому цель должна быть
+    объявлена в `render.json` и размещена шагом загрузки как остальные ассеты.
+    Конфликт целей по хешу — та же ошибка, что у ассетов рецептов.
+    """
+    merged: dict[str, AssetRef] = {ref.target: ref for ref in base}
+    for certificate in certificates:
+        ref = AssetRef(
+            url=f"file:{CERTS_SUBDIR}{certificate.name}.pem",
+            digest=certificate.sha256,
+            algorithm="sha256",
+            target=certificate_target(certificate.name),
+        )
+        known = merged.get(ref.target)
+        if known is not None and (known.digest != ref.digest or known.algorithm != ref.algorithm):
+            raise CodeError(
+                ErrorBody(
+                    code="render.asset_conflict",
+                    params={"target": ref.target},
+                    technical="a recipe asset claims the certificate target with another digest",
+                )
+            )
+        merged[ref.target] = ref
+    return [merged[target] for target in sorted(merged)]
+
+
 def _sorted_hosts(hosts: list[str]) -> list[str]:
     """Хосты сетевой политики: сортировка и дедупликация (10.8, п.2)."""
     return sorted(dict.fromkeys(hosts))
@@ -454,8 +492,7 @@ def _dockerfile(
             lines.append("USER root")
             user = "root"
         lines += [
-            f"COPY {ASSETS_PREFIX}certs/{cert.name}.pem"
-            f" /usr/local/share/ca-certificates/{cert.name}.pem"
+            f"COPY {certificate_target(cert.name)} /usr/local/share/ca-certificates/{cert.name}.pem"
             for cert in certificates
         ]
         lines.append("RUN update-ca-certificates")

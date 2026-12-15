@@ -150,6 +150,91 @@ async def test_render_asset_from_store_cache(tmp_path: Path) -> None:
     assert "downloaded" in log
 
 
+async def test_render_corrupt_cache_file_is_reloaded(tmp_path: Path) -> None:
+    """Битый файл в кэше не переиспользуется: удаляется, ассет скачивается заново.
+
+    До правки кэш переиспользовался без проверки хеша — битая загрузка
+    попадала в кит (ревью P2).
+    """
+    corrupt = tmp_path / "cache" / FAKE_ASSET_DIGEST
+    corrupt.parent.mkdir(parents=True)
+    corrupt.write_bytes(b"truncated download")
+    engine = make_engine(tmp_path)
+    service = make_service(
+        tmp_path,
+        engine=engine,
+        asset_store=FakeStore({FAKE_ASSET_DIGEST: corrupt}),
+        asset_fetcher=FakeFetcher(),
+    )
+    operation = await service.submit_render("ops")
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    log = engine.logs.read_text(operation.id)
+    assert "downloaded" in log
+    assert "copied from cache" not in log
+    assert not corrupt.exists()  # битый файл удалён из кэша
+    kit_dir = tmp_path / "studio" / "images" / "ops" / "kit"
+    target = kit_dir / "assets" / "fake-2.0.0-linux-x64.tar.gz"
+    assert target.read_bytes() == FAKE_ASSET_CONTENT
+
+
+CERT_CONTENT = b"-----BEGIN CERTIFICATE-----\ncorp\n-----END CERTIFICATE-----\n"
+
+
+async def test_render_copies_certificate_from_library(tmp_path: Path) -> None:
+    """Сертификат попадает в каталог кита: PEM копируется из библиотеки (ревью P1).
+
+    До правки PEM никто не копировал в `kit/assets/certs/` — кит с сертификатом
+    нельзя было собрать, хотя Dockerfile делает COPY.
+    """
+    import hashlib
+
+    pem = tmp_path / "library" / "certs" / "corp-ca.pem"
+    pem.parent.mkdir(parents=True)
+    pem.write_bytes(CERT_CONTENT)
+    engine = make_engine(tmp_path)
+    library = FakeLibrary(
+        images={"ops": opencode_image(certificates=["corp-ca"])},
+        groups={"net": net_group()},
+        certificates={"corp-ca": hashlib.sha256(CERT_CONTENT).hexdigest()},
+        cert_paths={"corp-ca": pem},
+    )
+    service = make_service(tmp_path, library, engine=engine, asset_fetcher=FakeFetcher())
+    operation = await service.submit_render("ops")
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    kit_dir = tmp_path / "studio" / "images" / "ops" / "kit"
+    placed = kit_dir / "assets" / "certs" / "corp-ca.pem"
+    assert placed.read_bytes() == CERT_CONTENT
+    log = engine.logs.read_text(operation.id)
+    assert "copied from library" in log
+    manifest = (kit_dir / "render.json").read_text(encoding="utf-8")
+    assert "assets/certs/corp-ca.pem" in manifest
+    assert "file:certs/corp-ca.pem" in manifest
+
+
+async def test_validate_lists_certificate_and_passes(tmp_path: Path) -> None:
+    """image.validate для образа с сертификатом проходит: цель объявлена ассетом."""
+    import hashlib
+
+    pem = tmp_path / "library" / "certs" / "corp-ca.pem"
+    pem.parent.mkdir(parents=True)
+    pem.write_bytes(CERT_CONTENT)
+    engine = make_engine(tmp_path)
+    library = FakeLibrary(
+        images={"ops": opencode_image(certificates=["corp-ca"])},
+        groups={"net": net_group()},
+        certificates={"corp-ca": hashlib.sha256(CERT_CONTENT).hexdigest()},
+        cert_paths={"corp-ca": pem},
+    )
+    service = make_service(tmp_path, library, engine=engine)
+    operation = await service.submit_validate("ops")
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    kit_step = next(step for step in final.steps if step.id == "kit")
+    assert kit_step.detail == {"issues": 0}
+
+
 async def test_render_without_fetcher_warns_missing(tmp_path: Path) -> None:
     """Нет ни кэша, ни загрузчика: предупреждение и счётчик missing в шаге."""
     engine = make_engine(tmp_path)

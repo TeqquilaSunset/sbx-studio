@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sbx_studio.library.models import Image
+from sbx_studio.render.ports import CertificateSource
 from sbx_studio.render.render import RenderResult, render_image
 from sbx_studio.render.validate import validate_kit
 
@@ -33,6 +34,32 @@ def render() -> RenderResult:
 def test_valid_render_has_no_issues() -> None:
     """Корректный рендер: ни одной проблемы собственной проверки."""
     result = render()
+    assert validate_kit(result) == []
+
+
+def test_render_with_certificate_has_no_issues() -> None:
+    """Кит с сертификатом проходит собственную проверку: COPY-цель объявлена ассетом.
+
+    До правки `image.validate` всегда падал с render.kit.dockerfile_unknown_copy_source:
+    PEM-сертификат не входил в объявленные источники (ревью P0).
+    """
+    result = render_image(
+        name="demo",
+        image=Image.model_validate(
+            {
+                "schema_version": 1,
+                "title": "t",
+                "version": "1.0.0",
+                "agent": {"kind": "opencode"},
+                "tools": ["fake"],
+                "server": {"port": 4096},
+            }
+        ),
+        catalog=mini_catalog(),
+        groups=[],
+        provider=None,
+        certificates=[CertificateSource("corp-ca", "ef" * 32)],
+    )
     assert validate_kit(result) == []
 
 

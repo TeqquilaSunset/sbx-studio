@@ -23,6 +23,7 @@ from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
 from sbx_studio.render.ports import (
     AssetFetcher,
+    AssetRef,
     AssetStore,
     CertificateSource,
     GroupSource,
@@ -33,7 +34,7 @@ from sbx_studio.render.ports import (
     OperationEngine,
     ProviderSource,
 )
-from sbx_studio.render.render import RenderResult, render_image
+from sbx_studio.render.render import RenderResult, certificate_target, render_image
 from sbx_studio.render.validate import validate_kit
 from sbx_studio.render.versions import (
     metadata_url,
@@ -53,6 +54,9 @@ _RENDER_STEP_TITLES: dict[str, str] = {
     "write": "step.render.write",
     "verify": "step.render.verify",
 }
+
+# Схема файловых ассетов (сертификаты библиотеки): источник — файл, не сеть.
+_FILE_SCHEME = "file:"
 
 
 @dataclass(frozen=True)
@@ -297,7 +301,7 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
 
     await _checkpoint(ctx)
     ctx.step("assets", _step_title("assets"), StepStatus.RUNNING)
-    missing = await _place_assets(ctx, service, result)
+    missing = await _place_assets(ctx, service, result, inputs.certificates)
     ctx.step(
         "assets",
         _step_title("assets"),
@@ -321,7 +325,9 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
 
     await _checkpoint(ctx)
     ctx.step("verify", _step_title("verify"), StepStatus.RUNNING)
-    if not verify_kit(service.kit_dir(name), result):
+    # Ассеты проверяются по хешам, только когда все на месте: в демо-режиме
+    # и без загрузчика они честно помечены «missing» и не мешают рендеру (NFR-PKG-05).
+    if not verify_kit(service.kit_dir(name), result, with_assets=missing == 0):
         raise CodeError(
             ErrorBody(
                 code="render.verify_failed",
@@ -338,22 +344,48 @@ async def _run_render(ctx: OperationContext, service: RenderService, name: str) 
     )
 
 
-async def _place_assets(ctx: OperationContext, service: RenderService, result: RenderResult) -> int:
-    """Ассеты в каталог кита: из кэша на хосте или скачиванием; возвращает число нехватающих."""
+async def _place_assets(
+    ctx: OperationContext,
+    service: RenderService,
+    result: RenderResult,
+    certificates: list[CertificateSource],
+) -> int:
+    """Ассеты в каталог кита: из кэша на хосте или скачиванием; возвращает число нехватающих.
+
+    Файловые ассеты (сертификаты, источник `file:`) копируются из библиотеки.
+    Хеширование и копирование больших файлов — в потоке: цикл событий свободен.
+    Кэш переиспользуется только с совпадающим хешем; битый файл удаляется.
+    """
     kit_dir = service.kit_dir(result.name)
+    cert_paths = {certificate_target(cert.name): cert.path for cert in certificates}
     missing = 0
     total = len(result.assets)
     for index, asset in enumerate(result.assets, start=1):
         await _checkpoint(ctx)
         destination = kit_dir / asset.target
-        if _file_matches(destination, asset.digest, asset.algorithm):
+        if await asyncio.to_thread(_file_matches, destination, asset.digest, asset.algorithm):
             await ctx.log(f"asset {asset.target}: already present")
+        elif asset.url.startswith(_FILE_SCHEME):
+            source = cert_paths.get(asset.target)
+            if source is not None and await asyncio.to_thread(source.is_file):
+                kit_dir.mkdir(parents=True, exist_ok=True)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                await asyncio.to_thread(shutil.copyfile, source, destination)
+                await ctx.log(f"asset {asset.target}: copied from library")
+            else:
+                missing += 1
+                await ctx.log(
+                    f"asset {asset.target}: missing (certificate source not found)",
+                    level=LogLevel.WARNING,
+                )
         else:
-            cached = service._asset_store.locate(asset.digest) if service._asset_store else None
+            cached = (
+                await _locate_valid(service._asset_store, asset) if service._asset_store else None
+            )
             if cached is not None:
                 kit_dir.mkdir(parents=True, exist_ok=True)
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(cached, destination)
+                await asyncio.to_thread(shutil.copyfile, cached, destination)
                 await ctx.log(f"asset {asset.target}: copied from cache")
             elif service._asset_fetcher is not None:
                 await service._asset_fetcher.fetch(asset, destination)
@@ -366,6 +398,21 @@ async def _place_assets(ctx: OperationContext, service: RenderService, result: R
                 )
         ctx.progress(done=index, total=total, unit="asset")
     return missing
+
+
+async def _locate_valid(store: AssetStore, asset: AssetRef) -> Path | None:
+    """Путь ассета в кэше с совпадающим хешем; битый файл удаляется и перезаливается.
+
+    Имя файла в кэше — это хеш, но содержание могло не дойти до конца прошлой
+    загрузки: переиспользовать без проверки нельзя (NFR-REL-05).
+    """
+    cached = store.locate(asset.digest)
+    if cached is None:
+        return None
+    if await asyncio.to_thread(_file_matches, cached, asset.digest, asset.algorithm):
+        return cached
+    await asyncio.to_thread(cached.unlink, missing_ok=True)
+    return None
 
 
 def _file_matches(path: Path, digest: str, algorithm: str) -> bool:
@@ -410,18 +457,28 @@ async def _run_validate(ctx: OperationContext, service: RenderService, name: str
 
     await _checkpoint(ctx)
     ctx.step("assets", _step_title("assets"), StepStatus.RUNNING)
+    cert_paths = {certificate_target(cert.name): cert.path for cert in inputs.certificates}
     cached = 0
     total = len(result.assets)
     for index, asset in enumerate(result.assets, start=1):
         await _checkpoint(ctx)
-        present = _file_matches(service.kit_dir(name) / asset.target, asset.digest, asset.algorithm)
-        in_store = service._asset_store.locate(asset.digest) if service._asset_store else None
-        if present or in_store is not None:
+        present = await asyncio.to_thread(
+            _file_matches, service.kit_dir(name) / asset.target, asset.digest, asset.algorithm
+        )
+        if asset.url.startswith(_FILE_SCHEME):
+            source = cert_paths.get(asset.target)
+            ready = present or (source is not None and await asyncio.to_thread(source.is_file))
+        else:
+            in_store = (
+                await _locate_valid(service._asset_store, asset) if service._asset_store else None
+            )
+            ready = present or in_store is not None
+        if ready:
             cached += 1
         size = "unknown" if asset.size is None else str(asset.size)
         await ctx.log(
             f"asset {asset.target}: size={size}, digest={asset.algorithm}:"
-            f"{asset.digest[:12]}..., {'cached' if present or in_store else 'to download'}"
+            f"{asset.digest[:12]}..., {'cached' if ready else 'to download'}"
         )
         ctx.progress(done=index, total=total, unit="asset")
     ctx.step(
