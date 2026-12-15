@@ -32,6 +32,7 @@ from sbx_studio.api.library import build_library_router
 from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
+from sbx_studio.api.sandboxes import sandbox_summaries_json
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
 from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.demo import (
@@ -48,6 +49,7 @@ from sbx_studio.app.render_ports import (
     HttpMetadataFetcher,
     library_checker,
 )
+from sbx_studio.app.sandboxes_part import build_sandboxes_part
 from sbx_studio.app.state import AppState
 from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.events.bus import EventBus
@@ -244,10 +246,7 @@ class _SandboxFeed:
 
     async def fetch(self) -> None:
         summaries = await asyncio.to_thread(self.api.list_sandboxes)
-        data = cast(
-            list[JsonValue],
-            [summary.model_dump(mode="json", by_alias=True) for summary in summaries],
-        )
+        data = sandbox_summaries_json(summaries)
         if data == self.last:
             return  # без изменений событие не повторяется
         self.last = data
@@ -397,6 +396,9 @@ def compose(
         approvals=lambda: [],
     )
 
+    # Часть «Песочницы»: чтение списка, карточки и портов (T-2.1.17).
+    sandboxes = build_sandboxes_part(client)
+
     # Часть «Каталог»: статический каталог агентов и инструментов движка.
     catalog = build_catalog_part()
 
@@ -477,7 +479,14 @@ def compose(
         render=render,
         sbx_provider=status,
         routers=_versioned_routers(
-            engine, hub, library, render, diagnostics.router, login.router, catalog.router
+            engine,
+            hub,
+            library,
+            render,
+            diagnostics.router,
+            login.router,
+            catalog.router,
+            sandboxes.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -578,6 +587,7 @@ def _versioned_routers(
     diagnostics: APIRouter,
     login_router: APIRouter,
     catalog: APIRouter,
+    sandboxes: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер, вход, диагностика.
 
@@ -598,6 +608,7 @@ def _versioned_routers(
     versioned.include_router(build_render_router(render), prefix=API_VERSION_PREFIX)
     # Часть «Доктор»: состояние окружения, отчёт diagnose, журнал демона.
     versioned.include_router(diagnostics, prefix=API_VERSION_PREFIX)
+    versioned.include_router(sandboxes, prefix=API_VERSION_PREFIX)
     versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
 
     # Часть «Каталог»: агенты и инструменты движка для мастера и редактора.

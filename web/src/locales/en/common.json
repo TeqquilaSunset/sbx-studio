@@ -83,6 +83,8 @@
   "request.http_error": "The core rejected the request ({{status}})",
   "internal.error": "Internal core error — see the log for details",
   "system.ui_missing": "The interface build is not installed into the core — reinstall the app",
+  "system.no_sbx": "The sbx client is unavailable — the sandbox list could not be read",
+  "sandbox.not_found": "Sandbox “{{name}}” is not found",
   "group.not_found": "Group “{{value}}” is not in the library",
   "certificate.not_found": "Certificate “{{value}}” is not in the library",
   "provider.not_found": "Provider “{{value}}” is not in the library",

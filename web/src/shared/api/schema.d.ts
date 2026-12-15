@@ -537,6 +537,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sandboxes */
+        get: operations["list_sandboxes_api_v1_sandboxes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Sandbox */
+        get: operations["read_sandbox_api_v1_sandboxes__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Sandbox Ports */
+        get: operations["read_sandbox_ports_api_v1_sandboxes__name__ports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/login": {
         parameters: {
             query?: never;
@@ -951,6 +1002,18 @@ export interface components {
             skipped: number;
         };
         /**
+         * HostMount
+         * @description Хостовая папка песочницы из ``sbx inspect``.
+         */
+        HostMount: {
+            /** Containertarget */
+            containerTarget: string;
+            /** Hostpath */
+            hostPath: string;
+            /** Readonly */
+            readOnly: boolean;
+        };
+        /**
          * ImagePutRequest
          * @description Тело PUT: документ формы и хеш файла, на котором основана правка.
          */
@@ -1166,6 +1229,22 @@ export interface components {
             [key: string]: components["schemas"]["JsonValue"];
         };
         /**
+         * PortMapping
+         * @description Публикация порта песочницы (``sbx port ls ИМЯ --format json``).
+         */
+        PortMapping: {
+            /** Hostip */
+            hostIp: string;
+            /** Hostport */
+            hostPort: number;
+            /** Sandboxport */
+            sandboxPort: number;
+            /** Protocol */
+            protocol: string;
+            /** Inactive */
+            inactive: boolean;
+        };
+        /**
          * Progress
          * @description Числа прогресса; `rate` — единиц в секунду.
          */
@@ -1193,6 +1272,102 @@ export interface components {
              * @default false
              */
             default: boolean;
+        };
+        /**
+         * SandboxInfo
+         * @description Подробности песочницы (``sbx inspect ИМЯ --format json``).
+         */
+        SandboxInfo: {
+            /** Id */
+            id: string;
+            /** Createdat */
+            createdAt: string;
+            /** Name */
+            name: string;
+            /** Agent */
+            agent: string;
+            /** Kits */
+            kits: string[];
+            /** State */
+            state: string;
+            /** Createdversion */
+            createdVersion: string;
+            /** Uptime */
+            uptime: string | null;
+            /** Image */
+            image: string;
+            /** Imagedigest */
+            imageDigest: string;
+            /** Cpus */
+            cpus: number | null;
+            /** Memory */
+            memory: string | null;
+            /** Workspace */
+            workspace: string;
+            /** Additionalworkspaces */
+            additionalWorkspaces: components["schemas"]["WorkspaceMount"][];
+            /** Network */
+            network: string;
+            /** Networkpolicy */
+            networkPolicy: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Proxy */
+            proxy: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Detached */
+            detached: boolean;
+            /** Mcpgateway */
+            mcpGateway: string | null;
+            /** Mcpmode */
+            mcpMode: string | null;
+            /** Mcpservers */
+            mcpServers: string[];
+            /** Runtimemounts */
+            runtimeMounts: string[];
+            /** Sessions */
+            sessions: number | null;
+            /** Daemonversion */
+            daemonVersion: string;
+            /** Daemonuptime */
+            daemonUptime: string | null;
+            /** Hostmounts */
+            hostMounts: components["schemas"]["HostMount"][];
+            /** Workingdir */
+            workingDir: string;
+            /** Effectiveworkingdir */
+            effectiveWorkingDir: string;
+        };
+        /**
+         * SandboxSummary
+         * @description Строка списка песочниц (``sbx ls --format json``).
+         */
+        SandboxSummary: {
+            /** Name */
+            name: string;
+            /** Id */
+            id: string;
+            /** Agent */
+            agent: string;
+            /** Status */
+            status: string;
+            /** Lastusedat */
+            lastUsedAt: string;
+            /** Mounts */
+            mounts: string[];
+            /** Workspaces */
+            workspaces: string[];
+            /** Createdat */
+            createdAt: string;
+            /** Detached */
+            detached: boolean;
+            /** Cpus */
+            cpus: number | null;
+            /** Memory */
+            memory: string | null;
+            /** Memorymib */
+            memoryMib: number | null;
         };
         /**
          * SbxHealth
@@ -1446,6 +1621,18 @@ export interface components {
          * @enum {string}
          */
         VersionKind: "none" | "fixed" | "release-table" | "metadata";
+        /**
+         * WorkspaceMount
+         * @description Дополнительная папка песочницы из ``sbx inspect``.
+         */
+        WorkspaceMount: {
+            /** Dir */
+            dir: string;
+            /** Target */
+            target: string;
+            /** Readonly */
+            readOnly: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -2403,6 +2590,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DaemonLogTail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sandboxes_api_v1_sandboxes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxSummary"][];
+                };
+            };
+        };
+    };
+    read_sandbox_api_v1_sandboxes__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_sandbox_ports_api_v1_sandboxes__name__ports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortMapping"][];
                 };
             };
             /** @description Validation Error */
