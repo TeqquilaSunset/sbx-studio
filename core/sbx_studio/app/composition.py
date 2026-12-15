@@ -336,7 +336,7 @@ def _versioned_routers(
     versioned = APIRouter()
     versioned.include_router(build_operation_router(engine, engine.logs), prefix=API_VERSION_PREFIX)
     versioned.include_router(build_events_router(hub), prefix=API_VERSION_PREFIX)
-    versioned.include_router(build_library_router(library), prefix=API_VERSION_PREFIX)
+    versioned.include_router(build_library_router(library, engine), prefix=API_VERSION_PREFIX)
     versioned.include_router(build_network_router(library), prefix=API_VERSION_PREFIX)
     versioned.include_router(build_images_router(library), prefix=API_VERSION_PREFIX)
     return [versioned]

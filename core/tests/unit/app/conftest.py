@@ -46,11 +46,12 @@ def make_state(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., AppSta
         data_dir = overrides.pop("data_dir", None) or tmp_path_factory.mktemp("data")
         port = overrides.pop("port", PORT)
         dev_origin = overrides.pop("dev_origin", None)
+        demo = overrides.pop("demo", False)
         auth: AuthService | None = overrides.pop("auth", None)
         scrubber = overrides.pop("scrubber", None) or SecretScrubber()
         if auth is None:
             auth = AuthService(BOOTSTRAP, scrubber=scrubber)
-        config = AppConfig.create(data_dir=data_dir, dev_origin=dev_origin)
+        config = AppConfig.create(data_dir=data_dir, dev_origin=dev_origin, demo=demo)
         return AppState(
             version="0.1.0.dev0",
             config=config,

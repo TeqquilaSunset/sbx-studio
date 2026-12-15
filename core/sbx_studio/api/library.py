@@ -15,13 +15,16 @@ from typing import Any
 from fastapi import APIRouter, Query
 from pydantic import Field, JsonValue
 
-from sbx_studio.api.errors import ApiError
+from sbx_studio.api.errors import ApiError, conflict
 from sbx_studio.library.browse import BrowseResult, browse
+from sbx_studio.library.check_operation import submit_library_check
 from sbx_studio.library.service import (
     FileNode,
     LibraryService,
     SourceFile,
 )
+from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.models import Operation
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, Issue
 
@@ -127,8 +130,14 @@ def envelope_of(document: Any) -> DocumentEnvelope:
     )
 
 
-def build_library_router(service: LibraryService) -> APIRouter:
-    """Роутер библиотеки, списков библиотек и браузера каталогов."""
+def build_library_router(
+    service: LibraryService, engine: OperationEngine | None = None
+) -> APIRouter:
+    """Роутер библиотеки, списков библиотек и браузера каталогов.
+
+    `engine` подключает проверку библиотеки как операцию (`POST /library/check`,
+    202 и объект операции — 10.9); без двигателя проверка остаётся синхронной.
+    """
     router = APIRouter()
 
     @router.get("/libraries")
@@ -210,6 +219,16 @@ def build_library_router(service: LibraryService) -> APIRouter:
             return ValidateOut(ok=result.ok, issues=list(result.issues))
 
         return await asyncio.to_thread(call_service, action)
+
+    if engine is not None:
+
+        @router.post("/library/check", status_code=202)
+        async def check_library() -> Operation:
+            """Проверка библиотеки как операция: шаги и журнал у двигателя (T-1.6.5)."""
+            if not any(info.is_current for info in service.list_libraries()):
+                raise conflict("library.no_current")
+            # Подача на цикле событий: двигатель сам ставит задачу через свой цикл.
+            return submit_library_check(engine, service)
 
     @router.get("/browse")
     async def browse_directories(path: str | None = Query(default=None)) -> BrowseResult:

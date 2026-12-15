@@ -11,17 +11,25 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable
-from typing import Any
+from functools import partial
+from typing import Any, cast
 
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
 from sbx_studio.api.events import build_events_router
-from sbx_studio.api.security import SESSION_COOKIE, SecurityMiddleware, SecurityPolicy
+from sbx_studio.api.security import (
+    SESSION_COOKIE,
+    SecurityMiddleware,
+    SecurityPolicy,
+    SessionAuthenticator,
+)
 from sbx_studio.app.state import AppState
 from sbx_studio.events.bus import EventBus
 from sbx_studio.events.ws import EventsHub
+from sbx_studio.ops.models import EventEnvelope
+from sbx_studio.shared.text import Params
 
 PORT = 8123
 EVENTS_PATH = "/api/v1/events"
@@ -48,7 +56,7 @@ class _StubApp:
     """Приложение за промежуточным обработчиком: отмечает, что его вызвали."""
 
     def __init__(self) -> None:
-        self.called: Scope | None = None
+        self.called: Any = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         self.called = scope
@@ -62,7 +70,7 @@ class _CaptureSend:
     """
 
     def __init__(self) -> None:
-        self.start: dict[str, Any] | None = None
+        self.start: Any = None
         self.body = b""
 
     async def __call__(self, message: Message) -> None:
@@ -80,7 +88,7 @@ async def _never_receive() -> Message:
 def _deny(
     app: _StubApp,
     policy: SecurityPolicy,
-    auth: Callable[[str | None], Any],
+    auth: SessionAuthenticator,
     scope: Scope,
 ) -> tuple[_CaptureSend, _StubApp]:
     """Прогоняет рукопожатие через промежуточный обработчик, собирает ответ."""
@@ -208,7 +216,9 @@ def test_websocket_stream_delivers_events_with_cookie(
     ) as websocket:
         websocket.send_json({"type": "ping"})
         # Публикация на цикле TestClient: шина живёт в его потоке.
-        envelope = websocket.portal.call(bus.publish, "sandbox.updated", {"n": 1})
+        envelope: EventEnvelope = websocket.portal.call(
+            partial(bus.publish, "sandbox.updated", cast(Params, {"n": 1}))
+        )
         got_pong = False
         got_event = False
         for _ in range(2):

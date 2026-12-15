@@ -430,6 +430,7 @@ class LibraryService:
         self._known_tools = tuple(known_tools)
         self._libraries: dict[str, Library] = {}
         self._change_handlers: list[Callable[[LibraryChange], None]] = []
+        self._watching = False  # таймеры запущены (start_watching) — см. _attach
 
     # --- Список и текущая ---
 
@@ -557,6 +558,7 @@ class LibraryService:
 
     def start_watching(self) -> None:
         """Запускает таймеры внешних изменений всех библиотек (10.7.5)."""
+        self._watching = True
         for item in self._settings.data.libraries:
             library = self._library_object(item.id, item.name, Path(item.path))
             library.watcher.snapshot()
@@ -569,6 +571,7 @@ class LibraryService:
         return callback
 
     def stop_watching(self) -> None:
+        self._watching = False
         for library in self._libraries.values():
             library.watcher.stop()
 
@@ -594,6 +597,11 @@ class LibraryService:
 
         self._settings.update(mutate)
         _logger.info("library attached: %s at %s", library_id, normalized)
+        if self._watching:
+            # Библиотека, подключённая при работающем ядре, тоже следит за файлами
+            # с момента подключения (10.7.5): событие не ждёт перезапуска ядра.
+            library = self._library_object(library_id, title, path)
+            library.watcher.start(self._callback_for(library_id))
         for info in self.list_libraries():
             if info.id == library_id:
                 return info
