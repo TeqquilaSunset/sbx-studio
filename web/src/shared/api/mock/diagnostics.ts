@@ -23,7 +23,10 @@ function mockChecks(): HealthCheck[] {
     {
       id: 'sbx-path',
       status: 'ok',
-      detail: { code: 'health.detail.sbx_path', params: { path: 'C:/sbx-demo/bin/sbx.exe' } },
+      detail: {
+        code: 'health.detail.sbx_path',
+        params: { path: 'C:/sbx-demo/bin/sbx.exe' },
+      },
       problem: null,
       action: null,
       diagnoseId: null,
@@ -31,7 +34,10 @@ function mockChecks(): HealthCheck[] {
     {
       id: 'sbx-version',
       status: 'ok',
-      detail: { code: 'health.detail.sbx_version', params: { version: 'v0.56.0' } },
+      detail: {
+        code: 'health.detail.sbx_version',
+        params: { version: 'v0.56.0' },
+      },
       problem: null,
       action: null,
       diagnoseId: null,
@@ -111,7 +117,10 @@ function mockChecks(): HealthCheck[] {
     {
       id: 'library',
       status: 'ok',
-      detail: { code: 'health.detail.library_ok', params: { name: 'Демо-библиотека' } },
+      detail: {
+        code: 'health.detail.library_ok',
+        params: { name: 'Демо-библиотека' },
+      },
       problem: null,
       action: null,
       diagnoseId: null,
@@ -220,10 +229,38 @@ function mockHealth(cached: boolean): EnvironmentHealth {
 
 const MOCK_DIAGNOSE: DiagnoseReport = {
   checks: [
-    { id: 'cli-binary', name: 'CLI binary', status: 'pass', message: 'found', detail: 'C:/sbx-demo/bin/sbx.exe', hint: '' },
-    { id: 'binary-version', name: 'Binary version', status: 'pass', message: 'v0.56.0', detail: '', hint: '' },
-    { id: 'daemon', name: 'Daemon', status: 'pass', message: 'healthy', detail: 'version v0.56.0', hint: '' },
-    { id: 'root-user', name: 'Root user', status: 'skip', message: 'not applicable', detail: '', hint: '' },
+    {
+      id: 'cli-binary',
+      name: 'CLI binary',
+      status: 'pass',
+      message: 'found',
+      detail: 'C:/sbx-demo/bin/sbx.exe',
+      hint: '',
+    },
+    {
+      id: 'binary-version',
+      name: 'Binary version',
+      status: 'pass',
+      message: 'v0.56.0',
+      detail: '',
+      hint: '',
+    },
+    {
+      id: 'daemon',
+      name: 'Daemon',
+      status: 'pass',
+      message: 'healthy',
+      detail: 'version v0.56.0',
+      hint: '',
+    },
+    {
+      id: 'root-user',
+      name: 'Root user',
+      status: 'skip',
+      message: 'not applicable',
+      detail: '',
+      hint: '',
+    },
   ],
   summary: { pass: 3, warn: 0, fail: 0, skip: 1 },
   checkedAt: new Date().toISOString(),
@@ -246,7 +283,10 @@ export function createMockDiagnosticsApi(): DiagnosticsApi {
 
     async getDaemonLogTail(maxLines?: number): Promise<DaemonLogTail> {
       const limit = maxLines ?? 1000
-      const lines = MOCK_LOG_LINES.slice(0, Math.max(1, Math.min(limit, MOCK_LOG_LINES.length)))
+      const lines = MOCK_LOG_LINES.slice(
+        0,
+        Math.max(1, Math.min(limit, MOCK_LOG_LINES.length)),
+      )
       return {
         lines: lines.map((text, index) => ({ n: index + 1, text })),
         firstLine: 1,

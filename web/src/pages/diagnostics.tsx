@@ -34,10 +34,7 @@ import { formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
-import {
-  ErrorState,
-  LoadingState,
-} from '@/features/shell/states'
+import { ErrorState, LoadingState } from '@/features/shell/states'
 
 /** Значок и тон строки проверки */
 function statusView(status: HealthCheck['status']): {
@@ -78,7 +75,7 @@ function CheckRow({
   const params =
     code === 'health.detail.disk_ok' || code === 'health.detail.disk_low'
       ? {
-          free: formatSize(Number(check.detail.params['free'] ?? 0), {
+          free: formatSize(Number(check.detail.params?.['free'] ?? 0), {
             lang: locale,
           }),
         }
@@ -97,17 +94,30 @@ function CheckRow({
         role="img"
         aria-label={t(view.labelKey)}
       >
-        <Icon aria-hidden className={view.tone === 'success' ? 'text-success' : view.tone === 'warning' ? 'text-warning' : view.tone === 'danger' ? 'text-danger' : 'text-fg-muted'} size={18} />
+        <Icon
+          aria-hidden
+          className={
+            view.tone === 'success'
+              ? 'text-success'
+              : view.tone === 'warning'
+                ? 'text-warning'
+                : view.tone === 'danger'
+                  ? 'text-danger'
+                  : 'text-fg-muted'
+          }
+          size={18}
+        />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="m-0 text-md leading-snug">
-          {t(`checks.${check.id}`)}
-        </p>
+        <p className="m-0 text-md leading-snug">{t(`checks.${check.id}`)}</p>
         <p className="sbx-muted m-0 text-sm leading-snug">
           {diagnosticsText(i18n, check.detail, params)}
         </p>
         {check.problem ? (
-          <p className="m-0 text-sm leading-snug text-warning" data-testid="check-problem">
+          <p
+            className="m-0 text-sm leading-snug text-warning"
+            data-testid="check-problem"
+          >
             {diagnosticsText(i18n, check.problem, params)}
           </p>
         ) : null}
@@ -137,7 +147,10 @@ function Summary({ health }: { health: EnvironmentHealth }) {
   const { t } = useTranslation('diagnostics')
   const summary = health.summary
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-testid="health-summary">
+    <div
+      className="flex flex-wrap items-center gap-x-4 gap-y-1"
+      data-testid="health-summary"
+    >
       <StatusBadge tone="success" variant="pill" count={summary.ok}>
         {t('summaryOk')}
       </StatusBadge>
@@ -163,7 +176,10 @@ function DiagnoseSection() {
   const report = useDiagnoseReport()
 
   return (
-    <details className="sbx-surface mt-6 rounded-lg" data-testid="diagnose-report">
+    <details
+      className="sbx-surface mt-6 rounded-lg"
+      data-testid="diagnose-report"
+    >
       <summary className="flex cursor-pointer list-none items-center gap-2 p-4 text-md font-medium">
         <ChevronDown aria-hidden size={18} />
         {t('reportTitle')}
@@ -191,7 +207,10 @@ function DiagnoseTable({ report }: { report: DiagnoseReport }) {
   const { t } = useTranslation('diagnostics')
   return (
     <div className="overflow-x-auto px-4 pb-4">
-      <table className="w-full border-collapse text-sm" data-testid="diagnose-table">
+      <table
+        className="w-full border-collapse text-sm"
+        data-testid="diagnose-table"
+      >
         <thead>
           <tr className="text-left sbx-muted">
             <th className="border-b border-line py-2 pr-3 font-medium">
@@ -218,11 +237,15 @@ function DiagnoseTable({ report }: { report: DiagnoseReport }) {
                 {check.status}
               </td>
               <td className="border-b border-line py-2 pr-3">{check.name}</td>
-              <td className="border-b border-line py-2 pr-3">{check.message}</td>
+              <td className="border-b border-line py-2 pr-3">
+                {check.message}
+              </td>
               <td className="sbx-muted border-b border-line py-2 pr-3">
                 {check.detail}
               </td>
-              <td className="sbx-muted border-b border-line py-2">{check.hint}</td>
+              <td className="sbx-muted border-b border-line py-2">
+                {check.hint}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -255,7 +278,10 @@ export function DiagnosticsPage() {
           disabled={refresh.isPending}
           title={t('refreshAria')}
         >
-          <RefreshCw aria-hidden className={refresh.isPending ? 'animate-spin' : undefined} />
+          <RefreshCw
+            aria-hidden
+            className={refresh.isPending ? 'animate-spin' : undefined}
+          />
           {refresh.isPending ? t('refreshing') : t('refresh')}
         </Button>
       </div>
@@ -268,7 +294,10 @@ export function DiagnosticsPage() {
       {health.data ? (
         <>
           <Summary health={health.data} />
-          <ul className="sbx-surface m-0 list-none rounded-lg p-3" data-testid="health-checks">
+          <ul
+            className="sbx-surface m-0 list-none rounded-lg p-3"
+            data-testid="health-checks"
+          >
             {health.data.checks.map((check) => (
               <CheckRow key={check.id} check={check} onRecheck={recheck} />
             ))}

@@ -29,6 +29,12 @@ export function t(key: string): string {
   const strings: Record<Lang, Record<string, string>> = {
     ru: {
       overview: 'Обзор',
+      diagnostics: 'Доктор',
+      checkAgain: 'Проверить снова',
+      diagnoseReport: 'Отчёт sbx diagnose',
+      checkSbxPath: 'sbx в PATH',
+      checkBuilder: 'сборщик китов',
+      checkApprovals: 'входящие разрешения',
       version: 'Версия ядра',
       client: 'Клиент sbx',
       daemon: 'Демон sbx',
@@ -100,6 +106,12 @@ export function t(key: string): string {
     },
     en: {
       overview: 'Overview',
+      diagnostics: 'Doctor',
+      checkAgain: 'Check again',
+      diagnoseReport: 'sbx diagnose report',
+      checkSbxPath: 'sbx in PATH',
+      checkBuilder: 'kit builder',
+      checkApprovals: 'incoming approvals',
       version: 'Core version',
       client: 'sbx client',
       daemon: 'sbx daemon',

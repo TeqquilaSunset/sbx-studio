@@ -40,7 +40,10 @@ interface CallResult {
 
 /** Минимальная поверхность openapi-fetch клиента для этого домена */
 export interface DiagnosticsHttpClient {
-  GET(path: DiagnosticsGetPath, init?: { params?: { query?: Record<string, unknown> } }): Promise<CallResult>
+  GET(
+    path: DiagnosticsGetPath,
+    init?: { params?: { query?: Record<string, unknown> } },
+  ): Promise<CallResult>
   POST(path: DiagnosticsPostPath, init?: object): Promise<CallResult>
 }
 
@@ -78,9 +81,7 @@ export function createHttpDiagnosticsApi(
     },
 
     async getDiagnoseReport() {
-      return unwrap<DiagnoseReport>(() =>
-        client.GET('/api/v1/system/diagnose'),
-      )
+      return unwrap<DiagnoseReport>(() => client.GET('/api/v1/system/diagnose'))
     },
 
     async getDaemonLogTail(maxLines?: number) {

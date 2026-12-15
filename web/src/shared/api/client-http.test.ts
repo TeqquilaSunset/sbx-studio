@@ -136,6 +136,11 @@ describe('HTTP-клиент: заголовок состояния на мути
       () => api().submitImageRender('img'),
       '/images/img/render',
     ],
+    [
+      'refreshHealth: POST /system/health/refresh',
+      () => api().refreshHealth(),
+      '/system/health/refresh',
+    ],
   ]
 
   for (const [label, action, pathPart] of cases) {

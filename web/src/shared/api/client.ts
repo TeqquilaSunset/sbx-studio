@@ -1,6 +1,9 @@
 import createClient from 'openapi-fetch'
 
-import { createHttpDiagnosticsApi, type DiagnosticsApi } from './domains/diagnostics'
+import {
+  createHttpDiagnosticsApi,
+  type DiagnosticsApi,
+} from './domains/diagnostics'
 import type { components, paths } from './schema'
 import type {
   BrowseResult,

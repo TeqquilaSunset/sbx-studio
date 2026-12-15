@@ -4,8 +4,7 @@
 // T-2.1.10. «Проверить снова» — обновление вместо перехода.
 
 export type HealthActionTarget =
-  | { kind: 'refresh' }
-  | { kind: 'navigate'; to: string }
+  { kind: 'refresh' } | { kind: 'navigate'; to: string }
 
 const TARGETS: Record<string, HealthActionTarget> = {
   'health.action.recheck': { kind: 'refresh' },

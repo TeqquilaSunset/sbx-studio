@@ -52,7 +52,9 @@ export function useDiagnoseReport(): UseQueryResult<DiagnoseReport> {
 }
 
 /** Хвост журнала демона; предел — 100 000 строк (FR-DIA-03) */
-export function useDaemonLogTail(maxLines?: number): UseQueryResult<DaemonLogTail> {
+export function useDaemonLogTail(
+  maxLines?: number,
+): UseQueryResult<DaemonLogTail> {
   return useQuery({
     queryKey: useDaemonLogTailKey(maxLines),
     queryFn: () => api.getDaemonLogTail(maxLines),

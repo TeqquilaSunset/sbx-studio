@@ -1,0 +1,41 @@
+// Таблица действий «Доктора» (SC-18, T-2.1.10): каждый код ядра ведёт на
+// свой маршрут или запускает повторную проверку; неизвестный код безопасно
+// обновляет проверку.
+
+import { describe, expect, it } from 'vitest'
+
+import { healthActionTarget, type HealthActionTarget } from './health-actions'
+
+const EXPECTED: Record<string, HealthActionTarget> = {
+  'health.action.recheck': { kind: 'refresh' },
+  'health.action.open_onboarding': { kind: 'navigate', to: '/settings' },
+  'health.action.start_daemon': { kind: 'navigate', to: '/settings' },
+  'health.action.login': { kind: 'navigate', to: '/' },
+  'health.action.enable_virtualization': { kind: 'navigate', to: '/settings' },
+  'health.action.set_policy': { kind: 'navigate', to: '/network' },
+  'health.action.disable_telemetry': { kind: 'navigate', to: '/settings' },
+  'health.action.setup_ssh': { kind: 'navigate', to: '/settings' },
+  'health.action.bootstrap_builder': { kind: 'navigate', to: '/images' },
+  'health.action.open_sbx_settings': { kind: 'navigate', to: '/settings' },
+  'health.action.open_library': { kind: 'navigate', to: '/settings' },
+  'health.action.open_image': { kind: 'navigate', to: '/images' },
+  'health.action.free_space': { kind: 'navigate', to: '/' },
+  'health.action.open_sandboxes': { kind: 'navigate', to: '/' },
+  'health.action.open_approvals': { kind: 'navigate', to: '/network' },
+  'health.action.open_certificates': { kind: 'navigate', to: '/settings' },
+  'health.action.open_stores': { kind: 'navigate', to: '/settings' },
+}
+
+describe('healthActionTarget (SC-18, таблица 6.6)', () => {
+  it('известные коды действий ведут на свой маршрут или обновление', () => {
+    for (const [code, target] of Object.entries(EXPECTED)) {
+      expect(healthActionTarget(code), code).toEqual(target)
+    }
+  })
+
+  it('неизвестный код безопасно запускает повторную проверку', () => {
+    expect(healthActionTarget('health.action.unknown')).toEqual({
+      kind: 'refresh',
+    })
+  })
+})

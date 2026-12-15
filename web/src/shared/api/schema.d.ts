@@ -617,35 +617,17 @@ export interface components {
          * @description Проверка отчёта ``sbx diagnose --json``: тексты CLI без изменений.
          */
         DiagnoseCheckOut: {
-            /**
-             * Id
-             * @default
-             */
+            /** Id */
             id: string;
-            /**
-             * Name
-             * @default
-             */
+            /** Name */
             name: string;
-            /**
-             * Status
-             * @default
-             */
+            /** Status */
             status: string;
-            /**
-             * Message
-             * @default
-             */
+            /** Message */
             message: string;
-            /**
-             * Detail
-             * @default
-             */
+            /** Detail */
             detail: string;
-            /**
-             * Hint
-             * @default
-             */
+            /** Hint */
             hint: string;
         };
         /**
@@ -654,8 +636,8 @@ export interface components {
          */
         DiagnoseReportOut: {
             /** Checks */
-            checks?: components["schemas"]["DiagnoseCheckOut"][];
-            summary?: components["schemas"]["DiagnoseSummaryOut"];
+            checks: components["schemas"]["DiagnoseCheckOut"][];
+            summary: components["schemas"]["DiagnoseSummaryOut"];
             /** Checkedat */
             checkedAt: string;
         };
@@ -664,25 +646,13 @@ export interface components {
          * @description Сводка отчёта диагностики; ключ CLI — ``pass`` (зарезервированное слово).
          */
         DiagnoseSummaryOut: {
-            /**
-             * Pass
-             * @default 0
-             */
+            /** Pass */
             pass: number;
-            /**
-             * Warn
-             * @default 0
-             */
+            /** Warn */
             warn: number;
-            /**
-             * Fail
-             * @default 0
-             */
+            /** Fail */
             fail: number;
-            /**
-             * Skip
-             * @default 0
-             */
+            /** Skip */
             skip: number;
         };
         /**
@@ -732,15 +702,12 @@ export interface components {
         EnvironmentHealth: {
             /** Checkedat */
             checkedAt: string;
-            /**
-             * Cached
-             * @default false
-             */
+            /** Cached */
             cached: boolean;
-            sbx?: components["schemas"]["SbxHealth"] | null;
+            sbx: components["schemas"]["SbxHealth"] | null;
             /** Checks */
-            checks?: components["schemas"]["HealthCheck"][];
-            summary?: components["schemas"]["HealthSummary"];
+            checks: components["schemas"]["HealthCheck"][];
+            summary: components["schemas"]["HealthSummary"];
         };
         /**
          * ErrorBody
@@ -786,7 +753,7 @@ export interface components {
         HealthAction: {
             /** Code */
             code: string;
-            params?: components["schemas"]["Params"];
+            params: components["schemas"]["Params"];
         };
         /**
          * HealthCheck
@@ -794,55 +761,37 @@ export interface components {
          *
          *     ``detail`` — значение в норме или пояснение; ``problem`` — что не в норме;
          *     ``diagnoseId`` — идентификатор проверки ``sbx diagnose``, если строка
-         *     основана на ней.
+         *     основана на ней. Все поля присутствуют в ответе всегда: без значений по
+         *     умолчанию схема API делает их обязательными для клиента.
          */
         HealthCheck: {
-            /**
-             * Id
-             * @default
-             */
+            /** Id */
             id: string;
             /**
              * Status
-             * @default unknown
              * @enum {string}
              */
             status: "ok" | "warn" | "fail" | "unknown" | "skipped";
-            detail?: components["schemas"]["Localized"];
-            problem?: components["schemas"]["Localized"] | null;
-            action?: components["schemas"]["HealthAction"] | null;
+            detail: components["schemas"]["Localized"];
+            problem: components["schemas"]["Localized"] | null;
+            action: components["schemas"]["HealthAction"] | null;
             /** Diagnoseid */
-            diagnoseId?: string | null;
+            diagnoseId: string | null;
         };
         /**
          * HealthSummary
          * @description Число строк по статусам; сходится с длиной ``checks``.
          */
         HealthSummary: {
-            /**
-             * Ok
-             * @default 0
-             */
+            /** Ok */
             ok: number;
-            /**
-             * Warn
-             * @default 0
-             */
+            /** Warn */
             warn: number;
-            /**
-             * Fail
-             * @default 0
-             */
+            /** Fail */
             fail: number;
-            /**
-             * Unknown
-             * @default 0
-             */
+            /** Unknown */
             unknown: number;
-            /**
-             * Skipped
-             * @default 0
-             */
+            /** Skipped */
             skipped: number;
         };
         /**
@@ -1037,26 +986,20 @@ export interface components {
          * @description Сведения об установленном ``sbx``; не найден — ``found=False``.
          */
         SbxHealth: {
-            /**
-             * Found
-             * @default false
-             */
+            /** Found */
             found: boolean;
             /** Path */
-            path?: string | null;
+            path: string | null;
             /** Clientversion */
-            clientVersion?: string | null;
+            clientVersion: string | null;
             /** Daemonstate */
-            daemonState?: string | null;
+            daemonState: string | null;
             /** Daemonversion */
-            daemonVersion?: string | null;
-            /**
-             * Verified
-             * @default false
-             */
+            daemonVersion: string | null;
+            /** Verified */
             verified: boolean;
             /** Verifiedrange */
-            verifiedRange?: string | null;
+            verifiedRange: string | null;
         };
         /**
          * SbxInfo
