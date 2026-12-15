@@ -8,6 +8,8 @@ import {
 import { AppRoot } from '@/app/root'
 import { GalleryPage } from '@/pages/gallery'
 import { HomePage } from '@/pages/home'
+import { ImagesPage } from '@/pages/images'
+import { NetworkPage } from '@/pages/network'
 import { OperationsPage } from '@/pages/operations'
 import { OperationDetailPage } from '@/pages/operation-detail'
 import { PlaceholderPage } from '@/pages/placeholder'
@@ -17,8 +19,6 @@ import { ThemeProvider } from '@/shared/lib/theme-context'
 const placeholderPaths = [
   '/runs',
   '/sandboxes',
-  '/images',
-  '/network',
   '/environment/variables',
   '/environment/keys',
   '/environment/providers',
@@ -69,6 +69,19 @@ function buildRouteTree() {
     component: OperationDetailPage,
   })
 
+  // Сетевые группы (T-1.8.2) и образы (T-1.8.3)
+  const networkRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/network',
+    component: NetworkPage,
+  })
+
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    component: ImagesPage,
+  })
+
   const placeholderRoutes = placeholderPaths.map((path) =>
     createRoute({
       getParentRoute: () => rootRoute,
@@ -82,6 +95,8 @@ function buildRouteTree() {
     galleryRoute,
     operationsRoute,
     operationDetailRoute,
+    networkRoute,
+    imagesRoute,
     ...placeholderRoutes,
   ])
 }

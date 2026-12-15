@@ -146,8 +146,9 @@ describe('AppShell (каркас)', () => {
   })
 
   it('заглушка раздела показывает «Экран в разработке»', async () => {
-    renderShell('/network')
+    // /network — готовый экран (T-1.8.2), заглушки проверяем на пути без экрана
+    renderShell('/runs')
     await screen.findByText('Экран в разработке')
-    expect(screen.getByRole('heading', { name: 'Сеть' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Запуски' })).toBeInTheDocument()
   })
 })

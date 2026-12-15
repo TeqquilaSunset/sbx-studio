@@ -1,0 +1,383 @@
+// Редактор образа (T-1.8.3, FR-IMG-03/05/06): форма по вкладкам 5.2.5 и рядом
+// исходник YAML (только чтение) — один документ. Внешняя часть читает документ
+// запросом, внутренняя форма держит черновик в состоянии (setState только в
+// обработчиках); ошибки сохранения — по строкам и полям; проверки — на вкладке
+// «Проверки».
+
+import { ArrowLeft } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { ApiError } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
+import { ErrorState } from '@/features/shell/states'
+import { Button } from '@/shared/ui/button'
+import { Tabs } from '@/shared/ui/tabs'
+
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { issueText } from '@/features/network/issue-text'
+
+import { readImage, saveImage } from './api'
+import { ChecksTab } from './ChecksTab'
+import {
+  AgentTab,
+  EnvTab,
+  GeneralTab,
+  NetworkTab,
+  ToolsTab,
+  networkListsHaveErrors,
+} from './ImageEditorTabs'
+import {
+  emptyImageDocument,
+  isValidEnvName,
+  isValidImageVersion,
+  normalizeImageDocument,
+  normalizeImageDocumentForSave,
+  toolEntryName,
+  type ImageDocument,
+} from './model'
+import { SourcePanel } from './SourcePanel'
+
+export interface ImageEditorProps {
+  /** Имя файла образа (images/<имя>.yaml) */
+  id: string
+  /** Новый образ: документ пуст, сохранение создаёт файл */
+  isNew: boolean
+  onBack: () => void
+}
+
+const TABS = ['general', 'agent', 'tools', 'network', 'env', 'checks'] as const
+
+type TabId = (typeof TABS)[number]
+
+/** Ошибки сохранения, привязанные к местам формы */
+interface ServerIssues {
+  fields: Map<string, string>
+  env: Map<string, string>
+  allow: Map<number, string>
+  deny: Map<number, string>
+  services: Map<number, string>
+  rest: ErrorBody | null
+}
+
+function mapServerDetails(body: ErrorBody): ServerIssues {
+  const fields = new Map<string, string>()
+  const env = new Map<string, string>()
+  const allow = new Map<number, string>()
+  const deny = new Map<number, string>()
+  const services = new Map<number, string>()
+  const details: ErrorBody['details'] = []
+  for (const detail of body.details) {
+    const key = detail.key ?? ''
+    const listMatch = /^network\.(allow|deny|hostServices)\.(\d+)$/.exec(key)
+    const listName = listMatch?.[1]
+    const listIndex = listMatch?.[2]
+    if (listName !== undefined && listIndex !== undefined) {
+      const map =
+        listName === 'allow' ? allow : listName === 'deny' ? deny : services
+      map.set(Number(listIndex), detail.code)
+      continue
+    }
+    const envMatch = /^env\.(.+)$/.exec(key)
+    const envName = envMatch?.[1]
+    if (envName !== undefined) {
+      env.set(envName, detail.code)
+      continue
+    }
+    if (key !== '') {
+      fields.set(key, detail.code)
+      continue
+    }
+    details.push(detail)
+  }
+  return {
+    fields,
+    env,
+    allow,
+    deny,
+    services,
+    rest: details.length > 0 ? { ...body, details } : null,
+  }
+}
+
+export function ImageEditor({ id, isNew, onBack }: ImageEditorProps) {
+  const { t } = useTranslation('images')
+  const query = useQuery({
+    queryKey: ['library', 'images', 'image', id],
+    queryFn: () => readImage(id),
+    enabled: !isNew,
+  })
+
+  if (isNew) {
+    return (
+      <ImageForm
+        id={id}
+        isNew
+        initial={emptyImageDocument('')}
+        initialHash={undefined}
+        onBack={onBack}
+      />
+    )
+  }
+  if (query.isPending) {
+    return (
+      <div
+        className="sbx-skeleton h-40"
+        role="status"
+        aria-label={t('editor.loading')}
+      />
+    )
+  }
+  if (query.isError) {
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={onBack}>
+            <ArrowLeft aria-hidden />
+            {t('editor.back')}
+          </Button>
+        </div>
+        {query.error instanceof ApiError ? (
+          <ApiErrorCard
+            title={t('editor.loadFailed')}
+            error={query.error.body}
+            namespaces={['images', 'network']}
+          />
+        ) : (
+          <ErrorState error={query.error} retry={() => void query.refetch()} />
+        )}
+      </div>
+    )
+  }
+  return (
+    <ImageForm
+      id={id}
+      initial={normalizeImageDocument(query.data.document)}
+      initialHash={query.data.hash}
+      onBack={onBack}
+    />
+  )
+}
+
+interface ImageFormProps {
+  id: string
+  isNew?: boolean
+  initial: ImageDocument
+  initialHash?: string
+  onBack: () => void
+}
+
+function ImageForm({
+  id,
+  isNew = false,
+  initial,
+  initialHash,
+  onBack,
+}: ImageFormProps) {
+  const { t, i18n } = useTranslation('images')
+  const queryClient = useQueryClient()
+
+  const [draft, setDraft] = useState<ImageDocument>(initial)
+  const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
+  const [tab, setTab] = useState<TabId>('general')
+  const [saving, setSaving] = useState(false)
+  const [serverIssues, setServerIssues] = useState<ServerIssues | null>(null)
+  const [saveError, setSaveError] = useState<ErrorBody | null>(null)
+  const [highlightLine, setHighlightLine] = useState<number | null>(null)
+
+  const sourcePath = `images/${id}.yaml`
+
+  const patch = (changes: Partial<ImageDocument>) => {
+    setDraft((current) => ({ ...current, ...changes }))
+    setServerIssues(null)
+  }
+
+  // Проверка при вводе (FR-IMG-05): форматы, дубликаты, недопустимые имена
+  const clientErrors = useMemo(() => {
+    const title = draft.title.trim() === '' ? t('editor.titleRequired') : null
+    const version = isValidImageVersion(draft.version.trim())
+      ? null
+      : t('editor.versionInvalid')
+    const portValid =
+      Number.isInteger(draft.server.port) &&
+      draft.server.port >= 1 &&
+      draft.server.port <= 65535
+    const toolNames = draft.tools.map(toolEntryName)
+    const duplicateTools = toolNames.some(
+      (name, index) => name !== '' && toolNames.indexOf(name) !== index,
+    )
+    const badEnvNames = Object.keys(draft.env).some(
+      (name) => !isValidEnvName(name),
+    )
+    const lists = networkListsHaveErrors(draft)
+    const hasErrors =
+      title !== null ||
+      version !== null ||
+      !portValid ||
+      duplicateTools ||
+      badEnvNames ||
+      lists
+    const flags = new Map<TabId, boolean>([
+      ['general', title !== null || version !== null],
+      ['agent', !portValid],
+      ['tools', duplicateTools],
+      ['network', lists],
+      ['env', badEnvNames],
+      ['checks', false],
+    ])
+    return { hasErrors, flags, titleError: title, versionError: version }
+  }, [draft, t])
+
+  const save = async () => {
+    setSaving(true)
+    setServerIssues(null)
+    setSaveError(null)
+    try {
+      const saved = await saveImage(
+        id,
+        normalizeImageDocumentForSave(draft),
+        isNew ? undefined : baseHash,
+      )
+      setDraft(normalizeImageDocument(saved.document))
+      setBaseHash(saved.hash)
+      // Результат прежней проверки больше не соответствует документу
+      queryClient.removeQueries({
+        queryKey: ['library', 'images', id, 'validate'],
+      })
+      await queryClient.invalidateQueries({ queryKey: ['library'] })
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.body.code === 'library.validation_failed') {
+          setServerIssues(mapServerDetails(error.body))
+        } else {
+          setSaveError(error.body)
+        }
+      } else {
+        setSaveError({
+          code: 'api.unknown',
+          technical: String(error),
+          details: [],
+          hints: [],
+        })
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const fieldError = (key: string): string | null => {
+    const code = serverIssues?.fields.get(key)
+    return code ? issueText(i18n, { code }, ['images', 'network']) : null
+  }
+
+  const tabItems = TABS.map((tabId) => ({
+    id: tabId,
+    label: t(`tabs.${tabId}`),
+    error: clientErrors.flags.get(tabId) ?? false,
+  }))
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!clientErrors.hasErrors && !saving) void save()
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+          <ArrowLeft aria-hidden />
+          {t('editor.back')}
+        </Button>
+        <h1 className="m-0 flex-1 text-lg font-semibold">
+          {isNew ? t('editor.newTitle') : draft.title || id}
+        </h1>
+        <Button
+          type="submit"
+          variant="primary"
+          loading={saving}
+          disabled={clientErrors.hasErrors}
+        >
+          {t('editor.save')}
+        </Button>
+      </div>
+      <p className="sbx-mono sbx-muted m-0 text-base">{sourcePath}</p>
+
+      {saveError ? (
+        <ApiErrorCard
+          title={t('editor.saveFailed')}
+          error={saveError}
+          namespaces={['images', 'network']}
+        />
+      ) : null}
+      {serverIssues?.rest ? (
+        <ApiErrorCard
+          title={t('editor.saveFailed')}
+          error={serverIssues.rest}
+          namespaces={['images', 'network']}
+        />
+      ) : null}
+      {clientErrors.hasErrors ? (
+        <p role="status" className="m-0 text-md text-warning">
+          {t('editor.fixBeforeSave')}
+        </p>
+      ) : null}
+
+      <div className="flex flex-col items-stretch gap-4 xl:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Tabs
+            items={tabItems}
+            value={tab}
+            onChange={(next) => setTab(next as TabId)}
+            ariaLabel={t('tabs.aria')}
+          >
+            {tab === 'general' ? (
+              <GeneralTab
+                draft={draft}
+                patch={patch}
+                errors={{
+                  title: clientErrors.titleError ?? fieldError('title'),
+                  version: clientErrors.versionError ?? fieldError('version'),
+                  provider: fieldError('provider'),
+                }}
+              />
+            ) : null}
+            {tab === 'agent' ? <AgentTab draft={draft} patch={patch} /> : null}
+            {tab === 'tools' ? <ToolsTab draft={draft} patch={patch} /> : null}
+            {tab === 'network' ? (
+              <NetworkTab
+                draft={draft}
+                patch={patch}
+                serverLines={{
+                  allow: serverIssues?.allow,
+                  deny: serverIssues?.deny,
+                  services: serverIssues?.services,
+                }}
+              />
+            ) : null}
+            {tab === 'env' ? (
+              <EnvTab
+                draft={draft}
+                patch={patch}
+                serverEnv={serverIssues?.env}
+              />
+            ) : null}
+            {tab === 'checks' ? (
+              <ChecksTab
+                imageId={id}
+                onGoToLine={(line) => setHighlightLine(line)}
+              />
+            ) : null}
+          </Tabs>
+        </div>
+        <SourcePanel
+          path={sourcePath}
+          highlightLine={highlightLine}
+          title={t('source.title')}
+          className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3 xl:w-[46%] xl:flex-none"
+        />
+      </div>
+    </form>
+  )
+}
