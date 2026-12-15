@@ -1561,7 +1561,6 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 120,
             "minLength": 1,
             "title": "Name"
           }
@@ -1572,7 +1571,7 @@
           "name"
         ],
         "title": "LibraryRenameRequest",
-        "description": "Тело PATCH /libraries/{id}."
+        "description": "Тело PATCH /libraries/{id}.\n\nПредел длины проверяет служба: слишком длинное имя даёт кодированную\n`library.name_invalid` (400), а не сырую ошибку проверки модели."
       },
       "Localized": {
         "properties": {
@@ -1610,7 +1609,7 @@
             "maximum": 365.0,
             "minimum": 1.0,
             "title": "Retentiondays",
-            "default": 14
+            "default": 30
           }
         },
         "additionalProperties": false,
@@ -1994,7 +1993,7 @@
             "$ref": "#/components/schemas/LoggingSettings",
             "default": {
               "level": "info",
-              "retentionDays": 14
+              "retentionDays": 30
             }
           },
           "advancedMode": {
