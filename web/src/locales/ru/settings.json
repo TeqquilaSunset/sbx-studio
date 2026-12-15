@@ -68,5 +68,10 @@
   "library.path_invalid": "Путь {{path}} не подходит: это не папка",
   "library.path_escape": "Путь {{path}} вне библиотеки — относительные пути не должны выходить за корень",
   "browse.access_denied": "Каталог {{path}} недоступен — нет прав на чтение",
-  "browse.not_found": "Каталог {{path}} не найден"
+  "browse.not_found": "Каталог {{path}} не найден",
+  "library.validation_failed": "Проверка не прошла: {{file}}",
+  "library.file_changed": "Файл {{file}} изменён вне приложения",
+  "library.certificate_not_found": "Сертификат {{name}} не найден при рендере",
+  "settings.invalid": "Настройки не прошли проверку",
+  "settings.invalid_field": "Поле настроек «{{key}}» заполнено неверно"
 }

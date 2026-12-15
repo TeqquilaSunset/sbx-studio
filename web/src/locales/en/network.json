@@ -82,5 +82,11 @@
   "file.not_found": "File {{file}} not found",
   "file.unreadable": "File {{file}} is not readable",
   "image.name_invalid": "Invalid name: {{name}} — letters, digits and hyphens, 2–41 characters",
-  "api.unknown": "Unknown error — see the operation log"
+  "api.unknown": "Unknown error — see the operation log",
+  "file.invalid": "File {{file}} is not valid: {{reason}}",
+  "file.not_text": "File {{file}} is not a text file",
+  "schema.invalid": "The document does not pass the schema: {{message}}",
+  "yaml.unreadable": "File {{file}} is not readable: {{message}}",
+  "yaml.mixed_newlines": "File {{file}} mixes CRLF and LF line endings",
+  "tool.not_found": "Tool “{{value}}” is not known to the core"
 }

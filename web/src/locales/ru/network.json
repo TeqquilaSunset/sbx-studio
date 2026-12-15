@@ -82,5 +82,11 @@
   "file.not_found": "Файл {{file}} не найден",
   "file.unreadable": "Файл {{file}} не читается",
   "image.name_invalid": "Имя недопустимо: {{name}} — буквы, цифры и дефисы, 2–41 символ",
-  "api.unknown": "Неизвестная ошибка — подробности в журнале операций"
+  "api.unknown": "Неизвестная ошибка — подробности в журнале операций",
+  "file.invalid": "Файл {{file}} не подходит: {{reason}}",
+  "file.not_text": "Файл {{file}} — не текстовый",
+  "schema.invalid": "Документ не проходит схему: {{message}}",
+  "yaml.unreadable": "Файл {{file}} не читается: {{message}}",
+  "yaml.mixed_newlines": "В файле {{file}} смешаны окончания строк CRLF и LF",
+  "tool.not_found": "Инструмент «{{value}}» не известен ядру"
 }

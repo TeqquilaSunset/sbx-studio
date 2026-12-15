@@ -67,64 +67,101 @@
     "mb": "МБ",
     "gb": "ГБ"
   },
-  "message": {
-    "unknown": "Сообщение ядра: {{code}}"
-  },
-  "error": {
-    "unknownHint": "Подсказка ядра: {{code}}",
-    "unknown": "Ошибка: {{code}}"
-  },
-  "op": {
-    "title": {
-      "image": {
-        "build": "Сборка образа {{image}}",
-        "validate": "Проверка образа {{image}}"
-      },
-      "library": {
-        "pull": "Загрузка {{source}}"
-      }
-    },
-    "step": {
-      "fetch": "Получение слоёв",
-      "packages": "Установка пакетов",
-      "config": "Запись настроек",
-      "smoke": "Проверка запуском",
-      "parse": "Разбор описания",
-      "inspect": "Осмотр образа",
-      "prepare": "Подготовка",
-      "download": "Загрузка",
-      "install": "Установка",
-      "verify": "Сверка"
-    },
-    "hint": {
-      "relaxRequirement": "Ослабьте требование к версии в описании образа",
-      "checkRegistry": "Проверьте доступность реестра и повторите операцию"
-    },
-    "image": {
-      "render": "Предпросмотр рендера {{name}}",
-      "validate": "Проверка образа {{name}}"
-    },
-    "library": {
-      "check": "Проверка библиотеки"
-    }
-  },
-  "image": {
-    "validate": {
-      "cargoVersion": "Проверка образа {{image}} остановилась: версия крейта {{crate}} не подходит под требование",
-      "badRequirement": "В файле {{file}}, строка {{line}}: требование {{crate}} {{requirement}} не выполняется"
-    }
-  },
-  "step": {
-    "render": {
-      "load": "Чтение описания",
-      "resolve": "Разрешение версий",
-      "render": "Рендер файлов кита",
-      "assets": "Размещение ассетов",
-      "write": "Запись кита",
-      "verify": "Сверка по хешам"
-    },
-    "kit": "Проверка кита",
-    "check": "Проверка библиотеки",
-    "report": "Отчёт проверки"
-  }
+  "op.cancelled": "Операция отменена",
+  "op.failed": "Операция не выполнена: сбой внутри ядра",
+  "op.restarted": "Операция прервана: ядро было перезапущено",
+  "op.step.queued": "Ожидание очереди {{queueClass}}: впереди {{ahead}}",
+  "operation.not_found": "Операция {{id}} не найдена",
+  "operation.not_cancellable": "Операцию {{id}} отменить нельзя: она уже завершена",
+  "operation.unknown_type": "Неизвестный тип операции: {{type}}",
+  "asset.download.failed": "Ассет не скачан: {{url}}",
+  "asset.hash.mismatch": "Хеш ассета не совпал: ожидался {{expected}}, получен {{actual}}",
+  "render.image_not_found": "Образ {{name}} не найден",
+  "render.not_rendered": "Для {{name}} рендера ещё не было",
+  "render.kit_invalid": "Проверка кита {{name}} нашла проблемы",
+  "render.verify_failed": "Файлы кита {{name}} не совпадают с манифестом",
+  "render.agent_unknown": "Неизвестный агент «{{agent}}»",
+  "render.tool_unknown": "Инструмент «{{tool}}» отсутствует в каталоге",
+  "render.tool_entry_invalid": "Запись инструмента неверна: имя или {имя: параметры}",
+  "render.tool_params_invalid": "Параметры инструмента «{{tool}}» не подходят: {{reason}}",
+  "render.template_unresolved": "Шаблоны не разрешены: {{names}}",
+  "render.release_unresolved": "Выпуск {{tool}} {{version}} не найден в каталоге",
+  "render.release_unknown": "Выпуск {{what}} {{version}} неизвестен",
+  "render.release_no_default": "Для {{what}} нет ни закреплённого выпуска, ни версии по умолчанию",
+  "render.metadata_unavailable": "Метаданные выпуска {{tool}} {{version}} недоступны",
+  "render.metadata_malformed": "Метаданные {{tool}} {{version}} не разобрать: {{reason}}",
+  "render.metadata_no_source": "Для {{tool}} не задан источник версий",
+  "render.asset_missing": "Ассет {{asset}} не выпускается слоем {{layer}}",
+  "render.asset_conflict": "Два ассета претендуют на одну цель {{target}}",
+  "render.library_check_unavailable": "Проверка библиотеки недоступна: обработчик не подключён",
+  "render.library_invalid": "Проверка библиотеки нашла проблемы",
+  "render.kit.missing_file": "В ките нет обязательного файла {{path}}",
+  "render.kit.descriptor_unparseable": "Дескриптор кита не разбирается как YAML: {{reason}}",
+  "render.kit.descriptor_not_mapping": "Дескриптор кита — не отображение YAML",
+  "render.kit.descriptor_schema_version": "schemaVersion дескриптора: ожидается {{expected}}, в файле {{actual}}",
+  "render.kit.descriptor_kind": "kind дескриптора: ожидается {{expected}}, в файле {{actual}}",
+  "render.kit.descriptor_no_network_policy": "В дескрипторе нет возможности сетевой политики com.docker.sandbox/network-policy@1",
+  "render.kit.checks_no_results": "Сценарий проверок не печатает строки check-result",
+  "render.kit.dockerfile_no_from": "В Dockerfile нет инструкции FROM",
+  "render.kit.dockerfile_unknown_copy_source": "COPY ссылается на необъявленный источник: {{source}}",
+  "render.kit.asset_target_duplicate": "Цель ассета повторяется: {{target}}",
+  "render.kit.asset_incomplete": "У ассета {{target}} не заполнены адрес или хеш",
+  "render.kit.asset_target_prefix": "Цель ассета {{target}} вне assets/ (ожидался префикс {{expected_prefix}})",
+  "catalog.invalid": "Каталог инструментов повреждён",
+  "catalog.source.missing": "Не задан источник версий метаданных",
+  "catalog.id.mismatch": "Идентификатор записи не совпадает с ключом каталога",
+  "catalog.kind.tool": "Запись каталога — не инструмент",
+  "catalog.release.version": "Версия выпуска — не три числа через точку",
+  "catalog.assets.empty": "У выпуска нет ассетов",
+  "catalog.assets.duplicate": "Ассет с таким id и архитектурой объявлен дважды",
+  "catalog.asset.id": "Идентификатор ассета: строчные буквы и дефисы",
+  "catalog.assets.arch.missing": "Ассет покрыл не все архитектуры: нет {{missing}}",
+  "catalog.template.param": "В шаблоне неизвестный подставляемый элемент: {{name}}",
+  "catalog.template.asset": "Подставляемый элемент ассета: строчные буквы и дефисы",
+  "catalog.template.asset.unknown": "Шаблон ссылается на необъявленный ассет",
+  "catalog.template.digest": "Хеш базового шаблона — не манифест sha256",
+  "catalog.checks.duplicate": "Проверка с таким id объявлена дважды",
+  "catalog.check.expect": "Поле expect — не регулярное выражение",
+  "catalog.checks.empty": "Сценарий проверок пуст",
+  "catalog.env.key": "Имя переменной окружения неверно",
+  "catalog.port.range": "Порт вне диапазона 1-65535",
+  "catalog.port.unexpected": "У агента без сервера указан порт",
+  "catalog.defaults.invalid": "Значения по умолчанию не проходят схему параметров",
+  "catalog.releases.empty": "Список выпусков пуст",
+  "catalog.releases.default": "Выпуск по умолчанию не входит в список выпусков",
+  "catalog.releases.single": "Закреплённая версия требует ровно один выпуск",
+  "catalog.releases.unexpected": "У инструмента с живыми версиями список выпусков лишний",
+  "catalog.schema.invalid": "Схема параметров — не корректный JSON Schema",
+  "catalog.schema.object": "Схема параметров должна описывать объект",
+  "catalog.schema.closed": "Схема параметров должна запрещать неизвестные поля",
+  "catalog.digest.malformed": "Хеш записан неверно для {{algorithm}}",
+  "catalog.dockerfile.line": "Строка шаблона Dockerfile пуста",
+  "catalog.domain.malformed": "Домен записан неверно: ожидается host или host:порт",
+  "catalog.domain.port": "Порт домена вне диапазона",
+  "catalog.filename.malformed": "Имя файла ассета — не простое имя файла",
+  "catalog.url.insecure": "Адрес ассета должен быть https",
+  "sbx.not_found": "sbx не найден на этой машине",
+  "sbx.version_mismatch": "Версии клиента ({{client}}) и демона ({{server}}) sbx различаются — операции с демоном недоступны",
+  "sbx.version_unverified": "Версия sbx {{version}} вне проверенного диапазона {{verified}}",
+  "sbx.start_failed": "sbx не запустился: {{reason}}",
+  "sbx.cancelled": "Команда sbx отменена",
+  "sbx.timeout": "Команда sbx не уложилась в срок",
+  "sbx.command_failed": "sbx завершился с ошибкой (код {{exitCode}})",
+  "sbx.parse_failed": "Ответ sbx не разобран",
+  "sbx.demo_no_record": "В записях демо-режима нет ответа для этих аргументов",
+  "message.unknown": "Сообщение ядра: {{code}}",
+  "error.unknownHint": "Подсказка ядра: {{code}}",
+  "error.unknown": "Ошибка: {{code}}",
+  "step.render.load": "Чтение описания",
+  "step.render.resolve": "Разрешение версий",
+  "step.render.render": "Рендер файлов кита",
+  "step.render.assets": "Размещение ассетов",
+  "step.render.write": "Запись кита",
+  "step.render.verify": "Сверка по хешам",
+  "step.kit": "Проверка кита",
+  "step.check": "Проверка библиотеки",
+  "step.report": "Отчёт проверки",
+  "op.image.render": "Предпросмотр рендера {{name}}",
+  "op.image.validate": "Проверка образа {{name}}",
+  "op.library.check": "Проверка библиотеки"
 }

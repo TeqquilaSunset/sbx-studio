@@ -22,7 +22,8 @@ export function issueText(
       params[key] = value
     }
   }
-  for (const ns of namespaces) {
+  // Запасной слой common: там переведены все коды ядра, включая каркасные
+  for (const ns of [...namespaces, 'common']) {
     if (i18n.exists(issue.code, { ns, keySeparator: false, ...params })) {
       return i18n.t(issue.code, { ns, keySeparator: false, ...params })
     }

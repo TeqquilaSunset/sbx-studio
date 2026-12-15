@@ -68,5 +68,10 @@
   "library.path_invalid": "Path {{path}} is invalid: it is not a folder",
   "library.path_escape": "Path {{path}} is outside the library — relative paths must not leave the root",
   "browse.access_denied": "Folder {{path}} is not accessible — no read permission",
-  "browse.not_found": "Folder {{path}} not found"
+  "browse.not_found": "Folder {{path}} not found",
+  "library.validation_failed": "Validation failed: {{file}}",
+  "library.file_changed": "File {{file}} changed outside the app",
+  "library.certificate_not_found": "Certificate {{name}} was not found during render",
+  "settings.invalid": "The settings did not pass validation",
+  "settings.invalid_field": "The settings field “{{key}}” is malformed"
 }

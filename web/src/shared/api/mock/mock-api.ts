@@ -26,7 +26,11 @@ import type {
   SystemStatus,
   ValidateOut,
 } from '../contracts'
-import type { LibraryRef, LogLine } from '../contracts'
+import type {
+  LibraryRef,
+  LogLine,
+  OperationStep,
+} from '../contracts'
 
 /** Тип модуля мира: грузится ленивым import() (только режим-заглушка) */
 type WorldModule = typeof import('./world')
@@ -151,21 +155,12 @@ const libraryOut = (ref: LibraryRef): LibraryOut => ({
 function buildFiniteLog(startedAt: string): LogLine[] {
   const base = new Date(startedAt).getTime()
   const entries: Array<[string]> = [
-    ['resolving image nginx-base:1.0 from template'],
-    ['template digest: sha256:1f2a9c (recorded in fixtures)'],
-    ['fetching base layers: 4 layers, 38 MB total'],
-    ['layer 1/4: done'],
-    ['layer 2/4: done'],
-    ['layer 3/4: done'],
-    ['layer 4/4: done'],
-    ['apt-get update: 42 packages available'],
-    ['apt-get install nginx: 1 package, 3 dependencies'],
-    ['writing config: /etc/nginx/conf.d/default.conf'],
-    ['smoke test: starting sandbox from snapshot'],
-    ['smoke test: GET http://127.0.0.1:8080/healthz'],
-    ['smoke test: status 200 in 0.11 s'],
-    ['committing snapshot nginx-base:1.0'],
-    ['operation finished: 4 steps logged, 0 warnings'],
+    ['image nginx-base:1.0 v1.0.0: agent=opencode, tools=[], groups=[], certificates=[]'],
+    ['resolving versions: catalog pinned, 0 releases fetched'],
+    ['rendered 4 files, 0 assets'],
+    ['asset: nothing to place (0 assets)'],
+    ['kit written: 4 written, 0 unchanged, 0 removed'],
+    ['re-render check: files match manifest hashes'],
   ]
   return entries.map(([text], index) =>
     makeLine(index + 1, iso(new Date(base + index * 4_000)), text),
@@ -176,15 +171,12 @@ function buildFailedLog(startedAt: string): LogLine[] {
   const base = new Date(startedAt).getTime()
   const entries: Array<[string, LogLine['level']]> = [
     ['validating image alpine-tools:0.3', 'info'],
-    ['parsing source: Dockerfile, 2 stages', 'info'],
-    ['stage 1: base alpine:3.21', 'info'],
-    ['stage 2: build tools', 'info'],
-    ['RUN cargo build --release', 'info'],
-    ['error: failed to select a version for `libc`', 'error'],
-    ['  required by package `tools v0.3.0`', 'error'],
-    ['  requirement `^0.2.171` not satisfiable', 'error'],
-    ['candidate versions found which did not match: none', 'warning'],
-    ['validation stopped: 1 error, 1 warning', 'error'],
+    ['image alpine-tools:0.3 v0.9.9: agent=shell, tools=[python, python]', 'info'],
+    ['resolving versions: catalog pinned, 0 releases fetched', 'info'],
+    ['rendered 4 files, 1 asset', 'info'],
+    ['asset assets/certs/ca.crt: size=1204, digest=sha256:1f2a9c0b..., cached', 'info'],
+    ['kit issue: render.kit.dockerfile_unknown_copy_source ({source: helper.sh})', 'error'],
+    ['own kit check found 1 issue(s)', 'error'],
   ]
   return entries.map(([text, level], index) =>
     makeLine(
@@ -200,56 +192,42 @@ function buildFailedLog(startedAt: string): LogLine[] {
 const at = (startIso: string, ms: number) =>
   iso(new Date(new Date(startIso).getTime() + ms))
 
+const renderStep = (
+  id: string,
+  status: OperationStep['status'],
+  startIso: string,
+  offsetMs: number,
+  finishedMs: number | null,
+): OperationStep => ({
+  id,
+  title: { code: id === 'kit' ? 'step.kit' : `step.render.${id}` },
+  status,
+  detail: {},
+  startedAt: startIso === '' ? null : at(startIso, offsetMs),
+  finishedAt: finishedMs === null || startIso === '' ? null : at(startIso, finishedMs),
+})
+
 function seedEntries(now: number): Map<string, MockEntry> {
   const store = new Map<string, MockEntry>()
 
   const okStarted = new Date(now - 120 * 60_000).toISOString()
   const ok: Operation = {
     id: 'img-nginx-build',
-    type: 'image.build',
+    type: 'image.render',
     status: 'succeeded',
-    title: {
-      code: 'op.title.image.build',
-      params: { image: 'nginx-base:1.0' },
-    },
+    title: { code: 'op.image.render', params: { name: 'nginx-base:1.0' } },
     object: 'nginx-base:1.0',
     queueClass: 'build',
     createdAt: minutesAgo(125),
     startedAt: okStarted,
     finishedAt: at(okStarted, 58_000),
     steps: [
-      {
-        id: 'fetch',
-        title: { code: 'op.step.fetch' },
-        status: 'succeeded',
-        detail: {},
-        startedAt: okStarted,
-        finishedAt: at(okStarted, 16_000),
-      },
-      {
-        id: 'packages',
-        title: { code: 'op.step.packages' },
-        status: 'succeeded',
-        detail: {},
-        startedAt: at(okStarted, 16_000),
-        finishedAt: at(okStarted, 41_000),
-      },
-      {
-        id: 'config',
-        title: { code: 'op.step.config' },
-        status: 'succeeded',
-        detail: {},
-        startedAt: at(okStarted, 41_000),
-        finishedAt: at(okStarted, 47_000),
-      },
-      {
-        id: 'smoke',
-        title: { code: 'op.step.smoke' },
-        status: 'succeeded',
-        detail: {},
-        startedAt: at(okStarted, 47_000),
-        finishedAt: at(okStarted, 58_000),
-      },
+      renderStep('load', 'succeeded', okStarted, 0, 16_000),
+      renderStep('resolve', 'succeeded', okStarted, 16_000, 41_000),
+      renderStep('render', 'succeeded', okStarted, 41_000, 47_000),
+      renderStep('assets', 'succeeded', okStarted, 47_000, 52_000),
+      renderStep('write', 'succeeded', okStarted, 52_000, 58_000),
+      renderStep('verify', 'succeeded', okStarted, 58_000, 58_000),
     ],
     progress: null,
     cancellable: false,
@@ -266,61 +244,35 @@ function seedEntries(now: number): Map<string, MockEntry> {
     id: 'img-alpine-validate',
     type: 'image.validate',
     status: 'failed',
-    title: {
-      code: 'op.title.image.validate',
-      params: { image: 'alpine-tools:0.3' },
-    },
+    title: { code: 'op.image.validate', params: { name: 'alpine-tools:0.3' } },
     object: 'alpine-tools:0.3',
     queueClass: 'build',
     createdAt: minutesAgo(66),
     startedAt: failStarted,
     finishedAt: at(failStarted, 20_000),
     steps: [
-      {
-        id: 'parse',
-        title: { code: 'op.step.parse' },
-        status: 'succeeded',
-        detail: {},
-        startedAt: failStarted,
-        finishedAt: at(failStarted, 6_000),
-      },
-      {
-        id: 'inspect',
-        title: { code: 'op.step.inspect' },
-        status: 'failed',
-        detail: {},
-        startedAt: at(failStarted, 6_000),
-        finishedAt: at(failStarted, 20_000),
-      },
-      {
-        id: 'smoke',
-        title: { code: 'op.step.smoke' },
-        status: 'skipped',
-        detail: {},
-        startedAt: null,
-        finishedAt: null,
-      },
+      renderStep('load', 'succeeded', failStarted, 0, 6_000),
+      renderStep('resolve', 'succeeded', failStarted, 6_000, 10_000),
+      renderStep('render', 'succeeded', failStarted, 10_000, 14_000),
+      renderStep('assets', 'succeeded', failStarted, 14_000, 16_000),
+      renderStep('kit', 'failed', failStarted, 16_000, 20_000),
     ],
     progress: null,
     cancellable: false,
     logSize: 0,
     logLines: 0,
     error: {
-      code: 'image.validate.cargoVersion',
-      params: { image: 'alpine-tools:0.3', crate: 'libc' },
-      technical:
-        'cargo build failed: no matching libc version in locked registry index',
+      code: 'render.kit_invalid',
+      params: { name: 'alpine-tools:0.3' },
+      technical: 'own kit check found 1 issue(s)',
       details: [
         {
           file: 'Dockerfile',
-          line: 12,
-          column: 3,
-          code: 'image.validate.badRequirement',
-          params: { crate: 'libc', requirement: '^0.2.171' },
-          hint: 'op.hint.relaxRequirement',
+          code: 'render.kit.dockerfile_unknown_copy_source',
+          params: { source: 'helper.sh' },
         },
       ],
-      hints: ['op.hint.checkRegistry'],
+      hints: [],
     },
   }
   const failedLines = buildFailedLog(failStarted)
@@ -329,50 +281,20 @@ function seedEntries(now: number): Map<string, MockEntry> {
 
   const longStarted = new Date(now - 4 * 60_000).toISOString()
   const running: Operation = {
-    id: 'lib-demo-assets-pull',
-    type: 'library.pull',
+    id: 'lib-demo-check',
+    type: 'library.check',
     status: 'running',
-    title: { code: 'op.title.library.pull', params: { source: 'demo-assets' } },
-    object: 'demo-assets',
-    queueClass: 'store:demo',
+    title: { code: 'op.library.check' },
+    object: null,
+    queueClass: 'library',
     createdAt: minutesAgo(4),
     startedAt: longStarted,
     finishedAt: null,
     steps: [
-      {
-        id: 'prepare',
-        title: { code: 'op.step.prepare' },
-        status: 'succeeded',
-        detail: {},
-        startedAt: longStarted,
-        finishedAt: at(longStarted, 3_000),
-      },
-      {
-        id: 'download',
-        title: { code: 'op.step.download' },
-        status: 'running',
-        detail: {},
-        startedAt: at(longStarted, 3_000),
-        finishedAt: null,
-      },
-      {
-        id: 'install',
-        title: { code: 'op.step.install' },
-        status: 'pending',
-        detail: {},
-        startedAt: null,
-        finishedAt: null,
-      },
-      {
-        id: 'verify',
-        title: { code: 'op.step.verify' },
-        status: 'pending',
-        detail: {},
-        startedAt: null,
-        finishedAt: null,
-      },
+      renderStep('check', 'running', longStarted, 0, null),
+      renderStep('report', 'pending', '', 0, null),
     ],
-    progress: { done: 37, total: 216, unit: 'МБ', rate: 0.8 },
+    progress: null,
     cancellable: true,
     logSize: 0,
     logLines: 0,
@@ -494,9 +416,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return connection
   }
 
-  /** Поток «долгой» операции: строки журнала, прогресс, редкие предупреждения */
+  /** Поток «долгой» операции: строки журнала проверки, редкие предупреждения */
   const startStreaming = () => {
-    const entry = store.get('lib-demo-assets-pull')
+    const entry = store.get('lib-demo-check')
     if (!entry || !entry.streaming) return
     let tick = 0
     const timer = setInterval(() => {
@@ -505,13 +427,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         return
       }
       tick += 1
-      const progress = entry.op.progress
-      const done = progress ? Math.min((progress.done ?? 0) + 1, 216) : 1
-      if (progress) progress.done = done
       const slow = tick % 20 === 0
       const text = slow
-        ? `slow chunk at ${done} MB: retry scheduled`
-        : `pulling demo-assets: ${done} of 216 MB at 0.8 MB/s`
+        ? `check: slow file groups/local-tools.yaml: retry scheduled`
+        : `checking library: file ${tick % 9} of 9 yaml documents`
       const line = makeLine(
         entry.lines.length + 1,
         new Date().toISOString(),

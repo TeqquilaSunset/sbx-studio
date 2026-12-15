@@ -527,9 +527,11 @@ const step = (
   detail: Record<string, string | number | boolean> = {},
 ): OperationStep => {
   const at = nowIso()
+  // Как в ядре: шаги рендера — step.render.<id>, проверка кита — step.kit
+  const code = id === 'kit' ? 'step.kit' : `step.render.${id}`
   return {
     id,
-    title: { code: `step.render.${id}` },
+    title: { code },
     status,
     detail,
     startedAt: status === 'pending' ? null : at,
