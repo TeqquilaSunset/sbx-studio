@@ -1,9 +1,11 @@
 """Проверка каждого запроса и заголовки безопасности (раздел 10.4).
 
 Порядок проверок — таблица 10.4.2: Host, Origin, cookie сеанса, заголовок
-изменяющих запросов. CORS не включается; WebSocket проходит мимо — его проверяет
-пакет events при установке соединения. Типы сеанса и аутентификатора — протоколы:
-тип реализации живёт в корне композиции, api корень не импортирует.
+изменяющих запросов. CORS не включается. Рукопожатие WebSocket `/api/v1/events`
+проверяет тот же промежуточный обработчик тем же порядком (Host, Origin,
+cookie) до принятия соединения; отказ — HTTP-ответ с тем же телом ошибки, что
+и для обычных запросов. Типы сеанса и аутентификатора — протоколы: тип
+реализации живёт в корне композиции, api корень не импортирует.
 """
 
 from __future__ import annotations
@@ -99,8 +101,20 @@ class SecurityMiddleware:
         self.auth = auth
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            # WebSocket проверяется при установке соединения в пакете events.
+        scope_type = scope["type"]
+        if scope_type == "websocket":
+            # Рукопожатие проверяется до принятия соединения (10.4.2); отказа
+            # клиент видит как HTTP-ответ с тем же телом ошибки.
+            denial = self._check_websocket(scope)
+            if denial is not None:
+                status, body = denial
+                await error_response(status, body, self.policy.security_headers)(
+                    scope, receive, send
+                )
+                return
+            await self.app(scope, receive, send)
+            return
+        if scope_type != "http":
             await self.app(scope, receive, send)
             return
         denial = self._check(scope)
@@ -110,15 +124,43 @@ class SecurityMiddleware:
             return
         await self.app(scope, receive, self._add_security_headers(send))
 
+    def _check_websocket(self, scope: Scope) -> tuple[int, ErrorBody] | None:
+        """Проверки рукопожатия WebSocket: тот же порядок, что у HTTP (таблица 10.4.2).
+
+        API-путь без cookie сеанса — 401; соединение не принимается, подписка
+        не открывается, сеанс кладётся в scope для обработчика.
+        """
+        path = scope["path"]
+        if not cookie_required(path, "GET"):
+            return None
+        headers = _header_map(scope)
+
+        host = headers.get("host", "")
+        if not self.policy.host_allowed(host):
+            return 421, ErrorBody(
+                code="auth.host_not_allowed",
+                technical=f"host header {host!r} does not match the listening host",
+            )
+
+        origin = headers.get("origin")
+        if origin is not None and not self.policy.origin_allowed(origin):
+            return 403, ErrorBody(
+                code="auth.origin_not_allowed",
+                technical=f"origin {origin!r} is not allowed",
+            )
+
+        session = self.auth.authenticate(cookie_value(scope["headers"], SESSION_COOKIE))
+        if session is None:
+            return 401, ErrorBody(code="auth.required", technical="session cookie missing")
+        scope.setdefault("state", {})[SESSION_SCOPE_KEY] = session
+        return None
+
     def _check(self, scope: Scope) -> tuple[int, ErrorBody] | None:
         # Порядок отказов фиксирован таблицей 10.4.2: Host, Origin, cookie, заголовок.
         method = scope["method"].upper()
         path = scope["path"]
         bootstrap_post = method == "POST" and path in BOOTSTRAP_POSTS
-        headers = {
-            key.decode("latin-1").lower(): value.decode("latin-1")
-            for key, value in scope["headers"]
-        }
+        headers = _header_map(scope)
 
         host = headers.get("host", "")
         if not self.policy.host_allowed(host):
@@ -166,6 +208,13 @@ def install_security_middleware(
 ) -> None:
     """Подключает промежуточный обработчик к каркасу; вызывает корень композиции."""
     app.add_middleware(SecurityMiddleware, policy=policy, auth=auth)
+
+
+def _header_map(scope: Scope) -> dict[str, str]:
+    """Заголовки запроса как словарь в нижнем регистре (для проверок политики)."""
+    return {
+        key.decode("latin-1").lower(): value.decode("latin-1") for key, value in scope["headers"]
+    }
 
 
 def cookie_required(path: str, method: str) -> bool:

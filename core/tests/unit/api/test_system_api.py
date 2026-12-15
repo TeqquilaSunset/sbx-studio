@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sbx_studio.api.security import BOOTSTRAP_HEADER, STATE_HEADER, STATE_HEADER_VALUE
 from sbx_studio.api.system import SbxInfo
 from sbx_studio.app.state import AppState
+from sbx_studio.shared.text import Localized
 
 BOOTSTRAP = "b" * 43
 PORT = 8123
@@ -20,8 +21,13 @@ STATE_HEADERS = {STATE_HEADER: STATE_HEADER_VALUE, BOOTSTRAP_HEADER: BOOTSTRAP}
 class FakeSbxProvider:
     """Подставной провайдер сведений о sbx — стык пакета sbx на интеграции."""
 
-    def __init__(self, info: SbxInfo | None) -> None:
+    def __init__(self, info: SbxInfo | None, warning: Localized | None = None) -> None:
         self.info = info
+        self._warning = warning
+
+    @property
+    def warning(self) -> Localized | None:
+        return self._warning
 
     def sbx_info(self) -> SbxInfo | None:
         return self.info
@@ -80,12 +86,14 @@ def test_status_provider_failure_means_null(
     make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
 ) -> None:
     state = make_state()
-    state.sbx_provider = FakeSbxProvider(None)
+    state.sbx_provider = FakeSbxProvider(None, warning=Localized(code="sbx.not_found"))
     client = make_client(state)
 
     ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
     client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
-    assert client.get("/api/v1/system/status").json()["sbx"] is None
+    status = client.get("/api/v1/system/status").json()
+    assert status["sbx"] is None
+    assert status["warning"]["code"] == "sbx.not_found"
 
 
 def test_status_reflects_demo_from_settings(

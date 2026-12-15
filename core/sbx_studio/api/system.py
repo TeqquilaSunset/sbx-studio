@@ -27,9 +27,16 @@ class SbxInfo(CamelModel):
 
 
 class SbxInfoProvider(Protocol):
-    """Провайдер сведений о `sbx` для статуса; неудача — `None` без исключения."""
+    """Провайдер сведений о `sbx` для статуса; неудача — `None` без исключения.
+
+    `warning` — предупреждение окружения (`sbx.not_found`, `sbx.version_mismatch`,
+    `sbx.version_unverified`): код и параметры, текст собирает интерфейс.
+    """
 
     def sbx_info(self) -> SbxInfo | None: ...
+
+    @property
+    def warning(self) -> Localized | None: ...
 
 
 class SystemStatus(CamelModel):
@@ -48,7 +55,9 @@ class SystemStatus(CamelModel):
 @router.get("/status", response_model=SystemStatus)
 def status(state: StateDep) -> SystemStatus:
     """Состояние ядра; блок про `sbx` появляется, когда подключён провайдер."""
-    sbx = state.sbx_provider.sbx_info() if state.sbx_provider is not None else None
+    provider = state.sbx_provider
+    sbx = provider.sbx_info() if provider is not None else None
+    warning = provider.warning if provider is not None else None
     return SystemStatus(
         version=state.version,
         demo=state.demo,
@@ -56,7 +65,7 @@ def status(state: StateDep) -> SystemStatus:
         port=state.port,
         started_at=state.started_at,
         sbx=sbx,
-        warning=None,
+        warning=warning,
         dev_origin=state.config.dev_origin,
     )
 
