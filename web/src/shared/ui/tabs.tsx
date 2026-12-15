@@ -71,7 +71,7 @@ export function Tabs({
         role="tablist"
         aria-label={ariaLabel}
         onKeyDown={onKeyDown}
-        className="flex gap-1 border-b border-border"
+        className="flex gap-1 overflow-x-auto border-b border-border"
       >
         {items.map((item) => {
           const active = item.id === value
@@ -88,7 +88,7 @@ export function Tabs({
                 onChange(item.id)
               }}
               className={cn(
-                '-mb-px inline-flex cursor-pointer items-center gap-1.5 rounded-t-xs border-b-2 px-3 py-1.5 text-md font-medium transition-colors duration-120',
+                '-mb-px inline-flex flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-t-xs border-b-2 px-3 py-1.5 text-md font-medium transition-colors duration-120',
                 active
                   ? 'border-accent text-fg'
                   : 'border-transparent text-fg-muted hover:bg-surface-2 hover:text-fg',

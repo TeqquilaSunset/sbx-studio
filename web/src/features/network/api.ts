@@ -10,6 +10,7 @@ import type {
   DocumentSummary,
   LibraryApiPaths,
 } from '@/features/images/api-types'
+import { listImages, readImage } from '@/features/images/api'
 
 import type { NetworkGroupDocument } from './model'
 import {
@@ -99,10 +100,7 @@ export interface GroupListInfo {
  * и образов; расхождение контракта отмечено в отчёте задачи T-1.8.2.
  */
 export async function loadGroupListInfo(): Promise<GroupListInfo[]> {
-  const [{ listImages, readImage }, summaries] = await Promise.all([
-    import('@/features/images/api'),
-    listNetworkGroups(),
-  ])
+  const [summaries] = await Promise.all([listNetworkGroups()])
   const groups = await Promise.all(
     summaries.map(async (summary) => {
       try {

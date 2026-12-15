@@ -43,7 +43,7 @@ export interface ImageEditorProps {
   /** Имя файла образа (images/<имя>.yaml) */
   id: string
   /** Новый образ: документ пуст, сохранение создаёт файл */
-  isNew: boolean
+  isNew?: boolean
   onBack: () => void
 }
 
@@ -101,7 +101,7 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   }
 }
 
-export function ImageEditor({ id, isNew, onBack }: ImageEditorProps) {
+export function ImageEditor({ id, isNew = false, onBack }: ImageEditorProps) {
   const { t } = useTranslation('images')
   const query = useQuery({
     queryKey: ['library', 'images', 'image', id],
@@ -324,7 +324,7 @@ function ImageForm({
         </p>
       ) : null}
 
-      <div className="flex flex-col items-stretch gap-4 xl:flex-row">
+      <div className="flex flex-col items-stretch gap-4 2xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col">
           <Tabs
             items={tabItems}
@@ -375,7 +375,7 @@ function ImageForm({
           path={sourcePath}
           highlightLine={highlightLine}
           title={t('source.title')}
-          className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3 xl:w-[46%] xl:flex-none"
+          className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3 2xl:w-[46%] 2xl:flex-none"
         />
       </div>
     </form>

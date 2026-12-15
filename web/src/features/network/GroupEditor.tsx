@@ -32,7 +32,7 @@ export interface GroupEditorProps {
   /** Имя файла группы (groups/<имя>.yaml) */
   id: string
   /** Новая группа: документ пуст, сохранение создаёт файл */
-  isNew: boolean
+  isNew?: boolean
   onBack: () => void
 }
 
@@ -67,7 +67,7 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   }
 }
 
-export function GroupEditor({ id, isNew, onBack }: GroupEditorProps) {
+export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
   const { t } = useTranslation('network')
   const query = useQuery({
     queryKey: ['library', 'network', 'group', id],

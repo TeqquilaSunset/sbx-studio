@@ -4,6 +4,7 @@
 // Файл общий для features/network и features/images: мир библиотеки цельный.
 
 import { ApiError } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
 import type { Operation } from '@/shared/api/contracts'
 import type {
   DocumentEnvelope,
@@ -522,11 +523,21 @@ function saveValidationError(
   id: string,
   issues: ValidateResult['issues'],
 ): ApiError {
+  // Подробности в теле ошибки — ErrorBody из контракта каркаса: без null
+  const details: ErrorBody['details'] = issues.map((issue) => ({
+    ...(issue.file != null ? { file: issue.file } : {}),
+    ...(issue.key != null ? { key: issue.key } : {}),
+    ...(issue.line != null ? { line: issue.line } : {}),
+    ...(issue.column != null ? { column: issue.column } : {}),
+    code: issue.code,
+    ...(issue.params != null ? { params: issue.params } : {}),
+    ...(issue.hint != null ? { hint: issue.hint } : {}),
+  }))
   return new ApiError(400, {
     code: 'library.validation_failed',
     params: { file: `${kind}/${id}.yaml` },
     technical: 'mock: validation failed',
-    details: issues,
+    details,
     hints: [],
   })
 }
