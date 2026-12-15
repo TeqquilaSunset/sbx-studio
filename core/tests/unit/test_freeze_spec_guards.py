@@ -18,7 +18,7 @@ def test_spec_warns_on_entry_override() -> None:
     """Подмена точки входа печатает предупреждение — не остаётся незамеченной."""
     text = SPEC.read_text(encoding="utf-8")
     assert "WARNING: SBX_FREEZE_ENTRY is set" in text
-    assert 'print(' in text
+    assert "print(" in text
 
 
 def test_spec_fails_without_web_dist() -> None:
