@@ -33,10 +33,9 @@ describe('AppShell (каркас)', () => {
     expect(within(nav).getByRole('link', { name: 'Обзор' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Ключи' })).toBeInTheDocument()
 
-    // Демо-режим из SystemStatus демо-заглушки
-    expect(
-      await screen.findByText('Демо: без настоящего sbx'),
-    ).toBeInTheDocument()
+    // Демо-режим из SystemStatus демо-заглушки: в верхней строке и на обзоре
+    const demoMarks = await screen.findAllByText('Демо: без настоящего sbx')
+    expect(demoMarks.length).toBeGreaterThan(0)
 
     // Кнопка операций со счётчиком выполняющихся
     expect(

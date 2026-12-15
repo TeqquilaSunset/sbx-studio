@@ -7,11 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useOperation } from '@/shared/api/queries'
 import { ApiError } from '@/shared/api/client'
 
-import {
-  formatDateTime,
-  formatClock,
-  formatSize,
-} from '@/shared/lib/format'
+import { formatDateTime, formatClock, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import {
   ErrorCard,

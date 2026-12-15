@@ -7,10 +7,11 @@ import {
 
 import { AppRoot } from '@/app/root'
 import { GalleryPage } from '@/pages/gallery'
-import { HomePage } from '@/pages/home'
+import { OverviewPage } from '@/pages/overview'
 import { OperationsPage } from '@/pages/operations'
 import { OperationDetailPage } from '@/pages/operation-detail'
 import { PlaceholderPage } from '@/pages/placeholder'
+import { SettingsPage } from '@/pages/settings'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 
 // Пути разделов без готовых экранов — заглушка «Экран в разработке»
@@ -29,7 +30,6 @@ const placeholderPaths = [
   '/integrations/mcp',
   '/integrations/skills',
   '/integrations/volumes',
-  '/settings',
   '/settings/sbx',
 ] as const
 
@@ -44,10 +44,16 @@ function buildRouteTree() {
     ),
   })
 
-  const homeRoute = createRoute({
+  const overviewRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/',
-    component: HomePage,
+    component: OverviewPage,
+  })
+
+  const settingsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/settings',
+    component: SettingsPage,
   })
 
   // Витрина компонентов дизайн-системы (T-1.7.2)
@@ -78,7 +84,8 @@ function buildRouteTree() {
   )
 
   return rootRoute.addChildren([
-    homeRoute,
+    overviewRoute,
+    settingsRoute,
     galleryRoute,
     operationsRoute,
     operationDetailRoute,

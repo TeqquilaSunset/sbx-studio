@@ -86,7 +86,9 @@
     "connectionLost": "The core is restarting…",
     "connectionLostHint": "The connection will be restored automatically",
     "loadError": "Failed to load data",
-    "retry": "Retry"
+    "retry": "Retry",
+    "sbxMissing": "sbx not found",
+    "sbxMissingHint": "Check the sbx installation and path; sandbox and image details are unavailable"
   },
   "theme": {
     "light": "Light",

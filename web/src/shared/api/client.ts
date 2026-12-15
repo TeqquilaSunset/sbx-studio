@@ -227,7 +227,11 @@ export function createHttpApi(): SbxApi {
 
   // Типы ответов уже зафиксированы схемой; unwrap проверяет конверт ошибки
   const unwrap = async <T>(
-    call: () => Promise<{ data?: unknown; error?: unknown; response: Response }>,
+    call: () => Promise<{
+      data?: unknown
+      error?: unknown
+      response: Response
+    }>,
   ): Promise<T> => {
     const { data, error, response } = await call()
     if (error !== undefined || !response.ok) {

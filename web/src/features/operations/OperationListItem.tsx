@@ -73,9 +73,7 @@ export function OperationListItem({
 
   const progress = operation.progress
   const ratio =
-    progress && progress.total
-      ? (progress.done ?? 0) / progress.total
-      : null
+    progress && progress.total ? (progress.done ?? 0) / progress.total : null
 
   return (
     <div className="sbx-op-item" data-operation-id={operation.id}>

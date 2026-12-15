@@ -3,12 +3,15 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CircleAlert } from 'lucide-react'
 import type { i18n as I18nInstance } from 'i18next'
 
 import { useIsConnectionLost } from '@/shared/api/bridge'
 import { ApiError } from '@/shared/api/client'
 import type { ErrorBody, MessageCode, Params } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
+import { Banner } from '@/shared/ui/banner'
+import { StatusBadge } from '@/shared/ui/status-badge'
 
 const OPERATIONS_NS = 'operations'
 
@@ -225,5 +228,28 @@ export function PlaceholderSection({ title }: { title: string }) {
       <p className="sbx-muted m-0 text-sm">{t('states.placeholder')}</p>
       <p className="sbx-subtle m-0 text-sm">{t('states.placeholderHint')}</p>
     </div>
+  )
+}
+
+/** «sbx не найден»: ограниченный режим (FR-GEN-10); действие — по месту */
+export function SbxMissingState({ action }: { action?: ReactNode }) {
+  const { t } = useTranslation('shell')
+  return (
+    <Banner
+      icon={CircleAlert}
+      title={t('states.sbxMissing')}
+      description={t('states.sbxMissingHint')}
+      action={action}
+    />
+  )
+}
+
+/** Метка демо-режима: без настоящего sbx (10.12) */
+export function DemoMark() {
+  const { t } = useTranslation('shell')
+  return (
+    <StatusBadge tone="warning" variant="pill">
+      {t('demo')}
+    </StatusBadge>
   )
 }
