@@ -152,6 +152,46 @@ export function normalizeImageDocumentForSave(
   }
 }
 
+export interface WizardValues {
+  id: string
+  title: string
+  version: string
+  agentKind: AgentKind
+  agentRelease: string | null
+  tools: ImageToolEntry[]
+  groups: string[]
+  provider: string
+  autostart: boolean
+  port: number
+}
+
+/** Документ образа по полям мастера (5.2.5); сохраняется через normalizeImageDocumentForSave */
+export function wizardImageDocument(values: WizardValues): ImageDocument {
+  const release = values.agentRelease?.trim()
+  const provider = values.provider.trim()
+  return {
+    schema: 1,
+    title: values.title.trim(),
+    version: values.version.trim(),
+    agent: {
+      kind: values.agentKind,
+      release: values.agentKind === 'opencode' && release ? release : null,
+    },
+    tools: values.tools,
+    network: {
+      groups: values.groups,
+      allow: [],
+      deny: [],
+      hostServices: [],
+    },
+    env: {},
+    certificates: [],
+    provider: provider === '' ? null : provider,
+    server: { autostart: values.autostart, port: values.port },
+    instructions: null,
+  }
+}
+
 /** Имя образа — имя файла: буквы, цифры, дефисы, длина 2-41 (5.2.5) */
 export function isValidImageId(id: string): boolean {
   return /^[a-zA-Z0-9-]{2,41}$/.test(id)

@@ -2,7 +2,6 @@
 // сеть, переменные. Каждый таб получает черновик документа и функцию правки;
 // проверка полей — при вводе (FR-IMG-05), тексты ошибок — из словаря.
 
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
@@ -18,14 +17,9 @@ import { listNetworkGroups } from '@/features/network/api'
 import { HostLines } from '@/features/network/HostLines'
 import { checkHostService, type HostRule } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
-import {
-  toolEntryName,
-  toolEntryParams,
-  isValidEnvName,
-  type ImageDocument,
-  type ImageToolEntry,
-} from './model'
+import { isValidEnvName, type ImageDocument } from './model'
 import { TextArea } from './TextArea'
+import { ToolsEditor } from './ToolsEditor'
 
 /** Общий вид пропсов вкладки: черновик и точечная правка */
 export interface TabProps {
@@ -197,182 +191,18 @@ export function AgentTab({ draft, patch }: TabProps) {
   )
 }
 
-// --- Инструменты: имя или {имя: параметры}, порядок как в файле ---
-
-interface ToolRowProps {
-  entry: ImageToolEntry
-  index: number
-  duplicate: boolean
-  onChange: (entry: ImageToolEntry) => void
-  onRemove: () => void
-}
-
-function ToolRow({
-  entry,
-  index,
-  duplicate,
-  onChange,
-  onRemove,
-}: ToolRowProps) {
-  const { t } = useTranslation('images')
-  const name = toolEntryName(entry)
-  const params = toolEntryParams(entry)
-  const hasParams = entry !== null && typeof entry === 'object'
-
-  // Текст параметров: правка пользователя действует, пока не изменилась
-  // сама запись; иначе текст выводится из документа
-  const serialised = hasParams ? JSON.stringify(params) : ''
-  const [edit, setEdit] = useState<{
-    serialised: string
-    raw: string
-    valid: boolean
-  } | null>(null)
-  const rawParams =
-    edit?.serialised === serialised
-      ? edit.raw
-      : hasParams
-        ? JSON.stringify(params, null, 2)
-        : ''
-
-  const isPlainObject = (value: unknown): boolean =>
-    value !== null && typeof value === 'object' && !Array.isArray(value)
-
-  const paramsInvalid =
-    rawParams.trim() !== '' &&
-    (edit?.serialised === serialised ? !edit.valid : !isPlainObject(params))
-
-  const applyParams = (text: string) => {
-    if (text.trim() === '') {
-      setEdit({ serialised, raw: text, valid: true })
-      onChange(name)
-      return
-    }
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(text)
-    } catch {
-      parsed = null
-    }
-    const valid = isPlainObject(parsed)
-    setEdit({ serialised, raw: text, valid })
-    if (valid) {
-      onChange({ [name]: parsed })
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-1 rounded-sm border border-border p-2">
-      <div className="flex items-start gap-2">
-        <Field
-          label={
-            <span className="sr-only">
-              {t('editor.toolNameLabel', { number: index + 1 })}
-            </span>
-          }
-          error={duplicate ? t('editor.toolDuplicate', { name }) : undefined}
-          className="w-56 flex-none"
-        >
-          <Input
-            mono
-            value={name}
-            aria-invalid={duplicate ? true : undefined}
-            onChange={(event) => {
-              const nextName = event.target.value
-              onChange(
-                hasParams && params !== null
-                  ? { [nextName]: params }
-                  : nextName,
-              )
-            }}
-          />
-        </Field>
-        {!hasParams ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-1"
-            onClick={() => onChange({ [name]: {} })}
-          >
-            {t('editor.toolAddParams')}
-          </Button>
-        ) : null}
-        <Button variant="ghost" size="sm" className="mt-1" onClick={onRemove}>
-          <X aria-hidden />
-          <span className="sr-only">
-            {t('editor.toolRemove', { name, number: index + 1 })}
-          </span>
-        </Button>
-      </div>
-      {hasParams ? (
-        <Field
-          label={
-            <span className="sr-only">
-              {t('editor.toolParamsLabel', { name })}
-            </span>
-          }
-          hint={t('editor.toolParamsHint')}
-          error={paramsInvalid ? t('editor.toolParamsInvalid') : undefined}
-        >
-          <TextArea
-            mono
-            rows={3}
-            value={rawParams}
-            aria-invalid={paramsInvalid ? true : undefined}
-            onChange={(event) => applyParams(event.target.value)}
-          />
-        </Field>
-      ) : null}
-    </div>
-  )
-}
+// --- Инструменты: каталог, порядок слоёв, версия и параметры ---
 
 export function ToolsTab({ draft, patch }: TabProps) {
   const { t } = useTranslation('images')
-  const names = draft.tools.map(toolEntryName)
   return (
-    <div className="flex max-w-xl flex-col gap-4">
+    <div className="flex max-w-[680px] flex-col gap-3">
+      <ToolsEditor
+        heading={t('editor.toolsTitle')}
+        tools={draft.tools}
+        onChange={(tools) => patch({ tools })}
+      />
       <p className="sbx-muted m-0 text-md">{t('editor.toolsHint')}</p>
-      <div className="flex flex-col gap-2">
-        {draft.tools.map((entry, index) => (
-          <ToolRow
-            key={index}
-            entry={entry}
-            index={index}
-            duplicate={names.indexOf(names[index] ?? '') !== index}
-            onChange={(next) => {
-              const tools = [...draft.tools]
-              tools[index] = next
-              patch({ tools })
-            }}
-            onRemove={() =>
-              patch({
-                tools: draft.tools.filter((_, current) => current !== index),
-              })
-            }
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {['dotnet', 'python', 'node'].map((tool) => (
-          <Button
-            key={tool}
-            variant="secondary"
-            size="sm"
-            onClick={() => patch({ tools: [...draft.tools, tool] })}
-          >
-            <Plus aria-hidden />
-            {tool}
-          </Button>
-        ))}
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => patch({ tools: [...draft.tools, ''] })}
-        >
-          <Plus aria-hidden />
-          {t('editor.toolCustom')}
-        </Button>
-      </div>
     </div>
   )
 }
