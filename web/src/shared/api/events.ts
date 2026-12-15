@@ -8,6 +8,7 @@ import type { QueryClient } from '@tanstack/react-query'
 
 import type { EventConnectionState, EventsConnection, SbxApi } from './client'
 import type {
+  DaemonLogEventData,
   LoginEventData,
   NotifyData,
   Operation,
@@ -30,6 +31,7 @@ export const queryKeys = {
 export type LogListener = (line: LogLine) => void
 export type ResyncListener = () => void
 export type LoginEventListener = (event: LoginEventData) => void
+export type DaemonLogEventListener = (event: DaemonLogEventData) => void
 
 /** Шина событий входа: вывод терминала и смена состояния сессии (тема `login`) */
 export class LoginEventBus {
@@ -43,6 +45,22 @@ export class LoginEventBus {
   }
 
   publish(event: LoginEventData) {
+    this.listeners.forEach((listener) => listener(event))
+  }
+}
+
+/** Шина новых строк журнала демона (тема `daemon.log`, FR-DIA-03) */
+export class DaemonLogEventBus {
+  private listeners = new Set<DaemonLogEventListener>()
+
+  subscribe(listener: DaemonLogEventListener): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  publish(event: DaemonLogEventData) {
     this.listeners.forEach((listener) => listener(event))
   }
 }
@@ -120,6 +138,7 @@ export interface EventBridge {
   connection: EventsConnection
   logBus: OperationLogBus
   loginBus: LoginEventBus
+  daemonLogBus: DaemonLogEventBus
   connectionStore: ConnectionStore
   /** Последний полученный seq — для переподключения с `since` */
   getLastSeq(): number | null
@@ -151,6 +170,7 @@ export function applyOperation(
 export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
   const logBus = new OperationLogBus()
   const loginBus = new LoginEventBus()
+  const daemonLogBus = new DaemonLogEventBus()
   const connectionStore = new ConnectionStore()
   const connection = api.connectEvents()
 
@@ -197,6 +217,18 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
           }
           break
         }
+        case 'daemon.log': {
+          // Ядро публикует новые строки: data = {lines: [{n, text}]}
+          const payload = event.data as Partial<DaemonLogEventData> | null
+          if (
+            payload &&
+            typeof payload === 'object' &&
+            Array.isArray(payload.lines)
+          ) {
+            daemonLogBus.publish({ lines: payload.lines })
+          }
+          break
+        }
       }
     },
     onReset() {
@@ -217,6 +249,7 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
     connection,
     logBus,
     loginBus,
+    daemonLogBus,
     connectionStore,
     getLastSeq: () => connection.getLastSeq(),
     close: () => connection.close(),

@@ -87,6 +87,11 @@ export interface LoginEventData {
   text?: string
 }
 
+/** Событие темы `daemon.log`: новые строки журнала демона */
+export interface DaemonLogEventData {
+  lines: DaemonLogLine[]
+}
+
 /** Настройки приложения (5.4); имена полей — camelCase */
 export type Settings = components['schemas']['Settings']
 
@@ -207,6 +212,7 @@ export type EventKind =
   | 'system.status'
   | 'notify'
   | 'login'
+  | 'daemon.log'
 
 export interface NotifyData {
   level: 'info' | 'warning' | 'error'

@@ -127,6 +127,23 @@ describe('wireEvents', () => {
     bridge.close()
   })
 
+  it('daemon.log раздаёт новые строки журнала демона подписчикам шины', async () => {
+    const { bridge, connection } = await setup()
+    const received: Array<{ n: number; text: string }> = []
+    const unsubscribe = bridge.daemonLogBus.subscribe((event) =>
+      received.push(...event.lines),
+    )
+
+    connection.emit('daemon.log', undefined, {
+      lines: [{ n: 100, text: 'daemon line' }],
+    })
+    connection.emit('daemon.log', undefined, { lines: 'bad' })
+
+    expect(received).toEqual([{ n: 100, text: 'daemon line' }])
+    unsubscribe()
+    bridge.close()
+  })
+
   it('reset соединения инвалидирует операции, статус и оповещает шину', async () => {
     const { qc, bridge, connection } = await setup()
     const resync = vi.fn()
