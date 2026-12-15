@@ -4,7 +4,11 @@
 # Остальные песочницы (dotnet10, sbx-kit-builder), шаблоны и ключи не трогаются.
 #
 # Запуск (только из корня рабочего дерева, sbx установлен):
-#   uv run --no-project --python 3.12 python tools/checks/ch17_cancel/run.py
+#   uv run --project core python -u tools/checks/ch17_cancel/run.py
+# (ProcessRunner тянет зависимости ядра, например psutil, поэтому --project core)
+# Для отмены середины сборки сборка должна идти: задай BUILDX_BUILDER на
+# сборщик с драйвером docker-container и некэшированный кит в SBX_KIT_DIR
+# (см. tools/checks/builder_driver/RESULTS.md).
 
 from __future__ import annotations
 
