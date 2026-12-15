@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,7 @@ from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import OperationStatus, StepStatus
 from sbx_studio.render.operations import RenderService, _checkpoint
-from sbx_studio.render.ports import LibraryChecker
+from sbx_studio.render.ports import AssetFetcher, AssetRef, LibraryChecker
 from sbx_studio.shared.problems import CodeError, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 
@@ -54,14 +55,14 @@ def net_group() -> NetworkGroup:
     return NetworkGroup(schema_version=1, title="Net", hosts=["a.example.com:443"])
 
 
-def make_engine(tmp_path: Path) -> OperationEngine:
+def make_engine(tmp_path: Path, cancel_grace: float = 0.3) -> OperationEngine:
     """Настоящий двигатель операций с журналом во временном каталоге."""
     return OperationEngine(
         EventBus(),
         OperationLogs(tmp_path),
         OperationHistory(tmp_path),
         SecretScrubber(),
-        cancel_grace=0.3,
+        cancel_grace=cancel_grace,
     )
 
 
@@ -70,7 +71,7 @@ def make_service(
     library: FakeLibrary | None = None,
     engine: OperationEngine | None = None,
     asset_store: FakeStore | None = None,
-    asset_fetcher: FakeFetcher | None = None,
+    asset_fetcher: AssetFetcher | None = None,
     metadata_fetcher: FakeMetadata | None = None,
     library_checker: LibraryChecker | None = None,
 ) -> RenderService:
@@ -401,6 +402,49 @@ async def test_cancel_marks_interrupted(tmp_path: Path) -> None:
     assert final.status is OperationStatus.INTERRUPTED
     assert final.error is not None
     assert final.error.code == "op.cancelled"
+
+
+class SlowFetcher:
+    """Загрузчик, который об отмене операции не знает: «качает» долго."""
+
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.cancelled = False
+
+    async def fetch(self, asset: AssetRef, destination: Path) -> Path:
+        self.started.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+        return destination
+
+
+async def test_cancel_during_asset_download_is_prompt(tmp_path: Path) -> None:
+    """Отмена во время загрузки ассета вступает в силу сразу, не пощадой движка (NFR-REL-01).
+
+    До правки: точка отмены стояла только между ассетами, и пока загрузчик
+    «качал» (имитация демо-режима — 7 секунд на ассет), операция ждала; статус
+    «прервано» появлялся, лишь когда движок по истечении льготного времени
+    снимал задачу. Льгота здесь — настоящая (5 секунд), предел — втрое меньше.
+    """
+    engine = make_engine(tmp_path, cancel_grace=5.0)
+    fetcher = SlowFetcher()
+    service = make_service(tmp_path, engine=engine, asset_fetcher=fetcher)
+    operation = await service.submit_render("ops")
+    await asyncio.wait_for(fetcher.started.wait(), timeout=10)
+
+    started = time.monotonic()
+    engine.cancel(operation.id)
+    final = await engine.wait_terminal(operation.id, timeout=15)
+    elapsed = time.monotonic() - started
+
+    assert final.status is OperationStatus.INTERRUPTED
+    assert final.error is not None
+    assert final.error.code == "op.cancelled"
+    assert fetcher.cancelled is True  # «загрузка» снята, а не брошена
+    assert elapsed < 2.0
 
 
 async def test_checkpoint_raises_on_cancel() -> None:

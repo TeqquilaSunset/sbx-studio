@@ -404,7 +404,7 @@ async def _place_assets(
                 await asyncio.to_thread(shutil.copyfile, cached, destination)
                 await ctx.log(f"asset {asset.target}: copied from cache")
             elif service._asset_fetcher is not None:
-                await service._asset_fetcher.fetch(asset, destination)
+                await _fetch_asset(ctx, service._asset_fetcher, asset, destination)
                 await ctx.log(f"asset {asset.target}: downloaded")
             else:
                 missing += 1
@@ -414,6 +414,30 @@ async def _place_assets(
                 )
         ctx.progress(done=index, total=total, unit="asset")
     return missing
+
+
+async def _fetch_asset(
+    ctx: OperationContext, fetcher: AssetFetcher, asset: AssetRef, destination: Path
+) -> None:
+    """Загрузка ассета не задерживает отмену: снимается, как только отмена пришла.
+
+    Загрузчик об отмене операции не знает — у него нет контекста. Без гонки с
+    событием отмены точка отмены стояла бы только между ассетами: имитация
+    демо-режима «качает» ассет 7 секунд, и отменённая операция дожидалась бы
+    льготного таймера движка. Недописанный файл загрузчик убирает сам.
+    """
+    fetch = asyncio.ensure_future(fetcher.fetch(asset, destination))
+    cancelled = asyncio.ensure_future(ctx.cancel.wait())
+    try:
+        await asyncio.wait({fetch, cancelled}, return_when=asyncio.FIRST_COMPLETED)
+        if ctx.cancel.is_set():
+            await _checkpoint(ctx)
+        await fetch
+    finally:
+        # Осиротевших задач не остаётся ни при отмене операции, ни при снятии обработчика
+        for task in (fetch, cancelled):
+            task.cancel()
+        await asyncio.gather(fetch, cancelled, return_exceptions=True)
 
 
 async def _locate_valid(store: AssetStore, asset: AssetRef) -> Path | None:
