@@ -391,6 +391,17 @@ CH-20…CH-25 выполнены 14.12.2026 на стенде Nexus Repository 3
 | NFR-A11Y-01 | Полная работа с клавиатуры; видимый фокус; палитра команд | `web/src/features/shell/AppShell.test.tsx`, `web/src/shared/ui/operations.test.tsx`, `web/e2e/network.spec.ts`, `web/e2e/settings-overview.spec.ts` (проход клавиатурой); сквозные сценарии против настоящего ядра — `web/e2e/real/`; полный проход F-01…F-05 по всем экранам — этап 2 |
 | NFR-MAINT-04 | Сквозные тесты интерфейса на F-01…F-05 в демо-режиме | `web/e2e/*.spec.ts` (smoke, shell, network, images, settings-overview — на заглушке API); сквозные в демо-режиме против настоящего ядра (T-1.9.5) — `web/e2e/real/*.spec.ts` (14 сценариев × ru/en, `pnpm e2e:real`): вход, оболочка, сеть, образы, операции с отменой не дольше 5 с, обзор, внешняя правка, настройки |
 
+### Этап 2 — закрыто к 16.12.2026
+
+Заполняется по мере слайсов этапа 2; чем подтверждено — тесты и сквозные сценарии.
+
+| Требование | Задачи | Чем подтверждено |
+|---|---|---|
+| FR-DIA-01, FR-DIA-02, FR-DIA-06, FR-GEN-03; ядро FR-DIA-03 | T-2.1.10, T-2.1.11, T-2.1.12 (ядро), T-2.1.13 | `core/tests/unit/diagnostics/`, `core/tests/contract/test_diagnostics_contract.py`, `core/tests/unit/sbx/test_error_catalog.py`, `core/tests/security/test_ops_secrets.py` (вывод CLI скрывается в теле ошибки), `web/e2e/real/80-diagnostics.spec.ts`; экран журнала демона — T-2.1.12 (продолжение) |
+| FR-ONB-04 (ядро и виджет входа) | T-2.1.5 | `core/tests/unit/platform/test_pty.py`, `core/tests/unit/diagnostics/test_login_service.py`, `core/tests/contract/test_login_api.py`, `web/e2e/real/75-login.spec.ts`; шаг мастера — T-2.1.2 |
+| FR-IMG-02, FR-IMG-04, FR-GEN-08 (формы образа) | T-2.2.3, T-2.2.4 | `core/tests/contract/test_catalog_contract.py`, `web/src/features/images/ToolsTab.test.tsx`, `ToolParams.test.tsx`, `ImageWizard.test.tsx`, `web/e2e/real/30-images.spec.ts` |
+| NFR-SEC-13 (совет «Доктора» по телеметрии) | T-2.1.10 | строка `telemetry` в `core/sbx_studio/diagnostics/health.py`, `core/tests/unit/diagnostics/test_providers.py` |
+
 ### Вне этапа
 
 | Требование | Что требуется (кратко) | Чем проверено |
