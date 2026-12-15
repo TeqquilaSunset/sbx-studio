@@ -24,7 +24,8 @@ export function ApiErrorCard({
   namespaces = ['network'],
   className,
 }: ApiErrorCardProps) {
-  const { t, i18n } = useTranslation()
+  // Подписи секций — из ui (дизайн-система); коды ошибок — из словарей экранов
+  const { t, i18n } = useTranslation('ui')
   const first = namespaces[0] ?? 'network'
   return (
     <section
@@ -45,7 +46,7 @@ export function ApiErrorCard({
       {error.details && error.details.length > 0 ? (
         <div className="flex flex-col gap-1">
           <p className="m-0 text-md font-medium text-fg-muted">
-            {t('ui:errorCard.why')}
+            {t('errorCard.why')}
           </p>
           <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-md">
             {error.details.map((detail, index) => (
@@ -65,7 +66,7 @@ export function ApiErrorCard({
       {error.hints && error.hints.length > 0 ? (
         <div className="flex flex-col gap-1">
           <p className="m-0 text-md font-medium text-fg-muted">
-            {t('ui:errorCard.whatToDo')}
+            {t('errorCard.whatToDo')}
           </p>
           <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-md">
             {error.hints.map((hint) => (
