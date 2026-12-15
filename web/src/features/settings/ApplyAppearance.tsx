@@ -1,11 +1,13 @@
 // Первичное применение оформления из настроек ядра (сводка каркаса, п. 1):
 // тема, акцент и язык приходят с сервера и применяются после первой загрузки
-// настроек. До ответа действуют атрибуты <html> из index.html (CSP, 10.4.3).
+// настроек. До ответа действует тема из index.html и язык ОС, поставленный
+// при старте интерфейса (NFR-L10N-01, CSP 10.4.3).
 // Дальнейшие смены — только через useAppearanceActions: повторных применений
 // из кеша нет, чтобы не перебивать выбор пользователя.
 
 import { useEffect, useRef } from 'react'
 
+import { osLanguage } from '@/app/i18n'
 import { useSettings } from '@/shared/api/queries'
 import { useAccent, useTheme } from '@/shared/lib/theme-context'
 import { useLanguage } from '@/shared/lib/language'
@@ -24,9 +26,8 @@ export function ApplyAppearance() {
     applied.current = true
     setTheme(data.theme)
     setAccent(data.accent)
-    if (data.language === 'ru' || data.language === 'en') {
-      setLanguage(data.language)
-    }
+    // NFR-L10N-01: язык по умолчанию — язык ОС («auto»); явные ru/en побеждают
+    setLanguage(data.language === 'auto' ? osLanguage() : data.language)
   }, [settings.data, setTheme, setAccent, setLanguage])
 
   return null

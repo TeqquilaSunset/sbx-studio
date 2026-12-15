@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 
+// NFR-L10N-01: язык интерфейса по умолчанию — язык ОС; в этих сценариях
+// локаль браузера зафиксирована как русская, тексты проверяются на русском.
+test.use({ locale: 'ru-RU' })
+
 // Сквозные сценарии T-1.8.1/T-1.8.5 на режиме-заглушке (VITE_API_MODE=mock):
 // тема и язык без перезагрузки, добавление библиотеки, переход на журнал
 // с обзора, проход клавиатурой.
@@ -39,13 +43,36 @@ test('настройки: тема и язык применяются без п�
   expect(await noReloadKept(page)).toBe(true)
 })
 
+test('настройки: корневая папка рабочих папок сохраняется (FR-APP-02)', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  const section = page.getByRole('region', { name: 'Рабочие папки' })
+  const field = section.getByLabel('Корневая папка новых рабочих папок')
+  await expect(field).toHaveValue('')
+
+  await field.fill('C:/sbx-e2e/workspaces')
+  const save = section.getByRole('button', { name: 'Сохранить' })
+  await save.click()
+  // После сохранения черновик совпадает со значением: кнопка неактивна
+  await expect(save).toBeDisabled()
+  await expect(field).toHaveValue('C:/sbx-e2e/workspaces')
+
+  // Очистка — «по умолчанию»
+  await field.fill('')
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(save).toBeDisabled()
+  await expect(field).toHaveValue('')
+})
+
 test('настройки: библиотека добавляется в список', async ({ page }) => {
   await page.goto('/settings')
   await expect(
     page.getByRole('heading', { name: 'Библиотеки образов' }),
   ).toBeVisible()
 
-  await page.getByLabel('Папка').fill('C:/sbx-e2e/library')
+  await page.getByLabel('Папка', { exact: true }).fill('C:/sbx-e2e/library')
   await page.getByRole('button', { name: 'Создать новую' }).click()
 
   // Новая строка таблицы: имя по умолчанию — имя папки. Ячейку имени ищем
@@ -86,7 +113,7 @@ test('настройки: полный проход клавиатурой с в
   ).toBeVisible()
 
   // Папка заполнена: кнопки добавления активны и входят в обход
-  await page.getByLabel('Папка').fill('C:/sbx-e2e/library')
+  await page.getByLabel('Папка', { exact: true }).fill('C:/sbx-e2e/library')
   // Обход содержимого экрана начинается с первого элемента формы настроек
   await page.getByLabel('Язык').focus()
 

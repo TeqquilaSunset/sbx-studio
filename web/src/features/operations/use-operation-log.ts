@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api } from '@/shared/api'
 import type { LogLine, OperationStatus } from '@/shared/api/contracts'
-import { useBridge } from '@/shared/api/bridge'
+import { useBridge } from '@/shared/api/bridge-context'
 import { useOperation } from '@/shared/api/queries'
 
 const PAGE_SIZE = 1000

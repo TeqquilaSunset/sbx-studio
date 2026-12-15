@@ -2,7 +2,8 @@
 // исходник YAML (только чтение) — один документ. Внешняя часть читает документ
 // запросом, внутренняя форма держит черновик в состоянии (setState только в
 // обработчиках); ошибки сохранения — по строкам и полям; проверки — на вкладке
-// «Проверки».
+// «Проверки». Внешнее изменение файла при несохранённых правках — баннер
+// с различиями (FR-LIB-06).
 
 import { ArrowLeft } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -10,15 +11,22 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError } from '@/shared/api'
-import type { ErrorBody } from '@/shared/api/contracts'
+import type {
+  DocumentEnvelope,
+  ErrorBody,
+  SourceFile,
+} from '@/shared/api/contracts'
+import { DiffDialog } from '@/shared/ui/diff-dialog'
 import { ErrorState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { Tabs } from '@/shared/ui/tabs'
 
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { issueText } from '@/features/network/issue-text'
+import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
+import { useExternalChange } from '@/features/library/use-external-change'
 
-import { readImage, saveImage } from './api'
+import { readImage, readFileSource, saveImage } from './api'
 import { ChecksTab } from './ChecksTab'
 import {
   AgentTab,
@@ -26,12 +34,12 @@ import {
   GeneralTab,
   NetworkTab,
   ToolsTab,
-  networkListsHaveErrors,
 } from './ImageEditorTabs'
 import {
   emptyImageDocument,
   isValidEnvName,
   isValidImageVersion,
+  networkListsHaveErrors,
   normalizeImageDocument,
   normalizeImageDocumentForSave,
   toolEntryName,
@@ -101,11 +109,23 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   }
 }
 
+/** Загрузка редактора: документ той версии, с которой прочитан исходник */
+interface ImageLoad {
+  envelope: DocumentEnvelope
+  /** Исходник файла; null — прочитать не удалось */
+  source: SourceFile | null
+}
+
 export function ImageEditor({ id, isNew = false, onBack }: ImageEditorProps) {
   const { t } = useTranslation('images')
   const query = useQuery({
     queryKey: ['library', 'images', 'image', id],
-    queryFn: () => readImage(id),
+    queryFn: async (): Promise<ImageLoad> => {
+      const envelope = await readImage(id)
+      // Исходник той же версии — база различий при внешнем изменении (FR-LIB-06)
+      const source = await readFileSource(`images/${id}.yaml`).catch(() => null)
+      return { envelope, source }
+    },
     enabled: !isNew,
   })
 
@@ -116,6 +136,7 @@ export function ImageEditor({ id, isNew = false, onBack }: ImageEditorProps) {
         isNew
         initial={emptyImageDocument('')}
         initialHash={undefined}
+        initialSource={null}
         onBack={onBack}
       />
     )
@@ -153,8 +174,9 @@ export function ImageEditor({ id, isNew = false, onBack }: ImageEditorProps) {
   return (
     <ImageForm
       id={id}
-      initial={normalizeImageDocument(query.data.document)}
-      initialHash={query.data.hash}
+      initial={normalizeImageDocument(query.data.envelope.document)}
+      initialHash={query.data.envelope.hash}
+      initialSource={query.data.source}
       onBack={onBack}
     />
   )
@@ -165,6 +187,8 @@ interface ImageFormProps {
   isNew?: boolean
   initial: ImageDocument
   initialHash?: string
+  /** Исходник версии, из которой загружена форма (для различий) */
+  initialSource: SourceFile | null
   onBack: () => void
 }
 
@@ -173,6 +197,7 @@ function ImageForm({
   isNew = false,
   initial,
   initialHash,
+  initialSource,
   onBack,
 }: ImageFormProps) {
   const { t, i18n } = useTranslation('images')
@@ -180,15 +205,49 @@ function ImageForm({
 
   const [draft, setDraft] = useState<ImageDocument>(initial)
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
+  // Исходник версии, из которой загружена форма: база диалога различий
+  const [baseText, setBaseText] = useState<string | null>(
+    initialSource?.content ?? null,
+  )
   const [tab, setTab] = useState<TabId>('general')
   const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
   const [serverIssues, setServerIssues] = useState<ServerIssues | null>(null)
   const [saveError, setSaveError] = useState<ErrorBody | null>(null)
   const [highlightLine, setHighlightLine] = useState<number | null>(null)
+  const [diffOpen, setDiffOpen] = useState(false)
 
   const sourcePath = `images/${id}.yaml`
 
+  // FR-LIB-06: файл изменён вне приложения — баннер при несохранённых правках
+  const { external, keepMine, reload, markLoaded } = useExternalChange({
+    isNew,
+    currentHash: initialHash,
+    currentDocument: initial,
+    currentSource: initialSource,
+    dirty,
+    onLoadVersion: (version) => {
+      setDraft(
+        normalizeImageDocument(
+          version.document as unknown as Record<string, unknown>,
+        ),
+      )
+      setBaseHash(version.hash)
+      setBaseText(version.source?.content ?? null)
+      setDirty(false)
+      setServerIssues(null)
+    },
+  })
+
+  // Текущий файл для диалога различий; ключ и источник — как у SourcePanel
+  const currentSource = useQuery({
+    queryKey: ['library', 'source', sourcePath],
+    queryFn: () => readFileSource(sourcePath),
+    enabled: diffOpen,
+  })
+
   const patch = (changes: Partial<ImageDocument>) => {
+    setDirty(true)
     setDraft((current) => ({ ...current, ...changes }))
     setServerIssues(null)
   }
@@ -241,6 +300,16 @@ function ImageForm({
       )
       setDraft(normalizeImageDocument(saved.document))
       setBaseHash(saved.hash)
+      setDirty(false)
+      markLoaded(saved.hash)
+      // Исходник сохранённой версии — база будущих различий; хеш проверяется:
+      // файл мог измениться снаружи между записью и чтением
+      try {
+        const source = await readFileSource(sourcePath)
+        setBaseText(source.hash === saved.hash ? source.content : null)
+      } catch {
+        setBaseText(null)
+      }
       // Результат прежней проверки больше не соответствует документу
       queryClient.removeQueries({
         queryKey: ['library', 'images', id, 'validate'],
@@ -304,6 +373,14 @@ function ImageForm({
       </div>
       <p className="sbx-mono sbx-muted m-0 text-base">{sourcePath}</p>
 
+      {external ? (
+        <ExternalChangeBanner
+          file={sourcePath}
+          onShowDiff={() => setDiffOpen(true)}
+          onReload={reload}
+          onKeepMine={keepMine}
+        />
+      ) : null}
       {saveError ? (
         <ApiErrorCard
           title={t('editor.saveFailed')}
@@ -378,6 +455,17 @@ function ImageForm({
           className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3 2xl:w-[46%] 2xl:flex-none"
         />
       </div>
+
+      <DiffDialog
+        open={diffOpen}
+        onClose={() => setDiffOpen(false)}
+        path={sourcePath}
+        baseText={baseText}
+        currentText={currentSource.data?.content ?? null}
+        loading={currentSource.isPending}
+        error={currentSource.isError}
+        onRetry={() => void currentSource.refetch()}
+      />
     </form>
   )
 }

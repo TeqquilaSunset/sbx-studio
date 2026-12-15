@@ -11,7 +11,7 @@ import { useOperations } from '@/shared/api/queries'
 import type { Operation } from '@/shared/api/contracts'
 
 import { EmptyState, ErrorState, LoadingState } from './states'
-import { useShellUi } from './shell-ui-context'
+import { useShellUi } from './shell-ui-state'
 import { OperationListItem } from '@/features/operations/OperationListItem'
 
 const FINISHED_LIMIT = 6

@@ -1,5 +1,6 @@
 // Тесты редактора сетевой группы: проверка хоста при вводе, ошибки
-// сохранения по строкам, отказ в удалении используемой группы (FR-LIB-03/04).
+// сохранения по строкам, отказ в удалении используемой группы (FR-LIB-03/04),
+// внешнее изменение файла при несохранённых правках (FR-LIB-06).
 
 import { useState } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -10,7 +11,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
-import { mockListGroups, resetMockLibrary } from '@/shared/api/mock/world'
+import {
+  editExternalDocument,
+  mockListGroups,
+  resetMockLibrary,
+} from '@/shared/api/mock/world'
 import { GroupEditor } from './GroupEditor'
 import { HostLines } from './HostLines'
 
@@ -148,5 +153,135 @@ describe('GroupEditor — существующая группа', () => {
     expect(mockListGroups().map((summary) => summary.id)).not.toContain(
       'local-tools',
     )
+  })
+})
+
+describe('GroupEditor — внешнее изменение файла (FR-LIB-06)', () => {
+  /** Редактор с доступом к кешу: правка файла снаружи и перечитывание */
+  function renderEditor() {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <GroupEditor id="opencode" onBack={() => {}} />
+      </QueryClientProvider>,
+    )
+    return client
+  }
+
+  /** Правит файл мимо формы и сообщает о изменении, как ядро (10.7.5) */
+  async function editOutside(client: QueryClient, title: string) {
+    editExternalDocument('group', 'opencode', (doc) => {
+      doc['title'] = title
+    })
+    await client.invalidateQueries({ queryKey: ['library'] })
+  }
+
+  it('чистая форма тихо подгружает изменённый файл, баннера нет', async () => {
+    const client = renderEditor()
+    expect(await screen.findByLabelText('Название')).toHaveValue('OpenCode')
+
+    await editOutside(client, 'Внешняя версия')
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
+    )
+    expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('при несохранённых правках баннер показывается, правки не тронуты', async () => {
+    const user = userEvent.setup()
+    const client = renderEditor()
+    const title = await screen.findByLabelText('Название')
+    await user.type(title, 'Моя правка')
+
+    await editOutside(client, 'Внешняя версия')
+
+    expect(
+      await screen.findByText(/изменён вне приложения/),
+    ).toBeInTheDocument()
+    // Правки остались в форме, версия из файла не подставлена
+    expect(screen.getByLabelText('Название')).toHaveValue('OpenCodeМоя правка')
+  })
+
+  it('«Показать различия» открывает диалог с удалёнными и добавленными строками', async () => {
+    const user = userEvent.setup()
+    const client = renderEditor()
+    await user.type(await screen.findByLabelText('Название'), 'Моя правка')
+    await editOutside(client, 'Внешняя версия')
+    await screen.findByText(/изменён вне приложения/)
+
+    await user.click(screen.getByRole('button', { name: 'Показать различия' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Различия: groups/opencode.yaml',
+    })
+    // Версия формы удалена, версия из файла добавлена; порядок строк сохранён
+    expect(within(dialog).getByText('title: OpenCode')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('title: Внешняя версия'),
+    ).toBeInTheDocument()
+    // Итог различий для экранного диктора
+    expect(
+      within(dialog).getByText(/добавлено 1, удалено 1/),
+    ).toBeInTheDocument()
+  })
+
+  it('«Перезагрузить» после подтверждения загружает версию из файла', async () => {
+    const user = userEvent.setup()
+    const client = renderEditor()
+    await user.type(await screen.findByLabelText('Название'), 'Моя правка')
+    await editOutside(client, 'Внешняя версия')
+    await screen.findByText(/изменён вне приложения/)
+
+    await user.click(screen.getByRole('button', { name: 'Перезагрузить' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Перезагрузить groups/opencode.yaml?',
+    })
+    expect(
+      within(dialog).getByText('несохранённые правки формы'),
+    ).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Перезагрузить' }),
+    )
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
+    )
+    expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
+    // Диалог подтверждения закрыт, баннер скрыт
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('«Оставить мои правки» закрывает баннер; сохранение даёт 409 library.file_changed', async () => {
+    const user = userEvent.setup()
+    const client = renderEditor()
+    await user.type(await screen.findByLabelText('Название'), 'Моя правка')
+    await editOutside(client, 'Внешняя версия')
+    await screen.findByText(/изменён вне приложения/)
+
+    await user.click(
+      screen.getByRole('button', { name: 'Оставить мои правки' }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/изменён вне приложения/),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText('Название')).toHaveValue('OpenCodeМоя правка')
+
+    // Сохранение поверх внешней версии: ядро отвечает 409, карточка ошибки
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(
+      await screen.findByText(
+        /Файл groups\/opencode\.yaml изменён вне приложения/,
+      ),
+    ).toBeInTheDocument()
+    // Правки по-прежнему в форме
+    expect(screen.getByLabelText('Название')).toHaveValue('OpenCodeМоя правка')
   })
 })

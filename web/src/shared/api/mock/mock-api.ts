@@ -320,9 +320,17 @@ export class MockEventsConnection implements EventsConnection {
   }
   private seq = 100
   private closed = false
+  /** Приложение установило обработчики и принимает события */
+  private handlersReady = false
 
   setHandlers(handlers: EventsHandlers) {
     this.handlers = handlers
+    this.handlersReady = true
+  }
+
+  /** Тестовому хуку: событие до получателя, если приложение уже подключено */
+  get acceptsEvents(): boolean {
+    return this.handlersReady && !this.closed
   }
 
   /** Доставляет событие подписчикам */
@@ -390,6 +398,28 @@ export interface MockOptions {
   onConnection?: (connection: MockEventsConnection) => void
 }
 
+/*
+   Тестовый хук e2e (только режим-заглушка): внешний «редактор» меняет мир
+   заглушки и сообщает о изменении тем же событием library.changed, каким
+   его сообщает настоящее ядро (FR-LIB-06, 10.7.5).
+*/
+interface MockTestHook {
+  editExternal(
+    kind: 'group' | 'image',
+    id: string,
+    change: (document: Record<string, unknown>) => void,
+  ): Promise<void>
+}
+
+declare global {
+  interface Window {
+    sbxMock?: MockTestHook
+  }
+}
+
+const sleepMs = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms))
+
 export function createMockApi(options: MockOptions = {}): SbxApi {
   const store = seedEntries(Date.now())
   for (const op of options.extraOperations ?? []) {
@@ -453,6 +483,28 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         })
       }
     }, STREAM_INTERVAL_MS)
+  }
+
+  // Тестовый хук e2e: внешний «редактор» меняет мир и шлёт library.changed.
+  // Ветка вырезается при сборке без режима-заглушки.
+  if (import.meta.env.VITE_API_MODE === 'mock') {
+    window.sbxMock = {
+      async editExternal(kind, id, change) {
+        const worldModule = await world()
+        worldModule.editExternalDocument(kind, id, change)
+        // Событие доходит, только когда интерфейс уже принял обработчики;
+        // иначе ждем подключения, как настоящий наблюдатель файла ядра
+        const activeConnection = ensureConnection()
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          if (activeConnection.acceptsEvents) {
+            activeConnection.emit('library.changed', undefined, { files: [] })
+            return
+          }
+          await sleepMs(50)
+        }
+        throw new Error('mock: app did not connect to the event stream')
+      },
+    }
   }
 
   // --- Библиотеки: над настройками, правила ошибок — как в ядре (FR-LIB-01) ---

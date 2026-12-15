@@ -16,19 +16,19 @@ import { useTheme } from '@/shared/lib/theme-context'
 import { commandRegistry } from './commands'
 import { navLeaves } from './nav'
 import {
-  messageText,
   ConnectionLostBanner,
   ErrorState,
   LoadingState,
   NotAuthorizedState,
 } from './states'
+import { messageText } from './message-text'
 import { SidebarNav } from './SidebarNav'
 import { TopBar } from './TopBar'
 import { OperationsPanel } from './OperationsPanel'
 import { CommandPalette } from './CommandPalette'
-import { useShellUi } from './shell-ui-context'
+import { useShellUi } from './shell-ui-state'
 import { useAppearanceActions } from '@/features/settings/use-appearance'
-import { useCancelOperation } from '@/features/operations/OperationListItem'
+import { useCancelOperation } from '@/features/operations/use-operations'
 import './shell.css'
 
 export function AppShell() {

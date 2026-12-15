@@ -56,7 +56,7 @@ vi.mock('@/shared/api', async (importOriginal) => {
 })
 
 import { api } from '@/shared/api'
-import { BridgeContext, getBridge } from '@/shared/api/bridge'
+import { BridgeContext, getBridge } from '@/shared/api/bridge-context'
 import { LogViewer } from './LogViewer'
 
 // jsdom не делает раскладку: задаём области прокрутки журнала размеры,

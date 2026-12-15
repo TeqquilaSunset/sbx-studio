@@ -1,42 +1,16 @@
 // Пункт списка операций (панель и страница списка): заголовок, текущий шаг
 // с таймером, кольцо прогресса с числами, статус, отмена (12.10).
 
-import { useEffect, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api, queryKeys } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 
 import { formatClock, formatNumber } from '@/shared/lib/format'
-import { messageText } from '@/features/shell/states'
+import { messageText } from '@/features/shell/message-text'
 
 import { ProgressRing } from './ProgressRing'
 import { StatusChip } from './status'
-
-/** Текущее время, обновляющееся раз в секунду, пока нужно */
-export function useNowLive(intervalMs: number, active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    const timer = setInterval(() => setNow(Date.now()), intervalMs)
-    return () => clearInterval(timer)
-  }, [intervalMs, active])
-  return now
-}
-
-export function useCancelOperation() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => api.cancelOperation(id),
-    onSuccess: (operation) => {
-      queryClient.setQueryData(queryKeys.operation(operation.id), operation)
-      queryClient.setQueryData<Operation[]>(queryKeys.operations, (list) =>
-        list?.map((item) => (item.id === operation.id ? operation : item)),
-      )
-    },
-  })
-}
+import { useCancelOperation, useNowLive } from './use-operations'
 
 export function OperationListItem({
   operation,

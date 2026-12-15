@@ -16,11 +16,7 @@ import { Switch } from '@/shared/ui/switch'
 
 import { listNetworkGroups } from '@/features/network/api'
 import { HostLines } from '@/features/network/HostLines'
-import {
-  checkHostService,
-  collectHostIssues,
-  type HostRule,
-} from '@/features/network/host-entry'
+import { checkHostService, type HostRule } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
 import {
   toolEntryName,
@@ -144,8 +140,8 @@ export function AgentTab({ draft, patch }: TabProps) {
             })
           }
         >
-          <option value="opencode">opencode</option>
-          <option value="shell">shell</option>
+          <option value="opencode">{t('editor.agentOpencode')}</option>
+          <option value="shell">{t('editor.agentShell')}</option>
         </Select>
       </Field>
       {draft.agent.kind === 'opencode' ? (
@@ -580,16 +576,5 @@ export function EnvTab({ draft, patch, serverEnv }: EnvTabProps) {
         </Button>
       </div>
     </div>
-  )
-}
-
-/** Есть ли ошибки в списках хостов образа (для блокировки сохранения) */
-export function networkListsHaveErrors(draft: ImageDocument): boolean {
-  return (
-    collectHostIssues(draft.network.allow).hasErrors ||
-    collectHostIssues(draft.network.deny).hasErrors ||
-    draft.network.hostServices.some(
-      (service) => checkHostService(service) !== null,
-    )
   )
 }

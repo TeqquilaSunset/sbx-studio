@@ -53,14 +53,6 @@ export default tseslint.config(
     },
   },
   {
-    // Файлы соседних исполнителей до их перехода на словари (T-1.7.5):
-    // features, api-клиент и домашняя страница исключены из правила точечно
-    files: ['src/features/**', 'src/shared/api/**', 'src/pages/home.tsx'],
-    rules: {
-      'i18next/no-literal-string': 'off',
-    },
-  },
-  {
     // Конфиги, скрипты и e2e-тесты выполняются в Node
     files: ['*.config.{js,mjs,ts}', 'scripts/**/*.mjs', 'e2e/**/*.ts'],
     languageOptions: {
