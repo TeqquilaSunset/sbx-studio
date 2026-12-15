@@ -48,6 +48,8 @@ test('палитра команд: Ctrl+K открывает, Esc закрыва
   page,
 }) => {
   await page.goto('/')
+  // Интерфейс должен успеть смонтироваться: под нагрузкой машины Ctrl+K приходил раньше
+  await expect(page.getByRole('heading', { name: 'Обзор' })).toBeVisible()
 
   await page.keyboard.press('Control+k')
   const palette = page.getByRole('dialog', { name: 'Открыть палитру команд' })
