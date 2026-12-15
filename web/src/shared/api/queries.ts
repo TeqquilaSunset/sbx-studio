@@ -10,6 +10,7 @@ import {
 
 import { api } from './index'
 import { queryKeys } from './events'
+import { shareOperation, shareOperations } from './operations'
 import type {
   LibraryOut,
   Operation,
@@ -57,10 +58,13 @@ export function useUpdateSettings() {
   })
 }
 
+// Ответ запроса мог быть отправлен раньше, чем пришло событие: состояние
+// операции из ответа не откатывает кеш назад (operations.ts).
 export function useOperations(limit = 50): UseQueryResult<Operation[]> {
   return useQuery({
     queryKey: queryKeys.operations,
     queryFn: () => api.listOperations(limit),
+    structuralSharing: shareOperations,
   })
 }
 
@@ -71,6 +75,7 @@ export function useOperation(
     queryKey: queryKeys.operation(id ?? ''),
     queryFn: () => api.getOperation(id as string),
     enabled: id !== undefined,
+    structuralSharing: shareOperation,
   })
 }
 

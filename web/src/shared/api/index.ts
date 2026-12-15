@@ -59,6 +59,7 @@ export type {
 } from './contracts'
 export type { paths } from './schema'
 export {
+  applyOperation,
   ConnectionStore,
   OperationLogBus,
   queryKeys,
@@ -67,4 +68,10 @@ export {
   type LogListener,
   type ResyncListener,
 } from './events'
+export {
+  mergeOperation,
+  mergeOperationLists,
+  shareOperation,
+  shareOperations,
+} from './operations'
 export { restoreSessionFromHash, ticketFromHash } from './session'

@@ -14,6 +14,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 const baseURL = process.env.SBX_E2E_BASE_URL ?? 'http://127.0.0.1:5190'
 const storageState = process.env.SBX_E2E_STORAGE_STATE || undefined
+const english = process.env.E2E_LANG === 'en'
 
 export default defineConfig({
   testDir: './e2e/real',
@@ -25,6 +26,9 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   use: {
     baseURL,
+    // Язык интерфейса по умолчанию — «авто», по языку браузера: браузер
+    // получает язык прохода, первый экран ждём уже на нём
+    locale: english ? 'en-US' : 'ru-RU',
     trace: 'retain-on-failure',
   },
   projects: [

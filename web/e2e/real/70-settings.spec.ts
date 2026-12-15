@@ -61,8 +61,9 @@ test('библиотеки: создать, переименовать, сдел
     page.getByRole('heading', { name: t('libraries') }),
   ).toBeVisible()
 
-  // Создание библиотеки во временном каталоге
-  await page.getByLabel(t('folder')).fill(libPath)
+  // Создание библиотеки во временном каталоге. Поле точное: на странице
+  // есть ещё «Корневая папка новых рабочих папок»
+  await page.getByLabel(t('folder'), { exact: true }).fill(libPath)
   await page.getByRole('button', { name: t('createNew') }).click()
   const row = page.getByRole('row', { name: new RegExp(LIB_NAME) })
   await expect(row).toBeVisible()
