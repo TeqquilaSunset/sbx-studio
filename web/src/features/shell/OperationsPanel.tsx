@@ -92,9 +92,7 @@ export function OperationsPanel() {
         aria-label={t('panel.title')}
       >
         <div className="sbx-panel-header">
-          <h2 className="m-0 flex-1 text-sm font-semibold">
-            {t('panel.title')}
-          </h2>
+          <h2 className="m-0 flex-1 text-sm font-medium">{t('panel.title')}</h2>
           <button
             type="button"
             ref={closeRef}

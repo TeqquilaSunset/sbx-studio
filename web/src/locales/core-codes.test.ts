@@ -46,6 +46,27 @@ const CODE_PATTERNS = [
   /"(step\.[a-z][a-z0-9_.]+)"/g,
 ]
 
+// Коды подсказок — элементы списка hints=[…]; списки бывают многострочными
+const HINT_LIST = /hints=\[([^\]]*)\]/g
+const LITERAL = /"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)"/g
+
+function coreHintCodes(): Map<string, string[]> {
+  const codes = new Map<string, string[]>()
+  for (const file of pythonSources(CORE_DIR)) {
+    const text = readFileSync(file, 'utf8')
+    for (const list of text.matchAll(HINT_LIST)) {
+      for (const match of list[1]?.matchAll(LITERAL) ?? []) {
+        const code = match[1]
+        if (code === undefined) continue
+        const files = codes.get(code) ?? []
+        files.push(file)
+        codes.set(code, files)
+      }
+    }
+  }
+  return codes
+}
+
 function coreCodes(): Map<string, string[]> {
   const codes = new Map<string, string[]>()
   for (const file of pythonSources(CORE_DIR)) {
@@ -135,6 +156,17 @@ describe('коды ядра покрыты словарями интерфейс
     }
     expect(problems, `\n${problems.join('\n')}`).toEqual([])
 
+    // Коды подсказок ядра переводит hintText: operations, затем common —
+    // запасной слой обязателен, иначе в карточке ошибки сырой код
+    for (const code of [...coreHintCodes().keys()].sort()) {
+      for (const lang of ['ru', 'en']) {
+        if (!hasKey(dictionary('common', lang), code)) {
+          problems.push(`${lang}/common.json: нет подсказки «${code}»`)
+        }
+      }
+    }
+    expect(problems, `\n${problems.join('\n')}`).toEqual([])
+
     // Словарь не должен врать: кодов, которых ядро не отдаёт, быть не должно.
     // Проверяются только кодовые префиксы: прочие ключи operations — подписи
     // интерфейса экрана (cancel, detail, list…), не сообщения ядра.
@@ -148,7 +180,7 @@ describe('коды ядра покрыты словарями интерфейс
       'sbx.',
       'demo.',
     ]
-    const emitted = new Set(codes.keys())
+    const emitted = new Set([...codes.keys(), ...coreHintCodes().keys()])
     for (const lang of ['ru', 'en'] as const) {
       const dict = dictionary('operations', lang)
       const keys: string[] = []

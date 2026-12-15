@@ -126,7 +126,7 @@ export function LibrariesSection() {
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
-      <h2 id={titleId} className="m-0 text-lg font-semibold">
+      <h2 id={titleId} className="m-0 text-lg font-medium">
         {t('libraries.title')}
       </h2>
 

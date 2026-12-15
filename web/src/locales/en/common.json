@@ -94,5 +94,12 @@
   "store.name_invalid": "Store name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
   "unknownCode": "Error {{code}}",
   "unknownHint": "Hint: {{code}}",
-  "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario"
+  "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario",
+  "demo.asset_download_unreachable": "Host {{host}} dropped the connection a couple of steps into the transfer",
+  "demo.hint.retry_render": "Run the render again: a repeated attempt usually succeeds after a dropped connection",
+  "demo.hint.try_another_image": "This image is marked as failing in the demo library: to see a successful render, pick another image",
+  "yaml.edit_source": "Edit the file in a text editor: the app would save it differently from how it is written",
+  "browse.pick_existing": "Pick a folder that exists",
+  "browse.pick_another": "Pick another folder or grant access to this one",
+  "render.hint.metadata": "Check network access to the release metadata host and run the render again"
 }

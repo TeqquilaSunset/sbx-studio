@@ -16,7 +16,11 @@ export function messageText(
   i18next: I18nInstance,
   message: MessageCode,
 ): string {
-  const params = message.params ?? {}
+  const params = { ...message.params }
+  // Класс очереди ядро присылает кодом («render», «sandbox:<имя>») — переводим
+  if (typeof params.queueClass === 'string') {
+    params.queueClass = queueLabel(i18next, params.queueClass)
+  }
   for (const ns of [OPERATIONS_NS, 'common']) {
     const options = { ns, keySeparator: false as const, ...params }
     if (i18next.exists(message.code, options)) {
@@ -28,6 +32,21 @@ export function messageText(
     keySeparator: false,
     code: message.code,
   })
+}
+
+/**
+ * Подпись класса очереди: базовый класс — из словаря (`queueNames`), объект
+ * после двоеточия — как есть (`sandbox:<имя>`); неизвестный класс — его код.
+ */
+export function queueLabel(i18next: I18nInstance, queueClass: string): string {
+  const separator = queueClass.indexOf(':')
+  const name = separator === -1 ? queueClass : queueClass.slice(0, separator)
+  const object = separator === -1 ? '' : queueClass.slice(separator + 1)
+  const key = `queueNames.${name}`
+  const label = i18next.exists(key, { ns: OPERATIONS_NS })
+    ? i18next.t(key, { ns: OPERATIONS_NS })
+    : name
+  return object === '' ? label : `${label}: ${object}`
 }
 
 /** Текст параметров без кода (OperationStep.detail): «ключ: значение, …» */

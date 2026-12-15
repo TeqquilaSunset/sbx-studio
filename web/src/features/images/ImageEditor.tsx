@@ -359,7 +359,7 @@ function ImageForm({
           <ArrowLeft aria-hidden />
           {t('editor.back')}
         </Button>
-        <h1 className="m-0 flex-1 text-lg font-semibold">
+        <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
           {isNew ? t('editor.newTitle') : draft.title || id}
         </h1>
         <Button

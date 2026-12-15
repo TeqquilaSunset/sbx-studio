@@ -82,6 +82,7 @@
     "placeholderHint": "This section will appear as the interface is finished",
     "notAuthorized": "Not signed in",
     "notAuthorizedHint": "The session was not confirmed by the core. Open the application again using the link with a ticket.",
+    "notAuthorizedRetry": "Check again",
     "errorCode": "Error code: {{code}}",
     "connectionLost": "The core is restarting…",
     "connectionLostHint": "The connection will be restored automatically",

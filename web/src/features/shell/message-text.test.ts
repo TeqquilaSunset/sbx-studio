@@ -1,0 +1,44 @@
+// Тексты сообщений ядра по коду (12.13): класс очереди в параметрах переводится
+// по словарю, подсказка ядра — по коду. Без этого в карточках оставались
+// сырые коды («render», «yaml.edit_source») — находка ревью экранов.
+
+import { describe, expect, it } from 'vitest'
+
+import { i18n } from '@/app/i18n'
+
+import { hintText, messageText, queueLabel } from './message-text'
+
+describe('messageText', () => {
+  it('класс очереди в параметрах переводится, объект после двоеточия сохраняется', () => {
+    expect(
+      messageText(i18n, {
+        code: 'op.step.queued',
+        params: { queueClass: 'render', ahead: 1 },
+      }),
+    ).toBe('Ожидание очереди Рендер: впереди 1')
+    expect(
+      messageText(i18n, {
+        code: 'op.step.queued',
+        params: { queueClass: 'sandbox:demo', ahead: 2 },
+      }),
+    ).toBe('Ожидание очереди Песочница: demo: впереди 2')
+  })
+
+  it('подсказка ядра переводится по коду; неизвестная — заглушка с кодом', () => {
+    expect(hintText(i18n, 'yaml.edit_source')).toBe(
+      'Отредактируйте файл во внешнем редакторе: приложение сохранило бы его иначе, чем он записан',
+    )
+    expect(hintText(i18n, 'no.such_hint')).toBe('Подсказка ядра: no.such_hint')
+  })
+})
+
+describe('queueLabel', () => {
+  it('базовый класс — из словаря, объект — как есть; неизвестный класс — код', () => {
+    expect(queueLabel(i18n, 'render')).toBe('Рендер')
+    expect(queueLabel(i18n, 'build')).toBe('Сборка')
+    expect(queueLabel(i18n, 'sandbox:demo-agent-tools')).toBe(
+      'Песочница: demo-agent-tools',
+    )
+    expect(queueLabel(i18n, 'custom:x')).toBe('custom: x')
+  })
+})

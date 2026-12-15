@@ -16,6 +16,7 @@ import pytest
 
 from sbx_studio.app.demo import (
     DEMO_ASSET_FAIL_CODE,
+    DEMO_ASSET_WHY_CODE,
     DEMO_FAILING_IMAGES,
     DemoAssetFetcher,
     _image_of,
@@ -75,6 +76,11 @@ async def test_fetch_fails_by_scenario_for_marked_image(tmp_path: Path) -> None:
     assert body.params["image"] == "demo-asset-fail"
     assert body.params["asset"] == _asset().target
     assert not destination.exists()  # файл сбоя не оставляет
+
+    # Карточка из трёх частей (12.13): причина и действия — кодами для словаря
+    assert [detail.code for detail in body.details] == [DEMO_ASSET_WHY_CODE]
+    assert body.details[0].params == {"host": "demo.invalid"}
+    assert body.hints == ["demo.hint.retry_render", "demo.hint.try_another_image"]
 
 
 async def test_fetch_succeeds_for_unmarked_image_with_same_path(tmp_path: Path) -> None:
