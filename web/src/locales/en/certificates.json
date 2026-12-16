@@ -227,6 +227,7 @@
       "fixHostWindowsTerminal": "In an administrator Windows terminal:",
       "fixHostCommand": "certutil -addstore -f Root <file>.pem",
       "fixHostWindowsGui": "Or open “certmgr.msc” → “Trusted Root Certification Authorities” → “Import” and select the certificate file.",
+      "fixHostSandboxAlso": "The sandbox does not trust “{{name}}” either — install it into the sandbox without waiting for the host.",
       "fixNetwork": "The sandbox network did not allow the request: there is no rule for the address or the policy denies access.",
       "openNetwork": "Open network rules",
       "fixName": "The host name does not resolve on this machine: check the address and DNS.",

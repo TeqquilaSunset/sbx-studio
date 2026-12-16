@@ -337,6 +337,35 @@ describe('TlsCheckPanel', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('fix_host с сертификатом: инструкция для хоста и кнопка установки в песочницу', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'tlsCheck').mockResolvedValue(
+      tlsOperation({
+        verdict: 'fix_host',
+        chainVerifiedAt: 'host',
+        hostTrusted: false,
+        sandboxOk: false,
+        ruleGranted: true,
+        certificate: 'corp-root-ca',
+      }),
+    )
+    renderPanel()
+
+    await user.click(await screen.findByRole('button', { name: 'Запустить' }))
+
+    expect(
+      await screen.findByText(/Проверка цепочки проходит на хосте/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/В песочнице центр «corp-root-ca» тоже не доверен/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Установить corp-root-ca в песочницу',
+      }),
+    ).toBeInTheDocument()
+  })
+
   it('остановленная песочница: кнопка запуска заблокирована', async () => {
     renderPanel('stopped')
 

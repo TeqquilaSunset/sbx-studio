@@ -194,6 +194,51 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
     installMutation.mutate(name)
   }
 
+  // Предложение установить центр в песочницу: для вердикта fix_sandbox и —
+  // если в песочнице не хватило именно центра — рядом с инструкцией для хоста.
+  const renderInstallOffer = () =>
+    certificate ? (
+      <div className="flex flex-col gap-2">
+        <div>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={installing}
+            disabled={installing}
+            onClick={() => installCertificate(certificate)}
+          >
+            {installing
+              ? t('tls.verdict.installing')
+              : t('tls.verdict.install', { name: certificate })}
+          </Button>
+        </div>
+        {installError ? (
+          <ApiErrorCard
+            title={t('tls.verdict.installFailed')}
+            error={installError}
+            namespaces={ISSUE_NAMESPACES}
+          />
+        ) : null}
+        {installedName === certificate ? (
+          <p role="status" className="m-0 text-sm text-success">
+            {t('tls.verdict.installed', { name: certificate })}
+          </p>
+        ) : null}
+      </div>
+    ) : (
+      <div className="flex flex-col gap-1">
+        <p className="m-0 max-w-[70ch] text-sm">
+          {t('tls.verdict.fixSandboxNoCert')}
+        </p>
+        <Link
+          to="/environment/certificates"
+          className="self-start text-sm underline underline-offset-2 hover:text-fg-muted"
+        >
+          {t('tls.verdict.openCertificates')}
+        </Link>
+      </div>
+    )
+
   const dateText = (value: unknown): string => {
     if (typeof value !== 'string' || value === '') return '—'
     const date = new Date(value)
@@ -549,47 +594,7 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
               <p className="m-0 max-w-[70ch] text-sm">
                 {t('tls.verdict.fixSandbox')}
               </p>
-              {certificate ? (
-                <div className="flex flex-col gap-2">
-                  <div>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      loading={installing}
-                      disabled={installing}
-                      onClick={() => installCertificate(certificate)}
-                    >
-                      {installing
-                        ? t('tls.verdict.installing')
-                        : t('tls.verdict.install', { name: certificate })}
-                    </Button>
-                  </div>
-                  {installError ? (
-                    <ApiErrorCard
-                      title={t('tls.verdict.installFailed')}
-                      error={installError}
-                      namespaces={ISSUE_NAMESPACES}
-                    />
-                  ) : null}
-                  {installedName === certificate ? (
-                    <p role="status" className="m-0 text-sm text-success">
-                      {t('tls.verdict.installed', { name: certificate })}
-                    </p>
-                  ) : null}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  <p className="m-0 max-w-[70ch] text-sm">
-                    {t('tls.verdict.fixSandboxNoCert')}
-                  </p>
-                  <Link
-                    to="/environment/certificates"
-                    className="self-start text-sm underline underline-offset-2 hover:text-fg-muted"
-                  >
-                    {t('tls.verdict.openCertificates')}
-                  </Link>
-                </div>
-              )}
+              {renderInstallOffer()}
             </div>
           ) : null}
           {verdict === 'fix_host' ? (
@@ -609,6 +614,14 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
               <p className="m-0 max-w-[70ch] text-sm">
                 {t('tls.verdict.fixHostWindowsGui')}
               </p>
+              {certificate ? (
+                <div className="flex flex-col gap-2 border-t border-border-subtle pt-2">
+                  <p className="m-0 max-w-[70ch] text-sm">
+                    {t('tls.verdict.fixHostSandboxAlso', { name: certificate })}
+                  </p>
+                  {renderInstallOffer()}
+                </div>
+              ) : null}
             </div>
           ) : null}
           {verdict === 'fix_network' ? (

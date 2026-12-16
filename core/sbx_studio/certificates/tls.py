@@ -254,6 +254,9 @@ def parse_node_output(output: str, *, exit_code: int | None = None) -> dict[str,
                 "code": "",
                 "message": _message(line),
             }
+        if http_code == 403:
+            # Как у curl: 403 — политика отсекла запрос, а не успех проверки TLS
+            return {"ok": False, "reason": "policy", "httpCode": 403}
         return {"ok": True, "httpCode": http_code}
     rest = line[len("ERR ") :].strip()
     raw_code, _, message = rest.partition(" ")
@@ -369,6 +372,17 @@ def compute_verdict(
     else:
         verdict = "ok"
         chain_verified_at = "sandbox" if chain_same is True else None
+
+    # Сертификат для установки предлагается и при другом вердикте: если хост
+    # не доверяет центру, в песочнице его тоже не хватает — по настоящей пробе
+    # вердикт fix_host пришёл с ошибкой 20 в шаге песочницы.
+    if (
+        certificate is None
+        and sandbox is not None
+        and sandbox_ok is False
+        and sandbox.get("reason") in TLS_FAILURE_REASONS
+    ):
+        certificate = select_certificate(certificates, installed_manual)
 
     return {
         "verdict": verdict,

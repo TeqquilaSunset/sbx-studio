@@ -192,6 +192,8 @@ def test_parse_openssl_first_certificate() -> None:
 def test_parse_node_http_and_verification_errors() -> None:
     assert parse_node_output("HTTP 200\n") == {"ok": True, "httpCode": 200}
     assert parse_node_output("some warning\nHTTP 404\n") == {"ok": True, "httpCode": 404}
+    # 403 — политика отсекла запрос, а не успех проверки TLS (как у curl)
+    assert parse_node_output("HTTP 403\n") == {"ok": False, "reason": "policy", "httpCode": 403}
 
     cases = {
         "UNABLE_TO_VERIFY_LEAF_SIGNATURE": "issuer_untrusted",
@@ -330,6 +332,15 @@ def test_compute_verdict_ok_and_priority() -> None:
     assert sandbox_tls["verdict"] == "fix_sandbox"
     assert sandbox_tls["chainVerifiedAt"] == "sandbox"
     assert sandbox_tls["certificate"] == "corp-root-ca"
+
+    # Хост не доверяет центру, и в песочнице его не хватает: вердикт — про хост,
+    # а сертификат для установки предлагается всё равно (случай настоящей пробы).
+    host_and_sandbox = _verdict(
+        host={"ok": False, "trusted": False, "verifyCode": 20},
+        sandbox={"ok": False, "reason": "issuer_untrusted"},
+    )
+    assert host_and_sandbox["verdict"] == "fix_host"
+    assert host_and_sandbox["certificate"] == "corp-root-ca"
 
     sandbox_policy = _verdict(sandbox={"ok": False, "reason": "policy", "httpCode": 403})
     assert sandbox_policy["verdict"] == "fix_network"
