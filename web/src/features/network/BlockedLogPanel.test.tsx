@@ -1,12 +1,18 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
-import { api, type NetworkLogQuery } from '@/shared/api'
+import { ApiError, api, type NetworkLogQuery } from '@/shared/api'
 import type {
   DocumentEnvelope,
   DocumentSummary,
@@ -17,6 +23,10 @@ import type {
   Settings,
   SystemStatus,
 } from '@/shared/api/contracts'
+import type {
+  EnvironmentHealth,
+  HealthCheck,
+} from '@/shared/api/domains/diagnostics'
 
 import { BlockedLogPanel } from './BlockedLogPanel'
 
@@ -118,11 +128,18 @@ function renderPanel() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
-    <QueryClientProvider client={client}>
-      <BlockedLogPanel />
-    </QueryClientProvider>,
-  )
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <BlockedLogPanel />
+      </QueryClientProvider>
+    ),
+  })
+  const router = createRouter({
+    routeTree: rootRoute,
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  return render(<RouterProvider router={router} />)
 }
 
 function mockBase(options: { demo?: boolean; hiddenHosts?: string[] } = {}) {
@@ -443,5 +460,93 @@ describe('BlockedLogPanel — действия из журнала', () => {
     const allowButtons = screen.getAllByRole('button', { name: 'Разрешить…' })
     expect(allowButtons.length).toBeGreaterThan(0)
     expect(allowButtons[0]).toBeDisabled()
+  })
+
+  it('без sbx показывает объяснение вместо ошибки журнала', async () => {
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([])
+    vi.spyOn(api, 'systemStatus').mockResolvedValue({
+      demo: false,
+      sbx: null,
+      warning: { code: 'sbx.not_found', params: {} },
+    } as SystemStatus)
+    vi.spyOn(api, 'getSettings').mockResolvedValue(settings())
+    vi.spyOn(api, 'getNetworkLog').mockRejectedValue(
+      new ApiError(503, {
+        code: 'system.no_sbx',
+        params: {},
+        technical: 'sbx client is unavailable',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderPanel()
+
+    expect(
+      await screen.findByText('sbx не найден на этой машине'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Открыть мастер первого запуска' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('system.no_sbx')).not.toBeInTheDocument()
+  })
+
+  it('при недоступном демоне показывает объяснение и «Доктора» вместо сырой ошибки CLI', async () => {
+    const daemonCheck: HealthCheck = {
+      id: 'daemon',
+      status: 'fail',
+      detail: { code: 'health.detail.daemon_down', params: {} },
+      problem: {
+        code: 'health.problem.daemon_down',
+        params: { state: 'stopped' },
+      },
+      action: { code: 'health.action.start_daemon', params: {} },
+      diagnoseId: 'daemon',
+    }
+    const health: EnvironmentHealth = {
+      checkedAt: '2026-12-16T10:00:00.000Z',
+      cached: false,
+      sbx: {
+        found: true,
+        path: 'C:/tools/sbx.exe',
+        clientVersion: 'v0.56.0',
+        daemonState: 'stopped',
+        daemonVersion: 'v0.56.0',
+        verified: true,
+        verifiedRange: '0.55.2-0.56.0',
+      },
+      checks: [daemonCheck],
+      summary: { ok: 0, warn: 0, fail: 1, unknown: 0, skipped: 0 },
+    }
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([sandbox('dotnet10')])
+    vi.spyOn(api, 'systemStatus').mockResolvedValue({
+      demo: false,
+      sbx: {
+        clientVersion: 'v0.56.0',
+        serverVersion: 'v0.56.0',
+        daemonState: 'stopped',
+      },
+      warning: null,
+    } as SystemStatus)
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health)
+    vi.spyOn(api, 'getSettings').mockResolvedValue(settings())
+    vi.spyOn(api, 'getNetworkLog').mockRejectedValue(
+      new ApiError(503, {
+        code: 'sbx.command_failed',
+        params: { exitCode: 1 },
+        technical: 'sbx failed',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation())
+    renderPanel()
+
+    expect(await screen.findByText('Демон sbx не отвечает')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть Доктора' }),
+    ).toHaveAttribute('href', '/diagnostics')
+    expect(screen.queryByText('sbx.command_failed')).not.toBeInTheDocument()
   })
 })

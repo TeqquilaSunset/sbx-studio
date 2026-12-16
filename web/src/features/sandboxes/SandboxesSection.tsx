@@ -26,6 +26,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/ui/table'
+import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { useEnvironment } from '@/features/shell/use-environment'
 import {
   EmptyState,
   ErrorCard,
@@ -118,6 +120,7 @@ export function SandboxesSection() {
   const { t } = useTranslation('overview')
   const navigate = useNavigate()
   const titleId = useId()
+  const environment = useEnvironment()
   const sandboxes = useSandboxes()
   const data = sandboxes.data
   const heading =
@@ -130,58 +133,66 @@ export function SandboxesSection() {
       <h2 id={titleId} className="m-0 text-lg font-medium">
         {heading}
       </h2>
-      {sandboxes.isPending ? (
+      {environment.kind === 'loading' ? (
         <LoadingState label={t('sandboxesLoading')} />
-      ) : null}
-      {sandboxes.isError ? (
-        <div className="flex flex-col items-start gap-2">
-          <p className="m-0 text-md font-medium">{t('sandboxesError')}</p>
-          <ErrorCard error={errorBodyOf(sandboxes.error)} />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void sandboxes.refetch()}
-          >
-            {t('healthRetry')}
-          </Button>
-        </div>
-      ) : null}
-      {data !== undefined && data.length === 0 ? (
-        <EmptyState
-          title={t('sandboxesEmpty')}
-          hint={t('sandboxesEmptyHint')}
-          action={
-            <EmptyStateAction
-              onClick={() => {
-                void navigate({ to: '/sandboxes' })
-              }}
-            >
-              {t('sandboxesEmptyAction')}
-            </EmptyStateAction>
-          }
-        />
-      ) : null}
-      {data !== undefined && data.length > 0 ? (
-        <div className="overflow-x-auto">
-          <Table data-testid="sandboxes-table">
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('sandboxColumnState')}</TableHead>
-                <TableHead>{t('sandboxColumnName')}</TableHead>
-                <TableHead>{t('sandboxColumnAgent')}</TableHead>
-                <TableHead>{t('sandboxColumnPorts')}</TableHead>
-                <TableHead>{t('sandboxColumnImage')}</TableHead>
-                <TableHead>{t('sandboxColumnTime')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.map((sandbox) => (
-                <SandboxRow key={sandbox.name} sandbox={sandbox} />
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      ) : null}
+      ) : environment.kind !== 'ok' ? (
+        <EnvironmentNotice kind={environment.kind} />
+      ) : (
+        <>
+          {sandboxes.isPending ? (
+            <LoadingState label={t('sandboxesLoading')} />
+          ) : null}
+          {sandboxes.isError ? (
+            <div className="flex flex-col items-start gap-2">
+              <p className="m-0 text-md font-medium">{t('sandboxesError')}</p>
+              <ErrorCard error={errorBodyOf(sandboxes.error)} />
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void sandboxes.refetch()}
+              >
+                {t('healthRetry')}
+              </Button>
+            </div>
+          ) : null}
+          {data !== undefined && data.length === 0 ? (
+            <EmptyState
+              title={t('sandboxesEmpty')}
+              hint={t('sandboxesEmptyHint')}
+              action={
+                <EmptyStateAction
+                  onClick={() => {
+                    void navigate({ to: '/sandboxes' })
+                  }}
+                >
+                  {t('sandboxesEmptyAction')}
+                </EmptyStateAction>
+              }
+            />
+          ) : null}
+          {data !== undefined && data.length > 0 ? (
+            <div className="overflow-x-auto">
+              <Table data-testid="sandboxes-table">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('sandboxColumnState')}</TableHead>
+                    <TableHead>{t('sandboxColumnName')}</TableHead>
+                    <TableHead>{t('sandboxColumnAgent')}</TableHead>
+                    <TableHead>{t('sandboxColumnPorts')}</TableHead>
+                    <TableHead>{t('sandboxColumnImage')}</TableHead>
+                    <TableHead>{t('sandboxColumnTime')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.map((sandbox) => (
+                    <SandboxRow key={sandbox.name} sandbox={sandbox} />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : null}
+        </>
+      )}
     </section>
   )
 }

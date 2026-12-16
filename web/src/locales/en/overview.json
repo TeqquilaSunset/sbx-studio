@@ -45,7 +45,6 @@
     "stopped": "stopped"
   },
   "sandboxSystem": "system",
-  "sbxMissingAction": "Open settings",
   "warningTitle": "Core warning",
   "operations": "Recent operations",
   "operationsEmpty": "No operations yet",

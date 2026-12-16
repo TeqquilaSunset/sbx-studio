@@ -211,14 +211,35 @@ function fallbackInfo(summary: SandboxSummary): SandboxInfo {
   }
 }
 
+export interface MockSandboxesOptions {
+  /** Ограниченный режим e2e: sbx не найден — маршруты отвечают 503 */
+  noSbx?: boolean
+}
+
+function noSbxError(): ApiError {
+  return new ApiError(503, {
+    code: 'system.no_sbx',
+    params: {},
+    technical: 'sbx client is unavailable',
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
 /** Домен песочниц без ядра: записи `ls.json`, `inspect.json`, `port-ls.json` */
-export function createMockSandboxesApi(): SandboxesApi {
+export function createMockSandboxesApi(
+  options: MockSandboxesOptions = {},
+): SandboxesApi {
+  const noSbx = options.noSbx ?? false
   return {
     async listSandboxes() {
+      if (noSbx) throw noSbxError()
       return MOCK_SANDBOXES.map(cloneSummary)
     },
 
     async getSandbox(name) {
+      if (noSbx) throw noSbxError()
       if (name === 'dotnet10') return cloneInfo(MOCK_DOTNET10_INFO)
       const summary = MOCK_SANDBOXES.find((item) => item.name === name)
       if (!summary) throw mockNotFound(name)
@@ -226,6 +247,7 @@ export function createMockSandboxesApi(): SandboxesApi {
     },
 
     async listSandboxPorts(name) {
+      if (noSbx) throw noSbxError()
       const summary = MOCK_SANDBOXES.find((item) => item.name === name)
       if (!summary) throw mockNotFound(name)
       return (MOCK_PORTS[name] ?? []).map((port) => ({ ...port }))

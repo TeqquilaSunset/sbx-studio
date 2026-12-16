@@ -3,7 +3,6 @@
 
 import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleAlert } from 'lucide-react'
 
 import { useIsConnectionLost } from '@/shared/api/bridge-context'
 import { hintText, messageText } from './message-text'
@@ -11,7 +10,6 @@ import { useDelayedFlag } from '@/shared/lib/use-delayed-flag'
 import { ApiError } from '@/shared/api/client'
 import type { ErrorBody } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
-import { Banner } from '@/shared/ui/banner'
 
 export function Skeleton({ width }: { width?: string }) {
   return <div className="sbx-skeleton" style={{ width }} aria-hidden="true" />
@@ -253,18 +251,5 @@ export function PlaceholderSection({ title }: { title: string }) {
       <p className="sbx-muted m-0 text-sm">{t('states.placeholder')}</p>
       <p className="sbx-subtle m-0 text-sm">{t('states.placeholderHint')}</p>
     </div>
-  )
-}
-
-/** «sbx не найден»: ограниченный режим (FR-GEN-10); действие — по месту */
-export function SbxMissingState({ action }: { action?: ReactNode }) {
-  const { t } = useTranslation('shell')
-  return (
-    <Banner
-      icon={CircleAlert}
-      title={t('states.sbxMissing')}
-      description={t('states.sbxMissingHint')}
-      action={action}
-    />
   )
 }

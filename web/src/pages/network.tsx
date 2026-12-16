@@ -13,6 +13,9 @@ import { GroupList } from '@/features/network/GroupList'
 import { NewGroupDialog } from '@/features/network/NewGroupDialog'
 import { SandboxRulesPanel } from '@/features/network/SandboxRulesPanel'
 import { useGlobalPolicy } from '@/features/network/use-network'
+import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { LoadingState, Skeleton } from '@/features/shell/states'
+import { useEnvironment } from '@/features/shell/use-environment'
 
 function GlobalPolicy() {
   const { t } = useTranslation('network')
@@ -57,6 +60,8 @@ function GlobalPolicy() {
 
 export function NetworkPage() {
   const { t } = useTranslation('network')
+  const { t: tShell } = useTranslation('shell')
+  const environment = useEnvironment()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isNew, setIsNew] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -83,10 +88,20 @@ export function NetworkPage() {
           <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
             {t('title')}
           </h1>
-          <GlobalPolicy />
+          {environment.kind === 'loading' ? (
+            <Skeleton width="12rem" />
+          ) : environment.kind === 'ok' ? (
+            <GlobalPolicy />
+          ) : null}
         </div>
         <p className="sbx-muted m-0 max-w-[65ch] text-md">{t('subtitle')}</p>
       </div>
+
+      {environment.kind === 'loading' ? (
+        <LoadingState label={tShell('environment.loading')} />
+      ) : environment.kind !== 'ok' ? (
+        <EnvironmentNotice kind={environment.kind} />
+      ) : null}
 
       <section
         aria-labelledby="network-groups-heading"
@@ -121,31 +136,35 @@ export function NetworkPage() {
         />
       </section>
 
-      <section
-        aria-labelledby="sandbox-rules-heading"
-        className="flex flex-col gap-3"
-      >
-        <h2 id="sandbox-rules-heading" className="m-0 text-lg font-medium">
-          {t('rules.title')}
-        </h2>
-        <p className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('rules.subtitle')}
-        </p>
-        <SandboxRulesPanel />
-      </section>
+      {environment.kind === 'ok' ? (
+        <>
+          <section
+            aria-labelledby="sandbox-rules-heading"
+            className="flex flex-col gap-3"
+          >
+            <h2 id="sandbox-rules-heading" className="m-0 text-lg font-medium">
+              {t('rules.title')}
+            </h2>
+            <p className="sbx-muted m-0 max-w-[70ch] text-md">
+              {t('rules.subtitle')}
+            </p>
+            <SandboxRulesPanel />
+          </section>
 
-      <section
-        aria-labelledby="blocked-log-heading"
-        className="flex flex-col gap-3"
-      >
-        <h2 id="blocked-log-heading" className="m-0 text-lg font-medium">
-          {t('log.title')}
-        </h2>
-        <p className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('log.subtitle')}
-        </p>
-        <BlockedLogPanel />
-      </section>
+          <section
+            aria-labelledby="blocked-log-heading"
+            className="flex flex-col gap-3"
+          >
+            <h2 id="blocked-log-heading" className="m-0 text-lg font-medium">
+              {t('log.title')}
+            </h2>
+            <p className="sbx-muted m-0 max-w-[70ch] text-md">
+              {t('log.subtitle')}
+            </p>
+            <BlockedLogPanel />
+          </section>
+        </>
+      ) : null}
     </section>
   )
 }

@@ -22,10 +22,77 @@ import { navLeaves, sectionTitleKey } from '@/features/shell/nav'
 import { ApiError, DaemonLogEventBus, api } from '@/shared/api'
 import type { EventBridge } from '@/shared/api'
 import { BridgeContext } from '@/shared/api/bridge-context'
-import type { DaemonLogLine, DaemonLogTail } from '@/shared/api/contracts'
+import type {
+  DaemonLogLine,
+  DaemonLogTail,
+  SystemStatus,
+} from '@/shared/api/contracts'
+import type {
+  EnvironmentHealth,
+  HealthCheck,
+} from '@/shared/api/domains/diagnostics'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 import { DaemonLogViewer } from './DaemonLogViewer'
+
+function systemStatus(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo: false,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.56.0',
+      serverVersion: 'v0.56.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+    ...overrides,
+  }
+}
+
+function healthCheck(id: string, status: HealthCheck['status']): HealthCheck {
+  return {
+    id,
+    status,
+    detail: { code: 'health.check.unknown', params: {} },
+    problem: null,
+    action: null,
+    diagnoseId: null,
+  }
+}
+
+function health(
+  daemon: HealthCheck['status'],
+  auth: HealthCheck['status'],
+): EnvironmentHealth {
+  const checks = [healthCheck('daemon', daemon), healthCheck('auth', auth)]
+  const count = (status: HealthCheck['status']) =>
+    checks.filter((item) => item.status === status).length
+  return {
+    checkedAt: '2026-12-16T10:00:00.000Z',
+    cached: false,
+    sbx: {
+      found: true,
+      path: 'C:/tools/sbx.exe',
+      clientVersion: 'v0.56.0',
+      daemonState: 'running',
+      daemonVersion: 'v0.56.0',
+      verified: true,
+      verifiedRange: '0.55.2-0.56.0',
+    },
+    checks,
+    summary: {
+      ok: count('ok'),
+      warn: count('warn'),
+      fail: count('fail'),
+      unknown: count('unknown'),
+      skipped: count('skipped'),
+    },
+  }
+}
 
 function tail(lines: DaemonLogLine[]): DaemonLogTail {
   return { lines, firstLine: lines[0]?.n ?? 1, truncated: false }
@@ -355,4 +422,62 @@ describe('DaemonLogViewer (SC-19, T-2.1.12)', () => {
     expect(renderedRows).toBeGreaterThan(0)
     expect(renderedRows).toBeLessThanOrEqual(60)
   }, 60_000)
+})
+
+describe('DaemonLogPage — ограниченный режим (T-2.1.15)', () => {
+  it.each([
+    [
+      'no_sbx',
+      'sbx не найден на этой машине',
+      'Открыть мастер первого запуска',
+      '/onboarding',
+    ],
+    ['daemon_down', 'Демон sbx не отвечает', 'Перепроверить', null],
+    ['no_auth', 'Нет входа в Docker', 'Войти', '/login'],
+  ] as const)(
+    '%s: объяснение и действие вместо запроса журнала',
+    async (kind, title, action, target) => {
+      const user = userEvent.setup()
+      const getTail = vi
+        .spyOn(api, 'getDaemonLogTail')
+        .mockResolvedValue(tail(LINES))
+      if (kind === 'no_sbx') {
+        vi.spyOn(api, 'systemStatus').mockResolvedValue(
+          systemStatus({
+            sbx: null,
+            warning: { code: 'sbx.not_found', params: {} },
+          }),
+        )
+        vi.spyOn(api, 'getHealth').mockResolvedValue(health('ok', 'ok'))
+      } else {
+        vi.spyOn(api, 'systemStatus').mockResolvedValue(systemStatus())
+        vi.spyOn(api, 'getHealth').mockResolvedValue(
+          health(
+            kind === 'daemon_down' ? 'fail' : 'ok',
+            kind === 'no_auth' ? 'fail' : 'ok',
+          ),
+        )
+      }
+      const { router } = renderRouter('/diagnostics/logs')
+
+      expect(
+        await screen.findByRole('heading', { name: 'Журнал демона' }),
+      ).toBeInTheDocument()
+      expect(
+        await screen.findByText(title, {}, { timeout: 3000 }),
+      ).toBeInTheDocument()
+      expect(getTail).not.toHaveBeenCalled()
+      if (kind === 'daemon_down') {
+        expect(
+          screen.getByRole('link', { name: 'Открыть Доктора' }),
+        ).toHaveAttribute('href', '/diagnostics')
+      }
+      await user.click(screen.getByRole('button', { name: action }))
+      if (target !== null) {
+        await waitFor(() => {
+          expect(router.state.location.pathname).toBe(target)
+        })
+      }
+    },
+  )
 })

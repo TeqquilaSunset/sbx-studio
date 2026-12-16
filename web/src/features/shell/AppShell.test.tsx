@@ -1,14 +1,21 @@
 // Тесты каркаса: роли, клавиатура, панель операций, палитра команд
 
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider } from '@tanstack/react-router'
 import { createMemoryHistory } from '@tanstack/react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
+import { api } from '@/shared/api'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderShell(path = '/') {
@@ -21,6 +28,7 @@ function renderShell(path = '/') {
 afterEach(async () => {
   await i18n.changeLanguage('ru')
   resetMockSettings()
+  vi.restoreAllMocks()
   window.localStorage.clear()
   delete document.documentElement.dataset.theme
   delete document.documentElement.dataset.accent
@@ -154,5 +162,32 @@ describe('AppShell (каркас)', () => {
     renderShell('/runs')
     await screen.findByText('Экран в разработке')
     expect(screen.getByRole('heading', { name: 'Запуски' })).toBeInTheDocument()
+  })
+
+  it('без sbx: полоса ограниченного режима видна на любом экране, навигация на месте', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue({
+      version: '0.1.0',
+      demo: false,
+      pid: 1,
+      port: 52341,
+      startedAt: '2026-12-16T10:00:00.000Z',
+      sbx: null,
+      warning: { code: 'sbx.not_found', params: {} },
+      devOrigin: null,
+    })
+    const router = renderShell('/runs')
+
+    const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
+    expect(within(nav).getByRole('link', { name: 'Обзор' })).toBeInTheDocument()
+    expect(
+      await screen.findByText('Ограниченный режим: sbx не найден'),
+    ).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Что делать' })
+    expect(link).toHaveAttribute('href', '/onboarding')
+    await user.click(link)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/onboarding')
+    })
   })
 })

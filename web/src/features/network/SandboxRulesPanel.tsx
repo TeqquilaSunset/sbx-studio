@@ -18,6 +18,8 @@ import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { checkHostEntry } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
+import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { useEnvironment } from '@/features/shell/use-environment'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -52,6 +54,7 @@ export function SandboxRulesPanel() {
   const resourcesRef = useRef<HTMLInputElement>(null)
   const sandboxes = useSandboxes()
   const status = useSystemStatus()
+  const environment = useEnvironment()
   const demo = status.data?.demo ?? false
 
   const [chosenSandbox, setChosenSandbox] = useState('')
@@ -125,6 +128,12 @@ export function SandboxRulesPanel() {
     )
   }
 
+  if (environment.kind === 'loading') {
+    return <LoadingState label={t('rules.loading')} />
+  }
+  if (environment.kind !== 'ok') {
+    return <EnvironmentNotice kind={environment.kind} />
+  }
   if (sandboxes.isPending) {
     return <LoadingState label={t('rules.loadingSandboxes')} />
   }
