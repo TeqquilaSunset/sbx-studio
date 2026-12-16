@@ -1,0 +1,458 @@
+// Тесты панели прогресса запуска: шаги и подробности, полоса ожидания,
+// успех с адресом и буфером, сбой с причиной и действием, отмена, журнал,
+// предупреждение о защите и пояснение про терминал.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { api, wireEvents } from '@/shared/api'
+import type {
+  ErrorBody,
+  Operation,
+  OperationStep,
+  Profile,
+} from '@/shared/api/contracts'
+import { BridgeContext } from '@/shared/api/bridge-context'
+
+import { LaunchProvider } from './LaunchProvider'
+import { useLaunch } from './launch-context'
+
+const STEP_IDS = [
+  'check',
+  'template',
+  'sandbox',
+  'link',
+  'rules',
+  'password',
+  'server',
+  'wait',
+  'guard',
+  'open',
+  'done',
+] as const
+
+function step(
+  id: string,
+  status: OperationStep['status'],
+  detail?: OperationStep['detail'],
+): OperationStep {
+  return {
+    id,
+    title: { code: `step.launch.${id}`, params: {} },
+    status,
+    detail: detail ?? {},
+    startedAt: '2026-12-16T10:00:00.000Z',
+    finishedAt: status === 'pending' ? null : '2026-12-16T10:00:01.000Z',
+  }
+}
+
+function operation(overrides: Partial<Operation> = {}): Operation {
+  return {
+    id: 'op-launch-1',
+    type: 'profile.launch',
+    status: 'running',
+    title: {
+      code: 'op.profile.launch',
+      params: { id: 'demo', title: 'OpenCode' },
+    },
+    object: 'demo',
+    queueClass: 'sandbox:demo',
+    createdAt: '2026-12-16T10:00:00.000Z',
+    startedAt: '2026-12-16T10:00:00.000Z',
+    finishedAt: null,
+    steps: STEP_IDS.map((id) => step(id, 'pending')),
+    progress: null,
+    cancellable: true,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+    ...overrides,
+  }
+}
+
+const PROFILE: Profile = {
+  schema: 1,
+  id: 'demo',
+  title: 'OpenCode',
+  library: 'lib-1',
+  image: 'opencode',
+  imageVersion: null,
+  sandbox: {
+    name: 'demo-opencode',
+    mode: 'server',
+    workspaces: { primary: 'C:/work/demo', additional: [] },
+    resources: { cpus: null, memory: null },
+    env: {},
+    ports: [],
+    skills: null,
+    clone: false,
+    ephemeral: false,
+  },
+  provider: null,
+  launch: {
+    buildIfMissing: true,
+    openClient: 'browser',
+    desktopApp: null,
+    workspaceLink: true,
+  },
+  server: { port: 4096, credentialRef: 'keyring' },
+  autostart: false,
+}
+
+function Harness({ profile = PROFILE }: { profile?: Profile }) {
+  const controller = useLaunch()
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void controller.launch(profile)
+      }}
+    >
+      Запустить тест
+    </button>
+  )
+}
+
+function renderHarness() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const bridge = wireEvents(api, queryClient)
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <BridgeContext.Provider value={bridge}>
+        <LaunchProvider>
+          <Harness />
+        </LaunchProvider>
+      </BridgeContext.Provider>
+    </QueryClientProvider>,
+  )
+  return { ...view, queryClient, bridge }
+}
+
+function mockClipboard(): ReturnType<typeof vi.fn> {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText },
+    configurable: true,
+  })
+  return writeText
+}
+
+afterEach(async () => {
+  await i18n.changeLanguage('ru')
+  vi.restoreAllMocks()
+})
+
+describe('LaunchPanel', () => {
+  it('успех: шаги с подробностями, адрес, копирование пароля и команды', async () => {
+    const user = userEvent.setup()
+    const clipboardWrite = mockClipboard()
+    const succeeded = operation({
+      status: 'succeeded',
+      finishedAt: '2026-12-16T10:00:03.000Z',
+      cancellable: false,
+      steps: [
+        step('check', 'succeeded', { template: true, tar: false }),
+        step('template', 'skipped'),
+        step('sandbox', 'succeeded', { existing: false, state: 'running' }),
+        step('link', 'succeeded', { target: '/home/agent/ws' }),
+        step('rules', 'succeeded', { added: 4, total: 4 }),
+        step('password', 'succeeded', { source: 'keyring', generated: true }),
+        step('server', 'succeeded', { port: 4096 }),
+        step('wait', 'succeeded', { seconds: 0.03 }),
+        step('guard', 'succeeded', { protected: true, passwordSet: true }),
+        step('open', 'succeeded', { client: 'browser' }),
+        step('done', 'succeeded', {
+          address: 'http://127.0.0.1:4096',
+          sandbox: 'demo-opencode',
+          protected: true,
+        }),
+      ],
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'showPassword').mockResolvedValue({
+      value: 'secret-value',
+      source: 'keyring',
+    })
+    renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(within(dialog).getByText('Правил: 4 из 4')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Сервер ответил за 0,03 с'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Пропущено: шаблон уже в хранилище'),
+    ).toBeInTheDocument()
+    const addressLink = within(dialog).getByRole('link', {
+      name: 'http://127.0.0.1:4096',
+    })
+    expect(addressLink).toHaveAttribute('href', 'http://127.0.0.1:4096')
+    expect(
+      within(dialog).getByRole('link', { name: 'Открыть' }),
+    ).toHaveAttribute('target', '_blank')
+    expect(
+      within(dialog).getByRole('button', { name: 'Копировать адрес' }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Копировать пароль' }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('sbx run --name demo-opencode'),
+    ).toBeInTheDocument()
+
+    // Пароль автоматически копируется после успешного запуска (FR-CLI-01)
+    await waitFor(() =>
+      expect(clipboardWrite).toHaveBeenCalledWith('secret-value'),
+    )
+    expect(
+      await within(dialog).findByText('Пароль скопирован в буфер'),
+    ).toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: 'Копировать команду подключения',
+      }),
+    )
+    await waitFor(() =>
+      expect(clipboardWrite).toHaveBeenCalledWith(
+        'sbx run --name demo-opencode',
+      ),
+    )
+    expect(
+      await within(dialog).findByText(
+        'Команда подключения скопирована в буфер',
+      ),
+    ).toBeInTheDocument()
+
+    const closeButtons = within(dialog).getAllByRole('button', {
+      name: 'Закрыть',
+    })
+    await user.click(closeButtons[closeButtons.length - 1] as HTMLElement)
+    expect(
+      screen.queryByRole('dialog', { name: 'Запуск: OpenCode' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('сбой: причина, действие и «Повторить» / «Закрыть»', async () => {
+    const user = userEvent.setup()
+    const error: ErrorBody = {
+      code: 'launch.folder_not_found',
+      params: { path: 'C:/work/proj' },
+      technical: 'folder not found',
+      details: [],
+      hints: ['launch.hint.build'],
+      output: '',
+    }
+    const failed = operation({
+      status: 'failed',
+      finishedAt: '2026-12-16T10:00:01.000Z',
+      cancellable: false,
+      error,
+      steps: [
+        step('check', 'failed', { path: 'C:/work/proj' }),
+        ...STEP_IDS.slice(1).map((id) => step(id, 'pending')),
+      ],
+    })
+    const launch = vi.spyOn(api, 'launchProfile').mockResolvedValue(failed)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(failed)
+    renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(within(dialog).getByText('Запуск не выполнен')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Рабочая папка профиля не найдена: C:/work/proj',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Соберите образ в разделе «Образы» — после сборки появится шаблон',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Повторить' }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Закрыть' }),
+    ).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Повторить' }))
+    await waitFor(() => expect(launch).toHaveBeenCalledTimes(2))
+  })
+
+  it('отмена: кнопка вызывает отмену операции и показывает «Прерывается…»', async () => {
+    const user = userEvent.setup()
+    const running = operation({
+      steps: [
+        step('check', 'running'),
+        ...STEP_IDS.slice(1).map((id) => step(id, 'pending')),
+      ],
+    })
+    const cancelling = operation({
+      status: 'cancelling',
+      cancellable: false,
+      steps: running.steps,
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const cancel = vi
+      .spyOn(api, 'cancelOperation')
+      .mockResolvedValue(cancelling)
+    renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Отменить' }))
+    expect(cancel).toHaveBeenCalledWith('op-launch-1')
+    expect(
+      await within(dialog).findByRole('button', { name: /Прерывается/ }),
+    ).toBeDisabled()
+  })
+
+  it('полоса прогресса шага ожидания и предупреждения защиты и терминала', async () => {
+    const user = userEvent.setup()
+    const running = operation({
+      progress: { done: 3, total: 10, unit: 'tick' },
+      steps: [
+        step('check', 'succeeded', { template: true, tar: false }),
+        step('template', 'skipped'),
+        step('sandbox', 'succeeded', { existing: false, state: 'running' }),
+        step('link', 'succeeded', { target: '/home/agent/ws' }),
+        step('rules', 'succeeded', { added: 4, total: 4 }),
+        step('password', 'succeeded', { source: 'memory', generated: false }),
+        step('server', 'succeeded', { port: 4096 }),
+        step('wait', 'running'),
+        step('guard', 'pending'),
+        step('open', 'pending'),
+        step('done', 'pending'),
+      ],
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const first = renderHarness()
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    const progress = within(dialog).getByRole('progressbar')
+    expect(progress).toHaveAttribute('aria-valuenow', '30')
+    expect(
+      within(dialog).getByText('Ожидание сервера: 3 из 10'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText(/пароль задан/i)).toBeInTheDocument()
+    first.unmount()
+
+    const succeeded = operation({
+      status: 'succeeded',
+      finishedAt: '2026-12-16T10:00:03.000Z',
+      cancellable: false,
+      steps: [
+        step('check', 'succeeded', { template: true, tar: false }),
+        step('template', 'skipped'),
+        step('sandbox', 'succeeded', { existing: false, state: 'running' }),
+        step('link', 'succeeded', { target: '/home/agent/ws' }),
+        step('rules', 'succeeded', { added: 4, total: 4 }),
+        step('password', 'succeeded', { source: 'keyring', generated: true }),
+        step('server', 'succeeded', { port: 4096 }),
+        step('wait', 'succeeded', { seconds: 0.03 }),
+        step('guard', 'succeeded', { protected: false, passwordSet: null }),
+        step('open', 'skipped', { client: 'terminal', pending: true }),
+        step('done', 'succeeded', {
+          address: 'http://127.0.0.1:4096',
+          sandbox: 'demo-opencode',
+          protected: false,
+        }),
+      ],
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'showPassword').mockResolvedValue({
+      value: 'secret-value',
+      source: 'keyring',
+    })
+    const second = renderHarness()
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog2 = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(
+      within(dialog2).getByText(
+        'Сервер отвечает и без пароля: защита паролем не подтверждена.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog2).getByText(/Терминал ещё не открывается автоматически/),
+    ).toBeInTheDocument()
+    second.unmount()
+  })
+
+  it('переключатель «Журнал» открывает живой журнал операции', async () => {
+    const user = userEvent.setup()
+    const succeeded = operation({
+      status: 'succeeded',
+      finishedAt: '2026-12-16T10:00:01.000Z',
+      cancellable: false,
+      steps: STEP_IDS.map((id) =>
+        step(
+          id,
+          id === 'template' ? 'skipped' : 'succeeded',
+          id === 'done'
+            ? {
+                address: 'http://127.0.0.1:4096',
+                sandbox: 'demo-opencode',
+                protected: true,
+              }
+            : undefined,
+        ),
+      ),
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'showPassword').mockResolvedValue({
+      value: 'secret-value',
+      source: 'keyring',
+    })
+    const logPage = vi.spyOn(api, 'logPage').mockResolvedValue({
+      lines: [
+        {
+          line: 1,
+          ts: '2026-12-16T10:00:00.000Z',
+          stream: 'stdout',
+          level: 'info',
+          text: 'launch log line',
+        },
+      ],
+      next: 0,
+    })
+    renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(
+      within(dialog).queryByRole('region', { name: 'Журнал операции' }),
+    ).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('switch', { name: 'Журнал' }))
+    expect(
+      await within(dialog).findByRole('region', { name: 'Журнал операции' }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(logPage).toHaveBeenCalled())
+  })
+})
