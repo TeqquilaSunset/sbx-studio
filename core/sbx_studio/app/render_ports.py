@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import logging
+import os
+import shutil
 from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
@@ -18,12 +19,9 @@ from typing import cast
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import Library
 from sbx_studio.ops.engine import OperationContext
-from sbx_studio.platform.http import (
-    DownloadProgress,
-    create_client,
-    download_asset,
-)
+from sbx_studio.platform.http import create_client, download_asset
 from sbx_studio.render.ports import (
+    AssetProgressCallback,
     AssetRef,
     CertificateSource,
     GroupSource,
@@ -32,8 +30,6 @@ from sbx_studio.render.ports import (
 )
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
-
-_logger = logging.getLogger("sbx_studio.render.ports")
 
 
 class BoundLibraryPort:
@@ -80,19 +76,37 @@ class HttpAssetStore:
         candidate = self._root / digest.lower()
         return candidate if candidate.is_file() else None
 
+    def store(self, digest: str, source: Path) -> None:
+        """Кладёт проверенный файл в кэш атомарно; существующий не перезаписывает.
+
+        Вызывается из потока: копирование большого файла не должно держать цикл.
+        """
+        self._root.mkdir(parents=True, exist_ok=True)
+        target = self._root / digest.lower()
+        if target.is_file():
+            return
+        temporary = target.with_name(f"{target.name}.part")
+        shutil.copyfile(source, temporary)
+        os.replace(temporary, target)
+
 
 class HttpAssetFetcher:
-    """Загрузка ассета через `download_asset` с докачкой и проверкой хеша.
+    """Загрузка ассета через `download_asset` с докачкой, повторами и проверкой хеша.
 
-    Прогресс внутри загрузки идёт в журнал ядра; прогресс операции (по ассетам)
-    считает сама служба рендера — протокол `AssetFetcher` контекст операции не
-    передаёт.
+    Прогресс отдаётся вызывающему (`on_progress`) — его служба рендера ведёт в
+    журнал операции; сам загрузчик контекста операции не знает.
     """
 
     def __init__(self, *, scrubber: SecretScrubber | None = None) -> None:
         self._scrubber = scrubber
 
-    async def fetch(self, asset: AssetRef, destination: Path) -> Path:
+    async def fetch(
+        self,
+        asset: AssetRef,
+        destination: Path,
+        *,
+        on_progress: AssetProgressCallback | None = None,
+    ) -> Path:
         destination.parent.mkdir(parents=True, exist_ok=True)
         client = create_client(scrubber=self._scrubber)
         try:
@@ -102,8 +116,16 @@ class HttpAssetFetcher:
                 destination,
                 expected_digest=asset.digest,
                 algorithm=asset.algorithm,
-                progress=lambda progress: _log_progress(asset, progress),
+                progress=on_progress,
             )
+        except CodeError as error:
+            if error.body.code != "asset.download.failed":
+                raise
+            # Сеть или прокси: у ошибки есть действие — повторить, докачка
+            # продолжит с прерванного места (FR-IMG-13).
+            raise CodeError(
+                error.body.model_copy(update={"hints": ["asset.hint.retry"]})
+            ) from error
         finally:
             await client.aclose()
 
@@ -144,14 +166,6 @@ def library_checker(bound: Library) -> LibraryChecker:
         return await asyncio.to_thread(lambda: bound.validate().issues)
 
     return check
-
-
-def _log_progress(asset: AssetRef, progress: DownloadProgress) -> None:
-    """Состояние загрузки — в журнал ядра: видно «качается» и «стоит» (FR-IMG-10)."""
-    total = "unknown" if progress.total is None else f"{progress.done}/{progress.total}"
-    state = "stalled" if progress.stalled else "downloading"
-    rate = "" if progress.rate is None else f", {int(progress.rate)} B/s"
-    _logger.info("asset %s: %s, %s%s", asset.target, total, state, rate)
 
 
 __all__ = [

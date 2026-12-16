@@ -341,8 +341,8 @@ async def test_sha512_algorithm_is_supported(tmp_path: Path) -> None:
 
 @respx.mock
 async def test_http_error_maps_to_code_error(tmp_path: Path) -> None:
-    """HTTP-ошибка превращается в CodeError с кодом и статусом."""
-    respx.get("https://example.com/asset.tgz").respond(500)
+    """Постоянная HTTP-ошибка превращается в CodeError с кодом и статусом — без повторов."""
+    route = respx.get("https://example.com/asset.tgz").respond(404)
     async with httpx.AsyncClient() as client:
         with pytest.raises(CodeError) as caught:
             await download_asset(
@@ -352,4 +352,97 @@ async def test_http_error_maps_to_code_error(tmp_path: Path) -> None:
                 expected_digest=DIGEST,
             )
     assert caught.value.body.code == "asset.download.failed"
+    assert caught.value.body.params["status"] == 404
+    assert route.call_count == 1
+
+
+@respx.mock
+async def test_transient_status_is_retried(tmp_path: Path) -> None:
+    """502 от прокси два раза подряд, затем успех: попытки повторяются, файл на месте."""
+    route = respx.get("https://example.com/asset.tgz")
+    route.side_effect = [
+        httpx.Response(503),
+        httpx.Response(502),
+        httpx.Response(200, content=CONTENT, headers={"Content-Length": str(len(CONTENT))}),
+    ]
+    destination = tmp_path / "asset.tgz"
+    async with httpx.AsyncClient() as client:
+        result = await download_asset(
+            client,
+            "https://example.com/asset.tgz",
+            destination,
+            expected_digest=DIGEST,
+            retry_delays=(0.0, 0.0),
+        )
+    assert result == destination
+    assert destination.read_bytes() == CONTENT
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_transient_status_exhausts_attempts(tmp_path: Path) -> None:
+    """Временный ответ на каждую попытку: ошибка называет число попыток и статус."""
+    route = respx.get("https://example.com/asset.tgz").respond(500)
+    async with httpx.AsyncClient() as client:
+        with pytest.raises(CodeError) as caught:
+            await download_asset(
+                client,
+                "https://example.com/asset.tgz",
+                tmp_path / "asset.tgz",
+                expected_digest=DIGEST,
+                retry_delays=(0.0, 0.0),
+            )
+    assert caught.value.body.code == "asset.download.failed"
     assert caught.value.body.params["status"] == 500
+    assert caught.value.body.params["attempts"] == 3
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_broken_connection_resumes_from_partial(tmp_path: Path) -> None:
+    """Обрыв посреди ответа: повтор продолжает с `.part`, скачанное не теряется.
+
+    Так произошло на настоящей сборке 16.12.2026: соединение оборвалось на
+    206-й секунде, повторная сборка докачала остаток. Здесь то же — за один вызов.
+    """
+    prefix = CONTENT[: len(CONTENT) // 2]
+    seen_ranges: list[str | None] = []
+
+    async def broken_stream() -> AsyncIterator[bytes]:
+        yield prefix
+        raise httpx.ReadError("connection reset")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_ranges.append(request.headers.get("Range"))
+        if len(seen_ranges) == 1:
+            return httpx.Response(200, content=broken_stream())
+        # Сервер диапазонов: отдаёт остаток с затребованного смещения.
+        offset = int(str(request.headers["Range"]).removeprefix("bytes=").rstrip("-"))
+        rest = CONTENT[offset:]
+        return httpx.Response(
+            206,
+            content=rest,
+            headers={
+                "Content-Length": str(len(rest)),
+                "Content-Range": f"bytes {offset}-{len(CONTENT) - 1}/{len(CONTENT)}",
+            },
+        )
+
+    respx.get("https://example.com/asset.tgz").mock(side_effect=handler)
+    destination = tmp_path / "asset.tgz"
+    async with httpx.AsyncClient() as client:
+        await download_asset(
+            client,
+            "https://example.com/asset.tgz",
+            destination,
+            expected_digest=DIGEST,
+            retry_delays=(0.0, 0.0),
+            chunk_size=1024,  # куски меньше обрыва — на диске остаётся записанное
+        )
+    # Первый запрос без диапазона, второй — продолжает с записанного (не с нуля).
+    assert seen_ranges[0] is None
+    assert seen_ranges[1] is not None and seen_ranges[1].startswith("bytes=")
+    assert seen_ranges[1] != "bytes=0-"
+    assert len(seen_ranges) == 2
+    assert destination.read_bytes() == CONTENT
+    assert not destination.with_name("asset.tgz.part").exists()

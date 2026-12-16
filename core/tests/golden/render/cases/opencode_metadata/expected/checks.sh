@@ -7,7 +7,7 @@ check-result() { printf 'check-result %s %s %s\n' "$1" "$2" "$3"; }
 run-check() { id="$1"; expect="$2"; shift 2; if out="$("$@" 2>&1)" && printf '%s\n' "$out" | grep -Eq -- "$expect"; then check-result "$id" pass "$out"; else check-result "$id" fail "$out"; fi; }
 
 # --- agent ---
-run-check opencode-version '^v?[0-9]+(\.[0-9]+)+$' opencode --version
+run-check opencode-version '^(opencode )?v?[0-9]+(\.[0-9]+)+$' opencode --version
 
 # --- tool: dotnet ---
 run-check dotnet-version '^10.0.101$' dotnet --version

@@ -35,3 +35,12 @@ class CamelModel(BaseModel):
         extra="forbid",
         validate_assignment=True,
     )
+
+
+class DownloadProgress(CamelModel):
+    """Прогресс загрузки ассета (FR-IMG-10); `rate` — байт в секунду, `stalled` — «стоит»."""
+
+    done: int = 0
+    total: int | None = None
+    rate: float | None = None
+    stalled: bool = False

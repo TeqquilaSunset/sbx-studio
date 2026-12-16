@@ -10,17 +10,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from sbx_studio.library.models import Image, NetworkGroup, Provider
 from sbx_studio.ops.engine import OperationContext, OperationEngine, OperationHandler
+from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import Issue
 
 __all__ = [
     "AssetFetcher",
+    "AssetProgressCallback",
     "AssetRef",
     "AssetStore",
     "CertificateSource",
@@ -94,16 +96,36 @@ class LibraryPort(Protocol):
 
 @runtime_checkable
 class AssetStore(Protocol):
-    """Кэш ассетов на хосте (T-1.6.4); рендеру нужна только проверка наличия."""
+    """Кэш ассетов на хосте (T-1.6.4): чтение по хешу и запись скачанного.
+
+    Кэш пополняется каждым успешным скачиванием: другой образ или другая
+    библиотека с тем же ассетом больше не выходит в сеть.
+    """
 
     def locate(self, digest: str) -> Path | None: ...
+
+    def store(self, digest: str, source: Path) -> None: ...
+
+
+#: Событие прогресса загрузки: скачано байт, всего байт (или None), байт в секунду, «стоит».
+AssetProgressCallback = Callable[[DownloadProgress], None]
 
 
 @runtime_checkable
 class AssetFetcher(Protocol):
-    """Загрузка ассета на хост с проверкой хеша (реализация — `platform.http`)."""
+    """Загрузка ассета на хост с проверкой хеша (реализация — `platform.http`).
 
-    async def fetch(self, asset: AssetRef, destination: Path) -> Path: ...
+    `on_progress` вызывается из цикла событий не чаще нескольких раз в секунду;
+    загрузчик об отмене операции не знает — его снимает служба рендера.
+    """
+
+    async def fetch(
+        self,
+        asset: AssetRef,
+        destination: Path,
+        *,
+        on_progress: AssetProgressCallback | None = None,
+    ) -> Path: ...
 
 
 @runtime_checkable

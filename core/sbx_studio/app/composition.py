@@ -245,6 +245,9 @@ class RenderGateway:
     def asset_cached(self, digest: str) -> bool:
         return self._service().asset_cached(digest)
 
+    def asset_ready(self, name: str, target: str, digest: str, algorithm: str) -> bool:
+        return self._service().asset_ready(name, target, digest, algorithm)
+
     def validate_image(self, name: str) -> list[Issue]:
         return self._service().validate_image(name)
 

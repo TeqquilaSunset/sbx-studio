@@ -16,12 +16,14 @@ import pytest
 
 from sbx_studio.app.demo import (
     DEMO_ASSET_FAIL_CODE,
+    DEMO_ASSET_FILL_BYTES,
     DEMO_ASSET_WHY_CODE,
     DEMO_FAILING_IMAGES,
     DemoAssetFetcher,
     _image_of,
 )
 from sbx_studio.render.ports import AssetRef
+from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import CodeError
 
 
@@ -61,6 +63,21 @@ async def test_fetch_takes_configured_time(tmp_path: Path) -> None:
     await fetcher.fetch(_asset(), _kit_path("demo-shell", _asset().target, tmp_path))
     elapsed = time.monotonic() - started
     assert 0.25 <= elapsed < 2.0
+
+
+async def test_fetch_reports_progress_by_steps(tmp_path: Path) -> None:
+    """Имитация кормит прогресс событиями, как настоящая загрузка (FR-IMG-10)."""
+    fetcher = DemoAssetFetcher(seconds_per_asset=0.08, steps=4, fill_bytes=1000)
+    events: list[DownloadProgress] = []
+
+    await fetcher.fetch(
+        _asset(), _kit_path("demo-shell", _asset().target, tmp_path), on_progress=events.append
+    )
+
+    assert [event.done for event in events] == [250, 500, 750, 1000]
+    assert events[-1].total == 1000
+    assert all(event.rate is not None and event.rate > 0 for event in events)
+    assert DEMO_ASSET_FILL_BYTES > 0
 
 
 async def test_fetch_fails_by_scenario_for_marked_image(tmp_path: Path) -> None:
