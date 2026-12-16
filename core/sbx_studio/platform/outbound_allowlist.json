@@ -1,0 +1,47 @@
+[
+  {
+    "module": "sbx_studio.platform.http",
+    "callable": "create_client",
+    "purpose": "shared.transport"
+  },
+  {
+    "module": "sbx_studio.platform.http",
+    "callable": "download_asset",
+    "purpose": "asset.download"
+  },
+  {
+    "module": "sbx_studio.app.render_ports",
+    "callable": "HttpAssetFetcher.fetch",
+    "purpose": "asset.download"
+  },
+  {
+    "module": "sbx_studio.app.render_ports",
+    "callable": "HttpMetadataFetcher.fetch_json",
+    "purpose": "release.metadata"
+  },
+  {
+    "module": "sbx_studio.app.diagnostics_part",
+    "callable": "probe_registry",
+    "purpose": "registry.probe"
+  },
+  {
+    "module": "sbx_studio.sandboxes.ports",
+    "callable": "check_port",
+    "purpose": "local.loopback"
+  },
+  {
+    "module": "sbx_studio.sandboxes.ports",
+    "callable": "port_in_use",
+    "purpose": "local.loopback"
+  },
+  {
+    "module": "sbx_studio.app.launcher",
+    "callable": "_http",
+    "purpose": "local.loopback"
+  },
+  {
+    "module": "sbx_studio.app.lifecycle",
+    "callable": "_bind_loopback",
+    "purpose": "local.loopback"
+  }
+]

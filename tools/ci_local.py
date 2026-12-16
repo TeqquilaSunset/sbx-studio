@@ -74,6 +74,19 @@ JOBS: tuple[Job, ...] = (
         steps=(
             _run(".", ["npx", "--yes", "markdownlint-cli2@0.24.2"]),
             _run(".", ["node", "tools/check-doc-links.mjs"], name="Ссылки в документах"),
+            _run(
+                ".",
+                [
+                    "uv",
+                    "run",
+                    "--no-project",
+                    "--python",
+                    "3.12",
+                    "python",
+                    "tools/check_command_coverage.py",
+                ],
+                name="Покрытие команд sbx 0.1",
+            ),
         ),
     ),
     Job(
