@@ -224,8 +224,14 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     ).toBeInTheDocument()
 
     const details = screen.getByTestId('diagnose-report')
+    // Запрос отчёта повторяется с паузой перед ошибкой (retry: 1 у провайдеров):
+    // под нагрузкой больше секунды — как в сценарии недоступного ответа политики.
     expect(
-      await within(details).findByText('Код ошибки: diagnose.unavailable'),
+      await within(details).findByText(
+        'Код ошибки: diagnose.unavailable',
+        {},
+        { timeout: 4000 },
+      ),
     ).toBeInTheDocument()
   })
 })
