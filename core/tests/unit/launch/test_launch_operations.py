@@ -1208,3 +1208,33 @@ async def test_profile_provider_equal_to_image_provider_is_not_rewritten(
     assert client.config_writes == []
     log = engine.logs.read_text(op.id)
     assert "agent provider set to corp" not in log
+
+
+async def test_provider_key_check_of_stopped_sandbox_happens_after_start(
+    tmp_path: Path,
+) -> None:
+    """Остановленную песочницу проверка переменной не будит: смотрим после запуска."""
+    client = LaunchClient()
+    client.templates = [template()]
+    client.add_sandbox("opencode-sbx", state="stopped")
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    client.secret_envs = {"CORP_API_KEY"}
+    library = make_library(tmp_path)
+    _write_provider(library)
+    service, engine, _profiles, store = make_service(
+        tmp_path, client, library=library, transport=mock_transport()
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None, provider="corp"))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "provider.key_missing"
+    assert done.error.hints == ["provider.hint.recreate_sandbox"]
+    assert _step(done, "check").status is StepStatus.SUCCEEDED
+    assert _step(done, "server").status is StepStatus.FAILED
+    assert client.start_calls == ["opencode-sbx"]
+    assert client.events.index("start_sandbox") < client.events.index("sandbox_has_env")
+    assert client.wake_calls == []

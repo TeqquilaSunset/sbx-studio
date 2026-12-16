@@ -270,6 +270,7 @@ class LaunchClient:
     def sandbox_has_env(self, sandbox: str, env: str, *, on_output: Any = None) -> bool:
         del on_output
         self.env_check_calls.append((sandbox, env))
+        self.events.append("sandbox_has_env")
         return env in self.sandbox_env_vars.get(sandbox, set())
 
     def write_agent_config(self, sandbox: str, content: bytes, *, on_output: Any = None) -> None:

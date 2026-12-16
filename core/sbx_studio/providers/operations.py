@@ -184,10 +184,12 @@ async def run_switch(
     config_broken = False
     if config_text is not None:
         current, config_broken = parse_agent_config(config_text)
-    if name is None:
+    # Возврат к провайдеру образа: конфигурацию образа восстанавливаем, если
+    # у образа есть провайдер; иначе файла конфигурации быть не должно.
+    target = image_provider if name is None else name
+    same = config_exists and not config_broken and current == target
+    if name is None and image_provider is None:
         same = not config_exists
-    else:
-        same = config_exists and not config_broken and current == name
     if same:
         ctx.step(
             "check",
@@ -208,7 +210,8 @@ async def run_switch(
 
     # --- rules ------------------------------------------------------------
     ctx.step("rules", _title("rules"), StepStatus.RUNNING)
-    hosts = _provider_hosts(bound, selected_model) if selected_model is not None else []
+    target_model = selected_model if name is not None else providers.get(image_provider or "")
+    hosts = _provider_hosts(bound, target_model) if target_model is not None else []
     rules_detail: dict[str, JsonValue] = {"added": 0, "total": len(hosts)}
     if not hosts:
         ctx.step("rules", _title("rules"), StepStatus.SKIPPED, detail=rules_detail)
@@ -258,7 +261,7 @@ async def run_switch(
                 )
                 raise CodeError(
                     ErrorBody(
-                        code="launch.rules_incomplete",
+                        code="provider.rules_incomplete",
                         params={"missing": len(still_missing)},
                         technical=(
                             f"{len(still_missing)} of {len(hosts)} hosts "
@@ -272,7 +275,7 @@ async def run_switch(
     await checkpoint(ctx)
 
     # --- key --------------------------------------------------------------
-    provider_env = provider_secret_env(selected_model) if selected_model is not None else None
+    provider_env = provider_secret_env(target_model) if target_model is not None else None
     if provider_env is None:
         ctx.step("key", _title("key"), StepStatus.SKIPPED)
     else:
@@ -284,19 +287,19 @@ async def run_switch(
             raise
         if not has_env:
             await ctx.log(
-                f"sandbox {sandbox} has no variable {provider_env} required by provider {name}",
+                f"sandbox {sandbox} has no variable {provider_env} required by provider {target}",
                 level=LogLevel.ERROR,
             )
             ctx.step(
                 "key",
                 _title("key"),
                 StepStatus.FAILED,
-                detail={"provider": name or "", "env": provider_env},
+                detail={"provider": target or "", "env": provider_env},
             )
             raise CodeError(
                 ErrorBody(
                     code="provider.key_missing",
-                    params={"provider": name or "", "env": provider_env},
+                    params={"provider": target or "", "env": provider_env},
                     hints=["provider.hint.recreate_sandbox"],
                     technical=(
                         f"sandbox {sandbox} has no variable {provider_env}; "
@@ -310,15 +313,15 @@ async def run_switch(
     # --- config -----------------------------------------------------------
     ctx.step("config", _title("config"), StepStatus.RUNNING)
     try:
-        if selected_model is not None and name is not None:
-            content = opencode_config(ProviderSource(name, selected_model)).encode("utf-8")
+        if target_model is not None:
+            content = opencode_config(ProviderSource(target or "", target_model)).encode("utf-8")
             await call_cli(ctx, client, client.write_agent_config, sandbox, content)
-            await ctx.log(f"agent provider set to {name}")
+            await ctx.log(f"agent provider set to {target}")
             ctx.step(
                 "config",
                 _title("config"),
                 StepStatus.SUCCEEDED,
-                detail={"provider": name},
+                detail={"provider": target},
             )
         else:
             await call_cli(ctx, client, client.remove_agent_config, sandbox)
@@ -335,8 +338,8 @@ async def run_switch(
     await checkpoint(ctx)
 
     # --- verify -----------------------------------------------------------
-    verify_name = name if name is not None else image_provider
-    verify_model = providers.get(verify_name) if verify_name is not None else None
+    verify_name = target
+    verify_model = target_model
     expected = _verify_ids(verify_model) if verify_model is not None else []
     if verify_name is None or verify_model is None:
         ctx.step(

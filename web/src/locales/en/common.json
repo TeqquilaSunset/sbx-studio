@@ -242,5 +242,6 @@
   "provider.verify_failed": "After switching, provider “{{provider}}” did not appear in the model list of sandbox “{{sandbox}}”",
   "provider.hint.add_key": "Save the key in the Keys section before creating the sandbox: the placeholder variable is included only at sandbox creation",
   "provider.hint.recreate_sandbox": "The key variable appears in a sandbox only when it is created — remove the sandbox and launch the profile again",
-  "launch.hint.password_mismatch": "The profile password does not match the server password — change the profile password or restart the sandbox"
+  "launch.hint.password_mismatch": "The profile password does not match the server password — change the profile password or restart the sandbox",
+  "provider.rules_incomplete": "Provider network rules were not fully granted: {{missing}} host(s) missing"
 }

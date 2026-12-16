@@ -186,6 +186,20 @@ async def _policy_allow(
     return await call_cli(ctx, client, invoke)
 
 
+def _key_missing_recreate(sandbox: str, provider: str | None, env: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="provider.key_missing",
+            params={"provider": provider or "", "env": env},
+            hints=["provider.hint.recreate_sandbox"],
+            technical=(
+                f"sandbox {sandbox} has no variable {env}; "
+                "recreate the sandbox after saving the secret"
+            ),
+        )
+    )
+
+
 def _port_unsupported(image: Image, port: int) -> CodeError:
     return CodeError(
         ErrorBody(
@@ -432,6 +446,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     # в песочницу только при создании, поэтому ключ должен быть в списке sbx до
     # создания, а в существующей песочнице переменная должна быть уже внутри.
     chosen_provider = profile.provider or image.provider
+    provider_env: str | None = None
     if chosen_provider:
         provider_model = await asyncio.to_thread(_provider_model, bound, chosen_provider)
         provider_secret = provider_model.auth.secret
@@ -465,7 +480,9 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                         ),
                     )
                 )
-            if existing is not None:
+            # Остановленную песочницу здесь не трогаем: sbx exec над ней её
+            # будит (M-3) - её переменная проверяется на шаге server, после запуска.
+            if existing is not None and existing.status == "running":
                 try:
                     has_env = await call_cli(
                         ctx, client, client.sandbox_has_env, name, provider_env
@@ -485,17 +502,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                         StepStatus.FAILED,
                         detail={"recreate": True},
                     )
-                    raise CodeError(
-                        ErrorBody(
-                            code="provider.key_missing",
-                            params={"provider": chosen_provider, "env": provider_env},
-                            hints=["provider.hint.recreate_sandbox"],
-                            technical=(
-                                f"sandbox {name} has no variable {provider_env}; "
-                                "recreate the sandbox after saving the secret"
-                            ),
-                        )
-                    )
+                    raise _key_missing_recreate(name, chosen_provider, provider_env)
     # Работающая своя песочница уже держит свои порты; иначе занятый порт хоста
     # закончился бы ошибкой публикации без указания, кто его держит.
     if existing is None or existing.status != "running":
@@ -743,6 +750,17 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
         ctx.step("server", _title("server"), StepStatus.RUNNING)
         try:
             await _ensure_server_port(ctx, client, profile, image, name, server_down=server_down)
+            # Песочница поднята из остановки: переменная ключа провайдера
+            # проверяется теперь (на шаге проверки её не будили).
+            if server_down and existing is not None and provider_env is not None:
+                has_env = await call_cli(ctx, client, client.sandbox_has_env, name, provider_env)
+                if not has_env:
+                    await ctx.log(
+                        f"sandbox {name} has no variable {provider_env}; the key appears "
+                        "only in a sandbox created after the secret was set",
+                        level=LogLevel.ERROR,
+                    )
+                    raise _key_missing_recreate(name, chosen_provider, provider_env)
             # Конфигурация провайдера профиля записывается до вызова оболочки
             # входа: работающий сервер подхватывает файл сам, без перезапуска.
             if profile.provider and profile.provider != image.provider:
@@ -808,6 +826,14 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                     level=LogLevel.WARNING,
                 )
         password_verified: bool | None = None
+        if profile_password is None and image.agent.kind == "opencode":
+            # Тёплый запуск: пароль задавался раньше - сверяем хранимый в профиле.
+            try:
+                stored = await asyncio.to_thread(service.profiles.show_password, profile.id)
+            except CodeError:
+                stored = None
+            if stored is not None:
+                profile_password = stored.value
         if profile_password is not None:
             ctx.secret(profile_password)
             token = base64.b64encode(f"opencode:{profile_password}".encode()).decode("ascii")

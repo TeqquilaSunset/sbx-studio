@@ -246,7 +246,7 @@ async def test_switch_rules_incomplete_fails_rules_step(tmp_path: Path) -> None:
 
     assert done.status is OperationStatus.FAILED
     assert done.error is not None
-    assert done.error.code == "launch.rules_incomplete"
+    assert done.error.code == "provider.rules_incomplete"
     assert done.error.params == {"missing": 4}
     assert _step(done, "rules").status is StepStatus.FAILED
     assert client.config_writes == []
@@ -377,3 +377,24 @@ async def test_switch_cancel_during_config_interrupts(tmp_path: Path) -> None:
     assert _step(done, "config").status is StepStatus.FAILED or (
         _step(done, "config").status is StepStatus.SKIPPED
     )
+
+
+async def test_switch_null_restores_image_provider_config(tmp_path: Path) -> None:
+    """Возврат к провайдеру образа восстанавливает его конфигурацию, а не снимает её."""
+    client, service, engine, library = _setup(tmp_path)
+    write_image(library, "opencode", provider="corp", version="0.1.0")
+    client.config_text["demo"] = json.dumps({"provider": {"other": {}}})
+    client.grant_all("demo", OPENCODE_HOSTS)
+    client.models_lines = ["corp/corp-model-1"]
+
+    op = service.submit_switch("demo", None)
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert _step(done, "check").detail == {"changed": True, "current": "other"}
+    assert client.config_removes == []
+    assert len(client.config_writes) == 1
+    data = json.loads(client.config_writes[0][1].decode("utf-8"))
+    assert list(data["provider"]) == ["corp"]
+    assert client.env_check_calls == [("demo", "CORP_API_KEY")]
+    assert _step(done, "verify").detail == {"provider": "corp"}
