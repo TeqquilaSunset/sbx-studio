@@ -21,11 +21,17 @@ from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import OperationStatus, StepStatus
 from sbx_studio.render.operations import RenderService, _checkpoint
-from sbx_studio.render.ports import AssetFetcher, AssetRef, LibraryChecker
+from sbx_studio.render.ports import (
+    AssetFetcher,
+    AssetProgressCallback,
+    AssetRef,
+    LibraryChecker,
+)
 from sbx_studio.shared.problems import CodeError, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 
 from .fakes import (
+    AGENT_ASSET_DIGEST,
     FAKE_ASSET_CONTENT,
     FAKE_ASSET_DIGEST,
     FakeFetcher,
@@ -411,7 +417,13 @@ class SlowFetcher:
         self.started = asyncio.Event()
         self.cancelled = False
 
-    async def fetch(self, asset: AssetRef, destination: Path) -> Path:
+    async def fetch(
+        self,
+        asset: AssetRef,
+        destination: Path,
+        *,
+        on_progress: AssetProgressCallback | None = None,
+    ) -> Path:
         self.started.set()
         try:
             await asyncio.sleep(30)
@@ -466,3 +478,103 @@ class _CheckpointProbe:
 
     def __init__(self) -> None:
         self.cancel = asyncio.Event()
+
+
+class PacedFetcher(FakeFetcher):
+    """Загрузчик с событиями прогресса — как настоящая загрузка по ходу операции."""
+
+    def __init__(self, total: int = 2048, ticks: int = 4) -> None:
+        super().__init__()
+        self.total = total
+        self.ticks = ticks
+
+    async def fetch(
+        self,
+        asset: AssetRef,
+        destination: Path,
+        *,
+        on_progress: AssetProgressCallback | None = None,
+    ) -> Path:
+        from sbx_studio.shared.models import DownloadProgress
+
+        for index in range(1, self.ticks + 1):
+            await asyncio.sleep(0.05)
+            if on_progress is not None:
+                on_progress(
+                    DownloadProgress(
+                        done=self.total * index // self.ticks, total=self.total, rate=1024.0
+                    )
+                )
+        # Содержание — как у обычной заглушки: хеш совпадает с объявленным.
+        return await super().fetch(asset, destination)
+
+
+async def test_download_progress_reaches_operation_log(tmp_path: Path) -> None:
+    """FR-IMG-10, FR-GEN-02: журнал операции получает строки о загрузке по ходу."""
+    engine = make_engine(tmp_path)
+    service = make_service(tmp_path, engine=engine, asset_fetcher=PacedFetcher())
+    operation = await service.submit_render("ops")
+    final = await engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED
+
+    log = engine.logs.read_text(operation.id)
+    assert "asset assets/fake-2.0.0-linux-x64.tar.gz: downloading from example.com" in log
+    assert " - downloading, 1.0 KiB/s" in log
+    assert "downloaded" in log
+
+
+def test_progress_line_reports_stall_and_rate() -> None:
+    """Строка состояния различает «качается» и «стоит» (FR-IMG-10)."""
+    from sbx_studio.render.operations import _ProgressState
+    from sbx_studio.shared.models import DownloadProgress
+
+    state = _ProgressState(AssetRef("https://a.b/c", "d", "sha256", "assets/c.tgz", 100))
+    first = state.update(DownloadProgress(done=10, total=100, rate=50.0))
+    assert first == "asset assets/c.tgz: 10 B / 100 B (10%) - downloading, 50 B/s"
+    # То же состояние раньше секунды — без новой строки.
+    assert state.update(DownloadProgress(done=20, total=100, rate=50.0)) is None
+    stalled = state.update(DownloadProgress(done=20, total=100, stalled=True))
+    assert stalled == "asset assets/c.tgz: 20 B / 100 B (20%) - stalled, waiting for data"
+
+
+async def test_downloaded_asset_fills_host_cache(tmp_path: Path) -> None:
+    """Скачанный ассет попадает в кеш хоста; следующий рендер берёт из кеша."""
+    engine = make_engine(tmp_path)
+    store = FakeStore()
+    service = make_service(tmp_path, engine=engine, asset_store=store, asset_fetcher=FakeFetcher())
+    first = await service.submit_render("ops")
+    assert (await engine.wait_terminal(first.id)).status is OperationStatus.SUCCEEDED
+    assert {digest for digest, _ in store.stored} == {FAKE_ASSET_DIGEST, AGENT_ASSET_DIGEST}
+
+    # Новый каталог кита (другая библиотека): файл не на месте — берётся из кеша, без загрузки.
+    other = RenderService(
+        engine=engine,
+        library=FakeLibrary(images={"ops": opencode_image()}, groups={"net": net_group()}),
+        catalog=mini_catalog(),
+        studio_dir=tmp_path / "studio-2",
+        asset_store=store,
+        asset_fetcher=FakeFetcher(),
+    )
+    second = await other.submit_render("ops")
+    assert (await engine.wait_terminal(second.id)).status is OperationStatus.SUCCEEDED
+    log = engine.logs.read_text(second.id)
+    assert "copied from cache" in log
+    assert "downloaded" not in log
+
+
+async def test_demo_assets_do_not_fill_host_cache(tmp_path: Path) -> None:
+    """Ассеты демо — имитация с чужим содержанием: в настоящий кеш не пишутся."""
+    engine = make_engine(tmp_path)
+    store = FakeStore()
+    service = RenderService(
+        engine=engine,
+        library=FakeLibrary(images={"ops": opencode_image()}, groups={"net": net_group()}),
+        catalog=mini_catalog(),
+        studio_dir=tmp_path / "studio",
+        asset_store=store,
+        asset_fetcher=FakeFetcher(),
+        verify_assets=False,
+    )
+    operation = await service.submit_render("ops")
+    assert (await engine.wait_terminal(operation.id)).status is OperationStatus.SUCCEEDED
+    assert store.stored == []

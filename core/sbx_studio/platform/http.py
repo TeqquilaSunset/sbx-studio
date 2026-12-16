@@ -30,9 +30,10 @@ import httpx
 import truststore
 
 from sbx_studio import __version__
-from sbx_studio.shared.models import CamelModel
+from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shared.text import Params
 
 logger = logging.getLogger("sbx_studio.http")
 
@@ -47,16 +48,13 @@ _PROGRESS_INTERVAL = 0.25
 # Атомарная замена цели: на Windows её может держать антивирус или индексатор.
 _REPLACE_ATTEMPTS = 6
 _REPLACE_DELAY = 1.0
+# Обрыв соединения и временные ответы прокси: попыток всего, паузы перед второй и третьей
+# (скачанное не пропадает — продолжение идёт с `.part`).
+DOWNLOAD_ATTEMPTS = 3
+RETRY_DELAYS: tuple[float, ...] = (0.5, 2.0)
+#: Ответы, которые стоят повтора: перегрузка, шлюзы, лимиты.
+_TRANSIENT_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 _USER_AGENT = f"sbx-studio/{__version__}"
-
-
-class DownloadProgress(CamelModel):
-    """Прогресс загрузки ассета; `rate` — байт в секунду, `stalled` — «стоит»."""
-
-    done: int = 0
-    total: int | None = None
-    rate: float | None = None
-    stalled: bool = False
 
 
 def getproxies_all() -> dict[str, str]:
@@ -370,6 +368,8 @@ async def download_asset(
     stall_timeout: float = STALL_TIMEOUT,
     resume: bool = True,
     chunk_size: int = _CHUNK_SIZE,
+    attempts: int = DOWNLOAD_ATTEMPTS,
+    retry_delays: tuple[float, ...] = RETRY_DELAYS,
 ) -> Path:
     """Потоковая загрузка ассета в файл с проверкой хеша (FR-IMG-10, 4.5.4).
 
@@ -380,6 +380,10 @@ async def download_asset(
       если сервер не поддерживает диапазоны, загрузка начинается заново;
       если после докачки хеш не сошёлся (ресурс изменили), загрузка один раз
       повторяется с нуля;
+    - повторы: обрыв соединения и временные ответы (408, 429, 5xx) повторяются
+      до `attempts` раз с паузами `retry_delays`; каждый повтор продолжается
+      с `.part` — скачанное не пропадает (на настоящей сборке обрыв случился
+      на 206-й секунде, повтор докачал остаток);
     - отмена: `asyncio`-отмена закрывает поток и сохраняет `.part` для докачки;
     - успех: хеш сверяется с `expected_digest`, `.part` атомарно переименовывается
       в `destination` (`os.replace`).
@@ -388,12 +392,22 @@ async def download_asset(
     part = destination.with_name(destination.name + ".part")
     tracker = _ProgressTracker(progress, stall_timeout)
     expected = expected_digest.strip().lower()
-    for attempt in range(2):
+    total_attempts = max(1, attempts)
+    retries_left = total_attempts - 1
+    restarts_left = 1  # после докачки хеш не сошлся: один перезапуск с нуля
+    first = True
+    from_scratch = False  # следующий проход обязан начаться с нуля
+    while True:
         offset = 0
         hasher = hashlib.new(algorithm)
-        if resume and attempt == 0 and part.exists():
+        # Повтор внутри одного вызова всегда продолжает своё, только что скачанное;
+        # читать чужий `.part` с самого начала можно только при resume=True.
+        may_resume = (resume or not first) and not from_scratch
+        if may_resume and part.exists():
             offset = part.stat().st_size
             _resume_hash(part, hasher)
+        first = False
+        from_scratch = False
         resumed = offset > 0
         tracker.start(offset)
         try:
@@ -416,13 +430,7 @@ async def download_asset(
                         hasher = hashlib.new(algorithm)
                         tracker.start(0)
                     if response.status_code != 206 and response.status_code != 200:
-                        raise CodeError(
-                            ErrorBody(
-                                code="asset.download.failed",
-                                technical=f"GET {url} failed with {response.status_code}",
-                                params={"status": response.status_code, "url": url},
-                            )
-                        )
+                        raise _HttpStatus(response.status_code)
                     total = response.headers.get("Content-Length")
                     tracker.set_total(int(total) + offset if total and total.isdigit() else None)
                     mode = "ab" if offset else "wb"
@@ -438,21 +446,36 @@ async def download_asset(
         except asyncio.CancelledError:
             # Отмена: `.part` остаётся на месте для докачки при возобновлении.
             raise
-        except httpx.RequestError as error:
-            raise CodeError(
-                ErrorBody(
-                    code="asset.download.failed",
-                    technical=f"GET {url} failed: {type(error).__name__}: {error}",
-                    params={"url": url, "reason": type(error).__name__},
-                )
-            ) from error
+        except (httpx.RequestError, _HttpStatus) as error:
+            status = error.status if isinstance(error, _HttpStatus) else None
+            reason = None if status is not None else type(error).__name__
+            # Постоянный ответ (404, 403) повторять бессмысленно.
+            permanent = status is not None and status not in _TRANSIENT_STATUS
+            if permanent or retries_left <= 0:
+                params: Params = {"url": url}
+                technical = f"GET {url} failed with {status}"
+                if status is not None:
+                    params["status"] = status
+                if reason is not None:
+                    params["reason"] = reason
+                    technical = f"GET {url} failed: {reason}: {error}"
+                if not permanent:
+                    params["attempts"] = total_attempts
+                raise CodeError(
+                    ErrorBody(code="asset.download.failed", technical=technical, params=params)
+                ) from error
+            # Скачанное не пропадает: следующая попытка продолжит с `.part`.
+            delay = retry_delays[min(len(retry_delays) - 1 - retries_left, len(retry_delays) - 1)]
+            retries_left -= 1
+            await asyncio.sleep(delay)
+            continue
         finally:
             tracker.close()
         actual = hasher.hexdigest()
         if actual == expected:
             break
         part.unlink(missing_ok=True)
-        if not resumed:
+        if not resumed or restarts_left <= 0:
             raise CodeError(
                 ErrorBody(
                     code="asset.hash.mismatch",
@@ -463,9 +486,19 @@ async def download_asset(
                 )
             )
         # Ресурс изменили после начала загрузки: повторить с нуля.
+        restarts_left -= 1
+        from_scratch = True
     tracker.finish()
     await _replace_file(part, destination)  # атомарная замена: цель появляется целиком
     return destination
+
+
+class _HttpStatus(Exception):
+    """Ответ сервера вне 200/206: временный (5xx) повторяется, постоянный — ошибка."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"HTTP {status}")
+        self.status = status
 
 
 def _range_starts_at(response: httpx.Response, offset: int) -> bool:

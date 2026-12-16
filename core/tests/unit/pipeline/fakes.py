@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import threading
 from pathlib import Path
@@ -79,6 +80,14 @@ class FakeRender:
 
     def asset_cached(self, digest: str) -> bool:
         return digest in self.cached
+
+    def asset_ready(self, name: str, target: str, digest: str, algorithm: str) -> bool:
+        if digest in self.cached:
+            return True
+        placed = self.kit_dir(name) / target
+        if not placed.is_file():
+            return False
+        return hashlib.sha256(placed.read_bytes()).hexdigest() == digest.lower()
 
     def validate_image(self, name: str) -> list[Issue]:
         return list(self.issues)

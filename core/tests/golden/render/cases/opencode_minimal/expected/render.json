@@ -13,12 +13,12 @@
       "sha256": "367521a80d96d652d6b5b2bc34a67bfc8ec0c6a599898f9aa1346c6f5137e287"
     },
     "certificates": {},
-    "catalog": "76c861a4058131869bf99a1f0087a8021f0b8680c8b81a038100b0bbfc68e284",
+    "catalog": "00a55ae7c95f67297fd1f4a2c7ca1b9ed66aef1b962571046a487c7ec7075e07",
     "arch": "x64"
   },
   "outputs": {
     "agent/opencode.json": "df9c3147eb3aa84adb8fcef8776ae20ce50b16a71e9b860b6c6f58de14eccbc4",
-    "checks.sh": "1dd65ddf8bb49ca115d6fd3fb42e625f6c24beea64cd2f0f849cbe564be9c887",
+    "checks.sh": "d21514757a6d6d9c71630c9861b573272ac183e8c405dfb2753728ee869083a1",
     "instructions.md": "16eb21bcd154db796983676a65b12795b798a2581f3b09aa2eb261282732232f",
     "kit.dockerfile": "3021f654acd88645266a36efc38666a9f44d9dec7a079a88f7242ec6d8b06096",
     "kit.yaml": "8cb21d151fc411cad51beb35dfee95961b792f5c7893b0e6355fd71ed79392eb"

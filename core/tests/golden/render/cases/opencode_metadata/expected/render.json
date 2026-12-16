@@ -10,11 +10,11 @@
     },
     "provider": null,
     "certificates": {},
-    "catalog": "76c861a4058131869bf99a1f0087a8021f0b8680c8b81a038100b0bbfc68e284",
+    "catalog": "00a55ae7c95f67297fd1f4a2c7ca1b9ed66aef1b962571046a487c7ec7075e07",
     "arch": "x64"
   },
   "outputs": {
-    "checks.sh": "cc109d6bfa98cffc536b8854594902808bd2c542b900874cb445856c6ca27530",
+    "checks.sh": "c972a8020acea8b24b48ee3bdb4dbf653948173b34ff1e8d088320e5a61eb4f8",
     "instructions.md": "471878d4b44ce80d952bbc6395f09de8ff36285ce34f55a398ffef8c9a7c4aec",
     "kit.dockerfile": "f4c149fa45596c5bd800e34b20e43464acd195d1098b5203ad68323ad721b6b7",
     "kit.yaml": "9475cda88e138abcf3c17beceb03225ce7a2a73edb7b36e218eae16b1e97c4f2"

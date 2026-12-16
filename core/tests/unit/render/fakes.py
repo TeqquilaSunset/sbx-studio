@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hashlib
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from sbx_studio.catalogs.loader import build_catalog
 from sbx_studio.catalogs.models import Catalog, Release
 from sbx_studio.library.models import Image, NetworkGroup, Provider
 from sbx_studio.render.ports import (
+    AssetProgressCallback,
     AssetRef,
     CertificateSource,
     GroupSource,
@@ -25,6 +27,7 @@ from sbx_studio.render.ports import (
     MetadataFetcher,
     ProviderSource,
 )
+from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 
 # Содержимое, чьи sha256 равны хешам ассетов x64 в мини-каталоге.
@@ -260,31 +263,54 @@ class FakeLibrary(LibraryPort):
 
 
 class FakeFetcher:
-    """Загрузчик ассетов-подложка: кладёт содержание, чей хеш объявлен ассетом."""
+    """Загрузчик ассетов-заглушка: кладёт содержание, чей хеш объявлен ассетом."""
 
     def __init__(self, payload: bytes = FAKE_ASSET_CONTENT) -> None:
         self.payload = payload
         self.fetched: list[str] = []
+        self.progress_calls = 0
 
-    async def fetch(self, asset: AssetRef, destination: Path) -> Path:
+    async def fetch(
+        self,
+        asset: AssetRef,
+        destination: Path,
+        *,
+        on_progress: AssetProgressCallback | None = None,
+    ) -> Path:
         self.fetched.append(asset.target)
         destination.parent.mkdir(parents=True, exist_ok=True)
         content = {
             FAKE_ASSET_DIGEST: FAKE_ASSET_CONTENT,
             AGENT_ASSET_DIGEST: AGENT_ASSET_CONTENT,
         }.get(asset.digest, self.payload)
+        if on_progress is not None:
+            on_progress(DownloadProgress(done=len(content), total=len(content), rate=1.0))
+            self.progress_calls += 1
         destination.write_bytes(content)
         return destination
 
 
 class FakeStore:
-    """Кэш ассетов-подложка: путь по хешу из словаря."""
+    """Кэш ассетов-заглушка: заданные файлы по хешу и записи в свой каталог."""
 
     def __init__(self, files: dict[str, Path] | None = None) -> None:
         self.files = files or {}
+        self.stored: list[tuple[str, Path]] = []
+        # Свой каталог вне кита: запись кита убирает из `assets/` лишние файлы.
+        self._root = Path(tempfile.mkdtemp(prefix="fake-store-"))
 
     def locate(self, digest: str) -> Path | None:
-        return self.files.get(digest)
+        known = self.files.get(digest)
+        if known is not None:
+            return known
+        written = self._root / digest
+        return written if written.is_file() else None
+
+    def store(self, digest: str, source: Path) -> None:
+        self.stored.append((digest, source))
+        target = self._root / digest
+        target.write_bytes(source.read_bytes())
+        self.files[digest] = target
 
 
 class FakeMetadata(MetadataFetcher):

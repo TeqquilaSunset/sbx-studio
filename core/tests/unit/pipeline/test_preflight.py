@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -165,6 +166,30 @@ def test_preflight_reports_missing_cached_asset_but_skips_uncached(tmp_path: Pat
     assert report.problems[0].code == "render.kit.missing_file"
     assert report.download_count == 1
     assert report.download_bytes == 20
+
+
+def test_preflight_counts_asset_already_in_kit_as_cached(tmp_path: Path) -> None:
+    """Ассет уже лежит в ките с нужным хешем: загрузки не будет, хотя кеша хоста нет.
+
+    Так бывает после успешной сборки: настоящая проба 16.12.2026 показала
+    `cached: false` для скачанного ассета, пока предпроверка смотрела только в кеш.
+    """
+    content = b"asset-bytes-in-kit"
+    digest = hashlib.sha256(content).hexdigest()
+    render = FakeRender(tmp_path / "studio")
+    kit = prepare_kit(
+        render,
+        assets=[{"target": "assets/a.bin", "digest": digest, "algorithm": "sha256", "size": 18}],
+    )
+    (kit / "assets").mkdir(exist_ok=True)
+    (kit / "assets" / "a.bin").write_bytes(content)
+    service = make_service(tmp_path, render)
+
+    report = service.preflight("demo")
+
+    assert [(asset.target, asset.cached) for asset in report.assets] == [("assets/a.bin", True)]
+    assert report.download_count == 0
+    assert report.ready is True
 
 
 def test_preflight_includes_library_validation_issues(tmp_path: Path) -> None:

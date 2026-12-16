@@ -15,7 +15,7 @@
 
 Запуск из корня репозитория:
 
-    uv run --project core python tools/checks/pipeline_probe.py <каталог данных> [образ]
+    uv run --project core python tools/checks/pipeline/probe.py <каталог данных> [образ]
 
 Билеты и cookie в вывод не попадают.
 """
@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 REPO_CORE = REPO_ROOT / "core"
 
 BUILD_TIMEOUT_S = 40 * 60.0
@@ -178,6 +178,7 @@ def sandbox_names() -> list[str]:
 def wait_operation(port: int, headers: dict[str, str], op_id: str) -> tuple[dict, list[str]]:
     """Опрашивает операцию до терминального статуса; печатает смены шагов."""
     last_steps: dict[str, str] = {}
+    last_progress: list[object] = [None]
     log_from = 0
     log_lines: list[str] = []
     started = time.monotonic()
@@ -203,14 +204,96 @@ def wait_operation(port: int, headers: dict[str, str], op_id: str) -> tuple[dict
                 text = line.get("text", "") if isinstance(line, dict) else str(line)
                 log_lines.append(text)
             # `next` — первая непрочитанная строка; 0 означает конец журнала,
-            # тогда следующее чтение идёт с прежней позиции.
+            # тогда следующее чтение идёт со строки за последней прочитанной.
             following = int(page.get("next", 0))
             if following:
                 log_from = following
+            elif lines and isinstance(lines[-1], dict):
+                log_from = int(lines[-1].get("line", log_from - 1)) + 1
+        progress = operation.get("progress")
+        progress_key = json.dumps(progress, sort_keys=True) if progress else None
+        if progress_key != last_progress[0]:
+            last_progress[0] = progress_key
+            print(f"   [{time.monotonic() - started:7.1f}s] прогресс: {progress_key}")
         if status in ("succeeded", "failed", "cancelled", "interrupted"):
             return operation, log_lines
         time.sleep(2.0)
     raise RuntimeError("build operation did not finish in time")
+
+
+def version_of(port: int, headers: dict[str, str], image: str) -> str | None:
+    code, report = api(port, headers, f"/images/{image}/report")
+    if code == 200 and isinstance(report, dict):
+        return str(report.get("version"))
+    code, document = api(port, headers, f"/images/{image}")
+    return str(document.get("version")) if code == 200 and isinstance(document, dict) else None
+
+
+def run_operation(port: int, headers: dict[str, str], title: str, code: int, operation: object) -> object:
+    """Печатает исход поданной операции (шаги кратко) и возвращает её итог."""
+    print(f"--- {title}: -> {code}")
+    if code != 202 or not isinstance(operation, dict):
+        print("   ", json.dumps(operation, ensure_ascii=False)[:400])
+        return None
+    final, _ = wait_operation(port, headers, str(operation.get("id")))
+    print(f"   статус: {final.get('status')}")
+    if final.get("error"):
+        print("   ошибка:", json.dumps(final.get("error"), ensure_ascii=False)[:600])
+    return final
+
+
+def probe_templates(
+    port: int, headers: dict[str, str], image: str, version: str | None, data_dir: Path
+) -> None:
+    """Шаблоны и тары (T-2.3.6…10): список, экспорт, удаление, импорт — если маршрут есть."""
+    code, templates = api(port, headers, "/templates")
+    if code != 200:
+        print(f"шаблоны: GET /templates -> {code} (пакет ещё не слит) — пропуск")
+        return
+    reference = f"docker.io/library/{image}:{version}"
+    present = isinstance(templates, list) and any(
+        isinstance(item, dict) and item.get("reference") == reference for item in templates
+    )
+    print(f"шаблоны: {len(templates) if isinstance(templates, list) else '?'}; шаблон образа на месте: {present}")
+    if not present:
+        print("   шаблона нет — сборка не дошла до шага template; экспорт/импорт пропущены")
+        return
+    for item in templates if isinstance(templates, list) else []:
+        if isinstance(item, dict) and item.get("reference") == reference:
+            print("   ", json.dumps(item, ensure_ascii=False)[:400])
+
+    started = time.monotonic()
+    code, operation = api(port, headers, f"/images/{image}/export", method="POST")
+    final = run_operation(port, headers, "экспорт тара", code, operation)
+    print(f"   за {time.monotonic() - started:.1f}s; статус: {final.get('status') if final else None}")
+    code, tars = api(port, headers, "/tars")
+    print(f"тары: {code}", json.dumps(tars, ensure_ascii=False)[:900])
+
+    code, operation = api(port, headers, "/templates/remove", method="POST", body={"reference": reference})
+    run_operation(port, headers, "удаление шаблона", code, operation)
+    code, templates = api(port, headers, "/templates")
+    print(
+        "шаблон после удаления есть:",
+        isinstance(templates, list)
+        and any(isinstance(item, dict) and item.get("reference") == reference for item in templates),
+    )
+
+    tar_path = None
+    if isinstance(tars, list):
+        for item in tars:
+            if isinstance(item, dict) and item.get("template") == reference:
+                tar_path = str(data_dir / "library" / ".studio" / "dist" / str(item.get("name")))
+    if tar_path is None:
+        print("импорт пропущен: тар с таким шаблоном не найден")
+        return
+    code, operation = api(port, headers, "/templates/import", method="POST", body={"path": tar_path})
+    run_operation(port, headers, "импорт тара", code, operation)
+    code, templates = api(port, headers, "/templates")
+    print(
+        "шаблон после импорта есть:",
+        isinstance(templates, list)
+        and any(isinstance(item, dict) and item.get("reference") == reference for item in templates),
+    )
 
 
 def main() -> int:
@@ -293,6 +376,7 @@ def main() -> int:
                 "| problems:",
                 pre.get("problems"),
             )
+        probe_templates(port, headers, image, version_of(port, headers, image), data_dir)
         templates_after = template_tags()
     finally:
         stop_core(proc, data_dir)

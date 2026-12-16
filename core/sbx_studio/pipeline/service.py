@@ -146,7 +146,7 @@ class PipelineService:
                 problems=[Issue(code="render.not_rendered", params={"name": name})],
                 ready=False,
             )
-        assets = self._manifest_assets(manifest)
+        assets = self._manifest_assets(name, manifest)
         uncached = [asset for asset in assets if not asset.cached]
         download_count = len(uncached)
         download_bytes: int | None
@@ -173,7 +173,8 @@ class PipelineService:
             ready=ready,
         )
 
-    def _manifest_assets(self, manifest: dict[str, Any]) -> list[BuildAsset]:
+    def _manifest_assets(self, name: str, manifest: dict[str, Any]) -> list[BuildAsset]:
+        """Ассеты манифеста; `cached` — загрузка не потребуется (кит или кэш хоста)."""
         raw = manifest.get("assets")
         if not isinstance(raw, list):
             return []
@@ -186,14 +187,16 @@ class PipelineService:
             digest = _as_str(data.get("digest"))
             algorithm = _as_str(data.get("algorithm"), "sha256") or "sha256"
             size = _as_int(data.get("size"))
-            cached = bool(self._render.asset_cached(digest)) if digest else False
+            ready = bool(digest and target) and self._render.asset_ready(
+                name, target, digest, algorithm
+            )
             assets.append(
                 BuildAsset(
                     target=target,
                     digest=digest,
                     algorithm=algorithm,
                     size=size,
-                    cached=cached,
+                    cached=ready,
                 )
             )
         return assets

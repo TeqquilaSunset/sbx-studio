@@ -13,8 +13,10 @@ import asyncio
 import hashlib
 import re
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import JsonValue
 
@@ -43,8 +45,14 @@ from sbx_studio.render.versions import (
     validate_params,
 )
 from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
+from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.text import Localized
+
+#: Такт, с которым журнал операции выгребает строки о прогрессе загрузки.
+PROGRESS_PUMP_SEC = 0.2
+#: Строка состояния загрузки — не чаще, чем раз в секунду, и при смене состояния.
+PROGRESS_LOG_INTERVAL_SEC = 1.0
 
 _RENDER_STEP_TITLES: dict[str, str] = {
     "load": "step.render.load",
@@ -109,6 +117,15 @@ class RenderService:
         if self._asset_store is None:
             return False
         return self._asset_store.locate(digest) is not None
+
+    def asset_ready(self, name: str, target: str, digest: str, algorithm: str) -> bool:
+        """Загрузка не потребуется: ассет уже в ките с нужным хешем или в кэше хоста.
+
+        Чтение большого файла хешируется — вызывать в потоке.
+        """
+        if self.asset_cached(digest):
+            return True
+        return _file_matches(self.place_asset(name, target), digest, algorithm)
 
     def validate_image(self, name: str) -> list[Issue]:
         """Замечания проверки библиотеки по самому образу: схема, значения, ссылки."""
@@ -421,6 +438,10 @@ async def _place_assets(
                 await ctx.log(f"asset {asset.target}: copied from cache")
             elif service._asset_fetcher is not None:
                 await _fetch_asset(ctx, service._asset_fetcher, asset, destination)
+                if service._asset_store is not None and service.verify_assets:
+                    # Скачанное пополняет кеш хоста: другой образ с тем же ассетом
+                    # больше не выйдет в сеть. Ассеты демо — имитация, в кеш не идут.
+                    await asyncio.to_thread(service._asset_store.store, asset.digest, destination)
                 await ctx.log(f"asset {asset.target}: downloaded")
             else:
                 missing += 1
@@ -441,19 +462,96 @@ async def _fetch_asset(
     событием отмены точка отмены стояла бы только между ассетами: имитация
     демо-режима «качает» ассет 7 секунд, и отменённая операция дожидалась бы
     льготного таймера движка. Недописанный файл загрузчик убирает сам.
+
+    Прогресс загрузки идёт в операцию (FR-IMG-10): счётчик `progress` обновляется
+    сразу — сколько скачано, скорость, «стоит»; строка состояния пишется в
+    журнал по ходу загрузки, не чаще раза в секунду и при смене состояния,
+    чтобы этап не оставался без строки (FR-GEN-02).
     """
-    fetch = asyncio.ensure_future(fetcher.fetch(asset, destination))
+    state = _ProgressState(asset)
+    pending: asyncio.Queue[str] = asyncio.Queue()
+
+    def on_progress(progress: DownloadProgress) -> None:
+        # Вызывается из цикла событий: журнал операции — асинхронный, строка
+        # уходит в очередь и записывается тактом ниже.
+        line = state.update(progress)
+        if line is not None:
+            pending.put_nowait(line)
+        ctx.progress(
+            done=progress.done,
+            total=progress.total,
+            unit="bytes",
+            rate=0.0 if progress.stalled else progress.rate,
+        )
+
+    await ctx.log(_download_started(asset))
+    fetch = asyncio.ensure_future(fetcher.fetch(asset, destination, on_progress=on_progress))
     cancelled = asyncio.ensure_future(ctx.cancel.wait())
     try:
-        await asyncio.wait({fetch, cancelled}, return_when=asyncio.FIRST_COMPLETED)
+        while not fetch.done() and not ctx.cancel.is_set():
+            await asyncio.wait(
+                {fetch, cancelled}, timeout=PROGRESS_PUMP_SEC, return_when=asyncio.FIRST_COMPLETED
+            )
+            await _flush_lines(ctx, pending)
         if ctx.cancel.is_set():
             await _checkpoint(ctx)
         await fetch
+        await _flush_lines(ctx, pending)
     finally:
         # Осиротевших задач не остаётся ни при отмене операции, ни при снятии обработчика
         for task in (fetch, cancelled):
             task.cancel()
         await asyncio.gather(fetch, cancelled, return_exceptions=True)
+
+
+async def _flush_lines(ctx: OperationContext, pending: asyncio.Queue[str]) -> None:
+    while not pending.empty():
+        await ctx.log(pending.get_nowait())
+
+
+class _ProgressState:
+    """Строка состояния загрузки: при смене состояния и не чаще раза в секунду."""
+
+    def __init__(self, asset: AssetRef) -> None:
+        self._target = asset.target
+        self._last_emit = 0.0
+        self._stalled: bool | None = None
+
+    def update(self, progress: DownloadProgress) -> str | None:
+        now = time.monotonic()
+        changed = self._stalled is None or self._stalled != progress.stalled
+        if not changed and now - self._last_emit < PROGRESS_LOG_INTERVAL_SEC:
+            return None
+        self._stalled = progress.stalled
+        self._last_emit = now
+        return f"asset {self._target}: {_progress_line(progress)}"
+
+
+def _download_started(asset: AssetRef) -> str:
+    """Чего ждём: имя ассета, размер (если известен) и хост — без адреса с токенами."""
+    size = f" {_format_bytes(asset.size)}" if asset.size else ""
+    host = urlsplit(asset.url).hostname or "remote host"
+    return f"asset {asset.target}: downloading{size} from {host}"
+
+
+def _progress_line(progress: DownloadProgress) -> str:
+    done = _format_bytes(progress.done)
+    part = f"{done} / {_format_bytes(progress.total)}" if progress.total else done
+    if progress.total:
+        part += f" ({progress.done * 100 // progress.total}%)"
+    if progress.stalled:
+        return f"{part} - stalled, waiting for data"
+    rate = "" if not progress.rate else f", {_format_bytes(int(progress.rate))}/s"
+    return f"{part} - downloading{rate}"
+
+
+def _format_bytes(count: int) -> str:
+    value = float(count)
+    for unit in ("B", "KiB", "MiB"):
+        if value < 1024:
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} GiB"
 
 
 async def _locate_valid(store: AssetStore, asset: AssetRef) -> Path | None:

@@ -22,9 +22,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from sbx_studio.library.service import MANIFEST_NAME
-from sbx_studio.render.ports import AssetRef
+from sbx_studio.render.ports import AssetProgressCallback, AssetRef
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
+from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.text import Params
 from sbx_studio.store.settings import LibraryRef, Settings, SettingsStore, new_library_id
@@ -230,15 +231,30 @@ class DemoAssetFetcher:
         self._failing_images = failing_images
         self._fill_bytes = fill_bytes
 
-    async def fetch(self, asset: AssetRef, destination: Path) -> Path:
+    async def fetch(
+        self,
+        asset: AssetRef,
+        destination: Path,
+        *,
+        on_progress: AssetProgressCallback | None = None,
+    ) -> Path:
         step = self._seconds / self._steps
         image = _image_of(destination)
         if image is not None and image in self._failing_images:
             await self._sleep(step)
             await self._sleep(step)
             raise CodeError(_fail_error(asset, image))
-        for _ in range(self._steps):
+        for index in range(1, self._steps + 1):
             await self._sleep(step)
+            if on_progress is not None:
+                # Имитация кормит прогресс событиями, как настоящая загрузка.
+                on_progress(
+                    DownloadProgress(
+                        done=self._fill_bytes * index // self._steps,
+                        total=self._fill_bytes,
+                        rate=self._fill_bytes / self._seconds if self._seconds else None,
+                    )
+                )
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(_demo_bytes(asset, self._fill_bytes))
         return destination
