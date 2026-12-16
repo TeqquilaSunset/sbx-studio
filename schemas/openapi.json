@@ -2103,6 +2103,170 @@
           }
         }
       }
+    },
+    "/api/v1/templates": {
+      "get": {
+        "summary": "List Templates",
+        "description": "Список шаблонов хранилища sbx с образами и песочницами.",
+        "operationId": "list_templates_api_v1_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateView"
+                  },
+                  "type": "array",
+                  "title": "Response List Templates Api V1 Templates Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/templates/remove": {
+      "post": {
+        "summary": "Remove Template",
+        "description": "Подать операцию удаления шаблона (без использующих песочниц).",
+        "operationId": "remove_template_api_v1_templates_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateRemoveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/export": {
+      "post": {
+        "summary": "Export Image",
+        "description": "Подать операцию экспорта образа в тар через чистую песочницу.",
+        "operationId": "export_image_api_v1_images__image_id__export_post",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/templates/import": {
+      "post": {
+        "summary": "Import Template",
+        "description": "Подать операцию импорта тара шаблона.",
+        "operationId": "import_template_api_v1_templates_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tars": {
+      "get": {
+        "summary": "List Tars",
+        "description": "Список таров текущей библиотеки; без sbx тоже работает.",
+        "operationId": "list_tars_api_v1_tars_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TarView"
+                  },
+                  "type": "array",
+                  "title": "Response List Tars Api V1 Tars Get"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4923,6 +5087,326 @@
         ],
         "title": "SystemStatus",
         "description": "Состояние ядра для каркаса интерфейса (FR-APP-04)."
+      },
+      "TarPassport": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "title": "Schema"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "agentKind": {
+            "type": "string",
+            "title": "Agentkind"
+          },
+          "agentRelease": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentrelease"
+          },
+          "serverPort": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serverport"
+          },
+          "networkAllow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Networkallow"
+          },
+          "env": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Env"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "certificates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Certificates"
+          },
+          "sbxVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sbxversion"
+          },
+          "librarySchema": {
+            "type": "integer",
+            "title": "Libraryschema"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "template": {
+            "type": "string",
+            "title": "Template"
+          },
+          "tar": {
+            "type": "string",
+            "title": "Tar"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema",
+          "image",
+          "version",
+          "title",
+          "agentKind",
+          "agentRelease",
+          "serverPort",
+          "networkAllow",
+          "env",
+          "provider",
+          "certificates",
+          "sbxVersion",
+          "librarySchema",
+          "createdAt",
+          "size",
+          "sha256",
+          "template",
+          "tar"
+        ],
+        "title": "TarPassport",
+        "description": "Паспорт выпуска тара (5.9.1); значений ключей в нём нет."
+      },
+      "TarView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "passport": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TarPassport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "createdAt",
+          "sha256",
+          "passport",
+          "template",
+          "image"
+        ],
+        "title": "TarView",
+        "description": "Тар шаблона в каталоге `.studio/dist/` текущей библиотеки."
+      },
+      "TemplateImportBody": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "TemplateImportBody",
+        "description": "Тело POST импорта тара: абсолютный путь к файлу `.tar`."
+      },
+      "TemplateRemoveBody": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference"
+        ],
+        "title": "TemplateRemoveBody",
+        "description": "Тело POST удаления шаблона: ссылка `docker.io/library/<имя>:<версия>`."
+      },
+      "TemplateView": {
+        "properties": {
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "repository": {
+            "type": "string",
+            "title": "Repository"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "digest": {
+            "type": "string",
+            "title": "Digest"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "flavor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flavor"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Images"
+          },
+          "sandboxes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sandboxes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reference",
+          "repository",
+          "tag",
+          "digest",
+          "images",
+          "sandboxes"
+        ],
+        "title": "TemplateView",
+        "description": "Шаблон хранилища sbx: ссылка, образы текущей библиотеки и песочницы."
       },
       "TicketOut": {
         "properties": {

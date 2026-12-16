@@ -41,6 +41,7 @@ from sbx_studio.app.demo import (
     ensure_demo_library,
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
+from sbx_studio.app.dist_part import build_dist_part
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
@@ -445,6 +446,14 @@ def compose(
         client=client,
     )
 
+    # Часть «Шаблоны и тары» (T-2.3.6..10): списки, удаление, экспорт, импорт.
+    dist = build_dist_part(
+        state,
+        engine=engine,
+        client=client,
+        library=library,
+    )
+
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
@@ -535,6 +544,7 @@ def compose(
             network.router,
             onboarding.router,
             pipeline.router,
+            dist.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -647,9 +657,10 @@ def _versioned_routers(
     network: APIRouter,
     onboarding: APIRouter,
     pipeline: APIRouter,
+    dist: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
-    вход, диагностика, каталог, мастер первого запуска, конвейер сборки.
+    вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -678,4 +689,6 @@ def _versioned_routers(
     versioned.include_router(onboarding, prefix=API_VERSION_PREFIX)
     # Часть «Конвейер сборки образа»: сборка, отчёт, предпроверка.
     versioned.include_router(pipeline, prefix=API_VERSION_PREFIX)
+    # Часть «Шаблоны и тары»: списки, удаление, экспорт, импорт.
+    versioned.include_router(dist, prefix=API_VERSION_PREFIX)
     return [versioned]

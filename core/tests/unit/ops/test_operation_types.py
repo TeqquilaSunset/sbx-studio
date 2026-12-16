@@ -64,6 +64,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
     implemented = [spec.name for spec in registry.implemented()]
     assert implemented == [
         "image.build",
+        "image.export",
         "image.render",
         "image.validate",
         "library.check",
@@ -71,6 +72,8 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "policy.rule",
         "policy.rule.remove",
         "settings.apply",
+        "template.load",
+        "template.remove",
     ]
 
 

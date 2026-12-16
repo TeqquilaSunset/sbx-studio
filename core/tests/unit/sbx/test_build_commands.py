@@ -11,8 +11,10 @@ import pytest
 from sbx_studio.platform.processes import ProcessResult
 from sbx_studio.sbx.commands._results import command_params, ensure_ok
 from sbx_studio.sbx.commands.build import (
+    CREATE_TIMEOUT_S,
     BuildOutcome,
     build_kit_args,
+    create_from_template_args,
     kit_tag_from_output,
     parse_check_results,
     remove_sandbox_args,
@@ -20,6 +22,7 @@ from sbx_studio.sbx.commands.build import (
     stop_sandbox_args,
     template_load_args,
     template_reference_from_output,
+    template_remove_args,
     template_save_args,
 )
 from sbx_studio.sbx.fake import FakeSbx
@@ -60,6 +63,23 @@ def test_arg_builders_are_stable() -> None:
         "out.tar",
     ]
     assert template_load_args("out.tar") == ["template", "load", "out.tar"]
+    assert create_from_template_args("sbx-export", "docker.io/library/demo:1.0.0") == [
+        "create",
+        "--name",
+        "sbx-export",
+        "--template",
+        "docker.io/library/demo:1.0.0",
+        "--pull",
+        "never",
+        "shell",
+    ]
+    assert template_remove_args("docker.io/library/demo:1.0.0") == [
+        "template",
+        "rm",
+        "--force",
+        "docker.io/library/demo:1.0.0",
+    ]
+    assert CREATE_TIMEOUT_S == 600.0
 
 
 def test_parse_check_results_handles_detail_and_noise() -> None:
@@ -197,3 +217,21 @@ def test_build_fake_commands_noop_and_template(tmp_path: Path) -> None:
     fake.remove_sandbox("sbx-demo")
     fake.template_load("template.tar")
     assert fake.template_save("sbx-demo", "demo:1.0.0") == "docker.io/library/demo:1.0.0"
+
+
+def test_build_fake_rejects_create_from_template_and_template_remove(tmp_path: Path) -> None:
+    fake = _fake(tmp_path, sleep=lambda _: None)
+
+    with pytest.raises(SbxError) as create_error:
+        fake.create_from_template("sbx-export", "docker.io/library/demo:1.0.0")
+    assert create_error.value.body.code == "sbx.demo_no_record"
+    assert create_error.value.body.params["args"] == create_from_template_args(
+        "sbx-export", "docker.io/library/demo:1.0.0"
+    )
+
+    with pytest.raises(SbxError) as remove_error:
+        fake.template_remove("docker.io/library/demo:1.0.0")
+    assert remove_error.value.body.code == "sbx.demo_no_record"
+    assert remove_error.value.body.params["args"] == template_remove_args(
+        "docker.io/library/demo:1.0.0"
+    )

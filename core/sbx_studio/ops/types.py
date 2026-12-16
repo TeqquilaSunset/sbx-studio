@@ -88,10 +88,10 @@ def default_registry() -> OperationTypeRegistry:
     add("image.render", queue_class="render", implemented=True)
     add("image.validate", implemented=True)
     add("image.build", queue_class="build", implemented=True)
-    add("image.export")
+    add("image.export", implemented=True)
     # Шаблоны: одна операция с шаблонами одновременно.
-    add("template.load", queue_class="template")
-    add("template.remove", queue_class="template")
+    add("template.load", queue_class="template", implemented=True)
+    add("template.remove", queue_class="template", implemented=True)
     # Песочницы и состояние: по порядку для одной песочницы.
     add("sandbox.create")
     add("sandbox.start", queue_prefix="sandbox")
