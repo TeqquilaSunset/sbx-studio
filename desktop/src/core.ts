@@ -1,7 +1,7 @@
 // Запуск и остановка ядра: дочерний процесс, строка готовности, выход.
 // Модуль без Electron: только Node, чтобы логика оставалась проверяемой.
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
@@ -203,6 +203,8 @@ export interface CoreCommandSource {
   resourcesCoreExe: string;
   /** Путь к замороженному ядру dist/core/sbx-studio-core относительно корня репозитория. */
   repoCoreExe: string;
+  /** Разработка без собранного ядра: запуск из исходников (uv run sbx-studio в каталоге core/). */
+  devCommand?: { command: string; args: string[]; cwd: string };
 }
 
 export interface ResolvedCoreCommand {
@@ -232,7 +234,8 @@ export function resolveCoreExecutable(candidate: string): string {
 
 /**
  * Поиск ядра: SBX_STUDIO_CORE (разработка), ресурсы сборки (пакет),
- * dist/core/sbx-studio-core (запуск из исходников).
+ * dist/core/sbx-studio-core (запуск из исходников); без собранного ядра в
+ * разработке - команда из исходников (uv run sbx-studio).
  */
 export function resolveCoreCommand(source: CoreCommandSource): ResolvedCoreCommand {
   const envCore = source.envCore?.trim();
@@ -242,7 +245,11 @@ export function resolveCoreCommand(source: CoreCommandSource): ResolvedCoreComma
   if (source.isPackaged) {
     return { command: source.resourcesCoreExe, args: [], includeServeArgs: true };
   }
-  return { command: source.repoCoreExe, args: [], includeServeArgs: true };
+  const frozen = resolveCoreExecutable(source.repoCoreExe);
+  if (source.devCommand !== undefined && !existsSync(frozen)) {
+    return { ...source.devCommand, includeServeArgs: true };
+  }
+  return { command: frozen, args: [], includeServeArgs: true };
 }
 
 /** POST /api/v1/system/exit с пропуском запуска; true — запрос принят (2xx). */

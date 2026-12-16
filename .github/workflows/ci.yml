@@ -23,6 +23,11 @@ jobs:
       - run: npx --yes markdownlint-cli2@0.24.2
       - name: Ссылки в документах
         run: node tools/check-doc-links.mjs
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Покрытие команд sbx 0.1
+        run: python tools/check_command_coverage.py
 
   core:
     name: Ядро
