@@ -45,6 +45,11 @@ import type {
 } from '../contracts'
 import type { LibraryRef, LogLine, OperationStep } from '../contracts'
 import { MOCK_CATALOG } from './catalog'
+import type {
+  MockOperationRunner,
+  MockOperationSpec,
+  MockOperationStepSpec,
+} from './mock-operation'
 
 /** Тип модуля мира: грузится ленивым import() (только режим-заглушка) */
 type WorldModule = typeof import('./world')
@@ -489,6 +494,92 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       : baseStatus
 
   let connection: MockEventsConnection | null = null
+
+  // Движок операций заглушки: шаги проигрываются по таймеру, состояние
+  // живёт в общем хранилище операций и рассылается событиями op.updated.
+  let mockLiveSeq = 0
+  const runMockOperation: MockOperationRunner = (spec: MockOperationSpec) => {
+    mockLiveSeq += 1
+    const id = `op-live-${mockLiveSeq}`
+    const now = new Date().toISOString()
+    const steps: OperationStep[] = spec.steps.map((step) => ({
+      id: step.id,
+      title: { code: step.title, params: {} },
+      status: 'pending',
+      detail: {},
+      startedAt: null,
+      finishedAt: null,
+    }))
+    const operation: Operation = {
+      id,
+      type: spec.type,
+      status: 'running',
+      title: { code: spec.title.code, params: spec.title.params ?? {} },
+      object: spec.object,
+      queueClass: spec.queueClass ?? null,
+      createdAt: now,
+      startedAt: now,
+      finishedAt: null,
+      steps,
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    }
+    store.set(id, { op: cloneOp(operation), lines: [], streaming: false })
+    const delay = spec.delayMs ?? 120
+    const emit = (next: Operation) => {
+      const entry = store.get(id)
+      if (!entry) return
+      entry.op = cloneOp(next)
+      connection?.emit('op.updated', id, { operation: cloneOp(entry.op) })
+    }
+    const first = operation.steps?.[0]
+    if (first) {
+      first.status = 'running'
+      first.startedAt = now
+    }
+    emit(operation)
+    let index = 0
+    const advance = () => {
+      const current = store.get(id)?.op
+      if (!current) return
+      const next = cloneOp(current)
+      const step = next.steps?.[index]
+      const specStep: MockOperationStepSpec | undefined = spec.steps[index]
+      if (!step || !specStep) return
+      step.finishedAt = new Date().toISOString()
+      if (spec.failure && spec.failure.stepId === specStep.id) {
+        step.status = 'failed'
+        step.detail = specStep.detail ?? {}
+        next.status = 'failed'
+        next.finishedAt = step.finishedAt
+        next.error = spec.failure.error
+        emit(next)
+        return
+      }
+      step.status = specStep.status ?? 'succeeded'
+      step.detail = specStep.detail ?? {}
+      if (index + 1 >= spec.steps.length) {
+        next.status = 'succeeded'
+        next.finishedAt = step.finishedAt
+        emit(next)
+        return
+      }
+      index += 1
+      const nextStep = next.steps?.[index]
+      if (nextStep) {
+        nextStep.status = 'running'
+        nextStep.startedAt = new Date().toISOString()
+      }
+      emit(next)
+      setTimeout(advance, delay)
+    }
+    setTimeout(advance, delay)
+    return cloneOp(operation)
+  }
+
   const login = createMockLoginApi({
     emit: (data) => {
       connection?.emit('login', undefined, data)
@@ -884,7 +975,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   const pipelineMock = createMockPipelineApi({ createBuildOperation })
   const distMock = createMockDistributionApi()
   const profilesMock = createMockProfilesApi()
-  const certificatesMock = createMockCertificatesApi()
+  const certificatesMock = createMockCertificatesApi({
+    interactive: editable,
+    runOperation: runMockOperation,
+  })
 
   return {
     ...login,
@@ -919,7 +1013,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     // Домен переменных окружения: демо-переменные образов и песочницы
     ...createMockEnvironmentApi({ noSbx }),
     // Домен ключей: запись secret-ls.json, действия в демо недоступны
-    ...createMockSecretsApi({ noSbx }),
+    ...createMockSecretsApi({
+      noSbx,
+      interactive: editable,
+      runOperation: runMockOperation,
+    }),
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({
