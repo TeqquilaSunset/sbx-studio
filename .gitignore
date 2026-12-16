@@ -11,9 +11,6 @@ __pycache__/
 .mypy_cache/
 dist/
 build/
-# Исходники интерфейса: каталог модуля сборки образа называется build
-# (отрицание должно идти после правила build/ выше)
-!web/src/features/build/
 .coverage
 .coverage.*
 htmlcov/

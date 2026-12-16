@@ -8,7 +8,8 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import type { OperationStep, StepStatus } from '@/shared/api/contracts'
 
-import { BuildSteps, computeBuildStages } from './BuildSteps'
+import { computeBuildStages } from './build-stages'
+import { BuildSteps } from './BuildSteps'
 
 const iso = (offsetMs: number) =>
   new Date(1_700_000_000_000 + offsetMs).toISOString()
