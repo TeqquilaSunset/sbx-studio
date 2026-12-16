@@ -1,7 +1,9 @@
 // Запуск и остановка ядра: дочерний процесс, строка готовности, выход.
-// Модуль без Electron — только Node, чтобы логика оставалась проверяемой.
+// Модуль без Electron: только Node, чтобы логика оставалась проверяемой.
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import { statSync } from 'node:fs';
 import * as http from 'node:http';
+import * as path from 'node:path';
 import * as readline from 'node:readline';
 
 /** Строка готовности ядра (контракт 10.3.2). */
@@ -149,52 +151,98 @@ export function isProcessAlive(pid: number): Promise<boolean> {
   });
 }
 
-/** Источники команды запуска ядра: окружение, ресурсы сборки, разработка. */
+/** Аргументы запуска ядра, переданные приложению: демо-режим и каталог данных. */
+export interface CoreLaunchOptions {
+  demo: boolean;
+  dataDir?: string;
+}
+
+/** Разбор аргументов оболочки: `--demo`, `--data-dir <путь>` или `--data-dir=<путь>`. */
+export function parseCoreLaunchOptions(argv: readonly string[]): CoreLaunchOptions {
+  let demo = false;
+  let dataDir: string | undefined;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--demo') {
+      demo = true;
+    } else if (arg === '--data-dir') {
+      const value = argv[index + 1];
+      if (value !== undefined) {
+        dataDir = value;
+        index += 1;
+      }
+    } else if (arg.startsWith('--data-dir=')) {
+      dataDir = arg.slice('--data-dir='.length);
+    }
+  }
+  return dataDir === undefined ? { demo } : { demo, dataDir };
+}
+
+/** Аргументы `serve` ядра: петлевой адрес, случайный порт, демо и каталог данных. */
+export function buildServeArgs(options: CoreLaunchOptions): string[] {
+  const args = ['serve', '--host', '127.0.0.1', '--port', '0'];
+  if (options.demo) {
+    args.push('--demo');
+  }
+  if (options.dataDir !== undefined && options.dataDir.length > 0) {
+    args.push('--data-dir', options.dataDir);
+  }
+  return args;
+}
+
+/** Имя исполняемого файла замороженного ядра на текущей платформе. */
+const CORE_EXECUTABLE_NAME = process.platform === 'win32' ? 'sbx-studio-core.exe' : 'sbx-studio-core';
+
+/** Источники команды запуска ядра: переменная окружения, ресурсы сборки, dist. */
 export interface CoreCommandSource {
-  /** Значение SBX_STUDIO_CORE_CMD; действует только в разработке. */
-  envCommand?: string;
-  /** Собранное приложение: ядро всегда из ресурсов. */
+  /** Значение SBX_STUDIO_CORE: путь к каталогу сборки ядра или исполняемому файлу; только в разработке. */
+  envCore?: string;
+  /** Собранное приложение: ядро в ресурсах приложения. */
   isPackaged: boolean;
   /** Путь к исполняемому файлу ядра в ресурсах сборки. */
-  resourcesCoreExe?: string;
-  /** Команда запуска в разработке (например, uv). */
-  devCommand?: string;
-  /** Аргументы команды разработки (например, ['run', 'sbx-studio']). */
-  devArgs?: string[];
-  /** Рабочий каталог команды разработки (каталог core/). */
-  devCwd?: string;
+  resourcesCoreExe: string;
+  /** Путь к замороженному ядру dist/core/sbx-studio-core относительно корня репозитория. */
+  repoCoreExe: string;
 }
 
 export interface ResolvedCoreCommand {
   command: string;
   args: string[];
   cwd?: string;
-  /** true — вызывающий добавляет аргументы serve по умолчанию. */
+  /** true: вызывающий добавляет аргументы serve по умолчанию. */
   includeServeArgs: boolean;
 }
 
-/** Команда запуска ядра. Переменная окружения работает только в разработке. */
+/** Путь к исполняемому файлу ядра: каталог сборки раскрывается до файла внутри. */
+export function resolveCoreExecutable(candidate: string): string {
+  const trimmed = candidate.trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+  const resolved = path.resolve(trimmed);
+  try {
+    if (statSync(resolved).isDirectory()) {
+      return path.join(resolved, CORE_EXECUTABLE_NAME);
+    }
+  } catch {
+    // Пути ещё нет: считаем его путём к исполняемому файлу.
+  }
+  return resolved;
+}
+
+/**
+ * Поиск ядра: SBX_STUDIO_CORE (разработка), ресурсы сборки (пакет),
+ * dist/core/sbx-studio-core (запуск из исходников).
+ */
 export function resolveCoreCommand(source: CoreCommandSource): ResolvedCoreCommand {
-  const envCommand = source.envCommand?.trim();
-  if (!source.isPackaged && envCommand !== undefined && envCommand.length > 0) {
-    const parts = splitCommandLine(envCommand);
-    // В команде уже есть serve с аргументами пользователя — не добавляем свои.
-    const hasServe = parts.slice(1).some((part) => part === 'serve');
-    return { command: parts[0] ?? '', args: parts.slice(1), includeServeArgs: !hasServe };
+  const envCore = source.envCore?.trim();
+  if (!source.isPackaged && envCore !== undefined && envCore.length > 0) {
+    return { command: resolveCoreExecutable(envCore), args: [], includeServeArgs: true };
   }
   if (source.isPackaged) {
-    return {
-      command: source.resourcesCoreExe ?? '',
-      args: [],
-      includeServeArgs: true,
-    };
+    return { command: source.resourcesCoreExe, args: [], includeServeArgs: true };
   }
-  return {
-    command: source.devCommand ?? 'uv',
-    args: source.devArgs ?? ['run', 'sbx-studio'],
-    cwd: source.devCwd,
-    includeServeArgs: true,
-  };
+  return { command: source.repoCoreExe, args: [], includeServeArgs: true };
 }
 
 /** POST /api/v1/system/exit с пропуском запуска; true — запрос принят (2xx). */

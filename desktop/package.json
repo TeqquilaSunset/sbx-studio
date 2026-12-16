@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Оболочка Electron приложения sbx-studio: окно и мост preload",
+  "author": "Василий Быстрицкий",
   "license": "MIT",
   "packageManager": "pnpm@12.29.0",
   "main": "out/main.js",
@@ -13,12 +14,16 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/unit.mjs",
-    "check:security": "node scripts/check-security.mjs"
+    "check:security": "node scripts/check-security.mjs",
+    "dist:portable": "node scripts/build.mjs && electron-builder --win zip --x64 --publish never",
+    "dist:installer": "node scripts/build.mjs && electron-builder --win nsis --x64 --publish never",
+    "dist:all": "node scripts/build.mjs && electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.12",
     "electron": "45.7.0",
+    "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "typescript": "5.9.3",

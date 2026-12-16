@@ -14,7 +14,8 @@ const outDir = 'out';
 const results = [];
 function check(item, name, ok, detail) {
   results.push({ item, name, ok, detail });
-  console.log(`${ok ? 'PASS' : 'FAIL'}  NFR-SEC-06 п.${item}  ${name}${ok ? '' : `: ${detail}`}`);
+  const label = typeof item === 'number' ? `NFR-SEC-06 п.${item}` : String(item);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}  ${name}${ok ? '' : `: ${detail}`}`);
 }
 
 function read(file) {
@@ -164,6 +165,38 @@ function allOutJs() {
     'webSecurity=true; адреса только 127.0.0.1 и file:// сборки; меню убрано; ошибка спавна обработана',
     ok,
     `url: ${urlLiterals.join(' | ') || 'нет'}; menu=${menuRemoved}; spawnError=${spawnErrorHandled}`,
+  );
+}
+
+// Сборка выпуска: electron-builder не ослабляет настройки окна и упаковывает asar.
+{
+  const yml = readFileSync('electron-builder.yml', 'utf8');
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+  const asarDisabled = /^\s*asar:\s*false\b/m.test(yml);
+  const unsafeWindow =
+    /(?:nodeIntegration:\s*true|contextIsolation:\s*false|sandbox:\s*false|webSecurity:\s*false)/.test(
+      yml,
+    );
+  const filesBlock = yml.match(/^files:\s*\n((?:[ \t]+-.*\n)+)/m)?.[1] ?? '';
+  const files = [...filesBlock.matchAll(/^[ \t]+-\s+(.+?)\s*$/gm)].map((m) => m[1]);
+  const onlyOutAndPackage =
+    files.length === 2 && files.includes('out/**') && files.includes('package.json');
+  const noProdDeps =
+    pkg.dependencies === undefined || Object.keys(pkg.dependencies).length === 0;
+  const extraCore =
+    /extraResources:[\s\S]*?from:\s*\.\.\/dist\/core\/sbx-studio-core\b[\s\S]*?to:\s*core\b/.test(
+      yml,
+    );
+  const perUser =
+    /perMachine:\s*false\b/.test(yml) &&
+    /oneClick:\s*false\b/.test(yml) &&
+    /allowElevation:\s*false\b/.test(yml);
+  const ok = !asarDisabled && !unsafeWindow && onlyOutAndPackage && noProdDeps && extraCore && perUser;
+  check(
+    'electron-builder',
+    'asar включён, окно не ослаблено, files — out/** и package.json, ядро в resources/core, установщик без прав администратора',
+    ok,
+    `asar=false: ${asarDisabled}; окно ослаблено: ${unsafeWindow}; files: ${files.join(', ') || 'нет'}; production-зависимости: ${noProdDeps}; extraResources: ${extraCore}; per-user: ${perUser}`,
   );
 }
 
