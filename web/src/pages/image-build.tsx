@@ -3,7 +3,7 @@
 
 import { useParams, useSearch } from '@tanstack/react-router'
 
-import { BuildScreen } from '@/features/build/BuildScreen'
+import { BuildScreen } from '@/features/image-build/BuildScreen'
 
 export function ImageBuildPage() {
   const { imageId } = useParams({ from: '/images/$imageId/build' })
