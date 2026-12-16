@@ -1,13 +1,59 @@
-// Экран «Сеть» (T-1.8.2): список сетевых групп и редактор группы.
-// Маршрут /network; список и редактор — состояния одного экрана.
+// Экран «Сеть» (T-1.8.2, T-2.6): шапка с режимом глобальной политики
+// (FR-NET-10), список и редактор сетевых групп, правила песочницы
+// (FR-NET-04) и журнал отсечённых с действиями (FR-NET-05…07).
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/shared/ui/button'
+import { StatusBadge } from '@/shared/ui/status-badge'
+import { BlockedLogPanel } from '@/features/network/BlockedLogPanel'
 import { GroupEditor } from '@/features/network/GroupEditor'
 import { GroupList } from '@/features/network/GroupList'
 import { NewGroupDialog } from '@/features/network/NewGroupDialog'
+import { SandboxRulesPanel } from '@/features/network/SandboxRulesPanel'
+import { useGlobalPolicy } from '@/features/network/use-network'
+
+function GlobalPolicy() {
+  const { t } = useTranslation('network')
+  const policy = useGlobalPolicy()
+  if (policy.isPending) {
+    return <p className="sbx-muted m-0 text-md">{t('policy.loading')}</p>
+  }
+  if (policy.isError || !policy.data) {
+    return (
+      <p className="sbx-muted m-0 text-md" role="status">
+        {t('policy.unavailable')}
+      </p>
+    )
+  }
+  const mode = policy.data.mode
+  const modeLabel =
+    mode === 'deny-all'
+      ? t('policy.modeDenyAll')
+      : mode === 'allow-all'
+        ? t('policy.modeAllowAll')
+        : mode === 'balanced'
+          ? t('policy.modeBalanced')
+          : t('policy.modeUnknown')
+  return (
+    <p className="m-0 flex items-center gap-2 text-md" role="status">
+      <span>{t('policy.label')}:</span>
+      <StatusBadge
+        tone={
+          mode === 'deny-all'
+            ? 'success'
+            : mode === 'allow-all'
+              ? 'danger'
+              : 'neutral'
+        }
+        variant="pill"
+      >
+        {modeLabel}
+      </StatusBadge>
+    </p>
+  )
+}
 
 export function NetworkPage() {
   const { t } = useTranslation('network')
@@ -31,31 +77,75 @@ export function NetworkPage() {
   }
 
   return (
-    <section aria-label={t('title')}>
-      <div className="mb-4 flex items-center gap-3">
-        <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
-          {t('title')}
-        </h1>
-        <Button variant="secondary" onClick={() => setCreating(true)}>
-          {t('list.create')}
-        </Button>
+    <section aria-label={t('title')} className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
+            {t('title')}
+          </h1>
+          <GlobalPolicy />
+        </div>
+        <p className="sbx-muted m-0 max-w-[65ch] text-md">{t('subtitle')}</p>
       </div>
-      <p className="sbx-muted mt-0 mb-4 max-w-[65ch] text-md">
-        {t('subtitle')}
-      </p>
-      <GroupList
-        onOpen={(id) => setSelectedId(id)}
-        onCreate={() => setCreating(true)}
-      />
-      <NewGroupDialog
-        open={creating}
-        onClose={() => setCreating(false)}
-        onCreated={(id) => {
-          setCreating(false)
-          setSelectedId(id)
-          setIsNew(true)
-        }}
-      />
+
+      <section
+        aria-labelledby="network-groups-heading"
+        className="flex flex-col gap-3"
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <h2
+            id="network-groups-heading"
+            className="m-0 flex-1 text-lg font-medium"
+          >
+            {t('groups.title')}
+          </h2>
+          <Button variant="secondary" onClick={() => setCreating(true)}>
+            {t('list.create')}
+          </Button>
+        </div>
+        <p className="sbx-muted m-0 max-w-[65ch] text-md">
+          {t('groups.subtitle')}
+        </p>
+        <GroupList
+          onOpen={(id) => setSelectedId(id)}
+          onCreate={() => setCreating(true)}
+        />
+        <NewGroupDialog
+          open={creating}
+          onClose={() => setCreating(false)}
+          onCreated={(id) => {
+            setCreating(false)
+            setSelectedId(id)
+            setIsNew(true)
+          }}
+        />
+      </section>
+
+      <section
+        aria-labelledby="sandbox-rules-heading"
+        className="flex flex-col gap-3"
+      >
+        <h2 id="sandbox-rules-heading" className="m-0 text-lg font-medium">
+          {t('rules.title')}
+        </h2>
+        <p className="sbx-muted m-0 max-w-[70ch] text-md">
+          {t('rules.subtitle')}
+        </p>
+        <SandboxRulesPanel />
+      </section>
+
+      <section
+        aria-labelledby="blocked-log-heading"
+        className="flex flex-col gap-3"
+      >
+        <h2 id="blocked-log-heading" className="m-0 text-lg font-medium">
+          {t('log.title')}
+        </h2>
+        <p className="sbx-muted m-0 max-w-[70ch] text-md">
+          {t('log.subtitle')}
+        </p>
+        <BlockedLogPanel />
+      </section>
     </section>
   )
 }

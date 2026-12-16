@@ -1,0 +1,260 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { ApiError, api } from '@/shared/api'
+import type {
+  Operation,
+  RuleView,
+  SandboxSummary,
+  SystemStatus,
+} from '@/shared/api/contracts'
+
+import { SandboxRulesPanel } from './SandboxRulesPanel'
+
+function sandbox(name: string): SandboxSummary {
+  return {
+    name,
+    id: `${name}-id`,
+    agent: 'shell',
+    status: 'stopped',
+    lastUsedAt: '2026-12-14T10:00:00.000Z',
+    mounts: [],
+    workspaces: [],
+    createdAt: '2026-12-14T09:00:00.000Z',
+    detached: false,
+    cpus: null,
+    memory: null,
+    memoryMib: null,
+  }
+}
+
+function rule(overrides: Partial<RuleView> = {}): RuleView {
+  return {
+    id: 'rule-local',
+    decision: 'allow',
+    resources: ['api.nuget.org:443'],
+    source: 'local',
+    editable: true,
+    note: null,
+    ...overrides,
+  }
+}
+
+function operation(id = 'op-rule'): Operation {
+  return {
+    id,
+    type: 'policy.rule',
+    status: 'succeeded',
+    title: { code: 'op.policy.rule', params: {} },
+    object: 'dotnet10',
+    queueClass: 'sandbox:dotnet10',
+    createdAt: '2026-12-16T10:00:00.000Z',
+    startedAt: '2026-12-16T10:00:00.000Z',
+    finishedAt: '2026-12-16T10:00:01.000Z',
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
+
+function renderPanel() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={client}>
+      <SandboxRulesPanel />
+    </QueryClientProvider>,
+  )
+}
+
+function mockBase(rules: RuleView[], options: { demo?: boolean } = {}) {
+  vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+    sandbox('dotnet10'),
+    sandbox('sbx-kit-builder'),
+  ])
+  vi.spyOn(api, 'systemStatus').mockResolvedValue({
+    demo: options.demo ?? false,
+  } as SystemStatus)
+  vi.spyOn(api, 'listSandboxRules').mockResolvedValue(rules)
+  vi.spyOn(api, 'getOperation').mockResolvedValue(operation())
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+})
+
+afterEach(async () => {
+  await i18n.changeLanguage('ru')
+})
+
+describe('SandboxRulesPanel — источники и изменяемость', () => {
+  it('показывает источники правил и замок у неизменяемого', async () => {
+    mockBase([
+      rule({
+        id: 'local',
+        source: 'local',
+        editable: true,
+        resources: ['local.example:443'],
+      }),
+      rule({
+        id: 'kit',
+        source: 'kit',
+        editable: false,
+        resources: ['**'],
+        note: { code: 'network.rule_immutable', params: {} },
+      }),
+      rule({
+        id: 'approval',
+        source: 'approval',
+        editable: true,
+        resources: ['approval.example:443'],
+      }),
+    ])
+    renderPanel()
+
+    expect(await screen.findByText('local.example:443')).toBeInTheDocument()
+    expect(screen.getByText('локально')).toBeInTheDocument()
+    expect(screen.getByText('кит')).toBeInTheDocument()
+    expect(screen.getByText('из разрешения')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Правило неизменяемо|Неизменяемое правило/),
+    ).toBeInTheDocument()
+    // Удалить можно только изменяемые правила (два), у кита — замок
+    expect(screen.getAllByRole('button', { name: 'Удалить' })).toHaveLength(2)
+  })
+})
+
+describe('SandboxRulesPanel — форма', () => {
+  it('проверяет хост при вводе и отправляет операцию policy.rule', async () => {
+    const user = userEvent.setup()
+    mockBase([])
+    const create = vi
+      .spyOn(api, 'createSandboxRule')
+      .mockResolvedValue(operation())
+    renderPanel()
+
+    const input = await screen.findByLabelText('Ресурсы')
+    await user.type(input, 'https://bad.example')
+    expect(screen.getByText(/Схема в записи не нужна/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Добавить правило' }),
+    ).toBeDisabled()
+
+    await user.clear(input)
+    await user.type(input, 'example.com:443, *.example.org')
+    expect(
+      screen.queryByText(/Схема в записи не нужна/),
+    ).not.toBeInTheDocument()
+    const submit = screen.getByRole('button', { name: 'Добавить правило' })
+    expect(submit).toBeEnabled()
+    await user.click(submit)
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith('dotnet10', {
+        decision: 'allow',
+        resources: ['example.com:443', '*.example.org'],
+      }),
+    )
+    expect(
+      await screen.findByText(
+        'Операция запущена — ход виден в панели операций.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('добавляет запрет операцией policy.rule с решением deny', async () => {
+    const user = userEvent.setup()
+    mockBase([])
+    const create = vi
+      .spyOn(api, 'createSandboxRule')
+      .mockResolvedValue(operation())
+    renderPanel()
+
+    await user.selectOptions(await screen.findByLabelText('Решение'), 'deny')
+    await user.type(
+      await screen.findByLabelText('Ресурсы'),
+      'telemetry.example.org',
+    )
+    await user.click(screen.getByRole('button', { name: 'Добавить правило' }))
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith('dotnet10', {
+        decision: 'deny',
+        resources: ['telemetry.example.org'],
+      }),
+    )
+  })
+
+  it('показывает конфликт противоположного правила', async () => {
+    const user = userEvent.setup()
+    mockBase([])
+    vi.spyOn(api, 'createSandboxRule').mockRejectedValue(
+      new ApiError(409, {
+        code: 'network.rule_conflict',
+        params: {
+          sandbox: 'dotnet10',
+          decision: 'allow',
+          existing: 'deny-1',
+        },
+        technical: 'conflict',
+        details: [],
+        hints: ['network.hint.remove_existing'],
+        output: '',
+      }),
+    )
+    renderPanel()
+
+    await user.type(await screen.findByLabelText('Ресурсы'), 'example.com:443')
+    await user.click(screen.getByRole('button', { name: 'Добавить правило' }))
+
+    expect(
+      await screen.findByText(
+        /уже есть противоположное правило для ресурса \(deny-1\)/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Сначала удалите существующее противоположное правило/),
+    ).toBeInTheDocument()
+  })
+
+  it('удаляет локальное правило с подтверждением', async () => {
+    const user = userEvent.setup()
+    mockBase([rule({ id: 'rule-local' })])
+    const remove = vi
+      .spyOn(api, 'removeSandboxRule')
+      .mockResolvedValue(operation('op-remove'))
+    renderPanel()
+
+    await user.click(await screen.findByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Удаление правила/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() =>
+      expect(remove).toHaveBeenCalledWith('dotnet10', 'rule-local'),
+    )
+  })
+
+  it('в демо-режиме правила только для чтения с объяснением', async () => {
+    mockBase([rule({ id: 'rule-local' })], { demo: true })
+    renderPanel()
+
+    expect(
+      await screen.findByText(/Демо-режим: правила не меняются/),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('api.nuget.org:443')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Добавить правило' }),
+    ).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Удалить' })).toBeDisabled()
+  })
+})

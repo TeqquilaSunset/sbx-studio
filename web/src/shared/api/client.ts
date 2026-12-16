@@ -7,6 +7,10 @@ import {
 } from './domains/diagnostics'
 import { createHttpLoginApi } from './domains/login'
 import type { LoginApi } from './domains/login'
+import {
+  createHttpNetworkRulesApi,
+  type NetworkRulesApi,
+} from './domains/network-rules'
 import { createHttpSandboxesApi, type SandboxesApi } from './domains/sandboxes'
 import { ApiError, asErrorBody } from './errors'
 import type { components, paths } from './schema'
@@ -57,7 +61,12 @@ export interface EventsConnection {
  * Домены расширяют её своими методами (каталог — domains/catalog, диагностика —
  * domains/diagnostics, вход — domains/login, песочницы — domains/sandboxes). */
 export interface SbxApi
-  extends CatalogDomain, DiagnosticsApi, LoginApi, SandboxesApi {
+  extends
+    CatalogDomain,
+    DiagnosticsApi,
+    LoginApi,
+    NetworkRulesApi,
+    SandboxesApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -322,6 +331,9 @@ export function createHttpApi(): SbxApi {
 
     // Домен песочниц: список, карточка и порты — только чтение
     ...createHttpSandboxesApi({ client, unwrap }),
+
+    // Домен сети: хосты образа, правила песочницы, журнал, политика
+    ...createHttpNetworkRulesApi({ client, unwrap }),
 
     getCatalog: catalogHttp.getCatalog,
 

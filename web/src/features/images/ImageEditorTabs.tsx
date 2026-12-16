@@ -14,6 +14,7 @@ import { Select } from '@/shared/ui/select'
 import { Switch } from '@/shared/ui/switch'
 
 import { listNetworkGroups } from '@/features/network/api'
+import { EffectiveHosts } from '@/features/network/EffectiveHosts'
 import { HostLines } from '@/features/network/HostLines'
 import { checkHostService, type HostRule } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
@@ -210,6 +211,8 @@ export function ToolsTab({ draft, patch }: TabProps) {
 // --- Сеть: группы, разрешить, запретить, службы хоста ---
 
 export interface NetworkTabProps extends TabProps {
+  /** Имя файла образа для списка эффективных хостов (у нового — нет) */
+  imageId?: string
   /** Ошибки сохранения по спискам сети: allow/deny/hostServices */
   serverLines?: {
     allow?: Map<number, string>
@@ -218,7 +221,12 @@ export interface NetworkTabProps extends TabProps {
   }
 }
 
-export function NetworkTab({ draft, patch, serverLines }: NetworkTabProps) {
+export function NetworkTab({
+  draft,
+  patch,
+  serverLines,
+  imageId,
+}: NetworkTabProps) {
   const { t } = useTranslation('images')
   const groups = useQuery({
     queryKey: ['library', 'network', 'ids'],
@@ -308,6 +316,7 @@ export function NetworkTab({ draft, patch, serverLines }: NetworkTabProps) {
         }
         serverErrors={serverLines?.services}
       />
+      <EffectiveHosts imageId={imageId} />
     </div>
   )
 }

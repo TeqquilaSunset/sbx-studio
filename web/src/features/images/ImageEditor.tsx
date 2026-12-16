@@ -427,6 +427,7 @@ function ImageForm({
               <NetworkTab
                 draft={draft}
                 patch={patch}
+                imageId={isNew ? undefined : id}
                 serverLines={{
                   allow: serverIssues?.allow,
                   deny: serverIssues?.deny,

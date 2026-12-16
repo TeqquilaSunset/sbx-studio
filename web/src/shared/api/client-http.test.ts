@@ -141,6 +141,20 @@ describe('HTTP-клиент: заголовок состояния на мути
       () => api().refreshHealth(),
       '/system/health/refresh',
     ],
+    [
+      'createSandboxRule: POST /sandboxes/{name}/rules',
+      () =>
+        api().createSandboxRule('dotnet10', {
+          decision: 'allow',
+          resources: ['example.com:443'],
+        }),
+      '/sandboxes/dotnet10/rules',
+    ],
+    [
+      'removeSandboxRule: DELETE /sandboxes/{name}/rules/{id}',
+      () => api().removeSandboxRule('dotnet10', 'rule-1'),
+      '/sandboxes/dotnet10/rules/rule-1',
+    ],
   ]
 
   for (const [label, action, pathPart] of cases) {
