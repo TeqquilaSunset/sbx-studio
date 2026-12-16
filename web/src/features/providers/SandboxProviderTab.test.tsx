@@ -1,10 +1,11 @@
 // Тесты вкладки «Провайдер» песочницы: активный провайдер и провайдер
 // образа, ключ, выбор кандидата, предупреждение о переменной ключа,
-// переключение операцией provider.switch с панелью шагов, возврат к
-// провайдеру образа, ошибка операции provider.key_missing, остановленная
-// песочница, неподдерживаемый агент, сломанная конфигурация и демо-режим.
+// переключение операцией provider.switch с панелью шагов после подтверждения
+// (второй класс опасности), возврат к провайдеру образа, ошибка операции
+// provider.key_missing, остановленная песочница, неподдерживаемый агент,
+// сломанная конфигурация и демо-режим.
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -240,6 +241,18 @@ describe('SandboxProviderTab', () => {
 
     await user.click(screen.getByRole('button', { name: 'Переключить' }))
 
+    // Второй класс опасности: запрос уходит только после подтверждения
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(
+        'Активным станет провайдер «demo-cloud»: агент при следующих запросах обратится к нему. Образ не пересобирается, сервер не перезапускается.',
+      ),
+    ).toBeInTheDocument()
+    expect(switchProvider).not.toHaveBeenCalled()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Переключить' }),
+    )
+
     await waitFor(() =>
       expect(switchProvider).toHaveBeenCalledWith('demo', 'demo-cloud'),
     )
@@ -251,6 +264,24 @@ describe('SandboxProviderTab', () => {
     expect(
       screen.getByText('Проверка песочницы и провайдера'),
     ).toBeInTheDocument()
+  })
+
+  it('закрытие диалога отменяет переключение', async () => {
+    const user = userEvent.setup()
+    const switchProvider = vi
+      .spyOn(api, 'switchProvider')
+      .mockResolvedValue(operation('demo-cloud'))
+    renderTab()
+
+    await screen.findByRole('heading', { name: 'Провайдер' })
+    await user.click(screen.getByRole('button', { name: 'Переключить' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Отменить' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(switchProvider).not.toHaveBeenCalled()
   })
 
   it('возвращает провайдера образа запросом {name: null}', async () => {
@@ -270,6 +301,17 @@ describe('SandboxProviderTab', () => {
     })
     expect(revert).toBeEnabled()
     await user.click(revert)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(
+        'Снова будет действовать провайдер образа «demo-cloud»: агент при следующих запросах обратится к нему. Образ не пересобирается, сервер не перезапускается.',
+      ),
+    ).toBeInTheDocument()
+    expect(switchProvider).not.toHaveBeenCalled()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Вернуть провайдера образа' }),
+    )
 
     await waitFor(() =>
       expect(switchProvider).toHaveBeenCalledWith('demo', null),
@@ -321,6 +363,10 @@ describe('SandboxProviderTab', () => {
     // Возвращаем выбор на провайдера с ключом и запускаем переключение
     await user.selectOptions(screen.getByLabelText('Провайдер'), 'demo-cloud')
     await user.click(screen.getByRole('button', { name: 'Переключить' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Переключить' }),
+    )
     await waitFor(() =>
       expect(switchProvider).toHaveBeenCalledWith('demo', 'demo-cloud'),
     )
@@ -370,12 +416,30 @@ describe('SandboxProviderTab', () => {
   })
 
   it('сломанная конфигурация позволяет вернуть провайдера образа', async () => {
+    const user = userEvent.setup()
+    const switchProvider = vi
+      .spyOn(api, 'switchProvider')
+      .mockResolvedValue(operation(null))
     mockBase({ current: null, image: null, configBroken: true })
     renderTab()
     await screen.findByRole('heading', { name: 'Провайдер' })
+    const revert = screen.getByRole('button', {
+      name: 'Вернуть провайдера образа',
+    })
+    expect(revert).toBeEnabled()
+
+    // Провайдера у образа нет — диалог говорит, что конфигурация будет снята
+    await user.click(revert)
+    const dialog = await screen.findByRole('dialog')
     expect(
-      screen.getByRole('button', { name: 'Вернуть провайдера образа' }),
-    ).toBeEnabled()
+      within(dialog).getByText(/файл конфигурации агента будет снят/),
+    ).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Вернуть провайдера образа' }),
+    )
+    await waitFor(() =>
+      expect(switchProvider).toHaveBeenCalledWith('demo', null),
+    )
   })
 
   it('в демо-режиме действия скрыты, список и пояснение видны', async () => {
