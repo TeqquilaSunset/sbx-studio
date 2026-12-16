@@ -110,7 +110,7 @@ def default_registry() -> OperationTypeRegistry:
     add("secret.set", implemented=True)
     add("secret.remove", implemented=True)
     add("secret.check")
-    add("provider.switch")
+    add("provider.switch", queue_prefix="sandbox", implemented=True)
     add("cert.install", implemented=True)
     add("cert.uninstall", implemented=True)
     add("cert.check")
