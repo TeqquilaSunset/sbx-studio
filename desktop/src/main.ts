@@ -129,16 +129,14 @@ function denyPermissions(): void {
   session.defaultSession.setPermissionCheckHandler(() => false);
 }
 
-/** Команда запуска ядра: окружение (только в разработке), ресурсы сборки, uv. */
+/** Команда запуска ядра: SBX_STUDIO_CORE (разработка), ресурсы сборки, dist. */
 function resolveCoreCommand(): ResolvedCoreCommand {
+  const repoRoot = path.resolve(__dirname, '..', '..');
   return resolveCoreCommandFrom({
-    envCommand: process.env.SBX_STUDIO_CORE_CMD,
+    envCore: process.env.SBX_STUDIO_CORE,
     isPackaged: app.isPackaged,
     resourcesCoreExe: path.join(process.resourcesPath, 'core', 'sbx-studio-core.exe'),
-    devCommand: 'uv',
-    devArgs: ['run', 'sbx-studio'],
-    // Разработка: ядро из соседнего каталога core/ через uv.
-    devCwd: path.resolve(__dirname, '..', '..', 'core'),
+    repoCoreExe: path.join(repoRoot, 'dist', 'core', 'sbx-studio-core', 'sbx-studio-core.exe'),
   });
 }
 

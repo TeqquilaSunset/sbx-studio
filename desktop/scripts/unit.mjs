@@ -54,51 +54,83 @@ test('parseReadyLine принимает только валидную строк
   assert.equal(core.parseReadyLine('{"event":"ready","port":"x","ticket":"t"}'), null);
 });
 
-test('resolveCoreCommand: в собранном приложении переменная окружения игнорируется', () => {
-  // До правки: SBX_STUDIO_CORE_CMD читался и в собранном приложении.
+test('resolveCoreCommand: в собранном приложении ядро берётся из ресурсов, переменная окружения игнорируется', () => {
+  // До правки: переменная окружения читалась и в собранном приложении.
   const resolved = core.resolveCoreCommand({
-    envCommand: 'python fake_core.py serve --port 1234',
+    envCore: 'C:/dev/sbx-studio-core.exe',
     isPackaged: true,
     resourcesCoreExe: 'C:/app/resources/core/sbx-studio-core.exe',
+    repoCoreExe: 'C:/repo/dist/core/sbx-studio-core/sbx-studio-core.exe',
   });
-  assert.equal(resolved.command, 'C:/app/resources/core/sbx-studio-core.exe');
+  assert.equal(path.normalize(resolved.command), path.normalize('C:/app/resources/core/sbx-studio-core.exe'));
+  assert.deepEqual(resolved.args, []);
   assert.equal(resolved.includeServeArgs, true);
 });
 
-test('resolveCoreCommand: serve в команде разработки — свои serve-аргументы не добавляются', () => {
-  // До правки: аргументы пользователя после serve молча отбрасывались.
+test('resolveCoreCommand: SBX_STUDIO_CORE с путём к исполняемому файлу — из разработки', () => {
   const resolved = core.resolveCoreCommand({
-    envCommand: 'python fake_core.py serve --port 1234',
+    envCore: 'C:/dev/core/sbx-studio-core.exe',
     isPackaged: false,
-    devCommand: 'uv',
-    devArgs: ['run', 'sbx-studio'],
-    devCwd: 'core',
+    resourcesCoreExe: 'C:/app/resources/core/sbx-studio-core.exe',
+    repoCoreExe: 'C:/repo/dist/core/sbx-studio-core/sbx-studio-core.exe',
   });
-  assert.equal(resolved.command, 'python');
-  assert.deepEqual(resolved.args, ['fake_core.py', 'serve', '--port', '1234']);
-  assert.equal(resolved.includeServeArgs, false);
-});
-
-test('resolveCoreCommand: команда без serve получает serve-аргументы оболочки', () => {
-  const resolved = core.resolveCoreCommand({
-    envCommand: 'python fake_core.py',
-    isPackaged: false,
-  });
-  assert.deepEqual(resolved.args, ['fake_core.py']);
+  assert.equal(path.normalize(resolved.command), path.normalize('C:/dev/core/sbx-studio-core.exe'));
+  assert.deepEqual(resolved.args, []);
   assert.equal(resolved.includeServeArgs, true);
 });
 
-test('resolveCoreCommand: без переменной — uv и каталог core/', () => {
+test('resolveCoreCommand: SBX_STUDIO_CORE с путём к каталогу раскрывается до файла ядра', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-core-dir-'));
+  try {
+    const exeName = process.platform === 'win32' ? 'sbx-studio-core.exe' : 'sbx-studio-core';
+    const resolved = core.resolveCoreCommand({
+      envCore: dir,
+      isPackaged: false,
+      resourcesCoreExe: 'C:/app/resources/core/sbx-studio-core.exe',
+      repoCoreExe: 'C:/repo/dist/core/sbx-studio-core/sbx-studio-core.exe',
+    });
+    assert.equal(resolved.command, path.join(dir, exeName));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('resolveCoreCommand: без переменной в разработке — dist/core/sbx-studio-core', () => {
   const resolved = core.resolveCoreCommand({
     isPackaged: false,
-    devCommand: 'uv',
-    devArgs: ['run', 'sbx-studio'],
-    devCwd: 'core',
+    resourcesCoreExe: 'C:/app/resources/core/sbx-studio-core.exe',
+    repoCoreExe: 'C:/repo/dist/core/sbx-studio-core/sbx-studio-core.exe',
   });
-  assert.equal(resolved.command, 'uv');
-  assert.deepEqual(resolved.args, ['run', 'sbx-studio']);
-  assert.equal(resolved.cwd, 'core');
+  assert.equal(path.normalize(resolved.command), path.normalize('C:/repo/dist/core/sbx-studio-core/sbx-studio-core.exe'));
+  assert.deepEqual(resolved.args, []);
   assert.equal(resolved.includeServeArgs, true);
+});
+
+test('parseCoreLaunchOptions: --demo, --data-dir в двух формах', () => {
+  assert.deepEqual(core.parseCoreLaunchOptions(['electron', '.']), { demo: false });
+  assert.deepEqual(core.parseCoreLaunchOptions(['app.exe', '--demo']), { demo: true });
+  assert.deepEqual(core.parseCoreLaunchOptions(['app.exe', '--demo', '--data-dir', 'C:/tmp/data']), {
+    demo: true,
+    dataDir: 'C:/tmp/data',
+  });
+  assert.deepEqual(core.parseCoreLaunchOptions(['app.exe', '--data-dir=C:/tmp/data']), {
+    demo: false,
+    dataDir: 'C:/tmp/data',
+  });
+});
+
+test('buildServeArgs: аргументы serve с демо и каталогом данных', () => {
+  assert.deepEqual(core.buildServeArgs({ demo: false }), ['serve', '--host', '127.0.0.1', '--port', '0']);
+  assert.deepEqual(core.buildServeArgs({ demo: true, dataDir: 'C:/tmp/data' }), [
+    'serve',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    '0',
+    '--demo',
+    '--data-dir',
+    'C:/tmp/data',
+  ]);
 });
 
 test('stripUrlFragment отрезает фрагмент с билетом', () => {
