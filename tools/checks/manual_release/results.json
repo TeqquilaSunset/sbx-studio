@@ -1,9 +1,23 @@
 [
   {
+    "number": 1,
+    "title": "Чистая машина без sbx: установка, вход, запрет по умолчанию, телеметрия выключена",
+    "status": "ок",
+    "note": "GET /onboarding -> 200; живые факты шагов: sbx: {\"found\": true, \"path\": \"C:\\\\Users\\\\User\\\\AppData\\\\Local\\\\DockerSandboxes\\\\bin\\, install: true, login: \"authenticated\", policy: \"deny-all\", telemetry: {\"disabled\": true}, library: {\"connected\": true, \"id\": \"lib-bef4798e\", \"name\": \"library\"}, image: {\"count\": 1}; чистая машина без sbx не воспроизводится: проверены живые факты на машине с sbx (вход, запрет по умолчанию deny-all, телеметрия выключена); онбординг без sbx закрыт демо-сценариями",
+    "seconds": 2.1880000000237487
+  },
+  {
     "number": 2,
     "title": "Импорт тара, первый профиль, запуск",
     "status": "ок",
     "note": "проба launch/run.py: exit 0, за 42 с, журнал launch-run.log",
+    "seconds": 0.0
+  },
+  {
+    "number": 3,
+    "title": "Создание образа мастером, сборка, проверки, шаблон",
+    "status": "ок",
+    "note": "проба pipeline/probe.py: exit 0, за 48 с, журнал pipeline-probe.log",
     "seconds": 0.0
   },
   {
@@ -12,5 +26,75 @@
     "status": "ок",
     "note": "та же проба: тёплый запуск и запуск после остановки",
     "seconds": 0.0
+  },
+  {
+    "number": 5,
+    "title": "Отсечённый хост: разрешение песочнице, повторный запрос проходит",
+    "status": "ок",
+    "note": "до правила: 403 (exit 0), запись в журнале: True (GET /network/log -> 200); правило за 2.2 с; после: 200; rm matrix-denied-host: exit=0 Removed sandbox matrix-denied-host",
+    "seconds": 9.96899999998277
+  },
+  {
+    "number": 6,
+    "title": "Запись ключа, проверка, ответ 200",
+    "status": "частично",
+    "note": "проба secrets/run.py: exit 0, за 28 с, журнал secrets-run.log; ответ 200 реального сервиса с подменённым значением не измеряется — хост пробы вымышленный (проверка ключа запросом — FR-SEC-05, версия 0.2)",
+    "seconds": 0.0
+  },
+  {
+    "number": 7,
+    "title": "Смена провайдера без пересборки; локальная модель",
+    "status": "ок",
+    "note": "проба provider/run_app.py: exit 0, за 24 с, журнал provider-run_app.log; локальная модель — версия 0.2",
+    "seconds": 0.0
+  },
+  {
+    "number": 8,
+    "title": "Экспорт тара, импорт на второй машине, запуск",
+    "status": "частично",
+    "note": "проба pipeline/probe.py: exit 0, за 48 с, журнал pipeline-probe.log; вторая машина — нет условий: экспорт и импорт на одной машине, сумма sha256 сверяется пробой",
+    "seconds": 0.0
+  },
+  {
+    "number": 9,
+    "title": "Сборка при остановленном сборщике и без сети",
+    "status": "частично",
+    "note": "остановленный сборщик поднимается пробой сборки (pipeline/probe.py); отключённая сеть — нет условий, ошибки распознаны автотестами на записях",
+    "seconds": 0.0
+  },
+  {
+    "number": 10,
+    "title": "Дополнительные папки с путём и «только чтение»",
+    "status": "ок",
+    "note": "запись в ro: exit 1 touch: cannot touch '/home/agent/ro/marker': Read-only file system; запись в rw: exit 0 ; запись в основную: exit 0 ; файлы на хосте: True; rm matrix-folders: exit=0 Removed sandbox matrix-folders",
+    "seconds": 7.342999999993481
+  },
+  {
+    "number": 11,
+    "title": "Файл библиотеки, изменённый во внешнем редакторе, подхвачен",
+    "status": "ок",
+    "note": "проба manual_stage1/m5_library.py: exit 0, за 6 с, журнал manual_stage1-m5_library.log",
+    "seconds": 0.0
+  },
+  {
+    "number": 12,
+    "title": "Удаление рабочей песочницы с резервной копией и восстановлением",
+    "status": "не входит в 0.1",
+    "note": "резервная копия личных настроек агента — FR-SBX-10, версия 0.2",
+    "seconds": 0.0
+  },
+  {
+    "number": 13,
+    "title": "Завершение приложения во время сборки и повторный запуск",
+    "status": "ок",
+    "note": "сборка снята через 6.9 с; процессов sbx.exe: было 2, стало 2 (ждали 0.0 с); песочницы после снятия: ['dotnet10(running)', 'sbx-kit-builder(stopped)', 'sbxstudio-build-opencode-b97087(running)']; после перезапуска операция op_fa937: interrupted; песочницы: ['dotnet10(running)', 'sbx-kit-builder(stopped)']",
+    "seconds": 7.061999999976251
+  },
+  {
+    "number": 14,
+    "title": "Сертификат: импорт, сборка образа с ним, запрос по HTTPS из песочницы; установка в работающую",
+    "status": "ок",
+    "note": "сборка 27.0 с, проверки: ['pass opencode-version', 'pass cert.matrix-release-ca', 'pass group.opencode', 'pass network.default-deny']; в песочнице из шаблона до установки: exit 0 /tmp/matrix-leaf.pem: OK; повторная cert.install (4.3 с): exit 0 /tmp/matrix-leaf.pem: OK; rm matrix-certificate: exit=0 Removed sandbox matrix-certificate; сертификат пробы удалён: 204",
+    "seconds": 41.14100000000326
   }
 ]

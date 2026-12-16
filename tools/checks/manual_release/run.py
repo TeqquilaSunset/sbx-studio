@@ -278,16 +278,22 @@ def row_13_kill_during_build(ctx: Ctx, result: Result) -> None:
     waited = time.monotonic() - deadline + 20.0
     after_kill = sandboxes()
     ctx.start()
-    code, listing = ctx.api("/operations")
+    code, listing = ctx.api("/operations?limit=500")
     items = listing.get("items", []) if isinstance(listing, dict) else listing
     found = next((item for item in items if item.get("id") == op_id), None)
     status = str(found.get("status")) if found else "не найдена"
+    # Сборочная песочница убирается при старте ядра в фоне — даём ей время.
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline and any("sbxstudio-build-" in name for name in sandboxes()):
+        time.sleep(2.0)
+    final_sandboxes = sandboxes()
+    leftover = [name for name in final_sandboxes if "sbxstudio-build-" in name]
     result.note = (
         f"сборка снята через {time.monotonic() - started:.1f} с; процессов sbx.exe: было {processes_before}, "
         f"стало {sbx_process_count()} (ждали {waited:.1f} с); песочницы после снятия: {after_kill}; "
-        f"после перезапуска операция {op_id[:8]}: {status}; песочницы: {sandboxes()}"
+        f"после перезапуска операция {op_id[:8]}: {status}; песочницы: {final_sandboxes}"
     )
-    result.status = "ок" if status == "interrupted" else "сбой"
+    result.status = "ок" if status == "interrupted" and not leftover else "сбой"
 
 
 def row_14_certificate(ctx: Ctx, result: Result) -> None:
@@ -514,14 +520,33 @@ def main() -> int:
     for item in results:
         print(f"{item.number:>2} | {item.status:<14} | {item.title}")
         print(f"   {item.note}")
+    # Частичный прогон не затирает итоги остальных строк: results.json хранит
+    # последнюю версию каждой строки.
+    merged = {item.number: asdict(item) for item in results}
+    for number, row in _previous_results().items():
+        merged.setdefault(number, row)
     (Path(__file__).parent / "results.json").write_text(
-        json.dumps([asdict(item) for item in results], ensure_ascii=False, indent=2),
+        json.dumps([merged[number] for number in sorted(merged)], ensure_ascii=False, indent=2),
         encoding="utf-8",
         newline="\n",
     )
     failed = [item.number for item in results if item.status in ("сбой", "внимание")]
     print(f"сбоев и замечаний: {len(failed)} {failed}")
     return 1 if failed else 0
+
+
+def _previous_results() -> dict[int, dict[str, object]]:
+    """Прошлые итоги по номерам строк; нет файла или файл битый — пусто."""
+    path = Path(__file__).parent / "results.json"
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    previous: dict[int, dict[str, object]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict) and isinstance(row.get("number"), int):
+            previous[row["number"]] = row
+    return previous
 
 
 if __name__ == "__main__":
