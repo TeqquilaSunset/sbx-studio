@@ -14,7 +14,8 @@ test.describe('Образы', () => {
   }) => {
     await page.goto('/images')
     await expect(page.getByRole('heading', { name: 'Образы' })).toBeVisible()
-    await expect(page.getByRole('cell', { name: /dotnet10/ })).toBeVisible()
+    // Строка образа: у нескольких колонок в тексте встречается идентификатор
+    await expect(page.locator('[data-image-id="dotnet10"]')).toBeVisible()
 
     await page
       .getByRole('row', { name: /legacy/ })
