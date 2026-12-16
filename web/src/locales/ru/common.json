@@ -180,5 +180,11 @@
   "template.not_removed": "Шаблон {{reference}} не удалён — он всё ещё в хранилище",
   "template.not_loaded": "Шаблон {{reference}} не появился в хранилище после импорта",
   "tar.not_found": "Тар не найден: {{path}}",
-  "tar.checksum_mismatch": "Контрольная сумма тара не совпала: ожидалась {{expected}}, получена {{actual}}"
+  "tar.checksum_mismatch": "Контрольная сумма тара не совпала: ожидалась {{expected}}, получена {{actual}}",
+  "cli.docker_login_expired.cause": "Вход в Docker истёк: команды sbx отвечают «not signed in to Docker» (токен живёт около двух суток)",
+  "cli.docker_login_expired.action": "Войдите заново: страница «Вход» (команда sbx login) либо шаг входа в мастере первого запуска",
+  "cli.template_save_running.cause": "Шаблон снимается только с остановленной песочницы",
+  "cli.template_save_running.action": "Остановите песочницу (команда sbx stop) и повторите экспорт шаблона",
+  "cli.policy_already_initialized.cause": "Глобальная политика уже инициализирована: команда sbx policy init работает только один раз",
+  "cli.policy_already_initialized.action": "Для смены режима выполните sbx policy reset --force (удалит локальные правила песочниц и перезапустит демона), затем sbx policy init <режим>"
 }
