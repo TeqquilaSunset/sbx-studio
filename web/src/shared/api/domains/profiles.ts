@@ -7,6 +7,8 @@ import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
 import type {
+  Operation,
+  OperationStep,
   PasswordInfo,
   PasswordValue,
   Profile,
@@ -49,6 +51,8 @@ export interface ProfilesApi {
     profileId: string,
     value?: string | null,
   ): Promise<PasswordInfo>
+  /** Запустить профиль: 202 и операция `profile.launch` */
+  launchProfile(profileId: string): Promise<Operation>
 }
 
 export interface ProfilesHttpDeps {
@@ -138,6 +142,15 @@ export function createHttpProfilesApi({
           ...REQUEST_INIT,
           params: { path: { profile_id: profileId } },
           body,
+        }),
+      )
+    },
+
+    launchProfile(profileId) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/profiles/{profile_id}/launch', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
         }),
       )
     },
@@ -277,6 +290,52 @@ function passwordSource(profile: Profile): 'keyring' | 'memory' | 'file' {
   return 'keyring'
 }
 
+const LAUNCH_STEP_IDS = [
+  'check',
+  'template',
+  'sandbox',
+  'link',
+  'rules',
+  'password',
+  'server',
+  'wait',
+  'guard',
+  'open',
+  'done',
+] as const
+
+function mockLaunchOperation(profile: Profile, timestamp: string): Operation {
+  const sandboxName = profile.sandbox?.name || profile.image || profile.id
+  const steps: OperationStep[] = LAUNCH_STEP_IDS.map((id) => ({
+    id,
+    title: { code: `step.launch.${id}`, params: {} },
+    status: 'succeeded',
+    detail: {},
+    startedAt: timestamp,
+    finishedAt: timestamp,
+  }))
+  return {
+    id: `op-launch-demo-${profile.id}`,
+    type: 'profile.launch',
+    status: 'succeeded',
+    title: {
+      code: 'op.profile.launch',
+      params: { id: profile.id, title: profile.title },
+    },
+    object: sandboxName,
+    queueClass: `sandbox:${sandboxName}`,
+    createdAt: timestamp,
+    startedAt: timestamp,
+    finishedAt: timestamp,
+    steps,
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
+
 /** Заглушка домена: готовый демо-профиль, CRUD и пароли в памяти */
 export function createMockProfilesApi(
   deps: MockProfilesDeps = {},
@@ -400,6 +459,11 @@ export function createMockProfilesApi(
       const nextValue = generated ? generatePassword() : value
       passwords[source].set(profileId, nextValue)
       return { source, generated, warning: null }
+    },
+
+    async launchProfile(profileId) {
+      const profile = requireProfile(profileId)
+      return mockLaunchOperation(profile, now().toISOString())
     },
   }
 }

@@ -225,5 +225,17 @@
   "step.sandbox.verify": "Verifying the sandbox state",
   "step.sandbox.start": "Starting the sandbox",
   "step.sandbox.stop": "Stopping the sandbox",
-  "step.sandbox.remove": "Removing the sandbox"
+  "step.sandbox.remove": "Removing the sandbox",
+  "op.profile.launch": "Launching profile “{{title}}”",
+  "step.launch.check": "Checking the profile",
+  "step.launch.template": "Importing the template from the tarball",
+  "step.launch.sandbox": "Sandbox",
+  "step.launch.link": "Linking the workspace",
+  "step.launch.rules": "Network rules",
+  "step.launch.password": "Server password",
+  "step.launch.server": "Starting the agent server",
+  "step.launch.wait": "Waiting for the server",
+  "step.launch.guard": "Checking password protection",
+  "step.launch.open": "Opening the client",
+  "step.launch.done": "Finishing"
 }

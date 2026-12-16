@@ -198,6 +198,45 @@ describe('createMockProfilesApi', () => {
       },
     )
   })
+
+  it('запускает профиль готовой демо-операцией profile.launch', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+
+    const operation = await profiles.launchProfile('demo-opencode')
+
+    expect(operation.type).toBe('profile.launch')
+    expect(operation.status).toBe('succeeded')
+    expect(operation.object).toBe('demo-opencode')
+    expect(operation.queueClass).toBe('sandbox:demo-opencode')
+    expect(operation.title).toEqual({
+      code: 'op.profile.launch',
+      params: { id: 'demo-opencode', title: 'OpenCode' },
+    })
+    expect(operation.steps?.map((step) => step.id)).toEqual([
+      'check',
+      'template',
+      'sandbox',
+      'link',
+      'rules',
+      'password',
+      'server',
+      'wait',
+      'guard',
+      'open',
+      'done',
+    ])
+    expect(
+      operation.steps?.every((step) =>
+        step.title.code.startsWith('step.launch.'),
+      ),
+    ).toBe(true)
+    await expect(profiles.launchProfile('missing')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.not_found')
+        return true
+      },
+    )
+  })
 })
 
 interface CallResult {
@@ -273,6 +312,7 @@ describe('createHttpProfilesApi', () => {
     await profiles.showPassword('demo')
     await profiles.replacePassword('demo', 'secret')
     await profiles.replacePassword('demo')
+    await profiles.launchProfile('demo')
 
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       'GET /api/v1/profiles',
@@ -284,6 +324,7 @@ describe('createHttpProfilesApi', () => {
       'GET /api/v1/profiles/{profile_id}/password',
       'POST /api/v1/profiles/{profile_id}/password',
       'POST /api/v1/profiles/{profile_id}/password',
+      'POST /api/v1/profiles/{profile_id}/launch',
     ])
     expect(
       calls

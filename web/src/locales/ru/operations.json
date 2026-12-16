@@ -225,5 +225,17 @@
   "step.sandbox.verify": "Проверка состояния песочницы",
   "step.sandbox.start": "Запуск песочницы",
   "step.sandbox.stop": "Остановка песочницы",
-  "step.sandbox.remove": "Удаление песочницы"
+  "step.sandbox.remove": "Удаление песочницы",
+  "op.profile.launch": "Запуск профиля «{{title}}»",
+  "step.launch.check": "Проверка профиля",
+  "step.launch.template": "Импорт шаблона из тара",
+  "step.launch.sandbox": "Песочница",
+  "step.launch.link": "Связь рабочей папки",
+  "step.launch.rules": "Правила сети",
+  "step.launch.password": "Пароль сервера",
+  "step.launch.server": "Запуск сервера агента",
+  "step.launch.wait": "Ожидание ответа сервера",
+  "step.launch.guard": "Проверка защиты",
+  "step.launch.open": "Открытие клиента",
+  "step.launch.done": "Завершение"
 }
