@@ -27,11 +27,18 @@ export function PortSection({ settings }: { settings: Settings }) {
   // во время рендера, пока пользователь не начал правку (в том числе
   // после успешного сохранения)
   const [seenPort, setSeenPort] = useState(settings.serverPort)
+  // Поле правили после последнего показа значения сервера: ответ сохранения,
+  // пришедший во время новой правки, не затирает её (иначе кнопка «Сохранить»
+  // остаётся выключенной, пока поле не сравняется с сохранённым значением)
+  const [edited, setEdited] = useState(false)
   const [invalid, setInvalid] = useState(false)
 
   if (settings.serverPort !== seenPort) {
     setSeenPort(settings.serverPort)
-    setDraft(String(settings.serverPort))
+    const shown = String(settings.serverPort)
+    if (!edited || draft === shown) {
+      setDraft(shown)
+    }
   }
 
   const submit = () => {
@@ -76,6 +83,7 @@ export function PortSection({ settings }: { settings: Settings }) {
             autoComplete="off"
             onChange={(event) => {
               setDraft(event.target.value)
+              setEdited(true)
               setInvalid(false)
             }}
           />

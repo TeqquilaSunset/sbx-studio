@@ -121,22 +121,7 @@ test('список песочниц из записи ls.json и карточк�
 
 test('несуществующая песочница: 404 sandbox.not_found', async ({ page }) => {
   const t = text()
-  // В демо-записях sbx нет ответа inspect для чужого имени (ядро отвечает
-  // sbx.demo_no_record) — проверяем состояние карточки на контрактном 404.
-  await page.route('**/api/v1/sandboxes/no-such-sandbox', (route) =>
-    route.fulfill({
-      status: 404,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        code: 'sandbox.not_found',
-        params: { name: 'no-such-sandbox' },
-        technical: 'sandbox no-such-sandbox not found',
-        details: [],
-        hints: [],
-        output: '',
-      }),
-    }),
-  )
+  // Настоящее ядро в демо-режиме: имени нет в записях — 404 sandbox.not_found.
   await page.goto('/sandboxes/no-such-sandbox')
   await expect(page.getByText(t.notFound)).toBeVisible()
   const toList = page.getByRole('button', { name: t.toList })

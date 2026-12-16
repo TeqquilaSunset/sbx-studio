@@ -258,6 +258,9 @@ class _StubClient:
     def verify_certificate(self, sandbox: str, cert_pem: bytes, *, on_output: Any = None) -> str:
         raise NotImplementedError
 
+    def certificate_in_store(self, sandbox: str, file_name: str, *, on_output: Any = None) -> bool:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

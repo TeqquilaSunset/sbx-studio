@@ -229,5 +229,11 @@
   "secret.set_failed": "The secret for variable “{{env}}” did not appear in the list after saving",
   "secret.remove_failed": "Failed to remove the secret ({{reason}}) — remove it manually in a terminal: run sbx secret rm and choose the entry number",
   "secret.remove_unsupported": "Removing this secret from the app is not available — run sbx secret rm in a terminal and choose the entry number",
-  "secret.hint.manual_remove": "Open your terminal, run sbx secret rm and choose your entry number in the menu"
+  "secret.hint.manual_remove": "Open your terminal, run sbx secret rm and choose your entry number in the menu",
+  "launch.port_busy": "Port {{port}} on this machine is already in use by sandbox “{{sandbox}}”",
+  "launch.port_busy_unknown": "Port {{port}} on this machine is already in use — another program or a sandbox outside the app listens on it",
+  "launch.hint.port_busy": "Stop the sandbox that holds it or set another host port in the profile",
+  "sandbox.port_busy": "Port {{port}} on this machine is already in use by sandbox “{{sandbox}}”",
+  "sandbox.port_busy_unknown": "Port {{port}} on this machine is already in use — another program or a sandbox outside the app listens on it",
+  "sandbox.hint.port_busy": "Set another host port or free this one"
 }

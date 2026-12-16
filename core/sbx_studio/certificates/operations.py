@@ -121,6 +121,28 @@ async def run_install(
 
     await checkpoint(ctx)
     ctx.step("verify", _title("verify"), StepStatus.RUNNING)
+    # Успех установки - ссылка на файл в хранилище доверия. Доверие самому
+    # сертификату зависит от того, установлен ли его издатель: промежуточный
+    # центр, поставленный раньше корневого, в хранилище, но openssl verify его
+    # отклоняет (проверено настоящей пробой) - это предупреждение, не сбой.
+    try:
+        present = await call_cli(ctx, client, client.certificate_in_store, sandbox, file_name)
+    except SbxError:
+        ctx.step("verify", _title("verify"), StepStatus.FAILED)
+        raise
+    if not present:
+        await ctx.log(
+            f"certificate {certificate_name} is not linked in the trust store of sandbox {sandbox}",
+            level=LogLevel.ERROR,
+        )
+        ctx.step("verify", _title("verify"), StepStatus.FAILED, detail={"inStore": False})
+        raise CodeError(
+            ErrorBody(
+                code="certificate.verify_failed",
+                params={"name": certificate_name, "sandbox": sandbox},
+                technical="certificate file is not linked in the system trust store",
+            )
+        )
     try:
         output = await call_cli(ctx, client, client.verify_certificate, sandbox, pem)
     except SbxError as error:
@@ -137,18 +159,23 @@ async def run_install(
         ) from error
     if not _verify_ok(output):
         await ctx.log(
-            f"certificate {certificate_name} is not trusted in sandbox {sandbox}: {output}",
-            level=LogLevel.ERROR,
+            f"certificate {certificate_name} is installed, but its issuer is not trusted "
+            f"yet in sandbox {sandbox}: {output.strip()[:200]}",
+            level=LogLevel.WARNING,
         )
-        ctx.step("verify", _title("verify"), StepStatus.FAILED, detail={"verified": False})
-        raise CodeError(
-            ErrorBody(
-                code="certificate.verify_failed",
-                params={"name": certificate_name, "sandbox": sandbox},
-                technical=f"openssl verify did not report OK: {output.strip()[:200]}",
-            )
+        ctx.step(
+            "verify",
+            _title("verify"),
+            StepStatus.SUCCEEDED,
+            detail={"inStore": True, "issuerTrusted": False},
         )
-    ctx.step("verify", _title("verify"), StepStatus.SUCCEEDED, detail={"verified": True})
+    else:
+        ctx.step(
+            "verify",
+            _title("verify"),
+            StepStatus.SUCCEEDED,
+            detail={"inStore": True, "issuerTrusted": True},
+        )
 
     await ctx.log(
         "agent server restart after trust store change is skipped: "

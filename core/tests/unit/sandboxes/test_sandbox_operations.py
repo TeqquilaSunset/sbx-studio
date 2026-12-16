@@ -8,11 +8,14 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
+
 from sbx_studio.events.bus import EventBus
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.sandboxes import ports
 from sbx_studio.sandboxes.environment import DEFAULT_NO_PROXY
 from sbx_studio.sandboxes.operations import SYSTEM_SANDBOX_AGENT, SYSTEM_SANDBOX_NAME
 from sbx_studio.sandboxes.service import SandboxService
@@ -59,6 +62,7 @@ class StubClient:
         self.create_release = threading.Event()
         self.cancel_active_calls = 0
         self.create_output = "Created sandbox"
+        self.ports: dict[str, list[PortMapping]] = {}
 
     def add(
         self,
@@ -182,8 +186,8 @@ class StubClient:
             self.infos.pop(name, None)
 
     def list_ports(self, name: str, *, on_output: object = None) -> list[PortMapping]:
-        del name, on_output
-        return []
+        del on_output
+        return list(self.ports.get(name, []))
 
     def publish_port(self, name: str, spec: str, *, on_output: object = None) -> list[PortMapping]:
         del name, spec, on_output
@@ -584,3 +588,43 @@ async def test_create_keeps_user_proxy_exceptions(tmp_path: Path) -> None:
         "NO_PROXY": DEFAULT_NO_PROXY,
         "no_proxy": DEFAULT_NO_PROXY,
     }
+
+
+async def test_create_busy_host_port_fails_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Занятый порт хоста находится до создания: сбой называет порт и держащую песочницу."""
+    monkeypatch.setattr(ports, "port_in_use", lambda port, **_: True)
+    client = StubClient()
+    client.templates = [TemplateImage(repository="docker.io/library/demo", tag="1.0.0")]
+    client.add("other", state="running")
+    client.ports["other"] = [PortMapping(host_ip="127.0.0.1", host_port=14096, sandbox_port=4096)]
+    service, engine, _ = _service(tmp_path, client)
+
+    op = service.submit_create(
+        "demo", template="docker.io/library/demo:1.0.0", publish=["127.0.0.1:14096:4096"]
+    )
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "sandbox.port_busy"
+    assert done.error.params == {"port": 14096, "sandbox": "other"}
+    assert done.error.hints == ["sandbox.hint.port_busy"]
+    assert _step(done, "check").status is StepStatus.FAILED
+    assert client.create_calls == []
+
+
+async def test_create_free_port_proceeds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ports, "port_in_use", lambda port, **_: False)
+    client = StubClient()
+    client.templates = [TemplateImage(repository="docker.io/library/demo", tag="1.0.0")]
+    service, engine, _ = _service(tmp_path, client)
+
+    op = service.submit_create(
+        "demo", template="docker.io/library/demo:1.0.0", publish=["127.0.0.1:14096:4096"]
+    )
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert len(client.create_calls) == 1

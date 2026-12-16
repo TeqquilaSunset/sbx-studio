@@ -1,23 +1,35 @@
-"""Порты песочницы: спецификация публикации и проверка доступности (FR-SBX-07).
+"""Порты песочницы: спецификация публикации, занятость порта и проверка доступности (FR-SBX-07).
 
 Публикация привязана только к ``127.0.0.1``: IP в спецификации всегда
 петлевой. Проверка доступности — собственный HTTP-запрос ядра к своей машине
 (это не исходящий запрос): петлевые адреса идут напрямую, мимо системного
-прокси, с таймаутом ``PORT_CHECK_TIMEOUT_S``.
+прокси, с таймаутом ``PORT_CHECK_TIMEOUT_S``. Перед созданием песочницы порты
+хоста проверяются простым TCP-соединением: занятый порт иначе заканчивается
+ошибкой публикации без указания, кто его держит.
 """
 
 from __future__ import annotations
 
+import asyncio
+import socket
+from collections.abc import Sequence
+
 import httpx
+from pydantic import JsonValue
 
 from sbx_studio.platform.http import create_client
+from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import PortMapping
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import CamelModel
+from sbx_studio.shared.problems import CodeError, ErrorBody
 
 #: Адрес публикации: только петлевая привязка (FR-SBX-07).
 LOCAL_HOST = "127.0.0.1"
 #: Таймаут проверки доступности опубликованного порта.
 PORT_CHECK_TIMEOUT_S = 3.0
+#: Таймаут проверки занятости порта хоста перед созданием песочницы.
+PORT_BUSY_TIMEOUT_S = 1.0
 
 
 class PortCheck(CamelModel):
@@ -91,11 +103,97 @@ async def check_port(
     return PortCheck(reachable=True, status_code=response.status_code, error=None)
 
 
+def host_port_of(spec: str) -> int | None:
+    """Порт хоста из спецификации публикации ``[IP:]HOST:SANDBOX[/PROTOCOL]``.
+
+    Формы ``127.0.0.1:14196:4096``, ``14196:4096`` и один номер (публикуется
+    на тот же порт хоста); протокол после ``/`` отбрасывается.
+    """
+    body = spec.split("/", 1)[0]
+    parts = body.rsplit(":", 2)
+    candidate = parts[1] if len(parts) == 3 else parts[0]
+    return int(candidate) if candidate.isdigit() else None
+
+
+def port_in_use(
+    host_port: int, *, host: str = LOCAL_HOST, timeout: float = PORT_BUSY_TIMEOUT_S
+) -> bool:
+    """Слушает ли кто-нибудь порт на этой машине: простое TCP-соединение, не HTTP."""
+    try:
+        with socket.create_connection((host, host_port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+async def published_port_owner(
+    client: SbxApi, host_port: int, *, exclude: str | None = None
+) -> str | None:
+    """Работающая песочница, публикующая порт хоста; ``None`` — такой не найдена.
+
+    Читает порты только работающих песочниц, кроме ``exclude`` (своей): чтение
+    портов остановленной песочницы могло бы её поднять.
+    """
+    summaries = await asyncio.to_thread(client.list_sandboxes)
+    for summary in summaries:
+        if summary.name == exclude or summary.status != "running":
+            continue
+        try:
+            mappings = await asyncio.to_thread(client.list_ports, summary.name)
+        except SbxError:
+            continue
+        if any(item.host_port == host_port for item in mappings):
+            return summary.name
+    return None
+
+
+async def first_busy_port(
+    client: SbxApi, specs: Sequence[str], *, exclude: str | None = None
+) -> tuple[int, str | None] | None:
+    """Первый занятый порт хоста из спецификаций публикации и держащая его песочница."""
+    for spec in specs:
+        host_port = host_port_of(spec)
+        if host_port is None:
+            continue
+        if not await asyncio.to_thread(port_in_use, host_port):
+            continue
+        return host_port, await published_port_owner(client, host_port, exclude=exclude)
+    return None
+
+
+def port_busy_error(code: str, hint: str, port: int, owner: str | None) -> CodeError:
+    """Кодированная ошибка занятого порта хоста; песочница — параметром, если найдена.
+
+    Среди песочниц слушающий порт не найден (другая программа) — код с
+    суффиксом ``_unknown``, подсказка та же.
+    """
+    params: dict[str, JsonValue] = {"port": port}
+    technical = f"host port {port} is already in use on this machine"
+    if owner is None:
+        return CodeError(
+            ErrorBody(code=f"{code}_unknown", params=params, hints=[hint], technical=technical)
+        )
+    return CodeError(
+        ErrorBody(
+            code=code,
+            params={**params, "sandbox": owner},
+            hints=[hint],
+            technical=f"host port {port} is already published by sandbox {owner}",
+        )
+    )
+
+
 __all__ = [
     "LOCAL_HOST",
+    "PORT_BUSY_TIMEOUT_S",
     "PORT_CHECK_TIMEOUT_S",
     "PortCheck",
     "check_port",
+    "first_busy_port",
+    "host_port_of",
+    "port_busy_error",
+    "port_in_use",
     "port_publish_spec",
     "port_unpublish_spec",
+    "published_port_owner",
 ]

@@ -362,7 +362,8 @@ def parse_secrets(payload: Any, *, raw: str = "") -> SecretsList:
             targets=get_str_list(item, "targets"),
             env=get_str(item, "env"),
             placeholder=get_str(item, "placeholder"),
-            value=get_str(item, "value"),
+            # CLI печатает маску значения в поле `secret` (проба 16.12.2026).
+            value=get_str(item, "secret") or get_str(item, "value"),
             header_binding=get_str(item, "header_binding") or None,
         )
         for item in get_sequence(data, "custom_secrets")

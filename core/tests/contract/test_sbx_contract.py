@@ -147,14 +147,34 @@ def test_kit_validate_reports_error_record() -> None:
     assert "does not exist" in result.raw
 
 
-def test_command_output_streams_line_by_line() -> None:
+def test_json_read_streams_only_stderr_to_the_journal(tmp_path: Path) -> None:
+    """Команда чтения: стандартный вывод - JSON для разбора, в журнал идут только строки ошибок."""
+    _record(
+        tmp_path,
+        "version.json",
+        ["version", "--json"],
+        stdout='{"client": {"version": "v0.56.0"}, "server": {"state": "running"}}',
+        stderr="warning: something to mention\n",
+    )
     lines: list[tuple[str, str]] = []
-    client = _repo_client()
 
-    version = client.version(on_output=lambda stream, text: lines.append((stream, text)))
+    version = _client(tmp_path).version(on_output=lambda stream, text: lines.append((stream, text)))
 
     assert version.client.version == "v0.56.0"
-    assert ("stdout", "{") in lines  # первая строка JSON дошла потоком
+    assert ("stderr", "warning: something to mention") in lines
+    assert all(stream != "stdout" for stream, _ in lines)
+
+
+def test_plain_command_streams_stdout_line_by_line(tmp_path: Path) -> None:
+    """Команда изменения: строки стандартного вывода идут в журнал операции как прежде."""
+    _record(tmp_path, "stop-demo.json", ["stop", "demo"], stdout="Stopped sandbox demo\n")
+    lines: list[tuple[str, str]] = []
+
+    _client(tmp_path).stop_sandbox(
+        "demo", on_output=lambda stream, text: lines.append((stream, text))
+    )
+
+    assert ("stdout", "Stopped sandbox demo") in lines
 
 
 # --- варианты исходов (NFR-REL-05) ------------------------------------------

@@ -44,7 +44,12 @@ from sbx_studio.pipeline.runtime import call_cli, checkpoint
 from sbx_studio.platform.processes import OutputCallback
 from sbx_studio.render.ports import GroupSource, ProviderSource
 from sbx_studio.sandboxes import ports as sandbox_ports
-from sbx_studio.sandboxes.ports import PORT_CHECK_TIMEOUT_S, PortCheck
+from sbx_studio.sandboxes.ports import (
+    PORT_CHECK_TIMEOUT_S,
+    PortCheck,
+    first_busy_port,
+    port_busy_error,
+)
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import sandbox_name_problem
 from sbx_studio.sbx.models import PolicyRules
@@ -396,6 +401,24 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                 technical=f"template {reference} is missing and no tar was found",
             )
         )
+    try:
+        summaries = await call_cli(ctx, client, client.list_sandboxes)
+    except SbxError:
+        ctx.step("check", _title("check"), StepStatus.FAILED, detail=check_detail)
+        raise
+    existing = next((item for item in summaries if item.name == name), None)
+    # Работающая своя песочница уже держит свои порты; иначе занятый порт хоста
+    # закончился бы ошибкой публикации без указания, кто его держит.
+    if existing is None or existing.status != "running":
+        busy = await first_busy_port(client, plan.publish_specs(profile, image), exclude=name)
+        if busy is not None:
+            port, owner = busy
+            await ctx.log(
+                f"host port {port} is already in use" + (f" by sandbox {owner}" if owner else ""),
+                level=LogLevel.ERROR,
+            )
+            ctx.step("check", _title("check"), StepStatus.FAILED, detail={"port": port})
+            raise port_busy_error("launch.port_busy", "launch.hint.port_busy", port, owner)
     ctx.step("check", _title("check"), StepStatus.SUCCEEDED, detail=check_detail)
     await checkpoint(ctx)
 
@@ -426,12 +449,6 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
     # --- sandbox ----------------------------------------------------------
-    try:
-        summaries = await call_cli(ctx, client, client.list_sandboxes)
-    except SbxError:
-        ctx.step("sandbox", _title("sandbox"), StepStatus.FAILED)
-        raise
-    existing = next((item for item in summaries if item.name == name), None)
     created = False
     if existing is not None and existing.status == "running":
         await ctx.log(f"sandbox {name} is already running")

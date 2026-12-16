@@ -58,6 +58,11 @@ def certificate_file_name(name: str) -> str:
     return f"{CERT_FILE_PREFIX}{name}{CERT_FILE_SUFFIX}"
 
 
+def certificate_store_link(file_name: str) -> str:
+    """Ссылка на файл центра в хранилище доверия: ``update-ca-certificates`` даёт ``<имя>.pem``."""
+    return f"/etc/ssl/certs/{file_name.removesuffix(CERT_FILE_SUFFIX)}.pem"
+
+
 def sandbox_name_problem(name: str) -> str | None:
     """Проверка имени песочницы по правилам ``sbx``; ``None`` — имя допустимо.
 
@@ -228,6 +233,11 @@ def list_certificate_files_args(sandbox: str) -> list[str]:
     return ["exec", sandbox, "--", "ls", CA_CERTIFICATES_DIR]
 
 
+def certificate_in_store_args(sandbox: str, file_name: str) -> list[str]:
+    """Проверка ссылки хранилища доверия; команда от пользователя, без оболочки."""
+    return ["exec", sandbox, "--", "test", "-e", certificate_store_link(file_name)]
+
+
 def write_verify_certificate_args(sandbox: str) -> list[str]:
     """Запись проверяемого сертификата во временный файл от пользователя."""
     return ["exec", sandbox, "--", "tee", VERIFY_CERT_PATH]
@@ -323,6 +333,10 @@ class SandboxesApi(Protocol):
     def verify_certificate(
         self, sandbox: str, cert_pem: bytes, *, on_output: OutputCallback | None = None
     ) -> str: ...
+
+    def certificate_in_store(
+        self, sandbox: str, file_name: str, *, on_output: OutputCallback | None = None
+    ) -> bool: ...
     def sandbox_env(
         self, sandbox: str, *, on_output: OutputCallback | None = None
     ) -> list[tuple[str, str]]: ...
@@ -509,6 +523,17 @@ class SandboxesCommands:
         parts = (result.stdout.strip(), result.stderr.strip())
         return "\n".join(part for part in parts if part)
 
+    def certificate_in_store(
+        self, sandbox: str, file_name: str, *, on_output: OutputCallback | None = None
+    ) -> bool:
+        """Есть ли ссылка на файл центра в хранилище доверия; код 1 - ссылки нет."""
+        args = certificate_in_store_args(sandbox, file_name)
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
+        if result.exit_code == 1:
+            return False
+        ensure_ok(result, args, "check certificate in store")
+        return True
+
     def sandbox_env(
         self, sandbox: str, *, on_output: OutputCallback | None = None
     ) -> list[tuple[str, str]]:
@@ -652,6 +677,14 @@ class SandboxesFake:
         del cert_pem, on_output
         raise self._sandbox_no_record(verify_certificate_args(sandbox), "verifying certificate")
 
+    def certificate_in_store(
+        self, sandbox: str, file_name: str, *, on_output: OutputCallback | None = None
+    ) -> bool:
+        del on_output
+        raise self._sandbox_no_record(
+            certificate_in_store_args(sandbox, file_name), "checking certificate in store"
+        )
+
     def sandbox_env(
         self, sandbox: str, *, on_output: OutputCallback | None = None
     ) -> list[tuple[str, str]]:
@@ -682,6 +715,8 @@ __all__ = [
     "SandboxesFake",
     "agent_server_port_args",
     "certificate_file_name",
+    "certificate_in_store_args",
+    "certificate_store_link",
     "create_sandbox_args",
     "install_certificate_file_args",
     "link_workspace_args",

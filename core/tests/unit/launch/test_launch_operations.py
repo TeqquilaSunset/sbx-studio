@@ -891,3 +891,62 @@ async def test_check_invalid_name_missing_folder_and_missing_image(tmp_path: Pat
     assert done3.error.code == "render.image_not_found"
     assert done3.error.params == {"name": "ghost"}
     assert _step(done3, "check").status is StepStatus.FAILED
+
+
+async def test_busy_host_port_fails_check_with_owner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Порт хоста занят другой песочницей: сбой на проверке, с именем мешающей."""
+    monkeypatch.setattr(sandbox_ports, "port_in_use", lambda port, **_: port == 15000)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.add_sandbox(
+        "other",
+        state="running",
+        ports=[PortMapping(host_ip="127.0.0.1", host_port=15000, sandbox_port=4096)],
+    )
+    service, engine, _profiles, store = make_service(
+        tmp_path, client, library=make_library(tmp_path), transport=mock_transport()
+    )
+    store.create(
+        make_profile(
+            name="opencode-sbx", primary=None, ports=[ProfilePort(sandbox=4096, host=15000)]
+        )
+    )
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.port_busy"
+    assert done.error.params == {"port": 15000, "sandbox": "other"}
+    assert done.error.hints == ["launch.hint.port_busy"]
+    assert _step(done, "check").status is StepStatus.FAILED
+    assert _step(done, "check").detail == {"port": 15000}
+    assert client.create_calls == []
+
+
+async def test_own_running_sandbox_port_is_not_reported_busy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Своя работающая песочница держит свой порт — это не конфликт."""
+    monkeypatch.setattr(sandbox_ports, "port_in_use", lambda port, **_: True)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.add_sandbox(
+        "opencode-sbx",
+        state="running",
+        ports=[PortMapping(host_ip="127.0.0.1", host_port=4096, sandbox_port=4096)],
+    )
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    service, engine, _profiles, store = make_service(
+        tmp_path, client, library=make_library(tmp_path), transport=mock_transport(session=401)
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.create_calls == []

@@ -21,6 +21,7 @@ from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
 from sbx_studio.sandboxes.environment import with_proxy_exceptions
+from sbx_studio.sandboxes.ports import first_busy_port, port_busy_error
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import (
     SANDBOX_NAME_MAX,
@@ -241,6 +242,16 @@ async def run_create(
                     technical=f"workspace folder not found or not a directory: {workspace}",
                 )
             )
+    # Занятый порт хоста закончился бы ошибкой публикации без указания, кто его держит.
+    busy = await first_busy_port(client, publish)
+    if busy is not None:
+        port, owner = busy
+        await ctx.log(
+            f"host port {port} is already in use" + (f" by sandbox {owner}" if owner else ""),
+            level=LogLevel.ERROR,
+        )
+        ctx.step("check", _step_title("check"), StepStatus.FAILED, detail={"port": port})
+        raise port_busy_error("sandbox.port_busy", "sandbox.hint.port_busy", port, owner)
     ctx.step("check", _step_title("check"), StepStatus.SUCCEEDED)
 
     await checkpoint(ctx)
