@@ -39,6 +39,7 @@ sbx-studio/
 │   │   ├── onboarding/         мастер первого запуска: состояние шагов, операции политики и телеметрии
 │   │   ├── network/            правила песочниц, журнал отсечённых, эффективные хосты образа
 │   │   ├── pipeline/           конвейер сборки образа: операция image.build, отчёт, предпроверка
+│   │   ├── distribution/       шаблоны и тары: список, удаление, экспорт с паспортом, импорт
 │   │   ├── sbx/                адаптер CLI, записанные ответы, поддельный sbx
 │   │   ├── platform/           платформенное: процессы, псевдотерминал, учётные данные, диск, терминал
 │   │   ├── registry/           хранилища образов: интерфейсы (0.2 — реализации)
@@ -531,6 +532,8 @@ web/src/
 | Песочницы: маршруты чтения и живой список | 10.21 |
 | Сеть: правила песочниц, журнал отсечённых, хосты образа | 10.22 |
 | Конвейер сборки образа: операция `image.build`, отчёт, предпроверка | 10.23 |
+| Шаблоны и тары: удаление с проверкой использования, экспорт, импорт | 10.24 |
+| Ограниченный режим и деградация окружения в интерфейсе | 10.25 |
 
 ## 10.20 Мастер первого запуска
 
@@ -580,4 +583,20 @@ web/src/
 
 Маршруты: `POST /images/{id}/build` — `202` с операцией (без клиента `sbx` — 503 `system.no_sbx`, неизвестный образ — 404 `render.image_not_found`); `GET /images/{id}/report` — отчёт или 404 `pipeline.report_not_found`; `POST /images/{id}/preflight`. Домен интерфейса — `web/src/shared/api/domains/pipeline.ts` (`buildImage`, `imageReport`, `preflightImage`); экран сборки SC-10 — следующий слайс.
 
-Демо-режим: настоящий `sbx` и `docker` не запускаются — `BuildFake` имитирует сборку (6 секунд, три строки вывода), одиннадцать строк проверок и сохранение шаблона. Проба на настоящем `sbx` — `tools/checks/pipeline_probe.py`.
+Демо-режим: настоящий `sbx` и `docker` не запускаются — `BuildFake` имитирует сборку (6 секунд, три строки вывода), одиннадцать строк проверок и сохранение шаблона. Проба на настоящем `sbx` — `tools/checks/pipeline/probe.py`.
+
+## 10.24 Шаблоны и тары
+
+Пакет `distribution/` (T-2.3.6…T-2.3.10): `service.py` — `DistributionService` (списки шаблонов и таров, подача операций), `operations.py` — обработчики `template.remove`, `image.export`, `template.load`, `passport.py` — паспорт и файл суммы. Общие помощники операций — `pipeline/runtime.py` (`call_cli`: вызов CLI в потоке с живым журналом и отменой; `checkpoint`; `LogBridge`). Команды адаптера — та же примесь `sbx/commands/build.py`: добавлены `create_from_template` (`sbx create --name … --template <ссылка> --pull never shell`) и `template_remove` (`sbx template rm --force <ссылка>`).
+
+Маршруты (`api/distribution.py`, часть композиции `app/distribution_part.py`). `GET /api/v1/templates` — `TemplateView{reference, repository, tag, digest, size, flavor, createdAt, images[], sandboxes[]}`: служебные образы сборщика (`…/sbx-kit-src`, `…/sandbox-kit-assembled`) отфильтрованы; `images` — образы текущей библиотеки с тем же именем и версией, `sandboxes` — песочницы, созданные из шаблона (digest образа совпал или образ оканчивается на тег шаблона; читается `sbx inspect` каждой песочницы). `POST /templates/remove` с `{reference}` — `202` с операцией `template.remove` (класс очереди `template`): шаблон найден (иначе `template.not_found`), не используется песочницами (иначе `template.in_use` с их именами), `sbx template rm --force`, сверка отсутствия (`template.not_removed`). `POST /images/{id}/export` — `202` с операцией `image.export`: шаблон `docker.io/library/<образ>:<версия>` должен быть в хранилище (иначе `template.not_found` с подсказкой `template.hint.build_first`); шаги: чистая песочница `sbxstudio-export-<образ>-<6 символов идентификатора операции>` из шаблона → `sbx stop` → `sbx template save … --output <библиотека>/.studio/dist/<образ>-<версия>.tar` → сумма sha256 (блоками по 1 МиБ, в потоке), файл `<имя>.tar.sha256` (строка `<hex>  <имя-файла>`) и паспорт `<имя>.txt` — JSON с полями по 5.9.1 (`schema`, `image`, `version`, `title`, `agentKind`, `agentRelease`, `serverPort`, `networkAllow` — тем же сборщиком, что эффективные хосты образа, `env` — только имена переменных, `provider`, `certificates`, `sbxVersion`, `librarySchema`, `createdAt`, `size`, `sha256`, `template`, `tar`); чистая песочница удаляется в `finally`. `POST /templates/import` с `{path}` — `202` с операцией `template.load`: файл существует и оканчивается на `.tar` (иначе `tar.not_found`); сумма сверяется, если рядом есть `.tar.sha256` (несовпадение — `tar.checksum_mismatch`, загрузка не начинается); паспорт читается, если есть (битый — предупреждение, не ошибка); `sbx template load`; сверка появления шаблона — по паспорту или по имени файла `<имя>-<версия>.tar` (`template.not_loaded`). `GET /tars` — `TarView{name, size, createdAt, sha256, passport, template, image}` из `<библиотека>/.studio/dist/`; работает без `sbx`. Без клиента `sbx` остальные маршруты отвечают 503 `system.no_sbx`.
+
+Рабочая песочница для экспорта не используется (FR-DST-01, подводный камень 21): тар снимается со свежей песочницы, созданной из шаблона. Домен интерфейса — `web/src/shared/api/domains/distribution.ts`; экраны SC-11 «Шаблоны» и SC-20 «Раздача» — следующий слайс.
+
+## 10.25 Ограниченный режим и деградация окружения
+
+Интерфейс сводит состояние окружения в один хук — `features/shell/use-environment.ts`: `useEnvironment()` читает `GET /system/status` и `GET /system/health` и возвращает одно из состояний: `loading`; `no_sbx` (`sbx: null`, или здоровье ответило 503 `system.no_sbx`); `daemon_down` (проверка `daemon` со статусом `fail` или `warn`); `no_auth` (проверка `auth`); `ok`. В демо-режиме всегда `ok`. Если запрос состояния или здоровья не удался по другой причине — `ok` с признаком `uncertain`: разделы показывают свои ошибки, как раньше, а не ложное «всё в порядке».
+
+Компонент `EnvironmentNotice` (`features/shell/EnvironmentNotice.tsx`) показывает заголовок, пояснение и действие: `no_sbx` — «Открыть мастер первого запуска»; `daemon_down` — «Перепроверить» (сбрасывает кеш здоровья и статуса) и ссылка на «Доктора»; `no_auth` — «Войти» (страница `/login`). Его показывают разделы, которым нужны команды `sbx`: таблица песочниц обзора, глобальная политика, правила песочниц и журнал отсечённых экрана «Сеть», журнал демона, страница входа (в ней при `no_auth` терминал остаётся: иначе войти было бы нечем). Сетевые группы, образы (включая эффективные хосты), настройки, операции, онбординг и «Доктор» работают без `sbx` — это и есть ограниченный режим (FR-GEN-10). При `no_sbx` каркас показывает постоянную полосу «Ограниченный режим» со ссылкой на мастер; навигация не прячется.
+
+Заглушка API для сквозных сценариев умеет воспроизводить окружение без `sbx`: `window.sbxMockEnvironment = 'no_sbx'` (`web/e2e/limited-mode.spec.ts`).
