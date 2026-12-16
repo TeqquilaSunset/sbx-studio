@@ -167,5 +167,9 @@
   "login.expired": "The sign-in wait timed out (5 minutes) — start sign-in again",
   "pty.unsupported_platform": "Pseudo-terminal is not available on this platform",
   "pty.path_too_long": "The path is longer than {{limit}} characters — the pseudo-terminal did not start",
-  "pty.start_failed": "Failed to start the process in the pseudo-terminal ({{reason}})"
+  "pty.start_failed": "Failed to start the process in the pseudo-terminal ({{reason}})",
+  "pipeline.report_not_found": "Build report not found — build the image again",
+  "pipeline.checks_failed": "Image checks failed: {{failed}} of {{total}}",
+  "pipeline.checks_unexpected": "The checks script returned no check-result lines",
+  "pipeline.checks_script_missing": "The kit directory has no checks.sh script — render the image again"
 }

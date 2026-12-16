@@ -19,6 +19,9 @@ export type {
 export type {
   AgentEntry,
   BrowseEntry,
+  BuildAsset,
+  BuildReport,
+  CheckResult,
   BrowseResult,
   Catalog,
   CurrentLibraryOut,
@@ -61,6 +64,7 @@ export type {
   RenderManifestAsset,
   RenderManifestInputs,
   PortMapping,
+  PreflightReport,
   SandboxInfo,
   SandboxSummary,
   SandboxUpdatedData,
@@ -95,6 +99,7 @@ export {
   type SandboxUpdatedListener,
 } from './events'
 export type { LoginApi } from './domains/login'
+export type { PipelineApi } from './domains/pipeline'
 export type { SandboxesApi } from './domains/sandboxes'
 export {
   mergeOperation,
