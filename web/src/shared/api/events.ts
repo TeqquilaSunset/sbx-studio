@@ -212,7 +212,22 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
         }
         case 'op.log': {
           if (typeof event.op === 'string') {
-            logBus.publishLog(event.op, event.data as LogLine)
+            // Ядро шлёт строку без `ts` (время есть в конверте события):
+            // без подстановки журнал не форматирует отметку времени
+            const payload = event.data as Partial<LogLine> | null
+            if (payload && typeof payload === 'object') {
+              const fallbackTs =
+                typeof event.ts === 'string' && event.ts !== ''
+                  ? event.ts
+                  : new Date().toISOString()
+              logBus.publishLog(event.op, {
+                ...(payload as LogLine),
+                ts:
+                  typeof payload.ts === 'string' && payload.ts !== ''
+                    ? payload.ts
+                    : fallbackTs,
+              })
+            }
           }
           break
         }

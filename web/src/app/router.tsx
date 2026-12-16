@@ -9,6 +9,7 @@ import { AppRoot } from '@/app/root'
 import { DaemonLogPage } from '@/pages/daemon-log'
 import { DiagnosticsPage } from '@/pages/diagnostics'
 import { GalleryPage } from '@/pages/gallery'
+import { ImageBuildPage } from '@/pages/image-build'
 import { ImagesPage } from '@/pages/images'
 import { LoginPage } from '@/pages/login'
 import { NetworkPage } from '@/pages/network'
@@ -88,7 +89,18 @@ function buildRouteTree() {
   const imagesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/images',
+    validateSearch: (search: Record<string, unknown>): { image?: string } =>
+      typeof search['image'] === 'string' ? { image: search['image'] } : {},
     component: ImagesPage,
+  })
+
+  // Экран сборки образа (SC-10, T-2.3.11); необязательный `op` — операция
+  const imageBuildRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images/$imageId/build',
+    validateSearch: (search: Record<string, unknown>): { op?: string } =>
+      typeof search['op'] === 'string' ? { op: search['op'] } : {},
+    component: ImageBuildPage,
   })
 
   // «Доктор»: состояние окружения и отчёт sbx diagnose (T-2.1.10, SC-18)
@@ -135,6 +147,7 @@ function buildRouteTree() {
     operationDetailRoute,
     networkRoute,
     imagesRoute,
+    imageBuildRoute,
     diagnosticsRoute,
     daemonLogRoute,
     loginRoute,

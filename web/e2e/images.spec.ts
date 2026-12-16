@@ -25,7 +25,7 @@ test.describe('Образы', () => {
     ).toBeVisible()
 
     await page.getByRole('tab', { name: /Проверки/ }).click()
-    await page.getByRole('button', { name: 'Проверить' }).click()
+    await page.getByRole('button', { name: 'Проверить', exact: true }).click()
 
     await expect(page.getByText(/Схема в записи не нужна/)).toBeVisible()
     await expect(

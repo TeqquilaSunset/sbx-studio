@@ -1,7 +1,10 @@
 // Экран «Образы» (T-2.2.3): список образов, мастер создания и редактор образа.
 // Маршрут /images; список, мастер и редактор — состояния одного экрана.
+// Параметр адреса `image` открывает редактор указанного образа (переход
+// «К образу» с экрана сборки).
 
 import { useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/shared/ui/button'
@@ -11,8 +14,19 @@ import { ImageWizard } from '@/features/images/ImageWizard'
 
 export function ImagesPage() {
   const { t } = useTranslation('images')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const search = useSearch({ from: '/images' })
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => search.image ?? null,
+  )
   const [creating, setCreating] = useState(false)
+
+  const closeEditor = () => {
+    setSelectedId(null)
+    if (search.image !== undefined) {
+      void navigate({ to: '/images', search: {}, replace: true })
+    }
+  }
 
   if (creating) {
     return (
@@ -31,7 +45,17 @@ export function ImagesPage() {
   if (selectedId !== null) {
     return (
       <section aria-label={t('title')}>
-        <ImageEditor id={selectedId} onBack={() => setSelectedId(null)} />
+        <ImageEditor
+          id={selectedId}
+          onBack={closeEditor}
+          onOpenBuild={(imageId, operationId) => {
+            void navigate({
+              to: '/images/$imageId/build',
+              params: { imageId },
+              search: { op: operationId },
+            })
+          }}
+        />
       </section>
     )
   }

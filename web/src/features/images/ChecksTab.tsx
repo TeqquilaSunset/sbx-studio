@@ -24,7 +24,10 @@ import {
 } from '@/shared/api'
 import type { ErrorBody, ErrorDetail, Operation } from '@/shared/api/contracts'
 import { EmptyState, ErrorState } from '@/features/shell/states'
+import { useVerifiedVersion } from '@/features/shell/version-features'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { PreflightDialog } from '@/features/build/PreflightDialog'
+import { useActiveBuild, useSubmitBuild } from '@/features/build/use-build'
 import { issueText } from '@/features/network/issue-text'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
@@ -63,11 +66,25 @@ export interface ChecksTabProps {
   imageId: string
   /** Переход к строке исходника по проблеме */
   onGoToLine: (line: number) => void
+  /** Открыть экран сборки с операцией (переход в родителе) */
+  onOpenBuild?: (imageId: string, operationId: string) => void
 }
 
-export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
+export function ChecksTab({
+  imageId,
+  onGoToLine,
+  onOpenBuild,
+}: ChecksTabProps) {
   const { t, i18n } = useTranslation('images')
   const queryClient = useQueryClient()
+  const { hiddenFeatures } = useVerifiedVersion()
+  const buildHidden = hiddenFeatures.some(
+    (feature) => feature.id === 'kit-build-v3',
+  )
+  const activeBuild = useActiveBuild(imageId)
+  const submitBuild = useSubmitBuild()
+  const [preflightOpen, setPreflightOpen] = useState(false)
+  const [buildError, setBuildError] = useState<ErrorBody | null>(null)
 
   // ——— Проверка: операция image.validate ————————————————————————————————
 
@@ -191,6 +208,32 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
 
   const result = validateResult
 
+  const startBuild = () => {
+    setBuildError(null)
+    if (activeBuild) {
+      onOpenBuild?.(imageId, activeBuild.id)
+      return
+    }
+    submitBuild.mutate(imageId, {
+      onSuccess: (operation) => {
+        onOpenBuild?.(imageId, operation.id)
+      },
+      onError: (error) => {
+        setBuildError(
+          error instanceof ApiError
+            ? error.body
+            : {
+                code: 'api.unknown',
+                technical: String(error),
+                details: [],
+                hints: [],
+                output: '',
+              },
+        )
+      },
+    })
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -226,7 +269,29 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
         >
           {t('checks.render')}
         </Button>
+        {!buildHidden ? (
+          <>
+            <Button variant="secondary" onClick={() => setPreflightOpen(true)}>
+              {t('build:actions.preflight')}
+            </Button>
+            <Button
+              variant="primary"
+              loading={submitBuild.isPending}
+              onClick={startBuild}
+            >
+              {t('build:actions.build')}
+            </Button>
+          </>
+        ) : null}
       </div>
+
+      {buildError ? (
+        <ApiErrorCard
+          title={t('build:actions.buildFailed')}
+          error={buildError}
+          namespaces={['images', 'network']}
+        />
+      ) : null}
 
       {validateOpId !== null && !result ? (
         <p role="status" className="m-0 text-md text-fg-muted">
@@ -448,6 +513,17 @@ export function ChecksTab({ imageId, onGoToLine }: ChecksTabProps) {
         <ErrorState
           error={manifest.error}
           retry={() => void manifest.refetch()}
+        />
+      ) : null}
+
+      {!buildHidden && preflightOpen ? (
+        <PreflightDialog
+          open={preflightOpen}
+          onClose={() => setPreflightOpen(false)}
+          imageId={imageId}
+          onBuild={startBuild}
+          onRender={() => renderSubmit.mutate()}
+          renderRunning={renderSubmit.isPending || renderRunning}
         />
       ) : null}
     </div>

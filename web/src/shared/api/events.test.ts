@@ -127,6 +127,29 @@ describe('wireEvents', () => {
     bridge.close()
   })
 
+  it('op.log без времени в данных строки берёт время из конверта события', async () => {
+    const { bridge, connection } = await setup()
+    const received: LogLine[] = []
+    const unsubscribe = bridge.logBus.subscribeLog('op-x', (line) =>
+      received.push(line),
+    )
+
+    connection.emit('op.log', 'op-x', {
+      line: 7,
+      stream: 'stdout',
+      level: 'info',
+      text: 'line without ts',
+    })
+
+    expect(received).toHaveLength(1)
+    expect(received[0]?.line).toBe(7)
+    expect(received[0]?.text).toBe('line without ts')
+    expect(received[0]?.ts).toBeTruthy()
+    expect(Number.isNaN(new Date(received[0]?.ts ?? '').getTime())).toBe(false)
+    unsubscribe()
+    bridge.close()
+  })
+
   it('daemon.log раздаёт новые строки журнала демона подписчикам шины', async () => {
     const { bridge, connection } = await setup()
     const received: Array<{ n: number; text: string }> = []
