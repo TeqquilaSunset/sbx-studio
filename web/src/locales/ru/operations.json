@@ -225,5 +225,12 @@
   "step.sandbox.verify": "Проверка состояния песочницы",
   "step.sandbox.start": "Запуск песочницы",
   "step.sandbox.stop": "Остановка песочницы",
-  "step.sandbox.remove": "Удаление песочницы"
+  "step.sandbox.remove": "Удаление песочницы",
+  "op.cert.install": "Установка сертификата {{name}} в песочницу {{sandbox}}",
+  "op.cert.uninstall": "Удаление сертификата {{name}} из песочницы {{sandbox}}",
+  "step.cert.check": "Проверка сертификата и песочницы",
+  "step.cert.install": "Установка сертификата",
+  "step.cert.verify": "Проверка доверия",
+  "step.cert.restart": "Перезапуск сервера агента",
+  "step.cert.remove": "Удаление сертификата"
 }

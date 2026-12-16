@@ -716,6 +716,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Certificates */
+        get: operations["list_certificates_api_v1_certificates_get"];
+        put?: never;
+        /** Import Certificate */
+        post: operations["import_certificate_api_v1_certificates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/certificates/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Certificate */
+        get: operations["read_certificate_api_v1_certificates__name__get"];
+        put?: never;
+        post?: never;
+        /** Delete Certificate */
+        delete: operations["delete_certificate_api_v1_certificates__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sandbox Certificates */
+        get: operations["sandbox_certificates_api_v1_sandboxes__name__certificates_get"];
+        put?: never;
+        /** Install Certificate */
+        post: operations["install_certificate_api_v1_sandboxes__name__certificates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/certificates/{cert_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Uninstall Certificate */
+        delete: operations["uninstall_certificate_api_v1_sandboxes__name__certificates__cert_name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images/{image_id}/hosts": {
         parameters: {
             query?: never;
@@ -1368,6 +1439,116 @@ export interface components {
             agents: components["schemas"]["AgentEntry"][];
             /** Tools */
             tools: components["schemas"]["ToolEntry"][];
+        };
+        /**
+         * CertInfo
+         * @description Данные одного сертификата: субъект, издатель, сроки, отпечаток, вид.
+         */
+        CertInfo: {
+            /** Subject */
+            subject: string;
+            /** Issuer */
+            issuer: string;
+            /** Notbefore */
+            notBefore: string;
+            /** Notafter */
+            notAfter: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "root" | "intermediate" | "leaf" | "unknown";
+            /** Serial */
+            serial: string;
+            /** Daysleft */
+            daysLeft: number;
+            /** Expiressoon */
+            expiresSoon: boolean;
+            /** Expired */
+            expired: boolean;
+        };
+        /**
+         * CertificateDetail
+         * @description Сертификат с содержимым в каноническом PEM; при проблеме — пустая строка.
+         */
+        CertificateDetail: {
+            /** Name */
+            name: string;
+            /** Chain */
+            chain?: components["schemas"]["CertInfo"][];
+            /** Firstnotbefore */
+            firstNotBefore?: string | null;
+            /** Lastnotafter */
+            lastNotAfter?: string | null;
+            /** Daysleft */
+            daysLeft?: number | null;
+            /**
+             * Expiressoon
+             * @default false
+             */
+            expiresSoon: boolean;
+            /**
+             * Expired
+             * @default false
+             */
+            expired: boolean;
+            usedBy?: components["schemas"]["CertificateUsage"];
+            problem?: components["schemas"]["Issue"] | null;
+            /**
+             * Pem
+             * @default
+             */
+            pem: string;
+        };
+        /**
+         * CertificateImportRequest
+         * @description Тело POST /certificates: имя файла и содержимое (PEM, DER или base64-DER).
+         */
+        CertificateImportRequest: {
+            /** Name */
+            name: string;
+            /** Content */
+            content: string;
+        };
+        /**
+         * CertificateUsage
+         * @description Где используется сертификат: образы и провайдеры библиотеки.
+         */
+        CertificateUsage: {
+            /** Images */
+            images?: string[];
+            /** Providers */
+            providers?: string[];
+        };
+        /**
+         * CertificateView
+         * @description Строка списка сертификатов библиотеки.
+         */
+        CertificateView: {
+            /** Name */
+            name: string;
+            /** Chain */
+            chain?: components["schemas"]["CertInfo"][];
+            /** Firstnotbefore */
+            firstNotBefore?: string | null;
+            /** Lastnotafter */
+            lastNotAfter?: string | null;
+            /** Daysleft */
+            daysLeft?: number | null;
+            /**
+             * Expiressoon
+             * @default false
+             */
+            expiresSoon: boolean;
+            /**
+             * Expired
+             * @default false
+             */
+            expired: boolean;
+            usedBy?: components["schemas"]["CertificateUsage"];
+            problem?: components["schemas"]["Issue"] | null;
         };
         /**
          * CheckResult
@@ -2366,6 +2547,48 @@ export interface components {
             /** Editable */
             editable: boolean;
             note?: components["schemas"]["Localized"] | null;
+        };
+        /**
+         * SandboxCertificate
+         * @description Сертификат песочницы: из образа (inImage) или установленный вручную.
+         */
+        SandboxCertificate: {
+            /** Name */
+            name: string;
+            /**
+             * Temporary
+             * @default false
+             */
+            temporary: boolean;
+            /**
+             * Inimage
+             * @default false
+             */
+            inImage: boolean;
+            certificate?: components["schemas"]["CertificateView"] | null;
+        };
+        /**
+         * SandboxCertificateRequest
+         * @description Тело POST /sandboxes/{name}/certificates: имя сертификата библиотеки.
+         */
+        SandboxCertificateRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * SandboxCertificates
+         * @description Сертификаты песочницы: добавленные образом и вручную.
+         */
+        SandboxCertificates: {
+            /** Builtin */
+            builtin?: components["schemas"]["SandboxCertificate"][];
+            /** Manual */
+            manual?: components["schemas"]["SandboxCertificate"][];
+            /**
+             * Installedcount
+             * @default 0
+             */
+            installedCount: number;
         };
         /**
          * SandboxCreateRequest
@@ -4219,6 +4442,217 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_certificates_api_v1_certificates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateView"][];
+                };
+            };
+        };
+    };
+    import_certificate_api_v1_certificates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_certificate_api_v1_certificates__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_certificate_api_v1_certificates__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sandbox_certificates_api_v1_sandboxes__name__certificates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxCertificates"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    install_certificate_api_v1_sandboxes__name__certificates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SandboxCertificateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    uninstall_certificate_api_v1_sandboxes__name__certificates__cert_name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                cert_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
             /** @description Validation Error */

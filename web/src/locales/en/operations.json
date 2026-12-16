@@ -225,5 +225,12 @@
   "step.sandbox.verify": "Verifying the sandbox state",
   "step.sandbox.start": "Starting the sandbox",
   "step.sandbox.stop": "Stopping the sandbox",
-  "step.sandbox.remove": "Removing the sandbox"
+  "step.sandbox.remove": "Removing the sandbox",
+  "op.cert.install": "Installing certificate {{name}} into sandbox {{sandbox}}",
+  "op.cert.uninstall": "Removing certificate {{name}} from sandbox {{sandbox}}",
+  "step.cert.check": "Checking the certificate and sandbox",
+  "step.cert.install": "Installing the certificate",
+  "step.cert.verify": "Verifying trust",
+  "step.cert.restart": "Restarting the agent server",
+  "step.cert.remove": "Removing the certificate"
 }

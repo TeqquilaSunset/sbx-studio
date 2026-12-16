@@ -1,5 +1,9 @@
 import createClient from 'openapi-fetch'
 
+import {
+  createHttpCertificatesApi,
+  type CertificatesApi,
+} from './domains/certificates'
 import { createCatalogHttp, type CatalogDomain } from './domains/catalog'
 import {
   createHttpDiagnosticsApi,
@@ -79,7 +83,8 @@ export interface SbxApi
     NetworkRulesApi,
     PipelineApi,
     DistributionApi,
-    ProfilesApi {
+    ProfilesApi,
+    CertificatesApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -352,6 +357,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpDistributionApi({ client, unwrap }),
     // Домен профилей запуска
     ...createHttpProfilesApi({ client, unwrap }),
+    // Домен сертификатов библиотеки и песочницы
+    ...createHttpCertificatesApi({ client, unwrap }),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),

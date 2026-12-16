@@ -9,6 +9,7 @@
 // вырезается и `yaml` в чанки не попадает.
 
 import { createMockDiagnosticsApi } from './diagnostics'
+import { createMockCertificatesApi } from '../domains/certificates'
 import { createMockNetworkRulesApi } from '../domains/network-rules'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
@@ -872,6 +873,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   const pipelineMock = createMockPipelineApi({ createBuildOperation })
   const distMock = createMockDistributionApi()
   const profilesMock = createMockProfilesApi()
+  const certificatesMock = createMockCertificatesApi()
 
   return {
     ...login,
@@ -890,6 +892,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...distMock,
     // Домен профилей запуска: готовый демо-профиль, профили и пароли в памяти
     ...profilesMock,
+    // Домен сертификатов: демо-сертификат, изменения в демо недоступны
+    ...certificatesMock,
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({
