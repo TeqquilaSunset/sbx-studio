@@ -15,16 +15,15 @@ render: load/resolve/render/assets/write/verify) → сборка кита → �
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import threading
 import time
-from collections.abc import Callable
 from functools import partial
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import ACTIVE_STATUSES, LogLevel, StepStatus
 from sbx_studio.pipeline.models import BuildReport
+from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
 from sbx_studio.platform.builder import BuilderState
 from sbx_studio.render.render import KIT_CHECKS_NAME
 from sbx_studio.sbx.client import SbxApi
@@ -52,121 +51,6 @@ WAIT_POLL_SEC = 0.5
 
 def _step_title(step_id: str) -> Localized:
     return Localized(code=_STEP_TITLES.get(step_id, f"step.{step_id}"))
-
-
-async def _checkpoint(ctx: OperationContext) -> None:
-    """Точка отмены между этапами: движок даёт обработчику время на завершение."""
-    if ctx.cancel.is_set():
-        raise asyncio.CancelledError
-
-
-class _LogBridge:
-    """Мост строк вывода из потока бегунка в журнал операции через цикл событий."""
-
-    def __init__(self, ctx: OperationContext, loop: asyncio.AbstractEventLoop) -> None:
-        self._ctx = ctx
-        self._loop = loop
-        self._queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()
-        self._closing = False
-        self._task = loop.create_task(self._pump())
-
-    @property
-    def closed(self) -> bool:
-        return self._closing
-
-    def emit(self, stream: str, line: str) -> None:
-        """Колбэк ``on_output``: вызывается из потока читателя процесса."""
-        if self._closing:
-            return
-        # Цикл мог закрыться (остановка ядра) — строка никуда не идёт.
-        with contextlib.suppress(RuntimeError):
-            self._loop.call_soon_threadsafe(self._put, (stream, line))
-
-    def _put(self, item: tuple[str, str] | None) -> None:
-        self._queue.put_nowait(item)
-
-    async def close(self) -> None:
-        """Закрывает приём и дожидается записи всех уже пришедших строк."""
-        if self._closing:
-            return
-        self._closing = True
-        try:
-            self._loop.call_soon_threadsafe(self._put, None)
-        except RuntimeError:
-            return
-        await self._task
-
-    async def _pump(self) -> None:
-        while True:
-            item = await self._queue.get()
-            if item is None:
-                return
-            stream, line = item
-            text = f"[stderr] {line}" if stream == "stderr" else line
-            await self._ctx.log(text)
-
-
-async def _close_quietly(bridge: _LogBridge) -> None:
-    with contextlib.suppress(Exception, asyncio.CancelledError):
-        await bridge.close()
-
-
-async def _call[T](
-    ctx: OperationContext,
-    client: SbxApi,
-    fn: Callable[..., T],
-    *args: Any,
-    **kwargs: Any,
-) -> T:
-    """Блокирующий вызов CLI в потоке с живым журналом и отменой.
-
-    Задача вызова и ожидание ``ctx.cancel`` идут наперегонки. При отмене
-    вызывается ``client.cancel_active`` (у ``build_kit`` своё событие отмены —
-    вызов завершается сам), задача дожидается, ошибка ``sbx.cancelled``
-    проглатывается и поднимается ``asyncio.CancelledError``.
-    """
-    loop = asyncio.get_running_loop()
-    bridge = _LogBridge(ctx, loop)
-    kwargs["on_output"] = bridge.emit
-    worker: asyncio.Task[T] = asyncio.create_task(asyncio.to_thread(partial(fn, *args, **kwargs)))
-    waiter: asyncio.Task[bool] = asyncio.create_task(ctx.cancel.wait())
-    try:
-        pending: set[asyncio.Future[Any]] = {worker, waiter}
-        done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-        if worker in done:
-            try:
-                value = worker.result()
-            except SbxError as error:
-                await _close_quietly(bridge)
-                if error.body.code == "sbx.cancelled" and ctx.cancel.is_set():
-                    raise asyncio.CancelledError from error
-                raise
-            except BaseException:
-                await _close_quietly(bridge)
-                raise
-            await bridge.close()
-            if ctx.cancel.is_set():
-                raise asyncio.CancelledError
-            return value
-        # Первой пришла отмена: завершаем дерево процессов и дожидаемся потока.
-        await asyncio.to_thread(client.cancel_active)
-        try:
-            await worker
-        except SbxError as error:
-            if error.body.code != "sbx.cancelled":
-                await _close_quietly(bridge)
-                raise
-        except BaseException:
-            await _close_quietly(bridge)
-            raise
-        await bridge.close()
-        raise asyncio.CancelledError
-    finally:
-        waiter.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await waiter
-        if not bridge.closed:
-            await _close_quietly(bridge)
 
 
 async def _wait_for_render(ctx: OperationContext, service: PipelineService, name: str) -> None:
@@ -199,11 +83,11 @@ async def _wait_for_render(ctx: OperationContext, service: PipelineService, name
 async def _ensure_builder(ctx: OperationContext, builder: BuilderPort) -> BuilderState:
     """Поднимает собственный сборщик buildx, вывод docker идёт в журнал."""
     loop = asyncio.get_running_loop()
-    bridge = _LogBridge(ctx, loop)
+    bridge = LogBridge(ctx, loop)
     try:
         return await asyncio.to_thread(partial(builder.ensure, on_output=bridge.emit))
     finally:
-        await _close_quietly(bridge)
+        await close_quietly(bridge)
 
 
 async def run_build(ctx: OperationContext, service: PipelineService, name: str) -> None:
@@ -217,7 +101,7 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
     sandbox = service.sandbox_name(name, ctx.op_id)
 
     await _wait_for_render(ctx, service, name)
-    await _checkpoint(ctx)
+    await checkpoint(ctx)
 
     builder = service.builder
     ctx.step("builder", _step_title("builder"), StepStatus.RUNNING)
@@ -230,7 +114,7 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
                 ErrorBody(code="builder.docker_missing", technical="builder is not configured")
             )
         state = await _ensure_builder(ctx, builder)
-        await _checkpoint(ctx)
+        await checkpoint(ctx)
         if state.error is not None or not state.running:
             code = state.error.code if state.error is not None else "builder.bootstrap_failed"
             params: Params = (
@@ -252,9 +136,9 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
             detail={"builder": state.name, "driver": state.driver},
         )
 
-    await _checkpoint(ctx)
+    await checkpoint(ctx)
     await service.render.run_in_operation(ctx, name)
-    await _checkpoint(ctx)
+    await checkpoint(ctx)
     kit_dir = service.kit_dir(name)
     checks_path = kit_dir / KIT_CHECKS_NAME
     if not checks_path.is_file():
@@ -268,13 +152,13 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
 
     cleanup_started = False
     try:
-        await _checkpoint(ctx)
+        await checkpoint(ctx)
         ctx.step("build", _step_title("build"), StepStatus.RUNNING)
         env_extra = builder.builder_env() if builder is not None else None
         build_started = time.monotonic()
         cleanup_started = True
         await ctx.log(f"building image {name} in sandbox {sandbox}")
-        outcome = await _call(
+        outcome = await call_cli(
             ctx,
             client,
             client.build_kit,
@@ -299,10 +183,10 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
             detail={"kitTag": kit_tag, "seconds": build_seconds},
         )
 
-        await _checkpoint(ctx)
+        await checkpoint(ctx)
         script = await asyncio.to_thread(checks_path.read_text, encoding="utf-8")
         ctx.step("checks", _step_title("checks"), StepStatus.RUNNING)
-        results = await _call(ctx, client, client.run_checks, sandbox, script)
+        results = await call_cli(ctx, client, client.run_checks, sandbox, script)
         if not results:
             await ctx.log(
                 "checks script produced no check-result lines",
@@ -358,11 +242,13 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
             ),
         )
 
-        await _checkpoint(ctx)
+        await checkpoint(ctx)
         ctx.step("template", _step_title("template"), StepStatus.RUNNING)
         try:
-            await _call(ctx, client, client.stop_sandbox, sandbox)
-            reference = await _call(ctx, client, client.template_save, sandbox, f"{name}:{version}")
+            await call_cli(ctx, client, client.stop_sandbox, sandbox)
+            reference = await call_cli(
+                ctx, client, client.template_save, sandbox, f"{name}:{version}"
+            )
         except SbxError:
             ctx.step("template", _step_title("template"), StepStatus.FAILED)
             raise
@@ -401,12 +287,12 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
 async def _kit_tag_by_digest(ctx: OperationContext, client: SbxApi, sandbox: str) -> str | None:
     """Тег кита по digest образа сборочной песочницы (сборка из кеша)."""
     try:
-        info = await _call(ctx, client, client.inspect, sandbox)
+        info = await call_cli(ctx, client, client.inspect, sandbox)
         digest = info.image_digest
         if not digest:
             return None
         # Полный список шаблонов: обычный отфильтрован от служебных образов сборщика.
-        templates = await _call(ctx, client, client.list_all_templates)
+        templates = await call_cli(ctx, client, client.list_all_templates)
     except SbxError as error:
         await ctx.log(
             f"kit tag lookup for image failed: {error.body.code}",

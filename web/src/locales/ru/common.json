@@ -173,5 +173,12 @@
   "pipeline.checks_failed": "Проверки образа не пройдены: {{failed}} из {{total}}",
   "pipeline.checks_unexpected": "Сценарий проверок не вернул ни одной строки check-result",
   "pipeline.checks_script_missing": "В каталоге кита нет сценария проверок checks.sh — выполните рендер заново",
-  "asset.hint.retry": "Проверьте сеть или прокси и повторите — загрузка продолжится с прерванного места, скачанное не пропадает"
+  "asset.hint.retry": "Проверьте сеть или прокси и повторите — загрузка продолжится с прерванного места, скачанное не пропадает",
+  "template.not_found": "Шаблон {{reference}} не найден в хранилище sbx",
+  "template.hint.build_first": "Сначала соберите образ — шаблон появится после успешной сборки",
+  "template.in_use": "Шаблон {{reference}} используется песочницами: {{sandboxes}}",
+  "template.not_removed": "Шаблон {{reference}} не удалён — он всё ещё в хранилище",
+  "template.not_loaded": "Шаблон {{reference}} не появился в хранилище после импорта",
+  "tar.not_found": "Тар не найден: {{path}}",
+  "tar.checksum_mismatch": "Контрольная сумма тара не совпала: ожидалась {{expected}}, получена {{actual}}"
 }

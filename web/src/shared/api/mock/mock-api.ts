@@ -13,6 +13,7 @@ import { createMockNetworkRulesApi } from '../domains/network-rules'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
+import { createMockDistApi } from '../domains/dist'
 import { createMockPipelineApi } from '../domains/pipeline'
 import type {
   EventConnectionState,
@@ -868,6 +869,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   }
 
   const pipelineMock = createMockPipelineApi({ createBuildOperation })
+  const distMock = createMockDistApi()
 
   return {
     ...login,
@@ -882,6 +884,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...onboardingMock,
     // Домен конвейера сборки образа: сборка, отчёт, предпроверка
     ...pipelineMock,
+    // Домен шаблонов и таров: записи template-ls.json, действия в демо недоступны
+    ...distMock,
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({

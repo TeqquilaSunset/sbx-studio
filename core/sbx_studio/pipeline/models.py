@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 from sbx_studio.sbx.commands.build import CheckResult
 from sbx_studio.shared.models import CamelModel, UtcDateTime
 from sbx_studio.shared.problems import Issue
@@ -53,4 +55,64 @@ class PreflightReport(CamelModel):
     ready: bool
 
 
-__all__ = ["BuildAsset", "BuildReport", "PreflightReport"]
+class TemplateView(CamelModel):
+    """Шаблон хранилища sbx: ссылка, образы текущей библиотеки и песочницы."""
+
+    reference: str
+    repository: str
+    tag: str
+    digest: str
+    size: int | None = None
+    flavor: str | None = None
+    created_at: str | None = None
+    images: list[str]
+    sandboxes: list[str]
+
+
+# Поле schema перекрывает устаревший метод BaseModel.schema: предупреждение Pydantic подавляется.
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", message='Field name "schema"')
+
+    class TarPassport(CamelModel):
+        """Паспорт выпуска тара (5.9.1); значений ключей в нём нет."""
+
+        schema: int  # type: ignore[assignment]
+        image: str
+        version: str
+        title: str
+        agent_kind: str
+        agent_release: str | None
+        server_port: int | None
+        network_allow: list[str]
+        env: list[str]
+        provider: str | None
+        certificates: list[str]
+        sbx_version: str | None
+        library_schema: int
+        created_at: UtcDateTime
+        size: int
+        sha256: str
+        template: str
+        tar: str
+
+
+class TarView(CamelModel):
+    """Тар шаблона в каталоге `.studio/dist/` текущей библиотеки."""
+
+    name: str
+    size: int
+    created_at: UtcDateTime
+    sha256: str | None
+    passport: TarPassport | None
+    template: str | None
+    image: str | None
+
+
+__all__ = [
+    "BuildAsset",
+    "BuildReport",
+    "PreflightReport",
+    "TarPassport",
+    "TarView",
+    "TemplateView",
+]

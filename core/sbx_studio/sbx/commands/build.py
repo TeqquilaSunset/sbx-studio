@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import re
 import threading
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, cast
+
+from pydantic import JsonValue
 
 from sbx_studio.platform.processes import (
     TIMEOUT_NORMAL_S,
@@ -39,6 +41,8 @@ if TYPE_CHECKING:
 BUILD_POLL_SEC = 0.2
 #: Таймаут сценария проверок (одна команда в сборочной песочнице).
 CHECKS_TIMEOUT_S = 600.0
+#: Таймаут создания чистой песочницы из шаблона: холодное создание может занять минуты.
+CREATE_TIMEOUT_S = 600.0
 
 #: Сколько длится имитация сборки в демо-режиме.
 DEMO_BUILD_SEC = 6.0
@@ -100,6 +104,15 @@ def template_save_args(sandbox: str, tag: str, output: str | None = None) -> lis
 
 def template_load_args(tar: str) -> list[str]:
     return ["template", "load", tar]
+
+
+def create_from_template_args(sandbox: str, reference: str) -> list[str]:
+    """Чистая песочница из шаблона: ``create --name … --template … --pull never shell``."""
+    return ["create", "--name", sandbox, "--template", reference, "--pull", "never", "shell"]
+
+
+def template_remove_args(reference: str) -> list[str]:
+    return ["template", "rm", "--force", reference]
 
 
 # --- модели и разбор --------------------------------------------------------
@@ -194,6 +207,19 @@ class BuildApi(Protocol):
     def list_all_templates(self, *, on_output: OutputCallback | None = None) -> list[TemplateImage]:
         """Все шаблоны, включая служебные образы сборщика (поиск тега кита)."""
         ...
+
+    def create_from_template(
+        self,
+        sandbox: str,
+        reference: str,
+        *,
+        env_extra: dict[str, str] | None = None,
+        on_output: OutputCallback | None = None,
+    ) -> None: ...
+
+    def template_remove(
+        self, reference: str, *, on_output: OutputCallback | None = None
+    ) -> None: ...
 
 
 class BuildCommands:
@@ -341,6 +367,44 @@ class BuildCommands:
         result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
         ensure_ok(result, args, "template load")
 
+    def create_from_template(
+        self,
+        sandbox: str,
+        reference: str,
+        *,
+        env_extra: dict[str, str] | None = None,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        """Создаёт чистую песочницу из шаблона без вытягивания образа из реестра."""
+        args = create_from_template_args(sandbox, reference)
+        merged_env = {**(self._env_extra or {}), **(env_extra or {})}
+        try:
+            handle = self._runner.start(
+                [*self._executable, *args],
+                timeout=CREATE_TIMEOUT_S,
+                env_extra=merged_env,
+                on_output=on_output,
+            )
+        except OSError as exc:
+            raise SbxError(
+                "sbx.start_failed",
+                command_params(args, None) | {"reason": type(exc).__name__},
+                f"create from template failed to start: {exc}",
+            ) from exc
+        with self._active_lock:
+            self._active.add(handle)
+        try:
+            result = handle.wait()
+        finally:
+            with self._active_lock:
+                self._active.discard(handle)
+        ensure_ok(result, args, "create from template")
+
+    def template_remove(self, reference: str, *, on_output: OutputCallback | None = None) -> None:
+        args = template_remove_args(reference)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "template remove")
+
 
 class BuildFake:
     """Примесь подделки: имитация сборки, проверок и шаблона (демо-режим, тесты)."""
@@ -436,6 +500,30 @@ class BuildFake:
         """Подделка не фильтрует служебные образы: полный список совпадает с обычным."""
         return self.list_templates(on_output=on_output)
 
+    def _demo_no_change(self, args: list[str], what: str) -> SbxError:
+        return SbxError(
+            "sbx.demo_no_record",
+            {"args": cast(JsonValue, list(args))},
+            f"fake sbx: {what} is unavailable in demo: {list(args)}",
+        )
+
+    def create_from_template(
+        self,
+        sandbox: str,
+        reference: str,
+        *,
+        env_extra: dict[str, str] | None = None,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        del env_extra, on_output
+        raise self._demo_no_change(
+            create_from_template_args(sandbox, reference), "creating sandbox from template"
+        )
+
+    def template_remove(self, reference: str, *, on_output: OutputCallback | None = None) -> None:
+        del on_output
+        raise self._demo_no_change(template_remove_args(reference), "removing template")
+
 
 def _output_text(result: ProcessResult) -> str:
     """Объединённый вывод команды: stdout и stderr, без обрезки."""
@@ -445,6 +533,7 @@ def _output_text(result: ProcessResult) -> str:
 __all__ = [
     "BUILD_POLL_SEC",
     "CHECKS_TIMEOUT_S",
+    "CREATE_TIMEOUT_S",
     "DEMO_BUILD_SEC",
     "BuildApi",
     "BuildCommands",
@@ -452,6 +541,7 @@ __all__ = [
     "BuildOutcome",
     "CheckResult",
     "build_kit_args",
+    "create_from_template_args",
     "kit_tag_from_output",
     "parse_check_results",
     "remove_sandbox_args",
@@ -459,5 +549,6 @@ __all__ = [
     "stop_sandbox_args",
     "template_load_args",
     "template_reference_from_output",
+    "template_remove_args",
     "template_save_args",
 ]

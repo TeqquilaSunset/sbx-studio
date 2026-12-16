@@ -201,5 +201,18 @@
   "step.rule.remove": "Removing the rule",
   "step.rule.verify": "Verifying the result",
   "op.policy.rule": "Network rule {{decision}} for sandbox {{sandbox}}: {{resources}}",
-  "op.policy.rule.remove": "Removing rule {{ruleId}} of sandbox {{sandbox}}"
+  "op.policy.rule.remove": "Removing rule {{ruleId}} of sandbox {{sandbox}}",
+  "step.dist.create": "Creating a clean sandbox",
+  "step.dist.stop": "Stopping the sandbox",
+  "step.dist.save": "Saving the tarball",
+  "step.dist.passport": "Passport and checksum",
+  "step.dist.check": "Checking the tarball",
+  "step.dist.load": "Loading the template",
+  "step.dist.verify": "Verifying the template",
+  "step.templates.check": "Checking the template",
+  "step.templates.remove": "Removing the template",
+  "step.templates.verify": "Verifying removal",
+  "op.image.export": "Exporting image {{name}} to a tarball",
+  "op.template.load": "Importing template {{name}}",
+  "op.template.remove": "Removing template {{reference}}"
 }

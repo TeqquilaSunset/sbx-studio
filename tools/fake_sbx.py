@@ -103,6 +103,8 @@ def build_command_output(argv: list[str], stdin: bytes) -> str | None:
     del stdin
     if argv[:1] == ["create"] and len(argv) >= 3 and argv[1] == "--name":
         name = argv[2]
+        if "--template" in argv:
+            return f"Created sandbox {name}\n"
         return (
             "KITS building…\n"
             "✓ assembled kit image ready (cached)\n"
@@ -123,6 +125,8 @@ def build_command_output(argv: list[str], stdin: bytes) -> str | None:
         return f"Saved template docker.io/library/{argv[3]}\n"
     if argv[:2] == ["template", "load"] and len(argv) >= 3:
         return f"Loaded template {argv[2]}\n"
+    if argv[:2] == ["template", "rm"] and len(argv) >= 3:
+        return f"Removed template {argv[-1]}\n"
     return None
 
 

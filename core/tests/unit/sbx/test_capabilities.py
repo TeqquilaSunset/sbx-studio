@@ -176,6 +176,19 @@ class _StubClient:
     def list_all_templates(self, *, on_output: Any = None) -> list[TemplateImage]:
         raise NotImplementedError
 
+    def create_from_template(
+        self,
+        sandbox: str,
+        reference: str,
+        *,
+        env_extra: dict[str, str] | None = None,
+        on_output: Any = None,
+    ) -> None:
+        raise NotImplementedError
+
+    def template_remove(self, reference: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

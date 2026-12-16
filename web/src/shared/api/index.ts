@@ -22,6 +22,11 @@ export type {
   BuildAsset,
   BuildReport,
   CheckResult,
+  TarPassport,
+  TarView,
+  TemplateImportBody,
+  TemplateRemoveBody,
+  TemplateView,
   BrowseResult,
   Catalog,
   CurrentLibraryOut,
@@ -111,6 +116,7 @@ export type {
   HostSource,
   PolicyLogView,
 } from './domains/network-rules'
+export type { DistApi } from './domains/dist'
 export type { PipelineApi } from './domains/pipeline'
 export type { SandboxesApi } from './domains/sandboxes'
 export {

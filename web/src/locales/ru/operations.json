@@ -201,5 +201,18 @@
   "step.rule.remove": "Удаление правила",
   "step.rule.verify": "Проверка результата",
   "op.policy.rule": "Правило сети {{decision}} для песочницы {{sandbox}}: {{resources}}",
-  "op.policy.rule.remove": "Удаление правила {{ruleId}} песочницы {{sandbox}}"
+  "op.policy.rule.remove": "Удаление правила {{ruleId}} песочницы {{sandbox}}",
+  "step.dist.create": "Создание чистой песочницы",
+  "step.dist.stop": "Остановка песочницы",
+  "step.dist.save": "Сохранение тара",
+  "step.dist.passport": "Паспорт и контрольная сумма",
+  "step.dist.check": "Проверка тара",
+  "step.dist.load": "Загрузка шаблона",
+  "step.dist.verify": "Проверка шаблона",
+  "step.templates.check": "Проверка шаблона",
+  "step.templates.remove": "Удаление шаблона",
+  "step.templates.verify": "Проверка удаления",
+  "op.image.export": "Экспорт образа {{name}} в тар",
+  "op.template.load": "Импорт шаблона {{name}}",
+  "op.template.remove": "Удаление шаблона {{reference}}"
 }
