@@ -172,5 +172,12 @@
   "pipeline.report_not_found": "Build report not found — build the image again",
   "pipeline.checks_failed": "Image checks failed: {{failed}} of {{total}}",
   "pipeline.checks_unexpected": "The checks script returned no check-result lines",
-  "pipeline.checks_script_missing": "The kit directory has no checks.sh script — render the image again"
+  "pipeline.checks_script_missing": "The kit directory has no checks.sh script — render the image again",
+  "template.not_found": "Template {{reference}} not found in the sbx store",
+  "template.hint.build_first": "Build the image first — the template appears after a successful build",
+  "template.in_use": "Template {{reference}} is used by sandboxes: {{sandboxes}}",
+  "template.not_removed": "Template {{reference}} was not removed — it is still in the store",
+  "template.not_loaded": "Template {{reference}} did not appear in the store after import",
+  "tar.not_found": "Tarball not found: {{path}}",
+  "tar.checksum_mismatch": "Tarball checksum mismatch: expected {{expected}}, got {{actual}}"
 }

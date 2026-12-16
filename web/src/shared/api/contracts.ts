@@ -230,6 +230,23 @@ export type BuildReport = components['schemas']['BuildReport']
 /** Предпроверка перед сборкой */
 export type PreflightReport = components['schemas']['PreflightReport']
 
+// ——— Шаблоны и тары (T-2.3.6..10) ——————————————————————————————————
+
+/** Шаблон хранилища sbx с образами библиотеки и песочницами */
+export type TemplateView = components['schemas']['TemplateView']
+
+/** Паспорт выпуска тара (5.9.1); значений ключей в нём нет */
+export type TarPassport = components['schemas']['TarPassport']
+
+/** Тар шаблона в каталоге `.studio/dist/` текущей библиотеки */
+export type TarView = components['schemas']['TarView']
+
+/** Тело POST удаления шаблона: ссылка на шаблон */
+export type TemplateRemoveBody = components['schemas']['TemplateRemoveBody']
+
+/** Тело POST импорта тара: абсолютный путь к файлу */
+export type TemplateImportBody = components['schemas']['TemplateImportBody']
+
 // ——— render.json: в схеме это dict[str, object], структура — из ядра ———
 // (core/sbx_studio/render/manifest.py build_manifest)
 

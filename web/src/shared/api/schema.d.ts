@@ -957,6 +957,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description Список шаблонов хранилища sbx с образами и песочницами.
+         */
+        get: operations["list_templates_api_v1_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Template
+         * @description Подать операцию удаления шаблона (без использующих песочниц).
+         */
+        post: operations["remove_template_api_v1_templates_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Image
+         * @description Подать операцию экспорта образа в тар через чистую песочницу.
+         */
+        post: operations["export_image_api_v1_images__image_id__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/templates/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Template
+         * @description Подать операцию импорта тара шаблона.
+         */
+        post: operations["import_template_api_v1_templates_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tars
+         * @description Список таров текущей библиотеки; без sbx тоже работает.
+         */
+        get: operations["list_tars_api_v1_tars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2071,6 +2171,107 @@ export interface components {
             warning?: components["schemas"]["Localized"] | null;
             /** Devorigin */
             devOrigin?: string | null;
+        };
+        /**
+         * TarPassport
+         * @description Паспорт выпуска тара (5.9.1); значений ключей в нём нет.
+         */
+        TarPassport: {
+            /** Schema */
+            schema: number;
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Title */
+            title: string;
+            /** Agentkind */
+            agentKind: string;
+            /** Agentrelease */
+            agentRelease: string | null;
+            /** Serverport */
+            serverPort: number | null;
+            /** Networkallow */
+            networkAllow: string[];
+            /** Env */
+            env: string[];
+            /** Provider */
+            provider: string | null;
+            /** Certificates */
+            certificates: string[];
+            /** Sbxversion */
+            sbxVersion: string | null;
+            /** Libraryschema */
+            librarySchema: number;
+            /** Createdat */
+            createdAt: string;
+            /** Size */
+            size: number;
+            /** Sha256 */
+            sha256: string;
+            /** Template */
+            template: string;
+            /** Tar */
+            tar: string;
+        };
+        /**
+         * TarView
+         * @description Тар шаблона в каталоге `.studio/dist/` текущей библиотеки.
+         */
+        TarView: {
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /** Createdat */
+            createdAt: string;
+            /** Sha256 */
+            sha256: string | null;
+            passport: components["schemas"]["TarPassport"] | null;
+            /** Template */
+            template: string | null;
+            /** Image */
+            image: string | null;
+        };
+        /**
+         * TemplateImportBody
+         * @description Тело POST импорта тара: абсолютный путь к файлу `.tar`.
+         */
+        TemplateImportBody: {
+            /** Path */
+            path: string;
+        };
+        /**
+         * TemplateRemoveBody
+         * @description Тело POST удаления шаблона: ссылка `docker.io/library/<имя>:<версия>`.
+         */
+        TemplateRemoveBody: {
+            /** Reference */
+            reference: string;
+        };
+        /**
+         * TemplateView
+         * @description Шаблон хранилища sbx: ссылка, образы текущей библиотеки и песочницы.
+         */
+        TemplateView: {
+            /** Reference */
+            reference: string;
+            /** Repository */
+            repository: string;
+            /** Tag */
+            tag: string;
+            /** Digest */
+            digest: string;
+            /** Size */
+            size?: number | null;
+            /** Flavor */
+            flavor?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Images */
+            images: string[];
+            /** Sandboxes */
+            sandboxes: string[];
         };
         /**
          * TicketOut
@@ -3845,6 +4046,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_templates_api_v1_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateView"][];
+                };
+            };
+        };
+    };
+    remove_template_api_v1_templates_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateRemoveBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_image_api_v1_images__image_id__export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_template_api_v1_templates_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tars_api_v1_tars_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TarView"][];
                 };
             };
         };
