@@ -2,9 +2,10 @@
 // состоянием, временем работы, агентом, ресурсами и папками, действиями
 // карточки и вкладками. Каждая вкладка грузит свои данные независимо при
 // открытии: «Обзор» читает карточку и шаблоны, «Порты» — публикации,
-// «Сеть» — правила песочницы. Вкладки без данных API 0.1 объясняют, что
-// появится в следующей версии. Для агента shell разделы сервера агента
-// скрыты с пояснением (FR-AGT-02).
+// «Сеть» - правила песочницы, «Провайдер» - активный провайдер и смена
+// операцией без пересборки, «Переменные» и «Сертификаты» - свои вкладки.
+// Оставшиеся вкладки объясняют, что появится в следующей версии. Для
+// агента shell разделы сервера агента скрыты с пояснением (FR-AGT-02).
 
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -16,6 +17,7 @@ import type { SandboxInfo } from '@/shared/api/contracts'
 import { SandboxCertificatesTab } from '@/features/certificates/SandboxCertificatesTab'
 import { useTemplates } from '@/features/distribution/use-distribution'
 import { SandboxEnvView } from '@/features/environment/SandboxEnvView'
+import { SandboxProviderTab } from '@/features/providers/SandboxProviderTab'
 import { SandboxRulesPanel } from '@/features/network/SandboxRulesPanel'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
@@ -44,13 +46,7 @@ type TabId =
   | 'state'
   | 'terminal'
 
-const FUTURE_TABS: readonly TabId[] = [
-  'provider',
-  'files',
-  'journal',
-  'state',
-  'terminal',
-]
+const FUTURE_TABS: readonly TabId[] = ['files', 'journal', 'state', 'terminal']
 
 function resourcesText(
   cpus: number | null,
@@ -411,6 +407,9 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
         {activeTab === 'network' ? <SandboxRulesPanel sandbox={name} /> : null}
         {activeTab === 'env' ? (
           <SandboxEnvView name={data.name} state={data.state} />
+        ) : null}
+        {activeTab === 'provider' ? (
+          <SandboxProviderTab sandbox={data.name} state={data.state} />
         ) : null}
         {activeTab === 'certificates' ? (
           <SandboxCertificatesTab

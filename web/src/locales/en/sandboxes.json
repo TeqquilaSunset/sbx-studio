@@ -115,7 +115,6 @@
     "future": {
       "title": "Coming in the next version",
       "env": "Sandbox environment variables: viewing and editing will appear in the next version.",
-      "provider": "Sandbox model provider: selection and configuration will appear in the next version.",
       "certificates": "Sandbox certificates: viewing and installing will appear in the next version.",
       "files": "Sandbox files: viewing and transferring will appear in the next version.",
       "journal": "Sandbox journal: session and command history will appear in the next version.",
