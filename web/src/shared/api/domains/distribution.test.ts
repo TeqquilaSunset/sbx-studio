@@ -7,7 +7,10 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../errors'
 import type { ErrorBody, Operation } from '../contracts'
 import type { paths } from '../schema'
-import { createHttpDistApi, createMockDistApi } from './dist'
+import {
+  createHttpDistributionApi,
+  createMockDistributionApi,
+} from './distribution'
 
 const OPERATION: Operation = {
   id: 'op_1',
@@ -27,9 +30,9 @@ const OPERATION: Operation = {
   error: null,
 }
 
-describe('createMockDistApi', () => {
+describe('createMockDistributionApi', () => {
   it('отдаёт шаблоны из записей template-ls.json без служебных образов', async () => {
-    const dist = createMockDistApi()
+    const dist = createMockDistributionApi()
 
     const templates = await dist.listTemplates()
 
@@ -60,7 +63,7 @@ describe('createMockDistApi', () => {
   })
 
   it('тары пусты, действия недоступны в демо', async () => {
-    const dist = createMockDistApi()
+    const dist = createMockDistributionApi()
 
     expect(await dist.listTars()).toEqual([])
     const calls: Array<() => Promise<unknown>> = [
@@ -91,7 +94,7 @@ interface Call {
   init?: { body?: unknown; params?: unknown }
 }
 
-describe('createHttpDistApi', () => {
+describe('createHttpDistributionApi', () => {
   function makeClient() {
     const calls: Call[] = []
     const client = {
@@ -119,7 +122,7 @@ describe('createHttpDistApi', () => {
 
   it('ходит в списки, удаление, экспорт и импорт', async () => {
     const { client, calls, unwrap } = makeClient()
-    const dist = createHttpDistApi({ client, unwrap })
+    const dist = createHttpDistributionApi({ client, unwrap })
 
     await dist.listTemplates()
     await dist.removeTemplate('docker.io/library/demo:1.0.0')

@@ -18,7 +18,7 @@ export type {
 } from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
-export interface DistApi {
+export interface DistributionApi {
   /** Список шаблонов хранилища sbx с образами и песочницами */
   listTemplates(): Promise<TemplateView[]>
   /** Удалить шаблон операцией `template.remove` */
@@ -45,7 +45,10 @@ export interface DistHttpDeps {
 const REQUEST_INIT = { credentials: 'same-origin' } as const
 
 /** HTTP-реализация домена поверх типизированного клиента ядра */
-export function createHttpDistApi({ client, unwrap }: DistHttpDeps): DistApi {
+export function createHttpDistributionApi({
+  client,
+  unwrap,
+}: DistHttpDeps): DistributionApi {
   return {
     listTemplates() {
       return unwrap<TemplateView[]>(() =>
@@ -229,7 +232,7 @@ function mockDemoError(): ApiError {
 }
 
 /** Домен шаблонов и таров без ядра: записи template-ls.json в памяти */
-export function createMockDistApi(): DistApi {
+export function createMockDistributionApi(): DistributionApi {
   return {
     async listTemplates() {
       return mockTemplates()

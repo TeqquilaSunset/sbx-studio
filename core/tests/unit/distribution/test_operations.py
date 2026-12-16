@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from sbx_studio.dist.passport import (
+from sbx_studio.distribution.passport import (
     checksum_path_for,
     file_sha256,
     passport_path_for,
 )
-from sbx_studio.dist.service import DistService
+from sbx_studio.distribution.service import DistributionService
 from sbx_studio.ops.models import OperationStatus, StepStatus
 from sbx_studio.sbx.models import SandboxInfo
 from sbx_studio.shared.problems import CodeError
@@ -33,9 +33,9 @@ from .fakes import (
 
 def make_service(
     tmp_path: Path, *, client: StubClient | None = None
-) -> tuple[DistService, StubClient]:
+) -> tuple[DistributionService, StubClient]:
     client = client if client is not None else StubClient()
-    service = DistService(
+    service = DistributionService(
         engine=make_engine(tmp_path),
         client=client.as_api(),
         library=make_library(tmp_path),
@@ -162,10 +162,10 @@ async def test_export_writes_tar_checksum_and_passport(tmp_path: Path) -> None:
     assert [step.id for step in final.steps] == ["create", "stop", "save", "passport"]
     assert all(step.status is StepStatus.SUCCEEDED for step in final.steps)
     assert [step.title.code for step in final.steps] == [
-        "step.dist.create",
-        "step.dist.stop",
-        "step.dist.save",
-        "step.dist.passport",
+        "step.distribution.create",
+        "step.distribution.stop",
+        "step.distribution.save",
+        "step.distribution.passport",
     ]
     sandbox = client.create_calls[0][0]
     assert client.create_calls == [(sandbox, ref)]
@@ -324,9 +324,9 @@ async def test_import_checksum_matches_and_loads(tmp_path: Path) -> None:
     assert [step.id for step in final.steps] == ["check", "load", "verify"]
     assert all(step.status is StepStatus.SUCCEEDED for step in final.steps)
     assert [step.title.code for step in final.steps] == [
-        "step.dist.check",
-        "step.dist.load",
-        "step.dist.verify",
+        "step.distribution.check",
+        "step.distribution.load",
+        "step.distribution.verify",
     ]
     assert client.template_load_calls == [str(path)]
     verify = next(step for step in final.steps if step.id == "verify")

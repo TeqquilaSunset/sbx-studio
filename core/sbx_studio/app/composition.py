@@ -41,7 +41,7 @@ from sbx_studio.app.demo import (
     ensure_demo_library,
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
-from sbx_studio.app.dist_part import build_dist_part
+from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
@@ -450,7 +450,7 @@ def compose(
     )
 
     # Часть «Шаблоны и тары» (T-2.3.6..10): списки, удаление, экспорт, импорт.
-    dist = build_dist_part(
+    dist = build_distribution_part(
         state,
         engine=engine,
         client=client,

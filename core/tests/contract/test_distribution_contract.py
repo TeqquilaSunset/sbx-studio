@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
-from unit.dist.fakes import StubClient, make_engine, make_library, template
+from unit.distribution.fakes import StubClient, make_engine, make_library, template
 
 from sbx_studio.api.app import create_app
 from sbx_studio.api.security import (
@@ -19,7 +19,7 @@ from sbx_studio.api.security import (
 )
 from sbx_studio.app.auth import AuthService
 from sbx_studio.app.config import AppConfig
-from sbx_studio.app.dist_part import build_dist_part
+from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.state import AppState
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.fake import FakeSbx
@@ -61,7 +61,7 @@ class Harness:
             started_at=utcnow(),
             webui_dir=data_dir / "webui",
         )
-        self.part = build_dist_part(
+        self.part = build_distribution_part(
             self.state,
             engine=self.engine,
             client=client,

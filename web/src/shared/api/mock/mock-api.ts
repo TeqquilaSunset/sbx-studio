@@ -13,7 +13,7 @@ import { createMockNetworkRulesApi } from '../domains/network-rules'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
-import { createMockDistApi } from '../domains/dist'
+import { createMockDistributionApi } from '../domains/distribution'
 import { createMockPipelineApi } from '../domains/pipeline'
 import type {
   EventConnectionState,
@@ -869,7 +869,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   }
 
   const pipelineMock = createMockPipelineApi({ createBuildOperation })
-  const distMock = createMockDistApi()
+  const distMock = createMockDistributionApi()
 
   return {
     ...login,
