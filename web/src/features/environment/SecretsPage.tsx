@@ -1,0 +1,673 @@
+// Экран «Ключи» (SC-16, FR-SEC-01…04): список сервисных и пользовательских
+// ключей с фильтром по песочнице, добавление ключа операцией secret.set
+// (значение — парольное поле, никуда не сохраняется и очищается после
+// отправки) и удаление с подтверждением операцией secret.remove. Без sbx —
+// EnvironmentNotice; в демо-режиме меняющие действия скрыты с пояснением.
+
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { Plus } from 'lucide-react'
+
+import { ApiError, api, applyOperation } from '@/shared/api'
+import type {
+  CustomSecretView,
+  ErrorBody,
+  Operation,
+  SecretRemoveRequest,
+  SecretSetInput,
+} from '@/shared/api/contracts'
+import { useSystemStatus } from '@/shared/api/queries'
+import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
+import { useSandboxOperation } from '@/features/sandboxes/use-sandboxes-actions'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { checkHostEntry } from '@/features/network/host-entry'
+import { issueText } from '@/features/network/issue-text'
+import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { useEnvironment } from '@/features/shell/use-environment'
+import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
+import { OperationSummary } from '@/features/operations/OperationSummary'
+import { formatNumber } from '@/shared/lib/format'
+import { Button } from '@/shared/ui/button'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
+import { Field } from '@/shared/ui/field'
+import { Input } from '@/shared/ui/input'
+import { Radio } from '@/shared/ui/radio'
+import { Select } from '@/shared/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/shared/ui/table'
+import { TextArea } from '@/features/images/TextArea'
+import { isValidEnvName } from '@/features/images/model'
+
+import { isGlobalScope, splitHeaders, splitHosts } from './secrets-model'
+
+function toErrorBody(error: unknown): ErrorBody {
+  if (error instanceof ApiError) return error.body
+  return {
+    code: 'api.unknown',
+    params: {},
+    technical: error instanceof Error ? error.message : String(error),
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
+
+type ActionKind = 'set' | 'remove'
+
+export function SecretsPage() {
+  const { t, i18n } = useTranslation(['environment', 'common'])
+  const queryClient = useQueryClient()
+  const environment = useEnvironment()
+  const demo = useSystemStatus().data?.demo === true
+  const sandboxes = useSandboxes()
+  const sandboxList = useMemo(() => sandboxes.data ?? [], [sandboxes.data])
+
+  const [filterSandbox, setFilterSandbox] = useState('')
+  const secrets = useQuery({
+    queryKey: ['environment', 'secrets', filterSandbox],
+    queryFn: () => api.listSecrets(filterSandbox || undefined),
+    enabled: environment.kind === 'ok',
+  })
+
+  const [formOpen, setFormOpen] = useState(false)
+  const [attempted, setAttempted] = useState(false)
+  const [hostsInput, setHostsInput] = useState('')
+  const [envName, setEnvName] = useState('')
+  const [headerInput, setHeaderInput] = useState('')
+  const [placeholder, setPlaceholder] = useState('')
+  const [scope, setScope] = useState<'global' | 'sandbox'>('global')
+  const [chosenSandbox, setChosenSandbox] = useState('')
+  const [value, setValue] = useState('')
+  const selectedSandbox = sandboxList.some(
+    (item) => item.name === chosenSandbox,
+  )
+    ? chosenSandbox
+    : (sandboxList[0]?.name ?? '')
+
+  const [operation, setOperation] = useState<Operation | null>(null)
+  const [actionKind, setActionKind] = useState<ActionKind>('set')
+  const [submitted, setSubmitted] = useState<{
+    env: string
+    hosts: string
+  } | null>(null)
+  const [actionError, setActionError] = useState<ErrorBody | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<CustomSecretView | null>(
+    null,
+  )
+
+  const tracked = useSandboxOperation(operation, () => {
+    void queryClient.invalidateQueries({ queryKey: ['environment', 'secrets'] })
+  })
+
+  const setMutation = useMutation({
+    mutationFn: (variables: { request: SecretSetInput; secret: string }) =>
+      api.setSecret(variables.request, variables.secret),
+    onSuccess: (next, variables) => {
+      applyOperation(queryClient, next)
+      setOperation(next)
+      setActionKind('set')
+      setSubmitted({
+        env: variables.request.env,
+        hosts: variables.request.hosts.join(', '),
+      })
+      setActionError(null)
+      setHostsInput('')
+      setEnvName('')
+      setHeaderInput('')
+      setPlaceholder('')
+      setScope('global')
+      setValue('')
+      setAttempted(false)
+    },
+    onError: (error) => {
+      setActionKind('set')
+      setOperation(null)
+      setActionError(toErrorBody(error))
+    },
+  })
+
+  const removeMutation = useMutation({
+    mutationFn: (request: SecretRemoveRequest) => api.removeSecret(request),
+    onSuccess: (next) => {
+      applyOperation(queryClient, next)
+      setOperation(next)
+      setActionKind('remove')
+      setSubmitted(null)
+      setActionError(null)
+    },
+    onError: (error) => {
+      setActionKind('remove')
+      setOperation(null)
+      setActionError(toErrorBody(error))
+    },
+  })
+
+  const hosts = splitHosts(hostsInput)
+  const headers = splitHeaders(headerInput)
+  const hostIssue = hosts
+    .map((host) => ({ host, issue: checkHostEntry(host) }))
+    .find((item) => item.issue !== null)
+  const hostsError =
+    hosts.length === 0
+      ? attempted
+        ? t('keys.form.hostsRequired')
+        : undefined
+      : hostIssue?.issue
+        ? issueText(i18n, hostIssue.issue, ['environment', 'network', 'common'])
+        : undefined
+  const envTrimmed = envName.trim()
+  const envError =
+    attempted && envTrimmed === ''
+      ? t('keys.form.envRequired')
+      : envTrimmed !== '' && !isValidEnvName(envTrimmed)
+        ? t('keys.form.envInvalid', { name: envTrimmed })
+        : undefined
+  const sandboxError =
+    attempted && scope === 'sandbox' && selectedSandbox === ''
+      ? t('keys.form.sandboxRequired')
+      : undefined
+  const valueError =
+    attempted && value === '' ? t('keys.form.valueRequired') : undefined
+
+  const formValid =
+    hosts.length > 0 &&
+    hostIssue === undefined &&
+    envTrimmed !== '' &&
+    isValidEnvName(envTrimmed) &&
+    (scope === 'global' || selectedSandbox !== '') &&
+    value !== ''
+
+  const submit = () => {
+    if (!formValid) {
+      setAttempted(true)
+      return
+    }
+    setAttempted(false)
+    if (setMutation.isPending) return
+    const request: SecretSetInput = {
+      hosts,
+      env: envTrimmed,
+      ...(headers.length > 0 ? { headers } : {}),
+      ...(placeholder.trim() !== '' ? { placeholder: placeholder.trim() } : {}),
+      ...(scope === 'sandbox' ? { sandbox: selectedSandbox } : {}),
+    }
+    // Значение больше не в состоянии формы: форма очищается при отправке
+    const secret = value
+    setValue('')
+    setMutation.mutate({ request, secret })
+  }
+
+  const confirmRemove = () => {
+    const target = deleteTarget
+    setDeleteTarget(null)
+    if (!target) return
+    const request: SecretRemoveRequest = {
+      env: target.env,
+      ...(target.placeholder !== '' ? { placeholder: target.placeholder } : {}),
+      ...(!isGlobalScope(target.scope) ? { sandbox: target.scope } : {}),
+    }
+    removeMutation.mutate(request)
+  }
+
+  if (environment.kind === 'loading') {
+    return <LoadingState label={t('keys.loading')} />
+  }
+  if (environment.kind !== 'ok') {
+    return <EnvironmentNotice kind={environment.kind} />
+  }
+
+  const currentOperation = tracked.current ?? operation
+  const successText =
+    currentOperation?.status === 'succeeded'
+      ? actionKind === 'set' && submitted
+        ? t('keys.form.submitted', {
+            env: submitted.env,
+            hosts: submitted.hosts,
+          })
+        : actionKind === 'remove'
+          ? t('keys.remove.removed')
+          : undefined
+      : undefined
+
+  const view = secrets.data
+  const scopeText = (scopeValue: string): string =>
+    isGlobalScope(scopeValue) ? t('keys.scopeGlobal') : scopeValue
+
+  const sectionContent = () => {
+    if (secrets.isPending) {
+      return <LoadingState label={t('keys.loading')} />
+    }
+    if (secrets.isError) {
+      if (
+        secrets.error instanceof ApiError &&
+        secrets.error.status === 503 &&
+        secrets.error.body.code === 'system.no_sbx'
+      ) {
+        return <EnvironmentNotice kind="no_sbx" />
+      }
+      if (secrets.error instanceof ApiError) {
+        return (
+          <div className="flex flex-col items-start gap-2">
+            <ErrorCard error={secrets.error.body} />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void secrets.refetch()}
+            >
+              {t('common:actions.retry')}
+            </Button>
+          </div>
+        )
+      }
+      return (
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="m-0 text-sm text-danger">
+            {t('keys.loadFailed')}
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void secrets.refetch()}
+          >
+            {t('common:actions.retry')}
+          </Button>
+        </div>
+      )
+    }
+    if (!view) return null
+    const empty =
+      view.service.length === 0 &&
+      view.custom.length === 0 &&
+      view.shadowedServices.length === 0
+
+    if (empty) {
+      return (
+        <EmptyState
+          title={t('keys.empty')}
+          hint={t('keys.emptyHint')}
+          action={
+            demo ? undefined : (
+              <Button variant="primary" onClick={() => setFormOpen(true)}>
+                {t('keys.add')}
+              </Button>
+            )
+          }
+        />
+      )
+    }
+
+    return (
+      <div className="flex flex-col gap-5">
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-md font-medium">
+            {t('keys.sectionService')}
+          </h2>
+          {view.service.length === 0 ? (
+            <p className="sbx-muted m-0 text-sm">{t('keys.serviceEmpty')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table aria-label={t('keys.sectionService')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">{t('keys.columnScope')}</TableHead>
+                    <TableHead scope="col">{t('keys.columnType')}</TableHead>
+                    <TableHead scope="col">{t('keys.columnName')}</TableHead>
+                    <TableHead scope="col">{t('keys.columnValue')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {view.service.map((item, index) => (
+                    <TableRow
+                      key={`${item.scope}:${item.type}:${item.name}:${index}`}
+                    >
+                      <TableCell>{scopeText(item.scope)}</TableCell>
+                      <TableCell>{item.type}</TableCell>
+                      <TableCell className="sbx-mono">{item.name}</TableCell>
+                      <TableCell className="sbx-mono">
+                        {item.maskedValue}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-md font-medium">{t('keys.sectionCustom')}</h2>
+          {view.custom.length === 0 ? (
+            <p className="sbx-muted m-0 text-sm">
+              {t('keys.customEmpty')}. {t('keys.customEmptyHint')}
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table aria-label={t('keys.sectionCustom')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">{t('keys.columnScope')}</TableHead>
+                    <TableHead scope="col">{t('keys.columnHosts')}</TableHead>
+                    <TableHead scope="col">{t('keys.columnEnv')}</TableHead>
+                    <TableHead scope="col">{t('keys.columnHeader')}</TableHead>
+                    <TableHead scope="col">{t('keys.columnValue')}</TableHead>
+                    <TableHead scope="col">{t('keys.columnActions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {view.custom.map((item, index) => (
+                    <TableRow
+                      key={`${item.scope}:${item.env}:${item.placeholder}:${index}`}
+                    >
+                      <TableCell>{scopeText(item.scope)}</TableCell>
+                      <TableCell className="sbx-mono">
+                        {item.targets.join(', ')}
+                      </TableCell>
+                      <TableCell className="sbx-mono">{item.env}</TableCell>
+                      <TableCell className="sbx-mono">
+                        {item.headerBinding ?? t('keys.headerAuto')}
+                      </TableCell>
+                      <TableCell className="sbx-mono">
+                        {item.maskedValue}
+                      </TableCell>
+                      <TableCell>
+                        {demo ? null : (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={removeMutation.isPending}
+                            onClick={() => setDeleteTarget(item)}
+                          >
+                            {t('keys.remove.button')}
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </section>
+
+        {view.shadowedServices.length > 0 ? (
+          <section className="flex flex-col gap-1">
+            <h2 className="m-0 text-md font-medium">
+              {t('keys.shadowedTitle')}
+            </h2>
+            <p className="sbx-muted m-0 text-sm">{t('keys.shadowedHint')}</p>
+            <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+              {view.shadowedServices.map((name) => (
+                <li key={name} className="sbx-mono text-sm">
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {view.envOnlyCount > 0 ? (
+          <p role="status" className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('keys.envOnly', {
+              count: formatNumber(view.envOnlyCount, {
+                lang: i18n.language,
+              }),
+            })}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
+            {t('keys.title')}
+          </h1>
+          <p className="sbx-muted m-0 max-w-[70ch] text-md">
+            {t('keys.subtitle')}
+          </p>
+        </div>
+        {demo ? null : (
+          <Button
+            variant="primary"
+            onClick={() => {
+              setFormOpen((open) => !open)
+              setAttempted(false)
+            }}
+          >
+            <Plus aria-hidden />
+            {t('keys.add')}
+          </Button>
+        )}
+      </header>
+
+      {demo ? (
+        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
+          {t('keys.demo')}
+        </p>
+      ) : null}
+
+      <Field
+        label={t('keys.filterSandboxLabel')}
+        hint={t('keys.filterHint')}
+        className="max-w-xs"
+      >
+        <Select
+          value={
+            sandboxList.some((item) => item.name === filterSandbox)
+              ? filterSandbox
+              : ''
+          }
+          onChange={(event) => setFilterSandbox(event.target.value)}
+        >
+          <option value="">{t('keys.filterAll')}</option>
+          {sandboxList.map((item) => (
+            <option key={item.name} value={item.name}>
+              {item.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+
+      {formOpen && !demo ? (
+        <form
+          aria-label={t('keys.form.title')}
+          className="flex max-w-2xl flex-col gap-3 rounded-sm border border-border p-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            submit()
+          }}
+        >
+          <div className="flex flex-col gap-1">
+            <h2 className="m-0 text-md font-medium">{t('keys.form.title')}</h2>
+            <p className="sbx-muted m-0 text-sm">{t('keys.form.intro')}</p>
+          </div>
+          <Field
+            label={t('keys.form.hostsLabel')}
+            hint={t('keys.form.hostsHint')}
+            error={hostsError}
+          >
+            <TextArea
+              mono
+              rows={2}
+              value={hostsInput}
+              placeholder={t('keys.form.hostsPlaceholder')}
+              aria-invalid={hostsError ? true : undefined}
+              onChange={(event) => setHostsInput(event.target.value)}
+            />
+          </Field>
+          <Field
+            label={t('keys.form.envLabel')}
+            hint={t('keys.form.envHint')}
+            error={envError}
+          >
+            <Input
+              mono
+              value={envName}
+              placeholder={t('keys.form.envPlaceholder')}
+              aria-invalid={envError ? true : undefined}
+              onChange={(event) => setEnvName(event.target.value)}
+            />
+          </Field>
+          <Field
+            label={t('keys.form.headerLabel')}
+            hint={t('keys.form.headerHint')}
+          >
+            <Input
+              mono
+              value={headerInput}
+              placeholder={t('keys.form.headerPlaceholder')}
+              onChange={(event) => setHeaderInput(event.target.value)}
+            />
+          </Field>
+          <Field
+            label={t('keys.form.placeholderLabel')}
+            hint={t('keys.form.placeholderHint')}
+          >
+            <Input
+              mono
+              value={placeholder}
+              placeholder={t('keys.form.placeholderPlaceholder')}
+              onChange={(event) => setPlaceholder(event.target.value)}
+            />
+          </Field>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 font-medium">
+              {t('keys.form.scopeLabel')}
+            </legend>
+            <Radio
+              label={t('keys.form.scopeGlobal')}
+              name="secret-scope"
+              inputProps={{
+                value: 'global',
+                checked: scope === 'global',
+                onChange: () => setScope('global'),
+              }}
+            />
+            <Radio
+              label={t('keys.form.scopeSandbox')}
+              name="secret-scope"
+              inputProps={{
+                value: 'sandbox',
+                checked: scope === 'sandbox',
+                onChange: () => setScope('sandbox'),
+              }}
+            />
+            {scope === 'sandbox' ? (
+              sandboxList.length === 0 ? (
+                <p className="sbx-muted m-0 text-sm">
+                  {t('keys.form.noSandboxes')}
+                </p>
+              ) : (
+                <Field
+                  label={t('keys.form.sandboxLabel')}
+                  hint={t('keys.form.sandboxHint')}
+                  error={sandboxError}
+                  className="max-w-xs"
+                >
+                  <Select
+                    value={selectedSandbox}
+                    onChange={(event) => setChosenSandbox(event.target.value)}
+                  >
+                    {sandboxList.map((item) => (
+                      <option key={item.name} value={item.name}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )
+            ) : null}
+          </fieldset>
+          <Field
+            label={t('keys.form.valueLabel')}
+            hint={t('keys.form.valueHint')}
+            error={valueError}
+          >
+            <Input
+              mono
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={value}
+              aria-invalid={valueError ? true : undefined}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          </Field>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="submit"
+              variant="primary"
+              loading={setMutation.isPending}
+            >
+              {t('keys.form.submit')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setFormOpen(false)
+                setAttempted(false)
+                setHostsInput('')
+                setEnvName('')
+                setHeaderInput('')
+                setPlaceholder('')
+                setScope('global')
+                setValue('')
+              }}
+            >
+              {t('keys.form.cancel')}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+
+      {actionError ? (
+        <ApiErrorCard
+          title={
+            actionKind === 'set'
+              ? t('keys.form.submitFailed')
+              : t('keys.remove.failed')
+          }
+          error={actionError}
+          namespaces={['environment', 'common']}
+        />
+      ) : null}
+
+      {currentOperation ? (
+        <OperationSummary
+          operation={currentOperation}
+          successText={successText}
+        />
+      ) : null}
+
+      {sectionContent()}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmRemove}
+        destructive
+        title={t('keys.remove.title', {
+          env: deleteTarget?.env ?? '',
+        })}
+        description={t('keys.remove.description')}
+        consequences={[
+          t('keys.remove.consequence', {
+            env: deleteTarget?.env ?? '',
+            hosts: deleteTarget?.targets.join(', ') ?? '',
+          }),
+        ]}
+        confirmLabel={t('keys.remove.confirm')}
+      />
+    </div>
+  )
+}

@@ -12,6 +12,10 @@ import type {
   SecretsView,
 } from '../contracts'
 import type { paths } from '../schema'
+import {
+  immediateMockOperation,
+  type MockOperationRunner,
+} from '../mock/mock-operation'
 
 export type {
   CustomSecretView,
@@ -131,34 +135,209 @@ const cloneSecrets = (view: SecretsView): SecretsView => ({
 export interface MockSecretsOptions {
   /** Ограниченный режим e2e: sbx не найден — маршруты отвечают 503 */
   noSbx?: boolean
+  /** Редактируемая заглушка e2e: ключи и операции меняют состояние в памяти */
+  interactive?: boolean
+  /** Движок операций заглушки: шаги с задержкой и запись в хранилище */
+  runOperation?: MockOperationRunner
 }
+
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+const MOCK_CUSTOM_MASK = '••••••••'
 
 /** Домен ключей без ядра: запись secret-ls.json, действия в демо недоступны */
 export function createMockSecretsApi(
   options: MockSecretsOptions = {},
 ): SecretsApi {
   const noSbx = options.noSbx ?? false
+  const interactive = options.interactive === true && !noSbx
+  const runOperation = options.runOperation ?? immediateMockOperation
   const rejectUnavailable = (): Promise<never> =>
     Promise.reject(noSbx ? noSbxError() : demoNoRecordError())
+
+  // Редактируемая заглушка: состояние списка живёт в памяти экземпляра;
+  // значение ключа никуда не записывается — только маска.
+  const state = cloneSecrets(MOCK_SECRETS)
+
+  const listView = (sandbox?: string): SecretsView => {
+    const view = cloneSecrets(state)
+    if (sandbox === undefined || sandbox === '') return view
+    return {
+      service: view.service.filter((item) => item.scope === sandbox),
+      custom: view.custom.filter((item) => item.scope === sandbox),
+      shadowedServices: view.shadowedServices,
+      envOnlyCount: view.envOnlyCount,
+    }
+  }
+
   return {
     async listSecrets(sandbox) {
       if (noSbx) throw noSbxError()
-      const view = cloneSecrets(MOCK_SECRETS)
-      if (sandbox === undefined || sandbox === '') return view
-      return {
-        service: view.service.filter((item) => item.scope === sandbox),
-        custom: view.custom.filter((item) => item.scope === sandbox),
-        shadowedServices: view.shadowedServices,
-        envOnlyCount: view.envOnlyCount,
+      return listView(sandbox)
+    },
+
+    async setSecret(request, value) {
+      if (!interactive) return rejectUnavailable()
+      const hosts = request.hosts
+      const envName = request.env
+      const badField =
+        hosts.length === 0 || hosts.some((host) => host.includes('/'))
+          ? 'hosts'
+          : !ENV_NAME_RE.test(envName)
+            ? 'env'
+            : null
+      if (badField !== null) {
+        return runOperation({
+          type: 'secret.set',
+          title: { code: 'op.secret.set', params: { env: envName } },
+          object: envName,
+          steps: [
+            {
+              id: 'check',
+              title: 'step.secret.check',
+              detail: { field: badField },
+            },
+            { id: 'set', title: 'step.secret.set' },
+            { id: 'verify', title: 'step.secret.verify' },
+          ],
+          failure: {
+            stepId: 'check',
+            error: {
+              code: 'secret.invalid_spec',
+              params: { field: badField },
+              technical: 'mock: invalid secret spec',
+              details: [],
+              hints: [],
+              output: '',
+            },
+          },
+        })
       }
+      const scope = request.sandbox ? request.sandbox : 'global'
+      const header =
+        request.headers !== undefined && request.headers.length > 0
+          ? (request.headers[0] ?? null)
+          : null
+      // Значение не сохраняем даже в памяти заглушки: только маска
+      void value
+      state.custom.push({
+        scope,
+        targets: [...hosts],
+        env: envName,
+        placeholder: request.placeholder ?? '',
+        maskedValue: MOCK_CUSTOM_MASK,
+        headerBinding: header,
+      })
+      return runOperation({
+        type: 'secret.set',
+        title: { code: 'op.secret.set', params: { env: envName } },
+        object: envName,
+        steps: [
+          {
+            id: 'check',
+            title: 'step.secret.check',
+            detail: { hosts: hosts.length },
+          },
+          { id: 'set', title: 'step.secret.set' },
+          {
+            id: 'verify',
+            title: 'step.secret.verify',
+            detail: { verified: true },
+          },
+        ],
+      })
     },
 
-    setSecret() {
-      return rejectUnavailable()
-    },
-
-    removeSecret() {
-      return rejectUnavailable()
+    async removeSecret(request) {
+      if (!interactive) return rejectUnavailable()
+      if (request.env == null && request.placeholder == null) {
+        return runOperation({
+          type: 'secret.remove',
+          title: { code: 'op.secret.remove', params: {} },
+          object: null,
+          steps: [
+            {
+              id: 'check',
+              title: 'step.secret.check',
+              detail: { field: 'env' },
+            },
+            { id: 'remove', title: 'step.secret.remove' },
+            { id: 'verify', title: 'step.secret.verify' },
+          ],
+          failure: {
+            stepId: 'check',
+            error: {
+              code: 'secret.invalid_spec',
+              params: { field: 'env' },
+              technical: 'mock: secret removal needs env or placeholder',
+              details: [],
+              hints: [],
+              output: '',
+            },
+          },
+        })
+      }
+      const scopeMatches = (scope: string): boolean =>
+        request.sandbox != null && request.sandbox !== ''
+          ? scope === request.sandbox
+          : scope === '' || scope === 'global'
+      const index = state.custom.findIndex(
+        (item) =>
+          scopeMatches(item.scope) &&
+          (request.env == null || item.env === request.env) &&
+          (request.placeholder == null ||
+            item.placeholder === request.placeholder),
+      )
+      const titleParams =
+        request.env != null
+          ? { env: request.env }
+          : { placeholder: request.placeholder ?? '' }
+      if (index === -1) {
+        const errorParams: Record<string, string> = {}
+        if (request.env != null) errorParams.env = request.env
+        if (request.placeholder != null) {
+          errorParams.placeholder = request.placeholder
+        }
+        return runOperation({
+          type: 'secret.remove',
+          title: { code: 'op.secret.remove', params: titleParams },
+          object: request.env ?? request.placeholder ?? null,
+          steps: [
+            {
+              id: 'check',
+              title: 'step.secret.check',
+              detail: { found: false },
+            },
+            { id: 'remove', title: 'step.secret.remove' },
+            { id: 'verify', title: 'step.secret.verify' },
+          ],
+          failure: {
+            stepId: 'check',
+            error: {
+              code: 'secret.not_found',
+              params: errorParams,
+              technical: 'mock: custom secret was not found',
+              details: [],
+              hints: [],
+              output: '',
+            },
+          },
+        })
+      }
+      state.custom.splice(index, 1)
+      return runOperation({
+        type: 'secret.remove',
+        title: { code: 'op.secret.remove', params: titleParams },
+        object: request.env ?? request.placeholder ?? null,
+        steps: [
+          { id: 'check', title: 'step.secret.check', detail: { found: true } },
+          { id: 'remove', title: 'step.secret.remove' },
+          {
+            id: 'verify',
+            title: 'step.secret.verify',
+            detail: { removed: true },
+          },
+        ],
+      })
     },
   }
 }
