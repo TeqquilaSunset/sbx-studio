@@ -1716,6 +1716,126 @@
           }
         }
       }
+    },
+    "/api/v1/images/{image_id}/build": {
+      "post": {
+        "summary": "Build Image",
+        "description": "Подать операцию `image.build` (конвейер сборки образа).",
+        "operationId": "build_image_api_v1_images__image_id__build_post",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/report": {
+      "get": {
+        "summary": "Read Report",
+        "description": "Отчёт о последней сборке образа; файла нет — 404 pipeline.report_not_found.",
+        "operationId": "read_report_api_v1_images__image_id__report_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/preflight": {
+      "post": {
+        "summary": "Preflight Image",
+        "description": "Предпроверка перед сборкой: ассеты, кэш, файлы кита и проверка образа.",
+        "operationId": "preflight_image_api_v1_images__image_id__preflight_post",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreflightReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1835,6 +1955,134 @@
         "title": "BrowseResult",
         "description": "Ответ браузера: текущая папка, родительская и записи; корень — список дисков."
       },
+      "BuildAsset": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "digest": {
+            "type": "string",
+            "title": "Digest"
+          },
+          "algorithm": {
+            "type": "string",
+            "title": "Algorithm",
+            "default": "sha256"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target",
+          "digest"
+        ],
+        "title": "BuildAsset",
+        "description": "Ассет кита в предпроверке: цель, хеш, размер и наличие в кэше хоста."
+      },
+      "BuildReport": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "builtAt": {
+            "type": "string",
+            "title": "Builtat"
+          },
+          "operationId": {
+            "type": "string",
+            "title": "Operationid"
+          },
+          "durationSec": {
+            "type": "number",
+            "title": "Durationsec"
+          },
+          "kitTag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kittag"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "image",
+          "version",
+          "builtAt",
+          "operationId",
+          "durationSec",
+          "kitTag",
+          "template",
+          "checks",
+          "passed",
+          "failed",
+          "skipped",
+          "sandbox"
+        ],
+        "title": "BuildReport",
+        "description": "Отчёт о сборке образа: `<библиотека>/.studio/images/<образ>/report.json`."
+      },
       "Catalog": {
         "properties": {
           "agents": {
@@ -1860,6 +2108,28 @@
         ],
         "title": "Catalog",
         "description": "Каталог движка: агенты и инструменты по порядку записей."
+      },
+      "CheckResult": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": ""
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "CheckResult",
+        "description": "Строка ``check-result <id> <pass|fail|skip> <detail>`` сценария проверок."
       },
       "CurrentLibraryOut": {
         "properties": {
@@ -3151,6 +3421,74 @@
         ],
         "title": "PortMapping",
         "description": "Публикация порта песочницы (``sbx port ls ИМЯ --format json``)."
+      },
+      "PreflightReport": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "rendered": {
+            "type": "boolean",
+            "title": "Rendered"
+          },
+          "checksScript": {
+            "type": "boolean",
+            "title": "Checksscript"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/BuildAsset"
+            },
+            "type": "array",
+            "title": "Assets"
+          },
+          "downloadCount": {
+            "type": "integer",
+            "title": "Downloadcount"
+          },
+          "downloadBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloadbytes"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "image",
+          "version",
+          "rendered",
+          "checksScript",
+          "assets",
+          "downloadCount",
+          "downloadBytes",
+          "problems",
+          "ready"
+        ],
+        "title": "PreflightReport",
+        "description": "Предпроверка перед сборкой: что будет скачано и чего не хватает (FR-IMG-08)."
       },
       "Progress": {
         "properties": {

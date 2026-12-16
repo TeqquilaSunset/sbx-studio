@@ -19,7 +19,7 @@ TITLE = Localized(code="op.title.render", params={"image": "demo"})
 
 
 def test_registry_contains_all_names_from_architecture() -> None:
-    """В реестре все имена из 4.5.8; на этапе 1 реализованы три типа."""
+    """В реестре все имена из 4.5.8; реализованные типы помечены."""
     registry = default_registry()
     expected = {
         "image.render",
@@ -61,6 +61,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
 
     implemented = [spec.name for spec in registry.implemented()]
     assert implemented == [
+        "image.build",
         "image.render",
         "image.validate",
         "library.check",

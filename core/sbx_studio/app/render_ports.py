@@ -65,6 +65,10 @@ class BoundLibraryPort:
             raise CodeError(ErrorBody(code="library.certificate_not_found", params={"name": name}))
         return CertificateSource(name, hashlib.sha256(path.read_bytes()).hexdigest(), path)
 
+    def validate_issues(self) -> list[Issue]:
+        """Замечания проверки всей библиотеки (отбор по образу делает вызывающий)."""
+        return self._library.validate().issues
+
 
 class HttpAssetStore:
     """Кэш ассетов на хосте: `<каталог данных>/assets/<хеш>`; только диск."""

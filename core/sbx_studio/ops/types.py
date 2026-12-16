@@ -87,7 +87,7 @@ def default_registry() -> OperationTypeRegistry:
     # Образы: одна сборка и один рендер одновременно; проверка — чтение, без ограничений.
     add("image.render", queue_class="render", implemented=True)
     add("image.validate", implemented=True)
-    add("image.build", queue_class="build")
+    add("image.build", queue_class="build", implemented=True)
     add("image.export")
     # Шаблоны: одна операция с шаблонами одновременно.
     add("template.load", queue_class="template")
