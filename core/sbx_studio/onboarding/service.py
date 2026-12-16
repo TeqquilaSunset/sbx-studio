@@ -55,7 +55,8 @@ _POLICY_NOT_INITIALIZED_MARKERS = (
 )
 _POLICY_MODES = ("deny-all", "allow-all", "balanced")
 
-#: Ожидание демона после сброса политики: перезапуск занимает 10-20 с.
+#: Ожидание демона после сброса политики — страховка на случай медленного подъёма:
+#: в пробе 16.12.2026 демон отвечал сразу после сброса (0,14-0,16 с).
 DAEMON_WAIT_SEC = 60.0
 DAEMON_WAIT_SLICE_SEC = 1.0
 
@@ -444,7 +445,8 @@ async def _run_policy_apply(
         output = await asyncio.to_thread(source.policy_reset, force=True)
         await _log_output(ctx, output)
         ctx.step("reset", _step("step.policy.reset"), OpStepStatus.SUCCEEDED)
-        # Сброс перезапускает демона (10-20 с): init раньше времени падает на отсутствии демона
+        # Сброс останавливает демона; обычно следующая команда поднимает его сама,
+        # но на медленной машине init может опережать готовность демона.
         ctx.step("wait", _step("step.policy.wait"), OpStepStatus.RUNNING)
         await _wait_daemon(ctx, source)
         ctx.step("wait", _step("step.policy.wait"), OpStepStatus.SUCCEEDED)
@@ -513,8 +515,7 @@ async def _run_settings_apply(
     requires_restart = settings_set_requires_restart(output)
     if requires_restart:
         await ctx.log(
-            "daemon restart required to apply setting; "
-            "running sandboxes will stop for 10-20 s during restart",
+            "daemon restart required to apply setting; running sandboxes will stop",
             LogLevel.WARNING,
         )
         ctx.step(
