@@ -20,7 +20,7 @@ from sbx_studio.sbx.commands.secrets import (
 )
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
-from sbx_studio.sbx.parsers import SbxError
+from sbx_studio.sbx.parsers import SbxError, parse_secrets
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = REPO_ROOT / "fixtures" / "sbx"
@@ -231,3 +231,26 @@ def test_client_mixin_exposes_protocol_methods() -> None:
         assert hasattr(SecretsCommands, name)
         assert hasattr(SbxClient, name)
         assert hasattr(FakeSbx, name)
+
+
+def test_parse_secrets_reads_custom_mask_from_secret_field() -> None:
+    """CLI печатает маску значения пользовательского ключа в поле `secret` (проба 16.12.2026)."""
+    payload = {
+        "secrets": [],
+        "custom_secrets": [
+            {
+                "scope": "global",
+                "targets": ["probe-a.invalid"],
+                "env": "SBXSTUDIO_PROBE_A",
+                "placeholder": "sbx-cs-abc",
+                "secret": "sbxstu******...******7e20",
+                "header_binding": "default",
+            },
+            {"scope": "global", "env": "LEGACY", "placeholder": "ph", "value": "va******ue"},
+        ],
+        "shadowed_services": [],
+        "env_only_count": 0,
+    }
+    listing = parse_secrets(payload)
+    assert listing.custom_secrets[0].value == "sbxstu******...******7e20"
+    assert listing.custom_secrets[1].value == "va******ue"

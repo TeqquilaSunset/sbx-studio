@@ -46,6 +46,12 @@ CANCEL_GRACE_SEC = 0.3
 _CHOICE_LINE_RE = re.compile(r"^\s*(\d+)\.")
 
 
+def _names(line: str, needle: str) -> bool:
+    """Строка называет переменную целиком: ``API_KEY`` не находит ``MY_API_KEY``."""
+    pattern = rf"(?<![A-Za-z0-9_]){re.escape(needle)}(?![A-Za-z0-9_])"
+    return re.search(pattern, line) is not None
+
+
 class SecretRemovalCancelled(Exception):
     """Отмена операции во время интерактивного удаления; сеанс уже закрыт."""
 
@@ -140,7 +146,12 @@ def find_choice_number(
     env: str | None,
     hosts: Sequence[str] = (),
 ) -> str | None:
-    """Номер своей записи в меню: по заглушке, имени переменной или хосту."""
+    """Номер своей записи в меню: по заглушке, имени переменной или хосту.
+
+    Переменная сравнивается целиком, а не как подстрока: иначе ``API_KEY``
+    нашёл бы ``MY_API_KEY`` и удаление коснулось бы чужого ключа. Подходящих
+    строк несколько — выбор неоднозначен, номера нет.
+    """
     lines = menu_text.splitlines()
 
     def number(line: str) -> str | None:
@@ -151,7 +162,7 @@ def find_choice_number(
     if placeholder:
         candidates = [line for line in lines if placeholder in line]
     elif env:
-        by_env = [line for line in lines if env in line]
+        by_env = [line for line in lines if _names(line, env)]
         if hosts:
             narrowed = [line for line in by_env if any(host in line for host in hosts)]
             candidates = narrowed or by_env
@@ -159,11 +170,8 @@ def find_choice_number(
             candidates = by_env
     elif hosts:
         candidates = [line for line in lines if any(host in line for host in hosts)]
-    for line in candidates:
-        value = number(line)
-        if value is not None:
-            return value
-    return None
+    numbers = {number(line) for line in candidates} - {None}
+    return numbers.pop() if len(numbers) == 1 else None
 
 
 def remove_secret_interactive(

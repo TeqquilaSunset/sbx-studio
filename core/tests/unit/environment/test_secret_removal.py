@@ -289,6 +289,31 @@ def test_find_choice_number_by_placeholder_env_or_host() -> None:
     assert find_choice_number(menu, placeholder="missing-ph", env="TARGET_ENV") is None
 
 
+def test_find_choice_number_matches_env_as_a_whole_name() -> None:
+    """``API_KEY`` не находит ``MY_API_KEY``: иначе удалили бы чужой ключ."""
+    menu = (
+        "Remove which secret?\n"
+        "  1. MY_API_KEY  ph-1  custom · (global)\n"
+        "  2. API_KEY  ph-2  custom · (global)\n"
+        "  3. API_KEY_TAIL  ph-3  custom · (global)\n"
+        "Choice [1-3]:"
+    )
+    assert find_choice_number(menu, placeholder=None, env="API_KEY") == "2"
+
+
+def test_find_choice_number_refuses_ambiguous_match() -> None:
+    menu = (
+        "Remove which secret?\n"
+        "  1. API_KEY  ph-1  a.example.com  custom\n"
+        "  2. API_KEY  ph-2  b.example.com  custom\n"
+        "Choice [1-2]:"
+    )
+    assert find_choice_number(menu, placeholder=None, env="API_KEY") is None
+    assert (
+        find_choice_number(menu, placeholder=None, env="API_KEY", hosts=("b.example.com",)) == "2"
+    )
+
+
 def test_source_remove_args() -> None:
     source = SbxSecretRemoveSource(executable=["python", "fake_sbx.py"])
     assert source.remove_args(None) == ["python", "fake_sbx.py", "secret", "rm"]
