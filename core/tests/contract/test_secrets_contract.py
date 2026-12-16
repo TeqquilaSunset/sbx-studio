@@ -133,6 +133,16 @@ class Harness:
         app.include_router(build_environment_router(self.environment, self.library), prefix=PREFIX)
         self.client = TestClient(app)
 
+    def __enter__(self) -> Harness:
+        # Один цикл событий на все запросы: задача операции живёт между запросами.
+        # Без этого каждый запрос получает свой цикл, и операция, не успевшая
+        # завершиться внутри запроса, снимается вместе с ним - «прервано».
+        self.client.__enter__()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.client.__exit__(*exc)
+
 
 def _record(directory: Path, name: str, args: list[str], stdout: str) -> None:
     directory.mkdir(parents=True, exist_ok=True)
@@ -256,74 +266,72 @@ def test_image_env_route_and_save_warnings(tmp_path: Path) -> None:
 
 
 def test_sandbox_env_200_404_409_503(tmp_path: Path) -> None:
-    h = Harness(tmp_path, client=cast(SbxApi, StubClient()))
+    with Harness(tmp_path, client=cast(SbxApi, StubClient())) as h:
+        running = h.client.get(f"{PREFIX}/sandboxes/running/env")
+        assert running.status_code == 200
+        body = running.json()
+        assert body["name"] == "running"
+        assert [(e["name"], e["source"], e["secretLike"]) for e in body["entries"]] == [
+            ("HTTP_PROXY", "sbx", False),
+            ("CUSTOM_TOKEN", "sandbox", True),
+            ("PLAIN", "sandbox", False),
+        ]
 
-    running = h.client.get(f"{PREFIX}/sandboxes/running/env")
-    assert running.status_code == 200
-    body = running.json()
-    assert body["name"] == "running"
-    assert [(e["name"], e["source"], e["secretLike"]) for e in body["entries"]] == [
-        ("HTTP_PROXY", "sbx", False),
-        ("CUSTOM_TOKEN", "sandbox", True),
-        ("PLAIN", "sandbox", False),
-    ]
+        missing = h.client.get(f"{PREFIX}/sandboxes/ghost/env")
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "sandbox.not_found"
 
-    missing = h.client.get(f"{PREFIX}/sandboxes/ghost/env")
-    assert missing.status_code == 404
-    assert missing.json()["error"]["code"] == "sandbox.not_found"
+        stopped = h.client.get(f"{PREFIX}/sandboxes/stopped/env")
+        assert stopped.status_code == 409
+        assert stopped.json()["error"]["code"] == "env.sandbox_stopped"
+        assert stopped.json()["error"]["params"] == {"name": "stopped"}
 
-    stopped = h.client.get(f"{PREFIX}/sandboxes/stopped/env")
-    assert stopped.status_code == 409
-    assert stopped.json()["error"]["code"] == "env.sandbox_stopped"
-    assert stopped.json()["error"]["params"] == {"name": "stopped"}
-
-    offline = Harness(tmp_path / "offline", client=None, with_library=False)
-    set_body = {"hosts": ["a.example.com"], "env": "A", "value": "x"}
-    for method, url, body in (
-        ("GET", f"{PREFIX}/secrets", None),
-        ("GET", f"{PREFIX}/sandboxes/running/env", None),
-        ("POST", f"{PREFIX}/secrets", set_body),
-        ("POST", f"{PREFIX}/secrets/remove", {"env": "A"}),
-    ):
-        response = offline.client.request(method, url, json=body)
-        assert response.status_code == 503, (method, url, response.text)
-        assert response.json()["error"]["code"] == "system.no_sbx"
+        offline = Harness(tmp_path / "offline", client=None, with_library=False)
+        set_body = {"hosts": ["a.example.com"], "env": "A", "value": "x"}
+        for method, url, body in (
+            ("GET", f"{PREFIX}/secrets", None),
+            ("GET", f"{PREFIX}/sandboxes/running/env", None),
+            ("POST", f"{PREFIX}/secrets", set_body),
+            ("POST", f"{PREFIX}/secrets/remove", {"env": "A"}),
+        ):
+            response = offline.client.request(method, url, json=body)
+            assert response.status_code == 503, (method, url, response.text)
+            assert response.json()["error"]["code"] == "system.no_sbx"
 
 
 def test_secret_set_202_body_without_value(tmp_path: Path) -> None:
     stub = StubClient()
-    h = Harness(tmp_path, client=cast(SbxApi, stub))
+    with Harness(tmp_path, client=cast(SbxApi, stub)) as h:
+        response = h.client.post(
+            f"{PREFIX}/secrets",
+            json={
+                "hosts": ["api.example.com", "*.example.org"],
+                "env": "API_KEY",
+                "headers": ["X-Api-Key"],
+                "placeholder": "ph-1",
+                "value": MARKER,
+            },
+        )
+        assert response.status_code == 202
+        assert MARKER not in response.text
+        op = response.json()
+        assert op["type"] == "secret.set"
+        assert op["title"]["code"] == "op.secret.set"
+        assert op["title"]["params"] == {"env": "API_KEY"}
 
-    response = h.client.post(
-        f"{PREFIX}/secrets",
-        json={
-            "hosts": ["api.example.com", "*.example.org"],
-            "env": "API_KEY",
-            "headers": ["X-Api-Key"],
-            "placeholder": "ph-1",
-            "value": MARKER,
-        },
-    )
-    assert response.status_code == 202
-    assert MARKER not in response.text
-    op = response.json()
-    assert op["type"] == "secret.set"
-    assert op["title"]["code"] == "op.secret.set"
-    assert op["title"]["params"] == {"env": "API_KEY"}
+        done = _wait_op(h.engine, op["id"])
+        assert done.status is OperationStatus.SUCCEEDED
+        assert len(stub.set_calls) == 1
+        spec, value = stub.set_calls[0]
+        assert spec.hosts == ("api.example.com", "*.example.org")
+        assert value == MARKER
+        assert MARKER not in done.model_dump_json()
+        for line in h.engine.logs.read(op["id"]).lines:
+            assert MARKER not in line.text
 
-    done = _wait_op(h.engine, op["id"])
-    assert done.status is OperationStatus.SUCCEEDED
-    assert len(stub.set_calls) == 1
-    spec, value = stub.set_calls[0]
-    assert spec.hosts == ("api.example.com", "*.example.org")
-    assert value == MARKER
-    assert MARKER not in done.model_dump_json()
-    for line in h.engine.logs.read(op["id"]).lines:
-        assert MARKER not in line.text
-
-    files = [path for path in h.data_dir.rglob("*") if path.is_file()]
-    for path in files:
-        assert MARKER not in path.read_bytes().decode("utf-8", errors="replace"), path
+        files = [path for path in h.data_dir.rglob("*") if path.is_file()]
+        for path in files:
+            assert MARKER not in path.read_bytes().decode("utf-8", errors="replace"), path
 
 
 def test_secret_remove_202(tmp_path: Path) -> None:
@@ -337,15 +345,14 @@ def test_secret_remove_202(tmp_path: Path) -> None:
             value="(stored)",
         )
     )
-    h = Harness(tmp_path, client=cast(SbxApi, stub))
-
-    response = h.client.post(
-        f"{PREFIX}/secrets/remove", json={"env": "API_KEY", "placeholder": "ph-1"}
-    )
-    assert response.status_code == 202
-    op = response.json()
-    assert op["type"] == "secret.remove"
-    assert op["title"]["code"] == "op.secret.remove"
-    done = _wait_op(h.engine, op["id"])
-    assert done.status is OperationStatus.FAILED
-    assert done.error is not None and done.error.code == "secret.remove_unsupported"
+    with Harness(tmp_path, client=cast(SbxApi, stub)) as h:
+        response = h.client.post(
+            f"{PREFIX}/secrets/remove", json={"env": "API_KEY", "placeholder": "ph-1"}
+        )
+        assert response.status_code == 202
+        op = response.json()
+        assert op["type"] == "secret.remove"
+        assert op["title"]["code"] == "op.secret.remove"
+        done = _wait_op(h.engine, op["id"])
+        assert done.status is OperationStatus.FAILED
+        assert done.error is not None and done.error.code == "secret.remove_unsupported"
