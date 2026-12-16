@@ -42,6 +42,7 @@ from sbx_studio.app.demo import (
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
 from sbx_studio.app.distribution_part import build_distribution_part
+from sbx_studio.app.environment_part import build_environment_part
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
@@ -55,6 +56,7 @@ from sbx_studio.app.render_ports import (
     library_checker,
 )
 from sbx_studio.app.sandboxes_part import build_sandboxes_part
+from sbx_studio.app.secrets_part import build_secrets_part
 from sbx_studio.app.state import AppState
 from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.events.bus import EventBus
@@ -420,6 +422,12 @@ def compose(
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
     sandboxes = build_sandboxes_part(client, engine=engine, settings=state.settings)
 
+    # Часть «Переменные окружения» (пакет 2.7): переменные образа и песочницы.
+    environment = build_environment_part(client, library=library)
+
+    # Часть «Ключи» (пакет 2.7): список, запись и удаление пользовательских ключей.
+    secrets = build_secrets_part(client, engine=engine)
+
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
     network = build_network_part(
         client=client,
@@ -548,6 +556,8 @@ def compose(
             login.router,
             catalog.router,
             sandboxes.router,
+            environment.router,
+            secrets.router,
             network.router,
             onboarding.router,
             pipeline.router,
@@ -662,6 +672,8 @@ def _versioned_routers(
     login_router: APIRouter,
     catalog: APIRouter,
     sandboxes: APIRouter,
+    environment: APIRouter,
+    secrets: APIRouter,
     network: APIRouter,
     onboarding: APIRouter,
     pipeline: APIRouter,
@@ -689,6 +701,8 @@ def _versioned_routers(
     # Часть «Доктор»: состояние окружения, отчёт diagnose, журнал демона.
     versioned.include_router(diagnostics, prefix=API_VERSION_PREFIX)
     versioned.include_router(sandboxes, prefix=API_VERSION_PREFIX)
+    versioned.include_router(environment, prefix=API_VERSION_PREFIX)
+    versioned.include_router(secrets, prefix=API_VERSION_PREFIX)
     versioned.include_router(network, prefix=API_VERSION_PREFIX)
     versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
 

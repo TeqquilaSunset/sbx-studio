@@ -75,6 +75,8 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "sandbox.remove",
         "sandbox.start",
         "sandbox.stop",
+        "secret.remove",
+        "secret.set",
         "settings.apply",
         "template.load",
         "template.remove",

@@ -30,6 +30,7 @@ from sbx_studio.sbx.commands.build import BuildApi, BuildCommands
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsApi, DiagnosticsCommands
 from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
 from sbx_studio.sbx.commands.sandboxes import SandboxesApi, SandboxesCommands
+from sbx_studio.sbx.commands.secrets import SecretsApi, SecretsCommands
 from sbx_studio.sbx.commands.setup import SetupApi, SetupCommands
 from sbx_studio.sbx.models import (
     DiagnoseReport,
@@ -40,7 +41,6 @@ from sbx_studio.sbx.models import (
     PortMapping,
     SandboxInfo,
     SandboxSummary,
-    SecretsList,
     TemplateImage,
     VersionInfo,
 )
@@ -59,7 +59,6 @@ from sbx_studio.sbx.parsers import (
     parse_ports,
     parse_sandbox_info,
     parse_sandboxes,
-    parse_secrets,
     parse_templates,
     parse_version,
     raw_fragment,
@@ -93,14 +92,6 @@ def policy_log_args(limit: int) -> list[str]:
     return ["policy", "log", "--json", "--limit", str(limit)]
 
 
-def list_secrets_args(sandbox: str | None) -> list[str]:
-    args = ["secret", "ls"]
-    if sandbox:
-        args += ["--sandbox", sandbox]
-    args.append("--json")
-    return args
-
-
 def diagnose_args() -> list[str]:
     return ["diagnose", "--json"]
 
@@ -120,14 +111,15 @@ def kit_validate_args(path: str, *, offline: bool = False) -> list[str]:
     return args
 
 
-class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, Protocol):
+class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, SecretsApi, Protocol):
     """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``.
 
     Команды ранних экранов объявлены здесь; команды диагностики добавлены
     примесью ``DiagnosticsApi`` (пакет ``sbx/commands``, T-2.1.10), команды
     настройки окружения — примесью ``SetupApi`` (онбординг, FR-ONB-05/06),
     команды конвейера сборки — примесью ``BuildApi`` (T-2.3.3), команды
-    песочниц — примесью ``SandboxesApi`` (T-2.5.3/5/7).
+    песочниц — примесью ``SandboxesApi`` (T-2.5.3/5/7), команды ключей —
+    примесью ``SecretsApi`` (пакет 2.7, FR-SEC-01/02).
     """
 
     def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
@@ -145,10 +137,6 @@ class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, Prot
     def policy_log(
         self, limit: int = 20, *, on_output: OutputCallback | None = None
     ) -> PolicyLog: ...
-
-    def list_secrets(
-        self, sandbox: str | None = None, *, on_output: OutputCallback | None = None
-    ) -> SecretsList: ...
 
     def diagnose(self, *, on_output: OutputCallback | None = None) -> DiagnoseReport: ...
 
@@ -169,7 +157,12 @@ class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, Prot
 
 
 class SbxClient(
-    SetupCommands, DiagnosticsCommands, PoliciesCommands, BuildCommands, SandboxesCommands
+    SetupCommands,
+    DiagnosticsCommands,
+    PoliciesCommands,
+    BuildCommands,
+    SandboxesCommands,
+    SecretsCommands,
 ):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
 
@@ -178,7 +171,7 @@ class SbxClient(
     Команды диагностики добавлены примесью ``DiagnosticsCommands``, команды
     настройки окружения — примесью ``SetupCommands``, команды конвейера
     сборки — примесью ``BuildCommands``, команды песочниц — примесью
-    ``SandboxesCommands``.
+    ``SandboxesCommands``, команды ключей — примесью ``SecretsCommands``.
     """
 
     def __init__(
@@ -320,14 +313,6 @@ class SbxClient(
             policy_log_args(limit), what="policy log", on_output=on_output
         )
         return parse_policy_log(payload, raw="")
-
-    def list_secrets(
-        self, sandbox: str | None = None, *, on_output: OutputCallback | None = None
-    ) -> SecretsList:
-        payload = self._run_and_parse_json(
-            list_secrets_args(sandbox), what="secret ls", on_output=on_output
-        )
-        return parse_secrets(payload, raw="")
 
     def diagnose(self, *, on_output: OutputCallback | None = None) -> DiagnoseReport:
         payload = self._run_and_parse_json(diagnose_args(), what="diagnose", on_output=on_output)

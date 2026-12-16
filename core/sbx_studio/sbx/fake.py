@@ -21,7 +21,6 @@ from sbx_studio.sbx.client import (
     kit_validate_args,
     list_ports_args,
     list_sandboxes_args,
-    list_secrets_args,
     list_templates_args,
     policy_list_args,
     policy_log_args,
@@ -31,6 +30,7 @@ from sbx_studio.sbx.commands.build import BuildFake
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
 from sbx_studio.sbx.commands.policies import PoliciesFake
 from sbx_studio.sbx.commands.sandboxes import SandboxesFake
+from sbx_studio.sbx.commands.secrets import SecretsFake
 from sbx_studio.sbx.commands.setup import SetupFake
 from sbx_studio.sbx.fixtures import RecordStore, SbxRecord
 from sbx_studio.sbx.models import (
@@ -42,7 +42,6 @@ from sbx_studio.sbx.models import (
     PortMapping,
     SandboxInfo,
     SandboxSummary,
-    SecretsList,
     TemplateImage,
     VersionInfo,
 )
@@ -59,7 +58,6 @@ from sbx_studio.sbx.parsers import (
     parse_ports,
     parse_sandbox_info,
     parse_sandboxes,
-    parse_secrets,
     parse_templates,
     parse_version,
 )
@@ -71,14 +69,15 @@ STREAM_MARKER_PREFIX = "stream"
 STREAM_DEFAULT_LINES = 10
 
 
-class FakeSbx(SetupFake, DiagnosticsFake, PoliciesFake, BuildFake, SandboxesFake):
+class FakeSbx(SetupFake, DiagnosticsFake, PoliciesFake, BuildFake, SandboxesFake, SecretsFake):
     """Отвечает как CLI из записей; конструктор повторяет настройки записи.
 
     Команды диагностики добавлены примесью ``DiagnosticsFake`` (T-2.1.10),
     команды настройки окружения — примесью ``SetupFake`` (записей нет —
     ``sbx.demo_no_record``), команды сборки — примесью ``BuildFake``
     (имитация сборки, проверок и шаблона), команды песочниц — примесью
-    ``SandboxesFake`` (записей нет — ``sbx.demo_no_record``).
+    ``SandboxesFake`` (записей нет — ``sbx.demo_no_record``), команды
+    ключей — примесью ``SecretsFake`` (список из записей).
     """
 
     def __init__(
@@ -195,14 +194,6 @@ class FakeSbx(SetupFake, DiagnosticsFake, PoliciesFake, BuildFake, SandboxesFake
         record = self._emulate_call(args)
         self._stream(record, on_output)
         return parse_policy_log(self._from_record(record, what="policy log"))
-
-    def list_secrets(
-        self, sandbox: str | None = None, *, on_output: OutputCallback | None = None
-    ) -> SecretsList:
-        args = list_secrets_args(sandbox)
-        record = self._emulate_call(args)
-        self._stream(record, on_output)
-        return parse_secrets(self._from_record(record, what="secret ls"))
 
     def diagnose(self, *, on_output: OutputCallback | None = None) -> DiagnoseReport:
         args = diagnose_args()
