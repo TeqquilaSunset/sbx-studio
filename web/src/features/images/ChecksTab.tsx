@@ -27,7 +27,10 @@ import { EmptyState, ErrorState } from '@/features/shell/states'
 import { useVerifiedVersion } from '@/features/shell/version-features'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { PreflightDialog } from '@/features/image-build/PreflightDialog'
-import { useActiveBuild, useSubmitBuild } from '@/features/image-build/use-build'
+import {
+  useActiveBuild,
+  useSubmitBuild,
+} from '@/features/image-build/use-build'
 import { issueText } from '@/features/network/issue-text'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
