@@ -224,6 +224,21 @@ ERROR_CATALOG: tuple[KnownError, ...] = (
         patterns=(re.compile(r'"shell" is no longer a built-in agent'),),
     ),
     KnownError(
+        # Вход в Docker истекает примерно через двое суток (07, камень 56).
+        id="docker_login_expired",
+        patterns=(re.compile(r"not signed in to Docker"),),
+    ),
+    KnownError(
+        # Снимок шаблона берётся только с остановленной песочницы (07, камень 58).
+        id="template_save_running",
+        patterns=(re.compile(r"cannot save a running sandbox"),),
+    ),
+    KnownError(
+        # Повторная инициализация политики: нужен сброс (07, камень 61).
+        id="policy_already_initialized",
+        patterns=(re.compile(r"global network policy is already initialized"),),
+    ),
+    KnownError(
         id="sbx_timeout",
         error_codes=("sbx.timeout",),
     ),

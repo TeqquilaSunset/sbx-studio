@@ -180,5 +180,11 @@
   "template.not_removed": "Template {{reference}} was not removed — it is still in the store",
   "template.not_loaded": "Template {{reference}} did not appear in the store after import",
   "tar.not_found": "Tarball not found: {{path}}",
-  "tar.checksum_mismatch": "Tarball checksum mismatch: expected {{expected}}, got {{actual}}"
+  "tar.checksum_mismatch": "Tarball checksum mismatch: expected {{expected}}, got {{actual}}",
+  "cli.docker_login_expired.cause": "The Docker sign-in has expired: sbx commands report “not signed in to Docker” (the token lasts about two days)",
+  "cli.docker_login_expired.action": "Sign in again: the “Sign in” page (the sbx login command) or the sign-in step of the first-launch wizard",
+  "cli.template_save_running.cause": "A template can only be saved from a stopped sandbox",
+  "cli.template_save_running.action": "Stop the sandbox (the sbx stop command) and repeat the template export",
+  "cli.policy_already_initialized.cause": "The global network policy is already initialized: the sbx policy init command runs only once",
+  "cli.policy_already_initialized.action": "To change the mode run sbx policy reset --force (it deletes local sandbox rules and restarts the daemon), then sbx policy init <mode>"
 }

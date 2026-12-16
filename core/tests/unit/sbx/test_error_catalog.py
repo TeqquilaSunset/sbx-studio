@@ -137,6 +137,16 @@ TEXT_CASES: dict[str, tuple[int | None, str]] = {
     "daemon_unavailable": (125, FAKE_STDERR_EXIT_125),
     "kit_format_unsupported": (1, REAL_KIT_SPEC_REQUIRED),
     "kit_builtin_agent_removed": (1, REAL_KIT_BUILTIN),
+    # Тексты настоящих проб 15-16.12.2026 (07, камни 56, 58, 61).
+    "docker_login_expired": (1, "error: not signed in to Docker"),
+    "template_save_running": (
+        1,
+        "error: cannot save a running sandbox; stop it first with: try: sbx stop demo",
+    ),
+    "policy_already_initialized": (
+        1,
+        "error: global network policy is already initialized; reset it first",
+    ),
 }
 CODE_CASES: dict[str, str] = {
     "sbx_timeout": "sbx.timeout",
