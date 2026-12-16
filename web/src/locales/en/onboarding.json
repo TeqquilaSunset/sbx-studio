@@ -105,7 +105,7 @@
     "unknown": "State is unknown",
     "ok": "sbx telemetry is disabled",
     "why": "Telemetry sends usage information about sbx. Disabling it reduces the amount of shared data.",
-    "warning": "The daemon must restart to apply the setting. Running sandboxes will stop for 10–20 s",
+    "warning": "The daemon must restart to apply the setting. Running sandboxes will stop",
     "confirmTitle": "Disable sbx telemetry?",
     "confirmText": "The telemetry.disabled setting will be set to true.",
     "confirm": "Disable telemetry",
