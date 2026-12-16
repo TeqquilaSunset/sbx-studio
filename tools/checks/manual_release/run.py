@@ -446,10 +446,7 @@ def main() -> int:
         return results[-1]
 
     # Повторы готовых проб: каждая запускает и останавливает своё ядро с тем же каталогом.
-    if wanted & {2, 4}:
-        result = record(2, "", "", 0.0)
-        probe_row(Ctx(data_dir), result, "launch/run.py", cache)
-        record(4, result.status, "та же проба: тёплый запуск и запуск после остановки", result.seconds)
+    # Сначала сборка (даёт шаблон образа opencode для пробы запуска), затем запуск.
     if 3 in wanted:
         probe_row(Ctx(data_dir), record(3, "", ""), "pipeline/probe.py", cache)
     if 8 in wanted:
@@ -462,6 +459,10 @@ def main() -> int:
             probe_row(Ctx(data_dir), result, "pipeline/probe.py", cache)
         result.note += "; вторая машина — нет условий: экспорт и импорт на одной машине, сумма sha256 сверяется пробой"
         result.status = "частично"
+    if wanted & {2, 4}:
+        result = record(2, "", "", 0.0)
+        probe_row(Ctx(data_dir), result, "launch/run.py", cache)
+        record(4, result.status, "та же проба: тёплый запуск и запуск после остановки", result.seconds)
     if 6 in wanted:
         probe_row(Ctx(data_dir), record(6, "", ""), "secrets/run.py", cache)
     if 7 in wanted:
