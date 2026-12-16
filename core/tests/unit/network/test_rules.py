@@ -96,3 +96,18 @@ def test_rule_applied_checks_decision_and_resources() -> None:
     assert rule_applied(policy, "dotnet10", "allow", ["a", "b"]) is True
     assert rule_applied(policy, "dotnet10", "allow", ["a", "c"]) is False
     assert rule_applied(policy, "dotnet10", "deny", ["a"]) is False
+
+
+def test_rule_applied_collects_resources_across_rules() -> None:
+    """CLI заводит отдельное правило на каждый ресурс одной команды (проба 16.12.2026)."""
+    policy = PolicyRules(
+        rules=[
+            rule("first", decision="allow", resources=["a.example:443"]),
+            rule("second", decision="allow", resources=["b.example:443"]),
+        ]
+    )
+    both = ["a.example:443", "b.example:443"]
+    assert rule_applied(policy, "dotnet10", "allow", both) is True
+    assert rule_applied(policy, "dotnet10", "allow", ["b.example:443"]) is True
+    assert rule_applied(policy, "dotnet10", "deny", both) is False
+    assert rule_applied(policy, "dotnet10", "allow", ["a.example:443", "c.example:443"]) is False

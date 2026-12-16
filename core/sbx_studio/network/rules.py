@@ -110,12 +110,18 @@ def rule_applied(
     *,
     sandbox_id: str | None = None,
 ) -> bool:
-    """Есть ли после команды правило песочницы с нужным решением и ресурсами."""
+    """Есть ли после команды правило песочницы с нужным решением и ресурсами.
+
+    CLI заводит отдельное правило на каждый ресурс одной команды (проверено
+    настоящей пробой 16.12.2026), поэтому ресурсы собираются по всем правилам
+    нужного решения, а не ищутся в одном правиле.
+    """
     wanted = set(resources)
-    return any(
-        rule.decision == decision and wanted.issubset(set(rule.resources))
-        for rule in sandbox_rule_records(rules, sandbox, sandbox_id=sandbox_id)
-    )
+    covered: set[str] = set()
+    for rule in sandbox_rule_records(rules, sandbox, sandbox_id=sandbox_id):
+        if rule.decision == decision:
+            covered.update(rule.resources)
+    return wanted.issubset(covered)
 
 
 __all__ = [

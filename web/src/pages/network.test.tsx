@@ -66,6 +66,7 @@ describe('NetworkPage — глобальная политика (T-2.6.7)', () =
   it.each([
     ['allow-all', 'разрешено всё'],
     ['balanced', 'сбалансированная'],
+    ['not_initialized', 'не инициализирована'],
     ['custom-mode', 'не определён'],
   ])('режим %s отображается как «%s»', async (mode, label) => {
     mockEmptyPage()

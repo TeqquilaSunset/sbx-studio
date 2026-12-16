@@ -405,6 +405,7 @@ CH-20…CH-25 выполнены 14.12.2026 на стенде Nexus Repository 3
 | FR-DIA-03 (журнал демона), FR-DIA-06 (карточка ошибки с выводом команды) | T-2.1.12, T-2.1.13 | `core/tests/unit/diagnostics/test_daemon_logs.py`, `web/src/features/diagnostics/use-daemon-log.test.tsx`, `DaemonLogViewer.test.tsx`, `web/e2e/real/81-daemon-log.spec.ts`; карточка ошибки — `web/src/features/shell/ErrorCard.test.tsx`, `message-text.test.ts` |
 | FR-DASH-01 (панель здоровья), FR-DASH-03 (таблица песочниц), FR-DASH-05, FR-DASH-06, FR-GEN-06 (последние операции и живое обновление), FR-GEN-12 (скрытые функции при версии вне диапазона) | T-2.1.14, T-2.1.17, T-2.1.18 | `core/tests/contract/test_sandboxes_contract.py`, `core/tests/unit/app/test_composition_serve.py` (опрос `sandbox.updated`), `web/src/features/shell/version-features.test.tsx`, `web/src/features/sandboxes/use-sandboxes.test.tsx`, `web/src/pages/overview.test.tsx`, `web/e2e/real/50-overview.spec.ts` |
 | FR-SBX-01, FR-SBX-06, FR-SBX-07 (ядро: список, карточка и порты песочниц — чтение) | T-2.5.2, T-2.5.6, T-2.5.7 (ядро) | `core/tests/contract/test_sandboxes_contract.py`, `core/tests/unit/sbx/` (разбор `ls`, `inspect`, `port ls`) |
+| FR-NET-01…07, FR-NET-10 (показ) | T-2.6.1…T-2.6.7 | `core/tests/unit/network/` (хосты, правила, журнал, операции, режим политики), `core/tests/contract/test_network_rules_contract.py`, `core/tests/unit/sbx/test_policies_commands.py`, `web/src/features/network/EffectiveHosts.test.tsx`, `SandboxRulesPanel.test.tsx`, `BlockedLogPanel.test.tsx`, `web/src/pages/network.test.tsx`, `web/e2e/real/25-network-rules.spec.ts`; на настоящем `sbx` — проба 16.12.2026 (правило действует сразу, удаление по идентификатору) |
 
 ### Вне этапа
 
@@ -600,7 +601,7 @@ NFR-SEC-06 отдельной задачи не имеет: пункты 1–6 �
 | 2.2 | T-2.2.2, T-2.2.5 | Не начаты: полные списки образов (колонки, поиск, фильтр), подсказки при сбое сборки |
 | 2.3 | T-2.3.1 | Выполнена: CH-17 повторно (`tools/checks/ch17b_build/RESULTS.md`) — отменённая сборка и загрузка тара следов не оставляют, сборочная песочница `sbx-kit-builder` остаётся запущенной; выводы внесены в справку 7.3–7.5 (камни 57–60) |
 | 2.3 | T-2.3.2…T-2.3.11 | В работе: конвейер сборки в ядре (операция `image.build`), затем прогресс ассетов, экран сборки, шаблоны и тары |
-| 2.6 | T-2.6.1…T-2.6.7 | В работе: ядро (правила песочницы, журнал отсечённых, хосты образа, операции `policy.rule`), интерфейс |
+| 2.6 | T-2.6.1…T-2.6.7 | Выполнены: хосты образа из того же сборщика, что `allow` кита; правила песочницы с операциями `policy.rule` и `policy.rule.remove`; журнал отсечённых с фильтром шума и действиями; режим глобальной политики. По ревью: сверка после команды собирает ресурсы по всем правилам (CLI заводит отдельное правило на каждый ресурс — найдено настоящей пробой); хосты образа читаются без `sbx`; разбор режима политики общий с мастером первого запуска (без политики — «не инициализирована»); подписка на журнал демона не отменяется вместе с чужой операцией. Ограничение: журнал — раздел экрана «Сеть», окна по времени нет (у `sbx policy log` только предел записей) |
 | 2.4, 2.5, 2.7, 2.8 | — | Не начаты |
 
 ## 9.8 Этап 3 «Версия 0.2» — намётка

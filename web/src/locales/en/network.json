@@ -107,6 +107,7 @@
     "modeDenyAll": "deny by default",
     "modeAllowAll": "allow all",
     "modeBalanced": "balanced",
+    "modeNotInitialized": "not initialized",
     "modeUnknown": "unknown"
   },
   "rules": {
@@ -178,7 +179,7 @@
     "refresh": "Refresh",
     "loading": "Loading the blocked log…",
     "empty": "The blocked log is empty",
-    "emptyHint": "When the policy blocks a request, the host appears here and can be allowed in one step.",
+    "emptyHint": "When the policy blocks a request, the host appears here and can be allowed in one step. The log lives in the daemon's memory and is cleared when the daemon restarts.",
     "emptyFilter": "No entries match the filter",
     "demoReadOnly": "Demo mode: rules are read-only — Allow is unavailable. Copying the host or hiding it in the log still works.",
     "tableLabel": "Blocked log",

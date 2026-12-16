@@ -211,7 +211,6 @@ def test_global_policy_from_diagnose(tmp_path: Path) -> None:
 def test_network_routes_without_client_are_503(tmp_path: Path) -> None:
     http = _app(tmp_path, client=None)
     get_paths = (
-        "/api/v1/images/opencode/hosts",
         "/api/v1/sandboxes/dotnet10/rules",
         "/api/v1/network/log",
         "/api/v1/network/policy",
@@ -228,3 +227,16 @@ def test_network_routes_without_client_are_503(tmp_path: Path) -> None:
     assert post.status_code == 503
     delete = http.delete("/api/v1/sandboxes/dotnet10/rules/rule-1", headers=PATCH_HEADERS)
     assert delete.status_code == 503
+
+
+def test_image_hosts_work_without_sbx_client(tmp_path: Path) -> None:
+    """Хосты образа считаются из библиотеки и каталога, без команд CLI (FR-GEN-10)."""
+    http = _app(tmp_path, client=None)
+    response = http.get("/api/v1/images/opencode/hosts")
+    assert response.status_code == 200
+    assert [item["host"] for item in response.json()] == [
+        "*.models.dev:443",
+        "*.opencode.ai:443",
+        "models.dev:443",
+        "opencode.ai:443",
+    ]

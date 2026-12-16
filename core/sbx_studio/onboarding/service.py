@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 from pathlib import Path
 from typing import Literal
@@ -18,6 +17,7 @@ from typing import Literal
 from pydantic import JsonValue
 
 from sbx_studio.diagnostics.health import EnvironmentHealth, HealthCheck, HealthService
+from sbx_studio.diagnostics.policy_mode import NOT_INITIALIZED, policy_mode_from_message
 from sbx_studio.library.service import LibraryService
 from sbx_studio.onboarding.state import (
     ONBOARDING_STEPS,
@@ -43,17 +43,6 @@ _logger = logging.getLogger("sbx_studio.onboarding.service")
 #: Разрешающий список настроек `settings.apply` для версии 0.1.
 ALLOWED_SETTINGS_KEYS: frozenset[str] = frozenset({"telemetry.disabled"})
 TELEMETRY_KEY = "telemetry.disabled"
-
-#: Режим политики в тексте проверки `global-network-policy`: «initialized (deny-all)».
-_POLICY_MODE_PATTERN = re.compile(r"initialized\s*\(([^)]+)\)", re.IGNORECASE)
-_POLICY_NOT_INITIALIZED_MARKERS = (
-    "not initialized",
-    "uninitialized",
-    "not configured",
-    "no policy",
-    "no global",
-)
-_POLICY_MODES = ("deny-all", "allow-all", "balanced")
 
 #: Ожидание демона после сброса политики — страховка на случай медленного подъёма:
 #: в пробе 16.12.2026 демон отвечал сразу после сброса (0,14-0,16 с).
@@ -317,23 +306,6 @@ def _policy_data(check: HealthCheck | None, report: DiagnoseReport | None) -> Js
     return "unknown"
 
 
-def policy_mode_from_message(message: str) -> str:
-    """Режим из текста проверки ``global-network-policy`` (7.3, проба v0.56)."""
-    text = message.strip()
-    lower = text.lower()
-    match = _POLICY_MODE_PATTERN.search(text)
-    if match is not None:
-        mode = match.group(1).strip()
-        if mode:
-            return mode
-    if any(marker in lower for marker in _POLICY_NOT_INITIALIZED_MARKERS):
-        return "not_initialized"
-    for mode in _POLICY_MODES:
-        if mode in lower:
-            return mode
-    return lower or "unknown"
-
-
 def _telemetry_data(check: HealthCheck | None) -> JsonValue:
     disabled: bool | None
     if check is None:
@@ -436,7 +408,7 @@ async def _run_policy_apply(
         return
 
     await _checkpoint(ctx)
-    if mode != "not_initialized":
+    if mode != NOT_INITIALIZED:
         ctx.step("reset", _step("step.policy.reset"), OpStepStatus.RUNNING)
         await ctx.log(
             f"policy mode is {mode}; running sbx policy reset --force "
