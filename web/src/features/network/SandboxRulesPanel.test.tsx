@@ -1,6 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
@@ -69,11 +75,18 @@ function renderPanel() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
-    <QueryClientProvider client={client}>
-      <SandboxRulesPanel />
-    </QueryClientProvider>,
-  )
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <SandboxRulesPanel />
+      </QueryClientProvider>
+    ),
+  })
+  const router = createRouter({
+    routeTree: rootRoute,
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  return render(<RouterProvider router={router} />)
 }
 
 function mockBase(rules: RuleView[], options: { demo?: boolean } = {}) {
@@ -256,5 +269,34 @@ describe('SandboxRulesPanel — форма', () => {
       screen.getByRole('button', { name: 'Добавить правило' }),
     ).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Удалить' })).toBeDisabled()
+  })
+
+  it('без sbx показывает объяснение и действие вместо ошибки 503', async () => {
+    vi.spyOn(api, 'listSandboxes').mockRejectedValue(
+      new ApiError(503, {
+        code: 'system.no_sbx',
+        params: {},
+        technical: 'sbx client is unavailable',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    vi.spyOn(api, 'systemStatus').mockResolvedValue({
+      demo: false,
+      sbx: null,
+      warning: { code: 'sbx.not_found', params: {} },
+    } as SystemStatus)
+    vi.spyOn(api, 'listSandboxRules').mockResolvedValue([])
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation())
+    renderPanel()
+
+    expect(
+      await screen.findByText('sbx не найден на этой машине'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Открыть мастер первого запуска' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('system.no_sbx')).not.toBeInTheDocument()
   })
 })

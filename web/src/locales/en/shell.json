@@ -93,9 +93,30 @@
     "connectionLost": "The core is restarting…",
     "connectionLostHint": "The connection will be restored automatically",
     "loadError": "Failed to load data",
-    "retry": "Retry",
-    "sbxMissing": "sbx not found",
-    "sbxMissingHint": "Check the sbx installation and path; sandbox and image details are unavailable"
+    "retry": "Retry"
+  },
+  "environment": {
+    "loading": "Checking the environment…",
+    "no_sbx": {
+      "title": "sbx is not found on this machine",
+      "description": "Install sbx and complete the first-run wizard. The library, settings and Doctor are available; sandboxes and network are not.",
+      "action": "Open the first-run wizard"
+    },
+    "daemon_down": {
+      "title": "The sbx daemon is not responding",
+      "description": "Start the sbx daemon or check the state again. Until it responds, sandboxes, network and the daemon log are unavailable.",
+      "retry": "Check again",
+      "openDoctor": "Open Doctor"
+    },
+    "no_auth": {
+      "title": "Not signed in to Docker",
+      "description": "Sign in to Docker. Without authorization, sections that need sbx are unavailable.",
+      "action": "Sign in"
+    },
+    "strip": {
+      "text": "Limited mode: sbx not found",
+      "action": "What to do"
+    }
   },
   "theme": {
     "light": "Light",

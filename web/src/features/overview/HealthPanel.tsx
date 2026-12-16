@@ -22,11 +22,8 @@ import { useLocale } from '@/shared/lib/language'
 import { Banner } from '@/shared/ui/banner'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
-import {
-  ErrorCard,
-  LoadingState,
-  SbxMissingState,
-} from '@/features/shell/states'
+import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { ErrorCard, LoadingState } from '@/features/shell/states'
 
 const PANEL_CHECK_IDS = [
   'sbx-version',
@@ -293,7 +290,6 @@ function errorBodyOf(error: unknown) {
 
 export function HealthPanel() {
   const { t } = useTranslation('overview')
-  const navigate = useNavigate()
   const titleId = useId()
   const health = useHealth()
   const verifiedVersion = useVerifiedVersion()
@@ -320,21 +316,7 @@ export function HealthPanel() {
       ) : null}
       {data ? (
         <>
-          {data.sbx === null ? (
-            <SbxMissingState
-              action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    void navigate({ to: '/settings' })
-                  }}
-                >
-                  {t('sbxMissingAction')}
-                </Button>
-              }
-            />
-          ) : null}
+          {data.sbx === null ? <EnvironmentNotice kind="no_sbx" /> : null}
           {data.sbx?.verified === false ? (
             <VersionWarning
               version={data.sbx.clientVersion ?? '—'}

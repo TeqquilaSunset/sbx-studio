@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
-import { api } from '@/shared/api'
+import { ApiError, api } from '@/shared/api'
 import type {
   EnvironmentHealth,
   HealthCheck,
@@ -20,6 +20,7 @@ import type {
   SandboxInfo,
   SandboxSummary,
 } from '@/shared/api/domains/sandboxes'
+import type { SystemStatus } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 const FREE_BYTES = 12_777_527_705 // 11,9 ГБ
@@ -78,6 +79,35 @@ function healthFixture(
     summary: { ok: 8, warn: 0, fail: 0, unknown: 0, skipped: 0 },
     ...overrides,
   }
+}
+
+function systemStatus(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo: false,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.56.0',
+      serverVersion: 'v0.56.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+    ...overrides,
+  }
+}
+
+function apiError(status: number, code: string, params = {}) {
+  return new ApiError(status, {
+    code,
+    params,
+    technical: 'mock failure',
+    details: [],
+    hints: [],
+    output: '',
+  })
 }
 
 function sandbox(overrides: Partial<SandboxSummary> = {}): SandboxSummary {
@@ -290,6 +320,25 @@ describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
       screen.getByRole('button', { name: 'Повторить' }),
     ).toBeInTheDocument()
   })
+
+  it('без sbx: панель здоровья показывает объяснение и ведёт в мастер первого запуска', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture({ sbx: null }))
+    const router = renderOverview()
+
+    const panel = await screen.findByRole('region', { name: 'Окружение' })
+    expect(
+      await within(panel).findByText('sbx не найден на этой машине'),
+    ).toBeInTheDocument()
+    await user.click(
+      within(panel).getByRole('button', {
+        name: 'Открыть мастер первого запуска',
+      }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/onboarding')
+    })
+  })
 })
 
 describe('OverviewPage — песочницы (T-2.1.17)', () => {
@@ -396,6 +445,117 @@ describe('OverviewPage — песочницы (T-2.1.17)', () => {
     }
     expect(calls).toBe(10)
     expect(maxActive).toBeLessThanOrEqual(3)
+  })
+  it.each([
+    [
+      'no_sbx',
+      'sbx не найден на этой машине',
+      'Открыть мастер первого запуска',
+    ],
+    ['daemon_down', 'Демон sbx не отвечает', 'Перепроверить'],
+    ['no_auth', 'Нет входа в Docker', 'Войти'],
+  ] as const)(
+    'ограниченное окружение %s: объяснение и действие вместо ошибки 503',
+    async (kind, title, action) => {
+      const user = userEvent.setup()
+      if (kind === 'no_sbx') {
+        vi.spyOn(api, 'systemStatus').mockResolvedValue(
+          systemStatus({
+            sbx: null,
+            warning: { code: 'sbx.not_found', params: {} },
+          }),
+        )
+        vi.spyOn(api, 'getHealth').mockResolvedValue(
+          healthFixture({ sbx: null }),
+        )
+        vi.spyOn(api, 'listSandboxes').mockRejectedValue(
+          apiError(503, 'system.no_sbx'),
+        )
+      } else {
+        const health = healthFixture()
+        health.checks = health.checks.map((item) => {
+          if (kind === 'daemon_down' && item.id === 'daemon') {
+            return check(
+              'daemon',
+              'fail',
+              { code: 'health.detail.daemon_down' },
+              {
+                problem: {
+                  code: 'health.problem.daemon_down',
+                  params: { state: 'stopped' },
+                },
+              },
+            )
+          }
+          if (kind === 'no_auth' && item.id === 'auth') {
+            return check(
+              'auth',
+              'fail',
+              { code: 'health.detail.auth_required' },
+              {
+                problem: { code: 'health.problem.auth_required', params: {} },
+              },
+            )
+          }
+          return item
+        })
+        vi.spyOn(api, 'systemStatus').mockResolvedValue(systemStatus())
+        vi.spyOn(api, 'getHealth').mockResolvedValue(health)
+        vi.spyOn(api, 'listSandboxes').mockRejectedValue(
+          apiError(503, 'sbx.command_failed', { exitCode: 1 }),
+        )
+      }
+      const router = renderOverview()
+
+      const section = await screen.findByRole('region', {
+        name: 'Песочницы',
+      })
+      expect(await within(section).findByText(title)).toBeInTheDocument()
+      const button = within(section).getByRole('button', { name: action })
+      expect(button).toBeInTheDocument()
+      expect(
+        within(section).queryByText('system.no_sbx'),
+      ).not.toBeInTheDocument()
+      if (kind === 'daemon_down') {
+        expect(
+          within(section).getByRole('link', { name: 'Открыть Доктора' }),
+        ).toHaveAttribute('href', '/diagnostics')
+      }
+      await user.click(button)
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(
+          kind === 'no_sbx'
+            ? '/onboarding'
+            : kind === 'no_auth'
+              ? '/login'
+              : '/',
+        )
+      })
+    },
+  )
+
+  it('при исправном окружении ошибка 503 sbx.command_failed показывается как раньше', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(systemStatus())
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    vi.spyOn(api, 'listSandboxes').mockRejectedValue(
+      apiError(503, 'sbx.command_failed', { exitCode: 1 }),
+    )
+    renderOverview()
+
+    const section = await screen.findByRole('region', { name: 'Песочницы' })
+    expect(
+      await within(section).findByText(
+        'Не удалось прочитать список песочниц',
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText('sbx завершился с ошибкой (код 1)'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByText('Демон sbx не отвечает'),
+    ).not.toBeInTheDocument()
   })
 })
 

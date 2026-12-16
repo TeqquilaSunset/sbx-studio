@@ -282,18 +282,33 @@ function mockDemoError(): ApiError {
 export interface MockNetworkRulesOptions {
   /** Текущий список скрытых хостов из настроек приложения */
   hiddenHosts?: () => string[]
+  /** Ограниченный режим e2e: sbx не найден — маршрутам правилам и журналу 503 */
+  noSbx?: boolean
+}
+
+function mockNoSbxError(): ApiError {
+  return new ApiError(503, {
+    code: 'system.no_sbx',
+    params: {},
+    technical: 'sbx client is unavailable',
+    details: [],
+    hints: [],
+    output: '',
+  })
 }
 
 /** Домен сети без ядра: данные записей policy-ls/policy-log в памяти */
 export function createMockNetworkRulesApi(
   options: MockNetworkRulesOptions = {},
 ): NetworkRulesApi {
+  const noSbx = options.noSbx ?? false
   return {
     async listImageHosts(imageId) {
       return (MOCK_HOSTS[imageId] ?? []).map((entry) => ({ ...entry }))
     },
 
     async listSandboxRules(sandbox) {
+      if (noSbx) throw mockNoSbxError()
       return (MOCK_RULES[sandbox] ?? []).map((rule) => ({
         ...rule,
         resources: [...rule.resources],
@@ -304,14 +319,17 @@ export function createMockNetworkRulesApi(
     },
 
     async createSandboxRule() {
+      if (noSbx) throw mockNoSbxError()
       throw mockDemoError()
     },
 
     async removeSandboxRule() {
+      if (noSbx) throw mockNoSbxError()
       throw mockDemoError()
     },
 
     async getNetworkLog(query = {}) {
+      if (noSbx) throw mockNoSbxError()
       const hidden = options.hiddenHosts?.() ?? []
       const sandbox = query.sandbox
       const showHidden = query.showHidden ?? false
@@ -331,6 +349,7 @@ export function createMockNetworkRulesApi(
     },
 
     async getGlobalPolicy() {
+      if (noSbx) throw mockNoSbxError()
       return { mode: 'deny-all', source: 'diagnose' }
     },
   }

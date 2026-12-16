@@ -1,5 +1,6 @@
-// Тесты общих состояний (T-1.8.6): «sbx не найден», «Нет входа» с повторной
-// проверкой, загрузка со скелетом и сообщением о медленной загрузке.
+// Тесты общих состояний (T-1.8.6): «Нет входа» с повторной проверкой,
+// загрузка со скелетом и сообщением о медленной загрузке. «sbx не найден»
+// переехал в EnvironmentNotice (T-2.1.15).
 
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -8,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import { i18n } from '@/app/i18n'
 
-import { LoadingState, NotAuthorizedState, SbxMissingState } from './states'
+import { LoadingState, NotAuthorizedState } from './states'
 
 afterEach(async () => {
   await i18n.changeLanguage('ru')
@@ -16,28 +17,6 @@ afterEach(async () => {
 })
 
 describe('Общие состояния (T-1.8.6)', () => {
-  it('«sbx не найден»: баннер с подсказкой и действием (FR-GEN-10)', async () => {
-    const user = userEvent.setup()
-    let clicked = false
-    render(
-      <SbxMissingState
-        action={
-          <button type="button" onClick={() => (clicked = true)}>
-            Открыть настройки
-          </button>
-        }
-      />,
-    )
-    expect(screen.getByText('sbx не найден')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'Проверьте установку и путь к sbx; сведения о песочницах и образах недоступны',
-      ),
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Открыть настройки' }))
-    expect(clicked).toBe(true)
-  })
-
   it('«Нет входа»: пояснение, код и кнопка повторной проверки (6.7)', async () => {
     const user = userEvent.setup()
     let checks = 0

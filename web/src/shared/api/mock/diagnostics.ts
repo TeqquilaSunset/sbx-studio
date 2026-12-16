@@ -1,7 +1,9 @@
 // Домен «Доктор» для режима-заглушки: состояние окружения и отчёт diagnose
 // в памяти. Строки подобраны так, чтобы экран показывал и норму, и отклонение
 // с действием; «Проверить снова» обновляет только момент проверки.
+// Сценарий e2e `no_sbx` отдаёт отчёт без sbx и ошибки маршрутов журнала/diagnose.
 
+import { ApiError } from '../errors'
 import type {
   DaemonLogTail,
   DiagnoseReport,
@@ -200,22 +202,63 @@ function mockChecks(): HealthCheck[] {
   ]
 }
 
-function mockHealth(cached: boolean): EnvironmentHealth {
-  const checks = mockChecks()
+/** Зависящие от sbx проверки в ограниченном режиме — «нет sbx» */
+const NO_SBX_CHECKS = new Set([
+  'sbx-version',
+  'daemon',
+  'auth',
+  'virtualization',
+  'policy',
+  'telemetry',
+  'ssh',
+  'build-sandboxes',
+  'proxy',
+])
+
+function noSbxChecks(): HealthCheck[] {
+  return mockChecks().map((check) => {
+    if (check.id === 'sbx-path') {
+      return {
+        ...check,
+        status: 'fail',
+        detail: { code: 'health.detail.sbx_path_missing', params: {} },
+        problem: { code: 'health.problem.sbx_path_missing', params: {} },
+        action: { code: 'health.action.open_onboarding', params: {} },
+        diagnoseId: null,
+      }
+    }
+    if (NO_SBX_CHECKS.has(check.id)) {
+      return {
+        ...check,
+        status: 'unknown',
+        detail: { code: 'health.check.no_sbx', params: {} },
+        problem: null,
+        action: null,
+        diagnoseId: null,
+      }
+    }
+    return check
+  })
+}
+
+function mockHealth(cached: boolean, noSbx = false): EnvironmentHealth {
+  const checks = noSbx ? noSbxChecks() : mockChecks()
   const count = (status: HealthCheck['status']) =>
     checks.filter((check) => check.status === status).length
   return {
     checkedAt: new Date().toISOString(),
     cached,
-    sbx: {
-      found: true,
-      path: 'C:/sbx-demo/bin/sbx.exe',
-      clientVersion: 'v0.56.0',
-      daemonState: 'running',
-      daemonVersion: 'v0.56.0',
-      verified: true,
-      verifiedRange: '0.55.2-0.56.0',
-    },
+    sbx: noSbx
+      ? null
+      : {
+          found: true,
+          path: 'C:/sbx-demo/bin/sbx.exe',
+          clientVersion: 'v0.56.0',
+          daemonState: 'running',
+          daemonVersion: 'v0.56.0',
+          verified: true,
+          verifiedRange: '0.55.2-0.56.0',
+        },
     checks,
     summary: {
       ok: count('ok'),
@@ -266,22 +309,55 @@ const MOCK_DIAGNOSE: DiagnoseReport = {
   checkedAt: new Date().toISOString(),
 }
 
+export interface MockDiagnosticsOptions {
+  /** Ограниченный режим e2e: sbx не найден */
+  noSbx?: boolean
+}
+
+function mockUnavailable(status: number, code: string, technical: string) {
+  return new ApiError(status, {
+    code,
+    params: {},
+    technical,
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
 /** Домен «Доктор» без ядра: фиксированные данные в памяти */
-export function createMockDiagnosticsApi(): DiagnosticsApi {
+export function createMockDiagnosticsApi(
+  options: MockDiagnosticsOptions = {},
+): DiagnosticsApi {
+  const noSbx = options.noSbx ?? false
   return {
     async getHealth() {
-      return mockHealth(false)
+      return mockHealth(false, noSbx)
     },
 
     async refreshHealth() {
-      return mockHealth(false)
+      return mockHealth(false, noSbx)
     },
 
     async getDiagnoseReport() {
+      if (noSbx) {
+        throw mockUnavailable(
+          503,
+          'diagnose.unavailable',
+          'mock: diagnose requires the sbx client',
+        )
+      }
       return { ...MOCK_DIAGNOSE, checkedAt: new Date().toISOString() }
     },
 
     async getDaemonLogTail(maxLines?: number): Promise<DaemonLogTail> {
+      if (noSbx) {
+        throw mockUnavailable(
+          503,
+          'daemon_logs.unavailable',
+          'mock: daemon log tail requires the sbx client',
+        )
+      }
       const limit = maxLines ?? 1000
       const lines = MOCK_LOG_LINES.slice(
         0,

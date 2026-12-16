@@ -429,6 +429,8 @@ interface MockTestHook {
 declare global {
   interface Window {
     sbxMock?: MockTestHook
+    /** Тестовый хук e2e: сценарий заглушки, читается до загрузки приложения */
+    sbxMockEnvironment?: 'no_sbx'
   }
 }
 
@@ -442,7 +444,14 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     store.set(op.id, { op: cloneOp(op), lines, streaming: false })
   }
 
-  const status: SystemStatus = {
+  // Тестовый хук e2e (только режим-заглушка): ограниченный режим без sbx.
+  // Статус в нём не демо — иначе интерфейс считал бы окружение исправным.
+  const noSbx =
+    import.meta.env.VITE_API_MODE === 'mock' &&
+    typeof window !== 'undefined' &&
+    window.sbxMockEnvironment === 'no_sbx'
+
+  const baseStatus: SystemStatus = {
     version: '0.1.0',
     demo: true,
     pid: 4242,
@@ -456,6 +465,14 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     warning: null,
     devOrigin: null,
   }
+  const status: SystemStatus = noSbx
+    ? {
+        ...baseStatus,
+        demo: false,
+        sbx: null,
+        warning: { code: 'sbx.not_found', params: {} },
+      }
+    : baseStatus
 
   let connection: MockEventsConnection | null = null
   const login = createMockLoginApi({
@@ -857,10 +874,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     mode: 'mock',
 
     // Домен «Доктор»: фиксированные данные в памяти (mock/diagnostics.ts)
-    ...createMockDiagnosticsApi(),
+    ...createMockDiagnosticsApi({ noSbx }),
 
     // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти
-    ...createMockSandboxesApi(),
+    ...createMockSandboxesApi({ noSbx }),
     // Домен «Мастер первого запуска»: состояние в настройках заглушки
     ...onboardingMock,
     // Домен конвейера сборки образа: сборка, отчёт, предпроверка
@@ -869,6 +886,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({
       hiddenHosts: () => settingsStore.hiddenHosts ?? [],
+      noSbx,
     }),
 
     getCatalog: catalogDomain.getCatalog,

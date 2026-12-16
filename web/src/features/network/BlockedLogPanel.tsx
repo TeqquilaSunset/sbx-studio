@@ -18,6 +18,8 @@ import {
   useUpdateSettings,
 } from '@/shared/api/queries'
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
+import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
+import { useEnvironment } from '@/features/shell/use-environment'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { copyText } from '@/shared/lib/clipboard'
 import { formatDate, formatNumber, formatTime } from '@/shared/lib/format'
@@ -70,6 +72,7 @@ export function BlockedLogPanel() {
   const settings = useSettings()
   const updateSettings = useUpdateSettings()
   const status = useSystemStatus()
+  const environment = useEnvironment()
   const demo = status.data?.demo ?? false
 
   const [sandbox, setSandbox] = useState('')
@@ -143,6 +146,13 @@ export function BlockedLogPanel() {
         setCopiedHost((current) => (current === host ? null : current))
       }, 2_000)
     }
+  }
+
+  if (environment.kind === 'loading') {
+    return <LoadingState label={t('log.loading')} />
+  }
+  if (environment.kind !== 'ok') {
+    return <EnvironmentNotice kind={environment.kind} />
   }
 
   return (

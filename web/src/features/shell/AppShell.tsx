@@ -4,7 +4,7 @@
 // — переходы, отмена операции, тема и язык — регистрируются в реестре.
 
 import { useEffect, useRef } from 'react'
-import { Outlet, useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
@@ -30,6 +30,7 @@ import { CommandPalette } from './CommandPalette'
 import { useShellUi } from './shell-ui-state'
 import { useAppearanceActions } from '@/features/settings/use-appearance'
 import { useCancelOperation } from '@/features/operations/use-operations'
+import { useEnvironment } from './use-environment'
 import './shell.css'
 
 export function AppShell() {
@@ -43,6 +44,7 @@ export function AppShell() {
   const cancel = useCancelOperation()
   const { resolvedTheme } = useTheme()
   const appearance = useAppearanceActions()
+  const environment = useEnvironment()
   const authorized = session.data?.authorized ?? null
   const onboarding = useOnboarding(authorized === true)
   const firstLaunchHandledRef = useRef(false)
@@ -191,6 +193,21 @@ export function AppShell() {
       <SidebarNav />
       <div className="sbx-main-col">
         <TopBar />
+        {environment.kind === 'no_sbx' ? (
+          <div
+            className="sbx-banner bg-surface-2"
+            role="status"
+            data-testid="limited-mode-strip"
+          >
+            <span>{t('environment.strip.text')}</span>
+            <Link
+              to="/onboarding"
+              className="ml-auto text-sm underline underline-offset-2 hover:text-fg-muted"
+            >
+              {t('environment.strip.action')}
+            </Link>
+          </div>
+        ) : null}
         <ConnectionLostBanner />
         <main id="sbx-main" tabIndex={-1} className="sbx-content">
           {session.isPending ? (
