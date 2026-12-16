@@ -1,0 +1,161 @@
+"""Служба песочниц: подача операций и синхронные действия с портами (пакет 2.5).
+
+Операции ``sandbox.create``, ``sandbox.start``, ``sandbox.stop`` и
+``sandbox.remove`` подаются в двигатель; обработчики — в ``operations.py``.
+Публикация и отмена портов — короткие синхронные вызовы адаптера (вызываются
+из маршрутов в потоке), проверка доступности — запрос ядра к своей машине.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+
+from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.models import Operation
+from sbx_studio.sandboxes.operations import run_create, run_remove, run_start, run_stop
+from sbx_studio.sandboxes.ports import port_publish_spec, port_unpublish_spec
+from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.models import PortMapping
+from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.text import Localized
+from sbx_studio.store.settings import SettingsStore
+
+
+class SandboxService:
+    """Служба песочниц: операции действий и порты поверх адаптера ``sbx``."""
+
+    def __init__(
+        self,
+        client: SbxApi | None,
+        engine: OperationEngine,
+        settings: SettingsStore,
+    ) -> None:
+        self._client = client
+        self._engine = engine
+        self._settings = settings
+
+    @property
+    def client(self) -> SbxApi | None:
+        return self._client
+
+    @property
+    def engine(self) -> OperationEngine:
+        return self._engine
+
+    @property
+    def settings(self) -> SettingsStore:
+        return self._settings
+
+    def require_client(self) -> SbxApi:
+        if self._client is None:
+            raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+        return self._client
+
+    # --- операции -------------------------------------------------------------
+
+    def submit_create(
+        self,
+        name: str,
+        *,
+        template: str | None = None,
+        agent: str = "shell",
+        workspaces: Sequence[str] = (),
+        env: Mapping[str, str] | None = None,
+        cpus: int | None = None,
+        memory: str | None = None,
+        publish: Sequence[str] = (),
+    ) -> Operation:
+        """Подать операцию ``sandbox.create`` (без класса очереди: разные имена)."""
+        self.require_client()
+        items = list(workspaces)
+        variables = dict(env or {})
+        specs = list(publish)
+        return self._engine.submit(
+            lambda ctx: run_create(
+                ctx,
+                self,
+                name,
+                template=template,
+                agent=agent,
+                workspaces=items,
+                env=variables,
+                cpus=cpus,
+                memory=memory,
+                publish=specs,
+            ),
+            type="sandbox.create",
+            title=Localized(code="op.sandbox.create", params={"name": name}),
+            object=name,
+        )
+
+    def submit_start(self, name: str) -> Operation:
+        """Подать операцию ``sandbox.start`` (класс очереди ``sandbox:<имя>``)."""
+        self.require_client()
+        return self._engine.submit(
+            lambda ctx: run_start(ctx, self, name),
+            type="sandbox.start",
+            title=Localized(code="op.sandbox.start", params={"name": name}),
+            object=name,
+        )
+
+    def submit_stop(self, name: str, *, restart: bool = False) -> Operation:
+        """Подать операцию ``sandbox.stop``; при ``restart`` — ещё и запуск."""
+        self.require_client()
+        if restart:
+            title = Localized(code="op.sandbox.restart", params={"name": name})
+        else:
+            title = Localized(code="op.sandbox.stop", params={"name": name})
+        return self._engine.submit(
+            lambda ctx: run_stop(ctx, self, name, restart=restart),
+            type="sandbox.stop",
+            title=title,
+            object=name,
+        )
+
+    def submit_restart(self, name: str) -> Operation:
+        """Подать перезапуск: остановка и запуск одной операцией ``sandbox.stop``."""
+        return self.submit_stop(name, restart=True)
+
+    def submit_remove(
+        self,
+        name: str,
+        *,
+        confirm_name: str | None = None,
+        force: bool = False,
+    ) -> Operation:
+        """Подать операцию ``sandbox.remove`` (удаление через ``sbx rm --force``)."""
+        self.require_client()
+        return self._engine.submit(
+            lambda ctx: run_remove(ctx, self, name, confirm_name=confirm_name, force=force),
+            type="sandbox.remove",
+            title=Localized(code="op.sandbox.remove", params={"name": name}),
+            object=name,
+        )
+
+    # --- порты (синхронные вызовы CLI, маршрут уводит их в поток) -------------
+
+    def publish_port(
+        self,
+        name: str,
+        *,
+        sandbox_port: int,
+        host_port: int | None = None,
+        protocol: str | None = None,
+    ) -> list[PortMapping]:
+        """Опубликовать порт с привязкой только к ``127.0.0.1``."""
+        client = self.require_client()
+        spec = port_publish_spec(sandbox_port, host_port, protocol)
+        return client.publish_port(name, spec)
+
+    def unpublish_port(self, name: str, host_port: int) -> list[PortMapping]:
+        """Отменить публикацию порта хоста по текущему списку ``port ls``."""
+        client = self.require_client()
+        ports = client.list_ports(name)
+        mapping = next((item for item in ports if item.host_port == host_port), None)
+        if mapping is None:
+            # Публикации с таким портом хоста нет — список остаётся прежним.
+            return ports
+        return client.unpublish_port(name, port_unpublish_spec(mapping))
+
+
+__all__ = ["SandboxService"]

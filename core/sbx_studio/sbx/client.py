@@ -29,6 +29,7 @@ from sbx_studio.platform.processes import (
 from sbx_studio.sbx.commands.build import BuildApi, BuildCommands
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsApi, DiagnosticsCommands
 from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
+from sbx_studio.sbx.commands.sandboxes import SandboxesApi, SandboxesCommands
 from sbx_studio.sbx.commands.setup import SetupApi, SetupCommands
 from sbx_studio.sbx.models import (
     DiagnoseReport,
@@ -119,13 +120,14 @@ def kit_validate_args(path: str, *, offline: bool = False) -> list[str]:
     return args
 
 
-class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, Protocol):
+class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, Protocol):
     """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``.
 
     Команды ранних экранов объявлены здесь; команды диагностики добавлены
     примесью ``DiagnosticsApi`` (пакет ``sbx/commands``, T-2.1.10), команды
     настройки окружения — примесью ``SetupApi`` (онбординг, FR-ONB-05/06),
-    команды конвейера сборки — примесью ``BuildApi`` (T-2.3.3).
+    команды конвейера сборки — примесью ``BuildApi`` (T-2.3.3), команды
+    песочниц — примесью ``SandboxesApi`` (T-2.5.3/5/7).
     """
 
     def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
@@ -166,14 +168,17 @@ class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, Protocol):
         """Отменяет все идущие сейчас команды; возвращает число отменённых."""
 
 
-class SbxClient(SetupCommands, DiagnosticsCommands, PoliciesCommands, BuildCommands):
+class SbxClient(
+    SetupCommands, DiagnosticsCommands, PoliciesCommands, BuildCommands, SandboxesCommands
+):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
 
     Идущие команды запоминаются, чтобы потребитель мог отменить их
     ``cancel_active`` (10.5.3: длительные команды — без таймаута, но с отменой).
     Команды диагностики добавлены примесью ``DiagnosticsCommands``, команды
     настройки окружения — примесью ``SetupCommands``, команды конвейера
-    сборки — примесью ``BuildCommands``.
+    сборки — примесью ``BuildCommands``, команды песочниц — примесью
+    ``SandboxesCommands``.
     """
 
     def __init__(

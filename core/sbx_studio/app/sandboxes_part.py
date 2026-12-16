@@ -1,8 +1,8 @@
-"""Сборка части «Песочницы»: роутер чтения списка, карточки и портов.
+"""Сборка части «Песочницы»: чтение списка, карточки и портов, действия и порты.
 
-Корень композиции вызывает ``build_sandboxes_part(client)`` и подключает
-роутер с префиксом версии. Без клиента ``sbx`` (демо без записей) роутер
-остаётся на месте и отвечает 503 с кодом ``system.no_sbx``.
+Корень композиции вызывает ``build_sandboxes_part(client, engine=…, settings=…)``
+и подключает роутер с префиксом версии. Без клиента ``sbx`` (демо без записей)
+роутер остаётся на месте и отвечает 503 с кодом ``system.no_sbx``.
 """
 
 from __future__ import annotations
@@ -11,20 +11,34 @@ from dataclasses import dataclass
 
 from fastapi import APIRouter
 
+from sbx_studio.api.sandbox_actions import build_sandbox_actions_router
 from sbx_studio.api.sandboxes import build_sandboxes_router
+from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.sandboxes.service import SandboxService
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.store.settings import SettingsStore
 
 
 @dataclass
 class SandboxesPart:
-    """Часть «Песочницы»: роутер для каркаса API."""
+    """Часть «Песочницы»: служба действий и роутер для каркаса API."""
 
+    service: SandboxService
     router: APIRouter
 
 
-def build_sandboxes_part(client: SbxApi | None) -> SandboxesPart:
-    """Собирает роутер песочниц поверх адаптера ``sbx`` (только чтение)."""
-    return SandboxesPart(router=build_sandboxes_router(client))
+def build_sandboxes_part(
+    client: SbxApi | None,
+    *,
+    engine: OperationEngine,
+    settings: SettingsStore,
+) -> SandboxesPart:
+    """Собирает роутер песочниц и службу действий поверх адаптера ``sbx``."""
+    service = SandboxService(client, engine, settings)
+    router = APIRouter()
+    router.include_router(build_sandboxes_router(client))
+    router.include_router(build_sandbox_actions_router(service))
+    return SandboxesPart(service=service, router=router)
 
 
 __all__ = ["SandboxesPart", "build_sandboxes_part"]

@@ -30,6 +30,7 @@ from sbx_studio.sbx.client import (
 from sbx_studio.sbx.commands.build import BuildFake
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
 from sbx_studio.sbx.commands.policies import PoliciesFake
+from sbx_studio.sbx.commands.sandboxes import SandboxesFake
 from sbx_studio.sbx.commands.setup import SetupFake
 from sbx_studio.sbx.fixtures import RecordStore, SbxRecord
 from sbx_studio.sbx.models import (
@@ -70,13 +71,14 @@ STREAM_MARKER_PREFIX = "stream"
 STREAM_DEFAULT_LINES = 10
 
 
-class FakeSbx(SetupFake, DiagnosticsFake, PoliciesFake, BuildFake):
+class FakeSbx(SetupFake, DiagnosticsFake, PoliciesFake, BuildFake, SandboxesFake):
     """Отвечает как CLI из записей; конструктор повторяет настройки записи.
 
     Команды диагностики добавлены примесью ``DiagnosticsFake`` (T-2.1.10),
     команды настройки окружения — примесью ``SetupFake`` (записей нет —
     ``sbx.demo_no_record``), команды сборки — примесью ``BuildFake``
-    (имитация сборки, проверок и шаблона).
+    (имитация сборки, проверок и шаблона), команды песочниц — примесью
+    ``SandboxesFake`` (записей нет — ``sbx.demo_no_record``).
     """
 
     def __init__(

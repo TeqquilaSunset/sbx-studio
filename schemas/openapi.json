@@ -1204,6 +1204,43 @@
             }
           }
         }
+      },
+      "post": {
+        "summary": "Create Sandbox",
+        "description": "Подать операцию создания песочницы (``sandbox.create``).",
+        "operationId": "create_sandbox_api_v1_sandboxes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/sandboxes/{name}": {
@@ -1271,6 +1308,354 @@
                     "$ref": "#/components/schemas/PortMapping"
                   },
                   "title": "Response Read Sandbox Ports Api V1 Sandboxes  Name  Ports Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Publish Sandbox Port",
+        "description": "Опубликовать порт на 127.0.0.1; ошибка CLI — телом ErrorBody.",
+        "operationId": "publish_sandbox_port_api_v1_sandboxes__name__ports_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxPortRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortMapping"
+                  },
+                  "title": "Response Publish Sandbox Port Api V1 Sandboxes  Name  Ports Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/start": {
+      "post": {
+        "summary": "Start Sandbox",
+        "description": "Подать операцию запуска песочницы (``sandbox.start``).",
+        "operationId": "start_sandbox_api_v1_sandboxes__name__start_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/stop": {
+      "post": {
+        "summary": "Stop Sandbox",
+        "description": "Подать операцию остановки песочницы (``sandbox.stop``).",
+        "operationId": "stop_sandbox_api_v1_sandboxes__name__stop_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SandboxStopRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/restart": {
+      "post": {
+        "summary": "Restart Sandbox",
+        "description": "Подать операцию перезапуска песочницы (``sandbox.stop`` с restart).",
+        "operationId": "restart_sandbox_api_v1_sandboxes__name__restart_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/remove": {
+      "post": {
+        "summary": "Remove Sandbox",
+        "description": "Подать операцию удаления песочницы (``sandbox.remove``).",
+        "operationId": "remove_sandbox_api_v1_sandboxes__name__remove_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SandboxRemoveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/ports/{host_port}": {
+      "delete": {
+        "summary": "Unpublish Sandbox Port",
+        "description": "Отменить публикацию порта хоста; возвращает оставшиеся публикации.",
+        "operationId": "unpublish_sandbox_port_api_v1_sandboxes__name__ports__host_port__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "host_port",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Host Port"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PortMapping"
+                  },
+                  "title": "Response Unpublish Sandbox Port Api V1 Sandboxes  Name  Ports  Host Port  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/ports/{host_port}/check": {
+      "get": {
+        "summary": "Check Sandbox Port",
+        "description": "Проверить доступность ``http://127.0.0.1:<host_port>/`` (таймаут 3 с).",
+        "operationId": "check_sandbox_port_api_v1_sandboxes__name__ports__host_port__check_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "host_port",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Host Port"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortCheck"
                 }
               }
             }
@@ -3949,6 +4334,43 @@
         "title": "PolicyLogView",
         "description": "Журнал для экрана: разрешённые и отсечённые записи, число скрытых обращений."
       },
+      "PortCheck": {
+        "properties": {
+          "reachable": {
+            "type": "boolean",
+            "title": "Reachable"
+          },
+          "statusCode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statuscode"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reachable"
+        ],
+        "title": "PortCheck",
+        "description": "Итог проверки доступности порта на хосте."
+      },
       "PortMapping": {
         "properties": {
           "hostIp": {
@@ -4217,6 +4639,79 @@
         "title": "RuleView",
         "description": "Строка таблицы правил песочницы: решение, ресурсы, источник, действия."
       },
+      "SandboxCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "workspaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Workspaces"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Env"
+          },
+          "cpus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpus"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory"
+          },
+          "publish": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Publish"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SandboxCreateRequest",
+        "description": "Тело POST /sandboxes: источник, имя, папки, ресурсы, переменные, порты."
+      },
       "SandboxInfo": {
         "properties": {
           "id": {
@@ -4436,6 +4931,86 @@
         ],
         "title": "SandboxInfo",
         "description": "Подробности песочницы (``sbx inspect ИМЯ --format json``)."
+      },
+      "SandboxPortRequest": {
+        "properties": {
+          "sandboxPort": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Sandboxport"
+          },
+          "hostPort": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65535.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostport"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tcp",
+                  "udp"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sandboxPort"
+        ],
+        "title": "SandboxPortRequest",
+        "description": "Тело POST /sandboxes/{name}/ports: порт песочницы, порт хоста и протокол."
+      },
+      "SandboxRemoveRequest": {
+        "properties": {
+          "confirmName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmname"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SandboxRemoveRequest",
+        "description": "Тело POST /sandboxes/{name}/remove: подтверждение имени и признак силы."
+      },
+      "SandboxStopRequest": {
+        "properties": {
+          "restart": {
+            "type": "boolean",
+            "title": "Restart"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SandboxStopRequest",
+        "description": "Тело POST /sandboxes/{name}/stop: перезапуск вместо простой остановки."
       },
       "SandboxSummary": {
         "properties": {

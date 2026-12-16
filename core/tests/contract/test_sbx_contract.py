@@ -377,3 +377,83 @@ def test_fake_tool_exit_code_null_is_an_error_like_fakesbx(tmp_path: Path) -> No
 
     assert result.returncode != 0
     assert b"interrupted" in result.stderr
+
+
+# --- команды песочниц через настоящий бегунок (T-2.5.3/5/7/11) ---------------
+
+
+def test_create_sandbox_from_template_through_real_runner(tmp_path: Path) -> None:
+    """Шаблонная форма ``create --name … --template … --pull never`` разбирается подделкой."""
+    _record(
+        tmp_path,
+        "create-demo.json",
+        [
+            "create",
+            "--name",
+            "demo",
+            "--template",
+            "docker.io/library/demo:1.0.0",
+            "--pull",
+            "never",
+            "shell",
+        ],
+    )
+    _record(
+        tmp_path,
+        "inspect-demo.json",
+        ["inspect", "demo", "--format", "json"],
+        stdout=json.dumps({"name": "demo", "agent": "shell", "state": "running"}),
+    )
+
+    info = _client(tmp_path).create_sandbox("demo", template="docker.io/library/demo:1.0.0")
+
+    assert info.name == "demo"
+    assert info.state == "running"
+    assert info.agent == "shell"
+
+
+def test_start_sandbox_runs_detached_through_real_runner(tmp_path: Path) -> None:
+    """Запуск остановленной песочницы: ``run --name … --detach``."""
+    _record(tmp_path, "run-demo.json", ["run", "--name", "demo", "--detach"], stdout="")
+    lines: list[tuple[str, str]] = []
+
+    _client(tmp_path).start_sandbox(
+        "demo", on_output=lambda stream, text: lines.append((stream, text))
+    )
+
+    assert ("stdout", "Started sandbox demo") in lines
+
+
+def test_publish_and_unpublish_port_through_real_runner(tmp_path: Path) -> None:
+    payload = json.dumps(
+        [
+            {
+                "host_ip": "127.0.0.1",
+                "host_port": 14096,
+                "sandbox_port": 4096,
+                "protocol": "tcp4",
+                "inactive": False,
+            }
+        ]
+    )
+    _record(
+        tmp_path,
+        "port-publish.json",
+        ["port", "publish", "demo", "127.0.0.1:14096:4096/tcp", "--json"],
+        stdout=payload,
+    )
+    _record(
+        tmp_path,
+        "port-unpublish.json",
+        ["port", "unpublish", "demo", "127.0.0.1:14096:4096", "--json"],
+        stdout=payload,
+    )
+    client = _client(tmp_path)
+
+    published = client.publish_port("demo", "127.0.0.1:14096:4096/tcp")
+    unpublished = client.unpublish_port("demo", "127.0.0.1:14096:4096")
+
+    assert published[0].host_ip == "127.0.0.1"
+    assert published[0].host_port == 14096
+    assert published[0].sandbox_port == 4096
+    assert unpublished[0].host_port == 14096
