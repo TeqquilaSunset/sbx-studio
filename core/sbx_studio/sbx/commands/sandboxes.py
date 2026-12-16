@@ -137,6 +137,28 @@ def create_sandbox_args(
     return args
 
 
+def split_workspace_spec(spec: str) -> tuple[str, str | None, bool]:
+    """Спецификация папки ``sbx create``: ``хост[:путь-внутри[:ro]]``.
+
+    Возвращает путь на хосте, путь внутри песочницы (``None`` — по умолчанию) и
+    признак «только чтение». Разделитель — двоеточие, за которым идёт ``/``;
+    двоеточие буквы диска Windows (``C:/…``) разделителем не считается. Суффикс
+    ``:ro`` без пути внутри тоже означает «только чтение».
+    """
+    host = spec.strip()
+    target: str | None = None
+    read_only = False
+    for index in range(2, len(host) - 1):
+        if host[index] == ":" and host[index + 1] == "/":
+            host, target = host[:index], host[index + 1 :]
+            break
+    if target is not None and target.endswith(":ro"):
+        target, read_only = target[:-3], True
+    elif target is None and host.endswith(":ro") and len(host) > 3:
+        host, read_only = host[:-3], True
+    return host, target, read_only
+
+
 def start_sandbox_args(name: str) -> list[str]:
     """Запуск остановленной песочницы без интерактивного сеанса."""
     return ["run", "--name", name, "--detach"]

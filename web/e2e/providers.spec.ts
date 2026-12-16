@@ -174,7 +174,17 @@ test.describe('Провайдеры — заглушка', () => {
       panel.getByText(/Провайдер «demo-cloud» требует ключ/),
     ).toHaveCount(0)
 
+    // Смена провайдера — второй класс опасности: сначала подтверждение
     await panel.getByRole('button', { name: 'Переключить' }).click()
+    const confirmSwitch = page.getByRole('dialog', {
+      name: 'Сменить провайдера песочницы e2e-provider-sandbox?',
+    })
+    await expect(
+      confirmSwitch.getByText(
+        'Активным станет провайдер «e2e-no-key»: агент при следующих запросах обратится к нему. Образ не пересобирается, сервер не перезапускается.',
+      ),
+    ).toBeVisible()
+    await confirmSwitch.getByRole('button', { name: 'Переключить' }).click()
     await expect(
       panel.getByText(
         'Провайдер e2e-no-key активен в песочнице e2e-provider-sandbox — пересборка не потребовалась.',
@@ -183,6 +193,18 @@ test.describe('Провайдеры — заглушка', () => {
     await expect(page.locator('dl dd').first()).toHaveText('e2e-no-key')
 
     await page
+      .getByRole('button', { name: 'Вернуть провайдера образа' })
+      .click()
+    const confirmRevert = page.getByRole('dialog', {
+      name: 'Сменить провайдера песочницы e2e-provider-sandbox?',
+    })
+    // У образа этой песочницы провайдера нет — диалог говорит, что конфигурация будет снята
+    await expect(
+      confirmRevert.getByText(
+        'У образа нет провайдера: файл конфигурации агента будет снят, агент при следующих запросах останется без провайдера.',
+      ),
+    ).toBeVisible()
+    await confirmRevert
       .getByRole('button', { name: 'Вернуть провайдера образа' })
       .click()
     await expect(

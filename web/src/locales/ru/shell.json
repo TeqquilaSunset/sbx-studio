@@ -74,7 +74,14 @@
     "languageToEn": "Язык: английский",
     "groupNavigation": "Разделы",
     "groupOperations": "Операции",
-    "groupApp": "Приложение"
+    "groupActions": "Действия",
+    "groupApp": "Приложение",
+    "launchProfile": "Запустить профиль",
+    "allowHost": "Разрешить хост",
+    "createImage": "Создать образ",
+    "buildImage": "Собрать образ",
+    "addKey": "Добавить ключ",
+    "deleteSandbox": "Удалить песочницу"
   },
   "versionFeatures": {
     "kitBuildV3": "сборка китов v3",

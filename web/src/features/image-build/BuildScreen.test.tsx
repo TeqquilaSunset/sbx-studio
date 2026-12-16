@@ -250,8 +250,24 @@ describe('BuildScreen — итог операции', () => {
     ).not.toBeInTheDocument()
 
     await user.click(
-      within(resultRegion).getByRole('button', { name: 'К образу' }),
+      within(resultRegion).getByRole('button', {
+        name: 'Создать профиль запуска',
+      }),
     )
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/runs/new'),
+    )
+    expect(router.state.location.href).toContain('image=dotnet10')
+
+    await router.navigate({
+      to: '/images/$imageId/build',
+      params: { imageId: 'dotnet10' },
+      search: { op: 'op-ok' },
+    })
+    const again = await screen.findByRole('region', {
+      name: `Готово: шаблон ${template}`,
+    })
+    await user.click(within(again).getByRole('button', { name: 'К образу' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/images'))
     expect(router.state.location.href).toContain('image=dotnet10')
   })

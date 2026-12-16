@@ -141,6 +141,57 @@ export function AppShell() {
           },
         })),
     )
+    // Действия ключевых сценариев F-01…F-05: открывают нужный экран
+    const unregisterFlows = commandRegistry.register('flows', () => [
+      {
+        id: 'action:launch-profile',
+        groupKey: 'shell:commands.groupActions',
+        label: t('commands.launchProfile'),
+        run: () => {
+          void navigate({ to: '/runs' })
+        },
+      },
+      {
+        id: 'action:allow-host',
+        groupKey: 'shell:commands.groupActions',
+        label: t('commands.allowHost'),
+        run: () => {
+          void navigate({ to: '/network' })
+        },
+      },
+      {
+        id: 'action:create-image',
+        groupKey: 'shell:commands.groupActions',
+        label: t('commands.createImage'),
+        run: () => {
+          void navigate({ to: '/images' })
+        },
+      },
+      {
+        id: 'action:build-image',
+        groupKey: 'shell:commands.groupActions',
+        label: t('commands.buildImage'),
+        run: () => {
+          void navigate({ to: '/images' })
+        },
+      },
+      {
+        id: 'action:add-key',
+        groupKey: 'shell:commands.groupActions',
+        label: t('commands.addKey'),
+        run: () => {
+          void navigate({ to: '/environment/keys' })
+        },
+      },
+      {
+        id: 'action:delete-sandbox',
+        groupKey: 'shell:commands.groupActions',
+        label: t('commands.deleteSandbox'),
+        run: () => {
+          void navigate({ to: '/sandboxes' })
+        },
+      },
+    ])
     const unregisterApp = commandRegistry.register('app', () => [
       // Тема — дизайн-система (useTheme); выбор сохраняется в настройках ядра
       latestRef.current.resolvedTheme === 'dark'
@@ -181,6 +232,7 @@ export function AppShell() {
     return () => {
       unregisterNav()
       unregisterOperations()
+      unregisterFlows()
       unregisterApp()
     }
   }, [t, i18n, navigate])

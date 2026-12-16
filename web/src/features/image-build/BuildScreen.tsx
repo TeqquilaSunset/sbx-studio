@@ -358,6 +358,18 @@ function OperationBuildView({
                 {t('result.done', { template: template ?? '—' })}
               </p>
               <div className="flex flex-wrap gap-2">
+                {/* Шаг 5 сценария F-03: после сборки — предложение создать профиль запуска */}
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    void navigate({
+                      to: '/runs/new',
+                      search: { image: imageId },
+                    })
+                  }}
+                >
+                  {t('result.createProfile')}
+                </Button>
                 <Button
                   variant="secondary"
                   onClick={() => {
