@@ -1,7 +1,8 @@
 // Вкладка «Провайдер» карточки песочницы (SC-06, FR-PRV-04, T-2.7.13):
 // активный провайдер и провайдер образа, ключ песочницы, выбор кандидата
 // и переключение операцией provider.switch без пересборки (сервер агента
-// подхватывает конфигурацию сам), возврат к провайдеру образа ({name: null}).
+// подхватывает конфигурацию сам), возврат к провайдеру образа ({name: null});
+// смена — действие второго класса, идёт после подтверждения диалогом.
 // Остановленная песочница не поднимается; агент не opencode и сломанная
 // конфигурация объясняются; в демо действия скрыты с пояснением.
 
@@ -23,6 +24,7 @@ import { OperationSummary } from '@/features/operations/OperationSummary'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { ErrorCard, LoadingState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Field } from '@/shared/ui/field'
 import { Select } from '@/shared/ui/select'
 
@@ -67,6 +69,10 @@ export function SandboxProviderTab({
   const [operation, setOperation] = useState<Operation | null>(null)
   const [action, setAction] = useState<{ name: string | null } | null>(null)
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
+  // Смена провайдера — действие второго класса (NFR-SEC-09): сначала подтверждение.
+  const [confirmTarget, setConfirmTarget] = useState<{
+    name: string | null
+  } | null>(null)
 
   const tracked = useSandboxOperation(operation, () => {
     void queryClient.invalidateQueries({
@@ -189,6 +195,21 @@ export function SandboxProviderTab({
     controlsDisabled ||
     (current === null && !data.configBroken)
 
+  const runSwitch = () => {
+    const target = confirmTarget
+    setConfirmTarget(null)
+    if (target === null) return
+    setActionError(null)
+    mutation.mutate(target.name)
+  }
+
+  const confirmDescription =
+    confirmTarget !== null && confirmTarget.name !== null
+      ? t('sandboxTab.confirmSwitch', { name: confirmTarget.name })
+      : image !== null
+        ? t('sandboxTab.confirmRevert', { name: image })
+        : t('sandboxTab.confirmRevertNone')
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -308,10 +329,7 @@ export function SandboxProviderTab({
                 size="sm"
                 disabled={controlsDisabled || choice === ''}
                 loading={mutation.isPending}
-                onClick={() => {
-                  setActionError(null)
-                  mutation.mutate(choice)
-                }}
+                onClick={() => setConfirmTarget({ name: choice })}
               >
                 {t('sandboxTab.switch')}
               </Button>
@@ -319,10 +337,7 @@ export function SandboxProviderTab({
                 variant="secondary"
                 size="sm"
                 disabled={revertDisabled}
-                onClick={() => {
-                  setActionError(null)
-                  mutation.mutate(null)
-                }}
+                onClick={() => setConfirmTarget({ name: null })}
               >
                 {t('sandboxTab.revert')}
               </Button>
@@ -346,6 +361,19 @@ export function SandboxProviderTab({
           stepNote={stepNote}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={confirmTarget !== null}
+        onClose={() => setConfirmTarget(null)}
+        onConfirm={runSwitch}
+        title={t('sandboxTab.confirmTitle', { sandbox })}
+        description={confirmDescription}
+        confirmLabel={
+          confirmTarget !== null && confirmTarget.name !== null
+            ? t('sandboxTab.switch')
+            : t('sandboxTab.revert')
+        }
+      />
     </div>
   )
 }
