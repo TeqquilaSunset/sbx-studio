@@ -78,6 +78,10 @@ export type {
   Profile,
   ProfileRequest,
   ProfileView,
+  ProviderModelView,
+  ProviderSwitchRequest,
+  ProviderView,
+  SandboxProvider,
   Params,
   ReleaseEntry,
   RenderManifest,
@@ -148,6 +152,7 @@ export type { DistributionApi } from './domains/distribution'
 export type { EnvironmentApi } from './domains/environment'
 export type { PipelineApi } from './domains/pipeline'
 export type { ProfilesApi } from './domains/profiles'
+export type { ProvidersApi } from './domains/providers'
 export type { SandboxesApi } from './domains/sandboxes'
 export type { SecretsApi } from './domains/secrets'
 export {

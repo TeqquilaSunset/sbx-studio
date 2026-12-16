@@ -250,5 +250,11 @@
   "step.secret.check": "Проверка параметров ключа",
   "step.secret.set": "Запись ключа",
   "step.secret.remove": "Удаление ключа",
-  "step.secret.verify": "Проверка списка ключей"
+  "step.secret.verify": "Проверка списка ключей",
+  "op.provider.switch": "Переключение провайдера {{name}} в песочнице {{sandbox}}",
+  "step.provider.check": "Проверка песочницы и провайдера",
+  "step.provider.rules": "Правила сети провайдера",
+  "step.provider.key": "Проверка ключа провайдера",
+  "step.provider.config": "Запись конфигурации агента",
+  "step.provider.verify": "Проверка моделей провайдера"
 }

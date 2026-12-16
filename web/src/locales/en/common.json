@@ -235,5 +235,12 @@
   "launch.hint.port_busy": "Stop the sandbox that holds it or set another host port in the profile",
   "sandbox.port_busy": "Port {{port}} on this machine is already in use by sandbox “{{sandbox}}”",
   "sandbox.port_busy_unknown": "Port {{port}} on this machine is already in use — another program or a sandbox outside the app listens on it",
-  "sandbox.hint.port_busy": "Set another host port or free this one"
+  "sandbox.hint.port_busy": "Set another host port or free this one",
+  "provider.key_missing": "Provider “{{provider}}” requires a key for variable “{{env}}” — add it in the Keys section",
+  "provider.sandbox_not_running": "Sandbox “{{name}}” is not running (state: {{state}}) — start it and try again",
+  "provider.agent_unsupported": "Sandbox “{{sandbox}}” uses agent “{{agent}}”: provider switching is available only for the OpenCode agent",
+  "provider.verify_failed": "After switching, provider “{{provider}}” did not appear in the model list of sandbox “{{sandbox}}”",
+  "provider.hint.add_key": "Save the key in the Keys section before creating the sandbox: the placeholder variable is included only at sandbox creation",
+  "provider.hint.recreate_sandbox": "The key variable appears in a sandbox only when it is created — remove the sandbox and launch the profile again",
+  "launch.hint.password_mismatch": "The profile password does not match the server password — change the profile password or restart the sandbox"
 }
