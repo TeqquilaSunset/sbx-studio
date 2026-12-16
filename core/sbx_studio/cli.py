@@ -18,13 +18,13 @@ import argparse
 import dataclasses
 import json
 import sys
-import webbrowser
 from pathlib import Path
 from typing import Any
 
 from sbx_studio import __version__
 from sbx_studio.app import launcher
 from sbx_studio.app.config import EXIT_USAGE, AppConfig, ConfigError
+from sbx_studio.platform.opener import open_url
 
 EXIT_FAILED = 1
 # Как в LSB для «не запущено»; совпадает с кодом «уже запущено» у serve (10.3.2).
@@ -87,7 +87,7 @@ def _open(args: argparse.Namespace) -> int:
             data_dir=_data_dir(args),
             demo=args.demo,
             # Без браузера адрес с билетом возвращается вызывающему, а не открывается.
-            opener=shown.append if args.no_browser else webbrowser.open,
+            opener=shown.append if args.no_browser else open_url,
         )
     except launcher.LauncherError as error:
         return _fail(error)

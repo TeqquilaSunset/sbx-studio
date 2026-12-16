@@ -81,6 +81,10 @@ class ProfileService:
         profile = self._require_profile(profile_id)
         return self._view_of(profile, self._live_sandboxes())
 
+    def require_profile(self, profile_id: str) -> Profile:
+        """Профиль по идентификатору; нет - `profile.not_found` (для других служб)."""
+        return self._require_profile(profile_id)
+
     def create(self, profile: ProfileRequest) -> ProfileView:
         """Создаёт профиль; пустой или неверный id - `profile.id_invalid`."""
         with self._lock:

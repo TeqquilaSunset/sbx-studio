@@ -97,7 +97,7 @@ def default_registry() -> OperationTypeRegistry:
     add("sandbox.start", queue_prefix="sandbox", implemented=True)
     add("sandbox.stop", queue_prefix="sandbox", implemented=True)
     add("sandbox.remove", queue_prefix="sandbox", implemented=True)
-    add("profile.launch", queue_prefix="sandbox")
+    add("profile.launch", queue_prefix="sandbox", implemented=True)
     add("state.backup", queue_prefix="sandbox")
     add("state.restore", queue_prefix="sandbox")
     # Сеть и ключи: быстрые операции, без ограничений.

@@ -2958,6 +2958,46 @@
           }
         }
       }
+    },
+    "/api/v1/profiles/{profile_id}/launch": {
+      "post": {
+        "summary": "Launch Profile",
+        "description": "Подать операцию запуска профиля (``profile.launch``).",
+        "operationId": "launch_profile_api_v1_profiles__profile_id__launch_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

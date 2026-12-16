@@ -40,7 +40,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,6 +47,7 @@ from pathlib import Path
 import psutil  # type: ignore[import-untyped]
 
 from sbx_studio.app import paths
+from sbx_studio.platform.opener import open_url
 from sbx_studio.store.atomic import atomic_write_bytes
 from sbx_studio.store.settings import SettingsStore
 
@@ -591,7 +591,7 @@ def open_or_start(
     port: int = 0,
     data_dir: Path | None = None,
     demo: bool = False,
-    opener: Callable[[str], object] = webbrowser.open,
+    opener: Callable[[str], object] = open_url,
     core_command: list[str] | None = None,
     ready_timeout_s: float = READY_TIMEOUT_SEC,
 ) -> LaunchResult:

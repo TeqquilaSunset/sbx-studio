@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
@@ -13,6 +12,7 @@ import pytest
 from sbx_studio import cli
 from sbx_studio.app import launcher
 from sbx_studio.app.launcher import LaunchResult, StatusResult, StopResult
+from sbx_studio.platform.opener import open_url
 
 TICKET_URL = "http://127.0.0.1:5055/#t=ticket-xyz"
 
@@ -30,7 +30,7 @@ class FakeLauncher:
     def open_or_start(self, **kwargs: Any) -> LaunchResult:
         self.open_kwargs = kwargs
         opener = kwargs.get("opener")
-        if opener is not None and opener is not webbrowser.open:
+        if opener is not None and opener is not open_url:
             cast("Callable[[str], object]", opener)(TICKET_URL)
         return LaunchResult(url=TICKET_URL, started=True, port=5055, pid=10, demo=False)
 
@@ -64,7 +64,7 @@ def test_open_prints_address_without_ticket(
     assert fake.open_kwargs == {
         "data_dir": Path("D:/data"),
         "demo": False,
-        "opener": webbrowser.open,
+        "opener": open_url,
     }
 
 
