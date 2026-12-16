@@ -42,6 +42,7 @@ from sbx_studio.app.demo import (
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
 from sbx_studio.app.login_part import build_login_part
+from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
@@ -401,6 +402,15 @@ def compose(
     # Часть «Песочницы»: чтение списка, карточки и портов (T-2.1.17).
     sandboxes = build_sandboxes_part(client)
 
+    # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
+    network = build_network_part(
+        client=client,
+        engine=engine,
+        library=library,
+        settings=state.settings,
+        health=diagnostics.service,
+    )
+
     # Часть «Каталог»: статический каталог агентов и инструментов движка.
     catalog = build_catalog_part()
 
@@ -501,6 +511,7 @@ def compose(
             login.router,
             catalog.router,
             sandboxes.router,
+            network.router,
             onboarding.router,
         ),
         startup=startup,
@@ -611,6 +622,7 @@ def _versioned_routers(
     login_router: APIRouter,
     catalog: APIRouter,
     sandboxes: APIRouter,
+    network: APIRouter,
     onboarding: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
@@ -634,6 +646,7 @@ def _versioned_routers(
     # Часть «Доктор»: состояние окружения, отчёт diagnose, журнал демона.
     versioned.include_router(diagnostics, prefix=API_VERSION_PREFIX)
     versioned.include_router(sandboxes, prefix=API_VERSION_PREFIX)
+    versioned.include_router(network, prefix=API_VERSION_PREFIX)
     versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
 
     # Часть «Каталог»: агенты и инструменты движка для мастера и редактора.

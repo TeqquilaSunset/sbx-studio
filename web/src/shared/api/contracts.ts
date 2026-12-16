@@ -54,6 +54,30 @@ export type WorkspaceMount = components['schemas']['WorkspaceMount']
 /** Хостовая папка песочницы */
 export type HostMount = components['schemas']['HostMount']
 
+// ——— Сеть: хосты образа, правила песочницы, журнал, политика (FR-NET) ——
+
+/** Хост разрешённой сети образа и его источник (GET /images/{id}/hosts) */
+export type HostEntry = components['schemas']['HostEntry']
+
+export type HostSource = HostEntry['source']
+
+/** Правило сети песочницы с источником и признаком изменяемости */
+export type RuleView = components['schemas']['RuleView']
+
+export type RuleSource = RuleView['source']
+
+/** Запись журнала отсечённых обращений (агрегирована по хосту) */
+export type LogEntry = components['schemas']['LogEntry']
+
+/** Журнал отсечённых: разрешённые, отсечённые и число скрытых обращений */
+export type PolicyLogView = components['schemas']['PolicyLogView']
+
+/** Режим глобальной политики по отчёту diagnose */
+export type GlobalPolicyView = components['schemas']['GlobalPolicyView']
+
+/** Тело POST правил песочницы: решение и список ресурсов */
+export type RuleCreateRequest = components['schemas']['RuleCreateRequest']
+
 /** Событие темы `sandbox.updated`: полный список в форме ответа GET /sandboxes */
 export interface SandboxUpdatedData {
   sandboxes: SandboxSummary[]

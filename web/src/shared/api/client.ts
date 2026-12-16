@@ -9,6 +9,10 @@ import { createHttpLoginApi } from './domains/login'
 import type { LoginApi } from './domains/login'
 import { createHttpOnboardingApi } from './domains/onboarding'
 import type { OnboardingApi } from './domains/onboarding'
+import {
+  createHttpNetworkRulesApi,
+  type NetworkRulesApi,
+} from './domains/network-rules'
 import { createHttpSandboxesApi, type SandboxesApi } from './domains/sandboxes'
 import { ApiError, asErrorBody } from './errors'
 import type { components, paths } from './schema'
@@ -60,7 +64,13 @@ export interface EventsConnection {
  * domains/diagnostics, вход — domains/login, песочницы — domains/sandboxes,
  * мастер первого запуска — domains/onboarding). */
 export interface SbxApi
-  extends CatalogDomain, DiagnosticsApi, LoginApi, SandboxesApi, OnboardingApi {
+  extends
+    CatalogDomain,
+    DiagnosticsApi,
+    LoginApi,
+    SandboxesApi,
+    OnboardingApi,
+    NetworkRulesApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -327,6 +337,9 @@ export function createHttpApi(): SbxApi {
     ...createHttpSandboxesApi({ client, unwrap }),
     // Домен «Мастер первого запуска»
     ...createHttpOnboardingApi({ client, unwrap }),
+
+    // Домен сети: хосты образа, правила песочницы, журнал, политика
+    ...createHttpNetworkRulesApi({ client, unwrap }),
 
     getCatalog: catalogHttp.getCatalog,
 

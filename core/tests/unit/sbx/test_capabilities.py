@@ -109,6 +109,36 @@ class _StubClient:
     ) -> str:
         raise NotImplementedError
 
+    def policy_allow(
+        self,
+        resources: object,
+        *,
+        sandbox: str | None = None,
+        protocol: str | None = None,
+    ) -> str:
+        raise NotImplementedError
+
+    def policy_deny(
+        self,
+        resources: object,
+        *,
+        sandbox: str | None = None,
+        protocol: str | None = None,
+    ) -> str:
+        raise NotImplementedError
+
+    def policy_remove(
+        self,
+        *,
+        rule_id: str | None = None,
+        resource: str | None = None,
+        sandbox: str | None = None,
+    ) -> str:
+        raise NotImplementedError
+
+    def policy_log_for(self, sandbox: str | None, limit: int) -> PolicyLog:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

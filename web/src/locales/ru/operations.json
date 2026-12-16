@@ -190,5 +190,11 @@
   "step.policy.verify": "Повторная проверка политики",
   "step.settings.set": "Применение настройки {{key}}",
   "step.settings.restart": "Требуется перезапуск демона",
-  "step.policy.wait": "Ожидание демона после сброса политики"
+  "step.policy.wait": "Ожидание демона после сброса политики",
+  "step.rule.check": "Проверка правил песочницы",
+  "step.rule.apply": "Применение правила",
+  "step.rule.remove": "Удаление правила",
+  "step.rule.verify": "Проверка результата",
+  "op.policy.rule": "Правило сети {{decision}} для песочницы {{sandbox}}: {{resources}}",
+  "op.policy.rule.remove": "Удаление правила {{ruleId}} песочницы {{sandbox}}"
 }

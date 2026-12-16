@@ -61,6 +61,8 @@ class Settings(CamelModel):
     workspaces_root: str | None = None
     server_port: int = Field(default=0, ge=0, le=65535)
     logging: LoggingSettings = LoggingSettings()
+    # Хосты, всегда скрытые в журнале отсечённых (FR-NET-06).
+    hidden_hosts: list[str] = Field(default_factory=list)
     advanced_mode: bool = False
     demo: bool = False
     onboarding: dict[str, JsonValue] = Field(default_factory=dict)

@@ -1,0 +1,98 @@
+"""Правила песочницы: источник, изменяемость, чужие правила не попадают."""
+
+from __future__ import annotations
+
+from sbx_studio.network.rules import (
+    conflicting_rules,
+    rule_applied,
+    sandbox_rules,
+)
+from sbx_studio.sbx.models import PolicyRule, PolicyRules
+
+
+def rule(
+    rule_id: str,
+    *,
+    decision: str = "allow",
+    resources: list[str] | None = None,
+    sandbox_id: str | None = "dotnet10",
+    resource_type: str = "network",
+    editable: bool = True,
+    created_via: str = "added",
+) -> PolicyRule:
+    return PolicyRule(
+        id=rule_id,
+        resource_type=resource_type,
+        decision=decision,
+        resources=resources or ["example.com:443"],
+        editable=editable,
+        sandbox_id=sandbox_id,
+        provenance={"created_via": created_via},
+    )
+
+
+def test_sources_and_immutability() -> None:
+    policy = PolicyRules(
+        rules=[
+            rule("local-1", resources=["a.example:443"]),
+            rule(
+                "kit-1",
+                resources=["**"],
+                editable=False,
+                created_via="provisioned",
+            ),
+            rule("approval-1", resources=["b.example:443"], created_via="approval"),
+            rule("other-sandbox", sandbox_id="other"),
+            rule(
+                "other-type",
+                sandbox_id="dotnet10",
+                resource_type="filesystem:read",
+            ),
+            rule("global", sandbox_id=None),
+        ]
+    )
+
+    views = sandbox_rules(policy, "dotnet10")
+
+    assert [view.id for view in views] == ["local-1", "kit-1", "approval-1"]
+    by_id = {view.id: view for view in views}
+    assert by_id["local-1"].source == "local"
+    assert by_id["local-1"].editable is True
+    assert by_id["local-1"].note is None
+    assert by_id["kit-1"].source == "kit"
+    assert by_id["kit-1"].editable is False
+    assert by_id["kit-1"].note is not None
+    assert by_id["kit-1"].note.code == "network.rule_immutable"
+    assert by_id["approval-1"].source == "approval"
+    assert by_id["approval-1"].note is None
+
+
+def test_matches_sandbox_by_id_too() -> None:
+    policy = PolicyRules(rules=[rule("by-id", sandbox_id="sbx-uuid-1")])
+    assert [view.id for view in sandbox_rules(policy, "dotnet10", sandbox_id="sbx-uuid-1")] == [
+        "by-id"
+    ]
+    assert [view.id for view in sandbox_rules(policy, "sbx-uuid-1")] == ["by-id"]
+
+
+def test_conflicts_opposite_decision_only() -> None:
+    policy = PolicyRules(
+        rules=[
+            rule("allow-a", decision="allow", resources=["a.example:443"]),
+            rule("deny-b", decision="deny", resources=["b.example:443"]),
+            rule("deny-other", decision="deny", resources=["c.example:443"], sandbox_id="x"),
+        ]
+    )
+    conflicts = conflicting_rules(policy, "dotnet10", "deny", ["a.example:443"])
+    assert [item.id for item in conflicts] == ["allow-a"]
+    assert conflicting_rules(policy, "dotnet10", "allow", ["b.example:443"])[0].id == "deny-b"
+    assert conflicting_rules(policy, "dotnet10", "allow", ["a.example:443"]) == []
+    assert conflicting_rules(policy, "dotnet10", "deny", ["fresh.example"]) == []
+
+
+def test_rule_applied_checks_decision_and_resources() -> None:
+    policy = PolicyRules(rules=[rule("new", decision="allow", resources=["a", "b"])])
+    assert rule_applied(policy, "dotnet10", "allow", ["a"]) is True
+    assert rule_applied(policy, "dotnet10", "allow", ["a", "b"]) is True
+    assert rule_applied(policy, "dotnet10", "allow", ["a", "c"]) is False
+    assert rule_applied(policy, "dotnet10", "deny", ["a"]) is False

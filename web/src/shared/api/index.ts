@@ -95,6 +95,18 @@ export {
   type SandboxUpdatedListener,
 } from './events'
 export type { LoginApi } from './domains/login'
+export type {
+  LogEntry,
+  NetworkLogQuery,
+  NetworkRulesApi,
+  RuleCreateRequest,
+  RuleSource,
+  RuleView,
+  GlobalPolicyView,
+  HostEntry,
+  HostSource,
+  PolicyLogView,
+} from './domains/network-rules'
 export type { SandboxesApi } from './domains/sandboxes'
 export {
   mergeOperation,

@@ -31,6 +31,7 @@ class SettingsPatch(CamelModel):
     workspaces_root: str | None = None
     server_port: int | None = Field(default=None, ge=0, le=65535)
     logging: LoggingSettings | None = None
+    hidden_hosts: list[str] | None = None
     advanced_mode: bool | None = None
     demo: bool | None = None
     onboarding: dict[str, JsonValue] | None = None

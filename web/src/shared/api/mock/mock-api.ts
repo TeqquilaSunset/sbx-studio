@@ -9,6 +9,7 @@
 // вырезается и `yaml` в чанки не попадает.
 
 import { createMockDiagnosticsApi } from './diagnostics'
+import { createMockNetworkRulesApi } from '../domains/network-rules'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
@@ -101,6 +102,7 @@ function seedSettings(): Settings {
     workspacesRoot: null,
     serverPort: 0,
     logging: { level: 'info', retentionDays: 14 },
+    hiddenHosts: [],
     advancedMode: false,
     demo: false,
     onboarding: defaultMockOnboardingState(),
@@ -723,6 +725,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...createMockSandboxesApi(),
     // Домен «Мастер первого запуска»: состояние в настройках заглушки
     ...onboardingMock,
+
+    // Домен сети: записи policy-ls/policy-log и хосты демо-образов
+    ...createMockNetworkRulesApi({
+      hiddenHosts: () => settingsStore.hiddenHosts ?? [],
+    }),
 
     getCatalog: catalogDomain.getCatalog,
 

@@ -1,0 +1,447 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { api, type NetworkLogQuery } from '@/shared/api'
+import type {
+  DocumentEnvelope,
+  DocumentSummary,
+  LogEntry,
+  Operation,
+  PolicyLogView,
+  SandboxSummary,
+  Settings,
+  SystemStatus,
+} from '@/shared/api/contracts'
+
+import { BlockedLogPanel } from './BlockedLogPanel'
+
+const PROBE_ENTRY: LogEntry = {
+  sandboxId: 'sbxstudio-probe-net',
+  host: 'example.com:443',
+  proxyType: 'forward',
+  rule: 'no applicable policies',
+  reason: 'No matching allow rule (default deny)',
+  count: 2,
+  firstSeen: '2026-12-16T01:36:39.4656295+07:00',
+  lastSeen: '2026-12-16T01:37:27.3753374+07:00',
+}
+
+const NOISE_ENTRY: LogEntry = {
+  sandboxId: 'sbxstudio-probe-ch17b-b1',
+  host: '0.0.0.0:4096',
+  proxyType: 'forward',
+  rule: 'no applicable policies',
+  reason: 'No matching allow rule (default deny)',
+  count: 7847,
+  firstSeen: '2026-12-16T01:28:21.7026117+07:00',
+  lastSeen: '2026-12-16T01:32:18.999892+07:00',
+}
+
+const OTHER_ENTRY: LogEntry = {
+  ...NOISE_ENTRY,
+  host: 'default-deny.sbxstudio.invalid:443',
+  count: 4,
+}
+
+function sandbox(name: string): SandboxSummary {
+  return {
+    name,
+    id: `${name}-id`,
+    agent: 'shell',
+    status: 'stopped',
+    lastUsedAt: '2026-12-14T10:00:00.000Z',
+    mounts: [],
+    workspaces: [],
+    createdAt: '2026-12-14T09:00:00.000Z',
+    detached: false,
+    cpus: null,
+    memory: null,
+    memoryMib: null,
+  }
+}
+
+function settings(overrides: Partial<Settings> = {}): Settings {
+  return {
+    version: 1,
+    language: 'auto',
+    theme: 'system',
+    accent: 'blue',
+    libraries: [],
+    currentLibrary: null,
+    workspacesRoot: null,
+    serverPort: 0,
+    logging: { level: 'info', retentionDays: 30 },
+    hiddenHosts: [],
+    advancedMode: false,
+    demo: false,
+    onboarding: {},
+    ...overrides,
+  }
+}
+
+function operation(id = 'op-rule'): Operation {
+  return {
+    id,
+    type: 'policy.rule',
+    status: 'succeeded',
+    title: { code: 'op.policy.rule', params: {} },
+    object: 'sbxstudio-probe-net',
+    queueClass: 'sandbox:sbxstudio-probe-net',
+    createdAt: '2026-12-16T10:00:00.000Z',
+    startedAt: '2026-12-16T10:00:00.000Z',
+    finishedAt: '2026-12-16T10:00:01.000Z',
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
+
+function logView(showHidden: boolean): PolicyLogView {
+  return {
+    allowed: [],
+    blocked: showHidden
+      ? [PROBE_ENTRY, NOISE_ENTRY, OTHER_ENTRY]
+      : [PROBE_ENTRY, OTHER_ENTRY],
+    hiddenCount: 7847,
+  }
+}
+
+function renderPanel() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={client}>
+      <BlockedLogPanel />
+    </QueryClientProvider>,
+  )
+}
+
+function mockBase(options: { demo?: boolean; hiddenHosts?: string[] } = {}) {
+  vi.spyOn(api, 'listSandboxes').mockResolvedValue([sandbox('dotnet10')])
+  vi.spyOn(api, 'systemStatus').mockResolvedValue({
+    demo: options.demo ?? false,
+  } as SystemStatus)
+  vi.spyOn(api, 'getSettings').mockResolvedValue(
+    settings({ hiddenHosts: options.hiddenHosts ?? [] }),
+  )
+  const logSpy = vi
+    .spyOn(api, 'getNetworkLog')
+    .mockImplementation(async (query?: NetworkLogQuery) =>
+      logView(query?.showHidden ?? false),
+    )
+  vi.spyOn(api, 'getOperation').mockResolvedValue(operation())
+  return { logSpy }
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+})
+
+afterEach(async () => {
+  await i18n.changeLanguage('ru')
+})
+
+describe('BlockedLogPanel — журнал, фильтр и шум', () => {
+  it('показывает записи, фильтрует по тексту и переключает скрытые', async () => {
+    const user = userEvent.setup()
+    const { logSpy } = mockBase()
+    renderPanel()
+
+    expect(await screen.findByText('example.com:443')).toBeInTheDocument()
+    expect(
+      screen.getByText('default-deny.sbxstudio.invalid:443'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('0.0.0.0:4096')).not.toBeInTheDocument()
+
+    // Колонки журнала на месте: песочница, число обращений, первое и последнее время
+    for (const column of [
+      'Хост',
+      'Песочница',
+      'Обращений',
+      'Первое время',
+      'Последнее время',
+      'Действия',
+    ]) {
+      expect(
+        screen.getByRole('columnheader', { name: column }),
+      ).toBeInTheDocument()
+    }
+
+    const filter = screen.getByLabelText('Фильтр по тексту')
+    await user.type(filter, 'example.com')
+    expect(screen.getByText('example.com:443')).toBeInTheDocument()
+    expect(
+      screen.queryByText('default-deny.sbxstudio.invalid:443'),
+    ).not.toBeInTheDocument()
+    await user.clear(filter)
+    await user.type(filter, 'default-deny')
+    expect(
+      screen.getByText('default-deny.sbxstudio.invalid:443'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('example.com:443')).not.toBeInTheDocument()
+    await user.clear(filter)
+
+    const toggle = screen.getByRole('switch', {
+      name: /Показать скрытые \(7847\)/,
+    })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await user.click(toggle)
+
+    await waitFor(() =>
+      expect(
+        logSpy.mock.calls.some(([query]) => query?.showHidden === true),
+      ).toBe(true),
+    )
+    expect(await screen.findByText('0.0.0.0:4096')).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('пустое состояние с действием «Обновить»', async () => {
+    mockBase()
+    vi.spyOn(api, 'getNetworkLog').mockResolvedValue({
+      allowed: [],
+      blocked: [],
+      hiddenCount: 0,
+    })
+    renderPanel()
+    expect(
+      await screen.findByText('Журнал отсечённых пуст'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('button', { name: 'Обновить' }).length,
+    ).toBeGreaterThan(0)
+  })
+})
+
+describe('BlockedLogPanel — действия из журнала', () => {
+  it('«Разрешить этой песочнице» подаёт операцию policy.rule с хостом строки', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const create = vi
+      .spyOn(api, 'createSandboxRule')
+      .mockResolvedValue(operation('op-allow'))
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    expect(row).not.toBeNull()
+    await user.click(
+      within(row as HTMLElement).getByRole('button', { name: 'Разрешить…' }),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Применить' }))
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith('sbxstudio-probe-net', {
+        decision: 'allow',
+        resources: ['example.com:443'],
+      }),
+    )
+  })
+
+  it('«Добавить в образ» дописывает network.allow и предлагает пересборку', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const summaries: DocumentSummary[] = [
+      {
+        id: 'opencode',
+        title: 'OpenCode',
+        hash: 'h1',
+        modifiedAt: '2026-12-14T10:00:00.000Z',
+      },
+    ]
+    const envelope: DocumentEnvelope = {
+      document: {
+        schema: 1,
+        title: 'OpenCode',
+        version: '0.1.0',
+        agent: { kind: 'shell' },
+        tools: [],
+        network: { groups: [], allow: [], deny: [], hostServices: [] },
+        env: {},
+        certificates: [],
+        provider: null,
+        server: { autostart: true, port: 4096 },
+        instructions: null,
+      },
+      hash: 'h1',
+      modifiedAt: '2026-12-14T10:00:00.000Z',
+    }
+    vi.spyOn(api, 'listImages').mockResolvedValue(summaries)
+    const read = vi.spyOn(api, 'readImage').mockResolvedValue(envelope)
+    const save = vi.spyOn(api, 'saveImage').mockResolvedValue({
+      ...envelope,
+      hash: 'h2',
+    })
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', { name: 'Разрешить…' }),
+    )
+    await user.click(await screen.findByLabelText('В образ (нужна пересборка)'))
+    await user.selectOptions(await screen.findByLabelText('Образ'), 'opencode')
+    await user.click(screen.getByRole('button', { name: 'Применить' }))
+
+    await waitFor(() => expect(read).toHaveBeenCalledWith('opencode'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    const [savedId, savedDoc, savedHash] = save.mock.calls[0] as [
+      string,
+      { network: { allow: string[] } },
+      string | undefined,
+    ]
+    expect(savedId).toBe('opencode')
+    expect(savedDoc.network.allow).toEqual(['example.com:443'])
+    expect(savedHash).toBe('h1')
+    expect(await screen.findByText(/Образ изменён/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть редактор образа' }),
+    ).toHaveAttribute('href', '/images')
+  })
+
+  it('«Добавить в группу» дописывает хост в список группы', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'listNetworkGroups').mockResolvedValue([
+      {
+        id: 'opencode',
+        title: 'OpenCode',
+        hash: 'g1',
+        modifiedAt: '2026-12-14T10:00:00.000Z',
+      },
+    ])
+    vi.spyOn(api, 'readNetworkGroup').mockResolvedValue({
+      document: {
+        schema: 1,
+        title: 'OpenCode',
+        hosts: ['opencode.ai:443'],
+        comment: null,
+        probe: null,
+      },
+      hash: 'g1',
+      modifiedAt: '2026-12-14T10:00:00.000Z',
+    })
+    const save = vi.spyOn(api, 'saveNetworkGroup').mockResolvedValue({
+      document: { schema: 1, title: 'OpenCode', hosts: ['opencode.ai:443'] },
+      hash: 'g2',
+      modifiedAt: '2026-12-14T10:00:00.000Z',
+    })
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', { name: 'Разрешить…' }),
+    )
+    await user.click(await screen.findByLabelText('В сетевую группу'))
+    await user.selectOptions(
+      await screen.findByLabelText('Сетевая группа'),
+      'opencode',
+    )
+    await user.click(screen.getByRole('button', { name: 'Применить' }))
+
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    const [groupId, document, hash] = save.mock.calls[0] as [
+      string,
+      { hosts: string[] },
+      string | undefined,
+    ]
+    expect(groupId).toBe('opencode')
+    expect(document.hosts).toEqual(['opencode.ai:443', 'example.com:443'])
+    expect(hash).toBe('g1')
+  })
+
+  it('«Скрыть хост всегда» пишет hiddenHosts в настройки, «Показать в журнале» возвращает', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const patch = vi
+      .spyOn(api, 'patchSettings')
+      .mockResolvedValue(settings({ hiddenHosts: ['example.com:443'] }))
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Скрыть хост всегда',
+      }),
+    )
+
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith({
+        hiddenHosts: ['example.com:443'],
+      }),
+    )
+    expect(
+      await screen.findByText(/Хост example\.com:443 скрыт в журнале/),
+    ).toBeInTheDocument()
+
+    // После скрытия хост показывается только по переключателю и возвращается
+    expect(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Показать в журнале',
+      }),
+    ).toBeInTheDocument()
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Показать в журнале',
+      }),
+    )
+    await waitFor(() => expect(patch).toHaveBeenCalledWith({ hiddenHosts: [] }))
+    expect(
+      await screen.findByText(/Хост example\.com:443 снова виден в журнале/),
+    ).toBeInTheDocument()
+  })
+
+  it('фильтр по песочнице передаёт её в запрос журнала', async () => {
+    const user = userEvent.setup()
+    const { logSpy } = mockBase()
+    renderPanel()
+    await screen.findByText('example.com:443')
+
+    await user.selectOptions(screen.getByLabelText('Песочница'), 'dotnet10')
+    await waitFor(() =>
+      expect(
+        logSpy.mock.calls.some(([query]) => query?.sandbox === 'dotnet10'),
+      ).toBe(true),
+    )
+  })
+
+  it('«Копировать хост» кладёт хост в буфер обмена', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Копировать хост',
+      }),
+    )
+
+    expect(writeText).toHaveBeenCalledWith('example.com:443')
+    expect(await screen.findByText('Скопировано')).toBeInTheDocument()
+  })
+
+  it('в демо-режиме действие «Разрешить» недоступно с объяснением', async () => {
+    mockBase({ demo: true })
+    renderPanel()
+
+    expect(
+      await screen.findByText(/Демо-режим: правила не меняются/),
+    ).toBeInTheDocument()
+    const allowButtons = screen.getAllByRole('button', { name: 'Разрешить…' })
+    expect(allowButtons.length).toBeGreaterThan(0)
+    expect(allowButtons[0]).toBeDisabled()
+  })
+})

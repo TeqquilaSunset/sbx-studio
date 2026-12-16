@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -93,6 +94,54 @@ _AGENT_CONFIGS: dict[str, AgentConfigPlacement] = {
 
 
 @dataclass(frozen=True)
+class AllowHostSource:
+    """Хост разрешённой сети и откуда он пришёл (FR-NET-01).
+
+    ``source``: ``group`` — сетевая группа, ``allow`` — отдельная запись
+    (``network.allow`` или домен рецепта инструмента/агента), ``hostService`` —
+    доступ к службе хоста (``network.hostServices`` или провайдер). ``ref`` —
+    идентификатор источника: имя группы, ключ блока или ``provider:<имя>`` /
+    ``tool:<имя>`` / ``agent:<вид>``.
+    """
+
+    host: str
+    source: str
+    ref: str
+
+
+def collect_allow_host_sources(
+    *,
+    image: Image,
+    groups: Sequence[GroupSource],
+    provider: ProviderSource | None,
+    recipe: Sequence[tuple[str, str]] = (),
+) -> list[AllowHostSource]:
+    """Все разрешённые хосты образа одним списком — общий источник с рендером.
+
+    Порядок значимости источника при совпадении хоста: группа, отдельная
+    запись образа, служба хоста образа/провайдера, затем домены рецептов.
+    Список отсортирован и без дублей — ровно как ``allow`` в kit.yaml.
+    """
+    contributions: list[tuple[str, str, Sequence[str]]] = []
+    for group in groups:
+        contributions.append(("group", group.name, group.model.hosts))
+    contributions.append(("allow", "network.allow", image.network.allow))
+    contributions.append(("hostService", "network.hostServices", image.network.host_services))
+    if provider is not None:
+        contributions.append(
+            ("hostService", f"provider:{provider.name}", provider.model.network.host_services)
+        )
+    for host, ref in recipe:
+        contributions.append(("allow", ref, (host,)))
+    seen: dict[str, AllowHostSource] = {}
+    for source, ref, hosts in contributions:
+        for host in hosts:
+            if host and host not in seen:
+                seen[host] = AllowHostSource(host=host, source=source, ref=ref)
+    return sorted(seen.values(), key=lambda item: item.host)
+
+
+@dataclass(frozen=True)
 class RenderResult:
     """Выход рендера: файлы кита, ассеты и хеши входов."""
 
@@ -144,15 +193,18 @@ def render_image(
     layers += _tool_layers(catalog, image, arch, resolved, agent.final_user)
 
     assets = _with_certificate_assets(_collect_assets(layers), certificates)
-    allow = _sorted_hosts(
-        [
-            *(domain for layer in layers for domain in layer.domains),
-            *(host for group in groups for host in group.model.hosts),
-            *image.network.allow,
-            *image.network.host_services,
-            *(provider.model.network.host_services if provider else ()),
-        ]
-    )
+    recipe: list[tuple[str, str]] = [
+        (domain, f"agent:{agent.record_id}") for domain in agent.domains
+    ]
+    recipe += [
+        (domain, f"tool:{layer.record_id}") for layer in layers[1:] for domain in layer.domains
+    ]
+    allow = [
+        entry.host
+        for entry in collect_allow_host_sources(
+            image=image, groups=groups, provider=provider, recipe=recipe
+        )
+    ]
     deny = _sorted_hosts(image.network.deny)
 
     inputs: dict[str, str] = {

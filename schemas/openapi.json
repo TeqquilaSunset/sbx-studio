@@ -1288,6 +1288,273 @@
         }
       }
     },
+    "/api/v1/images/{image_id}/hosts": {
+      "get": {
+        "summary": "Read Image Hosts",
+        "operationId": "read_image_hosts_api_v1_images__image_id__hosts_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HostEntry"
+                  },
+                  "title": "Response Read Image Hosts Api V1 Images  Image Id  Hosts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/rules": {
+      "get": {
+        "summary": "Read Sandbox Rules",
+        "operationId": "read_sandbox_rules_api_v1_sandboxes__name__rules_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleView"
+                  },
+                  "title": "Response Read Sandbox Rules Api V1 Sandboxes  Name  Rules Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Sandbox Rule",
+        "operationId": "create_sandbox_rule_api_v1_sandboxes__name__rules_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/rules/{rule_id}": {
+      "delete": {
+        "summary": "Remove Sandbox Rule",
+        "operationId": "remove_sandbox_rule_api_v1_sandboxes__name__rules__rule_id__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/log": {
+      "get": {
+        "summary": "Read Network Log",
+        "operationId": "read_network_log_api_v1_network_log_get",
+        "parameters": [
+          {
+            "name": "sandbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sandbox"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "showHidden",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Showhidden"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyLogView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/policy": {
+      "get": {
+        "summary": "Read Global Policy",
+        "operationId": "read_global_policy_api_v1_network_policy_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalPolicyView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/login": {
       "get": {
         "summary": "Get Login Session",
@@ -2251,6 +2518,26 @@
         "title": "FileNode",
         "description": "Узел дерева файлов библиотеки."
       },
+      "GlobalPolicyView": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "source"
+        ],
+        "title": "GlobalPolicyView",
+        "description": "Режим глобальной политики по отчёту ``sbx diagnose``."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2382,6 +2669,36 @@
         ],
         "title": "HealthSummary",
         "description": "Число строк по статусам; сходится с длиной ``checks``."
+      },
+      "HostEntry": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "group",
+              "allow",
+              "hostService"
+            ],
+            "title": "Source"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "host",
+          "source",
+          "ref"
+        ],
+        "title": "HostEntry",
+        "description": "Строка списка разрешённых хостов: хост, вид источника и ссылка на него."
       },
       "HostMount": {
         "properties": {
@@ -2635,6 +2952,56 @@
         ],
         "title": "Localized",
         "description": "Перевод собирается в интерфейсе по коду; в журналах ядра остаётся код."
+      },
+      "LogEntry": {
+        "properties": {
+          "sandboxId": {
+            "type": "string",
+            "title": "Sandboxid"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "proxyType": {
+            "type": "string",
+            "title": "Proxytype"
+          },
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "firstSeen": {
+            "type": "string",
+            "title": "Firstseen"
+          },
+          "lastSeen": {
+            "type": "string",
+            "title": "Lastseen"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sandboxId",
+          "host",
+          "proxyType",
+          "rule",
+          "reason",
+          "count",
+          "firstSeen",
+          "lastSeen"
+        ],
+        "title": "LogEntry",
+        "description": "Запись журнала в форме API (поля адаптера — camelCase)."
       },
       "LoggingSettings": {
         "properties": {
@@ -3117,6 +3484,37 @@
         },
         "type": "object"
       },
+      "PolicyLogView": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "type": "array",
+            "title": "Allowed"
+          },
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "type": "array",
+            "title": "Blocked"
+          },
+          "hiddenCount": {
+            "type": "integer",
+            "title": "Hiddencount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allowed",
+          "blocked",
+          "hiddenCount"
+        ],
+        "title": "PolicyLogView",
+        "description": "Журнал для экрана: разрешённые и отсечённые записи, число скрытых обращений."
+      },
       "PortMapping": {
         "properties": {
           "hostIp": {
@@ -3235,6 +3633,87 @@
         ],
         "title": "ReleaseEntry",
         "description": "Выпуск в списке выбора интерфейса."
+      },
+      "RuleCreateRequest": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ],
+            "title": "Decision"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Resources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision",
+          "resources"
+        ],
+        "title": "RuleCreateRequest",
+        "description": "Тело POST правил песочницы: решение и список ресурсов."
+      },
+      "RuleView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "decision": {
+            "type": "string",
+            "title": "Decision"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resources"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "kit",
+              "local",
+              "approval"
+            ],
+            "title": "Source"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Localized"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "decision",
+          "resources",
+          "source",
+          "editable"
+        ],
+        "title": "RuleView",
+        "description": "Строка таблицы правил песочницы: решение, ресурсы, источник, действия."
       },
       "SandboxInfo": {
         "properties": {
@@ -3776,6 +4255,13 @@
               "retentionDays": 30
             }
           },
+          "hiddenHosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hiddenhosts"
+          },
           "advancedMode": {
             "type": "boolean",
             "title": "Advancedmode",
@@ -3907,6 +4393,20 @@
                 "type": "null"
               }
             ]
+          },
+          "hiddenHosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hiddenhosts"
           },
           "advancedMode": {
             "anyOf": [

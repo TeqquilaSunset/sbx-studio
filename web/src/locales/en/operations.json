@@ -190,5 +190,11 @@
   "step.policy.verify": "Verifying the policy again",
   "step.settings.set": "Applying setting {{key}}",
   "step.settings.restart": "Daemon restart required",
-  "step.policy.wait": "Waiting for the daemon after the policy reset"
+  "step.policy.wait": "Waiting for the daemon after the policy reset",
+  "step.rule.check": "Checking sandbox rules",
+  "step.rule.apply": "Applying the rule",
+  "step.rule.remove": "Removing the rule",
+  "step.rule.verify": "Verifying the result",
+  "op.policy.rule": "Network rule {{decision}} for sandbox {{sandbox}}: {{resources}}",
+  "op.policy.rule.remove": "Removing rule {{ruleId}} of sandbox {{sandbox}}"
 }
