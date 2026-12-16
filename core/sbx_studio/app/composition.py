@@ -43,6 +43,7 @@ from sbx_studio.app.demo import (
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
 from sbx_studio.app.distribution_part import build_distribution_part
+from sbx_studio.app.environment_part import build_environment_part
 from sbx_studio.app.launch_part import build_launch_part
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
@@ -57,6 +58,7 @@ from sbx_studio.app.render_ports import (
     library_checker,
 )
 from sbx_studio.app.sandboxes_part import build_sandboxes_part
+from sbx_studio.app.secrets_part import build_secrets_part
 from sbx_studio.app.state import AppState
 from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.events.bus import EventBus
@@ -425,6 +427,12 @@ def compose(
     # Часть «Сертификаты» (T-2.7.14/15/17): хранилище certs/ и операции песочницы.
     certificates = build_certificates_part(engine=engine, client=client, library=library)
 
+    # Часть «Переменные окружения» (пакет 2.7): переменные образа и песочницы.
+    environment = build_environment_part(client, library=library)
+
+    # Часть «Ключи» (пакет 2.7): список, запись и удаление пользовательских ключей.
+    secrets = build_secrets_part(client, engine=engine)
+
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
     network = build_network_part(
         client=client,
@@ -563,6 +571,8 @@ def compose(
             catalog.router,
             sandboxes.router,
             certificates.router,
+            environment.router,
+            secrets.router,
             network.router,
             onboarding.router,
             pipeline.router,
@@ -679,6 +689,8 @@ def _versioned_routers(
     catalog: APIRouter,
     sandboxes: APIRouter,
     certificates: APIRouter,
+    environment: APIRouter,
+    secrets: APIRouter,
     network: APIRouter,
     onboarding: APIRouter,
     pipeline: APIRouter,
@@ -709,6 +721,8 @@ def _versioned_routers(
     versioned.include_router(diagnostics, prefix=API_VERSION_PREFIX)
     versioned.include_router(sandboxes, prefix=API_VERSION_PREFIX)
     versioned.include_router(certificates, prefix=API_VERSION_PREFIX)
+    versioned.include_router(environment, prefix=API_VERSION_PREFIX)
+    versioned.include_router(secrets, prefix=API_VERSION_PREFIX)
     versioned.include_router(network, prefix=API_VERSION_PREFIX)
     versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
 

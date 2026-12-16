@@ -1934,6 +1934,208 @@
         }
       }
     },
+    "/api/v1/images/{image_id}/env": {
+      "get": {
+        "summary": "Read Image Env",
+        "operationId": "read_image_env_api_v1_images__image_id__env_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EnvEntry"
+                  },
+                  "title": "Response Read Image Env Api V1 Images  Image Id  Env Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/env": {
+      "get": {
+        "summary": "Read Sandbox Env",
+        "operationId": "read_sandbox_env_api_v1_sandboxes__name__env_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEnv"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets": {
+      "get": {
+        "summary": "List Secrets",
+        "operationId": "list_secrets_api_v1_secrets_get",
+        "parameters": [
+          {
+            "name": "sandbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sandbox"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretsView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Set Secret",
+        "operationId": "set_secret_api_v1_secrets_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets/remove": {
+      "post": {
+        "summary": "Remove Secret",
+        "operationId": "remove_secret_api_v1_secrets_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretRemoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{image_id}/hosts": {
       "get": {
         "summary": "Read Image Hosts",
@@ -3873,6 +4075,55 @@
         "title": "CurrentLibraryOut",
         "description": "Текущая библиотека: свойства, манифест и счётчики сущностей."
       },
+      "CustomSecretView": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Targets"
+          },
+          "env": {
+            "type": "string",
+            "title": "Env"
+          },
+          "placeholder": {
+            "type": "string",
+            "title": "Placeholder"
+          },
+          "maskedValue": {
+            "type": "string",
+            "title": "Maskedvalue"
+          },
+          "headerBinding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headerbinding"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope",
+          "targets",
+          "env",
+          "placeholder",
+          "maskedValue"
+        ],
+        "title": "CustomSecretView",
+        "description": "Пользовательский ключ: хосты, переменная, заглушка, маска и заголовок."
+      },
       "DaemonLogLine": {
         "properties": {
           "n": {
@@ -4034,6 +4285,13 @@
           "modifiedAt": {
             "type": "string",
             "title": "Modifiedat"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array",
+            "title": "Warnings"
           }
         },
         "additionalProperties": false,
@@ -4104,6 +4362,36 @@
         ],
         "title": "DocumentSummary",
         "description": "Краткое описание документа для списков."
+      },
+      "EnvEntry": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "secretLike": {
+            "type": "boolean",
+            "title": "Secretlike",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "source"
+        ],
+        "title": "EnvEntry",
+        "description": "Строка переменных: имя, значение, источник и признак секретоподобности."
       },
       "EnvironmentHealth": {
         "properties": {
@@ -6265,6 +6553,29 @@
         "title": "SandboxCreateRequest",
         "description": "Тело POST /sandboxes: источник, имя, папки, ресурсы, переменные, порты."
       },
+      "SandboxEnv": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EnvEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "entries"
+        ],
+        "title": "SandboxEnv",
+        "description": "Фактические переменные песочницы (FR-ENV-05)."
+      },
       "SandboxInfo": {
         "properties": {
           "id": {
@@ -6815,6 +7126,173 @@
         "type": "object",
         "title": "SbxInfo",
         "description": "Сведения о `sbx` для статуса; заполняет провайдер пакета sbx."
+      },
+      "SecretRemoveRequest": {
+        "properties": {
+          "env": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Env"
+          },
+          "placeholder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placeholder"
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SecretRemoveRequest",
+        "description": "Тело POST /secrets/remove: чем найти удаляемый пользовательский ключ."
+      },
+      "SecretSetRequest": {
+        "properties": {
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "env": {
+            "type": "string",
+            "title": "Env"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Headers"
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox"
+          },
+          "placeholder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placeholder"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hosts",
+          "env",
+          "value"
+        ],
+        "title": "SecretSetRequest",
+        "description": "Тело POST /secrets: параметры пользовательского ключа и отдельное значение."
+      },
+      "SecretsView": {
+        "properties": {
+          "service": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceSecretView"
+            },
+            "type": "array",
+            "title": "Service"
+          },
+          "custom": {
+            "items": {
+              "$ref": "#/components/schemas/CustomSecretView"
+            },
+            "type": "array",
+            "title": "Custom"
+          },
+          "shadowedServices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Shadowedservices"
+          },
+          "envOnlyCount": {
+            "type": "integer",
+            "title": "Envonlycount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "service",
+          "custom",
+          "shadowedServices",
+          "envOnlyCount"
+        ],
+        "title": "SecretsView",
+        "description": "Список ключей в форме API (FR-SEC-01)."
+      },
+      "ServiceSecretView": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "maskedValue": {
+            "type": "string",
+            "title": "Maskedvalue"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scope",
+          "type",
+          "name",
+          "maskedValue"
+        ],
+        "title": "ServiceSecretView",
+        "description": "Сервисный или реестровый ключ: область, вид, имя и маска значения."
       },
       "SessionInfo": {
         "properties": {
@@ -7688,6 +8166,13 @@
             },
             "type": "array",
             "title": "Issues"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array",
+            "title": "Warnings"
           }
         },
         "additionalProperties": false,
@@ -7697,7 +8182,7 @@
           "issues"
         ],
         "title": "ValidateOut",
-        "description": "Результат проверки: ошибки делают проверку неудачной, предупреждения — нет."
+        "description": "Результат проверки: ошибки в ``issues``, предупреждения — в ``warnings``."
       },
       "ValidationError": {
         "properties": {

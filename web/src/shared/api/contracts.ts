@@ -183,6 +183,32 @@ export type SourceFile = components['schemas']['SourceFile']
 /** Результат синхронной проверки: ошибки делают проверку неудачной */
 export type ValidateOut = components['schemas']['ValidateOut']
 
+// ——— Переменные окружения и ключи (FR-ENV-03/05, FR-SEC-01/02/04) ————
+
+/** Строка переменных: имя, значение, источник и признак секретоподобности */
+export type EnvEntry = components['schemas']['EnvEntry']
+
+/** Фактические переменные песочницы (GET /sandboxes/{name}/env) */
+export type SandboxEnv = components['schemas']['SandboxEnv']
+
+/** Сервисный или реестровый ключ в списке ключей */
+export type ServiceSecretView = components['schemas']['ServiceSecretView']
+
+/** Пользовательский ключ в списке ключей */
+export type CustomSecretView = components['schemas']['CustomSecretView']
+
+/** Список ключей: сервисные, пользовательские, перекрытые службы, счётчик env-only */
+export type SecretsView = components['schemas']['SecretsView']
+
+/** Тело POST /secrets: параметры ключа и отдельное значение */
+export type SecretSetRequest = components['schemas']['SecretSetRequest']
+
+/** Параметры ключа без значения (значение передаётся отдельно аргументом) */
+export type SecretSetInput = Omit<SecretSetRequest, 'value'>
+
+/** Тело POST /secrets/remove: чем найти удаляемый ключ */
+export type SecretRemoveRequest = components['schemas']['SecretRemoveRequest']
+
 /** Одна подробность ошибки: где и что не так (алиас по смыслу раздела 10.9) */
 export type Issue = ErrorDetail
 

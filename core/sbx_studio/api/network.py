@@ -35,14 +35,22 @@ def build_network_router(service: LibraryService) -> APIRouter:
 
         return await asyncio.to_thread(call_service, action)
 
-    @router.get("/network/groups/{group_id}")
+    @router.get(
+        "/network/groups/{group_id}",
+        response_model=DocumentEnvelope,
+        response_model_exclude_defaults=True,
+    )
     async def read_group(group_id: str) -> DocumentEnvelope:
         def action() -> DocumentEnvelope:
             return envelope_of(service.current().read_document("group", group_id))
 
         return await asyncio.to_thread(call_service, action)
 
-    @router.put("/network/groups/{group_id}")
+    @router.put(
+        "/network/groups/{group_id}",
+        response_model=DocumentEnvelope,
+        response_model_exclude_defaults=True,
+    )
     async def write_group(group_id: str, request: DocumentPutRequest) -> DocumentEnvelope:
         def action() -> DocumentEnvelope:
             library = service.current()

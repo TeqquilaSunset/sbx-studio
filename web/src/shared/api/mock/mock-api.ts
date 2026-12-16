@@ -15,8 +15,10 @@ import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
 import { createMockDistributionApi } from '../domains/distribution'
+import { createMockEnvironmentApi } from '../domains/environment'
 import { createMockPipelineApi } from '../domains/pipeline'
 import { createMockProfilesApi } from '../domains/profiles'
+import { createMockSecretsApi } from '../domains/secrets'
 import type {
   EventConnectionState,
   EventsConnection,
@@ -914,6 +916,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...profilesMock,
     // Домен сертификатов: демо-сертификат, изменения в демо недоступны
     ...certificatesMock,
+    // Домен переменных окружения: демо-переменные образов и песочницы
+    ...createMockEnvironmentApi({ noSbx }),
+    // Домен ключей: запись secret-ls.json, действия в демо недоступны
+    ...createMockSecretsApi({ noSbx }),
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({

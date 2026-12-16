@@ -217,5 +217,17 @@
   "launch.hint.service_status": "Check the agent service with: sbx exec {{name}} -- opencode service status",
   "launch.server_port_mismatch": "The sandbox is running with server port {{current}}, while the profile says {{port}}",
   "launch.hint.restart_sandbox": "Stop the sandbox and launch the profile again: the server port is set before the server starts",
-  "launch.server_port_unsupported": "Server port {{port}} cannot be set for an agent of kind “{{kind}}”"
+  "launch.server_port_unsupported": "Server port {{port}} cannot be set for an agent of kind “{{kind}}”",
+  "env.duplicate_name": "Variable “{{key}}” duplicates “{{first}}” (variable names are case-insensitive)",
+  "env.empty_value": "Variable “{{name}}” has an empty value — it will be set to an empty string",
+  "env.warning.path": "“{{name}}” is built by tool layers: a value from the image can override their paths — append your own using the separator",
+  "env.warning.proxy": "sbx sets “{{name}}” itself when starting a sandbox — an image value may be overridden or break routing through the proxy",
+  "env.warning.sbx_managed": "“{{name}}” is managed by sbx itself — an image value may be overridden by the service value",
+  "env.sandbox_stopped": "Sandbox “{{name}}” is stopped — its variables are not read so the sandbox is not started",
+  "secret.invalid_spec": "Invalid secret parameters: check the {{field}} field",
+  "secret.not_found": "Secret not found in the sbx list — refresh the list",
+  "secret.set_failed": "The secret for variable “{{env}}” did not appear in the list after saving",
+  "secret.remove_failed": "Failed to remove the secret ({{reason}}) — remove it manually in a terminal: run sbx secret rm and choose the entry number",
+  "secret.remove_unsupported": "Removing this secret from the app is not available — run sbx secret rm in a terminal and choose the entry number",
+  "secret.hint.manual_remove": "Open your terminal, run sbx secret rm and choose your entry number in the menu"
 }

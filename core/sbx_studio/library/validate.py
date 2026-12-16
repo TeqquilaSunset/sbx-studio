@@ -67,10 +67,15 @@ MODEL_BY_KIND: dict[str, type[CamelModel]] = {
 
 
 class ValidationResult:
-    """Итог проверки: неудача, если есть хоть одна ошибка вне предупреждений."""
+    """Итог проверки: ошибки в ``issues``, предупреждения — в ``warnings``.
 
-    def __init__(self, issues: list[Issue]) -> None:
+    ``ok`` не учитывает предупреждения: они объясняют последствия и не мешают
+    сохранить файл (FR-ENV-02, FR-LIB-04).
+    """
+
+    def __init__(self, issues: list[Issue], warnings: list[Issue] | None = None) -> None:
         self.issues = issues
+        self.warnings = warnings or []
 
     @property
     def ok(self) -> bool:
@@ -84,6 +89,7 @@ class ValidationResult:
 def validate_library(root: Path, *, known_tools: Iterable[str] = KNOWN_TOOLS) -> ValidationResult:
     """Проверка всех файлов библиотеки (FR-LIB-05), включая ссылки между файлами."""
     issues: list[Issue] = []
+    warnings: list[Issue] = []
     models: dict[str, dict[str, Any]] = {kind: {} for kind in KINDS}
     nodes: dict[str, dict[str, CommentedMap]] = {kind: {} for kind in KINDS}
     present: dict[str, set[str]] = {}
@@ -126,7 +132,9 @@ def validate_library(root: Path, *, known_tools: Iterable[str] = KNOWN_TOOLS) ->
             name = path.stem
             if kind == "image" and re.fullmatch(IMAGE_NAME_PATTERN, name) is None:
                 issues.append(_issue(relative, "image.name_invalid", params={"name": name}))
-            issues.extend(validate_document(kind, name, node))
+            result = validate_document_result(kind, name, node)
+            issues.extend(result.issues)
+            warnings.extend(result.warnings)
             model = _validated_model(kind, node)
             if model is not None:
                 models[kind][name] = model
@@ -146,7 +154,8 @@ def validate_library(root: Path, *, known_tools: Iterable[str] = KNOWN_TOOLS) ->
         )
     )
     issues.sort(key=lambda issue: (issue.file or "", issue.line or 0, issue.key or ""))
-    return ValidationResult(issues)
+    warnings.sort(key=lambda issue: (issue.file or "", issue.line or 0, issue.key or ""))
+    return ValidationResult(issues, warnings)
 
 
 def _certificate_secret_issues(root: Path, path: Path) -> list[Issue]:
@@ -177,12 +186,34 @@ def _issue(
 
 
 def validate_document(kind: str, name: str | None, node: CommentedMap) -> list[Issue]:
-    """Проверка одного документа: схема и правила значений (без ссылок на другие файлы)."""
+    """Проверка одного документа: схема и правила значений (без ссылок на другие файлы).
+
+    Возвращает только ошибки (включая прежние предупреждения-коды схемы):
+    предупреждения значений — в ``validate_document_result`` (FR-ENV-02).
+    """
+    return validate_document_result(kind, name, node).issues
+
+
+def validate_document_result(kind: str, name: str | None, node: CommentedMap) -> ValidationResult:
+    """Проверка одного документа: ошибки и предупреждения раздельно."""
     file = _file_name(kind, name)
     issues = _schema_issues(file, node, MODEL_BY_KIND[kind])
+    warnings: list[Issue] = []
     if _validated_model(kind, node) is not None:
-        issues.extend(_value_rules(kind, name, node))
-    return issues
+        value_issues, value_warnings = _value_rules(kind, name, node)
+        issues.extend(value_issues)
+        warnings.extend(value_warnings)
+    warnings.sort(key=lambda issue: (issue.file or "", issue.line or 0, issue.key or ""))
+    return ValidationResult(issues, warnings)
+
+
+def validate_document_warnings(kind: str, name: str | None, node: CommentedMap) -> list[Issue]:
+    """Только предупреждения проверки одного документа (не мешают сохранению)."""
+    if _validated_model(kind, node) is None:
+        return []
+    warnings = _value_rules(kind, name, node)[1]
+    warnings.sort(key=lambda issue: (issue.file or "", issue.line or 0, issue.key or ""))
+    return warnings
 
 
 def check_host_entry(entry: str) -> tuple[str, Params] | None:
@@ -280,15 +311,18 @@ def host_is_covered(entry: str, entries: list[str]) -> bool:
 # --- Правила значений ---
 
 
-def _value_rules(kind: str, name: str | None, node: CommentedMap) -> list[Issue]:
+def _value_rules(
+    kind: str, name: str | None, node: CommentedMap
+) -> tuple[list[Issue], list[Issue]]:
+    """Правила значений документа: (ошибки, предупреждения)."""
     file = _file_name(kind, name)
     if kind == "group":
-        return _group_rules(file, node)
+        return _group_rules(file, node), []
     if kind == "image":
-        return _image_rules(file, node)
+        return _image_rules(file, node), _image_env_warnings(file, node)
     if kind == "store":
-        return _store_rules(file, node)
-    return []
+        return _store_rules(file, node), []
+    return [], []
 
 
 def _group_rules(file: str, node: CommentedMap) -> list[Issue]:
@@ -314,19 +348,38 @@ def _image_rules(file: str, node: CommentedMap) -> list[Issue]:
     issues.extend(_check_host_list(file, node, ["network", "deny"]))
     env = node.get("env")
     if isinstance(env, CommentedMap):
+        seen_env: dict[str, str] = {}
         for key in env:
-            if re.fullmatch(ENV_NAME_PATTERN, str(key)) is None:
-                line, column = _find_position(node, ["env", str(key)])
+            key_text = str(key)
+            line, column = _find_position(node, ["env", key_text])
+            if re.fullmatch(ENV_NAME_PATTERN, key_text) is None:
                 issues.append(
                     _issue(
                         file,
                         "env.invalid_name",
-                        key=f"env.{key}",
+                        key=f"env.{key_text}",
                         line=line,
                         column=column,
-                        params={"name": str(key)},
+                        params={"name": key_text},
                     )
                 )
+            # На Windows имена переменных нечувствительны к регистру: дубликат
+            # по нижнему регистру отклоняется до сохранения (FR-ENV-02).
+            lowered = key_text.lower()
+            first = seen_env.get(lowered)
+            if first is not None:
+                issues.append(
+                    _issue(
+                        file,
+                        "env.duplicate_name",
+                        key=f"env.{key_text}",
+                        line=line,
+                        column=column,
+                        params={"key": key_text, "first": first},
+                    )
+                )
+            else:
+                seen_env[lowered] = key_text
     names = _tool_names(node)
     seen: set[str] = set()
     for index, tool in enumerate(names):
@@ -344,6 +397,65 @@ def _image_rules(file: str, node: CommentedMap) -> list[Issue]:
             )
         seen.add(tool)
     return issues
+
+
+#: Переменные прокси, которые ``sbx`` задаёт в песочнице сам (FR-ENV-02).
+PROXY_ENV_NAMES: frozenset[str] = frozenset({"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY"})
+
+#: Служебные переменные, которые задаёт сам ``sbx`` (справка CLI, раздел 7.4).
+SBX_MANAGED_ENV_NAMES: frozenset[str] = frozenset(
+    {
+        "BASH_ENV",
+        "NODE_EXTRA_CA_CERTS",
+        "JAVA_TOOL_OPTIONS",
+        "PROXY_CA_CERT_B64",
+        "SSL_CERT_FILE",
+        "REQUESTS_CA_BUNDLE",
+    }
+)
+
+
+def _image_env_warnings(file: str, node: CommentedMap) -> list[Issue]:
+    """Предупреждения переменных образа: пустое значение, PATH, прокси, служебные sbx."""
+    env = node.get("env")
+    if not isinstance(env, CommentedMap):
+        return []
+    warnings: list[Issue] = []
+    for key in env:
+        key_text = str(key)
+        line, column = _find_position(node, ["env", key_text])
+        value = env.get(key)
+        if value is None or str(value) == "":
+            warnings.append(
+                _issue(
+                    file,
+                    "env.empty_value",
+                    key=f"env.{key_text}",
+                    line=line,
+                    column=column,
+                    params={"name": key_text},
+                )
+            )
+        upper = key_text.upper()
+        warning_code: str | None = None
+        if upper == "PATH":
+            warning_code = "env.warning.path"
+        elif upper in PROXY_ENV_NAMES:
+            warning_code = "env.warning.proxy"
+        elif upper in SBX_MANAGED_ENV_NAMES:
+            warning_code = "env.warning.sbx_managed"
+        if warning_code is not None:
+            warnings.append(
+                _issue(
+                    file,
+                    warning_code,
+                    key=f"env.{key_text}",
+                    line=line,
+                    column=column,
+                    params={"name": key_text},
+                )
+            )
+    return warnings
 
 
 def _store_rules(file: str, node: CommentedMap) -> list[Issue]:
@@ -686,10 +798,14 @@ __all__ = [
     "DIR_BY_KIND",
     "KNOWN_TOOLS",
     "MODEL_BY_KIND",
+    "PROXY_ENV_NAMES",
+    "SBX_MANAGED_ENV_NAMES",
     "WARNING_CODES",
     "ValidationResult",
     "check_host_entry",
     "host_is_covered",
     "validate_document",
+    "validate_document_result",
+    "validate_document_warnings",
     "validate_library",
 ]

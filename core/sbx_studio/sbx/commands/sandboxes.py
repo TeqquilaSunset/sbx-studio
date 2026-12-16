@@ -119,6 +119,25 @@ def start_sandbox_args(name: str) -> list[str]:
     return ["run", "--name", name, "--detach"]
 
 
+def sandbox_env_args(name: str) -> list[str]:
+    """Фактические переменные песочницы: ``sbx exec ИМЯ -- printenv``."""
+    return ["exec", name, "--", "printenv"]
+
+
+def parse_env_lines(text: str) -> list[tuple[str, str]]:
+    """Разбор вывода ``printenv``: строки NAME=VALUE, значение может содержать ``=``."""
+    entries: list[tuple[str, str]] = []
+    for raw in text.splitlines():
+        line = raw.rstrip("\r")
+        if not line:
+            continue
+        name, separator, value = line.partition("=")
+        if not separator or not name:
+            continue
+        entries.append((name, value))
+    return entries
+
+
 def publish_port_args(name: str, spec: str) -> list[str]:
     return ["port", "publish", name, spec, "--json"]
 
@@ -304,6 +323,9 @@ class SandboxesApi(Protocol):
     def verify_certificate(
         self, sandbox: str, cert_pem: bytes, *, on_output: OutputCallback | None = None
     ) -> str: ...
+    def sandbox_env(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[tuple[str, str]]: ...
 
 
 class SandboxesCommands:
@@ -487,6 +509,28 @@ class SandboxesCommands:
         parts = (result.stdout.strip(), result.stderr.strip())
         return "\n".join(part for part in parts if part)
 
+    def sandbox_env(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[tuple[str, str]]:
+        """Читает фактические переменные песочницы; вывод в ошибку не попадает."""
+        args = sandbox_env_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
+        try:
+            ensure_ok(result, args, "read sandbox environment")
+        except SbxError as error:
+            # Вывод printenv может содержать значения переменных: в тело ошибки
+            # (параметры и карточку) его не переносим (NFR-SEC-07); причина и
+            # действие из справочника остаются.
+            sanitized = SbxError(
+                error.body.code,
+                dict(error.body.params),
+                error.body.technical,
+                exit_code=error.exit_code,
+            )
+            sanitized.body = error.body.model_copy(update={"output": ""})
+            raise sanitized from error
+        return parse_env_lines(result.stdout)
+
 
 class SandboxesFake:
     """Примесь подделки: записей для меняющих команд песочниц нет."""
@@ -608,6 +652,12 @@ class SandboxesFake:
         del cert_pem, on_output
         raise self._sandbox_no_record(verify_certificate_args(sandbox), "verifying certificate")
 
+    def sandbox_env(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[tuple[str, str]]:
+        del on_output
+        raise self._sandbox_no_record(sandbox_env_args(sandbox), "reading sandbox environment")
+
     def _sandbox_no_record(self, args: list[str], what: str) -> SbxError:
         return SbxError(
             "sbx.demo_no_record",
@@ -636,9 +686,11 @@ __all__ = [
     "install_certificate_file_args",
     "link_workspace_args",
     "list_certificate_files_args",
+    "parse_env_lines",
     "parse_port_mappings",
     "publish_port_args",
     "remove_certificate_file_args",
+    "sandbox_env_args",
     "sandbox_name_problem",
     "set_agent_password_args",
     "set_agent_server_port_args",

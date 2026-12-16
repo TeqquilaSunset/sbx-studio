@@ -244,5 +244,11 @@
   "step.cert.install": "Installing the certificate",
   "step.cert.verify": "Verifying trust",
   "step.cert.restart": "Restarting the agent server",
-  "step.cert.remove": "Removing the certificate"
+  "step.cert.remove": "Removing the certificate",
+  "op.secret.set": "Saving secret for variable {{env}}",
+  "op.secret.remove": "Removing an sbx secret",
+  "step.secret.check": "Checking secret parameters",
+  "step.secret.set": "Saving the secret",
+  "step.secret.remove": "Removing the secret",
+  "step.secret.verify": "Verifying the secret list"
 }

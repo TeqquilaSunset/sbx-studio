@@ -32,12 +32,12 @@ from sbx_studio.sbx.client import (
     SbxClient,
     diagnose_args as _diagnose_args,
     list_sandboxes_args,
-    list_secrets_args,
     list_templates_args,
     policy_list_args,
     policy_log_args,
     version_args,
 )
+from sbx_studio.sbx.commands.secrets import list_secrets_args
 
 COMMANDS = (
     "version",

@@ -71,6 +71,12 @@ class _StubClient:
     def list_secrets(self, sandbox: str | None = None, *, on_output: Any = None) -> SecretsList:
         raise NotImplementedError
 
+    def set_custom_secret(self, spec: Any, value: str, *, on_output: Any = None) -> list[Any]:
+        raise NotImplementedError
+
+    def sandbox_env(self, sandbox: str, *, on_output: Any = None) -> list[tuple[str, str]]:
+        raise NotImplementedError
+
     def diagnose(self, *, on_output: Any = None) -> DiagnoseReport:
         raise NotImplementedError
 

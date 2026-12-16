@@ -244,5 +244,11 @@
   "step.cert.install": "Установка сертификата",
   "step.cert.verify": "Проверка доверия",
   "step.cert.restart": "Перезапуск сервера агента",
-  "step.cert.remove": "Удаление сертификата"
+  "step.cert.remove": "Удаление сертификата",
+  "op.secret.set": "Запись ключа для переменной {{env}}",
+  "op.secret.remove": "Удаление ключа sbx",
+  "step.secret.check": "Проверка параметров ключа",
+  "step.secret.set": "Запись ключа",
+  "step.secret.remove": "Удаление ключа",
+  "step.secret.verify": "Проверка списка ключей"
 }

@@ -15,10 +15,14 @@ import { createHttpOnboardingApi } from './domains/onboarding'
 import type { OnboardingApi } from './domains/onboarding'
 import { createHttpDistributionApi } from './domains/distribution'
 import type { DistributionApi } from './domains/distribution'
+import { createHttpEnvironmentApi } from './domains/environment'
+import type { EnvironmentApi } from './domains/environment'
 import { createHttpPipelineApi } from './domains/pipeline'
 import type { PipelineApi } from './domains/pipeline'
 import { createHttpProfilesApi } from './domains/profiles'
 import type { ProfilesApi } from './domains/profiles'
+import { createHttpSecretsApi } from './domains/secrets'
+import type { SecretsApi } from './domains/secrets'
 import {
   createHttpNetworkRulesApi,
   type NetworkRulesApi,
@@ -84,7 +88,9 @@ export interface SbxApi
     PipelineApi,
     DistributionApi,
     ProfilesApi,
-    CertificatesApi {
+    CertificatesApi,
+    EnvironmentApi,
+    SecretsApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -359,6 +365,10 @@ export function createHttpApi(): SbxApi {
     ...createHttpProfilesApi({ client, unwrap }),
     // Домен сертификатов библиотеки и песочницы
     ...createHttpCertificatesApi({ client, unwrap }),
+    // Домен переменных окружения: переменные образа и песочницы
+    ...createHttpEnvironmentApi({ client, unwrap }),
+    // Домен ключей: список, запись и удаление
+    ...createHttpSecretsApi({ client, unwrap }),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),
