@@ -87,8 +87,8 @@
     "number": 13,
     "title": "Завершение приложения во время сборки и повторный запуск",
     "status": "ок",
-    "note": "сборка снята через 6.6 с; процессов sbx.exe: было 2, стало 1 (ждали 0.0 с); песочницы после снятия: ['dotnet10(stopped)', 'sbx-kit-builder(stopped)', 'sbxstudio-build-opencode-78e19c(running)']; после перезапуска операция op_1df3f: interrupted; песочницы: ['dotnet10(stopped)', 'sbx-kit-builder(stopped)', 'sbxstudio-build-opencode-78e19c(running)']",
-    "seconds": 6.828000000037719
+    "note": "сборка снята через 6.9 с; процессов sbx.exe: было 2, стало 2 (ждали 0.0 с); песочницы после снятия: ['dotnet10(running)', 'sbx-kit-builder(stopped)', 'sbxstudio-build-opencode-b97087(running)']; после перезапуска операция op_fa937: interrupted; песочницы: ['dotnet10(running)', 'sbx-kit-builder(stopped)']",
+    "seconds": 7.061999999976251
   },
   {
     "number": 14,

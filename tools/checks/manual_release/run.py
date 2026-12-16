@@ -278,16 +278,22 @@ def row_13_kill_during_build(ctx: Ctx, result: Result) -> None:
     waited = time.monotonic() - deadline + 20.0
     after_kill = sandboxes()
     ctx.start()
-    code, listing = ctx.api("/operations")
+    code, listing = ctx.api("/operations?limit=500")
     items = listing.get("items", []) if isinstance(listing, dict) else listing
     found = next((item for item in items if item.get("id") == op_id), None)
     status = str(found.get("status")) if found else "не найдена"
+    # Сборочная песочница убирается при старте ядра в фоне — даём ей время.
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline and any("sbxstudio-build-" in name for name in sandboxes()):
+        time.sleep(2.0)
+    final_sandboxes = sandboxes()
+    leftover = [name for name in final_sandboxes if "sbxstudio-build-" in name]
     result.note = (
         f"сборка снята через {time.monotonic() - started:.1f} с; процессов sbx.exe: было {processes_before}, "
         f"стало {sbx_process_count()} (ждали {waited:.1f} с); песочницы после снятия: {after_kill}; "
-        f"после перезапуска операция {op_id[:8]}: {status}; песочницы: {sandboxes()}"
+        f"после перезапуска операция {op_id[:8]}: {status}; песочницы: {final_sandboxes}"
     )
-    result.status = "ок" if status == "interrupted" else "сбой"
+    result.status = "ок" if status == "interrupted" and not leftover else "сбой"
 
 
 def row_14_certificate(ctx: Ctx, result: Result) -> None:
