@@ -1,0 +1,171 @@
+{
+  "generatedAt": "2026-12-16T16:56:27.391Z",
+  "machine": {
+    "platform": "win32",
+    "os": "Windows_NT 10.0.26300",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "browser": "160.0.8195.19"
+  },
+  "budget": {
+    "transitionMs": 200,
+    "sectionRuns": 5,
+    "listRuns": 3
+  },
+  "sections": [
+    {
+      "section": "Обзор",
+      "note": null,
+      "samples": [
+        47.8,
+        48,
+        48.1,
+        48.6,
+        47.5
+      ],
+      "medianMs": 48,
+      "maxMs": 48.6,
+      "withinBudget": true
+    },
+    {
+      "section": "Песочницы",
+      "note": null,
+      "samples": [
+        48.4,
+        48.2,
+        48.5,
+        47.6,
+        47.6
+      ],
+      "medianMs": 48.2,
+      "maxMs": 48.5,
+      "withinBudget": true
+    },
+    {
+      "section": "Образы",
+      "note": null,
+      "samples": [
+        47.9,
+        48.3,
+        48.8,
+        48.6,
+        48.2
+      ],
+      "medianMs": 48.3,
+      "maxMs": 48.8,
+      "withinBudget": true
+    },
+    {
+      "section": "Шаблоны",
+      "note": "ссылка «Тары» — экран «Раздача», раздел шаблонов",
+      "samples": [
+        48,
+        48.3,
+        48.4,
+        48.9,
+        47.8
+      ],
+      "medianMs": 48.3,
+      "maxMs": 48.9,
+      "withinBudget": true
+    },
+    {
+      "section": "Сеть",
+      "note": null,
+      "samples": [
+        48.3,
+        47.7,
+        49.4,
+        47.5,
+        47.7
+      ],
+      "medianMs": 47.7,
+      "maxMs": 49.4,
+      "withinBudget": true
+    },
+    {
+      "section": "Операции",
+      "note": "панель операций из верхней строки",
+      "samples": [
+        48.4,
+        48.1,
+        47.8,
+        46.6,
+        47.7
+      ],
+      "medianMs": 47.8,
+      "maxMs": 48.4,
+      "withinBudget": true
+    },
+    {
+      "section": "Настройки",
+      "note": null,
+      "samples": [
+        47.2,
+        48.9,
+        47.4,
+        48.7,
+        47.8
+      ],
+      "medianMs": 47.8,
+      "maxMs": 48.9,
+      "withinBudget": true
+    }
+  ],
+  "lists": {
+    "1000": {
+      "requested": 1000,
+      "mode": "table",
+      "rowCountInDom": 1000,
+      "searchScenario": {
+        "char": "1",
+        "matchedRows": 272
+      },
+      "clickToList": {
+        "samples": [
+          424.2,
+          437.8,
+          403.2
+        ],
+        "medianMs": 424.2,
+        "maxMs": 437.8
+      },
+      "searchReaction": {
+        "samples": [
+          113.2,
+          112.8,
+          122.9
+        ],
+        "medianMs": 113.2,
+        "maxMs": 122.9
+      }
+    },
+    "1500": {
+      "requested": 1500,
+      "mode": "virtualized",
+      "rowCountInDom": 21,
+      "searchScenario": {
+        "char": "0",
+        "matchedRows": 1176
+      },
+      "clickToList": {
+        "samples": [
+          53.2,
+          48.3,
+          49.2
+        ],
+        "medianMs": 49.2,
+        "maxMs": 53.2
+      },
+      "searchReaction": {
+        "samples": [
+          12.3,
+          9.1,
+          14.6
+        ],
+        "medianMs": 12.3,
+        "maxMs": 14.6
+      }
+    }
+  }
+}
