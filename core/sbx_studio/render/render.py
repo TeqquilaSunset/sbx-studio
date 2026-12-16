@@ -638,7 +638,9 @@ def _dockerfile(
             lines.append("USER root")
             user = "root"
         lines += [
-            f"COPY {certificate_target(cert.name)} /usr/local/share/ca-certificates/{cert.name}.pem"
+            # Имя файла — с расширением .crt: update-ca-certificates читает в этом
+            # каталоге только *.crt, файл .pem в хранилище доверия не попадал.
+            f"COPY {certificate_target(cert.name)} /usr/local/share/ca-certificates/{cert.name}.crt"
             for cert in certificates
         ]
         lines.append("RUN update-ca-certificates")
@@ -688,11 +690,13 @@ def _checks(
         if layer.checks:
             parts.append(f"# --- tool: {layer.record_id} ---\n" + "\n".join(layer.checks))
     if certificates:
+        # Проверка доверия — через системный пакет после update-ca-certificates:
+        # что файл разбирается, недостаточно (файл .pem разбирался, но не доверялся).
         cert_lines = [
-            "if openssl x509 -in /usr/local/share/ca-certificates/"
-            f"{cert.name}.pem -noout -subject >/dev/null 2>&1; then"
-            f' check-result cert.{cert.name} pass "parseable"; else'
-            f' check-result cert.{cert.name} fail "not parseable"; fi'
+            'if out="$(openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt '
+            f'/usr/local/share/ca-certificates/{cert.name}.crt 2>&1)"; then'
+            f' check-result cert.{cert.name} pass "$out"; else'
+            f' check-result cert.{cert.name} fail "$out"; fi'
             for cert in certificates
         ]
         parts.append("# --- certificates ---\n" + "\n".join(cert_lines))

@@ -6,6 +6,7 @@
 // sandbox.updated; в демо действия скрыты с пояснением.
 
 import { useMemo, useState } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -39,7 +40,12 @@ import {
 import { sandboxErrorBody } from './error-body'
 import { matchSandboxTemplate, memoryDisplay } from './model'
 import { SandboxActions } from './SandboxActions'
+import { useListVirtualization } from './use-list-virtualization'
 import { useSandboxPorts, useSandboxes } from './use-sandboxes'
+
+// Одна и та же сетка колонок у заголовка и строк виртуального списка
+const GRID_TEMPLATE_COLUMNS =
+  'minmax(12rem, 1.2fr) minmax(7rem, 0.8fr) minmax(7rem, 0.7fr) minmax(12rem, 1.2fr) 4.5rem minmax(10rem, 1fr) minmax(9rem, 0.8fr) minmax(10rem, 1fr) minmax(10rem, 1fr) minmax(12rem, 1.2fr)'
 
 type StateFilter = 'all' | 'running' | 'stopped'
 
@@ -140,9 +146,41 @@ function WorkspacesCell({ sandbox }: { sandbox: SandboxSummary }) {
   )
 }
 
-function SandboxRow({ sandbox }: { sandbox: SandboxSummary }) {
+function SandboxCell({
+  table,
+  className,
+  children,
+}: {
+  table: boolean
+  className?: string
+  children: ReactNode
+}) {
+  if (table) {
+    return <TableCell className={className}>{children}</TableCell>
+  }
+  return (
+    <div
+      className={
+        className === undefined
+          ? 'min-w-0 px-3 py-1.5'
+          : `min-w-0 px-3 py-1.5 ${className}`
+      }
+    >
+      {children}
+    </div>
+  )
+}
+
+// Содержимое десяти ячеек строки в порядке колонок — общее для таблицы и
+// виртуального списка (ячейка — td или div сетки)
+function SandboxCells({
+  sandbox,
+  table,
+}: {
+  sandbox: SandboxSummary
+  table: boolean
+}) {
   const { t, i18n } = useTranslation('sandboxes')
-  const navigate = useNavigate()
   const locale = useLocale()
   const running = sandbox.status === 'running'
   const statusLabel = running
@@ -152,25 +190,8 @@ function SandboxRow({ sandbox }: { sandbox: SandboxSummary }) {
       : sandbox.status || '—'
 
   return (
-    <TableRow
-      data-sandbox-name={sandbox.name}
-      className="cursor-pointer"
-      onClick={(event) => {
-        const target = event.target as HTMLElement
-        if (
-          target.closest(
-            'a,button,input,label,select,[role="dialog"],[role="status"]',
-          )
-        ) {
-          return
-        }
-        void navigate({
-          to: '/sandboxes/$name',
-          params: { name: sandbox.name },
-        })
-      }}
-    >
-      <TableCell>
+    <>
+      <SandboxCell table={table}>
         <Link
           to="/sandboxes/$name"
           params={{ name: sandbox.name }}
@@ -181,32 +202,34 @@ function SandboxRow({ sandbox }: { sandbox: SandboxSummary }) {
         {sandbox.name === 'sbx-kit-builder' ? (
           <span className="sbx-muted ml-2 text-sm">{t('list.system')}</span>
         ) : null}
-      </TableCell>
-      <TableCell className="font-mono">{sandbox.agent || '—'}</TableCell>
-      <TableCell>
+      </SandboxCell>
+      <SandboxCell table={table} className="font-mono">
+        {sandbox.agent || '—'}
+      </SandboxCell>
+      <SandboxCell table={table}>
         <StatusBadge tone={running ? 'success' : 'neutral'}>
           {statusLabel}
         </StatusBadge>
-      </TableCell>
-      <TableCell>
+      </SandboxCell>
+      <SandboxCell table={table}>
         <TemplateCell sandbox={sandbox} />
-      </TableCell>
-      <TableCell>
+      </SandboxCell>
+      <SandboxCell table={table}>
         <PortsCell name={sandbox.name} />
-      </TableCell>
-      <TableCell>
+      </SandboxCell>
+      <SandboxCell table={table}>
         <WorkspacesCell sandbox={sandbox} />
-      </TableCell>
-      <TableCell className="whitespace-nowrap">
+      </SandboxCell>
+      <SandboxCell table={table} className="whitespace-nowrap">
         {resourcesText(sandbox, locale, t)}
-      </TableCell>
-      <TableCell className="whitespace-nowrap">
+      </SandboxCell>
+      <SandboxCell table={table} className="whitespace-nowrap">
         {dateText(sandbox.createdAt, i18n.language)}
-      </TableCell>
-      <TableCell className="whitespace-nowrap">
+      </SandboxCell>
+      <SandboxCell table={table} className="whitespace-nowrap">
         {dateText(sandbox.lastUsedAt, i18n.language)}
-      </TableCell>
-      <TableCell>
+      </SandboxCell>
+      <SandboxCell table={table}>
         <SandboxActions
           name={sandbox.name}
           agent={sandbox.agent}
@@ -219,7 +242,34 @@ function SandboxRow({ sandbox }: { sandbox: SandboxSummary }) {
             sandbox.mounts.length,
           )}
         />
-      </TableCell>
+      </SandboxCell>
+    </>
+  )
+}
+
+function isRowActionTarget(event: ReactMouseEvent<HTMLElement>): boolean {
+  const target = event.target as HTMLElement
+  return (
+    target.closest(
+      'a,button,input,label,select,[role="dialog"],[role="status"]',
+    ) !== null
+  )
+}
+
+function SandboxRow({
+  sandbox,
+  onOpen,
+}: {
+  sandbox: SandboxSummary
+  onOpen: (event: ReactMouseEvent<HTMLElement>, name: string) => void
+}) {
+  return (
+    <TableRow
+      data-sandbox-name={sandbox.name}
+      className="cursor-pointer"
+      onClick={(event) => onOpen(event, sandbox.name)}
+    >
+      <SandboxCells sandbox={sandbox} table />
     </TableRow>
   )
 }
@@ -256,6 +306,19 @@ export function SandboxesList() {
       return true
     })
   }, [rows, search, stateFilter, agentFilter])
+
+  const { virtualize, virtualizer, scrollRef } = useListVirtualization(
+    filtered.length,
+    (index) => filtered[index]?.name ?? index,
+  )
+
+  const openSandbox = (event: ReactMouseEvent<HTMLElement>, name: string) => {
+    if (isRowActionTarget(event)) return
+    void navigate({
+      to: '/sandboxes/$name',
+      params: { name },
+    })
+  }
 
   if (environment.kind === 'loading') {
     return <LoadingState label={t('list.loading')} />
@@ -354,6 +417,72 @@ export function SandboxesList() {
             </Button>
           }
         />
+      ) : virtualize ? (
+        <div
+          ref={scrollRef}
+          role="table"
+          aria-label={t('title')}
+          aria-rowcount={filtered.length + 1}
+          className="overflow-x-auto overflow-y-auto rounded-sm border border-border-subtle"
+          style={{ maxHeight: '70vh' }}
+          data-testid="sandboxes-list-virtual"
+        >
+          <div
+            role="row"
+            className="sticky top-0 z-10 grid items-center border-b border-border bg-surface-2"
+            style={{ gridTemplateColumns: GRID_TEMPLATE_COLUMNS }}
+          >
+            {[
+              t('list.columnName'),
+              t('list.columnAgent'),
+              t('list.columnState'),
+              t('list.columnImage'),
+              t('list.columnPorts'),
+              t('list.columnWorkspaces'),
+              t('list.columnResources'),
+              t('list.columnCreated'),
+              t('list.columnLastUsed'),
+              t('list.columnActions'),
+            ].map((label) => (
+              <div
+                key={label}
+                role="columnheader"
+                className="px-3 py-1.5 text-left text-caps whitespace-nowrap text-fg-muted"
+              >
+                {label}
+              </div>
+            ))}
+          </div>
+          <div
+            role="rowgroup"
+            style={{
+              height: virtualizer.getTotalSize(),
+              position: 'relative',
+            }}
+          >
+            {virtualizer.getVirtualItems().map((virtualItem) => {
+              const sandbox = filtered[virtualItem.index]
+              if (!sandbox) return null
+              return (
+                <div
+                  key={sandbox.name}
+                  ref={virtualizer.measureElement}
+                  data-index={virtualItem.index}
+                  data-sandbox-name={sandbox.name}
+                  role="row"
+                  className="absolute top-0 left-0 grid w-full cursor-pointer items-center border-b border-border-subtle transition-colors duration-120 last:border-b-0 hover:bg-surface-2"
+                  style={{
+                    gridTemplateColumns: GRID_TEMPLATE_COLUMNS,
+                    transform: `translateY(${virtualItem.start}px)`,
+                  }}
+                  onClick={(event) => openSandbox(event, sandbox.name)}
+                >
+                  <SandboxCells sandbox={sandbox} table={false} />
+                </div>
+              )
+            })}
+          </div>
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <Table aria-label={t('title')} data-testid="sandboxes-list">
@@ -373,7 +502,11 @@ export function SandboxesList() {
             </TableHeader>
             <TableBody>
               {filtered.map((sandbox) => (
-                <SandboxRow key={sandbox.name} sandbox={sandbox} />
+                <SandboxRow
+                  key={sandbox.name}
+                  sandbox={sandbox}
+                  onOpen={openSandbox}
+                />
               ))}
             </TableBody>
           </Table>

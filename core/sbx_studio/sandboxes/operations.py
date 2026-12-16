@@ -27,6 +27,7 @@ from sbx_studio.sbx.commands.sandboxes import (
     SANDBOX_NAME_MAX,
     SANDBOX_NAME_MIN,
     sandbox_name_problem,
+    split_workspace_spec,
 )
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
@@ -227,19 +228,22 @@ async def run_create(
                 )
             )
     for workspace in workspaces:
-        if not await asyncio.to_thread(Path(workspace).is_dir):
-            await ctx.log(f"workspace folder not found: {workspace}", level=LogLevel.ERROR)
+        # Мастер формы шлёт спецификацию ``хост[:путь-внутри[:ro]]``: на хосте
+        # проверяется только папка, цель и «только чтение» — аргументы sbx.
+        host, _target, _read_only = split_workspace_spec(workspace)
+        if not await asyncio.to_thread(Path(host).is_dir):
+            await ctx.log(f"workspace folder not found: {host}", level=LogLevel.ERROR)
             ctx.step(
                 "check",
                 _step_title("check"),
                 StepStatus.FAILED,
-                detail={"path": workspace},
+                detail={"path": host},
             )
             raise CodeError(
                 ErrorBody(
                     code="sandbox.folder_not_found",
-                    params={"path": workspace},
-                    technical=f"workspace folder not found or not a directory: {workspace}",
+                    params={"path": host},
+                    technical=f"workspace folder not found or not a directory: {host}",
                 )
             )
     # Занятый порт хоста закончился бы ошибкой публикации без указания, кто его держит.

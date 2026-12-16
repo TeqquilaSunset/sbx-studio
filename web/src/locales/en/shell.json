@@ -74,7 +74,14 @@
     "languageToEn": "Language: English",
     "groupNavigation": "Sections",
     "groupOperations": "Operations",
-    "groupApp": "Application"
+    "groupActions": "Actions",
+    "groupApp": "Application",
+    "launchProfile": "Launch profile",
+    "allowHost": "Allow host",
+    "createImage": "Create image",
+    "buildImage": "Build image",
+    "addKey": "Add secret",
+    "deleteSandbox": "Delete sandbox"
   },
   "versionFeatures": {
     "kitBuildV3": "v3 kit builds",

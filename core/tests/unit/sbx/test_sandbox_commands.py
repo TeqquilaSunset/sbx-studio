@@ -12,6 +12,7 @@ from sbx_studio.sbx.commands.sandboxes import (
     parse_port_mappings,
     publish_port_args,
     sandbox_name_problem,
+    split_workspace_spec,
     start_sandbox_args,
     unpublish_port_args,
 )
@@ -22,6 +23,21 @@ from sbx_studio.sbx.parsers import SbxError
 
 def _fake(tmp_path: Path) -> FakeSbx:
     return FakeSbx(RecordStore(tmp_path))
+
+
+@pytest.mark.parametrize(
+    ("spec", "expected"),
+    [
+        ("C:/work/proj", ("C:/work/proj", None, False)),
+        ("C:/папка с пробелом/x", ("C:/папка с пробелом/x", None, False)),
+        ("C:/work/libs:/home/agent/libs", ("C:/work/libs", "/home/agent/libs", False)),
+        ("C:/work/ref:/home/agent/ref:ro", ("C:/work/ref", "/home/agent/ref", True)),
+        ("C:/work/ro:ro", ("C:/work/ro", None, True)),
+        ("/srv/data:/mnt/data:ro", ("/srv/data", "/mnt/data", True)),
+    ],
+)
+def test_split_workspace_spec(spec: str, expected: tuple[str, str | None, bool]) -> None:
+    assert split_workspace_spec(spec) == expected
 
 
 def test_create_args_order_and_repeated_flags() -> None:
