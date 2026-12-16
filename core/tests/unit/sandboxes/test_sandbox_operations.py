@@ -364,6 +364,29 @@ async def test_create_missing_workspace_fails(tmp_path: Path) -> None:
     assert client.create_calls == []
 
 
+async def test_create_workspace_spec_checks_host_folder_only(tmp_path: Path) -> None:
+    """Спецификация ``хост:цель:ro`` из мастера: на хосте проверяется только папка."""
+    client = StubClient()
+    service, engine, _ = _service(tmp_path, client)
+    libs = tmp_path / "libs"
+    libs.mkdir()
+    spec = f"{libs.as_posix()}:/home/agent/libs:ro"
+
+    done = await engine.wait_terminal(service.submit_create("demo", workspaces=[spec]).id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.create_calls[0]["workspaces"] == [spec]
+
+    missing_host = (tmp_path / "no-such-folder").as_posix()
+    failed = await engine.wait_terminal(
+        service.submit_create("demo2", workspaces=[f"{missing_host}:/home/agent/ref:ro"]).id
+    )
+    assert failed.status is OperationStatus.FAILED
+    assert failed.error is not None
+    assert failed.error.code == "sandbox.folder_not_found"
+    assert failed.error.params == {"path": missing_host}
+
+
 async def test_create_verify_sees_stopped_state(tmp_path: Path) -> None:
     client = StubClient()
     client.create_state = "stopped"
