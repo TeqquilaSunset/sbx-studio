@@ -35,20 +35,20 @@ function GlobalPolicy() {
         ? t('policy.modeAllowAll')
         : mode === 'balanced'
           ? t('policy.modeBalanced')
-          : t('policy.modeUnknown')
+          : mode === 'not_initialized'
+            ? t('policy.modeNotInitialized')
+            : t('policy.modeUnknown')
+  // Без политики сеть песочниц открыта: состояние опаснее режима «разрешено всё».
+  const tone =
+    mode === 'deny-all'
+      ? 'success'
+      : mode === 'allow-all' || mode === 'not_initialized'
+        ? 'danger'
+        : 'neutral'
   return (
     <p className="m-0 flex items-center gap-2 text-md" role="status">
       <span>{t('policy.label')}:</span>
-      <StatusBadge
-        tone={
-          mode === 'deny-all'
-            ? 'success'
-            : mode === 'allow-all'
-              ? 'danger'
-              : 'neutral'
-        }
-        variant="pill"
-      >
+      <StatusBadge tone={tone} variant="pill">
         {modeLabel}
       </StatusBadge>
     </p>

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import pytest
 
+from sbx_studio.platform.processes import ProcessResult, ProcessRunner
+from sbx_studio.sbx.client import SbxClient
 from sbx_studio.sbx.commands.diagnostics import (
     daemon_logs_args,
     daemon_logs_follow_args,
@@ -91,3 +96,48 @@ def test_parse_settings_list_tolerates_garbage() -> None:
 def test_split_log_lines_drops_trailing_newline() -> None:
     assert split_log_lines("a\nb\n") == ["a", "b"]
     assert split_log_lines("") == []
+
+
+class _FollowHandle:
+    """Дескриптор долгой подписки: живёт, пока её не отменит своё событие."""
+
+    def __init__(self) -> None:
+        self.finished = False
+        self.cancelled = False
+        self._done = threading.Event()
+
+    def cancel(self) -> None:
+        self.cancelled = True
+        self._done.set()
+
+    def wait(self, timeout: float | None = None) -> ProcessResult:
+        if not self._done.wait(timeout):
+            raise TimeoutError
+        self.finished = True
+        return ProcessResult(exit_code=None, stdout="", stderr="", duration_ms=0, cancelled=True)
+
+
+class _FollowRunner:
+    def __init__(self, handle: _FollowHandle) -> None:
+        self._handle = handle
+
+    def start(self, args: Sequence[str], **_kwargs: object) -> _FollowHandle:
+        del args
+        return self._handle
+
+
+def test_daemon_logs_follow_is_not_touched_by_cancel_active() -> None:
+    """Отмена чужой операции (правило сети) не задевает подписку на журнал демона."""
+    handle = _FollowHandle()
+    client = SbxClient(runner=cast(ProcessRunner, _FollowRunner(handle)), executable="sbx")
+    cancel = threading.Event()
+    thread = threading.Thread(target=client.daemon_logs_follow, kwargs={"cancel": cancel})
+    thread.start()
+    try:
+        assert client.cancel_active() == 0
+        assert handle.cancelled is False
+    finally:
+        cancel.set()
+        thread.join(5)
+    assert not thread.is_alive()
+    assert handle.cancelled is True

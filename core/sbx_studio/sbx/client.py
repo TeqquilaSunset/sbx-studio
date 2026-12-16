@@ -226,6 +226,8 @@ class SbxClient(SetupCommands, DiagnosticsCommands, PoliciesCommands):
         """Завершает деревья всех идущих сейчас команд этого клиента.
 
         Возвращает число отменённых вызовов; уже завершившиеся не считаются.
+        Фоновые подписки (журнал демона в потоке) сюда не входят — они
+        завершаются своим событием отмены.
         """
         with self._active_lock:
             running = [handle for handle in self._active if not handle.finished]

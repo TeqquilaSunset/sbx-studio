@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from typing import Annotated
 
 from fastapi import APIRouter, Query
@@ -17,6 +16,12 @@ from pydantic import Field, field_validator
 from sbx_studio.api.errors import ApiError
 from sbx_studio.api.library import call_service
 from sbx_studio.diagnostics.health import HealthService
+from sbx_studio.diagnostics.policy_mode import (
+    NOT_INITIALIZED,
+    POLICY_MODES,
+    UNKNOWN,
+    policy_mode_from_message,
+)
 from sbx_studio.library.service import LibraryService
 from sbx_studio.network.hosts import HostEntry, effective_hosts
 from sbx_studio.network.journal import PolicyLogView, blocked_log
@@ -33,8 +38,7 @@ DEFAULT_LOG_LIMIT = 200
 MAX_LOG_LIMIT = 1_000
 GLOBAL_POLICY_CHECK_ID = "global-network-policy"
 GLOBAL_POLICY_SOURCE = "diagnose"
-
-_MODE_IN_MESSAGE = re.compile(r"\(([^)]+)\)")
+_KNOWN_MODES = (*POLICY_MODES, NOT_INITIALIZED)
 
 
 class RuleCreateRequest(CamelModel):
@@ -66,19 +70,18 @@ def _require_client(client: SbxApi | None) -> SbxApi:
 
 
 def global_policy_from_diagnose(health: HealthService) -> GlobalPolicyView:
-    """Режим из проверки ``global-network-policy`` отчёта ``diagnose`` (кеш «Доктора»)."""
+    """Режим из проверки ``global-network-policy`` отчёта ``diagnose`` (кеш «Доктора»).
+
+    Разбор сообщения — общий с мастером первого запуска: инициализированный
+    режим, ``not_initialized`` без политики; нераспознанный текст — ``unknown``.
+    """
     report = health.diagnose()
     check = next((item for item in report.checks if item.id == GLOBAL_POLICY_CHECK_ID), None)
     if check is None:
-        return GlobalPolicyView(mode="unknown", source=GLOBAL_POLICY_SOURCE)
-    message = check.message.strip()
-    match = _MODE_IN_MESSAGE.search(message)
-    if check.status == "pass" and match is not None:
-        mode = match.group(1).strip().lower()
-    elif check.status == "pass" and "deny-all" in message.lower():
-        mode = "deny-all"
-    else:
-        mode = "unknown"
+        return GlobalPolicyView(mode=UNKNOWN, source=GLOBAL_POLICY_SOURCE)
+    mode = policy_mode_from_message(check.message)
+    if mode not in _KNOWN_MODES:
+        mode = UNKNOWN
     return GlobalPolicyView(mode=mode, source=GLOBAL_POLICY_SOURCE)
 
 
@@ -95,8 +98,8 @@ def build_network_rules_router(
 
     @router.get("/images/{image_id}/hosts", response_model=list[HostEntry])
     async def read_image_hosts(image_id: str) -> list[HostEntry]:
-        _require_client(client)
-
+        # Хосты считаются из библиотеки и каталога — без команд CLI: маршрут
+        # работает и без `sbx` (ограниченный режим, FR-GEN-10).
         def read() -> list[HostEntry]:
             bound = library.current()
             image = bound.read_document("image", image_id).model
