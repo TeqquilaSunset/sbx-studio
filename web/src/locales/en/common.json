@@ -172,5 +172,6 @@
   "pipeline.report_not_found": "Build report not found — build the image again",
   "pipeline.checks_failed": "Image checks failed: {{failed}} of {{total}}",
   "pipeline.checks_unexpected": "The checks script returned no check-result lines",
-  "pipeline.checks_script_missing": "The kit directory has no checks.sh script — render the image again"
+  "pipeline.checks_script_missing": "The kit directory has no checks.sh script — render the image again",
+  "asset.hint.retry": "Check the network or proxy and try again — the download resumes from where it stopped; nothing downloaded is lost"
 }
