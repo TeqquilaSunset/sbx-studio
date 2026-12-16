@@ -141,6 +141,12 @@ class StubClient:
         self.calls.append(f"verify:{sandbox}")
         return "/tmp/sbx-studio-verify.pem: OK\n"
 
+    def certificate_in_store(
+        self, sandbox: str, file_name: str, *, on_output: OutputCallback | None = None
+    ) -> bool:
+        del on_output
+        return True
+
     def cancel_active(self) -> int:
         return 0
 

@@ -26,6 +26,7 @@ from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import (
     SandboxesCommands,
     certificate_file_name,
+    certificate_in_store_args,
     install_certificate_file_args,
     list_certificate_files_args,
     remove_certificate_file_args,
@@ -80,6 +81,8 @@ class StubClient:
         self.infos: dict[str, SandboxInfo] = {}
         self.templates: list[TemplateImage] = []
         self.cert_files: set[str] = set()
+        self.store_links: set[str] = set()
+        self.store_link_missing = False
         self.calls: list[tuple[str, object]] = []
         self.verify_output = "/tmp/sbx-studio-verify.pem: OK\n"
         self.verify_error: Exception | None = None
@@ -122,6 +125,7 @@ class StubClient:
             if self.cancel_active_calls:
                 raise SbxError("sbx.cancelled", {"args": []}, "install cancelled")
         self.cert_files.add(file_name)
+        self.store_links.add(file_name)
 
     def update_ca_certificates(
         self, sandbox: str, *, on_output: OutputCallback | None = None
@@ -142,6 +146,7 @@ class StubClient:
         self.calls.append(("remove_certificate_file", (sandbox, file_name)))
         if not self.remove_keeps_file:
             self.cert_files.discard(file_name)
+            self.store_links.discard(file_name)
 
     def list_certificate_files(
         self, sandbox: str, *, on_output: OutputCallback | None = None
@@ -158,6 +163,15 @@ class StubClient:
         if self.verify_error is not None:
             raise self.verify_error
         return self.verify_output
+
+    def certificate_in_store(
+        self, sandbox: str, file_name: str, *, on_output: OutputCallback | None = None
+    ) -> bool:
+        del on_output
+        self.calls.append(("certificate_in_store", (sandbox, file_name)))
+        if self.store_link_missing:
+            return False
+        return file_name in self.store_links
 
     def cancel_active(self) -> int:
         self.cancel_active_calls += 1
@@ -261,6 +275,14 @@ def test_certificate_args_root_without_shell() -> None:
         "tee",
         "/tmp/sbx-studio-verify.pem",
     ]
+    assert certificate_in_store_args("demo", FILE_NAME) == [
+        "exec",
+        "demo",
+        "--",
+        "test",
+        "-e",
+        "/etc/ssl/certs/sbx-studio-corp-ca.pem",
+    ]
     assert verify_certificate_args("demo") == [
         "exec",
         "demo",
@@ -278,6 +300,7 @@ def test_certificate_args_root_without_shell() -> None:
         list_certificate_files_args("demo"),
         write_verify_certificate_args("demo"),
         verify_certificate_args("demo"),
+        certificate_in_store_args("demo", FILE_NAME),
     ):
         assert "bash" not in args
         assert "sh" not in args
@@ -294,6 +317,7 @@ def test_commands_pass_content_only_by_stdin() -> None:
             _ok("proxy-ca.pem\nsbx-studio-corp-ca.crt\n"),
             _ok(),
             _ok("/tmp/sbx-studio-verify.pem: OK\n"),
+            _ok(),
         ]
     )
 
@@ -302,6 +326,11 @@ def test_commands_pass_content_only_by_stdin() -> None:
     host.remove_certificate_file("demo", FILE_NAME)
     assert host.list_certificate_files("demo") == ["proxy-ca.pem", "sbx-studio-corp-ca.crt"]
     assert host.verify_certificate("demo", marker) == "/tmp/sbx-studio-verify.pem: OK"
+
+    assert host.certificate_in_store("demo", FILE_NAME) is True
+    missing = _Host([ProcessResult(exit_code=1, stdout="", stderr="", duration_ms=1)])
+    assert missing.certificate_in_store("demo", FILE_NAME) is False
+    assert missing.calls[0]["args"] == certificate_in_store_args("demo", FILE_NAME)
 
     calls = host.calls
     assert calls[0]["args"] == install_certificate_file_args("demo", FILE_NAME)
@@ -320,6 +349,7 @@ def test_fake_sbx_certificate_commands_raise_demo_no_record(tmp_path: Path) -> N
         lambda: fake.remove_certificate_file("demo", FILE_NAME),
         lambda: fake.list_certificate_files("demo"),
         lambda: fake.verify_certificate("demo", b"pem"),
+        lambda: fake.certificate_in_store("demo", FILE_NAME),
     ]
     for action in actions:
         try:
@@ -358,14 +388,16 @@ async def test_install_success_order_and_restart_skipped(tmp_path: Path) -> None
         "inspect",
         "install_certificate_file",
         "update_ca_certificates",
+        "certificate_in_store",
         "verify_certificate",
     ]
+    assert _step(done, "verify").detail == {"inStore": True, "issuerTrusted": True}
     install_args = client.calls[1][1]
     assert isinstance(install_args, tuple)
     assert install_args[0] == "demo"
     assert install_args[1] == FILE_NAME
     assert install_args[2].startswith(b"-----BEGIN CERTIFICATE-----")
-    verify_args = client.calls[3][1]
+    verify_args = client.calls[4][1]
     assert isinstance(verify_args, tuple)
     assert verify_args[1] == install_args[2]
     assert FILE_NAME in client.cert_files
@@ -418,7 +450,8 @@ async def test_install_missing_sandbox_fails_check(tmp_path: Path) -> None:
     assert done.error.params == {"name": "ghost"}
 
 
-async def test_install_verify_failed(tmp_path: Path) -> None:
+async def test_install_untrusted_issuer_is_a_warning(tmp_path: Path) -> None:
+    """Промежуточный центр раньше корневого: в хранилище, но издатель ещё не доверен."""
     client = StubClient()
     client.add("demo", state="running")
     client.verify_output = (
@@ -430,11 +463,28 @@ async def test_install_verify_failed(tmp_path: Path) -> None:
     op = service.submit_install("demo", CERT_NAME)
     done = await engine.wait_terminal(op.id)
 
+    assert done.status is OperationStatus.SUCCEEDED
+    verify = _step(done, "verify")
+    assert verify.status is StepStatus.SUCCEEDED
+    assert verify.detail == {"inStore": True, "issuerTrusted": False}
+    assert "issuer is not trusted" in engine.logs.read_text(op.id)
+
+
+async def test_install_not_linked_in_store_fails(tmp_path: Path) -> None:
+    client = StubClient()
+    client.add("demo", state="running")
+    client.store_link_missing = True
+    service, engine, _ = _service(tmp_path, client)
+
+    op = service.submit_install("demo", CERT_NAME)
+    done = await engine.wait_terminal(op.id)
+
     assert done.status is OperationStatus.FAILED
     assert done.error is not None
     assert done.error.code == "certificate.verify_failed"
     assert done.error.params == {"name": CERT_NAME, "sandbox": "demo"}
     assert _step(done, "verify").status is StepStatus.FAILED
+    assert _step(done, "verify").detail == {"inStore": False}
 
 
 async def test_install_cancel_during_install_interrupts(tmp_path: Path) -> None:
