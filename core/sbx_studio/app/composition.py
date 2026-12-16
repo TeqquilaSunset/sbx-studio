@@ -72,7 +72,8 @@ from sbx_studio.onboarding.state import mark_demo_completed
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
-from sbx_studio.ops.models import EventEnvelope, Operation
+from sbx_studio.ops.models import EventEnvelope, Operation, OperationStatus
+from sbx_studio.pipeline.service import PipelineService
 from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
@@ -488,6 +489,7 @@ def compose(
     )
 
     prune_task: asyncio.Task[None] | None = None
+    orphan_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
         """Выявление возможностей — вне цикла событий, с таймаутом (10.5.4).
@@ -525,7 +527,7 @@ def compose(
 
     async def startup() -> None:
         """До строки готовности: демо-библиотека, восстановление, история, `sbx`, опрос."""
-        nonlocal prune_task
+        nonlocal prune_task, orphan_task
         bridge.attach(asyncio.get_running_loop())
         await login.startup()
         if state.demo:
@@ -539,6 +541,11 @@ def compose(
         prune_task = asyncio.get_running_loop().create_task(_prune_loop(engine, history))
         await asyncio.to_thread(library.start_watching)
         await discover_sbx()
+        # Сборочные песочницы операций сборки, прерванных перезапуском, убираются
+        # в фоне: на старт не влияют, а в sbx не остаются (10.6.6).
+        orphan_task = asyncio.get_running_loop().create_task(
+            _remove_orphan_build_sandboxes(engine, pipeline.service)
+        )
         await diagnostics.start()
         for poller in pollers:
             poller.start()
@@ -549,6 +556,8 @@ def compose(
         await diagnostics.stop()
         for poller in pollers:
             await poller.stop()
+        if orphan_task is not None:
+            await _finish_task(orphan_task)
         if prune_task is not None:
             await _finish_task(prune_task)
         await history.stop()
@@ -616,6 +625,24 @@ def _apply_late_discovery(discovery: asyncio.Future[CapabilitySnapshot], status:
         status.apply(snapshot)
 
     asyncio.get_running_loop().create_task(apply())
+
+
+async def _remove_orphan_build_sandboxes(engine: OperationEngine, service: PipelineService) -> None:
+    """После старта, в фоне: сборочные песочницы операций сборки, прерванных перезапуском.
+
+    Жёсткое завершение ядра на шаге сборки оставляет песочницу в `sbx` — обработчик
+    не успевает её убрать (ручная матрица выпуска, строка 13). Сбой записывается в
+    журнал и не мешает остальным службам.
+    """
+    try:
+        interrupted = engine.list(limit=_ORPHAN_SCAN_LIMIT, status=OperationStatus.INTERRUPTED)
+        await asyncio.to_thread(service.remove_orphan_build_sandboxes, interrupted)
+    except Exception:
+        _logger.exception("removing build sandboxes of interrupted operations failed")
+
+
+#: Сколько прерванных операций просматривать в поисках оставленных сборочных песочниц.
+_ORPHAN_SCAN_LIMIT = 500
 
 
 async def _prune_loop(engine: OperationEngine, history: OperationHistory) -> None:
