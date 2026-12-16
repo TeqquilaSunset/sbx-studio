@@ -180,5 +180,11 @@
   "template.not_removed": "Template {{reference}} was not removed — it is still in the store",
   "template.not_loaded": "Template {{reference}} did not appear in the store after import",
   "tar.not_found": "Tarball not found: {{path}}",
-  "tar.checksum_mismatch": "Tarball checksum mismatch: expected {{expected}}, got {{actual}}"
+  "tar.checksum_mismatch": "Tarball checksum mismatch: expected {{expected}}, got {{actual}}",
+  "profile.id_invalid": "Invalid profile identifier: use 2-63 lowercase Latin letters, digits and hyphens",
+  "profile.not_found": "Profile “{{id}}” not found",
+  "profile.already_exists": "Profile “{{id}}” already exists",
+  "profile.file_invalid": "Profile file “{{id}}” cannot be read: {{reason}}",
+  "profile.password_missing": "The server password for profile “{{id}}” is not set — generate it",
+  "profile.keyring_unavailable": "The OS credential store is unavailable — the server password is kept in memory only until the app restarts"
 }

@@ -1057,6 +1057,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Profiles */
+        get: operations["list_profiles_api_v1_profiles_get"];
+        put?: never;
+        /** Create Profile */
+        post: operations["create_profile_api_v1_profiles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Profile */
+        get: operations["read_profile_api_v1_profiles__profile_id__get"];
+        /** Update Profile */
+        put: operations["update_profile_api_v1_profiles__profile_id__put"];
+        post?: never;
+        /** Delete Profile */
+        delete: operations["delete_profile_api_v1_profiles__profile_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/password/ensure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ensure Password */
+        post: operations["ensure_password_api_v1_profiles__profile_id__password_ensure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show Password */
+        get: operations["show_password_api_v1_profiles__profile_id__password_get"];
+        put?: never;
+        /** Replace Password */
+        post: operations["replace_password_api_v1_profiles__profile_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1190,6 +1262,8 @@ export interface components {
              */
             detail: string;
         };
+        /** @enum {string} */
+        CredentialRef: "keyring" | "memory" | "file";
         /**
          * CurrentLibraryOut
          * @description Текущая библиотека: свойства, манифест и счётчики сущностей.
@@ -1708,6 +1782,8 @@ export interface components {
             /** Steps */
             steps: components["schemas"]["OnboardingStepView"][];
         };
+        /** @enum {string} */
+        OpenClient: "browser" | "desktop_app" | "desktopApp" | "embedded" | "none";
         /**
          * Operation
          * @description Объект операции: то, что интерфейс получает списком и по событиям.
@@ -1774,6 +1850,35 @@ export interface components {
             [key: string]: components["schemas"]["JsonValue"];
         };
         /**
+         * PasswordInfo
+         * @description Итог генерации или замены пароля сервера (без значения).
+         */
+        PasswordInfo: {
+            source: components["schemas"]["PasswordSource"];
+            /** Generated */
+            generated: boolean;
+            warning?: components["schemas"]["Localized"] | null;
+        };
+        /**
+         * PasswordReplaceBody
+         * @description Тело замены пароля: новое значение; без значения пароль генерируется.
+         */
+        PasswordReplaceBody: {
+            /** Value */
+            value?: string | null;
+        };
+        /** @enum {string} */
+        PasswordSource: "keyring" | "memory" | "file";
+        /**
+         * PasswordValue
+         * @description Значение пароля сервера для показа и копирования.
+         */
+        PasswordValue: {
+            /** Value */
+            value: string;
+            source: components["schemas"]["PasswordSource"];
+        };
+        /**
          * PolicyLogView
          * @description Журнал для экрана: разрешённые и отсечённые записи, число скрытых обращений.
          */
@@ -1824,6 +1929,241 @@ export interface components {
             problems: components["schemas"]["Issue"][];
             /** Ready */
             ready: boolean;
+        };
+        /**
+         * Profile
+         * @description Профиль запуска `profiles/<id>.yaml` (5.3).
+         */
+        Profile: {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Library */
+            library?: string | null;
+            /**
+             * Image
+             * @default
+             */
+            image: string;
+            /** Imageversion */
+            imageVersion?: string | null;
+            sandbox?: components["schemas"]["ProfileSandbox"];
+            /** Provider */
+            provider?: string | null;
+            launch?: components["schemas"]["ProfileLaunch"];
+            server?: components["schemas"]["ProfileServer-Output"];
+            /**
+             * Autostart
+             * @default false
+             */
+            autostart: boolean;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Updatedat */
+            updatedAt?: string | null;
+        };
+        /**
+         * ProfileDesktopApp
+         * @description Шаблон запуска клиента OpenCode Desktop.
+         */
+        ProfileDesktopApp: {
+            /**
+             * Exe
+             * @default
+             */
+            exe: string;
+            /** Args */
+            args?: string[];
+            /** Env */
+            env?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ProfileLaunch
+         * @description Действия после запуска песочницы.
+         */
+        ProfileLaunch: {
+            /**
+             * Buildifmissing
+             * @default true
+             */
+            buildIfMissing: boolean;
+            /** @default browser */
+            openClient: components["schemas"]["OpenClient"];
+            desktopApp?: components["schemas"]["ProfileDesktopApp"] | null;
+            /**
+             * Workspacelink
+             * @default true
+             */
+            workspaceLink: boolean;
+        };
+        /**
+         * ProfilePort
+         * @description Публикация порта песочницы на `127.0.0.1`.
+         */
+        ProfilePort: {
+            /** Sandbox */
+            sandbox: number;
+            /** Host */
+            host: number;
+        };
+        /**
+         * ProfileRequest
+         * @description Тело POST/PUT: поля профиля без служебных `createdAt`/`updatedAt`.
+         *
+         *     Идентификатор проверяет служба: пустой даёт `profile.id_invalid` с
+         *     причиной `required`, неверный формат — тот же код с параметром `id`.
+         */
+        ProfileRequest: {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Library */
+            library?: string | null;
+            /**
+             * Image
+             * @default
+             */
+            image: string;
+            /** Imageversion */
+            imageVersion?: string | null;
+            sandbox?: components["schemas"]["ProfileSandbox"];
+            /** Provider */
+            provider?: string | null;
+            launch?: components["schemas"]["ProfileLaunch"];
+            server?: components["schemas"]["ProfileServer-Input"];
+            /**
+             * Autostart
+             * @default false
+             */
+            autostart: boolean;
+        };
+        /**
+         * ProfileResources
+         * @description Ресурсы песочницы; `None` — значения по умолчанию `sbx`.
+         */
+        ProfileResources: {
+            /** Cpus */
+            cpus?: number | null;
+            /** Memory */
+            memory?: string | null;
+        };
+        /**
+         * ProfileSandbox
+         * @description Параметры песочницы профиля.
+         */
+        ProfileSandbox: {
+            /** Name */
+            name?: string | null;
+            /** @default server */
+            mode: components["schemas"]["SandboxMode"];
+            workspaces?: components["schemas"]["ProfileWorkspaces"];
+            resources?: components["schemas"]["ProfileResources"];
+            /** Env */
+            env?: {
+                [key: string]: string;
+            };
+            /** Ports */
+            ports?: components["schemas"]["ProfilePort"][];
+            skills?: components["schemas"]["SkillsMode"] | null;
+            /**
+             * Clone
+             * @default false
+             */
+            clone: boolean;
+            /**
+             * Ephemeral
+             * @default false
+             */
+            ephemeral: boolean;
+        };
+        /**
+         * ProfileServer
+         * @description Сервер агента: порт и место хранения пароля.
+         *
+         *     `password` в ответы и дампы модели не попадает (`exclude=True`); хранилище
+         *     профиля читает атрибут напрямую и пишет его в файл только для `file`.
+         */
+        "ProfileServer-Input": {
+            /** Port */
+            port?: number | null;
+            /** @default keyring */
+            credentialRef: components["schemas"]["CredentialRef"];
+            /** Password */
+            password?: string | null;
+        };
+        /**
+         * ProfileServer
+         * @description Сервер агента: порт и место хранения пароля.
+         *
+         *     `password` в ответы и дампы модели не попадает (`exclude=True`); хранилище
+         *     профиля читает атрибут напрямую и пишет его в файл только для `file`.
+         */
+        "ProfileServer-Output": {
+            /** Port */
+            port?: number | null;
+            /** @default keyring */
+            credentialRef: components["schemas"]["CredentialRef"];
+        };
+        /**
+         * ProfileView
+         * @description Профиль и его живые факты: состояние песочницы и адрес сервера.
+         */
+        ProfileView: {
+            profile: components["schemas"]["Profile"];
+            sandbox?: components["schemas"]["SandboxState"] | null;
+            /** Address */
+            address?: string | null;
+        };
+        /**
+         * ProfileWorkspace
+         * @description Дополнительная папка песочницы и её путь внутри песочницы.
+         */
+        ProfileWorkspace: {
+            /** Path */
+            path: string;
+            /** Target */
+            target?: string | null;
+            /**
+             * Readonly
+             * @default false
+             */
+            readOnly: boolean;
+        };
+        /**
+         * ProfileWorkspaces
+         * @description Рабочие папки профиля: основная и дополнительные.
+         */
+        ProfileWorkspaces: {
+            /** Primary */
+            primary?: string | null;
+            /** Additional */
+            additional?: components["schemas"]["ProfileWorkspace"][];
         };
         /**
          * Progress
@@ -1952,6 +2292,20 @@ export interface components {
             workingDir: string;
             /** Effectiveworkingdir */
             effectiveWorkingDir: string;
+        };
+        /** @enum {string} */
+        SandboxMode: "server" | "terminal" | "none";
+        /**
+         * SandboxState
+         * @description Живое состояние песочницы профиля из `sbx ls`.
+         */
+        SandboxState: {
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+            /** Agent */
+            agent: string;
         };
         /**
          * SandboxSummary
@@ -2119,6 +2473,8 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
         };
+        /** @enum {string} */
+        SkillsMode: "off" | "readonly" | "readwrite";
         /**
          * SourceFile
          * @description Исходник файла: только чтение (правка текста — FR-LIB-07, версия 0.2).
@@ -4183,6 +4539,251 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TarView"][];
+                };
+            };
+        };
+    };
+    list_profiles_api_v1_profiles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"][];
+                };
+            };
+        };
+    };
+    create_profile_api_v1_profiles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_profile_api_v1_profiles__profile_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_profile_api_v1_profiles__profile_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_profile_api_v1_profiles__profile_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ensure_password_api_v1_profiles__profile_id__password_ensure_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_password_api_v1_profiles__profile_id__password_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordValue"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_password_api_v1_profiles__profile_id__password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PasswordReplaceBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

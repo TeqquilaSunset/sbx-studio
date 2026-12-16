@@ -247,6 +247,41 @@ export type TemplateRemoveBody = components['schemas']['TemplateRemoveBody']
 /** Тело POST импорта тара: абсолютный путь к файлу */
 export type TemplateImportBody = components['schemas']['TemplateImportBody']
 
+// ——— Профили запуска (T-2.4, FR-PRF-01, FR-PRF-06) ——————————————————
+
+/** Профиль запуска `profiles/<id>.yaml` (5.3); значения по умолчанию из таблицы */
+export type Profile = components['schemas']['Profile']
+
+/** Тело POST/PUT: поля профиля без служебных createdAt и updatedAt */
+export type ProfileRequest = components['schemas']['ProfileRequest']
+
+/** Живое состояние песочницы профиля из `sbx ls` */
+export type SandboxState = components['schemas']['SandboxState']
+
+/** Профиль и живые факты: состояние песочницы и адрес сервера агента */
+export type ProfileView = components['schemas']['ProfileView']
+
+/** Итог генерации или замены пароля сервера (без значения) */
+export type PasswordInfo = components['schemas']['PasswordInfo']
+
+/** Значение пароля сервера для показа и копирования */
+export type PasswordValue = components['schemas']['PasswordValue']
+
+/** Место хранения пароля: хранилище ОС, память службы или файл профиля */
+export type PasswordSource = components['schemas']['PasswordSource']
+
+/** Режим хранения пароля в профиле */
+export type CredentialRef = components['schemas']['CredentialRef']
+
+/** Режим песочницы профиля: сервер, терминал или только запустить */
+export type SandboxMode = components['schemas']['SandboxMode']
+
+/** Доступ к хранилищу навыков */
+export type SkillsMode = components['schemas']['SkillsMode']
+
+/** Клиент, открываемый после запуска */
+export type OpenClient = components['schemas']['OpenClient']
+
 // ——— render.json: в схеме это dict[str, object], структура — из ядра ———
 // (core/sbx_studio/render/manifest.py build_manifest)
 

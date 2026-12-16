@@ -1,0 +1,320 @@
+// Тесты домена профилей запуска: заглушка (готовый демо-профиль, CRUD и
+// пароли в памяти) и HTTP-реализация (пути, тела, параметры, ошибки).
+
+import type { Client } from 'openapi-fetch'
+import { describe, expect, it } from 'vitest'
+
+import { ApiError } from '../errors'
+import type { ErrorBody, ProfileRequest, ProfileView } from '../contracts'
+import type { paths } from '../schema'
+import { createHttpProfilesApi, createMockProfilesApi } from './profiles'
+
+const NOW = new Date('2026-12-16T10:00:00.000Z')
+
+const BASE_REQUEST: ProfileRequest = {
+  schema: 1,
+  id: 'my-profile',
+  title: 'My profile',
+  library: 'demo',
+  image: 'opencode',
+  imageVersion: null,
+  sandbox: {
+    name: 'my-profile-sbx',
+    mode: 'server',
+    workspaces: { primary: 'C:/work/my', additional: [] },
+    resources: { cpus: null, memory: null },
+    env: {},
+    ports: [],
+    skills: null,
+    clone: false,
+    ephemeral: false,
+  },
+  provider: null,
+  launch: {
+    buildIfMissing: true,
+    openClient: 'browser',
+    desktopApp: null,
+    workspaceLink: true,
+  },
+  server: { port: 4096, credentialRef: 'keyring' },
+  autostart: false,
+}
+
+function request(overrides: Partial<ProfileRequest> = {}): ProfileRequest {
+  return {
+    ...BASE_REQUEST,
+    ...overrides,
+    sandbox: overrides.sandbox ?? BASE_REQUEST.sandbox,
+    launch: overrides.launch ?? BASE_REQUEST.launch,
+    server: overrides.server ?? BASE_REQUEST.server,
+  }
+}
+
+function expectApiError(error: unknown, status: number, code: string): void {
+  expect(error).toBeInstanceOf(ApiError)
+  const apiError = error as ApiError
+  expect(apiError.status).toBe(status)
+  expect(apiError.body.code).toBe(code)
+}
+
+describe('createMockProfilesApi', () => {
+  it('отдаёт один готовый демо-профиль', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+
+    const list = await profiles.listProfiles()
+
+    expect(list).toHaveLength(1)
+    const view = list[0] as ProfileView
+    expect(view.profile.id).toBe('demo-opencode')
+    expect(view.profile.title).toBe('OpenCode')
+    expect(view.profile.image).toBe('opencode')
+    expect(view.profile.createdAt).toBe(NOW.toISOString())
+    expect(view.sandbox).toBeNull()
+    expect(view.address).toBeNull()
+    expect(await profiles.readProfile('demo-opencode')).toEqual(view)
+  })
+
+  it('создаёт, читает, правит и удаляет профиль в памяти', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+
+    const created = await profiles.createProfile(request())
+    expect(created.profile.id).toBe('my-profile')
+    expect(created.profile.sandbox?.name).toBe('my-profile-sbx')
+    expect(await profiles.listProfiles()).toHaveLength(2)
+    expect((await profiles.readProfile('my-profile')).profile.title).toBe(
+      'My profile',
+    )
+
+    const updated = await profiles.updateProfile(
+      'my-profile',
+      request({ title: 'Updated' }),
+    )
+    expect(updated.profile.title).toBe('Updated')
+    expect(updated.profile.createdAt).toBe(created.profile.createdAt)
+
+    await profiles.deleteProfile('my-profile')
+    expect(await profiles.listProfiles()).toHaveLength(1)
+    await expect(profiles.readProfile('my-profile')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.not_found')
+        return true
+      },
+    )
+  })
+
+  it('отклоняет пустой и неверный id, дубликат и несовпадение при правке', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+
+    await expect(profiles.createProfile(request({ id: '' }))).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 400, 'profile.id_invalid')
+        expect((error as ApiError).body.params?.reason).toBe('required')
+        return true
+      },
+    )
+    await expect(
+      profiles.createProfile(request({ id: 'Bad_ID' })),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 400, 'profile.id_invalid')
+      return true
+    })
+    await expect(
+      profiles.createProfile(request({ id: 'demo-opencode' })),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 409, 'profile.already_exists')
+      return true
+    })
+    await profiles.createProfile(request())
+    await expect(
+      profiles.updateProfile('my-profile', request({ id: 'other' })),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 400, 'profile.id_invalid')
+      return true
+    })
+  })
+
+  it('генерирует, показывает и заменяет пароль сервера в выбранном месте', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+
+    const first = await profiles.ensurePassword('demo-opencode')
+    expect(first).toEqual({ source: 'keyring', generated: true, warning: null })
+    expect(await profiles.ensurePassword('demo-opencode')).toEqual({
+      source: 'keyring',
+      generated: false,
+      warning: null,
+    })
+    const generated = await profiles.showPassword('demo-opencode')
+    expect(generated.source).toBe('keyring')
+    expect(generated.value).toMatch(/^[A-Za-z0-9]{32}$/)
+
+    expect(
+      await profiles.replacePassword('demo-opencode', 'secret-value'),
+    ).toEqual({ source: 'keyring', generated: false, warning: null })
+    expect((await profiles.showPassword('demo-opencode')).value).toBe(
+      'secret-value',
+    )
+    expect(await profiles.replacePassword('demo-opencode')).toEqual({
+      source: 'keyring',
+      generated: true,
+      warning: null,
+    })
+
+    await profiles.createProfile(
+      request({
+        id: 'memory-profile',
+        server: { port: 4096, credentialRef: 'memory' },
+      }),
+    )
+    await expect(profiles.showPassword('memory-profile')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.password_missing')
+        return true
+      },
+    )
+    expect(await profiles.ensurePassword('memory-profile')).toEqual({
+      source: 'memory',
+      generated: true,
+      warning: null,
+    })
+
+    await profiles.createProfile(
+      request({
+        id: 'file-profile',
+        server: { port: 4096, credentialRef: 'file' },
+      }),
+    )
+    expect(await profiles.ensurePassword('file-profile')).toEqual({
+      source: 'file',
+      generated: true,
+      warning: null,
+    })
+    expect((await profiles.showPassword('file-profile')).source).toBe('file')
+
+    await profiles.deleteProfile('file-profile')
+    await expect(profiles.showPassword('file-profile')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.not_found')
+        return true
+      },
+    )
+  })
+})
+
+interface CallResult {
+  data?: unknown
+  error?: unknown
+  response: Response
+}
+
+interface Call {
+  method: string
+  path: string
+  init?: { body?: unknown; params?: unknown }
+}
+
+describe('createHttpProfilesApi', () => {
+  function makeClient(error?: ErrorBody) {
+    const calls: Call[] = []
+    const ok = (data: unknown): CallResult => ({
+      data,
+      response: new Response(),
+    })
+    const fail = (): CallResult => ({
+      error,
+      response: new Response(null, { status: 404 }),
+    })
+    const respond = (path: string): CallResult => {
+      if (error !== undefined && path.endsWith('/password')) return fail()
+      if (path === '/api/v1/profiles') return ok([])
+      return ok({})
+    }
+    const client = {
+      GET: async (path: string, init?: Call['init']): Promise<CallResult> => {
+        calls.push({ method: 'GET', path, init })
+        return respond(path)
+      },
+      POST: async (path: string, init?: Call['init']): Promise<CallResult> => {
+        calls.push({ method: 'POST', path, init })
+        return respond(path)
+      },
+      PUT: async (path: string, init?: Call['init']): Promise<CallResult> => {
+        calls.push({ method: 'PUT', path, init })
+        return respond(path)
+      },
+      DELETE: async (
+        path: string,
+        init?: Call['init'],
+      ): Promise<CallResult> => {
+        calls.push({ method: 'DELETE', path, init })
+        return respond(path)
+      },
+    } as unknown as Client<paths>
+    const unwrap = async <T>(call: () => Promise<CallResult>): Promise<T> => {
+      const result = await call()
+      if (result.error !== undefined) {
+        throw new ApiError(result.response.status, result.error as ErrorBody)
+      }
+      return result.data as T
+    }
+    return { client, calls, unwrap }
+  }
+
+  it('ходит в списки, карточку, CRUD и пароль с путём profile_id', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const profiles = createHttpProfilesApi({ client, unwrap })
+    const body = request()
+
+    await profiles.listProfiles()
+    await profiles.readProfile('demo')
+    await profiles.createProfile(body)
+    await profiles.updateProfile('demo', body)
+    await profiles.deleteProfile('demo')
+    await profiles.ensurePassword('demo')
+    await profiles.showPassword('demo')
+    await profiles.replacePassword('demo', 'secret')
+    await profiles.replacePassword('demo')
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /api/v1/profiles',
+      'GET /api/v1/profiles/{profile_id}',
+      'POST /api/v1/profiles',
+      'PUT /api/v1/profiles/{profile_id}',
+      'DELETE /api/v1/profiles/{profile_id}',
+      'POST /api/v1/profiles/{profile_id}/password/ensure',
+      'GET /api/v1/profiles/{profile_id}/password',
+      'POST /api/v1/profiles/{profile_id}/password',
+      'POST /api/v1/profiles/{profile_id}/password',
+    ])
+    expect(
+      calls
+        .filter((call) => call.path.includes('{profile_id}'))
+        .every((call) =>
+          JSON.stringify(call.init?.params).includes('"profile_id":"demo"'),
+        ),
+    ).toBe(true)
+    expect(calls[2]?.init?.body).toEqual(body)
+    expect(calls[3]?.init?.body).toEqual(body)
+    expect(calls[7]?.init?.body).toEqual({ value: 'secret' })
+    expect(calls[8]?.init?.body).toEqual({})
+  })
+
+  it('передаёт ошибку ядра как ApiError', async () => {
+    const error: ErrorBody = {
+      code: 'profile.password_missing',
+      params: { id: 'demo' },
+      technical: 'missing',
+      details: [],
+      hints: [],
+      output: '',
+    }
+    const { client, unwrap } = makeClient(error)
+    const profiles = createHttpProfilesApi({ client, unwrap })
+
+    await expect(profiles.showPassword('demo')).rejects.toSatisfy(
+      (caught: unknown) => {
+        expectApiError(caught, 404, 'profile.password_missing')
+        return true
+      },
+    )
+  })
+})

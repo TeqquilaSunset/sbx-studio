@@ -13,6 +13,8 @@ import { createHttpDistributionApi } from './domains/distribution'
 import type { DistributionApi } from './domains/distribution'
 import { createHttpPipelineApi } from './domains/pipeline'
 import type { PipelineApi } from './domains/pipeline'
+import { createHttpProfilesApi } from './domains/profiles'
+import type { ProfilesApi } from './domains/profiles'
 import {
   createHttpNetworkRulesApi,
   type NetworkRulesApi,
@@ -76,7 +78,8 @@ export interface SbxApi
     OnboardingApi,
     NetworkRulesApi,
     PipelineApi,
-    DistributionApi {
+    DistributionApi,
+    ProfilesApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -347,6 +350,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpPipelineApi({ client, unwrap }),
     // Домен шаблонов и таров
     ...createHttpDistributionApi({ client, unwrap }),
+    // Домен профилей запуска
+    ...createHttpProfilesApi({ client, unwrap }),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),
