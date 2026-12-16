@@ -8,6 +8,7 @@ import {
 import { AppRoot } from '@/app/root'
 import { DaemonLogPage } from '@/pages/daemon-log'
 import { DiagnosticsPage } from '@/pages/diagnostics'
+import { DistributionPage } from '@/pages/distribution'
 import { GalleryPage } from '@/pages/gallery'
 import { ImagesPage } from '@/pages/images'
 import { LoginPage } from '@/pages/login'
@@ -28,7 +29,6 @@ const placeholderPaths = [
   '/environment/keys',
   '/environment/providers',
   '/environment/certificates',
-  '/distribution/tars',
   '/distribution/stores',
   '/integrations/mcp',
   '/integrations/skills',
@@ -88,7 +88,18 @@ function buildRouteTree() {
   const imagesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/images',
+    validateSearch: (search: Record<string, unknown>): { image?: string } => {
+      const image = search.image
+      return typeof image === 'string' && image !== '' ? { image } : {}
+    },
     component: ImagesPage,
+  })
+
+  // Раздача (SC-20, SC-11, T-2.3.6…10): тары и шаблоны sbx
+  const distributionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/distribution/tars',
+    component: DistributionPage,
   })
 
   // «Доктор»: состояние окружения и отчёт sbx diagnose (T-2.1.10, SC-18)
@@ -135,6 +146,7 @@ function buildRouteTree() {
     operationDetailRoute,
     networkRoute,
     imagesRoute,
+    distributionRoute,
     diagnosticsRoute,
     daemonLogRoute,
     loginRoute,

@@ -2,6 +2,7 @@
 // Маршрут /images; список, мастер и редактор — состояния одного экрана.
 
 import { useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/shared/ui/button'
@@ -9,10 +10,26 @@ import { ImageEditor } from '@/features/images/ImageEditor'
 import { ImageList } from '@/features/images/ImageList'
 import { ImageWizard } from '@/features/images/ImageWizard'
 
+function initialImageId(search: Record<string, unknown>): string | null {
+  const image = search.image
+  return typeof image === 'string' && image !== '' ? image : null
+}
+
 export function ImagesPage() {
   const { t } = useTranslation('images')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const search = useSearch({ strict: false })
+  const searchImage = initialImageId(search)
+  // Редактор можно открыть ссылкой /images?image=<имя> из «Раздачи»
+  const [selectedId, setSelectedId] = useState<string | null>(searchImage)
   const [creating, setCreating] = useState(false)
+
+  const closeEditor = () => {
+    setSelectedId(null)
+    if (searchImage !== null) {
+      void navigate({ to: '/images', search: {} })
+    }
+  }
 
   if (creating) {
     return (
@@ -31,7 +48,7 @@ export function ImagesPage() {
   if (selectedId !== null) {
     return (
       <section aria-label={t('title')}>
-        <ImageEditor id={selectedId} onBack={() => setSelectedId(null)} />
+        <ImageEditor id={selectedId} onBack={closeEditor} />
       </section>
     )
   }
