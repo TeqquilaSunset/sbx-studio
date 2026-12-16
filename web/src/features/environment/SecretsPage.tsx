@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 
@@ -74,6 +75,14 @@ export function SecretsPage() {
   const sandboxes = useSandboxes()
   const sandboxList = useMemo(() => sandboxes.data ?? [], [sandboxes.data])
 
+  // Переход с экрана провайдеров: ?host=…&env=… заполняет форму ключа
+  const search = useSearch({ strict: false }) as {
+    host?: unknown
+    env?: unknown
+  }
+  const initialHost = typeof search.host === 'string' ? search.host : ''
+  const initialEnv = typeof search.env === 'string' ? search.env : ''
+
   const [filterSandbox, setFilterSandbox] = useState('')
   const secrets = useQuery({
     queryKey: ['environment', 'secrets', filterSandbox],
@@ -81,10 +90,12 @@ export function SecretsPage() {
     enabled: environment.kind === 'ok',
   })
 
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(
+    initialHost !== '' || initialEnv !== '',
+  )
   const [attempted, setAttempted] = useState(false)
-  const [hostsInput, setHostsInput] = useState('')
-  const [envName, setEnvName] = useState('')
+  const [hostsInput, setHostsInput] = useState(initialHost)
+  const [envName, setEnvName] = useState(initialEnv)
   const [headerInput, setHeaderInput] = useState('')
   const [placeholder, setPlaceholder] = useState('')
   const [scope, setScope] = useState<'global' | 'sandbox'>('global')

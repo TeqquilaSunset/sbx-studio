@@ -1012,7 +1012,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     interactive: editable,
     runOperation: runMockOperation,
   })
-  const providersMock = createMockProvidersApi({ noSbx })
+  const providersMock = createMockProvidersApi({
+    noSbx,
+    interactive: editable,
+    runOperation: runMockOperation,
+  })
 
   return {
     ...login,
@@ -1042,7 +1046,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...distMock,
     // Домен профилей запуска: профили и пароли в памяти; обычный режим — с демо-профилем
     ...profilesMock,
-    // Домен провайдеров: демо-список, переключение в демо недоступно
+    // Домен провайдеров: провайдеры в памяти; в редактируемой заглушке правки и операции
     ...providersMock,
     // Домен сертификатов: демо-сертификат, изменения в демо недоступны
     ...certificatesMock,

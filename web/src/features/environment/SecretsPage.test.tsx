@@ -153,7 +153,7 @@ function operation(
   }
 }
 
-function renderPage() {
+function renderPage(initialEntry = '/') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -178,7 +178,7 @@ function renderPage() {
   )
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
   render(<RouterProvider router={router} />)
   return { client, router }
@@ -332,6 +332,27 @@ describe('SecretsPage', () => {
     expect(
       await screen.findByText('Ключ удалён из хранилища sbx'),
     ).toBeInTheDocument()
+  })
+
+  it('заполняет форму ключа из параметров host и env', async () => {
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(view())
+    renderPage('/?host=api.demo-cloud.test&env=DEMO_CLOUD_API_KEY')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Ключи', level: 1 }),
+    ).toBeInTheDocument()
+    expect(await screen.findByLabelText('Хосты')).toHaveValue(
+      'api.demo-cloud.test',
+    )
+    expect(screen.getByLabelText('Имя переменной')).toHaveValue(
+      'DEMO_CLOUD_API_KEY',
+    )
+    expect(screen.getByLabelText('Заголовок')).toHaveValue('')
+    expect(screen.getByLabelText('Значение')).toHaveAttribute(
+      'type',
+      'password',
+    )
+    expect(screen.getByLabelText('Значение')).toHaveValue('')
   })
 
   it('в демо-режиме меняющие действия скрыты с пояснением', async () => {

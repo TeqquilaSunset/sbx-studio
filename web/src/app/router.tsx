@@ -7,6 +7,11 @@ import {
 
 import { AppRoot } from '@/app/root'
 import { CertificatesPage } from '@/features/certificates/CertificatesPage'
+import {
+  ProviderEditPage,
+  ProviderNewPage,
+} from '@/features/providers/ProviderEditor'
+import { ProvidersPage } from '@/features/providers/ProvidersPage'
 import { SecretsPage } from '@/features/environment/SecretsPage'
 import { VariablesPage } from '@/features/environment/VariablesPage'
 import { DaemonLogPage } from '@/pages/daemon-log'
@@ -33,7 +38,6 @@ import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 
 // Пути разделов без готовых экранов — заглушка «Экран в разработке»
 const placeholderPaths = [
-  '/environment/providers',
   '/distribution/stores',
   '/integrations/mcp',
   '/integrations/skills',
@@ -130,7 +134,37 @@ function buildRouteTree() {
   const environmentKeysRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/environment/keys',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { host?: string; env?: string } => {
+      const result: { host?: string; env?: string } = {}
+      if (typeof search.host === 'string' && search.host !== '') {
+        result.host = search.host
+      }
+      if (typeof search.env === 'string' && search.env !== '') {
+        result.env = search.env
+      }
+      return result
+    },
     component: SecretsPage,
+  })
+
+  const environmentProvidersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/providers',
+    component: ProvidersPage,
+  })
+
+  const environmentProviderNewRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/providers/new',
+    component: ProviderNewPage,
+  })
+
+  const environmentProviderEditRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/providers/$name',
+    component: ProviderEditPage,
   })
 
   const environmentCertificatesRoute = createRoute({
@@ -228,6 +262,9 @@ function buildRouteTree() {
     runEditRoute,
     environmentVariablesRoute,
     environmentKeysRoute,
+    environmentProvidersRoute,
+    environmentProviderNewRoute,
+    environmentProviderEditRoute,
     environmentCertificatesRoute,
     sandboxesRoute,
     sandboxNewRoute,
