@@ -59,3 +59,4 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `port-ls.json` | `port ls dotnet10 --format json` | JSON: порты песочницы |
 | `kit-builder-status.json` | `kit builder status` | текст без машинного флага (у команды нет `--format`/`--json`) |
 | `kit-validate.json` | `kit validate ./definitely-missing-kit --offline` | ошибка: пути не существует, код 1 (записан запасной исход — валидация существующего кита v3 запускает сборку) |
+| `inspect-demo-tls.json` | `inspect demo-tls --format json` | синтетическая карточка работающей демо-песочницы для сквозного сценария проверки TLS (T-2.7.18); структура повторяет `inspect.json` |

@@ -103,6 +103,8 @@
   "certificate.verify_failed": "Certificate “{{name}}” was not verified in sandbox “{{sandbox}}” — check the installation",
   "certificate.not_installed": "Certificate “{{name}}” is not installed in sandbox “{{sandbox}}”",
   "provider.not_found": "Provider “{{value}}” is not in the library",
+  "tls.provider_not_found": "Provider “{{value}}” is not in the library",
+  "tls.endpoint_invalid": "Provider “{{provider}}” endpoint is invalid: “{{endpoint}}” — a scheme, host and port are required",
   "provider.default_model_unknown": "The default model “{{value}}” is not among the provider models",
   "store.endpoint_invalid": "The store endpoint is invalid: “{{value}}” — host or host:port",
   "store.unused_username": "A username is set for anonymous sign-in — the field is unnecessary",

@@ -351,6 +351,9 @@ export type SandboxCertificateRequest =
 /** Сертификаты песочницы: добавленные образом и вручную */
 export type SandboxCertificates = components['schemas']['SandboxCertificates']
 
+/** Тело POST /sandboxes/{name}/tls-check: имя провайдера библиотеки */
+export type TlsCheckRequest = components['schemas']['TlsCheckRequest']
+
 // ——— Провайдеры библиотеки и песочницы (FR-PRV-01/04) ————————————————
 
 /** Модель провайдера в списке */

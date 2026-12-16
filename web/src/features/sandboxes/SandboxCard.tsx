@@ -8,7 +8,7 @@
 // агента shell разделы сервера агента скрыты с пояснением (FR-AGT-02).
 
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
@@ -47,6 +47,26 @@ type TabId =
   | 'terminal'
 
 const FUTURE_TABS: readonly TabId[] = ['files', 'journal', 'state', 'terminal']
+
+const ALL_TABS: readonly TabId[] = [
+  'overview',
+  'ports',
+  'network',
+  'env',
+  'provider',
+  'certificates',
+  'files',
+  'journal',
+  'state',
+  'terminal',
+]
+
+function tabFromSearch(value: unknown): TabId | null {
+  return typeof value === 'string' &&
+    (ALL_TABS as readonly string[]).includes(value)
+    ? (value as TabId)
+    : null
+}
 
 function resourcesText(
   cpus: number | null,
@@ -235,7 +255,20 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
   const environment = useEnvironment()
   const info = useSandbox(name)
   const templates = useTemplates()
-  const [activeTab, setActiveTab] = useState<TabId>('overview')
+  const search = useSearch({ strict: false }) as { tab?: unknown }
+  const requestedTab = tabFromSearch(search.tab)
+  const [tabState, setTabState] = useState<{
+    tab: TabId
+    searchTab: TabId | null
+  }>({ tab: requestedTab ?? 'overview', searchTab: requestedTab })
+  // Вкладка из адреса важнее локальной, пока пользователь не выбрал другую.
+  const activeTab =
+    requestedTab !== null && requestedTab !== tabState.searchTab
+      ? requestedTab
+      : tabState.tab
+  const selectTab = (id: string) => {
+    setTabState({ tab: id as TabId, searchTab: requestedTab })
+  }
 
   const backLink = (
     <Link
@@ -399,7 +432,7 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
       <Tabs
         items={tabItems}
         value={activeTab}
-        onChange={(id) => setActiveTab(id as TabId)}
+        onChange={selectTab}
         ariaLabel={t('card.tabs.aria')}
       >
         {activeTab === 'overview' ? <OverviewTab info={data} /> : null}
