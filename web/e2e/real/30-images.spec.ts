@@ -54,13 +54,13 @@ test('«Проверить»: исправный образ проходит, с
 }) => {
   await openImage(page, demo.shell)
   await page.getByRole('tab', { name: t('checksTab') }).click()
-  await page.getByRole('button', { name: t('validate') }).click()
+  await page.getByRole('button', { name: t('validate'), exact: true }).click()
   await expect(page.getByText(t('validateOk'))).toBeVisible()
 
   // Сломанный демо-образ: две намеренные ошибки, проверка падает на первой
   await openImage(page, demo.broken)
   await page.getByRole('tab', { name: t('checksTab') }).click()
-  await page.getByRole('button', { name: t('validate') }).click()
+  await page.getByRole('button', { name: t('validate'), exact: true }).click()
   await expect(page.getByText(t('validateFailed'))).toBeVisible()
   await expect(page.getByText(t('brokenIssue')).first()).toBeVisible()
 })
@@ -120,7 +120,7 @@ test('мастер создания образа: файл создаётся, �
   await expect(source).toContainText('pypi')
 
   await page.getByRole('tab', { name: t('checksTab') }).click()
-  await page.getByRole('button', { name: t('validate') }).click()
+  await page.getByRole('button', { name: t('validate'), exact: true }).click()
   await expect(page.getByText(t('validateOk'))).toBeVisible({
     timeout: 30_000,
   })

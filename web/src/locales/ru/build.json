@@ -1,0 +1,112 @@
+{
+  "states": {
+    "loadingOperation": "Читаю сборку…"
+  },
+  "header": {
+    "title": "Сборка: {{name}} {{version}}",
+    "titleNoVersion": "Сборка: {{name}}",
+    "timerAria": "Время сборки",
+    "cancel": "Отменить",
+    "cancelBusy": "Прерываю…",
+    "cancelAria": "Отменить сборку {{name}}"
+  },
+  "stages": {
+    "render": "Рендер",
+    "build": "Сборка",
+    "checks": "Проверки",
+    "template": "Шаблон"
+  },
+  "steps": {
+    "aria": "Стадии сборки",
+    "status": {
+      "pending": "ожидает",
+      "running": "выполняется",
+      "done": "выполнена",
+      "failed": "провалена"
+    }
+  },
+  "status": {
+    "aria": "Состояние сборки",
+    "progressAria": "Прогресс сборки",
+    "asset": "ассет {{done}} из {{total}}",
+    "bytes": "{{done}} из {{total}} · {{rate}}/с",
+    "bytesStalled": "{{done}} из {{total}} · стоит, ждём данные",
+    "bytesNoRate": "{{done}} из {{total}}",
+    "units": "{{done}} из {{total}} {{unit}}"
+  },
+  "log": {
+    "title": "Журнал"
+  },
+  "checks": {
+    "title": "Проверки образа",
+    "loading": "Читаю отчёт о сборке…",
+    "passed": "Пройдено: {{count}}",
+    "failed": "Провалено: {{count}}",
+    "skipped": "Пропущено: {{count}}",
+    "listAria": "Результаты проверок образа",
+    "empty": "В отчёте нет строк проверок",
+    "status": {
+      "pass": "пройдена",
+      "fail": "провалена",
+      "skip": "пропущена",
+      "unknown": "статус {{status}}"
+    }
+  },
+  "result": {
+    "done": "Готово: шаблон {{template}}",
+    "toImage": "К образу",
+    "downloadLog": "Скачать журнал",
+    "checksFailed": "Проверки образа не пройдены: {{failed}} из {{total}}",
+    "cancelled": "Сборка отменена",
+    "failedTitle": "Сборка образа не выполнена"
+  },
+  "empty": {
+    "title": "Образ ещё не собирали",
+    "hint": "Запустите сборку — шаги, журнал и проверки появятся на этом экране",
+    "build": "Собрать",
+    "buildFailed": "Сборка не запущена",
+    "loading": "Читаю отчёт о сборке…"
+  },
+  "report": {
+    "title": "Последняя сборка",
+    "builtAt": "Собрано: {{date}}",
+    "duration": "Длительность: {{duration}}",
+    "template": "Шаблон: {{template}}"
+  },
+  "actions": {
+    "preflight": "Проверить перед сборкой",
+    "build": "Собрать",
+    "buildFailed": "Сборка не запущена"
+  },
+  "preflight": {
+    "title": "Проверка перед сборкой",
+    "loading": "Проверяю образ перед сборкой…",
+    "retry": "Проверить снова",
+    "close": "Закрыть",
+    "build": "Собрать",
+    "renderRequired": "Сначала нужен рендер",
+    "renderHint": "Запустите «Предпросмотр рендера» на вкладке «Проверки» и проверьте снова",
+    "renderAction": "Рендер",
+    "renderRunning": "Рендер идёт: дождитесь завершения и проверьте снова",
+    "renderDone": "Рендер запущен — когда он завершится, проверьте снова",
+    "assetsTitle": "Ассеты",
+    "assetColumn": "Файл",
+    "sizeColumn": "Размер",
+    "stateColumn": "Состояние",
+    "cached": "в кэше",
+    "toDownload": "будет скачан",
+    "sizeUnknown": "размер неизвестен",
+    "assetsEmpty": "Ассетов нет — скачивать нечего",
+    "downloadSummary_one": "Будет скачано: {{count}} ассет, {{size}}",
+    "downloadSummary_few": "Будет скачано: {{count}} ассета, {{size}}",
+    "downloadSummary_many": "Будет скачано: {{count}} ассетов, {{size}}",
+    "downloadSummary_other": "Будет скачано: {{count}} ассетов, {{size}}",
+    "checksScript": "Сценарий проверок",
+    "checksScriptPresent": "есть",
+    "checksScriptMissing": "не найден",
+    "problemsTitle": "Замечания",
+    "checksMissing": "Нет сценария проверок — выполните рендер заново",
+    "problemsBlock": "Есть замечания — исправьте их перед сборкой",
+    "notReady": "Сборка недоступна: образ не готов"
+  }
+}

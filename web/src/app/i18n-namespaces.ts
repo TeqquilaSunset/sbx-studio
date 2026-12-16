@@ -4,22 +4,26 @@
 
 import { i18n } from './i18n'
 
+import enBuild from '@/locales/en/build.json'
 import enDiagnostics from '@/locales/en/diagnostics.json'
 import enDistribution from '@/locales/en/distribution.json'
 import enLogin from '@/locales/en/login.json'
 import enOperations from '@/locales/en/operations.json'
 import enShell from '@/locales/en/shell.json'
+import ruBuild from '@/locales/ru/build.json'
 import ruDiagnostics from '@/locales/ru/diagnostics.json'
 import ruDistribution from '@/locales/ru/distribution.json'
 import ruLogin from '@/locales/ru/login.json'
 import ruOperations from '@/locales/ru/operations.json'
 import ruShell from '@/locales/ru/shell.json'
 
+void i18n.addResourceBundle('ru', 'build', ruBuild, true, true)
 void i18n.addResourceBundle('ru', 'shell', ruShell, true, true)
 void i18n.addResourceBundle('ru', 'operations', ruOperations, true, true)
 void i18n.addResourceBundle('ru', 'diagnostics', ruDiagnostics, true, true)
 void i18n.addResourceBundle('ru', 'login', ruLogin, true, true)
 void i18n.addResourceBundle('ru', 'distribution', ruDistribution, true, true)
+void i18n.addResourceBundle('en', 'build', enBuild, true, true)
 void i18n.addResourceBundle('en', 'shell', enShell, true, true)
 void i18n.addResourceBundle('en', 'operations', enOperations, true, true)
 void i18n.addResourceBundle('en', 'diagnostics', enDiagnostics, true, true)

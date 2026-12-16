@@ -53,6 +53,8 @@ export interface ImageEditorProps {
   /** Новый образ: документ пуст, сохранение создаёт файл */
   isNew?: boolean
   onBack: () => void
+  /** Открыть экран сборки с поданной (или активной) операцией */
+  onOpenBuild?: (imageId: string, operationId: string) => void
 }
 
 const TABS = ['general', 'agent', 'tools', 'network', 'env', 'checks'] as const
@@ -116,7 +118,12 @@ interface ImageLoad {
   source: SourceFile | null
 }
 
-export function ImageEditor({ id, isNew = false, onBack }: ImageEditorProps) {
+export function ImageEditor({
+  id,
+  isNew = false,
+  onBack,
+  onOpenBuild,
+}: ImageEditorProps) {
   const { t } = useTranslation('images')
   const query = useQuery({
     queryKey: ['library', 'images', 'image', id],
@@ -138,6 +145,7 @@ export function ImageEditor({ id, isNew = false, onBack }: ImageEditorProps) {
         initialHash={undefined}
         initialSource={null}
         onBack={onBack}
+        onOpenBuild={onOpenBuild}
       />
     )
   }
@@ -178,6 +186,7 @@ export function ImageEditor({ id, isNew = false, onBack }: ImageEditorProps) {
       initialHash={query.data.envelope.hash}
       initialSource={query.data.source}
       onBack={onBack}
+      onOpenBuild={onOpenBuild}
     />
   )
 }
@@ -190,6 +199,7 @@ interface ImageFormProps {
   /** Исходник версии, из которой загружена форма (для различий) */
   initialSource: SourceFile | null
   onBack: () => void
+  onOpenBuild?: (imageId: string, operationId: string) => void
 }
 
 function ImageForm({
@@ -199,6 +209,7 @@ function ImageForm({
   initialHash,
   initialSource,
   onBack,
+  onOpenBuild,
 }: ImageFormProps) {
   const { t, i18n } = useTranslation('images')
   const queryClient = useQueryClient()
@@ -446,6 +457,7 @@ function ImageForm({
               <ChecksTab
                 imageId={id}
                 onGoToLine={(line) => setHighlightLine(line)}
+                onOpenBuild={onOpenBuild}
               />
             ) : null}
           </Tabs>

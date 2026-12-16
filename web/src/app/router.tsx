@@ -10,6 +10,7 @@ import { DaemonLogPage } from '@/pages/daemon-log'
 import { DiagnosticsPage } from '@/pages/diagnostics'
 import { DistributionPage } from '@/pages/distribution'
 import { GalleryPage } from '@/pages/gallery'
+import { ImageBuildPage } from '@/pages/image-build'
 import { ImagesPage } from '@/pages/images'
 import { LoginPage } from '@/pages/login'
 import { NetworkPage } from '@/pages/network'
@@ -95,6 +96,15 @@ function buildRouteTree() {
     component: ImagesPage,
   })
 
+  // Экран сборки образа (SC-10, T-2.3.11); необязательный `op` — операция
+  const imageBuildRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images/$imageId/build',
+    validateSearch: (search: Record<string, unknown>): { op?: string } =>
+      typeof search['op'] === 'string' ? { op: search['op'] } : {},
+    component: ImageBuildPage,
+  })
+
   // Раздача (SC-20, SC-11, T-2.3.6…10): тары и шаблоны sbx
   const distributionRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -147,6 +157,7 @@ function buildRouteTree() {
     networkRoute,
     imagesRoute,
     distributionRoute,
+    imageBuildRoute,
     diagnosticsRoute,
     daemonLogRoute,
     loginRoute,

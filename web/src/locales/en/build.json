@@ -1,0 +1,112 @@
+{
+  "states": {
+    "loadingOperation": "Loading the build…"
+  },
+  "header": {
+    "title": "Build: {{name}} {{version}}",
+    "titleNoVersion": "Build: {{name}}",
+    "timerAria": "Build time",
+    "cancel": "Cancel",
+    "cancelBusy": "Cancelling…",
+    "cancelAria": "Cancel build {{name}}"
+  },
+  "stages": {
+    "render": "Render",
+    "build": "Build",
+    "checks": "Checks",
+    "template": "Template"
+  },
+  "steps": {
+    "aria": "Build stages",
+    "status": {
+      "pending": "pending",
+      "running": "running",
+      "done": "done",
+      "failed": "failed"
+    }
+  },
+  "status": {
+    "aria": "Build status",
+    "progressAria": "Build progress",
+    "asset": "asset {{done}} of {{total}}",
+    "bytes": "{{done}} of {{total}} · {{rate}}/s",
+    "bytesStalled": "{{done}} of {{total}} · stalled, waiting for data",
+    "bytesNoRate": "{{done}} of {{total}}",
+    "units": "{{done}} of {{total}} {{unit}}"
+  },
+  "log": {
+    "title": "Log"
+  },
+  "checks": {
+    "title": "Image checks",
+    "loading": "Loading the build report…",
+    "passed": "Passed: {{count}}",
+    "failed": "Failed: {{count}}",
+    "skipped": "Skipped: {{count}}",
+    "listAria": "Image check results",
+    "empty": "The report has no check lines",
+    "status": {
+      "pass": "passed",
+      "fail": "failed",
+      "skip": "skipped",
+      "unknown": "status {{status}}"
+    }
+  },
+  "result": {
+    "done": "Done: template {{template}}",
+    "toImage": "Back to image",
+    "downloadLog": "Download log",
+    "checksFailed": "Image checks failed: {{failed}} of {{total}}",
+    "cancelled": "Build cancelled",
+    "failedTitle": "Image build failed"
+  },
+  "empty": {
+    "title": "The image has not been built yet",
+    "hint": "Start a build — steps, log and checks will appear on this screen",
+    "build": "Build",
+    "buildFailed": "Build was not started",
+    "loading": "Loading the build report…"
+  },
+  "report": {
+    "title": "Last build",
+    "builtAt": "Built: {{date}}",
+    "duration": "Duration: {{duration}}",
+    "template": "Template: {{template}}"
+  },
+  "actions": {
+    "preflight": "Check before build",
+    "build": "Build",
+    "buildFailed": "Build was not started"
+  },
+  "preflight": {
+    "title": "Pre-build check",
+    "loading": "Checking the image before build…",
+    "retry": "Check again",
+    "close": "Close",
+    "build": "Build",
+    "renderRequired": "A render is needed first",
+    "renderHint": "Run Render preview on the Checks tab and check again",
+    "renderAction": "Render",
+    "renderRunning": "Render is running: wait for it to finish and check again",
+    "renderDone": "Render started — check again once it finishes",
+    "assetsTitle": "Assets",
+    "assetColumn": "File",
+    "sizeColumn": "Size",
+    "stateColumn": "State",
+    "cached": "cached",
+    "toDownload": "will be downloaded",
+    "sizeUnknown": "size unknown",
+    "assetsEmpty": "No assets — nothing to download",
+    "downloadSummary_one": "Will be downloaded: {{count}} asset, {{size}}",
+    "downloadSummary_few": "Will be downloaded: {{count}} assets, {{size}}",
+    "downloadSummary_many": "Will be downloaded: {{count}} assets, {{size}}",
+    "downloadSummary_other": "Will be downloaded: {{count}} assets, {{size}}",
+    "checksScript": "Checks script",
+    "checksScriptPresent": "present",
+    "checksScriptMissing": "missing",
+    "problemsTitle": "Problems",
+    "checksMissing": "No checks script — render the image again",
+    "problemsBlock": "There are problems — fix them before building",
+    "notReady": "Build is unavailable: the image is not ready"
+  }
+}

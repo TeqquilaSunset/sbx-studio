@@ -1,5 +1,7 @@
 // Экран «Образы» (T-2.2.3): список образов, мастер создания и редактор образа.
 // Маршрут /images; список, мастер и редактор — состояния одного экрана.
+// Параметр адреса `image` открывает редактор указанного образа (переход
+// «К образу» с экрана сборки).
 
 import { useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -20,7 +22,8 @@ export function ImagesPage() {
   const navigate = useNavigate()
   const search = useSearch({ strict: false })
   const searchImage = initialImageId(search)
-  // Редактор можно открыть ссылкой /images?image=<имя> из «Раздачи»
+  // Редактор открывается ссылкой /images?image=<имя> — из «Раздачи» и с экрана
+  // сборки («К образу»).
   const [selectedId, setSelectedId] = useState<string | null>(searchImage)
   const [creating, setCreating] = useState(false)
 
@@ -48,7 +51,17 @@ export function ImagesPage() {
   if (selectedId !== null) {
     return (
       <section aria-label={t('title')}>
-        <ImageEditor id={selectedId} onBack={closeEditor} />
+        <ImageEditor
+          id={selectedId}
+          onBack={closeEditor}
+          onOpenBuild={(imageId, operationId) => {
+            void navigate({
+              to: '/images/$imageId/build',
+              params: { imageId },
+              search: { op: operationId },
+            })
+          }}
+        />
       </section>
     )
   }

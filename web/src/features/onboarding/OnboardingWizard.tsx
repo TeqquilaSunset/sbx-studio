@@ -148,6 +148,12 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
             onDefer={() => {
               void skipCurrent(true)
             }}
+            onOpenBuild={(imageId) => {
+              void navigate({
+                to: '/images/$imageId/build',
+                params: { imageId },
+              })
+            }}
           />
         )
       default:

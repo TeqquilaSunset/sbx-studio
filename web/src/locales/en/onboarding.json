@@ -139,12 +139,14 @@
   },
   "image": {
     "title": "First image",
-    "intro": "Tar import and image builds arrive in the next package update — for now you can defer them.",
+    "intro": "Build the first image of the library or defer the step and come back later.",
     "deferHint": "Defer the step and return to import or build later in the Images section.",
-    "unavailable": "Tar import and image builds are not available yet",
+    "unavailable": "Tar import is not available yet",
     "tarImport": "Import tar",
     "build": "Build image",
-    "disabledHint": "Tar import and builds arrive in package 2.3 — the buttons are unavailable for now"
+    "disabledHint": "Tar import ships in the next update package",
+    "buildHint": "The build opens on a separate screen: four stages, a live log and checks.",
+    "buildUnavailable": "The library has no images — create an image in the Images section"
   },
   "onboarding.step_unknown": "Unknown wizard step: {{step}}",
   "onboarding.policy_not_applied": "The global policy is not deny-all: mode {{mode}}",

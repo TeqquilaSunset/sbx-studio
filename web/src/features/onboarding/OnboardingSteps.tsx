@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react'
 
 import { ApiError } from '@/shared/api'
@@ -18,6 +19,7 @@ import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { issueText } from '@/features/network/issue-text'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { LoginTerminal } from '@/features/login/LoginTerminal'
+import { loadImageListInfo } from '@/features/images/image-list-info'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { CopyableRow } from '@/shared/ui/copyable-row'
@@ -731,12 +733,24 @@ export function LibraryStep({ step, onDone }: StepProps) {
 export function ImageStep({
   step,
   onDefer,
+  onOpenBuild,
 }: {
   step: OnboardingStepView
   onDefer: () => void
+  /** Перейти на экран сборки первого образа библиотеки */
+  onOpenBuild: (imageId: string) => void
 }) {
   const { t } = useTranslation('onboarding')
   const data = readImageData(step.data)
+  const images = useQuery({
+    queryKey: ['library', 'images', 'list'],
+    queryFn: loadImageListInfo,
+    enabled: data.count > 0,
+  })
+  const firstImageId = images.data?.[0]?.id ?? null
+  const canBuild = data.count > 0 && firstImageId !== null
+  const hint =
+    data.count > 0 ? t('image.buildHint') : t('image.buildUnavailable')
   return (
     <div className="flex flex-col gap-4">
       <p className="m-0 max-w-2xl text-md">{t('image.intro')}</p>
@@ -744,13 +758,20 @@ export function ImageStep({
         {t('library.imagesCount', { count: data.count })}
       </p>
       <p className="m-0 rounded-sm border border-border bg-surface-2 px-3 py-2 text-sm">
-        {t('image.disabledHint')}
+        {hint}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" disabled title={t('image.disabledHint')}>
           {t('image.tarImport')}
         </Button>
-        <Button variant="secondary" disabled title={t('image.disabledHint')}>
+        <Button
+          variant="secondary"
+          disabled={!canBuild}
+          title={hint}
+          onClick={() => {
+            if (firstImageId !== null) onOpenBuild(firstImageId)
+          }}
+        >
           {t('image.build')}
         </Button>
         <Button variant="primary" onClick={onDefer}>
