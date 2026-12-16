@@ -113,6 +113,7 @@ def default_registry() -> OperationTypeRegistry:
     add("provider.switch", queue_prefix="sandbox", implemented=True)
     add("cert.install", implemented=True)
     add("cert.uninstall", implemented=True)
+    add("cert.tls_check", implemented=True)
     add("cert.check")
     # Раздача и хранилища: одна передача на хранилище (11.10).
     add("dist.publish")

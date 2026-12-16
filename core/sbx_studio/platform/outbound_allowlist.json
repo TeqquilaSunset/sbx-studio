@@ -30,6 +30,11 @@
     "purpose": "local.loopback"
   },
   {
+    "module": "sbx_studio.certificates.host_probe",
+    "callable": "_system_connector",
+    "purpose": "tls.probe"
+  },
+  {
     "module": "sbx_studio.sandboxes.ports",
     "callable": "port_in_use",
     "purpose": "local.loopback"

@@ -12,8 +12,11 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from pydantic import JsonValue
@@ -55,6 +58,17 @@ CERT_FILE_SUFFIX = ".crt"
 AGENT_CONFIG_PATH = "/home/agent/.config/opencode/opencode.json"
 #: Шаблон процесса сервера агента для pkill (скобки не совпадают с самой командой).
 AGENT_SERVER_PATTERN = "[o]pencode serve"
+#: Таймаут команд проверки TLS в песочнице (curl --max-time 15, node 15 с).
+TLS_PROBE_TIMEOUT_S = 25.0
+
+
+@dataclass(frozen=True, slots=True)
+class SandboxCommandResult:
+    """Исход команды в песочнице: код, stdout и stderr без разбора ошибки вызова."""
+
+    exit_code: int | None
+    stdout: str
+    stderr: str
 
 
 def certificate_file_name(name: str) -> str:
@@ -294,6 +308,96 @@ def verify_certificate_args(sandbox: str) -> list[str]:
     ]
 
 
+# --- проверка TLS провайдера из песочницы (T-2.7.18) ------------------------
+
+
+def curl_tls_check_args(sandbox: str, url: str) -> list[str]:
+    """Запрос из песочницы через прокси: HTTP-код или код ошибки curl."""
+    return [
+        "exec",
+        sandbox,
+        "--",
+        "curl",
+        "-sS",
+        "-o",
+        "/dev/null",
+        "-w",
+        "%{http_code}",
+        "--max-time",
+        "15",
+        url,
+    ]
+
+
+def openssl_probe_args(
+    sandbox: str, host: str, port: int, *, proxy: str | None = None
+) -> list[str]:
+    """Сертификат сервера через ``openssl s_client`` (напрямую или через прокси)."""
+    args = [
+        "exec",
+        sandbox,
+        "--",
+        "openssl",
+        "s_client",
+        "-connect",
+        f"{host}:{port}",
+        "-servername",
+        host,
+    ]
+    if proxy is not None:
+        args += ["-proxy", proxy]
+    return args
+
+
+def node_tls_check_script(url: str) -> str:
+    """Скрипт Node для ``-e``: один запрос ``fetch`` и одна строка результата.
+
+    В аргументе — только двойные кавычки: в скрипте нет ни одной одинарной.
+    """
+    target = json.dumps(url)
+    return (
+        f"fetch({target}, {{ signal: AbortSignal.timeout(15000) }})"
+        '.then(function(r) { console.log("HTTP " + r.status); })'
+        ".catch(function(e) { var c = e && e.cause && e.cause.code ? e.cause.code : "
+        '(e && e.code ? e.code : (e && e.name ? e.name : "UNKNOWN")); '
+        "var m = e && e.message ? e.message : String(e); "
+        'console.log("ERR " + c + " " + String(m).split("\\n").join(" ")); });'
+    )
+
+
+def node_tls_check_args(sandbox: str, url: str) -> list[str]:
+    """Запрос из песочницы стеком Node (тот же ``fetch``, что у агента)."""
+    return ["exec", sandbox, "--", "node", "-e", node_tls_check_script(url)]
+
+
+@lru_cache(maxsize=1)
+def _fake_openssl_output() -> str:
+    """Тестовый PEM для подделки ``openssl s_client`` (только открытая часть)."""
+    from datetime import UTC, datetime, timedelta
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "sbx-studio test server")])
+    moment = datetime.now(UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(moment - timedelta(days=1))
+        .not_valid_after(moment + timedelta(days=365))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    pem = certificate.public_bytes(serialization.Encoding.PEM).decode("ascii")
+    return f"CONNECTED(00000003)\nverify return code: 0 (ok)\n{pem}\n"
+
+
 # --- общий протокол и примеси ------------------------------------------------
 
 
@@ -374,6 +478,29 @@ class SandboxesApi(Protocol):
     def certificate_in_store(
         self, sandbox: str, file_name: str, *, on_output: OutputCallback | None = None
     ) -> bool: ...
+
+    def sandbox_curl(
+        self, sandbox: str, url: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult: ...
+
+    def sandbox_openssl(
+        self,
+        sandbox: str,
+        host: str,
+        port: int,
+        *,
+        proxy: str | None = None,
+        on_output: OutputCallback | None = None,
+    ) -> SandboxCommandResult: ...
+
+    def sandbox_node(
+        self, sandbox: str, url: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult: ...
+
+    def sandbox_env_value(
+        self, sandbox: str, env: str, *, on_output: OutputCallback | None = None
+    ) -> str | None: ...
+
     def write_agent_config(
         self, sandbox: str, content: bytes, *, on_output: OutputCallback | None = None
     ) -> None: ...
@@ -591,6 +718,71 @@ class SandboxesCommands:
             return False
         ensure_ok(result, args, "check certificate in store")
         return True
+
+    def _run_probe(
+        self, args: Sequence[str], *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        """Команда проверки TLS: ненулевой код — результат, отмена и таймаут — ошибка."""
+        result = self._run(args, timeout=TLS_PROBE_TIMEOUT_S, on_output=stderr_only(on_output))
+        if result.cancelled:
+            raise SbxError(
+                "sbx.cancelled", {"args": list(args)}, "tls probe: command was cancelled"
+            )
+        if result.timed_out:
+            raise SbxError("sbx.timeout", {"args": list(args)}, "tls probe: command timed out")
+        return SandboxCommandResult(
+            exit_code=result.exit_code, stdout=result.stdout, stderr=result.stderr
+        )
+
+    def sandbox_curl(
+        self, sandbox: str, url: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        args = curl_tls_check_args(sandbox, url)
+        return self._run_probe(args, on_output=on_output)
+
+    def sandbox_openssl(
+        self,
+        sandbox: str,
+        host: str,
+        port: int,
+        *,
+        proxy: str | None = None,
+        on_output: OutputCallback | None = None,
+    ) -> SandboxCommandResult:
+        args = openssl_probe_args(sandbox, host, port, proxy=proxy)
+        return self._run_probe(args, on_output=on_output)
+
+    def sandbox_node(
+        self, sandbox: str, url: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        args = node_tls_check_args(sandbox, url)
+        return self._run_probe(args, on_output=on_output)
+
+    def sandbox_env_value(
+        self, sandbox: str, env: str, *, on_output: OutputCallback | None = None
+    ) -> str | None:
+        """Значение переменной песочницы; переменной нет — ``None``.
+
+        Вывод в журнал и ошибку не пишется: значение переменной не наружу.
+        """
+        args = printenv_var_args(sandbox, env)
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=stderr_only(on_output))
+        if result.cancelled or result.timed_out:
+            raise SbxError(
+                "sbx.cancelled" if result.cancelled else "sbx.timeout",
+                {"args": cast(JsonValue, list(args))},
+                "read sandbox variable: command did not finish",
+            )
+        if result.exit_code == 0:
+            return result.stdout.strip()
+        if result.exit_code == 1:
+            return None
+        raise SbxError(
+            "sbx.command_failed",
+            {"args": cast(JsonValue, list(args)), "exitCode": result.exit_code},
+            f"read sandbox variable: sbx exited with code {result.exit_code}",
+            exit_code=result.exit_code,
+        )
 
     def write_agent_config(
         self,
@@ -816,6 +1008,38 @@ class SandboxesFake:
             certificate_in_store_args(sandbox, file_name), "checking certificate in store"
         )
 
+    def sandbox_curl(
+        self, sandbox: str, url: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        del sandbox, url, on_output
+        return SandboxCommandResult(exit_code=0, stdout="200", stderr="")
+
+    def sandbox_openssl(
+        self,
+        sandbox: str,
+        host: str,
+        port: int,
+        *,
+        proxy: str | None = None,
+        on_output: OutputCallback | None = None,
+    ) -> SandboxCommandResult:
+        del sandbox, host, port, proxy, on_output
+        return SandboxCommandResult(exit_code=0, stdout=_fake_openssl_output(), stderr="")
+
+    def sandbox_node(
+        self, sandbox: str, url: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        del sandbox, url, on_output
+        return SandboxCommandResult(exit_code=0, stdout="HTTP 200\n", stderr="")
+
+    def sandbox_env_value(
+        self, sandbox: str, env: str, *, on_output: OutputCallback | None = None
+    ) -> str | None:
+        del sandbox, on_output
+        if env == "HTTPS_PROXY":
+            return "http://gateway.docker.internal:3128"
+        return None
+
     def write_agent_config(
         self,
         sandbox: str,
@@ -877,8 +1101,10 @@ __all__ = [
     "CREATE_TIMEOUT_S",
     "SANDBOX_NAME_MAX",
     "SANDBOX_NAME_MIN",
+    "TLS_PROBE_TIMEOUT_S",
     "VERIFY_CERT_PATH",
     "WORKSPACE_LINK_TARGET",
+    "SandboxCommandResult",
     "SandboxesApi",
     "SandboxesCommands",
     "SandboxesFake",
@@ -888,9 +1114,13 @@ __all__ = [
     "certificate_in_store_args",
     "certificate_store_link",
     "create_sandbox_args",
+    "curl_tls_check_args",
     "install_certificate_file_args",
     "link_workspace_args",
     "list_certificate_files_args",
+    "node_tls_check_args",
+    "node_tls_check_script",
+    "openssl_probe_args",
     "parse_env_lines",
     "parse_port_mappings",
     "printenv_var_args",
