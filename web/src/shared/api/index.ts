@@ -34,6 +34,7 @@ export type {
   DocumentPutRequest,
   DaemonLogEventData,
   DocumentSummary,
+  EnvEntry,
   ErrorBody,
   ErrorDetail,
   EventKind,
@@ -78,6 +79,7 @@ export type {
   PortMapping,
   PreflightReport,
   SandboxCreateRequest,
+  SandboxEnv,
   SandboxInfo,
   SandboxPortRequest,
   SandboxRemoveRequest,
@@ -86,6 +88,12 @@ export type {
   SandboxUpdatedData,
   SbxEvent,
   SbxInfo,
+  SecretRemoveRequest,
+  SecretSetInput,
+  SecretSetRequest,
+  SecretsView,
+  ServiceSecretView,
+  CustomSecretView,
   Settings,
   SettingsPatch,
   SourceFile,
@@ -128,9 +136,11 @@ export type {
   PolicyLogView,
 } from './domains/network-rules'
 export type { DistributionApi } from './domains/distribution'
+export type { EnvironmentApi } from './domains/environment'
 export type { PipelineApi } from './domains/pipeline'
 export type { ProfilesApi } from './domains/profiles'
 export type { SandboxesApi } from './domains/sandboxes'
+export type { SecretsApi } from './domains/secrets'
 export {
   mergeOperation,
   mergeOperationLists,

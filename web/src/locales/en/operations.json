@@ -225,5 +225,11 @@
   "step.sandbox.verify": "Verifying the sandbox state",
   "step.sandbox.start": "Starting the sandbox",
   "step.sandbox.stop": "Stopping the sandbox",
-  "step.sandbox.remove": "Removing the sandbox"
+  "step.sandbox.remove": "Removing the sandbox",
+  "op.secret.set": "Saving secret for variable {{env}}",
+  "op.secret.remove": "Removing an sbx secret",
+  "step.secret.check": "Checking secret parameters",
+  "step.secret.set": "Saving the secret",
+  "step.secret.remove": "Removing the secret",
+  "step.secret.verify": "Verifying the secret list"
 }

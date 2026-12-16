@@ -199,5 +199,17 @@
   "profile.already_exists": "Profile “{{id}}” already exists",
   "profile.file_invalid": "Profile file “{{id}}” cannot be read: {{reason}}",
   "profile.password_missing": "The server password for profile “{{id}}” is not set — generate it",
-  "profile.keyring_unavailable": "The OS credential store is unavailable — the server password is kept in memory only until the app restarts"
+  "profile.keyring_unavailable": "The OS credential store is unavailable — the server password is kept in memory only until the app restarts",
+  "env.duplicate_name": "Variable “{{key}}” duplicates “{{first}}” (variable names are case-insensitive)",
+  "env.empty_value": "Variable “{{name}}” has an empty value — it will be set to an empty string",
+  "env.warning.path": "“{{name}}” is built by tool layers: a value from the image can override their paths — append your own using the separator",
+  "env.warning.proxy": "sbx sets “{{name}}” itself when starting a sandbox — an image value may be overridden or break routing through the proxy",
+  "env.warning.sbx_managed": "“{{name}}” is managed by sbx itself — an image value may be overridden by the service value",
+  "env.sandbox_stopped": "Sandbox “{{name}}” is stopped — its variables are not read so the sandbox is not started",
+  "secret.invalid_spec": "Invalid secret parameters: check the {{field}} field",
+  "secret.not_found": "Secret not found in the sbx list — refresh the list",
+  "secret.set_failed": "The secret for variable “{{env}}” did not appear in the list after saving",
+  "secret.remove_failed": "Failed to remove the secret ({{reason}}) — remove it manually in a terminal: run sbx secret rm and choose the entry number",
+  "secret.remove_unsupported": "Removing this secret from the app is not available — run sbx secret rm in a terminal and choose the entry number",
+  "secret.hint.manual_remove": "Open your terminal, run sbx secret rm and choose your entry number in the menu"
 }

@@ -225,5 +225,11 @@
   "step.sandbox.verify": "Проверка состояния песочницы",
   "step.sandbox.start": "Запуск песочницы",
   "step.sandbox.stop": "Остановка песочницы",
-  "step.sandbox.remove": "Удаление песочницы"
+  "step.sandbox.remove": "Удаление песочницы",
+  "op.secret.set": "Запись ключа для переменной {{env}}",
+  "op.secret.remove": "Удаление ключа sbx",
+  "step.secret.check": "Проверка параметров ключа",
+  "step.secret.set": "Запись ключа",
+  "step.secret.remove": "Удаление ключа",
+  "step.secret.verify": "Проверка списка ключей"
 }

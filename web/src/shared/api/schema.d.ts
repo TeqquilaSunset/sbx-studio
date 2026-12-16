@@ -716,6 +716,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/images/{image_id}/env": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Image Env */
+        get: operations["read_image_env_api_v1_images__image_id__env_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/env": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Sandbox Env */
+        get: operations["read_sandbox_env_api_v1_sandboxes__name__env_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Secrets */
+        get: operations["list_secrets_api_v1_secrets_get"];
+        put?: never;
+        /** Set Secret */
+        post: operations["set_secret_api_v1_secrets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Secret */
+        post: operations["remove_secret_api_v1_secrets_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images/{image_id}/hosts": {
         parameters: {
             query?: never;
@@ -1413,6 +1482,24 @@ export interface components {
             };
         };
         /**
+         * CustomSecretView
+         * @description Пользовательский ключ: хосты, переменная, заглушка, маска и заголовок.
+         */
+        CustomSecretView: {
+            /** Scope */
+            scope: string;
+            /** Targets */
+            targets: string[];
+            /** Env */
+            env: string;
+            /** Placeholder */
+            placeholder: string;
+            /** Maskedvalue */
+            maskedValue: string;
+            /** Headerbinding */
+            headerBinding?: string | null;
+        };
+        /**
          * DaemonLogLine
          * @description Строка журнала: сквозной номер и текст как есть.
          */
@@ -1490,6 +1577,8 @@ export interface components {
             hash: string;
             /** Modifiedat */
             modifiedAt: string;
+            /** Warnings */
+            warnings?: components["schemas"]["Issue"][];
         };
         /**
          * DocumentPutRequest
@@ -1516,6 +1605,23 @@ export interface components {
             hash: string;
             /** Modifiedat */
             modifiedAt: string;
+        };
+        /**
+         * EnvEntry
+         * @description Строка переменных: имя, значение, источник и признак секретоподобности.
+         */
+        EnvEntry: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+            /** Source */
+            source: string;
+            /**
+             * Secretlike
+             * @default false
+             */
+            secretLike: boolean;
         };
         /**
          * EnvironmentHealth
@@ -2392,6 +2498,16 @@ export interface components {
             publish?: string[];
         };
         /**
+         * SandboxEnv
+         * @description Фактические переменные песочницы (FR-ENV-05).
+         */
+        SandboxEnv: {
+            /** Name */
+            name: string;
+            /** Entries */
+            entries: components["schemas"]["EnvEntry"][];
+        };
+        /**
          * SandboxInfo
          * @description Подробности песочницы (``sbx inspect ИМЯ --format json``).
          */
@@ -2562,6 +2678,64 @@ export interface components {
             serverVersion?: string | null;
             /** Daemonstate */
             daemonState?: string | null;
+        };
+        /**
+         * SecretRemoveRequest
+         * @description Тело POST /secrets/remove: чем найти удаляемый пользовательский ключ.
+         */
+        SecretRemoveRequest: {
+            /** Env */
+            env?: string | null;
+            /** Placeholder */
+            placeholder?: string | null;
+            /** Sandbox */
+            sandbox?: string | null;
+        };
+        /**
+         * SecretSetRequest
+         * @description Тело POST /secrets: параметры пользовательского ключа и отдельное значение.
+         */
+        SecretSetRequest: {
+            /** Hosts */
+            hosts: string[];
+            /** Env */
+            env: string;
+            /** Headers */
+            headers?: string[];
+            /** Sandbox */
+            sandbox?: string | null;
+            /** Placeholder */
+            placeholder?: string | null;
+            /** Value */
+            value: string;
+        };
+        /**
+         * SecretsView
+         * @description Список ключей в форме API (FR-SEC-01).
+         */
+        SecretsView: {
+            /** Service */
+            service: components["schemas"]["ServiceSecretView"][];
+            /** Custom */
+            custom: components["schemas"]["CustomSecretView"][];
+            /** Shadowedservices */
+            shadowedServices: string[];
+            /** Envonlycount */
+            envOnlyCount: number;
+        };
+        /**
+         * ServiceSecretView
+         * @description Сервисный или реестровый ключ: область, вид, имя и маска значения.
+         */
+        ServiceSecretView: {
+            /** Scope */
+            scope: string;
+            /** Type */
+            type: string;
+            /** Name */
+            name: string;
+            /** Maskedvalue */
+            maskedValue: string;
         };
         /**
          * SessionInfo
@@ -2871,13 +3045,15 @@ export interface components {
         };
         /**
          * ValidateOut
-         * @description Результат проверки: ошибки делают проверку неудачной, предупреждения — нет.
+         * @description Результат проверки: ошибки в ``issues``, предупреждения — в ``warnings``.
          */
         ValidateOut: {
             /** Ok */
             ok: boolean;
             /** Issues */
             issues: components["schemas"]["Issue"][];
+            /** Warnings */
+            warnings?: components["schemas"]["Issue"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -4219,6 +4395,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_image_env_api_v1_images__image_id__env_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_sandbox_env_api_v1_sandboxes__name__env_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxEnv"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_secrets_api_v1_secrets_get: {
+        parameters: {
+            query?: {
+                sandbox?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_secret_api_v1_secrets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretSetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_secret_api_v1_secrets_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
             /** @description Validation Error */
