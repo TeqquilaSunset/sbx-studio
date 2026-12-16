@@ -20,6 +20,7 @@ from typing import Any, cast
 from pydantic import ValidationError
 from ruamel.yaml.comments import CommentedBase, CommentedMap, CommentedSeq
 
+from sbx_studio.certificates.parse import detect_secret_material
 from sbx_studio.library.models import (
     IMAGE_NAME_PATTERN,
     Image,
@@ -94,7 +95,11 @@ def validate_library(root: Path, *, known_tools: Iterable[str] = KNOWN_TOOLS) ->
         found = sorted(folder.glob("*.pem" if kind == "certificate" else "*.yaml"))
         present[kind] = {path.stem for path in found}
         if kind == "certificate":
-            continue  # содержимое сертификатов здесь не проверяется
+            # Закрытые ключи и PKCS#12 в certs/ не дают сохранить образ и собрать
+            # (FR-CRT-10, NFR-SEC-14); содержимое файла в ошибку не попадает.
+            for path in found:
+                issues.extend(_certificate_secret_issues(root, path))
+            continue
         for path in found:
             relative = path.relative_to(root).as_posix()
             issues.extend(_mixed_newlines_issue(relative, path))
@@ -142,6 +147,18 @@ def validate_library(root: Path, *, known_tools: Iterable[str] = KNOWN_TOOLS) ->
     )
     issues.sort(key=lambda issue: (issue.file or "", issue.line or 0, issue.key or ""))
     return ValidationResult(issues)
+
+
+def _certificate_secret_issues(root: Path, path: Path) -> list[Issue]:
+    """Секретный материал в файле сертификата: ``certificate.private_key``."""
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return []  # недоступный файл не мешает проверке прочих документов
+    if detect_secret_material(raw) is None:
+        return []
+    relative = path.relative_to(root).as_posix()
+    return [_issue(relative, "certificate.private_key", params={"name": path.stem})]
 
 
 def _issue(

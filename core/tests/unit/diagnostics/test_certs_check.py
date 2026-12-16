@@ -12,6 +12,7 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
 from sbx_studio.diagnostics.certs_check import (
@@ -77,14 +78,43 @@ def test_expired_fails(tmp_path: Path) -> None:
 
 
 def test_private_key_fails(tmp_path: Path) -> None:
+    marker = "DOCTOR-KEY-MARKER-456"
     _write(
         tmp_path,
         "leak.pem",
-        "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----\n",
+        f"-----BEGIN RSA PRIVATE KEY-----\n{marker}\n-----END RSA PRIVATE KEY-----\n",
     )
     findings = inspect_certificates(tmp_path, now=NOW)
     assert findings[0].status == "fail"
-    assert findings[0].code == "cert.private_key"
+    assert findings[0].code == "certificate.private_key"
+    assert marker not in str(findings[0])
+
+
+def test_pkcs12_fails_with_private_key_code(tmp_path: Path) -> None:
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "doctor-pfx")])
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(NOW - datetime.timedelta(days=1))
+        .not_valid_after(NOW + datetime.timedelta(days=30))
+        .sign(key, hashes.SHA256())
+    )
+    pfx = pkcs12.serialize_key_and_certificates(
+        b"leak",
+        key,
+        certificate,
+        None,
+        serialization.BestAvailableEncryption(b"password"),
+    )
+    (tmp_path / "container.pem").write_bytes(pfx)
+    findings = inspect_certificates(tmp_path, now=NOW)
+    assert findings[0].status == "fail"
+    assert findings[0].code == "certificate.private_key"
+    assert findings[0].params == {}
 
 
 def test_der_instead_of_pem_fails(tmp_path: Path) -> None:

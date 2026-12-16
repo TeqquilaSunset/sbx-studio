@@ -21,7 +21,15 @@ export type {
   BrowseEntry,
   BuildAsset,
   BuildReport,
+  CertInfo,
+  CertificateDetail,
+  CertificateImportRequest,
+  CertificateUsage,
+  CertificateView,
   CheckResult,
+  SandboxCertificate,
+  SandboxCertificateRequest,
+  SandboxCertificates,
   TarPassport,
   TarView,
   TemplateImportBody,
@@ -127,6 +135,7 @@ export type {
   HostSource,
   PolicyLogView,
 } from './domains/network-rules'
+export type { CertificatesApi } from './domains/certificates'
 export type { DistributionApi } from './domains/distribution'
 export type { PipelineApi } from './domains/pipeline'
 export type { ProfilesApi } from './domains/profiles'

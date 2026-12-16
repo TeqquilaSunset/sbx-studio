@@ -294,6 +294,34 @@ export type SkillsMode = components['schemas']['SkillsMode']
 /** Клиент, открываемый после запуска */
 export type OpenClient = components['schemas']['OpenClient']
 
+// ——— Сертификаты библиотеки и песочницы (T-2.7.14/15/17) ———————————————
+
+/** Данные одного сертификата цепочки: субъект, издатель, сроки, отпечаток, вид */
+export type CertInfo = components['schemas']['CertInfo']
+
+/** Где используется сертификат: образы и провайдеры библиотеки */
+export type CertificateUsage = components['schemas']['CertificateUsage']
+
+/** Сертификат библиотеки в списке: цепочка, сроки, использование, проблема */
+export type CertificateView = components['schemas']['CertificateView']
+
+/** Сертификат с содержимым в каноническом PEM */
+export type CertificateDetail = components['schemas']['CertificateDetail']
+
+/** Тело импорта сертификата: имя файла и содержимое (PEM, DER или base64-DER) */
+export type CertificateImportRequest =
+  components['schemas']['CertificateImportRequest']
+
+/** Сертификат песочницы: из образа или установленный вручную */
+export type SandboxCertificate = components['schemas']['SandboxCertificate']
+
+/** Тело установки сертификата в песочницу: имя сертификата библиотеки */
+export type SandboxCertificateRequest =
+  components['schemas']['SandboxCertificateRequest']
+
+/** Сертификаты песочницы: добавленные образом и вручную */
+export type SandboxCertificates = components['schemas']['SandboxCertificates']
+
 // ——— render.json: в схеме это dict[str, object], структура — из ядра ———
 // (core/sbx_studio/render/manifest.py build_manifest)
 

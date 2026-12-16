@@ -237,5 +237,12 @@
   "step.launch.wait": "Waiting for the server",
   "step.launch.guard": "Checking password protection",
   "step.launch.open": "Opening the client",
-  "step.launch.done": "Finishing"
+  "step.launch.done": "Finishing",
+  "op.cert.install": "Installing certificate {{name}} into sandbox {{sandbox}}",
+  "op.cert.uninstall": "Removing certificate {{name}} from sandbox {{sandbox}}",
+  "step.cert.check": "Checking the certificate and sandbox",
+  "step.cert.install": "Installing the certificate",
+  "step.cert.verify": "Verifying trust",
+  "step.cert.restart": "Restarting the agent server",
+  "step.cert.remove": "Removing the certificate"
 }

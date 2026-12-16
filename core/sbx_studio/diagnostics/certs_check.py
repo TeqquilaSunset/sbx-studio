@@ -16,13 +16,14 @@ from typing import Any
 
 from cryptography import x509
 
+from sbx_studio.certificates.parse import detect_secret_material
+
 #: Предупреждение, когда срок годности меньше этого числа дней (допущение
 #: из таблицы 6.6: «годны дольше 60 дней»).
 EXPIRING_SOON_DAYS = 60
 
 # Пары «начало/конец» PEM-блока; содержимое блока не читается вне разбора.
 _PEM_CERT_RE = re.compile(r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", re.DOTALL)
-_PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 
 
 @dataclass(frozen=True)
@@ -30,7 +31,7 @@ class CertFinding:
     """Итог разбора одного файла: статус, код сообщения и параметры к нему.
 
     Коды: ``cert.ok``, ``cert.expiring_soon``, ``cert.expired``,
-    ``cert.private_key``, ``cert.not_pem``, ``cert.parse_failed``,
+    ``certificate.private_key``, ``cert.not_pem``, ``cert.parse_failed``,
     ``cert.unreadable`` — текст собирает интерфейс по словарю.
     """
 
@@ -70,11 +71,14 @@ def names_by_status(findings: list[CertFinding], status: str) -> list[str]:
 def _inspect_file(path: Path, moment: datetime) -> CertFinding:
     name = path.name
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        raw = path.read_bytes()
     except OSError as error:
         return CertFinding(name, "fail", "cert.unreadable", {"reason": type(error).__name__})
-    if _PRIVATE_KEY_RE.search(text):
-        return CertFinding(name, "fail", "cert.private_key", {})
+    # Закрытый ключ или PKCS#12 — сбой с кодом certificate.private_key,
+    # содержимое файла не попадает ни в параметры, ни в текст находки.
+    if detect_secret_material(raw) is not None:
+        return CertFinding(name, "fail", "certificate.private_key", {})
+    text = raw.decode("utf-8", errors="replace")
     blocks = _PEM_CERT_RE.findall(text)
     if not blocks:
         # DER или посторонний текст: PEM-блока нет — сертификат из файла не достать.

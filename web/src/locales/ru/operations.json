@@ -237,5 +237,12 @@
   "step.launch.wait": "Ожидание ответа сервера",
   "step.launch.guard": "Проверка защиты",
   "step.launch.open": "Открытие клиента",
-  "step.launch.done": "Завершение"
+  "step.launch.done": "Завершение",
+  "op.cert.install": "Установка сертификата {{name}} в песочницу {{sandbox}}",
+  "op.cert.uninstall": "Удаление сертификата {{name}} из песочницы {{sandbox}}",
+  "step.cert.check": "Проверка сертификата и песочницы",
+  "step.cert.install": "Установка сертификата",
+  "step.cert.verify": "Проверка доверия",
+  "step.cert.restart": "Перезапуск сервера агента",
+  "step.cert.remove": "Удаление сертификата"
 }

@@ -35,6 +35,7 @@ from sbx_studio.api.render import build_render_router
 from sbx_studio.api.sandboxes import sandbox_summaries_json
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
 from sbx_studio.app.catalog_part import build_catalog_part
+from sbx_studio.app.certificates_part import build_certificates_part
 from sbx_studio.app.demo import (
     DemoAssetFetcher,
     demo_sbx_api,
@@ -421,6 +422,9 @@ def compose(
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
     sandboxes = build_sandboxes_part(client, engine=engine, settings=state.settings)
 
+    # Часть «Сертификаты» (T-2.7.14/15/17): хранилище certs/ и операции песочницы.
+    certificates = build_certificates_part(engine=engine, client=client, library=library)
+
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
     network = build_network_part(
         client=client,
@@ -558,6 +562,7 @@ def compose(
             login.router,
             catalog.router,
             sandboxes.router,
+            certificates.router,
             network.router,
             onboarding.router,
             pipeline.router,
@@ -673,6 +678,7 @@ def _versioned_routers(
     login_router: APIRouter,
     catalog: APIRouter,
     sandboxes: APIRouter,
+    certificates: APIRouter,
     network: APIRouter,
     onboarding: APIRouter,
     pipeline: APIRouter,
@@ -702,6 +708,7 @@ def _versioned_routers(
     # Часть «Доктор»: состояние окружения, отчёт diagnose, журнал демона.
     versioned.include_router(diagnostics, prefix=API_VERSION_PREFIX)
     versioned.include_router(sandboxes, prefix=API_VERSION_PREFIX)
+    versioned.include_router(certificates, prefix=API_VERSION_PREFIX)
     versioned.include_router(network, prefix=API_VERSION_PREFIX)
     versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
 
