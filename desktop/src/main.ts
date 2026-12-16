@@ -5,6 +5,8 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
 import {
+  buildServeArgs,
+  parseCoreLaunchOptions,
   resolveCoreCommand as resolveCoreCommandFrom,
   startCore,
   stripUrlFragment,
@@ -32,6 +34,16 @@ let restarted = false;
 let quitting = false;
 let shutdownStarted = false;
 let readyTimer: NodeJS.Timeout | null = null;
+const emittedStartupMarks = new Set<string>();
+
+// Метки времени запуска для замера (tools/checks/app_start.py): строка в stderr.
+function markStartup(name: string): void {
+  if (emittedStartupMarks.has(name)) {
+    return;
+  }
+  emittedStartupMarks.add(name);
+  process.stderr.write(`SBX-STUDIO-TS ${name} ${Date.now()}\n`);
+}
 
 // Разрешены источник ядра и страницы каталога сборки оболочки.
 function isAllowedUrl(url: string): boolean {
@@ -109,6 +121,12 @@ function createWindow(target: string): BrowserWindow {
       additionalArguments: [`--sbx-app-version=${app.getVersion()}`],
     },
   });
+  window.once('show', () => markStartup('window-shown'));
+  if (window.isVisible()) {
+    markStartup('window-shown');
+  }
+  window.webContents.once('dom-ready', () => markStartup('dom-ready'));
+  window.webContents.once('did-finish-load', () => markStartup('first-screen'));
   denyExternalNavigation(window);
   void window.loadURL(target);
   return window;
@@ -150,9 +168,8 @@ function clearReadyTimer(): void {
 function launchCore(): void {
   coreToken = crypto.randomBytes(32).toString('base64url');
   const resolved = resolveCoreCommand();
-  const serveArgs = resolved.includeServeArgs
-    ? ['serve', '--host', '127.0.0.1', '--port', '0']
-    : [];
+  const launchOptions = parseCoreLaunchOptions(process.argv);
+  const serveArgs = resolved.includeServeArgs ? buildServeArgs(launchOptions) : [];
   const coreInstance = startCore({
     command: resolved.command,
     args: [...resolved.args, ...serveArgs],
