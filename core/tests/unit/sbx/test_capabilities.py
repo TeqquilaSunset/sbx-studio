@@ -189,6 +189,30 @@ class _StubClient:
     def template_remove(self, reference: str, *, on_output: Any = None) -> None:
         raise NotImplementedError
 
+    def create_sandbox(
+        self,
+        name: str,
+        *,
+        template: str | None,
+        agent: str = "shell",
+        workspaces: Any = (),
+        env: Any = None,
+        cpus: int | None = None,
+        memory: str | None = None,
+        publish: Any = (),
+        on_output: Any = None,
+    ) -> SandboxInfo:
+        raise NotImplementedError
+
+    def start_sandbox(self, name: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def publish_port(self, name: str, spec: str, *, on_output: Any = None) -> list[PortMapping]:
+        raise NotImplementedError
+
+    def unpublish_port(self, name: str, spec: str, *, on_output: Any = None) -> list[PortMapping]:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

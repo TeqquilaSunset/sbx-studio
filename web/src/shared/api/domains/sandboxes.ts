@@ -1,14 +1,34 @@
-// Домен песочниц (T-2.1.17, FR-DASH-03): список, карточка и порты — только
-// чтение. Один интерфейс — две реализации: HTTP поверх типизированного
-// клиента ядра и режим-заглушка по записям fixtures/sbx (ls, inspect, port ls).
+// Домен песочниц (T-2.1.17, пакет 2.5, FR-DASH-03, FR-SBX-05/07): список,
+// карточка и порты — чтение; создание и действия — операции; публикация,
+// отмена и проверка доступности порта — синхронные вызовы. Один интерфейс —
+// две реализации: HTTP поверх типизированного клиента ядра и режим-заглушка
+// по записям fixtures/sbx (ls, inspect, port ls); действия в заглушке недоступны.
 
 import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
-import type { PortMapping, SandboxInfo, SandboxSummary } from '../contracts'
+import type {
+  Operation,
+  PortCheck,
+  PortMapping,
+  SandboxCreateRequest,
+  SandboxInfo,
+  SandboxPortRequest,
+  SandboxRemoveRequest,
+  SandboxSummary,
+} from '../contracts'
 import type { paths } from '../schema'
 
-export type { PortMapping, SandboxInfo, SandboxSummary } from '../contracts'
+export type {
+  Operation,
+  PortCheck,
+  PortMapping,
+  SandboxCreateRequest,
+  SandboxInfo,
+  SandboxPortRequest,
+  SandboxRemoveRequest,
+  SandboxSummary,
+} from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
 export interface SandboxesApi {
@@ -18,6 +38,22 @@ export interface SandboxesApi {
   getSandbox(name: string): Promise<SandboxInfo>
   /** Порты песочницы (`sbx port ls`) */
   listSandboxPorts(name: string): Promise<PortMapping[]>
+  /** Создать песочницу операцией `sandbox.create` */
+  createSandbox(request: SandboxCreateRequest): Promise<Operation>
+  /** Запустить песочницу операцией `sandbox.start` */
+  startSandbox(name: string): Promise<Operation>
+  /** Остановить песочницу операцией `sandbox.stop` */
+  stopSandbox(name: string): Promise<Operation>
+  /** Перезапустить песочницу операцией `sandbox.stop` с restart */
+  restartSandbox(name: string): Promise<Operation>
+  /** Удалить песочницу операцией `sandbox.remove` */
+  removeSandbox(name: string, body: SandboxRemoveRequest): Promise<Operation>
+  /** Опубликовать порт на 127.0.0.1; ошибка CLI — тело ErrorBody */
+  publishPort(name: string, request: SandboxPortRequest): Promise<PortMapping[]>
+  /** Отменить публикацию порта хоста */
+  unpublishPort(name: string, hostPort: number): Promise<PortMapping[]>
+  /** Проверить доступность `http://127.0.0.1:<hostPort>/` */
+  checkPort(name: string, hostPort: number): Promise<PortCheck>
 }
 
 export interface SandboxesHttpDeps {
@@ -53,6 +89,70 @@ export function createHttpSandboxesApi({
       return unwrap<PortMapping[]>(() =>
         client.GET('/api/v1/sandboxes/{name}/ports', {
           params: { path: { name } },
+        }),
+      )
+    },
+
+    createSandbox(request) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/sandboxes', { body: request }),
+      )
+    },
+
+    startSandbox(name) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/sandboxes/{name}/start', {
+          params: { path: { name } },
+        }),
+      )
+    },
+
+    stopSandbox(name) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/sandboxes/{name}/stop', {
+          params: { path: { name } },
+        }),
+      )
+    },
+
+    restartSandbox(name) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/sandboxes/{name}/restart', {
+          params: { path: { name } },
+        }),
+      )
+    },
+
+    removeSandbox(name, body) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/sandboxes/{name}/remove', {
+          params: { path: { name } },
+          body,
+        }),
+      )
+    },
+
+    publishPort(name, request) {
+      return unwrap<PortMapping[]>(() =>
+        client.POST('/api/v1/sandboxes/{name}/ports', {
+          params: { path: { name } },
+          body: request,
+        }),
+      )
+    },
+
+    unpublishPort(name, hostPort) {
+      return unwrap<PortMapping[]>(() =>
+        client.DELETE('/api/v1/sandboxes/{name}/ports/{host_port}', {
+          params: { path: { name, host_port: hostPort } },
+        }),
+      )
+    },
+
+    checkPort(name, hostPort) {
+      return unwrap<PortCheck>(() =>
+        client.GET('/api/v1/sandboxes/{name}/ports/{host_port}/check', {
+          params: { path: { name, host_port: hostPort } },
         }),
       )
     },
@@ -227,11 +327,24 @@ function noSbxError(): ApiError {
   })
 }
 
+function demoNoRecordError(): ApiError {
+  return new ApiError(409, {
+    code: 'sbx.demo_no_record',
+    params: {},
+    technical: 'mock: changing sandboxes is unavailable in demo',
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
 /** Домен песочниц без ядра: записи `ls.json`, `inspect.json`, `port-ls.json` */
 export function createMockSandboxesApi(
   options: MockSandboxesOptions = {},
 ): SandboxesApi {
   const noSbx = options.noSbx ?? false
+  const rejectUnavailable = (): Promise<never> =>
+    Promise.reject(noSbx ? noSbxError() : demoNoRecordError())
   return {
     async listSandboxes() {
       if (noSbx) throw noSbxError()
@@ -251,6 +364,38 @@ export function createMockSandboxesApi(
       const summary = MOCK_SANDBOXES.find((item) => item.name === name)
       if (!summary) throw mockNotFound(name)
       return (MOCK_PORTS[name] ?? []).map((port) => ({ ...port }))
+    },
+
+    createSandbox() {
+      return rejectUnavailable()
+    },
+
+    startSandbox() {
+      return rejectUnavailable()
+    },
+
+    stopSandbox() {
+      return rejectUnavailable()
+    },
+
+    restartSandbox() {
+      return rejectUnavailable()
+    },
+
+    removeSandbox() {
+      return rejectUnavailable()
+    },
+
+    publishPort() {
+      return rejectUnavailable()
+    },
+
+    unpublishPort() {
+      return rejectUnavailable()
+    },
+
+    checkPort() {
+      return rejectUnavailable()
     },
   }
 }

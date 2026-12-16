@@ -48,6 +48,18 @@ export type SandboxInfo = components['schemas']['SandboxInfo']
 /** Публикация порта песочницы (GET /sandboxes/{name}/ports) */
 export type PortMapping = components['schemas']['PortMapping']
 
+/** Итог проверки доступности порта на хосте (GET .../ports/{hostPort}/check) */
+export type PortCheck = components['schemas']['PortCheck']
+
+/** Тело POST /sandboxes: источник, имя, папки, ресурсы, переменные, порты */
+export type SandboxCreateRequest = components['schemas']['SandboxCreateRequest']
+
+/** Тело POST /sandboxes/{name}/remove: подтверждение имени и признак силы */
+export type SandboxRemoveRequest = components['schemas']['SandboxRemoveRequest']
+
+/** Тело POST /sandboxes/{name}/ports: порт песочницы, порт хоста, протокол */
+export type SandboxPortRequest = components['schemas']['SandboxPortRequest']
+
 /** Дополнительная папка песочницы */
 export type WorkspaceMount = components['schemas']['WorkspaceMount']
 

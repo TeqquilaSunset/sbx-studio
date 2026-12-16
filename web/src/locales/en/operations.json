@@ -214,5 +214,16 @@
   "step.templates.verify": "Verifying removal",
   "op.image.export": "Exporting image {{name}} to a tarball",
   "op.template.load": "Importing template {{name}}",
-  "op.template.remove": "Removing template {{reference}}"
+  "op.template.remove": "Removing template {{reference}}",
+  "op.sandbox.create": "Creating sandbox {{name}}",
+  "op.sandbox.start": "Starting sandbox {{name}}",
+  "op.sandbox.stop": "Stopping sandbox {{name}}",
+  "op.sandbox.restart": "Restarting sandbox {{name}}",
+  "op.sandbox.remove": "Removing sandbox {{name}}",
+  "step.sandbox.check": "Checking the sandbox",
+  "step.sandbox.create": "Creating the sandbox",
+  "step.sandbox.verify": "Verifying the sandbox state",
+  "step.sandbox.start": "Starting the sandbox",
+  "step.sandbox.stop": "Stopping the sandbox",
+  "step.sandbox.remove": "Removing the sandbox"
 }

@@ -214,5 +214,16 @@
   "step.templates.verify": "Проверка удаления",
   "op.image.export": "Экспорт образа {{name}} в тар",
   "op.template.load": "Импорт шаблона {{name}}",
-  "op.template.remove": "Удаление шаблона {{reference}}"
+  "op.template.remove": "Удаление шаблона {{reference}}",
+  "op.sandbox.create": "Создание песочницы {{name}}",
+  "op.sandbox.start": "Запуск песочницы {{name}}",
+  "op.sandbox.stop": "Остановка песочницы {{name}}",
+  "op.sandbox.restart": "Перезапуск песочницы {{name}}",
+  "op.sandbox.remove": "Удаление песочницы {{name}}",
+  "step.sandbox.check": "Проверка песочницы",
+  "step.sandbox.create": "Создание песочницы",
+  "step.sandbox.verify": "Проверка состояния песочницы",
+  "step.sandbox.start": "Запуск песочницы",
+  "step.sandbox.stop": "Остановка песочницы",
+  "step.sandbox.remove": "Удаление песочницы"
 }

@@ -416,8 +416,8 @@ def compose(
         approvals=lambda: [],
     )
 
-    # Часть «Песочницы»: чтение списка, карточки и портов (T-2.1.17).
-    sandboxes = build_sandboxes_part(client)
+    # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
+    sandboxes = build_sandboxes_part(client, engine=engine, settings=state.settings)
 
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
     network = build_network_part(

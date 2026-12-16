@@ -117,6 +117,13 @@ def build_command_output(argv: list[str], stdin: bytes) -> str | None:
             "check-result dotnet-version pass 10.0.405\n"
             "check-result group.github skip no probe\n"
         )
+    if argv[:1] == ["run"] and "--detach" in argv:
+        name = ""
+        if "--name" in argv:
+            index = argv.index("--name")
+            if index + 1 < len(argv):
+                name = argv[index + 1]
+        return f"Started sandbox {name}\n"
     if argv[:1] == ["stop"] and len(argv) >= 2:
         return f"Stopped sandbox {argv[1]}\n"
     if argv[:1] == ["rm"] and len(argv) >= 2:
