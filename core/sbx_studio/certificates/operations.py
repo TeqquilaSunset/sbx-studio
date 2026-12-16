@@ -3,9 +3,11 @@
 Команды выполняются от root без оболочки (подводный камень 64): файл центра
 передаётся стандартным вводом через ``tee``, затем ``update-ca-certificates``.
 Остановленная песочница не поднимается: проверка состояния идёт через
-``inspect``, а ``exec`` выполняется только для работающей. Перезапуск сервера
-агента после смены хранилища доверия не проверен (``tools/checks/sandbox_certs``),
-поэтому шаг ``restart`` пропускается с причиной ``agent_restart_unverified``.
+``inspect``, а ``exec`` выполняется только для работающей. После смены
+хранилища доверия сервер агента перезапускается: процесс читает хранилище
+доверия при старте (общий помощник ``sandboxes/agent_server.py``); для образа
+без сервера агента (агент ``shell``) шаг пропускается с причиной
+``no_agent_server``.
 """
 
 from __future__ import annotations
@@ -16,13 +18,16 @@ from typing import TYPE_CHECKING
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
+from sbx_studio.sandboxes.agent_server import restart_agent_server
 from sbx_studio.sbx.commands.sandboxes import certificate_file_name
+from sbx_studio.sbx.models import SandboxInfo
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
 
 if TYPE_CHECKING:
     from sbx_studio.certificates.service import CertificateService
+    from sbx_studio.sbx.client import SbxApi
 
 #: Подробность ошибки CLI «песочницы нет» (``sbx/error_catalog.py``).
 NOT_FOUND_DETAIL = "cli.sandbox_not_found.cause"
@@ -72,10 +77,57 @@ def _verify_ok(output: str) -> bool:
     return False
 
 
+async def _restart_after_trust_change(
+    ctx: OperationContext,
+    service: CertificateService,
+    client: SbxApi,
+    sandbox: str,
+    info: SandboxInfo,
+) -> None:
+    """Перезапуск сервера агента после смены хранилища доверия."""
+    ctx.step("restart", _title("restart"), StepStatus.RUNNING)
+    try:
+        templates = await call_cli(ctx, client, client.list_all_templates)
+    except SbxError:
+        templates = []
+    kind = await asyncio.to_thread(service.sandbox_agent_kind, info, templates)
+    if kind != "opencode":
+        await ctx.log(
+            f"agent server restart skipped in sandbox {sandbox}: "
+            f"no agent server for {kind or 'unknown'} image (no_agent_server)"
+        )
+        ctx.step(
+            "restart",
+            _title("restart"),
+            StepStatus.SKIPPED,
+            detail={"reason": "no_agent_server"},
+        )
+        return
+
+    async def wake() -> None:
+        await call_cli(ctx, client, client.wake_agent, sandbox)
+
+    async def wait_ready() -> None:
+        while True:
+            try:
+                await call_cli(ctx, client, client.agent_models, sandbox)
+                return
+            except SbxError:
+                await asyncio.sleep(0.25)
+
+    try:
+        await restart_agent_server(ctx, client, sandbox, wake, wait_ready)
+    except (CodeError, SbxError):
+        ctx.step("restart", _title("restart"), StepStatus.FAILED)
+        raise
+    await ctx.log(f"agent server restarted in sandbox {sandbox}")
+    ctx.step("restart", _title("restart"), StepStatus.SUCCEEDED, detail={"restarted": True})
+
+
 async def run_install(
     ctx: OperationContext, service: CertificateService, sandbox: str, certificate_name: str
 ) -> None:
-    """``cert.install``: check → install (tee + update) → verify → restart (пропуск)."""
+    """``cert.install``: check → install (tee + update) → verify → restart."""
     client = service.require_client()
     await checkpoint(ctx)
     ctx.step("check", _title("check"), StepStatus.RUNNING)
@@ -177,22 +229,14 @@ async def run_install(
             detail={"inStore": True, "issuerTrusted": True},
         )
 
-    await ctx.log(
-        "agent server restart after trust store change is skipped: "
-        "restart is not verified (agent_restart_unverified)"
-    )
-    ctx.step(
-        "restart",
-        _title("restart"),
-        StepStatus.SKIPPED,
-        detail={"reason": "agent_restart_unverified"},
-    )
+    await checkpoint(ctx)
+    await _restart_after_trust_change(ctx, service, client, sandbox, info)
 
 
 async def run_uninstall(
     ctx: OperationContext, service: CertificateService, sandbox: str, certificate_name: str
 ) -> None:
-    """``cert.uninstall``: check → remove (rm + update) → verify (файла нет)."""
+    """``cert.uninstall``: check → remove (rm + update) → verify (файла нет) → restart."""
     client = service.require_client()
     await checkpoint(ctx)
     ctx.step("check", _title("check"), StepStatus.RUNNING)
@@ -275,6 +319,9 @@ async def run_uninstall(
             )
         )
     ctx.step("verify", _title("verify"), StepStatus.SUCCEEDED, detail={"removed": True})
+
+    await checkpoint(ctx)
+    await _restart_after_trust_change(ctx, service, client, sandbox, info)
 
 
 __all__ = ["NOT_FOUND_DETAIL", "run_install", "run_uninstall"]
