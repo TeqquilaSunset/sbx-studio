@@ -523,19 +523,42 @@ describe('шаг библиотеки', () => {
 })
 
 describe('шаг первого образа', () => {
-  it('импорт и сборка недоступны, «Отложить» пропускает шаг', async () => {
+  it('«Собрать образ» ведёт на экран сборки первого образа; импорт тара выключен', async () => {
     const user = userEvent.setup()
-    renderAt()
+    const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
     await user.click(stepButton('image'))
     expect(
       await screen.findByText(
-        'Импорт тара и сборка образа придут в следующем пакете обновления — пока их можно отложить.',
+        'Сборка откроется отдельным экраном: четыре стадии, живой журнал и проверки.',
       ),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Импортировать тар' }),
     ).toBeDisabled()
+
+    const build = screen.getByRole('button', { name: 'Собрать образ' })
+    await waitFor(() => expect(build).toBeEnabled())
+    await user.click(build)
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/images/dotnet10/build'),
+    )
+  })
+
+  it('без образов сборка выключена с пояснением, «Отложить» пропускает шаг', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'image', { count: 0 }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('image'))
+    expect(
+      await screen.findByText(
+        'В библиотеке нет образов — создайте образ в разделе «Образы»',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Собрать образ' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Отложить' }))
     await waitFor(() =>
