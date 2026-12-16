@@ -15,6 +15,7 @@ import { useOperations } from '@/shared/api/queries'
 import { Button } from '@/shared/ui/button'
 import { OperationListItem } from '@/features/operations/OperationListItem'
 import { HealthPanel } from '@/features/overview/HealthPanel'
+import { RunsOverviewSection } from '@/features/runs/RunsOverviewSection'
 import { SandboxesSection } from '@/features/sandboxes/SandboxesSection'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 
@@ -58,6 +59,8 @@ export function OverviewPage() {
       </div>
 
       <HealthPanel />
+
+      <RunsOverviewSection />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <SandboxesSection />

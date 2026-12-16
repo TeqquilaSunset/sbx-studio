@@ -1,0 +1,114 @@
+// Запросы профилей запуска: список с обновлением по событию
+// `sandbox.updated`, карточка, сохранение, удаление и провайдеры текущей
+// библиотеки (дерево файлов ядра).
+
+import { useContext, useEffect } from 'react'
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query'
+
+import { api, queryKeys, type FileNode } from '@/shared/api'
+import { BridgeContext } from '@/shared/api/bridge-context'
+import type {
+  Profile,
+  ProfileRequest,
+  ProfileView,
+} from '@/shared/api/contracts'
+
+/** Список профилей; событие `sandbox.updated` перечитывает живые факты */
+export function useProfiles(): UseQueryResult<ProfileView[]> {
+  const queryClient = useQueryClient()
+  const bridge = useContext(BridgeContext)
+
+  const query = useQuery({
+    queryKey: queryKeys.profiles,
+    queryFn: () => api.listProfiles(),
+  })
+
+  useEffect(() => {
+    if (!bridge) return
+    return bridge.sandboxBus.subscribe(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+    })
+  }, [bridge, queryClient])
+
+  return query
+}
+
+/** Карточка профиля для страницы правки; неизвестный — 404 profile.not_found */
+export function useProfile(
+  profileId: string | undefined,
+): UseQueryResult<ProfileView> {
+  return useQuery({
+    queryKey: queryKeys.profile(profileId ?? ''),
+    queryFn: () => api.readProfile(profileId as string),
+    enabled: profileId !== undefined && profileId !== '',
+  })
+}
+
+/** Создание профиля */
+export function useCreateProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (request: ProfileRequest) => api.createProfile(request),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+    },
+  })
+}
+
+/** Сохранение профиля */
+export function useUpdateProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { profileId: string; request: ProfileRequest }) =>
+      api.updateProfile(vars.profileId, vars.request),
+    onSuccess: (view) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+      if (view.profile.id) {
+        queryClient.setQueryData(queryKeys.profile(view.profile.id), view)
+      }
+    },
+  })
+}
+
+/** Удаление профиля вместе с паролем сервера */
+export function useDeleteProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (profileId: string) => api.deleteProfile(profileId),
+    onSuccess: (_data, profileId) => {
+      queryClient.removeQueries({ queryKey: queryKeys.profile(profileId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+    },
+  })
+}
+
+/** Имена провайдеров из дерева файлов текущей библиотеки */
+export function providerNamesFromTree(tree: FileNode): string[] {
+  const providersDir = (tree.children ?? []).find(
+    (node) => node.kind === 'dir' && node.name === 'providers',
+  )
+  if (!providersDir) return []
+  return (providersDir.children ?? [])
+    .filter((node) => node.kind === 'file' && node.name.endsWith('.yaml'))
+    .map((node) => node.name.slice(0, -'.yaml'.length))
+    .sort((left, right) => left.localeCompare(right))
+}
+
+/** Провайдеры текущей библиотеки; дерево файлов недоступно — пустой список */
+export function useProviders(): UseQueryResult<string[]> {
+  return useQuery({
+    queryKey: ['library', 'files', 'providers'],
+    queryFn: async () => providerNamesFromTree(await api.libraryFiles()),
+    staleTime: 30_000,
+  })
+}
+
+/** Помощник для тестов и карточек: профиль без view */
+export function profileOf(view: ProfileView): Profile {
+  return view.profile
+}

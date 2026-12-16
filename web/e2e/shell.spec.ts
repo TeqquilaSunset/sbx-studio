@@ -65,5 +65,7 @@ test('палитра команд: Ctrl+K открывает, Esc закрыва
   await page.keyboard.type('Запуски')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/runs$/)
-  await expect(page.getByText('Экран в разработке')).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Запуски', level: 1 }),
+  ).toBeVisible()
 })

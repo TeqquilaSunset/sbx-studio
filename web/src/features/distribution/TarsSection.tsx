@@ -103,7 +103,12 @@ function TarRow({ tar, lang }: { tar: TarView; lang: string }) {
   )
 }
 
-export function TarsSection() {
+export function TarsSection({
+  initialImportOpen = false,
+}: {
+  /** Открыть диалог импорта тара сразу (переход с якорем import=1) */
+  initialImportOpen?: boolean
+} = {}) {
   const { t, i18n } = useTranslation('distribution')
   const titleId = useId()
   const status = useSystemStatus()
@@ -111,7 +116,7 @@ export function TarsSection() {
   const tars = useTars()
 
   const [exportOpen, setExportOpen] = useState(false)
-  const [importOpen, setImportOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(initialImportOpen)
   const [active, setActive] = useState<ActiveOperation | null>(null)
   const tracked = useDistributionOperation(active?.operation.id ?? null)
   const current = active ? (tracked.data ?? active.operation) : null
@@ -233,7 +238,7 @@ export function TarsSection() {
         }}
       />
       <ImportDialog
-        open={importOpen}
+        open={importOpen && !demo}
         onClose={() => setImportOpen(false)}
         onStarted={(operation, fileName) => {
           setActive({ kind: 'import', name: fileName, operation })

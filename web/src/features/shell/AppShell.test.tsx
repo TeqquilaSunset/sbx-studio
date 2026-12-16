@@ -114,9 +114,7 @@ describe('AppShell (каркас)', () => {
       target: { value: 'Запуски' },
     })
     await user.keyboard('{Enter}')
-    await screen.findByText('Экран в разработке', undefined, {
-      timeout: 10_000,
-    })
+    await screen.findByRole('heading', { name: 'Запуски' }, { timeout: 10_000 })
     expect(router.state.location.pathname).toBe('/runs')
   }, 20_000)
 
@@ -158,10 +156,12 @@ describe('AppShell (каркас)', () => {
   })
 
   it('заглушка раздела показывает «Экран в разработке»', async () => {
-    // /network — готовый экран (T-1.8.2), заглушки проверяем на пути без экрана
-    renderShell('/runs')
+    // /network и /runs — готовые экраны, заглушки проверяем на пути без экрана
+    renderShell('/environment/variables')
     await screen.findByText('Экран в разработке')
-    expect(screen.getByRole('heading', { name: 'Запуски' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Окружение' }),
+    ).toBeInTheDocument()
   })
 
   it('без sbx: полоса ограниченного режима видна на любом экране, навигация на месте', async () => {

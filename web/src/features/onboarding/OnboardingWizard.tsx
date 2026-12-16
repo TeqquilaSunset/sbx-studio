@@ -154,6 +154,12 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                 params: { imageId },
               })
             }}
+            onOpenTarImport={() => {
+              void navigate({
+                to: '/distribution/tars',
+                search: { import: '1' },
+              })
+            }}
           />
         )
       default:

@@ -19,6 +19,9 @@ import { OperationsPage } from '@/pages/operations'
 import { OnboardingPage } from '@/pages/onboarding'
 import { OperationDetailPage } from '@/pages/operation-detail'
 import { PlaceholderPage } from '@/pages/placeholder'
+import { RunEditPage } from '@/pages/run-edit'
+import { RunNewPage } from '@/pages/run-new'
+import { RunsPage } from '@/pages/runs'
 import { SandboxDetailPage } from '@/pages/sandbox-detail'
 import { SandboxesPage } from '@/pages/sandboxes'
 import { SettingsPage } from '@/pages/settings'
@@ -27,7 +30,6 @@ import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 
 // Пути разделов без готовых экранов — заглушка «Экран в разработке»
 const placeholderPaths = [
-  '/runs',
   '/environment/variables',
   '/environment/keys',
   '/environment/providers',
@@ -111,10 +113,33 @@ function buildRouteTree() {
   const distributionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/distribution/tars',
+    validateSearch: (search: Record<string, unknown>): { import?: string } =>
+      typeof search.import === 'string' && search.import !== ''
+        ? { import: search.import }
+        : {},
     component: DistributionPage,
   })
 
   // Песочницы (SC-05, SC-06, SC-07, пакет 2.5): список, карточка, мастер
+  // Запуски (SC-02, SC-04, пакет 2.4): список профилей, создание и правка
+  const runsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/runs',
+    component: RunsPage,
+  })
+
+  const runNewRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/runs/new',
+    component: RunNewPage,
+  })
+
+  const runEditRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/runs/$id',
+    component: RunEditPage,
+  })
+
   const sandboxesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/sandboxes',
@@ -179,6 +204,9 @@ function buildRouteTree() {
     imagesRoute,
     distributionRoute,
     imageBuildRoute,
+    runsRoute,
+    runNewRoute,
+    runEditRoute,
     sandboxesRoute,
     sandboxNewRoute,
     sandboxDetailRoute,

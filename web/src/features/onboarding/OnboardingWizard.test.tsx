@@ -523,7 +523,7 @@ describe('шаг библиотеки', () => {
 })
 
 describe('шаг первого образа', () => {
-  it('«Собрать образ» ведёт на экран сборки первого образа; импорт тара выключен', async () => {
+  it('«Собрать образ» ведёт на экран сборки первого образа, импорт тара включён', async () => {
     const user = userEvent.setup()
     const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -535,7 +535,7 @@ describe('шаг первого образа', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Импортировать тар' }),
-    ).toBeDisabled()
+    ).toBeEnabled()
 
     const build = screen.getByRole('button', { name: 'Собрать образ' })
     await waitFor(() => expect(build).toBeEnabled())
@@ -543,6 +543,24 @@ describe('шаг первого образа', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/images/dotnet10/build'),
     )
+  })
+
+  it('«Импортировать тар» ведёт на экран раздачи к импорту', async () => {
+    const user = userEvent.setup()
+    const router = renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('image'))
+    const importTar = await screen.findByRole('button', {
+      name: 'Импортировать тар',
+    })
+    expect(importTar).toBeEnabled()
+    await user.click(importTar)
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/distribution/tars'),
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Раздача' }),
+    ).toBeInTheDocument()
   })
 
   it('без образов сборка выключена с пояснением, «Отложить» пропускает шаг', async () => {

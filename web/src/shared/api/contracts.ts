@@ -299,6 +299,9 @@ export type SandboxState = components['schemas']['SandboxState']
 /** Профиль и живые факты: состояние песочницы и адрес сервера агента */
 export type ProfileView = components['schemas']['ProfileView']
 
+/** Публикация порта профиля на 127.0.0.1: порт песочницы и порт хоста */
+export type ProfilePort = components['schemas']['ProfilePort']
+
 /** Итог генерации или замены пароля сервера (без значения) */
 export type PasswordInfo = components['schemas']['PasswordInfo']
 

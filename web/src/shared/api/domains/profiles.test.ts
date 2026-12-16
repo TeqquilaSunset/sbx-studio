@@ -2,10 +2,15 @@
 // пароли в памяти) и HTTP-реализация (пути, тела, параметры, ошибки).
 
 import type { Client } from 'openapi-fetch'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '../errors'
-import type { ErrorBody, ProfileRequest, ProfileView } from '../contracts'
+import type {
+  ErrorBody,
+  Operation,
+  ProfileRequest,
+  ProfileView,
+} from '../contracts'
 import type { paths } from '../schema'
 import { createHttpProfilesApi, createMockProfilesApi } from './profiles'
 
@@ -233,6 +238,107 @@ describe('createMockProfilesApi', () => {
     await expect(profiles.launchProfile('missing')).rejects.toSatisfy(
       (error: unknown) => {
         expectApiError(error, 404, 'profile.not_found')
+        return true
+      },
+    )
+  })
+
+  it('в редактируемом режиме запуск идёт по шагам, копит прогресс и отменяется', async () => {
+    vi.useFakeTimers()
+    try {
+      const updates: Operation[] = []
+      const cancels = new Map<string, () => void>()
+      const profiles = createMockProfilesApi({
+        now: () => NOW,
+        interactive: true,
+        seedDemoProfile: false,
+        updateOperation: (operation) => {
+          updates.push(operation)
+        },
+        registerCancel: (operationId, cancel) => {
+          cancels.set(operationId, cancel)
+        },
+      })
+      await profiles.createProfile(
+        request({
+          id: 'run-me',
+          sandbox: {
+            ...BASE_REQUEST.sandbox,
+            name: 'run-me',
+            mode: 'server',
+            workspaces: { primary: 'C:/work/run', additional: [] },
+            resources: { cpus: null, memory: null },
+            env: {},
+            ports: [],
+            skills: null,
+            clone: false,
+            ephemeral: false,
+          },
+        }),
+      )
+
+      const started = await profiles.launchProfile('run-me')
+      expect(started.status).toBe('running')
+      expect(started.cancellable).toBe(true)
+      expect(started.steps?.map((step) => step.id)).toEqual([
+        'check',
+        'template',
+        'sandbox',
+        'link',
+        'rules',
+        'password',
+        'server',
+        'wait',
+        'guard',
+        'open',
+        'done',
+      ])
+
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(
+        updates.some(
+          (operation) =>
+            operation.status === 'running' &&
+            operation.progress?.unit === 'tick',
+        ),
+      ).toBe(true)
+      const finished = updates.at(-1)
+      expect(finished?.status).toBe('succeeded')
+      expect(
+        finished?.steps?.find((step) => step.id === 'done')?.detail,
+      ).toEqual({
+        address: 'http://127.0.0.1:4096',
+        sandbox: 'run-me',
+        protected: true,
+      })
+      const view = await profiles.readProfile('run-me')
+      expect(view.sandbox).toEqual({
+        name: 'run-me',
+        state: 'running',
+        agent: 'opencode',
+      })
+      expect(view.address).toBe('http://127.0.0.1:4096')
+      expect((await profiles.showPassword('run-me')).value).toMatch(
+        /^[A-Za-z0-9]{32}$/,
+      )
+
+      const second = await profiles.launchProfile('run-me')
+      const cancel = cancels.get(second.id)
+      expect(cancel).toBeDefined()
+      cancel?.()
+      expect(updates.at(-1)?.status).toBe('cancelling')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(updates.at(-1)?.status).toBe('interrupted')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('без sbx запуск отвечает 503 system.no_sbx', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW, noSbx: true })
+    await expect(profiles.launchProfile('demo-opencode')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 503, 'system.no_sbx')
         return true
       },
     )

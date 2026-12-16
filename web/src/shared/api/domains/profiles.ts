@@ -7,6 +7,7 @@ import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
 import type {
+  LogLine,
   Operation,
   OperationStep,
   PasswordInfo,
@@ -158,8 +159,9 @@ export function createHttpProfilesApi({
 }
 
 // ---------------------------------------------------------------------------
-// Режим-заглушка (VITE_API_MODE=mock): один готовый демо-профиль, профили и
-// пароли сервера в памяти; настоящий sbx и хранилище ОС не используются.
+// Режим-заглушка (VITE_API_MODE=mock): профили и пароли сервера в памяти;
+// в обычном режиме есть готовый демо-профиль, редактируемый режим e2e
+// начинает с пустого списка и имитирует запуск по шагам с задержками.
 // ---------------------------------------------------------------------------
 
 const PROFILE_ID_RE = /^[a-z0-9][a-z0-9-]{1,62}$/
@@ -171,7 +173,7 @@ const DEMO_PROFILE_REQUEST: ProfileRequest = {
   schema: 1,
   id: 'demo-opencode',
   title: 'OpenCode',
-  library: 'demo',
+  library: 'lib-1a2b3c4d',
   image: 'opencode',
   imageVersion: null,
   sandbox: {
@@ -199,6 +201,20 @@ const DEMO_PROFILE_REQUEST: ProfileRequest = {
 export interface MockProfilesDeps {
   /** Часы заглушки (тесты могут подменить) */
   now?: () => Date
+  /** Редактируемый режим e2e: профили в памяти, запуск идёт по шагам с задержками */
+  interactive?: boolean
+  /** Режим без sbx: запуск отвечает 503 system.no_sbx */
+  noSbx?: boolean
+  /** Добавить готовый демо-профиль (по умолчанию — да) */
+  seedDemoProfile?: boolean
+  /** Общее хранилище операций заглушки: операция и её журнал */
+  recordOperation?: (operation: Operation, lines: LogLine[]) => void
+  /** Операция изменилась: обновить хранилище и разослать op.updated */
+  updateOperation?: (operation: Operation) => void
+  /** Новая строка живого журнала операции */
+  appendLog?: (operationId: string, line: LogLine) => void
+  /** Регистрация отмены операции: заглушка отменит её своим обработчиком */
+  registerCancel?: (operationId: string, cancel: () => void) => void
 }
 
 function generatePassword(): string {
@@ -304,16 +320,87 @@ const LAUNCH_STEP_IDS = [
   'done',
 ] as const
 
+type LaunchStepId = (typeof LAUNCH_STEP_IDS)[number]
+
+function stepTitle(stepId: LaunchStepId): {
+  code: string
+  params: Record<string, string>
+} {
+  return { code: `step.launch.${stepId}`, params: {} }
+}
+
+/** Адрес сервера профиля: публикация порта сервера на 127.0.0.1 */
+function serverAddressOf(profile: Profile): string | null {
+  if ((profile.sandbox?.mode ?? 'server') !== 'server') return null
+  const sandboxPort = profile.server?.port ?? 4096
+  const mapping = (profile.sandbox?.ports ?? []).find(
+    (item) => item.sandbox === sandboxPort,
+  )
+  const hostPort = mapping?.host ?? sandboxPort
+  return `http://127.0.0.1:${hostPort}`
+}
+
+function buildLaunchLines(
+  profile: Profile,
+  sandboxName: string,
+  address: string | null,
+  startedAt: string,
+): LogLine[] {
+  const texts = [
+    `checking profile ${profile.id}`,
+    `template check for image ${profile.image} passed`,
+    `creating sandbox ${sandboxName}`,
+    `linking workspace /home/agent/ws`,
+    'granting network rules',
+    'setting server password',
+    `starting agent server on port ${profile.server?.port ?? 4096}`,
+    'waiting for server response',
+    'checking password protection',
+    address ? `opening client at ${address}` : 'client is not opened',
+    `profile ${profile.id} launched`,
+  ]
+  const base = new Date(startedAt).getTime()
+  return texts.map((text, index) => ({
+    line: index + 1,
+    ts: new Date(base + index * 200).toISOString(),
+    stream: 'stdout',
+    level: 'info',
+    text,
+  }))
+}
+
 function mockLaunchOperation(profile: Profile, timestamp: string): Operation {
   const sandboxName = profile.sandbox?.name || profile.image || profile.id
+  const address = serverAddressOf(profile)
+  const mode = profile.sandbox?.mode ?? 'server'
+  const details: Record<LaunchStepId, OperationStep['detail']> = {
+    check: { template: true, tar: false },
+    template: {},
+    sandbox: { existing: false, state: 'running' },
+    link: { target: '/home/agent/ws' },
+    rules: { added: 4, total: 4 },
+    password: { source: 'keyring', generated: true },
+    server: { port: profile.server?.port ?? 4096 },
+    wait: { seconds: 0.03 },
+    guard: { protected: true, passwordSet: true },
+    open: { client: profile.launch?.openClient ?? 'browser' },
+    done: { address, sandbox: sandboxName, protected: true },
+  }
   const steps: OperationStep[] = LAUNCH_STEP_IDS.map((id) => ({
     id,
-    title: { code: `step.launch.${id}`, params: {} },
-    status: 'succeeded',
-    detail: {},
+    title: stepTitle(id),
+    status:
+      id === 'template' ||
+      (id === 'password' && mode !== 'server') ||
+      ((id === 'wait' || id === 'guard' || id === 'server') &&
+        mode !== 'server')
+        ? 'skipped'
+        : 'succeeded',
+    detail: details[id],
     startedAt: timestamp,
     finishedAt: timestamp,
   }))
+  const lines = buildLaunchLines(profile, sandboxName, address, timestamp)
   return {
     id: `op-launch-demo-${profile.id}`,
     type: 'profile.launch',
@@ -330,17 +417,23 @@ function mockLaunchOperation(profile: Profile, timestamp: string): Operation {
     steps,
     progress: null,
     cancellable: false,
-    logSize: 0,
-    logLines: 0,
+    logSize: lines.reduce((sum, line) => sum + line.text.length + 1, 0),
+    logLines: lines.length,
     error: null,
   }
 }
 
-/** Заглушка домена: готовый демо-профиль, CRUD и пароли в памяти */
+const sleepMs = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+/** Заглушка домена: профили, CRUD, пароли и имитация запуска в памяти */
 export function createMockProfilesApi(
   deps: MockProfilesDeps = {},
 ): ProfilesApi {
   const now = deps.now ?? (() => new Date())
+  const interactive = deps.interactive === true
   const profiles = new Map<string, Profile>()
   const passwords: Record<
     'keyring' | 'memory' | 'file',
@@ -350,9 +443,16 @@ export function createMockProfilesApi(
     memory: new Map(),
     file: new Map(),
   }
+  const live = new Map<
+    string,
+    { state: string; agent: string; address: string | null }
+  >()
+  let launchSeq = 0
 
-  const initial = toStoredProfile(DEMO_PROFILE_REQUEST, now().toISOString())
-  profiles.set(initial.id, initial)
+  if (deps.seedDemoProfile !== false) {
+    const initial = toStoredProfile(DEMO_PROFILE_REQUEST, now().toISOString())
+    profiles.set(initial.id, initial)
+  }
 
   const requireProfile = (profileId: string): Profile => {
     const found = profiles.get(profileId)
@@ -362,11 +462,213 @@ export function createMockProfilesApi(
     return found
   }
 
-  const viewOf = (profile: Profile): ProfileView => ({
-    profile: structuredClone(profile),
-    sandbox: null,
-    address: null,
-  })
+  const viewOf = (profile: Profile): ProfileView => {
+    const liveState = live.get(profile.id)
+    const sandboxName = profile.sandbox?.name || profile.image || profile.id
+    return {
+      profile: structuredClone(profile),
+      sandbox: liveState
+        ? {
+            name: sandboxName,
+            state: liveState.state,
+            agent: liveState.agent,
+          }
+        : null,
+      address: liveState?.address ?? null,
+    }
+  }
+
+  const ensurePasswordValue = (profile: Profile): PasswordInfo => {
+    const source = passwordSource(profile)
+    const existing = passwords[source].get(profile.id)
+    if (existing !== undefined) {
+      return { source, generated: false, warning: null }
+    }
+    passwords[source].set(profile.id, generatePassword())
+    return { source, generated: true, warning: null }
+  }
+
+  const runInteractiveLaunch = async (
+    profile: Profile,
+    operation: Operation,
+    cancelRef: { cancelled: boolean },
+  ) => {
+    const sandboxName = profile.sandbox?.name || profile.image || profile.id
+    const mode = profile.sandbox?.mode ?? 'server'
+    const address = serverAddressOf(profile)
+    const port = profile.server?.port ?? 4096
+    const lines: LogLine[] = []
+    let lineNo = 0
+
+    const stamp = () => now().toISOString()
+    const emit = () => {
+      deps.updateOperation?.(structuredClone(operation))
+    }
+    const log = (text: string) => {
+      lineNo += 1
+      const line: LogLine = {
+        line: lineNo,
+        ts: stamp(),
+        stream: 'stdout',
+        level: 'info',
+        text,
+      }
+      lines.push(line)
+      operation.logLines = lines.length
+      operation.logSize += line.text.length + 1
+      deps.appendLog?.(operation.id, line)
+    }
+    const pause = async (ms: number): Promise<boolean> => {
+      await sleepMs(ms)
+      return !cancelRef.cancelled
+    }
+    const finishStep = (
+      stepId: LaunchStepId,
+      status: OperationStep['status'],
+      detail?: OperationStep['detail'],
+    ) => {
+      const step = operation.steps?.find((item) => item.id === stepId)
+      if (!step) return
+      step.status = status
+      if (detail !== undefined) step.detail = detail
+      step.finishedAt = stamp()
+    }
+
+    type Plan = {
+      id: LaunchStepId
+      delayMs: number
+      status: 'succeeded' | 'skipped'
+      detail?: OperationStep['detail']
+      log?: string
+    }
+    const passwordInfo = ensurePasswordValue(profile)
+    const plan: Plan[] = [
+      {
+        id: 'check',
+        delayMs: 160,
+        status: 'succeeded',
+        detail: { template: true, tar: false },
+        log: `checking profile ${profile.id}`,
+      },
+      {
+        id: 'template',
+        delayMs: 80,
+        status: 'skipped',
+        log: `template for image ${profile.image} is present`,
+      },
+      {
+        id: 'sandbox',
+        delayMs: 380,
+        status: 'succeeded',
+        detail: { existing: false, state: 'running' },
+        log: `creating sandbox ${sandboxName}`,
+      },
+      {
+        id: 'link',
+        delayMs: 100,
+        status: 'succeeded',
+        detail: { target: '/home/agent/ws' },
+      },
+      {
+        id: 'rules',
+        delayMs: 220,
+        status: 'succeeded',
+        detail: { added: 4, total: 4 },
+        log: 'granting 4 network rules',
+      },
+      {
+        id: 'password',
+        delayMs: 100,
+        status: mode === 'server' ? 'succeeded' : 'skipped',
+        detail:
+          mode === 'server'
+            ? {
+                source: passwordInfo.source,
+                generated: passwordInfo.generated,
+              }
+            : undefined,
+      },
+      {
+        id: 'server',
+        delayMs: 220,
+        status: mode === 'server' ? 'succeeded' : 'skipped',
+        detail: mode === 'server' ? { port } : undefined,
+        log:
+          mode === 'server'
+            ? `starting agent server on port ${port}`
+            : undefined,
+      },
+      {
+        id: 'wait',
+        delayMs: 640,
+        status: mode === 'server' ? 'succeeded' : 'skipped',
+        detail: mode === 'server' ? { seconds: 0.03 } : undefined,
+      },
+      {
+        id: 'guard',
+        delayMs: 140,
+        status: mode === 'server' ? 'succeeded' : 'skipped',
+        detail:
+          mode === 'server'
+            ? { protected: true, passwordSet: passwordInfo.generated }
+            : undefined,
+      },
+      {
+        id: 'open',
+        delayMs: 80,
+        status: mode === 'server' ? 'succeeded' : 'skipped',
+        detail:
+          mode === 'server'
+            ? { client: profile.launch?.openClient ?? 'browser' }
+            : undefined,
+      },
+      {
+        id: 'done',
+        delayMs: 60,
+        status: 'succeeded',
+        detail: { address, sandbox: sandboxName, protected: true },
+      },
+    ]
+
+    for (const item of plan) {
+      if (cancelRef.cancelled) return
+      const step = operation.steps?.find((entry) => entry.id === item.id)
+      if (step) {
+        step.status = 'running'
+        step.startedAt = stamp()
+      }
+      emit()
+      if (item.id === 'wait' && item.status !== 'skipped') {
+        const total = 8
+        for (let done = 1; done <= total; done += 1) {
+          if (done > 1 && !(await pause(item.delayMs / total))) return
+          if (done === 1) await pause(item.delayMs / total)
+          if (cancelRef.cancelled) return
+          operation.progress = { done, total, unit: 'tick' }
+          emit()
+        }
+      } else if (!(await pause(item.delayMs))) {
+        return
+      }
+      if (cancelRef.cancelled) return
+      operation.progress = null
+      finishStep(item.id, item.status, item.detail)
+      if (item.log) log(item.log)
+      emit()
+    }
+    if (cancelRef.cancelled) return
+    operation.status = 'succeeded'
+    operation.finishedAt = stamp()
+    operation.cancellable = false
+    operation.progress = null
+    live.set(profile.id, {
+      state: 'running',
+      agent: mode === 'server' ? 'opencode' : 'shell',
+      address,
+    })
+    log(`profile ${profile.id} launched`)
+    emit()
+  }
 
   return {
     async listProfiles() {
@@ -426,20 +728,15 @@ export function createMockProfilesApi(
     async deleteProfile(profileId) {
       requireProfile(profileId)
       profiles.delete(profileId)
+      live.delete(profileId)
       passwords.keyring.delete(profileId)
       passwords.memory.delete(profileId)
       passwords.file.delete(profileId)
     },
 
     async ensurePassword(profileId) {
-      const profile = requireProfile(profileId)
-      const source = passwordSource(profile)
-      const existing = passwords[source].get(profileId)
-      if (existing !== undefined) {
-        return { source, generated: false, warning: null }
-      }
-      passwords[source].set(profileId, generatePassword())
-      return { source, generated: true, warning: null }
+      requireProfile(profileId)
+      return ensurePasswordValue(requireProfile(profileId))
     },
 
     async showPassword(profileId) {
@@ -462,8 +759,86 @@ export function createMockProfilesApi(
     },
 
     async launchProfile(profileId) {
+      if (deps.noSbx === true) {
+        throw mockError(503, 'system.no_sbx')
+      }
       const profile = requireProfile(profileId)
-      return mockLaunchOperation(profile, now().toISOString())
+      if (profile.sandbox?.mode === 'server') {
+        ensurePasswordValue(profile)
+      }
+      const timestamp = now().toISOString()
+      if (!interactive) {
+        const operation = mockLaunchOperation(profile, timestamp)
+        const sandboxName = profile.sandbox?.name || profile.image || profile.id
+        const lines = buildLaunchLines(
+          profile,
+          sandboxName,
+          serverAddressOf(profile),
+          timestamp,
+        )
+        deps.recordOperation?.(operation, lines)
+        return structuredClone(operation)
+      }
+      launchSeq += 1
+      const sandboxName = profile.sandbox?.name || profile.image || profile.id
+      const id = `op-launch-${profile.id}-${launchSeq}`
+      const operation: Operation = {
+        id,
+        type: 'profile.launch',
+        status: 'running',
+        title: {
+          code: 'op.profile.launch',
+          params: { id: profile.id, title: profile.title },
+        },
+        object: sandboxName,
+        queueClass: `sandbox:${sandboxName}`,
+        createdAt: timestamp,
+        startedAt: timestamp,
+        finishedAt: null,
+        steps: LAUNCH_STEP_IDS.map((stepId) => ({
+          id: stepId,
+          title: stepTitle(stepId),
+          status: 'pending',
+          detail: {},
+          startedAt: null,
+          finishedAt: null,
+        })),
+        progress: null,
+        cancellable: true,
+        logSize: 0,
+        logLines: 0,
+        error: null,
+      }
+      deps.recordOperation?.(structuredClone(operation), [])
+      const cancelRef = { cancelled: false }
+      deps.registerCancel?.(id, () => {
+        if (
+          operation.status === 'succeeded' ||
+          operation.status === 'failed' ||
+          operation.status === 'interrupted'
+        ) {
+          return
+        }
+        cancelRef.cancelled = true
+        operation.status = 'cancelling'
+        operation.cancellable = false
+        operation.progress = null
+        deps.updateOperation?.(structuredClone(operation))
+        setTimeout(() => {
+          operation.status = 'interrupted'
+          operation.finishedAt = now().toISOString()
+          const running = operation.steps?.find(
+            (step) => step.status === 'running',
+          )
+          if (running) {
+            running.status = 'failed'
+            running.finishedAt = operation.finishedAt
+          }
+          deps.updateOperation?.(structuredClone(operation))
+        }, 250)
+      })
+      void runInteractiveLaunch(profile, operation, cancelRef)
+      return structuredClone(operation)
     },
   }
 }
