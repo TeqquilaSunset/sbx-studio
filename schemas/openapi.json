@@ -1673,6 +1673,267 @@
         }
       }
     },
+    "/api/v1/certificates": {
+      "get": {
+        "summary": "List Certificates",
+        "operationId": "list_certificates_api_v1_certificates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CertificateView"
+                  },
+                  "type": "array",
+                  "title": "Response List Certificates Api V1 Certificates Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Import Certificate",
+        "operationId": "import_certificate_api_v1_certificates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/{name}": {
+      "get": {
+        "summary": "Read Certificate",
+        "operationId": "read_certificate_api_v1_certificates__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Certificate",
+        "operationId": "delete_certificate_api_v1_certificates__name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/certificates": {
+      "get": {
+        "summary": "Sandbox Certificates",
+        "operationId": "sandbox_certificates_api_v1_sandboxes__name__certificates_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxCertificates"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Install Certificate",
+        "operationId": "install_certificate_api_v1_sandboxes__name__certificates_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxCertificateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/certificates/{cert_name}": {
+      "delete": {
+        "summary": "Uninstall Certificate",
+        "operationId": "uninstall_certificate_api_v1_sandboxes__name__certificates__cert_name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "cert_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cert Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{image_id}/hosts": {
       "get": {
         "summary": "Read Image Hosts",
@@ -3230,6 +3491,276 @@
         ],
         "title": "Catalog",
         "description": "Каталог движка: агенты и инструменты по порядку записей."
+      },
+      "CertInfo": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "issuer": {
+            "type": "string",
+            "title": "Issuer"
+          },
+          "notBefore": {
+            "type": "string",
+            "title": "Notbefore"
+          },
+          "notAfter": {
+            "type": "string",
+            "title": "Notafter"
+          },
+          "fingerprint": {
+            "type": "string",
+            "title": "Fingerprint"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "root",
+              "intermediate",
+              "leaf",
+              "unknown"
+            ],
+            "title": "Kind"
+          },
+          "serial": {
+            "type": "string",
+            "title": "Serial"
+          },
+          "daysLeft": {
+            "type": "integer",
+            "title": "Daysleft"
+          },
+          "expiresSoon": {
+            "type": "boolean",
+            "title": "Expiressoon"
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject",
+          "issuer",
+          "notBefore",
+          "notAfter",
+          "fingerprint",
+          "kind",
+          "serial",
+          "daysLeft",
+          "expiresSoon",
+          "expired"
+        ],
+        "title": "CertInfo",
+        "description": "Данные одного сертификата: субъект, издатель, сроки, отпечаток, вид."
+      },
+      "CertificateDetail": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "chain": {
+            "items": {
+              "$ref": "#/components/schemas/CertInfo"
+            },
+            "type": "array",
+            "title": "Chain"
+          },
+          "firstNotBefore": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firstnotbefore"
+          },
+          "lastNotAfter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastnotafter"
+          },
+          "daysLeft": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daysleft"
+          },
+          "expiresSoon": {
+            "type": "boolean",
+            "title": "Expiressoon",
+            "default": false
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired",
+            "default": false
+          },
+          "usedBy": {
+            "$ref": "#/components/schemas/CertificateUsage"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Issue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pem": {
+            "type": "string",
+            "title": "Pem",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "CertificateDetail",
+        "description": "Сертификат с содержимым в каноническом PEM; при проблеме — пустая строка."
+      },
+      "CertificateImportRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "content"
+        ],
+        "title": "CertificateImportRequest",
+        "description": "Тело POST /certificates: имя файла и содержимое (PEM, DER или base64-DER)."
+      },
+      "CertificateUsage": {
+        "properties": {
+          "images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Images"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Providers"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CertificateUsage",
+        "description": "Где используется сертификат: образы и провайдеры библиотеки."
+      },
+      "CertificateView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "chain": {
+            "items": {
+              "$ref": "#/components/schemas/CertInfo"
+            },
+            "type": "array",
+            "title": "Chain"
+          },
+          "firstNotBefore": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firstnotbefore"
+          },
+          "lastNotAfter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastnotafter"
+          },
+          "daysLeft": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daysleft"
+          },
+          "expiresSoon": {
+            "type": "boolean",
+            "title": "Expiressoon",
+            "default": false
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired",
+            "default": false
+          },
+          "usedBy": {
+            "$ref": "#/components/schemas/CertificateUsage"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Issue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "CertificateView",
+        "description": "Строка списка сертификатов библиотеки."
       },
       "CheckResult": {
         "properties": {
@@ -5542,6 +6073,84 @@
         ],
         "title": "RuleView",
         "description": "Строка таблицы правил песочницы: решение, ресурсы, источник, действия."
+      },
+      "SandboxCertificate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "temporary": {
+            "type": "boolean",
+            "title": "Temporary",
+            "default": false
+          },
+          "inImage": {
+            "type": "boolean",
+            "title": "Inimage",
+            "default": false
+          },
+          "certificate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CertificateView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SandboxCertificate",
+        "description": "Сертификат песочницы: из образа (inImage) или установленный вручную."
+      },
+      "SandboxCertificateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SandboxCertificateRequest",
+        "description": "Тело POST /sandboxes/{name}/certificates: имя сертификата библиотеки."
+      },
+      "SandboxCertificates": {
+        "properties": {
+          "builtin": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxCertificate"
+            },
+            "type": "array",
+            "title": "Builtin"
+          },
+          "manual": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxCertificate"
+            },
+            "type": "array",
+            "title": "Manual"
+          },
+          "installedCount": {
+            "type": "integer",
+            "title": "Installedcount",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SandboxCertificates",
+        "description": "Сертификаты песочницы: добавленные образом и вручную."
       },
       "SandboxCreateRequest": {
         "properties": {

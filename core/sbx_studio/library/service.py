@@ -479,6 +479,82 @@ class Library:
                 ) from error
             self.check_external_changes()
 
+    # --- Сертификаты (5.2.4, T-2.7.15) ---
+
+    def _certificate_relative(self, name: str) -> PurePosixPath:
+        return PurePosixPath(DIR_BY_KIND["certificate"]) / f"{name}.pem"
+
+    def certificate_path(self, name: str) -> Path:
+        """Путь ``certs/<имя>.pem``; имя проверяет служба сертификатов."""
+        return self._contained_path(self._certificate_relative(name))
+
+    def read_certificate(self, name: str) -> bytes:
+        """Байты файла сертификата; отсутствующий файл — ``file.not_found``."""
+        relative = self._certificate_relative(name)
+        path = self._contained_path(relative)
+        if not path.is_file():
+            raise CodeError(_error_body("file.not_found", {"file": str(relative)}))
+        try:
+            return path.read_bytes()
+        except OSError as error:
+            raise CodeError(
+                _error_body("file.unreadable", {"file": str(relative)}, technical=_os_error(error))
+            ) from error
+
+    def write_certificate(self, name: str, data: bytes) -> None:
+        """Атомарно пишет ``certs/<имя>.pem``; прежняя версия — в историю (10.7.4)."""
+        relative = self._certificate_relative(name)
+        with self._lock:
+            self.check_external_changes()
+            path = self._contained_path(relative)
+            previous: bytes | None = None
+            if path.is_file():
+                try:
+                    previous = path.read_bytes()
+                except OSError as error:
+                    raise CodeError(
+                        _error_body(
+                            "file.unreadable", {"file": str(relative)}, technical=_os_error(error)
+                        )
+                    ) from error
+            try:
+                atomic_write_bytes(path, data)
+            except OSError as error:
+                raise CodeError(
+                    _error_body(
+                        "file.unreadable", {"file": str(relative)}, technical=_os_error(error)
+                    )
+                ) from error
+            if previous is not None:
+                save_history(self.root, relative, previous)
+            self.watcher.snapshot()
+
+    def delete_certificate(self, name: str) -> None:
+        """Удаляет ``certs/<имя>.pem``; прежняя версия — в историю (10.7.4)."""
+        relative = self._certificate_relative(name)
+        with self._lock:
+            path = self._contained_path(relative)
+            if not path.is_file():
+                raise CodeError(_error_body("file.not_found", {"file": str(relative)}))
+            try:
+                raw = path.read_bytes()
+            except OSError as error:
+                raise CodeError(
+                    _error_body(
+                        "file.unreadable", {"file": str(relative)}, technical=_os_error(error)
+                    )
+                ) from error
+            save_history(self.root, relative, raw)
+            try:
+                path.unlink()
+            except OSError as error:
+                raise CodeError(
+                    _error_body(
+                        "file.unreadable", {"file": str(relative)}, technical=_os_error(error)
+                    )
+                ) from error
+            self.check_external_changes()
+
     # --- Ссылки ---
 
     def reference_index(self) -> ReferenceIndex:

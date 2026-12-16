@@ -213,6 +213,30 @@ class _StubClient:
     def unpublish_port(self, name: str, spec: str, *, on_output: Any = None) -> list[PortMapping]:
         raise NotImplementedError
 
+    def install_certificate_file(
+        self,
+        sandbox: str,
+        file_name: str,
+        pem: bytes,
+        *,
+        on_output: Any = None,
+    ) -> None:
+        raise NotImplementedError
+
+    def update_ca_certificates(self, sandbox: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def remove_certificate_file(
+        self, sandbox: str, file_name: str, *, on_output: Any = None
+    ) -> None:
+        raise NotImplementedError
+
+    def list_certificate_files(self, sandbox: str, *, on_output: Any = None) -> list[str]:
+        raise NotImplementedError
+
+    def verify_certificate(self, sandbox: str, cert_pem: bytes, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

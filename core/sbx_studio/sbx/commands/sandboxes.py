@@ -43,6 +43,20 @@ _WINDOWS_DEVICE_NAMES = frozenset(
     | {f"lpt{index}" for index in range(1, 10)}
 )
 
+#: Каталог системного хранилища доверия песочницы и его бандл (FR-CRT-06).
+CA_CERTIFICATES_DIR = "/usr/local/share/ca-certificates"
+CA_BUNDLE_PATH = "/etc/ssl/certs/ca-certificates.crt"
+#: Временный файл проверки доверия; перезаписывается при следующей проверке.
+VERIFY_CERT_PATH = "/tmp/sbx-studio-verify.pem"
+#: Префикс и расширение файлов, которые ставит приложение (отличают ручные).
+CERT_FILE_PREFIX = "sbx-studio-"
+CERT_FILE_SUFFIX = ".crt"
+
+
+def certificate_file_name(name: str) -> str:
+    """Имя файла ручного сертификата в песочнице: ``sbx-studio-<имя>.crt``."""
+    return f"{CERT_FILE_PREFIX}{name}{CERT_FILE_SUFFIX}"
+
 
 def sandbox_name_problem(name: str) -> str | None:
     """Проверка имени песочницы по правилам ``sbx``; ``None`` — имя допустимо.
@@ -118,6 +132,65 @@ def parse_port_mappings(payload: Any, *, raw: str = "") -> list[PortMapping]:
     return parse_ports(payload, raw=raw)
 
 
+# --- сертификаты песочницы (команды от root без оболочки, файл — stdin) -----
+
+
+def install_certificate_file_args(sandbox: str, file_name: str) -> list[str]:
+    """Запись файла центра в хранилище песочницы: ``sbx exec -u root -- tee …``."""
+    return [
+        "exec",
+        "-u",
+        "root",
+        sandbox,
+        "--",
+        "tee",
+        f"{CA_CERTIFICATES_DIR}/{file_name}",
+    ]
+
+
+def update_ca_certificates_args(sandbox: str) -> list[str]:
+    """Пересборка хранилища доверия после установки или удаления центра."""
+    return ["exec", "-u", "root", sandbox, "--", "update-ca-certificates"]
+
+
+def remove_certificate_file_args(sandbox: str, file_name: str) -> list[str]:
+    """Удаление файла центра из хранилища песочницы."""
+    return [
+        "exec",
+        "-u",
+        "root",
+        sandbox,
+        "--",
+        "rm",
+        "-f",
+        f"{CA_CERTIFICATES_DIR}/{file_name}",
+    ]
+
+
+def list_certificate_files_args(sandbox: str) -> list[str]:
+    """Список файлов хранилища песочницы; команда от пользователя, не root."""
+    return ["exec", sandbox, "--", "ls", CA_CERTIFICATES_DIR]
+
+
+def write_verify_certificate_args(sandbox: str) -> list[str]:
+    """Запись проверяемого сертификата во временный файл от пользователя."""
+    return ["exec", sandbox, "--", "tee", VERIFY_CERT_PATH]
+
+
+def verify_certificate_args(sandbox: str) -> list[str]:
+    """Проверка доверия сертификату по системному бандлу песочницы."""
+    return [
+        "exec",
+        sandbox,
+        "--",
+        "openssl",
+        "verify",
+        "-CAfile",
+        CA_BUNDLE_PATH,
+        VERIFY_CERT_PATH,
+    ]
+
+
 # --- общий протокол и примеси ------------------------------------------------
 
 
@@ -147,6 +220,35 @@ class SandboxesApi(Protocol):
     def unpublish_port(
         self, name: str, spec: str, *, on_output: OutputCallback | None = None
     ) -> list[PortMapping]: ...
+
+    def install_certificate_file(
+        self,
+        sandbox: str,
+        file_name: str,
+        pem: bytes,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None: ...
+
+    def update_ca_certificates(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> None: ...
+
+    def remove_certificate_file(
+        self,
+        sandbox: str,
+        file_name: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None: ...
+
+    def list_certificate_files(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[str]: ...
+
+    def verify_certificate(
+        self, sandbox: str, cert_pem: bytes, *, on_output: OutputCallback | None = None
+    ) -> str: ...
 
 
 class SandboxesCommands:
@@ -232,6 +334,65 @@ class SandboxesCommands:
         payload = self._run_and_parse_json(args, what="port unpublish", on_output=on_output)
         return parse_port_mappings(payload, raw="")
 
+    def install_certificate_file(
+        self,
+        sandbox: str,
+        file_name: str,
+        pem: bytes,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        """Кладёт файл центра от root без оболочки; содержимое — стандартным вводом."""
+        args = install_certificate_file_args(sandbox, file_name)
+        result = self._run(args, stdin=pem, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "install certificate")
+
+    def update_ca_certificates(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> None:
+        args = update_ca_certificates_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "update CA certificates")
+
+    def remove_certificate_file(
+        self,
+        sandbox: str,
+        file_name: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        args = remove_certificate_file_args(sandbox, file_name)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "remove certificate")
+
+    def list_certificate_files(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[str]:
+        args = list_certificate_files_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "list certificate files")
+        return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+    def verify_certificate(
+        self, sandbox: str, cert_pem: bytes, *, on_output: OutputCallback | None = None
+    ) -> str:
+        """Проверяет доверие ``openssl verify``; текст ответа возвращается как есть."""
+        write_args = write_verify_certificate_args(sandbox)
+        written = self._run(
+            write_args, stdin=cert_pem, timeout=TIMEOUT_NORMAL_S, on_output=on_output
+        )
+        ensure_ok(written, write_args, "write certificate for verification")
+        args = verify_certificate_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        if result.cancelled:
+            raise SbxError(
+                "sbx.cancelled", {"args": list(args)}, "verify certificate: command was cancelled"
+            )
+        if result.timed_out:
+            raise SbxError("sbx.timeout", {"args": list(args)}, "verify certificate: timed out")
+        parts = (result.stdout.strip(), result.stderr.strip())
+        return "\n".join(part for part in parts if part)
+
 
 class SandboxesFake:
     """Примесь подделки: записей для меняющих команд песочниц нет."""
@@ -280,6 +441,51 @@ class SandboxesFake:
         del on_output
         raise self._sandbox_no_record(unpublish_port_args(name, spec), "unpublishing port")
 
+    def install_certificate_file(
+        self,
+        sandbox: str,
+        file_name: str,
+        pem: bytes,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        del pem, on_output
+        raise self._sandbox_no_record(
+            install_certificate_file_args(sandbox, file_name), "installing certificate"
+        )
+
+    def update_ca_certificates(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> None:
+        del on_output
+        raise self._sandbox_no_record(
+            update_ca_certificates_args(sandbox), "updating CA certificates"
+        )
+
+    def remove_certificate_file(
+        self,
+        sandbox: str,
+        file_name: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        del on_output
+        raise self._sandbox_no_record(
+            remove_certificate_file_args(sandbox, file_name), "removing certificate"
+        )
+
+    def list_certificate_files(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[str]:
+        del on_output
+        raise self._sandbox_no_record(list_certificate_files_args(sandbox), "listing certificates")
+
+    def verify_certificate(
+        self, sandbox: str, cert_pem: bytes, *, on_output: OutputCallback | None = None
+    ) -> str:
+        del cert_pem, on_output
+        raise self._sandbox_no_record(verify_certificate_args(sandbox), "verifying certificate")
+
     def _sandbox_no_record(self, args: list[str], what: str) -> SbxError:
         return SbxError(
             "sbx.demo_no_record",
@@ -289,16 +495,28 @@ class SandboxesFake:
 
 
 __all__ = [
+    "CA_BUNDLE_PATH",
+    "CA_CERTIFICATES_DIR",
+    "CERT_FILE_PREFIX",
+    "CERT_FILE_SUFFIX",
     "CREATE_TIMEOUT_S",
     "SANDBOX_NAME_MAX",
     "SANDBOX_NAME_MIN",
+    "VERIFY_CERT_PATH",
     "SandboxesApi",
     "SandboxesCommands",
     "SandboxesFake",
+    "certificate_file_name",
     "create_sandbox_args",
+    "install_certificate_file_args",
+    "list_certificate_files_args",
     "parse_port_mappings",
     "publish_port_args",
+    "remove_certificate_file_args",
     "sandbox_name_problem",
     "start_sandbox_args",
     "unpublish_port_args",
+    "update_ca_certificates_args",
+    "verify_certificate_args",
+    "write_verify_certificate_args",
 ]

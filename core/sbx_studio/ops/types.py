@@ -111,7 +111,8 @@ def default_registry() -> OperationTypeRegistry:
     add("secret.remove")
     add("secret.check")
     add("provider.switch")
-    add("cert.install")
+    add("cert.install", implemented=True)
+    add("cert.uninstall", implemented=True)
     add("cert.check")
     # Раздача и хранилища: одна передача на хранилище (11.10).
     add("dist.publish")
