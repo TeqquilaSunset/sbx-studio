@@ -1,4 +1,6 @@
-# Разрешённые сценарии установки: esbuild (нативный бинарник) и electron (скачивание дистрибутива).
+# Разрешённые сценарии установки: esbuild (нативный бинарник), electron (скачивание дистрибутива),
+# electron-winstaller (копия 7-Zip для сборочных целей electron-builder).
 allowBuilds:
   electron: true
+  electron-winstaller: true
   esbuild: true

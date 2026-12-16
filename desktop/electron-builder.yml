@@ -1,0 +1,24 @@
+# Сборка выпуска Windows x64: установщик NSIS для пользователя и портативный архив.
+appId: sbx-studio
+productName: sbx-studio
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: ../dist/core/sbx-studio-core
+    to: core
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
