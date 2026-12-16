@@ -172,5 +172,6 @@
   "pipeline.report_not_found": "Отчёт о сборке не найден — соберите образ заново",
   "pipeline.checks_failed": "Проверки образа не пройдены: {{failed}} из {{total}}",
   "pipeline.checks_unexpected": "Сценарий проверок не вернул ни одной строки check-result",
-  "pipeline.checks_script_missing": "В каталоге кита нет сценария проверок checks.sh — выполните рендер заново"
+  "pipeline.checks_script_missing": "В каталоге кита нет сценария проверок checks.sh — выполните рендер заново",
+  "asset.hint.retry": "Проверьте сеть или прокси и повторите — загрузка продолжится с прерванного места, скачанное не пропадает"
 }
