@@ -19,7 +19,7 @@ run-check python-version '^Python 3.12.16$' python3 --version
 run-check node-version '^v26.15.0$' node --version
 
 # --- certificates ---
-if openssl x509 -in /usr/local/share/ca-certificates/corp-ca.pem -noout -subject >/dev/null 2>&1; then check-result cert.corp-ca pass "parseable"; else check-result cert.corp-ca fail "not parseable"; fi
+if out="$(openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt /usr/local/share/ca-certificates/corp-ca.crt 2>&1)"; then check-result cert.corp-ca pass "$out"; else check-result cert.corp-ca fail "$out"; fi
 
 # --- network groups ---
 check-result group.github skip "no probe"
