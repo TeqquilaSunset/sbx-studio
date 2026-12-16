@@ -547,7 +547,11 @@ export interface paths {
         /** List Sandboxes */
         get: operations["list_sandboxes_api_v1_sandboxes_get"];
         put?: never;
-        post?: never;
+        /**
+         * Create Sandbox
+         * @description Подать операцию создания песочницы (``sandbox.create``).
+         */
+        post: operations["create_sandbox_api_v1_sandboxes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -580,6 +584,130 @@ export interface paths {
         };
         /** Read Sandbox Ports */
         get: operations["read_sandbox_ports_api_v1_sandboxes__name__ports_get"];
+        put?: never;
+        /**
+         * Publish Sandbox Port
+         * @description Опубликовать порт на 127.0.0.1; ошибка CLI — телом ErrorBody.
+         */
+        post: operations["publish_sandbox_port_api_v1_sandboxes__name__ports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sandbox
+         * @description Подать операцию запуска песочницы (``sandbox.start``).
+         */
+        post: operations["start_sandbox_api_v1_sandboxes__name__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Sandbox
+         * @description Подать операцию остановки песочницы (``sandbox.stop``).
+         */
+        post: operations["stop_sandbox_api_v1_sandboxes__name__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart Sandbox
+         * @description Подать операцию перезапуска песочницы (``sandbox.stop`` с restart).
+         */
+        post: operations["restart_sandbox_api_v1_sandboxes__name__restart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Sandbox
+         * @description Подать операцию удаления песочницы (``sandbox.remove``).
+         */
+        post: operations["remove_sandbox_api_v1_sandboxes__name__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/ports/{host_port}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unpublish Sandbox Port
+         * @description Отменить публикацию порта хоста; возвращает оставшиеся публикации.
+         */
+        delete: operations["unpublish_sandbox_port_api_v1_sandboxes__name__ports__host_port__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/ports/{host_port}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check Sandbox Port
+         * @description Проверить доступность ``http://127.0.0.1:<host_port>/`` (таймаут 3 с).
+         */
+        get: operations["check_sandbox_port_api_v1_sandboxes__name__ports__host_port__check_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1786,6 +1914,18 @@ export interface components {
             hiddenCount: number;
         };
         /**
+         * PortCheck
+         * @description Итог проверки доступности порта на хосте.
+         */
+        PortCheck: {
+            /** Reachable */
+            reachable: boolean;
+            /** Statuscode */
+            statusCode?: number | null;
+            /** Error */
+            error?: string | null;
+        };
+        /**
          * PortMapping
          * @description Публикация порта песочницы (``sbx port ls ИМЯ --format json``).
          */
@@ -1888,6 +2028,30 @@ export interface components {
             note?: components["schemas"]["Localized"] | null;
         };
         /**
+         * SandboxCreateRequest
+         * @description Тело POST /sandboxes: источник, имя, папки, ресурсы, переменные, порты.
+         */
+        SandboxCreateRequest: {
+            /** Name */
+            name: string;
+            /** Template */
+            template?: string | null;
+            /** Agent */
+            agent?: string;
+            /** Workspaces */
+            workspaces?: string[];
+            /** Env */
+            env?: {
+                [key: string]: string;
+            };
+            /** Cpus */
+            cpus?: number | null;
+            /** Memory */
+            memory?: string | null;
+            /** Publish */
+            publish?: string[];
+        };
+        /**
          * SandboxInfo
          * @description Подробности песочницы (``sbx inspect ИМЯ --format json``).
          */
@@ -1952,6 +2116,36 @@ export interface components {
             workingDir: string;
             /** Effectiveworkingdir */
             effectiveWorkingDir: string;
+        };
+        /**
+         * SandboxPortRequest
+         * @description Тело POST /sandboxes/{name}/ports: порт песочницы, порт хоста и протокол.
+         */
+        SandboxPortRequest: {
+            /** Sandboxport */
+            sandboxPort: number;
+            /** Hostport */
+            hostPort?: number | null;
+            /** Protocol */
+            protocol?: ("tcp" | "udp") | null;
+        };
+        /**
+         * SandboxRemoveRequest
+         * @description Тело POST /sandboxes/{name}/remove: подтверждение имени и признак силы.
+         */
+        SandboxRemoveRequest: {
+            /** Confirmname */
+            confirmName?: string | null;
+            /** Force */
+            force?: boolean;
+        };
+        /**
+         * SandboxStopRequest
+         * @description Тело POST /sandboxes/{name}/stop: перезапуск вместо простой остановки.
+         */
+        SandboxStopRequest: {
+            /** Restart */
+            restart?: boolean;
         };
         /**
          * SandboxSummary
@@ -3356,6 +3550,39 @@ export interface operations {
             };
         };
     };
+    create_sandbox_api_v1_sandboxes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SandboxCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_sandbox_api_v1_sandboxes__name__get: {
         parameters: {
             query?: never;
@@ -3405,6 +3632,237 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortMapping"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_sandbox_port_api_v1_sandboxes__name__ports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SandboxPortRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortMapping"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_sandbox_api_v1_sandboxes__name__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_sandbox_api_v1_sandboxes__name__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SandboxStopRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restart_sandbox_api_v1_sandboxes__name__restart_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_sandbox_api_v1_sandboxes__name__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SandboxRemoveRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpublish_sandbox_port_api_v1_sandboxes__name__ports__host_port__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                host_port: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortMapping"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_sandbox_port_api_v1_sandboxes__name__ports__host_port__check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                host_port: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortCheck"];
                 };
             };
             /** @description Validation Error */
