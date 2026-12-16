@@ -19,13 +19,15 @@ import { OperationsPage } from '@/pages/operations'
 import { OnboardingPage } from '@/pages/onboarding'
 import { OperationDetailPage } from '@/pages/operation-detail'
 import { PlaceholderPage } from '@/pages/placeholder'
+import { SandboxDetailPage } from '@/pages/sandbox-detail'
+import { SandboxesPage } from '@/pages/sandboxes'
 import { SettingsPage } from '@/pages/settings'
 import { ThemeProvider } from '@/shared/lib/theme-context'
+import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 
 // Пути разделов без готовых экранов — заглушка «Экран в разработке»
 const placeholderPaths = [
   '/runs',
-  '/sandboxes',
   '/environment/variables',
   '/environment/keys',
   '/environment/providers',
@@ -112,6 +114,25 @@ function buildRouteTree() {
     component: DistributionPage,
   })
 
+  // Песочницы (SC-05, SC-06, SC-07, пакет 2.5): список, карточка, мастер
+  const sandboxesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/sandboxes',
+    component: SandboxesPage,
+  })
+
+  const sandboxNewRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/sandboxes/new',
+    component: SandboxWizard,
+  })
+
+  const sandboxDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/sandboxes/$name',
+    component: SandboxDetailPage,
+  })
+
   // «Доктор»: состояние окружения и отчёт sbx diagnose (T-2.1.10, SC-18)
   const diagnosticsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -158,6 +179,9 @@ function buildRouteTree() {
     imagesRoute,
     distributionRoute,
     imageBuildRoute,
+    sandboxesRoute,
+    sandboxNewRoute,
+    sandboxDetailRoute,
     diagnosticsRoute,
     daemonLogRoute,
     loginRoute,

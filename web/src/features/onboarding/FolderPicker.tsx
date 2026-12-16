@@ -19,11 +19,24 @@ export interface FolderPickerProps {
   open: boolean
   onClose: () => void
   onChoose: (path: string) => void
+  /** Папка, на которой открывается браузер (текущее значение поля) */
+  initialPath?: string
 }
 
-export function FolderPicker({ open, onClose, onChoose }: FolderPickerProps) {
+function startPath(initialPath: string | undefined): string | null {
+  const trimmed = initialPath?.trim() ?? ''
+  return trimmed === '' ? null : trimmed
+}
+
+export function FolderPicker({
+  open,
+  onClose,
+  onChoose,
+  initialPath,
+}: FolderPickerProps) {
   const { t } = useTranslation('onboarding')
-  const [path, setPath] = useState<string | null>(null)
+  // Браузер монтируется на каждое открытие — старт с текущей папки поля
+  const [path, setPath] = useState<string | null>(() => startPath(initialPath))
 
   const listing = useQuery({
     queryKey: ['browse', path],
