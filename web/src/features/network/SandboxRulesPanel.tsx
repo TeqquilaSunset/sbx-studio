@@ -49,7 +49,14 @@ function sourceTone(source: RuleView['source']) {
   return 'success' as const
 }
 
-export function SandboxRulesPanel() {
+export interface SandboxRulesPanelProps {
+  /** Песочница зафиксирована (карточка): выбор песочницы скрыт */
+  sandbox?: string
+}
+
+export function SandboxRulesPanel({
+  sandbox: fixedSandbox,
+}: SandboxRulesPanelProps = {}) {
   const { t, i18n } = useTranslation('network')
   const resourcesRef = useRef<HTMLInputElement>(null)
   const sandboxes = useSandboxes()
@@ -59,9 +66,12 @@ export function SandboxRulesPanel() {
 
   const [chosenSandbox, setChosenSandbox] = useState('')
   const sandboxList = useMemo(() => sandboxes.data ?? [], [sandboxes.data])
-  const sandbox = sandboxList.some((item) => item.name === chosenSandbox)
-    ? chosenSandbox
-    : (sandboxList[0]?.name ?? '')
+  const sandbox =
+    fixedSandbox !== undefined
+      ? fixedSandbox
+      : sandboxList.some((item) => item.name === chosenSandbox)
+        ? chosenSandbox
+        : (sandboxList[0]?.name ?? '')
 
   const rules = useSandboxRules(sandbox || undefined)
   const createRule = useCreateSandboxRule()
@@ -134,24 +144,26 @@ export function SandboxRulesPanel() {
   if (environment.kind !== 'ok') {
     return <EnvironmentNotice kind={environment.kind} />
   }
-  if (sandboxes.isPending) {
-    return <LoadingState label={t('rules.loadingSandboxes')} />
-  }
-  if (sandboxes.isError) {
-    return (
-      <ErrorState
-        error={sandboxes.error}
-        retry={() => void sandboxes.refetch()}
-      />
-    )
-  }
-  if (sandboxList.length === 0) {
-    return (
-      <EmptyState
-        title={t('rules.noSandboxes')}
-        hint={t('rules.noSandboxesHint')}
-      />
-    )
+  if (fixedSandbox === undefined) {
+    if (sandboxes.isPending) {
+      return <LoadingState label={t('rules.loadingSandboxes')} />
+    }
+    if (sandboxes.isError) {
+      return (
+        <ErrorState
+          error={sandboxes.error}
+          retry={() => void sandboxes.refetch()}
+        />
+      )
+    }
+    if (sandboxList.length === 0) {
+      return (
+        <EmptyState
+          title={t('rules.noSandboxes')}
+          hint={t('rules.noSandboxesHint')}
+        />
+      )
+    }
   }
 
   const mutationError =
@@ -166,21 +178,23 @@ export function SandboxRulesPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-4">
-        <Field label={t('rules.sandboxLabel')} className="max-w-xs">
-          <Select
-            value={sandbox}
-            onChange={(event) => {
-              setChosenSandbox(event.target.value)
-              setDeleteTarget(null)
-            }}
-          >
-            {sandboxList.map((item) => (
-              <option key={item.name} value={item.name}>
-                {item.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {fixedSandbox === undefined ? (
+          <Field label={t('rules.sandboxLabel')} className="max-w-xs">
+            <Select
+              value={sandbox}
+              onChange={(event) => {
+                setChosenSandbox(event.target.value)
+                setDeleteTarget(null)
+              }}
+            >
+              {sandboxList.map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
         {demo ? (
           <p role="status" className="sbx-muted m-0 max-w-[60ch] text-md">
             {t('rules.demoReadOnly')}

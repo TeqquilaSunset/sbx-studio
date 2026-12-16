@@ -111,6 +111,70 @@ describe('createMockSandboxesApi', () => {
       )
     }
   })
+
+  it('редактируемая заглушка e2e меняет состояние и записывает операции', async () => {
+    const recorded: Operation[] = []
+    const api = createMockSandboxesApi({
+      interactive: true,
+      recordOperation: (operation) => recorded.push(operation),
+    })
+
+    const created = await api.createSandbox({
+      name: 'demo',
+      template: 'docker.io/library/dotnet10:1.0.0',
+      workspaces: ['C:/work'],
+    })
+    expect(created.status).toBe('succeeded')
+    expect(recorded.map((item) => item.type)).toEqual(['sandbox.create'])
+    expect((await api.listSandboxes()).map((item) => item.name)).toContain(
+      'demo',
+    )
+    const info = await api.getSandbox('demo')
+    expect(info.state).toBe('running')
+    expect(info.workspace).toBe('C:/work')
+
+    const stopped = await api.stopSandbox('demo')
+    expect(stopped.status).toBe('succeeded')
+    expect((await api.getSandbox('demo')).state).toBe('stopped')
+    await api.startSandbox('demo')
+    await api.restartSandbox('demo')
+    expect((await api.getSandbox('demo')).state).toBe('running')
+
+    const published = await api.publishPort('demo', {
+      sandboxPort: 4096,
+      hostPort: 14096,
+    })
+    expect(published).toEqual([
+      {
+        hostIp: '127.0.0.1',
+        hostPort: 14096,
+        sandboxPort: 4096,
+        protocol: 'tcp4',
+        inactive: false,
+      },
+    ])
+    expect(await api.checkPort('demo', 14096)).toEqual({
+      reachable: true,
+      statusCode: 200,
+      error: null,
+    })
+    expect(await api.unpublishPort('demo', 14096)).toEqual([])
+    expect(await api.checkPort('demo', 14096)).toMatchObject({
+      reachable: false,
+    })
+
+    const mismatch = await api.removeSandbox('demo', {
+      confirmName: 'other',
+    })
+    expect(mismatch.status).toBe('failed')
+    expect(mismatch.error?.code).toBe('sandbox.name_mismatch')
+    const removed = await api.removeSandbox('demo', { confirmName: 'demo' })
+    expect(removed.status).toBe('succeeded')
+    expect((await api.listSandboxes()).map((item) => item.name)).not.toContain(
+      'demo',
+    )
+    expect(recorded.length).toBeGreaterThanOrEqual(6)
+  })
 })
 
 interface CallResult {

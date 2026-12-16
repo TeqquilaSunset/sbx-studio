@@ -1,0 +1,613 @@
+// Тесты списка песочниц (SC-05, T-2.5.2, T-2.5.5, T-2.5.9, T-2.5.10):
+// колонки, фильтры и поиск, пустое состояние, сопоставление образов с
+// шаблонами, действия по классам опасности (перезапуск — подтверждение,
+// удаление — ввод имени для рабочей песочницы, системная защита без
+// расширенного режима), перечитывание списка после операции и демо-режим.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { ApiError, api } from '@/shared/api'
+import type {
+  Operation,
+  SandboxSummary,
+  Settings,
+  SystemStatus,
+  TemplateView,
+} from '@/shared/api/contracts'
+import { resetMockSettings } from '@/shared/api/mock/mock-api'
+
+import { SandboxesList } from './SandboxesList'
+
+function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo: false,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.56.0',
+      serverVersion: 'v0.56.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+    ...overrides,
+  }
+}
+
+function summary(overrides: Partial<SandboxSummary> = {}): SandboxSummary {
+  return {
+    name: 'dotnet10',
+    id: 'sbx-1',
+    agent: 'shell',
+    status: 'stopped',
+    lastUsedAt: '2026-12-13T20:29:06Z',
+    mounts: [],
+    workspaces: ['C:/work/proj'],
+    createdAt: '2026-12-13T14:57:23Z',
+    detached: true,
+    cpus: 2,
+    memory: '2g',
+    memoryMib: 2048,
+    ...overrides,
+  }
+}
+
+function template(
+  reference: string,
+  images: string[],
+  sandboxes: string[],
+): TemplateView {
+  const [repository, tag] = reference.split(':')
+  return {
+    reference,
+    repository: repository ?? reference,
+    tag: tag ?? '',
+    digest: `sha256:${reference}`,
+    size: 100,
+    flavor: null,
+    createdAt: '2026-12-16T09:00:00Z',
+    images,
+    sandboxes,
+  }
+}
+
+function operation(
+  id: string,
+  type: string,
+  titleCode: string,
+  name: string,
+): Operation {
+  return {
+    id,
+    type,
+    status: 'succeeded',
+    title: { code: titleCode, params: { name } },
+    object: name,
+    queueClass: type === 'sandbox.create' ? null : `sandbox:${name}`,
+    createdAt: '2026-12-16T10:00:00.000Z',
+    startedAt: '2026-12-16T10:00:00.000Z',
+    finishedAt: '2026-12-16T10:00:01.000Z',
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
+
+function renderList() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <SandboxesList />
+      </QueryClientProvider>
+    ),
+  })
+  const routes = [
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/sandboxes/$name',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/sandboxes/new',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/images',
+      validateSearch: (search: Record<string, unknown>): { image?: string } =>
+        typeof search['image'] === 'string' ? { image: search['image'] } : {},
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/settings',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/operations/$id',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/onboarding',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/login',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/diagnostics',
+      component: () => null,
+    }),
+  ]
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(<RouterProvider router={router} />)
+  return { client, router }
+}
+
+function mockBase(
+  sandboxes: SandboxSummary[],
+  options: { demo?: boolean; advancedMode?: boolean } = {},
+) {
+  vi.spyOn(api, 'systemStatus').mockResolvedValue(
+    status({ demo: options.demo ?? false }),
+  )
+  vi.spyOn(api, 'getSettings').mockResolvedValue({
+    advancedMode: options.advancedMode ?? false,
+  } as Settings)
+  const list = vi.spyOn(api, 'listSandboxes').mockResolvedValue(sandboxes)
+  vi.spyOn(api, 'listTemplates').mockResolvedValue([
+    template('docker.io/library/dotnet10:1.0.0', ['dotnet10'], ['dotnet10']),
+    template('docker.io/library/other:1.0.0', [], ['sbx-kit-builder']),
+  ])
+  const ports = vi
+    .spyOn(api, 'listSandboxPorts')
+    .mockImplementation(async (name) =>
+      name === 'dotnet10'
+        ? [
+            {
+              hostIp: '127.0.0.1',
+              hostPort: 4096,
+              sandboxPort: 4096,
+              protocol: 'tcp4',
+              inactive: true,
+            },
+          ]
+        : [],
+    )
+  return { list, ports }
+}
+
+const THREE: SandboxSummary[] = [
+  summary({
+    name: 'dotnet10',
+    agent: 'shell',
+    status: 'stopped',
+    workspaces: ['C:/work/proj'],
+  }),
+  summary({
+    name: 'web',
+    agent: 'opencode',
+    status: 'running',
+    workspaces: [],
+    mounts: [],
+    cpus: null,
+    memory: null,
+    memoryMib: null,
+  }),
+  summary({
+    name: 'sbx-kit-builder',
+    agent: 'sbx-kit-builder',
+    status: 'stopped',
+    workspaces: [],
+    mounts: [],
+    cpus: 4,
+    memory: '8192m',
+    memoryMib: 8192,
+  }),
+]
+
+async function findRow(name: string): Promise<HTMLElement> {
+  let row: HTMLElement | null = null
+  await waitFor(() => {
+    row = document.querySelector<HTMLElement>(`[data-sandbox-name="${name}"]`)
+    expect(row).not.toBeNull()
+  })
+  if (!row) throw new Error(`no row ${name}`)
+  return row
+}
+
+beforeEach(() => {
+  resetMockSettings()
+  vi.spyOn(api, 'getHealth').mockResolvedValue({
+    checkedAt: '2026-12-16T10:00:00.000Z',
+    cached: false,
+    sbx: {
+      found: true,
+      path: 'C:/tools/sbx.exe',
+      clientVersion: 'v0.56.0',
+      daemonState: 'running',
+      daemonVersion: 'v0.56.0',
+      verified: true,
+      verifiedRange: '0.55.2-0.56.0',
+    },
+    checks: [
+      {
+        id: 'daemon',
+        status: 'ok',
+        detail: { code: 'health.detail.daemon_up', params: {} },
+        problem: null,
+        action: null,
+        diagnoseId: null,
+      },
+      {
+        id: 'auth',
+        status: 'ok',
+        detail: { code: 'health.detail.auth_ok', params: {} },
+        problem: null,
+        action: null,
+        diagnoseId: null,
+      },
+    ],
+    summary: { ok: 2, warn: 0, fail: 0, unknown: 0, skipped: 0 },
+  })
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  resetMockSettings()
+  await i18n.changeLanguage('ru')
+})
+
+describe('SandboxesList — таблица и фильтры', () => {
+  it('показывает колонки, значения, сопоставление шаблонов и песочницу вне приложения', async () => {
+    mockBase(THREE)
+    renderList()
+
+    expect(await screen.findByText('dotnet10')).toBeInTheDocument()
+    for (const column of [
+      'Имя',
+      'Агент',
+      'Состояние',
+      'Образ или шаблон',
+      'Порты',
+      'Рабочие папки',
+      'Ресурсы',
+      'Создана',
+      'Последнее использование',
+      'Действия',
+    ]) {
+      expect(
+        screen.getByRole('columnheader', { name: column }),
+      ).toBeInTheDocument()
+    }
+
+    const dotnet = await findRow('dotnet10')
+    expect(within(dotnet).getByText('остановлена')).toBeInTheDocument()
+    expect(
+      await within(dotnet).findByRole('link', {
+        name: 'Открыть образ dotnet10',
+      }),
+    ).toHaveAttribute('href', '/images?image=dotnet10')
+    expect(within(dotnet).getByText('C:/work/proj')).toBeInTheDocument()
+    expect(within(dotnet).getByText(/2\s*CPU/)).toBeInTheDocument()
+    expect(await within(dotnet).findByText('1')).toBeInTheDocument()
+
+    const builder = await findRow('sbx-kit-builder')
+    expect(within(builder).getByText('системная')).toBeInTheDocument()
+    expect(
+      within(builder).getByText('docker.io/library/other:1.0.0'),
+    ).toBeInTheDocument()
+    expect(within(builder).getByText(/4\s*CPU/)).toBeInTheDocument()
+
+    const web = await findRow('web')
+    expect(within(web).getByText('вне приложения')).toBeInTheDocument()
+    expect(within(web).getByText('работает')).toBeInTheDocument()
+  })
+
+  it('фильтрует по состоянию, агенту и имени; пустой результат сбрасывается', async () => {
+    const user = userEvent.setup()
+    mockBase(THREE)
+    renderList()
+    await screen.findByText('dotnet10')
+
+    const search = screen.getByLabelText('Поиск по имени')
+    await user.type(search, 'web')
+    expect(await findRow('web')).toBeInTheDocument()
+    expect(document.querySelector('[data-sandbox-name="dotnet10"]')).toBeNull()
+
+    await user.clear(search)
+    await user.selectOptions(screen.getByLabelText('Состояние'), 'running')
+    expect(await findRow('web')).toBeInTheDocument()
+    expect(document.querySelector('[data-sandbox-name="dotnet10"]')).toBeNull()
+
+    await user.selectOptions(screen.getByLabelText('Состояние'), 'all')
+    await user.selectOptions(screen.getByLabelText('Агент'), 'shell')
+    expect(await findRow('dotnet10')).toBeInTheDocument()
+    expect(document.querySelector('[data-sandbox-name="web"]')).toBeNull()
+
+    await user.type(search, 'zzz')
+    expect(await screen.findByText('Ничего не найдено')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Сбросить фильтры' }))
+    expect(await findRow('web')).toBeInTheDocument()
+  })
+
+  it('пустой список показывает действие «Создать песочницу» и ведёт в мастер', async () => {
+    const user = userEvent.setup()
+    mockBase([])
+    const { router } = renderList()
+    expect(await screen.findByText('Песочниц пока нет')).toBeInTheDocument()
+    await user.click(
+      screen.getAllByRole('button', { name: 'Создать песочницу' })[0]!,
+    )
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/sandboxes/new')
+    })
+  })
+
+  it('без sbx показывает объяснение окружения вместо ошибки', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(
+      status({
+        sbx: null,
+        warning: { code: 'sbx.not_found', params: {} },
+      }),
+    )
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      advancedMode: false,
+    } as Settings)
+    vi.spyOn(api, 'listSandboxes').mockRejectedValue(
+      new ApiError(503, {
+        code: 'system.no_sbx',
+        params: {},
+        technical: 'no sbx',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderList()
+    expect(
+      await screen.findByText('sbx не найден на этой машине'),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('SandboxesList — действия и классы опасности', () => {
+  it('перезапуск требует подтверждения, затем запускает операцию', async () => {
+    const user = userEvent.setup()
+    mockBase([
+      summary({
+        name: 'web',
+        status: 'running',
+        workspaces: [],
+        mounts: [],
+      }),
+    ])
+    const restart = vi
+      .spyOn(api, 'restartSandbox')
+      .mockResolvedValue(
+        operation('op-restart', 'sandbox.stop', 'op.sandbox.restart', 'web'),
+      )
+    renderList()
+    const row = await findRow('web')
+    await user.click(within(row).getByRole('button', { name: 'Перезапустить' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(restart).not.toHaveBeenCalled()
+    expect(
+      within(dialog).getByText('Перезапустить песочницу web?'),
+    ).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Перезапустить' }),
+    )
+    await waitFor(() => expect(restart).toHaveBeenCalledWith('web'))
+    expect(
+      await within(row).findByTestId('sandbox-operation-status'),
+    ).toBeInTheDocument()
+  })
+
+  it('удаление рабочей песочницы требует ввода имени и показывает перечень', async () => {
+    const user = userEvent.setup()
+    mockBase([
+      summary({
+        name: 'dotnet10',
+        status: 'stopped',
+        workspaces: ['C:/work/proj'],
+      }),
+    ])
+    const remove = vi
+      .spyOn(api, 'removeSandbox')
+      .mockResolvedValue(
+        operation(
+          'op-remove',
+          'sandbox.remove',
+          'op.sandbox.remove',
+          'dotnet10',
+        ),
+      )
+    renderList()
+    const row = await findRow('dotnet10')
+    await user.click(within(row).getByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(/Установленные пакеты, личная настройка/),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/Файлы рабочих папок \(1\) не затрагиваются/),
+    ).toBeInTheDocument()
+
+    const confirm = within(dialog).getByRole('button', { name: 'Удалить' })
+    expect(confirm).toBeDisabled()
+    const nameInput = within(dialog).getByLabelText(
+      'Введите имя песочницы dotnet10 для подтверждения',
+    )
+    await user.type(nameInput, 'other')
+    expect(confirm).toBeDisabled()
+    await user.clear(nameInput)
+    await user.type(nameInput, 'dotnet10')
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+    await waitFor(() =>
+      expect(remove).toHaveBeenCalledWith('dotnet10', {
+        confirmName: 'dotnet10',
+      }),
+    )
+  })
+
+  it('остановленная песочница без папок удаляется подтверждением без ввода имени', async () => {
+    const user = userEvent.setup()
+    mockBase([
+      summary({
+        name: 'web',
+        status: 'stopped',
+        workspaces: [],
+        mounts: [],
+      }),
+    ])
+    const remove = vi
+      .spyOn(api, 'removeSandbox')
+      .mockResolvedValue(
+        operation('op-remove', 'sandbox.remove', 'op.sandbox.remove', 'web'),
+      )
+    renderList()
+    const row = await findRow('web')
+    await user.click(within(row).getByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
+    const confirm = within(dialog).getByRole('button', { name: 'Удалить' })
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('web', {}))
+  })
+
+  it('системная песочница без расширенного режима: удаление недоступно с пояснением', async () => {
+    mockBase(
+      [
+        summary({
+          name: 'sbx-kit-builder',
+          agent: 'sbx-kit-builder',
+          status: 'stopped',
+          workspaces: [],
+          mounts: [],
+        }),
+      ],
+      { advancedMode: false },
+    )
+    renderList()
+    const row = await findRow('sbx-kit-builder')
+    expect(within(row).getByRole('button', { name: 'Удалить' })).toBeDisabled()
+    expect(
+      within(row).getByText(/включите расширенный режим в настройках/),
+    ).toBeInTheDocument()
+    expect(
+      within(row).getByRole('link', { name: 'Открыть настройки' }),
+    ).toHaveAttribute('href', '/settings')
+  })
+
+  it('системная песочница в расширенном режиме удаляется', async () => {
+    mockBase(
+      [
+        summary({
+          name: 'sbx-kit-builder',
+          agent: 'sbx-kit-builder',
+          status: 'stopped',
+          workspaces: [],
+          mounts: [],
+        }),
+      ],
+      { advancedMode: true },
+    )
+    renderList()
+    const row = await findRow('sbx-kit-builder')
+    await waitFor(() => {
+      expect(within(row).getByRole('button', { name: 'Удалить' })).toBeEnabled()
+    })
+  })
+
+  it('после операции запуска список перечитывается', async () => {
+    const user = userEvent.setup()
+    let running = false
+    const { list } = mockBase([])
+    list.mockImplementation(async () => [
+      summary({
+        name: 'dotnet10',
+        status: running ? 'running' : 'stopped',
+        workspaces: [],
+        mounts: [],
+      }),
+    ])
+    const start = vi.spyOn(api, 'startSandbox').mockImplementation(async () => {
+      running = true
+      return operation(
+        'op-start',
+        'sandbox.start',
+        'op.sandbox.start',
+        'dotnet10',
+      )
+    })
+    renderList()
+    const row = await findRow('dotnet10')
+    expect(within(row).getByText('остановлена')).toBeInTheDocument()
+    await user.click(within(row).getByRole('button', { name: 'Запустить' }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith('dotnet10'))
+    await waitFor(() => {
+      expect(
+        within(
+          document.querySelector<HTMLElement>(
+            '[data-sandbox-name="dotnet10"]',
+          )!,
+        ).getByText('работает'),
+      ).toBeInTheDocument()
+    })
+    expect(list.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('в демо-режиме действия скрыты с пояснением', async () => {
+    mockBase(THREE, { demo: true })
+    renderList()
+    await screen.findByText('dotnet10')
+    expect(
+      screen.getAllByText(/Демо-режим: действия с песочницами недоступны/)
+        .length,
+    ).toBeGreaterThan(0)
+    expect(
+      screen.queryByRole('button', { name: 'Удалить' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Запустить' }),
+    ).not.toBeInTheDocument()
+  })
+})

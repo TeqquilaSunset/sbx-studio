@@ -432,7 +432,7 @@ declare global {
   interface Window {
     sbxMock?: MockTestHook
     /** Тестовый хук e2e: сценарий заглушки, читается до загрузки приложения */
-    sbxMockEnvironment?: 'no_sbx'
+    sbxMockEnvironment?: 'no_sbx' | 'editable'
   }
 }
 
@@ -452,6 +452,13 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     import.meta.env.VITE_API_MODE === 'mock' &&
     typeof window !== 'undefined' &&
     window.sbxMockEnvironment === 'no_sbx'
+
+  // Редактируемая заглушка e2e: демо выключено, действия с песочницами
+  // меняют состояние в памяти (сценарий мастера и удаления).
+  const editable =
+    import.meta.env.VITE_API_MODE === 'mock' &&
+    typeof window !== 'undefined' &&
+    window.sbxMockEnvironment === 'editable'
 
   const baseStatus: SystemStatus = {
     version: '0.1.0',
@@ -474,7 +481,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         sbx: null,
         warning: { code: 'sbx.not_found', params: {} },
       }
-    : baseStatus
+    : editable
+      ? { ...baseStatus, demo: false }
+      : baseStatus
 
   let connection: MockEventsConnection | null = null
   const login = createMockLoginApi({
@@ -880,8 +889,19 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     // Домен «Доктор»: фиксированные данные в памяти (mock/diagnostics.ts)
     ...createMockDiagnosticsApi({ noSbx }),
 
-    // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти
-    ...createMockSandboxesApi({ noSbx }),
+    // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти;
+    // редактируемый сценарий e2e записывает операции в общее хранилище
+    ...createMockSandboxesApi({
+      noSbx,
+      interactive: editable,
+      recordOperation: (operation) => {
+        store.set(operation.id, {
+          op: cloneOp(operation),
+          lines: [],
+          streaming: false,
+        })
+      },
+    }),
     // Домен «Мастер первого запуска»: состояние в настройках заглушки
     ...onboardingMock,
     // Домен конвейера сборки образа: сборка, отчёт, предпроверка
