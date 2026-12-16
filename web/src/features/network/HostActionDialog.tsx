@@ -40,6 +40,8 @@ export interface HostActionDialogProps {
   onImageChanged: (imageId: string) => void
   /** Хост добавлен в группу — короткое уведомление */
   onGroupChanged: (groupTitle: string) => void
+  /** Демо-режим: карточку причины можно открыть, применять нельзя */
+  readOnly?: boolean
 }
 
 export function HostActionDialog({
@@ -48,6 +50,7 @@ export function HostActionDialog({
   onOperation,
   onImageChanged,
   onGroupChanged,
+  readOnly = false,
 }: HostActionDialogProps) {
   const { t } = useTranslation('network')
   const queryClient = useQueryClient()
@@ -77,6 +80,7 @@ export function HostActionDialog({
     : entry.reason || t('action.reasonUnknown')
 
   const canApply =
+    !readOnly &&
     !saving &&
     !createRule.isPending &&
     (scope === 'sandbox'

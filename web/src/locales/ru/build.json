@@ -55,6 +55,7 @@
   "result": {
     "done": "Готово: шаблон {{template}}",
     "toImage": "К образу",
+    "createProfile": "Создать профиль запуска",
     "downloadLog": "Скачать журнал",
     "checksFailed": "Проверки образа не пройдены: {{failed}} из {{total}}",
     "cancelled": "Сборка отменена",

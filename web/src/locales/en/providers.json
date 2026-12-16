@@ -9,7 +9,7 @@
     "emptyHint": "Create the first provider — specify the endpoint, models and key binding.",
     "cardLabel": "Provider: {{title}}",
     "edit": "Edit",
-    "addKey": "Add key",
+    "addKey": "Add secret",
     "local": "on this machine",
     "endpointLabel": "Endpoint",
     "keyLabel": "Key",
