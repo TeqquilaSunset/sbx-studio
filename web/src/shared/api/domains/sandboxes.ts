@@ -314,6 +314,13 @@ function fallbackInfo(summary: SandboxSummary): SandboxInfo {
 export interface MockSandboxesOptions {
   /** Ограниченный режим e2e: sbx не найден — маршруты отвечают 503 */
   noSbx?: boolean
+  /**
+   * Редактируемая заглушка e2e: действия и порты меняют состояние в памяти,
+   * а операции записываются в хранилище заглушки для панели и ожидания.
+   */
+  interactive?: boolean
+  /** Хранилище операций заглушки: получает каждую завершённую операцию */
+  recordOperation?: (operation: Operation) => void
 }
 
 function noSbxError(): ApiError {
@@ -338,64 +345,368 @@ function demoNoRecordError(): ApiError {
   })
 }
 
+let mockSandboxOperationSeq = 0
+
+function makeSandboxOperation(
+  type: string,
+  titleCode: string,
+  name: string,
+  steps: Operation['steps'] = [],
+  error: Operation['error'] = null,
+): Operation {
+  mockSandboxOperationSeq += 1
+  const now = new Date().toISOString()
+  const failed = error !== null
+  return {
+    id: `op-sandbox-mock-${mockSandboxOperationSeq}`,
+    type,
+    status: failed ? 'failed' : 'succeeded',
+    title: { code: titleCode, params: { name } },
+    object: name,
+    queueClass: type === 'sandbox.create' ? null : `sandbox:${name}`,
+    createdAt: now,
+    startedAt: now,
+    finishedAt: now,
+    steps: steps.map((step) => ({
+      ...step,
+      startedAt: now,
+      finishedAt: now,
+    })),
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error,
+  }
+}
+
+function failedStep(
+  id: string,
+  code: string,
+  detail: Record<string, string | number | boolean> = {},
+): Operation['steps'] {
+  return [
+    {
+      id,
+      title: { code, params: {} },
+      status: 'failed',
+      detail,
+    },
+  ]
+}
+
+function successSteps(ids: string[]): Operation['steps'] {
+  const titles: Record<string, string> = {
+    check: 'step.sandbox.check',
+    create: 'step.sandbox.create',
+    verify: 'step.sandbox.verify',
+    start: 'step.sandbox.start',
+    stop: 'step.sandbox.stop',
+    remove: 'step.sandbox.remove',
+  }
+  return ids.map((id) => ({
+    id,
+    title: { code: titles[id] ?? 'step.sandbox.check', params: {} },
+    status: 'succeeded',
+  }))
+}
+
+function notFoundBody(name: string): Operation['error'] {
+  return {
+    code: 'sandbox.not_found',
+    params: { name },
+    technical: `mock: sandbox ${name} not found`,
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
+
 /** Домен песочниц без ядра: записи `ls.json`, `inspect.json`, `port-ls.json` */
 export function createMockSandboxesApi(
   options: MockSandboxesOptions = {},
 ): SandboxesApi {
   const noSbx = options.noSbx ?? false
+  const interactive = options.interactive === true && !noSbx
   const rejectUnavailable = (): Promise<never> =>
     Promise.reject(noSbx ? noSbxError() : demoNoRecordError())
+
+  // Редактируемая заглушка e2e: состояние живёт в памяти экземпляра
+  const summaries: SandboxSummary[] = MOCK_SANDBOXES.map(cloneSummary)
+  const infos = new Map<string, SandboxInfo>()
+  for (const summary of summaries) {
+    infos.set(
+      summary.name,
+      summary.name === 'dotnet10'
+        ? cloneInfo(MOCK_DOTNET10_INFO)
+        : fallbackInfo(summary),
+    )
+  }
+  const ports: Record<string, PortMapping[]> = {}
+  for (const [name, list] of Object.entries(MOCK_PORTS)) {
+    ports[name] = list.map((port) => ({ ...port }))
+  }
+
+  const record = (operation: Operation): Operation => {
+    options.recordOperation?.(operation)
+    return operation
+  }
+
   return {
     async listSandboxes() {
       if (noSbx) throw noSbxError()
-      return MOCK_SANDBOXES.map(cloneSummary)
+      return summaries.map(cloneSummary)
     },
 
     async getSandbox(name) {
       if (noSbx) throw noSbxError()
-      if (name === 'dotnet10') return cloneInfo(MOCK_DOTNET10_INFO)
-      const summary = MOCK_SANDBOXES.find((item) => item.name === name)
-      if (!summary) throw mockNotFound(name)
-      return fallbackInfo(summary)
+      const info = infos.get(name)
+      if (!info) throw mockNotFound(name)
+      return cloneInfo(info)
     },
 
     async listSandboxPorts(name) {
       if (noSbx) throw noSbxError()
-      const summary = MOCK_SANDBOXES.find((item) => item.name === name)
-      if (!summary) throw mockNotFound(name)
-      return (MOCK_PORTS[name] ?? []).map((port) => ({ ...port }))
+      if (!infos.has(name)) throw mockNotFound(name)
+      return (ports[name] ?? []).map((port) => ({ ...port }))
     },
 
-    createSandbox() {
-      return rejectUnavailable()
+    async createSandbox(request) {
+      if (!interactive) return rejectUnavailable()
+      if (infos.has(request.name)) {
+        const error = {
+          code: 'sandbox.already_exists',
+          params: { name: request.name },
+          technical: `mock: sandbox ${request.name} already exists`,
+          details: [],
+          hints: [],
+          output: '',
+        }
+        return record(
+          makeSandboxOperation(
+            'sandbox.create',
+            'op.sandbox.create',
+            request.name,
+            failedStep('check', 'step.sandbox.check', { name: request.name }),
+            error,
+          ),
+        )
+      }
+      const now = new Date().toISOString()
+      const workspaces = [...(request.workspaces ?? [])]
+      const summary: SandboxSummary = {
+        name: request.name,
+        id: `mock-${request.name}`,
+        agent: request.agent ?? 'shell',
+        status: 'running',
+        lastUsedAt: now,
+        mounts: workspaces.map((workspace) => workspace),
+        workspaces,
+        createdAt: now,
+        detached: false,
+        cpus: request.cpus ?? null,
+        memory: request.memory ?? null,
+        memoryMib: null,
+      }
+      const info: SandboxInfo = {
+        ...fallbackInfo(summary),
+        state: 'running',
+        uptime: '0s',
+        image: request.template ?? 'sandbox-kit:mock',
+        imageDigest: '',
+        daemonVersion: 'v0.56.0',
+        daemonUptime: '1h',
+        createdVersion: 'v0.56.0',
+        hostMounts: workspaces.map((workspace, index) => ({
+          containerTarget: `/workspace/${index}`,
+          hostPath: workspace,
+          readOnly: false,
+        })),
+      }
+      summaries.push(summary)
+      infos.set(summary.name, info)
+      ports[summary.name] = []
+      return record(
+        makeSandboxOperation(
+          'sandbox.create',
+          'op.sandbox.create',
+          request.name,
+          successSteps(['check', 'create', 'verify']),
+        ),
+      )
     },
 
-    startSandbox() {
-      return rejectUnavailable()
+    async startSandbox(name) {
+      if (!interactive) return rejectUnavailable()
+      const info = infos.get(name)
+      if (!info) {
+        return record(
+          makeSandboxOperation(
+            'sandbox.start',
+            'op.sandbox.start',
+            name,
+            failedStep('check', 'step.sandbox.check', { found: false }),
+            notFoundBody(name),
+          ),
+        )
+      }
+      info.state = 'running'
+      info.uptime = '0s'
+      const summary = summaries.find((item) => item.name === name)
+      if (summary) {
+        summary.status = 'running'
+        summary.lastUsedAt = new Date().toISOString()
+      }
+      return record(
+        makeSandboxOperation(
+          'sandbox.start',
+          'op.sandbox.start',
+          name,
+          successSteps(['check', 'start', 'verify']),
+        ),
+      )
     },
 
-    stopSandbox() {
-      return rejectUnavailable()
+    async stopSandbox(name) {
+      if (!interactive) return rejectUnavailable()
+      const info = infos.get(name)
+      if (!info) {
+        return record(
+          makeSandboxOperation(
+            'sandbox.stop',
+            'op.sandbox.stop',
+            name,
+            failedStep('check', 'step.sandbox.check', { found: false }),
+            notFoundBody(name),
+          ),
+        )
+      }
+      info.state = 'stopped'
+      info.uptime = null
+      const summary = summaries.find((item) => item.name === name)
+      if (summary) summary.status = 'stopped'
+      return record(
+        makeSandboxOperation(
+          'sandbox.stop',
+          'op.sandbox.stop',
+          name,
+          successSteps(['check', 'stop', 'verify']),
+        ),
+      )
     },
 
-    restartSandbox() {
-      return rejectUnavailable()
+    async restartSandbox(name) {
+      if (!interactive) return rejectUnavailable()
+      const info = infos.get(name)
+      if (!info) {
+        return record(
+          makeSandboxOperation(
+            'sandbox.stop',
+            'op.sandbox.restart',
+            name,
+            failedStep('check', 'step.sandbox.check', { found: false }),
+            notFoundBody(name),
+          ),
+        )
+      }
+      info.state = 'running'
+      info.uptime = '0s'
+      const summary = summaries.find((item) => item.name === name)
+      if (summary) {
+        summary.status = 'running'
+        summary.lastUsedAt = new Date().toISOString()
+      }
+      return record(
+        makeSandboxOperation(
+          'sandbox.stop',
+          'op.sandbox.restart',
+          name,
+          successSteps(['check', 'stop', 'start', 'verify-start']),
+        ),
+      )
     },
 
-    removeSandbox() {
-      return rejectUnavailable()
+    async removeSandbox(name, body) {
+      if (!interactive) return rejectUnavailable()
+      const info = infos.get(name)
+      if (!info) {
+        return record(
+          makeSandboxOperation(
+            'sandbox.remove',
+            'op.sandbox.remove',
+            name,
+            failedStep('check', 'step.sandbox.check', { found: false }),
+            notFoundBody(name),
+          ),
+        )
+      }
+      if (body.confirmName != null && body.confirmName !== name) {
+        const error = {
+          code: 'sandbox.name_mismatch',
+          params: { name },
+          technical: `confirmName does not match sandbox ${name}`,
+          details: [],
+          hints: [],
+          output: '',
+        }
+        return record(
+          makeSandboxOperation(
+            'sandbox.remove',
+            'op.sandbox.remove',
+            name,
+            failedStep('check', 'step.sandbox.check', { name }),
+            error,
+          ),
+        )
+      }
+      const index = summaries.findIndex((item) => item.name === name)
+      if (index >= 0) summaries.splice(index, 1)
+      infos.delete(name)
+      delete ports[name]
+      return record(
+        makeSandboxOperation(
+          'sandbox.remove',
+          'op.sandbox.remove',
+          name,
+          successSteps(['check', 'remove', 'verify']),
+        ),
+      )
     },
 
-    publishPort() {
-      return rejectUnavailable()
+    async publishPort(name, request) {
+      if (!interactive) return rejectUnavailable()
+      if (!infos.has(name)) throw mockNotFound(name)
+      const hostPort = request.hostPort ?? request.sandboxPort
+      const list = ports[name] ?? []
+      const next: PortMapping = {
+        hostIp: '127.0.0.1',
+        hostPort,
+        sandboxPort: request.sandboxPort,
+        protocol: request.protocol ?? 'tcp4',
+        inactive: false,
+      }
+      ports[name] = [...list.filter((port) => port.hostPort !== hostPort), next]
+      return ports[name].map((port) => ({ ...port }))
     },
 
-    unpublishPort() {
-      return rejectUnavailable()
+    async unpublishPort(name, hostPort) {
+      if (!interactive) return rejectUnavailable()
+      if (!infos.has(name)) throw mockNotFound(name)
+      ports[name] = (ports[name] ?? []).filter(
+        (port) => port.hostPort !== hostPort,
+      )
+      return ports[name].map((port) => ({ ...port }))
     },
 
-    checkPort() {
-      return rejectUnavailable()
+    async checkPort(name, hostPort) {
+      if (!interactive) return rejectUnavailable()
+      if (!infos.has(name)) throw mockNotFound(name)
+      const published = (ports[name] ?? []).some(
+        (port) => port.hostPort === hostPort,
+      )
+      return published
+        ? { reachable: true, statusCode: 200, error: null }
+        : { reachable: false, statusCode: null, error: 'ConnectError' }
     },
   }
 }
