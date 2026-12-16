@@ -43,7 +43,7 @@ import type {
   SystemStatus,
   ValidateOut,
 } from '../contracts'
-import type { LibraryRef, LogLine, OperationStep } from '../contracts'
+import type { FileNode, LibraryRef, LogLine, OperationStep } from '../contracts'
 import { MOCK_CATALOG } from './catalog'
 
 /** Тип модуля мира: грузится ленивым import() (только режим-заглушка) */
@@ -883,7 +883,39 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
   const pipelineMock = createMockPipelineApi({ createBuildOperation })
   const distMock = createMockDistributionApi()
-  const profilesMock = createMockProfilesApi()
+  const launchCancels = new Map<string, () => void>()
+  const profilesMock = createMockProfilesApi({
+    interactive: editable,
+    noSbx,
+    seedDemoProfile: !editable,
+    recordOperation: (operation, lines) => {
+      store.set(operation.id, {
+        op: cloneOp(operation),
+        lines: lines.map((line) => ({ ...line })),
+        streaming: false,
+      })
+    },
+    updateOperation: (operation) => {
+      const entry = store.get(operation.id)
+      if (entry) entry.op = cloneOp(operation)
+      ensureConnection().emit('op.updated', operation.id, {
+        operation: cloneOp(operation),
+      })
+    },
+    appendLog: (operationId, line) => {
+      const entry = store.get(operationId)
+      if (!entry) return
+      if (!entry.lines.some((item) => item.line === line.line)) {
+        entry.lines.push({ ...line })
+      }
+      entry.op.logLines = entry.lines.length
+      entry.op.logSize += line.text.length + 1
+      ensureConnection().emit('op.log', operationId, line)
+    },
+    registerCancel: (operationId, cancel) => {
+      launchCancels.set(operationId, cancel)
+    },
+  })
   const certificatesMock = createMockCertificatesApi()
 
   return {
@@ -912,7 +944,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...pipelineMock,
     // Домен шаблонов и таров: записи template-ls.json, действия в демо недоступны
     ...distMock,
-    // Домен профилей запуска: готовый демо-профиль, профили и пароли в памяти
+    // Домен профилей запуска: профили и пароли в памяти; обычный режим — с демо-профилем
     ...profilesMock,
     // Домен сертификатов: демо-сертификат, изменения в демо недоступны
     ...certificatesMock,
@@ -1090,6 +1122,48 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       }
     },
 
+    async libraryFiles(): Promise<FileNode> {
+      // Дерево-заглушка: провайдеры и группы для формы профиля; образы — из мира
+      return {
+        name: 'library',
+        path: '',
+        kind: 'dir',
+        children: [
+          {
+            name: 'providers',
+            path: 'providers',
+            kind: 'dir',
+            children: [
+              {
+                name: 'demo-cloud.yaml',
+                path: 'providers/demo-cloud.yaml',
+                kind: 'file',
+                children: [],
+              },
+              {
+                name: 'demo-local.yaml',
+                path: 'providers/demo-local.yaml',
+                kind: 'file',
+                children: [],
+              },
+            ],
+          },
+          {
+            name: 'images',
+            path: 'images',
+            kind: 'dir',
+            children: [],
+          },
+          {
+            name: 'groups',
+            path: 'groups',
+            kind: 'dir',
+            children: [],
+          },
+        ],
+      }
+    },
+
     async libraryFileSource(path: string) {
       return (await world()).mockFileSource(path)
     },
@@ -1196,6 +1270,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       const entry = store.get(id)
       if (!entry) throw new Error(`mock: unknown operation ${id}`)
       if (entry.op.status !== 'running' && entry.op.status !== 'queued') {
+        return cloneOp(entry.op)
+      }
+      const launchCancel = launchCancels.get(id)
+      if (launchCancel) {
+        launchCancel()
         return cloneOp(entry.op)
       }
       const activeConnection = ensureConnection()

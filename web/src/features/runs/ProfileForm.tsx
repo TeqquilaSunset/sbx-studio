@@ -1,0 +1,1186 @@
+// Форма профиля запуска (SC-04, FR-PRF-02, FR-GEN-08): создание и правка
+// всех параметров ProfileRequest с подсказками у полей и проверкой на лету.
+
+import { useRef, useState } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+
+import { api } from '@/shared/api'
+import type {
+  CredentialRef,
+  ErrorBody,
+  OpenClient,
+  Profile,
+  SandboxMode,
+} from '@/shared/api/contracts'
+import { useLibraries } from '@/shared/api/queries'
+import { normalizeImageDocument } from '@/features/images/model'
+import { FolderPicker } from '@/features/onboarding/FolderPicker'
+import { ErrorCard, LoadingState } from '@/features/shell/states'
+import { parseCpus, parsePort } from '@/features/sandboxes/model'
+import { Button } from '@/shared/ui/button'
+import { Checkbox } from '@/shared/ui/checkbox'
+import { Field } from '@/shared/ui/field'
+import { Input } from '@/shared/ui/input'
+import { Select } from '@/shared/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/shared/ui/table'
+
+import { profileErrorBody } from './error-body'
+import {
+  buildProfileRequest,
+  collectEnvRows,
+  collectPortRows,
+  emptyProfileForm,
+  memoryError,
+  parseProfileValues,
+  PROFILE_ID_PATTERN,
+  profileToForm,
+  validateProfileId,
+  type ProfileFormState,
+} from './model'
+import {
+  useCreateProfile,
+  useProviders,
+  useUpdateProfile,
+} from './use-profiles'
+
+type PickerTarget = { kind: 'primary' } | { kind: 'additional'; id: number }
+
+export interface ProfileFormProps {
+  /** Идентификатор при правке; при создании не задан */
+  profileId?: string
+  /** Сохранённый профиль для правки */
+  initial?: Profile
+}
+
+export function ProfileForm({ profileId, initial }: ProfileFormProps) {
+  const { t } = useTranslation('runs')
+  const navigate = useNavigate()
+  const editing = profileId !== undefined && initial !== undefined
+  const libraries = useLibraries()
+  const providers = useProviders()
+  const images = useQuery({
+    queryKey: ['library', 'images', 'list'],
+    queryFn: () => api.listImages(),
+    staleTime: 5_000,
+  })
+
+  const [draft, setDraft] = useState<ProfileFormState | null>(() =>
+    initial ? profileToForm(initial) : emptyProfileForm('', ''),
+  )
+  const [picker, setPicker] = useState<PickerTarget | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
+  const nextRowId = useRef(100)
+  const createRowId = () => {
+    const id = nextRowId.current
+    nextRowId.current += 1
+    return id
+  }
+
+  // Значения по умолчанию: текущая библиотека и первый образ — без эффекта
+  const defaultLibrary =
+    libraries.data?.find((library) => library.isCurrent)?.id ??
+    libraries.data?.[0]?.id ??
+    ''
+  const defaultImage = images.data?.[0]?.id ?? ''
+  const form: ProfileFormState | null =
+    draft === null
+      ? null
+      : {
+          ...draft,
+          library: draft.library || defaultLibrary,
+          image: draft.image || defaultImage,
+          sandboxName: draft.sandboxName || draft.image || defaultImage,
+        }
+  const setForm = (
+    updater: (previous: ProfileFormState | null) => ProfileFormState | null,
+  ) => {
+    setDraft(updater)
+  }
+
+  const imageId = form?.image ?? ''
+  const imageDocument = useQuery({
+    queryKey: ['library', 'images', imageId, 'document'],
+    queryFn: async () => {
+      const envelope = await api.readImage(imageId)
+      return normalizeImageDocument(envelope.document)
+    },
+    enabled: imageId !== '',
+    staleTime: 5_000,
+  })
+
+  const createProfile = useCreateProfile()
+  const updateProfile = useUpdateProfile()
+
+  const libraryOptions = libraries.data ?? []
+  const imageOptions = images.data ?? []
+  const providerOptions = [...(providers.data ?? [])]
+  if (form?.provider && !providerOptions.includes(form.provider)) {
+    providerOptions.push(form.provider)
+  }
+
+  if (
+    form === null ||
+    (!initial && (libraries.isPending || images.isPending))
+  ) {
+    return <LoadingState label={t('form.loading')} />
+  }
+
+  const patch = (changes: Partial<ProfileFormState>) => {
+    setForm((previous) =>
+      previous === null ? previous : { ...previous, ...changes },
+    )
+  }
+
+  const changeImage = (next: string) => {
+    setForm((previous) => {
+      if (previous === null) return previous
+      const sandboxName =
+        previous.sandboxName === '' || previous.sandboxName === previous.image
+          ? next
+          : previous.sandboxName
+      return { ...previous, image: next, sandboxName }
+    })
+  }
+
+  const idProblem = editing ? null : validateProfileId(form.id.trim())
+  const idError =
+    idProblem === 'required'
+      ? t('form.id.required')
+      : idProblem === 'invalid'
+        ? t('form.id.invalid')
+        : undefined
+  const imageError =
+    form.image.trim() === '' ? t('form.image.required') : undefined
+  const imageHint =
+    images.data !== undefined && imageOptions.length === 0
+      ? t('form.image.empty')
+      : t('form.image.hint')
+
+  const imageVersionHint = imageDocument.data?.version
+    ? t('form.imageVersion.hintWithVersion', {
+        version: imageDocument.data.version,
+      })
+    : t('form.imageVersion.hint')
+  const serverPortHint = imageDocument.data?.server.port
+    ? t('form.server.portHintWithPort', {
+        port: imageDocument.data.server.port,
+      })
+    : t('form.server.portHint')
+
+  const cpusTrimmed = form.cpus.trim()
+  const cpusValue = cpusTrimmed === '' ? null : parseCpus(cpusTrimmed)
+  const cpusError =
+    cpusTrimmed !== '' && cpusValue === null
+      ? t('form.resources.cpusInvalid')
+      : undefined
+  const memoryProblem = memoryError(form.memory)
+  const memoryErrorText =
+    memoryProblem === 'minimum'
+      ? t('form.resources.memoryMin')
+      : memoryProblem === 'invalid'
+        ? t('form.resources.memoryInvalid')
+        : undefined
+
+  const envComputed = collectEnvRows(form.envRows)
+  const portsComputed = collectPortRows(form.portRows)
+
+  const serverPortTrimmed = form.serverPort.trim()
+  const serverPortValue =
+    serverPortTrimmed === '' ? null : parsePort(serverPortTrimmed)
+  const serverPortError =
+    serverPortTrimmed !== '' && serverPortValue === null
+      ? t('form.server.portInvalid')
+      : undefined
+
+  const hasErrors =
+    idError !== undefined ||
+    imageError !== undefined ||
+    cpusError !== undefined ||
+    memoryErrorText !== undefined ||
+    envComputed.issues.size > 0 ||
+    portsComputed.issues.size > 0 ||
+    serverPortError !== undefined
+
+  const canSubmit = !submitting && !hasErrors
+
+  const submit = () => {
+    if (!canSubmit) return
+    setSubmitError(null)
+    const values = parseProfileValues(form)
+    const request = buildProfileRequest(form, values)
+    setSubmitting(true)
+    const action = editing
+      ? updateProfile.mutateAsync({
+          profileId: profileId as string,
+          request: { ...request, id: profileId as string },
+        })
+      : createProfile.mutateAsync(request)
+    void action
+      .then(() => {
+        void navigate({ to: '/runs' })
+      })
+      .catch((error: unknown) => {
+        setSubmitError(profileErrorBody(error))
+      })
+      .finally(() => {
+        setSubmitting(false)
+      })
+  }
+
+  const libraryMissing =
+    form.library !== '' &&
+    !libraryOptions.some((library) => library.id === form.library)
+  const imageMissing =
+    form.image !== '' && !imageOptions.some((image) => image.id === form.image)
+
+  const pickerInitialPath =
+    picker === null
+      ? ''
+      : picker.kind === 'primary'
+        ? form.primaryPath
+        : (form.additional.find((row) => row.id === picker.id)?.path ?? '')
+
+  const credentialHint =
+    form.credentialRef === 'memory'
+      ? t('form.server.credentialHintMemory')
+      : form.credentialRef === 'file'
+        ? t('form.server.credentialHintFile')
+        : t('form.server.credentialHintKeyring')
+
+  return (
+    <section
+      aria-label={
+        editing
+          ? t('form.editTitle', { title: initial?.title || initial?.id || '' })
+          : t('form.newTitle')
+      }
+      className="flex flex-col gap-4"
+    >
+      <Link
+        to="/runs"
+        className="self-start text-sm underline underline-offset-2 hover:text-fg-muted"
+      >
+        {t('form.back')}
+      </Link>
+      <div className="flex flex-col gap-1">
+        <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
+          {editing
+            ? t('form.editTitle', {
+                title: initial?.title || initial?.id || '',
+              })
+            : t('form.newTitle')}
+        </h1>
+        <p className="sbx-muted m-0 max-w-[70ch] text-md">
+          {editing ? t('form.editSubtitle') : t('form.newSubtitle')}
+        </p>
+      </div>
+
+      <form
+        className="flex max-w-4xl flex-col gap-6"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+      >
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">{t('form.section.main')}</h2>
+          <Field
+            label={t('form.id.label')}
+            hint={t('form.id.hint')}
+            error={idError}
+            className="max-w-xl"
+          >
+            <Input
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              pattern={editing ? undefined : PROFILE_ID_PATTERN.source}
+              value={form.id}
+              disabled={editing || submitting}
+              onChange={(event) => patch({ id: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('form.title.label')}
+            hint={t('form.title.hint')}
+            className="max-w-xl"
+          >
+            <Input
+              autoComplete="off"
+              value={form.title}
+              disabled={submitting}
+              onChange={(event) => patch({ title: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('form.library.label')}
+            hint={
+              libraryOptions.length === 0
+                ? t('form.library.none')
+                : t('form.library.hint')
+            }
+            className="max-w-xl"
+          >
+            <Select
+              value={form.library}
+              disabled={
+                submitting || libraries.isPending || libraryOptions.length === 0
+              }
+              onChange={(event) => patch({ library: event.target.value })}
+            >
+              {form.library === '' ? (
+                <option value="">{t('form.library.none')}</option>
+              ) : null}
+              {libraryOptions.map((library) => (
+                <option key={library.id} value={library.id}>
+                  {library.name}
+                </option>
+              ))}
+              {libraryMissing ? (
+                <option value={form.library}>{form.library}</option>
+              ) : null}
+            </Select>
+          </Field>
+          <Field
+            label={t('form.image.label')}
+            hint={imageHint}
+            error={imageError}
+            className="max-w-xl"
+          >
+            <Select
+              value={form.image}
+              disabled={
+                submitting || images.isPending || imageOptions.length === 0
+              }
+              onChange={(event) => changeImage(event.target.value)}
+            >
+              <option value="" disabled>
+                {t('form.image.placeholder')}
+              </option>
+              {imageOptions.map((image) => (
+                <option key={image.id} value={image.id}>
+                  {t('form.image.option', {
+                    title: image.title,
+                    id: image.id,
+                  })}
+                </option>
+              ))}
+              {imageMissing ? (
+                <option value={form.image}>{form.image}</option>
+              ) : null}
+            </Select>
+          </Field>
+          <Field
+            label={t('form.imageVersion.label')}
+            hint={imageVersionHint}
+            className="max-w-xl"
+          >
+            <Input
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={
+                imageDocument.data?.version ??
+                t('form.imageVersion.placeholder')
+              }
+              value={form.imageVersion}
+              disabled={submitting}
+              onChange={(event) => patch({ imageVersion: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('form.provider.label')}
+            hint={
+              providerOptions.length === 0
+                ? t('form.provider.none')
+                : t('form.provider.hint')
+            }
+            className="max-w-xl"
+          >
+            <Select
+              value={form.provider}
+              disabled={
+                submitting ||
+                providers.isPending ||
+                providerOptions.length === 0
+              }
+              onChange={(event) => patch({ provider: event.target.value })}
+            >
+              <option value="">{t('form.provider.default')}</option>
+              {providerOptions.map((provider) => (
+                <option key={provider} value={provider}>
+                  {provider}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">
+            {t('form.section.sandbox')}
+          </h2>
+          <Field
+            label={t('form.sandboxName.label')}
+            hint={t('form.sandboxName.hint')}
+            className="max-w-xl"
+          >
+            <Input
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              value={form.sandboxName}
+              disabled={submitting}
+              onChange={(event) => patch({ sandboxName: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('form.mode.label')}
+            hint={t('form.mode.hint')}
+            className="max-w-xl"
+          >
+            <Select
+              value={form.mode}
+              disabled={submitting}
+              onChange={(event) =>
+                patch({ mode: event.target.value as SandboxMode })
+              }
+            >
+              <option value="server">{t('modes.server')}</option>
+              <option value="terminal" disabled>
+                {t('modes.terminal')}
+              </option>
+              <option value="none">{t('modes.none')}</option>
+            </Select>
+          </Field>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.mode.terminalDisabled')}
+          </p>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">
+            {t('form.section.workspaces')}
+          </h2>
+          <Field
+            label={t('form.folders.primaryLabel')}
+            hint={t('form.folders.primaryHint')}
+            className="max-w-2xl"
+          >
+            <div className="flex items-center gap-2">
+              <Input
+                mono
+                autoComplete="off"
+                placeholder={t('form.folders.pathPlaceholder')}
+                value={form.primaryPath}
+                disabled={submitting}
+                onChange={(event) => patch({ primaryPath: event.target.value })}
+              />
+              <Button
+                variant="secondary"
+                disabled={submitting}
+                onClick={() => setPicker({ kind: 'primary' })}
+              >
+                {t('form.folders.choose')}
+              </Button>
+            </div>
+          </Field>
+
+          <div className="flex flex-col gap-2">
+            <p className="m-0 font-medium">
+              {t('form.folders.additionalTitle')}
+            </p>
+            <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+              {t('form.folders.additionalHint')}
+            </p>
+            {form.additional.map((row, index) => {
+              const number = index + 1
+              return (
+                <div
+                  key={row.id}
+                  className="flex flex-wrap items-start gap-3 rounded-sm border border-border p-2"
+                >
+                  <Field
+                    label={t('form.folders.pathLabel', { number })}
+                    className="min-w-[16rem] flex-1"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Input
+                        mono
+                        autoComplete="off"
+                        placeholder={t('form.folders.pathPlaceholder')}
+                        value={row.path}
+                        disabled={submitting}
+                        onChange={(event) =>
+                          setForm((previous) =>
+                            previous === null
+                              ? previous
+                              : {
+                                  ...previous,
+                                  additional: previous.additional.map((item) =>
+                                    item.id === row.id
+                                      ? { ...item, path: event.target.value }
+                                      : item,
+                                  ),
+                                },
+                          )
+                        }
+                      />
+                      <Button
+                        variant="secondary"
+                        disabled={submitting}
+                        onClick={() =>
+                          setPicker({ kind: 'additional', id: row.id })
+                        }
+                      >
+                        {t('form.folders.choose')}
+                      </Button>
+                    </div>
+                  </Field>
+                  <Field
+                    label={t('form.folders.targetLabel', { number })}
+                    hint={t('form.folders.targetHint')}
+                    className="min-w-[14rem] flex-1"
+                  >
+                    <Input
+                      mono
+                      autoComplete="off"
+                      placeholder={t('form.folders.targetPlaceholder')}
+                      value={row.target}
+                      disabled={submitting}
+                      onChange={(event) =>
+                        setForm((previous) =>
+                          previous === null
+                            ? previous
+                            : {
+                                ...previous,
+                                additional: previous.additional.map((item) =>
+                                  item.id === row.id
+                                    ? { ...item, target: event.target.value }
+                                    : item,
+                                ),
+                              },
+                        )
+                      }
+                    />
+                  </Field>
+                  <div className="flex items-center gap-2 pt-5">
+                    <Checkbox
+                      label={t('form.folders.readOnly')}
+                      inputProps={{
+                        checked: row.readOnly,
+                        disabled: submitting,
+                        onChange: (event) =>
+                          setForm((previous) =>
+                            previous === null
+                              ? previous
+                              : {
+                                  ...previous,
+                                  additional: previous.additional.map((item) =>
+                                    item.id === row.id
+                                      ? {
+                                          ...item,
+                                          readOnly: event.target.checked,
+                                        }
+                                      : item,
+                                  ),
+                                },
+                          ),
+                      }}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() =>
+                        setForm((previous) =>
+                          previous === null
+                            ? previous
+                            : {
+                                ...previous,
+                                additional: previous.additional.filter(
+                                  (item) => item.id !== row.id,
+                                ),
+                              },
+                        )
+                      }
+                    >
+                      {t('form.folders.remove', { number })}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={submitting}
+                onClick={() =>
+                  setForm((previous) =>
+                    previous === null
+                      ? previous
+                      : {
+                          ...previous,
+                          additional: [
+                            ...previous.additional,
+                            {
+                              id: createRowId(),
+                              path: '',
+                              target: '',
+                              readOnly: false,
+                            },
+                          ],
+                        },
+                  )
+                }
+              >
+                {t('form.folders.add')}
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">
+            {t('form.section.resources')}
+          </h2>
+          <div className="flex flex-wrap gap-4">
+            <Field
+              label={t('form.resources.cpusLabel')}
+              hint={t('form.resources.cpusHint')}
+              error={cpusError}
+              className="max-w-[14rem]"
+            >
+              <Input
+                mono
+                inputMode="numeric"
+                autoComplete="off"
+                value={form.cpus}
+                disabled={submitting}
+                onChange={(event) => patch({ cpus: event.target.value })}
+              />
+            </Field>
+            <Field
+              label={t('form.resources.memoryLabel')}
+              hint={t('form.resources.memoryHint')}
+              error={memoryErrorText}
+              className="max-w-[14rem]"
+            >
+              <Input
+                mono
+                autoComplete="off"
+                value={form.memory}
+                disabled={submitting}
+                onChange={(event) => patch({ memory: event.target.value })}
+              />
+            </Field>
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">{t('form.section.env')}</h2>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.env.hint')}
+          </p>
+          {form.envRows.length === 0 ? (
+            <p className="sbx-muted m-0 text-sm">{t('form.env.empty')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table aria-label={t('form.section.env')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">{t('form.env.columnKey')}</TableHead>
+                    <TableHead scope="col">
+                      {t('form.env.columnValue')}
+                    </TableHead>
+                    <TableHead scope="col">
+                      {t('form.env.columnActions')}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {form.envRows.map((row, index) => {
+                    const number = index + 1
+                    const issue = envComputed.issues.get(row.id)
+                    const errorText =
+                      issue === undefined
+                        ? undefined
+                        : issue.kind === 'required'
+                          ? t('form.env.keyRequired')
+                          : t('form.env.duplicate', { key: issue.key })
+                    return (
+                      <TableRow key={row.id}>
+                        <TableCell>
+                          <Input
+                            mono
+                            autoComplete="off"
+                            aria-label={t('form.env.keyLabel', { number })}
+                            placeholder={t('form.env.keyPlaceholder')}
+                            value={row.key}
+                            disabled={submitting}
+                            aria-invalid={errorText ? true : undefined}
+                            onChange={(event) =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      envRows: previous.envRows.map((item) =>
+                                        item.id === row.id
+                                          ? { ...item, key: event.target.value }
+                                          : item,
+                                      ),
+                                    },
+                              )
+                            }
+                          />
+                          {errorText ? (
+                            <p
+                              role="alert"
+                              className="mt-1 mb-0 text-sm text-danger"
+                            >
+                              {errorText}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            mono
+                            autoComplete="off"
+                            aria-label={t('form.env.valueLabel', { number })}
+                            placeholder={t('form.env.valuePlaceholder')}
+                            value={row.value}
+                            disabled={submitting}
+                            onChange={(event) =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      envRows: previous.envRows.map((item) =>
+                                        item.id === row.id
+                                          ? {
+                                              ...item,
+                                              value: event.target.value,
+                                            }
+                                          : item,
+                                      ),
+                                    },
+                              )
+                            }
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={submitting}
+                            onClick={() =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      envRows: previous.envRows.filter(
+                                        (item) => item.id !== row.id,
+                                      ),
+                                    },
+                              )
+                            }
+                          >
+                            {t('form.env.remove', { number })}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={submitting}
+              onClick={() =>
+                setForm((previous) =>
+                  previous === null
+                    ? previous
+                    : {
+                        ...previous,
+                        envRows: [
+                          ...previous.envRows,
+                          { id: createRowId(), key: '', value: '' },
+                        ],
+                      },
+                )
+              }
+            >
+              {t('form.env.add')}
+            </Button>
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">{t('form.section.ports')}</h2>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.ports.hint')}
+          </p>
+          {form.portRows.length === 0 ? (
+            <p className="sbx-muted m-0 text-sm">{t('form.ports.empty')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table aria-label={t('form.section.ports')}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">
+                      {t('form.ports.columnSandbox')}
+                    </TableHead>
+                    <TableHead scope="col">
+                      {t('form.ports.columnHost')}
+                    </TableHead>
+                    <TableHead scope="col">
+                      {t('form.ports.columnActions')}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {form.portRows.map((row, index) => {
+                    const number = index + 1
+                    const issue = portsComputed.issues.get(row.id)
+                    const sandboxError = issue?.sandbox
+                      ? issue.sandbox === 'required'
+                        ? t('form.ports.sandboxRequired')
+                        : t('form.ports.portInvalid')
+                      : undefined
+                    const hostError = issue?.host
+                      ? t('form.ports.portInvalid')
+                      : undefined
+                    return (
+                      <TableRow key={row.id}>
+                        <TableCell>
+                          <Input
+                            mono
+                            inputMode="numeric"
+                            autoComplete="off"
+                            aria-label={t('form.ports.sandboxLabel', {
+                              number,
+                            })}
+                            value={row.sandboxPort}
+                            disabled={submitting}
+                            aria-invalid={sandboxError ? true : undefined}
+                            onChange={(event) =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      portRows: previous.portRows.map((item) =>
+                                        item.id === row.id
+                                          ? {
+                                              ...item,
+                                              sandboxPort: event.target.value,
+                                            }
+                                          : item,
+                                      ),
+                                    },
+                              )
+                            }
+                          />
+                          {sandboxError ? (
+                            <p
+                              role="alert"
+                              className="mt-1 mb-0 text-sm text-danger"
+                            >
+                              {sandboxError}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            mono
+                            inputMode="numeric"
+                            autoComplete="off"
+                            placeholder={t('form.ports.hostPlaceholder')}
+                            aria-label={t('form.ports.hostLabel', { number })}
+                            value={row.hostPort}
+                            disabled={submitting}
+                            aria-invalid={hostError ? true : undefined}
+                            onChange={(event) =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      portRows: previous.portRows.map((item) =>
+                                        item.id === row.id
+                                          ? {
+                                              ...item,
+                                              hostPort: event.target.value,
+                                            }
+                                          : item,
+                                      ),
+                                    },
+                              )
+                            }
+                          />
+                          {hostError ? (
+                            <p
+                              role="alert"
+                              className="mt-1 mb-0 text-sm text-danger"
+                            >
+                              {hostError}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={submitting}
+                            onClick={() =>
+                              setForm((previous) =>
+                                previous === null
+                                  ? previous
+                                  : {
+                                      ...previous,
+                                      portRows: previous.portRows.filter(
+                                        (item) => item.id !== row.id,
+                                      ),
+                                    },
+                              )
+                            }
+                          >
+                            {t('form.ports.remove', { number })}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={submitting}
+              onClick={() =>
+                setForm((previous) =>
+                  previous === null
+                    ? previous
+                    : {
+                        ...previous,
+                        portRows: [
+                          ...previous.portRows,
+                          {
+                            id: createRowId(),
+                            sandboxPort: '',
+                            hostPort: '',
+                          },
+                        ],
+                      },
+                )
+              }
+            >
+              {t('form.ports.add')}
+            </Button>
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">
+            {t('form.section.launch')}
+          </h2>
+          <Field
+            label={t('form.launch.openClientLabel')}
+            hint={t('form.launch.openClientHint')}
+            className="max-w-xl"
+          >
+            <Select
+              value={form.openClient}
+              disabled={submitting}
+              onChange={(event) =>
+                patch({ openClient: event.target.value as OpenClient })
+              }
+            >
+              <option value="browser">{t('form.launch.browser')}</option>
+              <option value="desktop_app" disabled>
+                {t('form.launch.clientDesktop')}
+              </option>
+              <option value="desktopApp" disabled>
+                {t('form.launch.clientDesktop')}
+              </option>
+              <option value="embedded" disabled>
+                {t('form.launch.clientEmbedded')}
+              </option>
+              <option value="none">{t('form.launch.none')}</option>
+            </Select>
+          </Field>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.launch.disabledHint')}
+          </p>
+          <div className="flex flex-col gap-1">
+            <Checkbox
+              label={t('form.launch.buildIfMissing')}
+              inputProps={{
+                checked: form.buildIfMissing,
+                disabled: submitting,
+                onChange: (event) =>
+                  patch({ buildIfMissing: event.target.checked }),
+              }}
+            />
+            <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+              {t('form.launch.buildIfMissingHint')}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Checkbox
+              label={t('form.launch.workspaceLink')}
+              inputProps={{
+                checked: form.workspaceLink,
+                disabled: submitting,
+                onChange: (event) =>
+                  patch({ workspaceLink: event.target.checked }),
+              }}
+            />
+            <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+              {t('form.launch.workspaceLinkHint')}
+            </p>
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">
+            {t('form.section.server')}
+          </h2>
+          <Field
+            label={t('form.server.portLabel')}
+            hint={serverPortHint}
+            error={serverPortError}
+            className="max-w-[14rem]"
+          >
+            <Input
+              mono
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder={
+                imageDocument.data?.server.port != null
+                  ? String(imageDocument.data.server.port)
+                  : t('form.server.portPlaceholder')
+              }
+              value={form.serverPort}
+              disabled={submitting}
+              onChange={(event) => patch({ serverPort: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('form.server.credentialLabel')}
+            hint={`${t('form.server.credentialHint')} ${credentialHint}`}
+            className="max-w-xl"
+          >
+            <Select
+              value={form.credentialRef}
+              disabled={submitting}
+              onChange={(event) =>
+                patch({
+                  credentialRef: event.target.value as CredentialRef,
+                })
+              }
+            >
+              <option value="keyring">
+                {t('form.server.credential.keyring')}
+              </option>
+              <option value="memory">
+                {t('form.server.credential.memory')}
+              </option>
+              <option value="file">{t('form.server.credential.file')}</option>
+            </Select>
+          </Field>
+          {form.credentialRef === 'file' ? (
+            <p
+              role="alert"
+              className="m-0 max-w-[70ch] rounded-sm border border-warning bg-surface-2 p-3 text-sm text-warning"
+            >
+              {t('form.server.fileWarning')}
+            </p>
+          ) : null}
+        </section>
+
+        {submitError ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="m-0 text-md font-medium text-danger">
+              {t('form.saveFailed')}
+            </p>
+            <ErrorCard error={submitError} />
+          </div>
+        ) : null}
+
+        {!canSubmit && !submitting ? (
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.fixBeforeSave')}
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!canSubmit}
+            loading={submitting}
+          >
+            {submitting ? t('form.saving') : t('form.save')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={submitting}
+            onClick={() => void navigate({ to: '/runs' })}
+          >
+            {t('form.cancel')}
+          </Button>
+        </div>
+      </form>
+
+      {picker ? (
+        <FolderPicker
+          key={
+            picker.kind === 'primary' ? 'primary' : `additional-${picker.id}`
+          }
+          open
+          initialPath={pickerInitialPath}
+          onClose={() => setPicker(null)}
+          onChoose={(path) => {
+            if (picker.kind === 'primary') {
+              patch({ primaryPath: path })
+            } else {
+              setForm((previous) =>
+                previous === null
+                  ? previous
+                  : {
+                      ...previous,
+                      additional: previous.additional.map((item) =>
+                        item.id === picker.id ? { ...item, path } : item,
+                      ),
+                    },
+              )
+            }
+            setPicker(null)
+          }}
+        />
+      ) : null}
+    </section>
+  )
+}

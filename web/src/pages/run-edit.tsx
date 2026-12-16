@@ -1,0 +1,79 @@
+// Страница правки профиля запуска (SC-04, FR-PRF-02, FR-PRF-06):
+// маршрут /runs/$id — форма профиля и блок пароля сервера.
+
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
+
+import { ApiError } from '@/shared/api'
+import { PasswordBlock } from '@/features/runs/PasswordBlock'
+import { ProfileForm } from '@/features/runs/ProfileForm'
+import { profileErrorBody } from '@/features/runs/error-body'
+import { useProfile } from '@/features/runs/use-profiles'
+import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
+import { Button } from '@/shared/ui/button'
+
+export function RunEditPage() {
+  const { t } = useTranslation('runs')
+  const { id } = useParams({ from: '/runs/$id' })
+  const navigate = useNavigate()
+  const profile = useProfile(id)
+
+  if (profile.isPending) {
+    return (
+      <section aria-label={t('form.editTitle', { title: id })}>
+        <LoadingState label={t('form.loading')} />
+      </section>
+    )
+  }
+
+  if (profile.isError) {
+    const notFound =
+      profile.error instanceof ApiError &&
+      profile.error.body.code === 'profile.not_found'
+    if (notFound) {
+      return (
+        <EmptyState
+          title={t('form.notFound')}
+          hint={t('form.notFoundHint', { id })}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void navigate({ to: '/runs' })
+              }}
+            >
+              {t('form.toList')}
+            </Button>
+          }
+        />
+      )
+    }
+    return (
+      <section className="flex flex-col gap-3">
+        <Link
+          to="/runs"
+          className="self-start text-sm underline underline-offset-2 hover:text-fg-muted"
+        >
+          {t('form.back')}
+        </Link>
+        <p className="m-0 text-md font-medium">{t('form.loadFailed')}</p>
+        <ErrorCard error={profileErrorBody(profile.error)} />
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          onClick={() => void profile.refetch()}
+        >
+          {t('list.retry')}
+        </Button>
+      </section>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <ProfileForm profileId={id} initial={profile.data.profile} />
+      <PasswordBlock profileId={id} />
+    </div>
+  )
+}

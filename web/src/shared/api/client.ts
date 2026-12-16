@@ -35,6 +35,7 @@ import type {
   CurrentLibraryOut,
   DocumentEnvelope,
   DocumentSummary,
+  FileNode,
   LibraryCreateRequest,
   LibraryOut,
   LogPage,
@@ -122,6 +123,8 @@ export interface SbxApi
   removeLibrary(id: string): Promise<void>
   /** Текущая библиотека: свойства, манифест и счётчики сущностей */
   currentLibrary(): Promise<CurrentLibraryOut>
+  /** Дерево файлов текущей библиотеки (GET /library/files) */
+  libraryFiles(): Promise<FileNode>
   /** Исходник файла библиотеки: groups/<имя>.yaml, images/<имя>.yaml */
   libraryFileSource(path: string): Promise<SourceFile>
   /** Синхронная проверка всех файлов библиотеки (FR-LIB-05) */
@@ -510,6 +513,12 @@ export function createHttpApi(): SbxApi {
     async currentLibrary() {
       return unwrap<CurrentLibraryOut>(() =>
         client.GET('/api/v1/library', REQUEST_INIT),
+      )
+    },
+
+    async libraryFiles() {
+      return unwrap<FileNode>(() =>
+        client.GET('/api/v1/library/files', REQUEST_INIT),
       )
     },
 
