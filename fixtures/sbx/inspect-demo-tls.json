@@ -1,0 +1,19 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "inspect",
+    "demo-tls",
+    "--format",
+    "json"
+  ],
+  "exitCode": 0,
+  "durationMs": 120,
+  "stdout": "{\n  \"id\": \"0b0b7e77-6a8d-4f79-9e6f-0d8f1a2b3c4d\",\n  \"created_at\": \"2026-12-13T21:57:23+07:00\",\n  \"name\": \"demo-tls\",\n  \"agent\": \"shell\",\n  \"kits\": [],\n  \"state\": \"running\",\n  \"created_version\": \"v0.56.0\",\n  \"image\": \"docker.io/library/demo-shell:1.0.0\",\n  \"image_digest\": \"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\n  \"workspace\": \"C:\\\\Users\\\\User\\\\Documents\\\\sbx-workspaces\\\\demo-tls\",\n  \"network\": \"demo-tls\",\n  \"network_policy\": {\n    \"scope\": \"sandbox\"\n  },\n  \"detached\": true,\n  \"mcp_gateway\": false,\n  \"mcp_mode\": \"\",\n  \"runtime_mounts\": [],\n  \"sessions\": 0,\n  \"daemon_version\": \"v0.56.0\",\n  \"daemon_uptime\": \"1h\",\n  \"host_mounts\": [],\n  \"working_dir\": \"\",\n  \"effective_working_dir\": \"/home/agent\"\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-14T16:44:21Z",
+  "redactions": [
+    "home",
+    "ip"
+  ]
+}
