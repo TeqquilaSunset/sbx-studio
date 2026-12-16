@@ -61,6 +61,11 @@ function toErrorBody(error: unknown): ErrorBody {
 
 type ActionKind = 'set' | 'remove'
 
+/** Сбрасывает мутацию записи ключа: её переменные с значением не остаются в кеше мутаций. */
+function dropSetMutation(mutation: { reset: () => void }): void {
+  queueMicrotask(() => mutation.reset())
+}
+
 export function SecretsPage() {
   const { t, i18n } = useTranslation(['environment', 'common'])
   const queryClient = useQueryClient()
@@ -125,11 +130,14 @@ export function SecretsPage() {
       setScope('global')
       setValue('')
       setAttempted(false)
+      // Кеш мутаций держал бы значение до сборки мусора: запрос отправлен - сбрасываем
+      dropSetMutation(setMutation)
     },
     onError: (error) => {
       setActionKind('set')
       setOperation(null)
       setActionError(toErrorBody(error))
+      dropSetMutation(setMutation)
     },
   })
 
