@@ -146,7 +146,8 @@
     "build": "Build image",
     "disabledHint": "Tar import ships in the next update package",
     "buildHint": "The build opens on a separate screen: four stages, a live log and checks.",
-    "buildUnavailable": "The library has no images — create an image in the Images section"
+    "buildUnavailable": "The library has no images — create an image in the Images section",
+    "tarImportHint": "The tar import opens on the Distribution screen"
   },
   "onboarding.step_unknown": "Unknown wizard step: {{step}}",
   "onboarding.policy_not_applied": "The global policy is not deny-all: mode {{mode}}",

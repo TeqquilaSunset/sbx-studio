@@ -734,11 +734,14 @@ export function ImageStep({
   step,
   onDefer,
   onOpenBuild,
+  onOpenTarImport,
 }: {
   step: OnboardingStepView
   onDefer: () => void
   /** Перейти на экран сборки первого образа библиотеки */
   onOpenBuild: (imageId: string) => void
+  /** Перейти на экран «Раздача» к импорту тара */
+  onOpenTarImport: () => void
 }) {
   const { t } = useTranslation('onboarding')
   const data = readImageData(step.data)
@@ -761,7 +764,11 @@ export function ImageStep({
         {hint}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" disabled title={t('image.disabledHint')}>
+        <Button
+          variant="secondary"
+          title={t('image.tarImportHint')}
+          onClick={onOpenTarImport}
+        >
           {t('image.tarImport')}
         </Button>
         <Button
