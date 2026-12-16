@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
@@ -218,6 +220,47 @@ async def test_remove_immutable_rule_fails_with_code(tmp_path: Path) -> None:
     assert done.error is not None
     assert done.error.code == "network.rule_immutable"
     assert ("rm", "kit-1", "dotnet10") not in client.calls
+
+
+class BlockingClient(StubClient):
+    """Команда правила висит, пока её не отменят через хост cancel_active."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.started = threading.Event()
+        self.release = threading.Event()
+
+    def policy_allow(
+        self,
+        resources: Sequence[str],
+        *,
+        sandbox: str | None = None,
+        protocol: str | None = None,
+    ) -> str:
+        self.calls.append(("allow", list(resources), sandbox))
+        del protocol
+        self.started.set()
+        self.release.wait(5)
+        return "stopped"
+
+    def cancel_active(self) -> int:
+        self.cancelled += 1
+        self.release.set()
+        return 1
+
+
+async def test_cancel_stops_running_rule_command(tmp_path: Path) -> None:
+    client = BlockingClient()
+    service, engine = _service(tmp_path, client)
+    op = service.submit_rule(sandbox="dotnet10", decision="allow", resources=["example.com:443"])
+    try:
+        assert await asyncio.to_thread(client.started.wait, 3)
+        assert engine.cancel(op.id) is not None
+        done = await engine.wait_terminal(op.id, timeout=5)
+    finally:
+        client.release.set()
+    assert done.status is OperationStatus.INTERRUPTED
+    assert client.cancelled >= 1
 
 
 async def test_remove_missing_rule_fails_with_code(tmp_path: Path) -> None:
