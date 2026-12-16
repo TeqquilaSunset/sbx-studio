@@ -316,7 +316,9 @@ def main() -> int:
             port, headers, "/onboarding/library", method="POST", body={"path": str(library_dir)}
         )
         print("стартовая библиотека:", code, json.dumps(body, ensure_ascii=False)[:200])
-        if code != 201:
+        # Повторный запуск в тот же каталог: библиотека уже есть — это не ошибка.
+        existing = code == 409 and isinstance(body, dict) and "already_exists" in json.dumps(body)
+        if code != 201 and not existing:
             return 1
 
         code, pre = api(port, headers, f"/images/{image}/preflight", method="POST")
