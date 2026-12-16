@@ -208,6 +208,8 @@ function buildRouteTree() {
   const sandboxDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/sandboxes/$name',
+    validateSearch: (search: Record<string, unknown>): { tab?: string } =>
+      typeof search['tab'] === 'string' ? { tab: search['tab'] } : {},
     component: SandboxDetailPage,
   })
 

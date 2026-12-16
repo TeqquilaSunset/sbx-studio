@@ -14,11 +14,13 @@ import type {
   ErrorBody,
   Operation,
   SandboxCertificates,
+  TlsCheckRequest,
 } from '../contracts'
 import type { paths } from '../schema'
 import {
   immediateMockOperation,
   type MockOperationRunner,
+  type MockOperationStepSpec,
 } from '../mock/mock-operation'
 
 export type {
@@ -30,6 +32,7 @@ export type {
   SandboxCertificate,
   SandboxCertificateRequest,
   SandboxCertificates,
+  TlsCheckRequest,
 } from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
@@ -48,6 +51,8 @@ export interface CertificatesApi {
   installCertificate(sandbox: string, name: string): Promise<Operation>
   /** Удалить сертификат из песочницы (`cert.uninstall`) */
   uninstallCertificate(sandbox: string, name: string): Promise<Operation>
+  /** Проверить TLS провайдера по шагам (`cert.tls_check`) */
+  tlsCheck(sandbox: string, provider: string): Promise<Operation>
 }
 
 export interface CertificatesHttpDeps {
@@ -127,6 +132,17 @@ export function createHttpCertificatesApi({
         client.DELETE('/api/v1/sandboxes/{name}/certificates/{cert_name}', {
           ...REQUEST_INIT,
           params: { path: { name: sandbox, cert_name: name } },
+        }),
+      )
+    },
+
+    tlsCheck(sandbox, provider) {
+      const body: TlsCheckRequest = { provider }
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/sandboxes/{name}/tls-check', {
+          ...REQUEST_INIT,
+          params: { path: { name: sandbox } },
+          body,
         }),
       )
     },
@@ -325,6 +341,10 @@ export function createMockCertificatesApi(
       async uninstallCertificate() {
         throw mockCertificateError()
       },
+
+      async tlsCheck(sandbox, provider) {
+        return mockTlsCheck(sandbox, provider, () => false, runOperation)
+      },
     }
   }
 
@@ -510,7 +530,190 @@ export function createMockCertificatesApi(
         ...(failure === undefined ? {} : { failure }),
       })
     },
+
+    async tlsCheck(sandbox, provider) {
+      return mockTlsCheck(
+        sandbox,
+        provider,
+        (name) => installed.get(sandbox)?.has(name) === true,
+        runOperation,
+      )
+    },
   }
+}
+
+interface MockTlsProvider {
+  endpoint: string
+  host: string
+  port: number
+  scheme: string
+  certificate: string | null
+}
+
+const MOCK_TLS_PROVIDERS: Record<string, MockTlsProvider> = {
+  'demo-cloud': {
+    endpoint: 'https://api.demo-cloud.test/v1',
+    host: 'api.demo-cloud.test',
+    port: 443,
+    scheme: 'https',
+    certificate: 'demo-ca',
+  },
+  'demo-local': {
+    endpoint: 'http://localhost:11434/v1',
+    host: 'localhost',
+    port: 11434,
+    scheme: 'http',
+    certificate: null,
+  },
+}
+
+function mockTlsCheck(
+  sandbox: string,
+  provider: string,
+  installed: (name: string) => boolean,
+  runOperation: MockOperationRunner,
+): Operation {
+  const known = MOCK_TLS_PROVIDERS[provider]
+  const endpoint = known?.endpoint ?? `https://${provider}.test/v1`
+  const host = known?.host ?? `${provider}.test`
+  const scheme = known?.scheme ?? 'https'
+  const port = known?.port ?? (scheme === 'https' ? 443 : 80)
+  const certificate = known?.certificate ?? null
+  const base = {
+    type: 'cert.tls_check',
+    title: {
+      code: 'op.cert.tls_check',
+      params: { provider, sandbox } as Record<string, string>,
+    },
+    object: sandbox,
+    queueClass: null,
+  }
+  if (scheme !== 'https') {
+    return runOperation({
+      ...base,
+      steps: [
+        {
+          id: 'check',
+          title: 'step.tls.check',
+          detail: { provider, endpoint, host, port, scheme },
+        },
+        ...['resolve', 'host', 'rule', 'sandbox', 'chain', 'agent'].map(
+          (id): MockOperationStepSpec => ({
+            id,
+            title: `step.tls.${id}`,
+            status: 'skipped',
+            detail: { reason: 'not_https' },
+          }),
+        ),
+        {
+          id: 'verdict',
+          title: 'step.tls.verdict',
+          status: 'failed',
+          detail: {
+            verdict: 'not_https',
+            chainVerifiedAt: null,
+            hostTrusted: null,
+            sandboxOk: null,
+            ruleGranted: null,
+            certificate: null,
+          },
+        },
+      ],
+    })
+  }
+  const fixSandbox = certificate !== null && !installed(certificate)
+  const steps: MockOperationStepSpec[] = [
+    {
+      id: 'check',
+      title: 'step.tls.check',
+      detail: { provider, endpoint, host, port, scheme },
+    },
+    {
+      id: 'resolve',
+      title: 'step.tls.resolve',
+      detail: { resolved: true, addresses: ['192.0.2.10'] },
+    },
+    {
+      id: 'host',
+      title: 'step.tls.host',
+      detail: {
+        ok: true,
+        trusted: true,
+        subject: `CN=${host}`,
+        issuer: 'CN=sbx-studio Demo CA',
+        notAfter: '2126-11-21T02:56:54.000Z',
+        fingerprint: MOCK_CERTIFICATE.chain?.[0]?.fingerprint ?? '',
+        daysLeft: 36500,
+      },
+    },
+    {
+      id: 'rule',
+      title: 'step.tls.rule',
+      detail: {
+        granted: true,
+        resource: `${host}:${port}`,
+        source: 'rule',
+      },
+    },
+    fixSandbox
+      ? {
+          id: 'sandbox',
+          title: 'step.tls.sandbox',
+          status: 'failed',
+          detail: {
+            ok: false,
+            reason: 'issuer_untrusted',
+            verifyCode: 20,
+            message: 'unable to get local issuer certificate (20)',
+          },
+        }
+      : {
+          id: 'sandbox',
+          title: 'step.tls.sandbox',
+          detail: { ok: true, httpCode: 200 },
+        },
+    {
+      id: 'chain',
+      title: 'step.tls.chain',
+      detail: {
+        proxy: 'gateway.docker.internal:3128',
+        directIssuer: `CN=${host}`,
+        proxyIssuer: `CN=${host}`,
+        same: true,
+      },
+    },
+    fixSandbox
+      ? {
+          id: 'agent',
+          title: 'step.tls.agent',
+          status: 'failed',
+          detail: {
+            ok: false,
+            reason: 'issuer_untrusted',
+            code: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+            message: 'unable to get local issuer certificate',
+          },
+        }
+      : {
+          id: 'agent',
+          title: 'step.tls.agent',
+          detail: { ok: true, httpCode: 200 },
+        },
+    {
+      id: 'verdict',
+      title: 'step.tls.verdict',
+      status: fixSandbox ? 'failed' : 'succeeded',
+      detail: {
+        verdict: fixSandbox ? 'fix_sandbox' : 'ok',
+        chainVerifiedAt: 'sandbox',
+        hostTrusted: true,
+        sandboxOk: !fixSandbox,
+        ruleGranted: true,
+        certificate: fixSandbox ? certificate : null,
+      },
+    },
+  ]
+  return runOperation({ ...base, steps })
 }
 
 function certNameInvalid(name: string): boolean {

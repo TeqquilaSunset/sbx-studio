@@ -787,6 +787,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{name}/tls-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tls Check */
+        post: operations["tls_check_api_v1_sandboxes__name__tls_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images/{image_id}/env": {
         parameters: {
             query?: never;
@@ -3402,6 +3419,17 @@ export interface components {
             ticket: string;
         };
         /**
+         * TlsCheckRequest
+         * @description Тело POST /sandboxes/{name}/tls-check: имя провайдера библиотеки.
+         */
+        TlsCheckRequest: {
+            /**
+             * Provider
+             * @default
+             */
+            provider: string;
+        };
+        /**
          * ToolEntry
          * @description Инструмент каталога: описание формы, параметры и выпуски для выбора.
          */
@@ -4981,6 +5009,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tls_check_api_v1_sandboxes__name__tls_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TlsCheckRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

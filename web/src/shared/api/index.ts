@@ -30,6 +30,7 @@ export type {
   SandboxCertificate,
   SandboxCertificateRequest,
   SandboxCertificates,
+  TlsCheckRequest,
   TarPassport,
   TarView,
   TemplateImportBody,
