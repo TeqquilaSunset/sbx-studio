@@ -73,6 +73,20 @@ describe('createMockCertificatesApi', () => {
       )
     }
   })
+
+  it('проверка TLS в демо даёт вердикт fix_sandbox с сертификатом', async () => {
+    const api = createMockCertificatesApi()
+
+    const operation = await api.tlsCheck('demo', 'demo-cloud')
+
+    expect(operation.type).toBe('cert.tls_check')
+    expect(operation.status).toBe('succeeded')
+    const verdict = operation.steps?.find((step) => step.id === 'verdict')
+    expect(verdict?.detail).toMatchObject({
+      verdict: 'fix_sandbox',
+      certificate: 'demo-ca',
+    })
+  })
 })
 
 interface CallResult {
@@ -137,6 +151,7 @@ describe('createHttpCertificatesApi', () => {
     await api.sandboxCertificates('demo')
     await api.installCertificate('demo', 'corp-ca')
     await api.uninstallCertificate('demo', 'corp-ca')
+    await api.tlsCheck('demo', 'corp')
 
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       'GET /api/v1/certificates',
@@ -146,6 +161,7 @@ describe('createHttpCertificatesApi', () => {
       'GET /api/v1/sandboxes/{name}/certificates',
       'POST /api/v1/sandboxes/{name}/certificates',
       'DELETE /api/v1/sandboxes/{name}/certificates/{cert_name}',
+      'POST /api/v1/sandboxes/{name}/tls-check',
     ])
     expect(calls[1]?.init?.params).toEqual({ path: { name: 'corp-ca' } })
     expect(calls[2]?.init?.body).toEqual({
@@ -159,5 +175,7 @@ describe('createHttpCertificatesApi', () => {
     expect(calls[6]?.init?.params).toEqual({
       path: { name: 'demo', cert_name: 'corp-ca' },
     })
+    expect(calls[7]?.init?.params).toEqual({ path: { name: 'demo' } })
+    expect(calls[7]?.init?.body).toEqual({ provider: 'corp' })
   })
 })

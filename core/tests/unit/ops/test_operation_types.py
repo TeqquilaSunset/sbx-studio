@@ -44,6 +44,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "provider.switch",
         "cert.install",
         "cert.uninstall",
+        "cert.tls_check",
         "cert.check",
         "dist.publish",
         "dist.copy",
@@ -65,6 +66,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
     implemented = [spec.name for spec in registry.implemented()]
     assert implemented == [
         "cert.install",
+        "cert.tls_check",
         "cert.uninstall",
         "image.build",
         "image.export",

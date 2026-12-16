@@ -4,7 +4,7 @@
 // операцией cert.install и удаление операцией cert.uninstall. Остановленная
 // песочница не поднимается; в демо меняющие действия скрыты с пояснением.
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -28,6 +28,8 @@ import { Dialog } from '@/shared/ui/dialog'
 import { Field } from '@/shared/ui/field'
 import { Select } from '@/shared/ui/select'
 import { StatusBadge } from '@/shared/ui/status-badge'
+
+import { TlsCheckPanel } from './TlsCheckPanel'
 
 const ISSUE_NAMESPACES = ['certificates', 'common']
 
@@ -161,19 +163,18 @@ export function SandboxCertificatesTab({
     uninstallMutation.mutate(target.name)
   }
 
+  let body: ReactNode
   if (query.isPending) {
-    return <LoadingState label={t('sandboxTab.loading')} />
-  }
-  if (query.isError) {
+    body = <LoadingState label={t('sandboxTab.loading')} />
+  } else if (query.isError) {
     if (
       query.error instanceof ApiError &&
       query.error.status === 503 &&
       query.error.body.code === 'system.no_sbx'
     ) {
-      return <EnvironmentNotice kind="no_sbx" />
-    }
-    if (query.error instanceof ApiError) {
-      return (
+      body = <EnvironmentNotice kind="no_sbx" />
+    } else if (query.error instanceof ApiError) {
+      body = (
         <div className="flex flex-col items-start gap-2">
           <ErrorCard error={query.error.body} />
           <Button
@@ -185,306 +186,316 @@ export function SandboxCertificatesTab({
           </Button>
         </div>
       )
+    } else {
+      body = (
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="m-0 text-sm text-danger">
+            {t('sandboxTab.loadFailed')}
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void query.refetch()}
+          >
+            {t('common:actions.retry')}
+          </Button>
+        </div>
+      )
     }
-    return (
-      <div className="flex flex-col items-start gap-2">
-        <p role="alert" className="m-0 text-sm text-danger">
-          {t('sandboxTab.loadFailed')}
-        </p>
-        <Button
-          variant="secondary"
+  } else {
+    const data = query.data
+    const builtin = data?.builtin ?? []
+    const manual = data?.manual ?? []
+    const currentOperation = tracked.current ?? operation
+    const successText =
+      currentOperation?.status === 'succeeded' && successMeta
+        ? action === 'install'
+          ? t('sandboxTab.installSuccess', {
+              name: successMeta.name,
+              sandbox,
+            })
+          : t('sandboxTab.uninstallSuccess', {
+              name: successMeta.name,
+              sandbox,
+            })
+        : undefined
+
+    const renderCertificate = (entry: SandboxCertificate) => {
+      const dateText = certificateDate(entry, lang, (key, options) =>
+        options === undefined ? t(key) : t(key, options),
+      )
+      const subject = entry.certificate?.chain?.[0]?.subject
+      return (
+        <div className="flex min-w-0 flex-col">
+          <span className="sbx-mono text-sm break-all">{entry.name}</span>
+          {subject ? (
+            <span className="sbx-muted text-sm break-all">{subject}</span>
+          ) : null}
+          {dateText ? (
+            <span className="sbx-muted text-sm">{dateText}</span>
+          ) : null}
+        </div>
+      )
+    }
+
+    body = (
+      <>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="m-0 text-lg font-medium">{t('sandboxTab.title')}</h2>
+          {data ? (
+            <span className="sbx-muted text-sm">
+              {t('sandboxTab.installedCount', {
+                count: formatNumber(data.installedCount, { lang }),
+              })}
+            </span>
+          ) : null}
+          {!stopped && !demo ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!running}
+              onClick={openInstall}
+            >
+              {t('sandboxTab.install')}
+            </Button>
+          ) : null}
+        </div>
+
+        {stopped ? (
+          <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
+            {t('sandboxTab.stopped', { name: sandbox })}
+          </p>
+        ) : null}
+        {demo ? (
+          <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
+            {t('sandboxTab.demo')}
+          </p>
+        ) : null}
+
+        {actionError ? (
+          <ApiErrorCard
+            title={
+              action === 'install'
+                ? t('sandboxTab.installFailed')
+                : t('sandboxTab.uninstallFailed')
+            }
+            error={actionError}
+            namespaces={ISSUE_NAMESPACES}
+          />
+        ) : null}
+
+        {currentOperation ? (
+          <OperationSummary
+            operation={currentOperation}
+            successText={successText}
+          />
+        ) : null}
+
+        <section className="flex flex-col gap-2">
+          <h3 className="m-0 text-md font-medium">
+            {t('sandboxTab.builtinTitle')}
+          </h3>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('sandboxTab.builtinHint')}
+          </p>
+          {builtin.length === 0 ? (
+            <p className="sbx-muted m-0 text-sm">
+              {t('sandboxTab.builtinEmpty')}
+            </p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {builtin.map((entry) => (
+                <li
+                  key={entry.name}
+                  className="flex flex-wrap items-center gap-3 rounded-xs border border-border-subtle p-2"
+                >
+                  {renderCertificate(entry)}
+                  <StatusBadge tone="neutral" variant="pill">
+                    {t('sandboxTab.builtinBadge')}
+                  </StatusBadge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h3 className="m-0 text-md font-medium">
+            {t('sandboxTab.manualTitle')}
+          </h3>
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('sandboxTab.manualHint')}
+          </p>
+          {manual.length === 0 ? (
+            <p className="sbx-muted m-0 text-sm">
+              {t('sandboxTab.manualEmpty')}
+            </p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {manual.map((entry) => (
+                <li
+                  key={entry.name}
+                  className="flex flex-wrap items-center gap-3 rounded-xs border border-border-subtle p-2"
+                >
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    {renderCertificate(entry)}
+                    <StatusBadge tone="warning" variant="pill">
+                      {t('sandboxTab.manualBadge')}
+                    </StatusBadge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {entry.temporary ? (
+                      imageId ? (
+                        <Link
+                          to="/images"
+                          search={{ image: imageId }}
+                          className="text-sm underline underline-offset-2 hover:text-fg-muted"
+                        >
+                          {t('sandboxTab.includeInImage')}
+                        </Link>
+                      ) : (
+                        <Link
+                          to="/images"
+                          className="text-sm underline underline-offset-2 hover:text-fg-muted"
+                        >
+                          {t('sandboxTab.includeInImage')}
+                        </Link>
+                      )
+                    ) : null}
+                    {!stopped && !demo ? (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        disabled={uninstallMutation.isPending}
+                        onClick={() => setUninstallTarget(entry)}
+                      >
+                        {t('actions.delete')}
+                      </Button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <Dialog
+          open={installOpen}
+          onClose={() => {
+            if (installMutation.isPending) return
+            setInstallOpen(false)
+            setInstallError(null)
+          }}
+          title={t('sandboxTab.installTitle', { sandbox })}
           size="sm"
-          onClick={() => void query.refetch()}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setInstallOpen(false)
+                  setInstallError(null)
+                }}
+                disabled={installMutation.isPending}
+              >
+                {t('sandboxTab.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                type="submit"
+                form="sandbox-cert-install-form"
+                loading={installMutation.isPending}
+                disabled={choice === ''}
+              >
+                {t('sandboxTab.submitInstall')}
+              </Button>
+            </>
+          }
         >
-          {t('common:actions.retry')}
-        </Button>
-      </div>
-    )
-  }
+          <form
+            id="sandbox-cert-install-form"
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              submitInstall()
+            }}
+          >
+            <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+              {t('sandboxTab.installHint')}
+            </p>
+            {storeCertificates.isPending ? (
+              <LoadingState label={t('loading')} />
+            ) : storeCertificates.isError ? (
+              storeCertificates.error instanceof ApiError ? (
+                <ErrorCard error={storeCertificates.error.body} />
+              ) : (
+                <p role="alert" className="m-0 text-sm text-danger">
+                  {t('loadFailed')}
+                </p>
+              )
+            ) : storeList.length === 0 ? (
+              <EmptyState
+                title={t('sandboxTab.noStoreCerts')}
+                hint={t('sandboxTab.noStoreCertsHint')}
+              />
+            ) : (
+              <Field
+                label={t('sandboxTab.selectLabel')}
+                hint={t('sandboxTab.selectHint')}
+                error={
+                  installAttempted && choice === ''
+                    ? t('sandboxTab.selectRequired')
+                    : undefined
+                }
+              >
+                <Select
+                  value={choice}
+                  onChange={(event) => setInstallChoice(event.target.value)}
+                >
+                  {storeList.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {installError ? (
+              <ApiErrorCard
+                title={t('sandboxTab.installFailed')}
+                error={installError}
+                namespaces={ISSUE_NAMESPACES}
+              />
+            ) : null}
+          </form>
+        </Dialog>
 
-  const data = query.data
-  const builtin = data?.builtin ?? []
-  const manual = data?.manual ?? []
-  const currentOperation = tracked.current ?? operation
-  const successText =
-    currentOperation?.status === 'succeeded' && successMeta
-      ? action === 'install'
-        ? t('sandboxTab.installSuccess', {
-            name: successMeta.name,
+        <ConfirmDialog
+          open={uninstallTarget !== null}
+          onClose={() => setUninstallTarget(null)}
+          onConfirm={confirmUninstall}
+          destructive
+          title={t('sandboxTab.uninstallTitle', {
+            name: uninstallTarget?.name ?? '',
             sandbox,
-          })
-        : t('sandboxTab.uninstallSuccess', {
-            name: successMeta.name,
-            sandbox,
-          })
-      : undefined
-
-  const renderCertificate = (entry: SandboxCertificate) => {
-    const dateText = certificateDate(entry, lang, (key, options) =>
-      options === undefined ? t(key) : t(key, options),
-    )
-    const subject = entry.certificate?.chain?.[0]?.subject
-    return (
-      <div className="flex min-w-0 flex-col">
-        <span className="sbx-mono text-sm break-all">{entry.name}</span>
-        {subject ? (
-          <span className="sbx-muted text-sm break-all">{subject}</span>
-        ) : null}
-        {dateText ? (
-          <span className="sbx-muted text-sm">{dateText}</span>
-        ) : null}
-      </div>
+          })}
+          description={t('sandboxTab.uninstallDescription')}
+          consequences={[
+            t('sandboxTab.uninstallConsequence', {
+              name: uninstallTarget?.name ?? '',
+              sandbox,
+            }),
+          ]}
+          confirmLabel={t('sandboxTab.uninstallConfirm')}
+        />
+      </>
     )
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="m-0 text-lg font-medium">{t('sandboxTab.title')}</h2>
-        {data ? (
-          <span className="sbx-muted text-sm">
-            {t('sandboxTab.installedCount', {
-              count: formatNumber(data.installedCount, { lang }),
-            })}
-          </span>
-        ) : null}
-        {!stopped && !demo ? (
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={!running}
-            onClick={openInstall}
-          >
-            {t('sandboxTab.install')}
-          </Button>
-        ) : null}
-      </div>
-
-      {stopped ? (
-        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('sandboxTab.stopped', { name: sandbox })}
-        </p>
-      ) : null}
-      {demo ? (
-        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('sandboxTab.demo')}
-        </p>
-      ) : null}
-
-      {actionError ? (
-        <ApiErrorCard
-          title={
-            action === 'install'
-              ? t('sandboxTab.installFailed')
-              : t('sandboxTab.uninstallFailed')
-          }
-          error={actionError}
-          namespaces={ISSUE_NAMESPACES}
-        />
-      ) : null}
-
-      {currentOperation ? (
-        <OperationSummary
-          operation={currentOperation}
-          successText={successText}
-        />
-      ) : null}
-
-      <section className="flex flex-col gap-2">
-        <h3 className="m-0 text-md font-medium">
-          {t('sandboxTab.builtinTitle')}
-        </h3>
-        <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-          {t('sandboxTab.builtinHint')}
-        </p>
-        {builtin.length === 0 ? (
-          <p className="sbx-muted m-0 text-sm">
-            {t('sandboxTab.builtinEmpty')}
-          </p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {builtin.map((entry) => (
-              <li
-                key={entry.name}
-                className="flex flex-wrap items-center gap-3 rounded-xs border border-border-subtle p-2"
-              >
-                {renderCertificate(entry)}
-                <StatusBadge tone="neutral" variant="pill">
-                  {t('sandboxTab.builtinBadge')}
-                </StatusBadge>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h3 className="m-0 text-md font-medium">
-          {t('sandboxTab.manualTitle')}
-        </h3>
-        <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-          {t('sandboxTab.manualHint')}
-        </p>
-        {manual.length === 0 ? (
-          <p className="sbx-muted m-0 text-sm">{t('sandboxTab.manualEmpty')}</p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {manual.map((entry) => (
-              <li
-                key={entry.name}
-                className="flex flex-wrap items-center gap-3 rounded-xs border border-border-subtle p-2"
-              >
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                  {renderCertificate(entry)}
-                  <StatusBadge tone="warning" variant="pill">
-                    {t('sandboxTab.manualBadge')}
-                  </StatusBadge>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {entry.temporary ? (
-                    imageId ? (
-                      <Link
-                        to="/images"
-                        search={{ image: imageId }}
-                        className="text-sm underline underline-offset-2 hover:text-fg-muted"
-                      >
-                        {t('sandboxTab.includeInImage')}
-                      </Link>
-                    ) : (
-                      <Link
-                        to="/images"
-                        className="text-sm underline underline-offset-2 hover:text-fg-muted"
-                      >
-                        {t('sandboxTab.includeInImage')}
-                      </Link>
-                    )
-                  ) : null}
-                  {!stopped && !demo ? (
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      disabled={uninstallMutation.isPending}
-                      onClick={() => setUninstallTarget(entry)}
-                    >
-                      {t('actions.delete')}
-                    </Button>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <Dialog
-        open={installOpen}
-        onClose={() => {
-          if (installMutation.isPending) return
-          setInstallOpen(false)
-          setInstallError(null)
-        }}
-        title={t('sandboxTab.installTitle', { sandbox })}
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setInstallOpen(false)
-                setInstallError(null)
-              }}
-              disabled={installMutation.isPending}
-            >
-              {t('sandboxTab.cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="sandbox-cert-install-form"
-              loading={installMutation.isPending}
-              disabled={choice === ''}
-            >
-              {t('sandboxTab.submitInstall')}
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="sandbox-cert-install-form"
-          className="flex flex-col gap-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            submitInstall()
-          }}
-        >
-          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-            {t('sandboxTab.installHint')}
-          </p>
-          {storeCertificates.isPending ? (
-            <LoadingState label={t('loading')} />
-          ) : storeCertificates.isError ? (
-            storeCertificates.error instanceof ApiError ? (
-              <ErrorCard error={storeCertificates.error.body} />
-            ) : (
-              <p role="alert" className="m-0 text-sm text-danger">
-                {t('loadFailed')}
-              </p>
-            )
-          ) : storeList.length === 0 ? (
-            <EmptyState
-              title={t('sandboxTab.noStoreCerts')}
-              hint={t('sandboxTab.noStoreCertsHint')}
-            />
-          ) : (
-            <Field
-              label={t('sandboxTab.selectLabel')}
-              hint={t('sandboxTab.selectHint')}
-              error={
-                installAttempted && choice === ''
-                  ? t('sandboxTab.selectRequired')
-                  : undefined
-              }
-            >
-              <Select
-                value={choice}
-                onChange={(event) => setInstallChoice(event.target.value)}
-              >
-                {storeList.map((item) => (
-                  <option key={item.name} value={item.name}>
-                    {item.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-          {installError ? (
-            <ApiErrorCard
-              title={t('sandboxTab.installFailed')}
-              error={installError}
-              namespaces={ISSUE_NAMESPACES}
-            />
-          ) : null}
-        </form>
-      </Dialog>
-
-      <ConfirmDialog
-        open={uninstallTarget !== null}
-        onClose={() => setUninstallTarget(null)}
-        onConfirm={confirmUninstall}
-        destructive
-        title={t('sandboxTab.uninstallTitle', {
-          name: uninstallTarget?.name ?? '',
-          sandbox,
-        })}
-        description={t('sandboxTab.uninstallDescription')}
-        consequences={[
-          t('sandboxTab.uninstallConsequence', {
-            name: uninstallTarget?.name ?? '',
-            sandbox,
-          }),
-        ]}
-        confirmLabel={t('sandboxTab.uninstallConfirm')}
-      />
+      {body}
+      <TlsCheckPanel sandbox={sandbox} state={state} />
     </div>
   )
 }

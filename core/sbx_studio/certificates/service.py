@@ -13,6 +13,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
+from sbx_studio.certificates.host_probe import Connector, Resolver
 from sbx_studio.certificates.models import (
     CertificateDetail,
     CertificateUsage,
@@ -22,16 +23,18 @@ from sbx_studio.certificates.models import (
 )
 from sbx_studio.certificates.operations import run_install, run_uninstall
 from sbx_studio.certificates.parse import ParsedCertificate, load_certificate_bytes
+from sbx_studio.certificates.tls_operations import run_tls_check
 from sbx_studio.distribution.operations import (
     image_template_reference,
     sandbox_uses_template,
     template_uses_image,
 )
-from sbx_studio.library.models import Image
+from sbx_studio.library.models import Image, Provider
 from sbx_studio.library.service import DOCUMENT_NAME_PATTERN, Library, LibraryService
 from sbx_studio.library.validate import DIR_BY_KIND
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
+from sbx_studio.providers.service import provider_models
 from sbx_studio.sandboxes.image import library_images, matching_library_images
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import CERT_FILE_PREFIX, CERT_FILE_SUFFIX
@@ -56,10 +59,15 @@ class CertificateService:
         engine: OperationEngine,
         library: LibraryService,
         client: SbxApi | None,
+        *,
+        resolver: Resolver | None = None,
+        connector: Connector | None = None,
     ) -> None:
         self._engine = engine
         self._library = library
         self._client = client
+        self._resolver = resolver
+        self._connector = connector
 
     @property
     def engine(self) -> OperationEngine:
@@ -73,10 +81,34 @@ class CertificateService:
     def client(self) -> SbxApi | None:
         return self._client
 
+    @property
+    def resolver(self) -> Resolver | None:
+        """Разрешитель имени для проверки TLS на хосте (тесты подставляют подделку)."""
+        return self._resolver
+
+    @property
+    def connector(self) -> Connector | None:
+        """Соединитель TLS для проверки на хосте (тесты подставляют подделку)."""
+        return self._connector
+
     def require_client(self) -> SbxApi:
         if self._client is None:
             raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
         return self._client
+
+    def find_provider(self, name: str) -> Provider:
+        """Провайдер библиотеки по имени; нет — ``tls.provider_not_found``."""
+        bound = self._library.current()
+        for provider_name, model in provider_models(bound):
+            if provider_name == name:
+                return model
+        raise CodeError(
+            ErrorBody(
+                code="tls.provider_not_found",
+                params={"value": name},
+                technical=f"provider {name} not found in library",
+            )
+        )
 
     # --- проверка имени и загрузка -------------------------------------------------
 
@@ -258,6 +290,20 @@ class CertificateService:
             title=Localized(
                 code="op.cert.uninstall",
                 params={"name": certificate_name, "sandbox": sandbox},
+            ),
+            object=sandbox,
+        )
+
+    def submit_tls_check(self, sandbox: str, provider_name: str) -> Operation:
+        """Подать операцию ``cert.tls_check`` (объект — песочница)."""
+        self.require_client()
+        self.find_provider(provider_name)
+        return self._engine.submit(
+            lambda ctx: run_tls_check(ctx, self, sandbox, provider_name),
+            type="cert.tls_check",
+            title=Localized(
+                code="op.cert.tls_check",
+                params={"provider": provider_name, "sandbox": sandbox},
             ),
             object=sandbox,
         )

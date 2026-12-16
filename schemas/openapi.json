@@ -1934,6 +1934,55 @@
         }
       }
     },
+    "/api/v1/sandboxes/{name}/tls-check": {
+      "post": {
+        "summary": "Tls Check",
+        "operationId": "tls_check_api_v1_sandboxes__name__tls_check_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TlsCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{image_id}/env": {
       "get": {
         "summary": "Read Image Env",
@@ -8521,6 +8570,19 @@
         ],
         "title": "TicketRequest",
         "description": "Тело обмена билета: билет из фрагмента адреса."
+      },
+      "TlsCheckRequest": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TlsCheckRequest",
+        "description": "Тело POST /sandboxes/{name}/tls-check: имя провайдера библиотеки."
       },
       "ToolEntry": {
         "properties": {

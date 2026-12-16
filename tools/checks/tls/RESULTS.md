@@ -81,3 +81,29 @@ issuerTrusted: true}`, `{restarted: true}`).
 Сертификат хранилища удалён через API, профиль — через API, песочница —
 `sbx rm --force`, добавленные шаблоны — `sbx template rm --force`; служба хоста
 и ядро остановлены, файлы ключей стенда удалены. Шаблонов 19, как до пробы.
+
+## Проверка через приложение (17.12.2026)
+
+Операция `cert.tls_check` (`POST /api/v1/sandboxes/{имя}/tls-check`) на том же
+стенде и на публичном адресе; скрипт — `tools/checks/tls/run_app.py`
+(`uv run --project core python -u tools/checks/tls/run_app.py <каталог данных>`).
+Песочница — из шаблона образа `opencode`, агент `opencode`. Провайдеры
+библиотеки: `probe-public` (`https://example.com/`) и `probe-tls-local`
+(`https://host.docker.internal:18443/v1` — служба стенда; центр на хосте не
+доверен, хранилище ОС не трогается). Одна проверка — 2,1–4,2 с.
+
+| № | Условие | Вердикт | Шаги |
+|---|---|---|---|
+| 1 | публичный адрес, правила нет | `fix_network` | имя разрешается (8.6.112.7, 8.47.69.7); хост доверяет (`CN=example.com`, Cloudflare, 68 дней); правило не выдано; из песочницы 403 (curl и Node — `policy`) |
+| 2 | публичный адрес, правило `example.com:443` | `ok` | из песочницы 200 (curl, Node); издатель через прокси и напрямую одинаковый — `chainVerifiedAt: sandbox` |
+| 3 | служба стенда, правила нет | `fix_host` | хост не доверяет: результат 20, субъект и издатель прочитаны (`CN=sbx-studio Probe TLS CA`); правило не выдано; curl — код 60 «no alternative certificate subject name matches target hostname», Node — `ERR_TLS_CERT_ALTNAME_INVALID` |
+| 4 | служба стенда, правило `localhost:18443` | `fix_host` | правило выдано (`source: rule` — `localhost:<порт>` подошёл для `host.docker.internal`); curl — результат 20, Node — `UNABLE_TO_VERIFY_LEAF_SIGNATURE`; издатель через прокси (`gateway.docker.internal:3128`) и напрямую одинаковый |
+| 5 | то же после `cert.install` | `fix_host` | из песочницы 200 (curl, Node); на хосте центр по-прежнему не доверен — вердикт про хост |
+
+Что найдено пробой и исправлено до слияния: шаг «агент» считал ответ 403
+успехом (теперь, как у curl, — `policy`); при вердикте `fix_host` не
+предлагался сертификат, хотя в песочнице не хватало именно его (теперь
+`certificate` заполняется, панель показывает кнопку установки рядом с
+инструкцией для хоста). Без правила прямое соединение `openssl s_client` не
+проходит (имя разрешает прокси) — шаг `chain` пропускается с причиной
+`direct_failed`, это не ошибка проверки.

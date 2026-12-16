@@ -103,6 +103,8 @@
   "certificate.verify_failed": "Сертификат «{{name}}» не подтвердился в песочнице «{{sandbox}}» — проверьте установку",
   "certificate.not_installed": "Сертификат «{{name}}» не установлен в песочнице «{{sandbox}}»",
   "provider.not_found": "Провайдер «{{value}}» не найден в библиотеке",
+  "tls.provider_not_found": "Провайдер «{{value}}» не найден в библиотеке",
+  "tls.endpoint_invalid": "Адрес провайдера «{{provider}}» не подходит: «{{endpoint}}» — нужны схема, хост и порт",
   "provider.default_model_unknown": "Модель по умолчанию «{{value}}» отсутствует среди моделей провайдера",
   "store.endpoint_invalid": "Адрес хранилища не подходит: «{{value}}» — host или host:порт",
   "store.unused_username": "Имя пользователя задано при анонимном входе — поле лишнее",
