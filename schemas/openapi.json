@@ -2652,6 +2652,312 @@
           }
         }
       }
+    },
+    "/api/v1/profiles": {
+      "get": {
+        "summary": "List Profiles",
+        "operationId": "list_profiles_api_v1_profiles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProfileView"
+                  },
+                  "type": "array",
+                  "title": "Response List Profiles Api V1 Profiles Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Profile",
+        "operationId": "create_profile_api_v1_profiles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}": {
+      "get": {
+        "summary": "Read Profile",
+        "operationId": "read_profile_api_v1_profiles__profile_id__get",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Profile",
+        "operationId": "update_profile_api_v1_profiles__profile_id__put",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Profile",
+        "operationId": "delete_profile_api_v1_profiles__profile_id__delete",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/password/ensure": {
+      "post": {
+        "summary": "Ensure Password",
+        "operationId": "ensure_password_api_v1_profiles__profile_id__password_ensure_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/password": {
+      "get": {
+        "summary": "Show Password",
+        "operationId": "show_password_api_v1_profiles__profile_id__password_get",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordValue"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Replace Password",
+        "operationId": "replace_password_api_v1_profiles__profile_id__password_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PasswordReplaceBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2946,6 +3252,14 @@
         "type": "object",
         "title": "CheckResult",
         "description": "Строка ``check-result <id> <pass|fail|skip> <detail>`` сценария проверок."
+      },
+      "CredentialRef": {
+        "type": "string",
+        "enum": [
+          "keyring",
+          "memory",
+          "file"
+        ]
       },
       "CurrentLibraryOut": {
         "properties": {
@@ -4118,6 +4432,16 @@
         "title": "OnboardingView",
         "description": "Ответ мастера: состояние, первый незавершённый шаг и все шаги по порядку."
       },
+      "OpenClient": {
+        "type": "string",
+        "enum": [
+          "browser",
+          "desktop_app",
+          "desktopApp",
+          "embedded",
+          "none"
+        ]
+      },
       "Operation": {
         "properties": {
           "id": {
@@ -4303,6 +4627,81 @@
         },
         "type": "object"
       },
+      "PasswordInfo": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PasswordSource"
+          },
+          "generated": {
+            "type": "boolean",
+            "title": "Generated"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Localized"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "generated"
+        ],
+        "title": "PasswordInfo",
+        "description": "Итог генерации или замены пароля сервера (без значения)."
+      },
+      "PasswordReplaceBody": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PasswordReplaceBody",
+        "description": "Тело замены пароля: новое значение; без значения пароль генерируется."
+      },
+      "PasswordSource": {
+        "type": "string",
+        "enum": [
+          "keyring",
+          "memory",
+          "file"
+        ]
+      },
+      "PasswordValue": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PasswordSource"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "source"
+        ],
+        "title": "PasswordValue",
+        "description": "Значение пароля сервера для показа и копирования."
+      },
       "PolicyLogView": {
         "properties": {
           "allowed": {
@@ -4473,6 +4872,511 @@
         ],
         "title": "PreflightReport",
         "description": "Предпроверка перед сборкой: что будет скачано и чего не хватает (FR-IMG-08)."
+      },
+      "Profile": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schema",
+            "default": 1
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+            "title": "Id",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "default": ""
+          },
+          "imageVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageversion"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/ProfileSandbox"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "launch": {
+            "$ref": "#/components/schemas/ProfileLaunch"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ProfileServer-Output"
+          },
+          "autostart": {
+            "type": "boolean",
+            "title": "Autostart",
+            "default": false
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Profile",
+        "description": "Профиль запуска `profiles/<id>.yaml` (5.3)."
+      },
+      "ProfileDesktopApp": {
+        "properties": {
+          "exe": {
+            "type": "string",
+            "title": "Exe",
+            "default": ""
+          },
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Args"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Env"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileDesktopApp",
+        "description": "Шаблон запуска клиента OpenCode Desktop."
+      },
+      "ProfileLaunch": {
+        "properties": {
+          "buildIfMissing": {
+            "type": "boolean",
+            "title": "Buildifmissing",
+            "default": true
+          },
+          "openClient": {
+            "$ref": "#/components/schemas/OpenClient",
+            "default": "browser"
+          },
+          "desktopApp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileDesktopApp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspaceLink": {
+            "type": "boolean",
+            "title": "Workspacelink",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileLaunch",
+        "description": "Действия после запуска песочницы."
+      },
+      "ProfilePort": {
+        "properties": {
+          "sandbox": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Sandbox"
+          },
+          "host": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Host"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sandbox",
+          "host"
+        ],
+        "title": "ProfilePort",
+        "description": "Публикация порта песочницы на `127.0.0.1`."
+      },
+      "ProfileRequest": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schema",
+            "default": 1
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "default": ""
+          },
+          "imageVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageversion"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/ProfileSandbox"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "launch": {
+            "$ref": "#/components/schemas/ProfileLaunch"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ProfileServer-Input"
+          },
+          "autostart": {
+            "type": "boolean",
+            "title": "Autostart",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileRequest",
+        "description": "Тело POST/PUT: поля профиля без служебных `createdAt`/`updatedAt`.\n\nИдентификатор проверяет служба: пустой даёт `profile.id_invalid` с\nпричиной `required`, неверный формат — тот же код с параметром `id`."
+      },
+      "ProfileResources": {
+        "properties": {
+          "cpus": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpus"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileResources",
+        "description": "Ресурсы песочницы; `None` — значения по умолчанию `sbx`."
+      },
+      "ProfileSandbox": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SandboxMode",
+            "default": "server"
+          },
+          "workspaces": {
+            "$ref": "#/components/schemas/ProfileWorkspaces"
+          },
+          "resources": {
+            "$ref": "#/components/schemas/ProfileResources"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Env"
+          },
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/ProfilePort"
+            },
+            "type": "array",
+            "title": "Ports"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillsMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clone": {
+            "type": "boolean",
+            "title": "Clone",
+            "default": false
+          },
+          "ephemeral": {
+            "type": "boolean",
+            "title": "Ephemeral",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileSandbox",
+        "description": "Параметры песочницы профиля."
+      },
+      "ProfileServer-Input": {
+        "properties": {
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65535.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "credentialRef": {
+            "$ref": "#/components/schemas/CredentialRef",
+            "default": "keyring"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileServer",
+        "description": "Сервер агента: порт и место хранения пароля.\n\n`password` в ответы и дампы модели не попадает (`exclude=True`); хранилище\nпрофиля читает атрибут напрямую и пишет его в файл только для `file`."
+      },
+      "ProfileServer-Output": {
+        "properties": {
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65535.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "credentialRef": {
+            "$ref": "#/components/schemas/CredentialRef",
+            "default": "keyring"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileServer",
+        "description": "Сервер агента: порт и место хранения пароля.\n\n`password` в ответы и дампы модели не попадает (`exclude=True`); хранилище\nпрофиля читает атрибут напрямую и пишет его в файл только для `file`."
+      },
+      "ProfileView": {
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SandboxState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile"
+        ],
+        "title": "ProfileView",
+        "description": "Профиль и его живые факты: состояние песочницы и адрес сервера."
+      },
+      "ProfileWorkspace": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "readOnly": {
+            "type": "boolean",
+            "title": "Readonly",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ProfileWorkspace",
+        "description": "Дополнительная папка песочницы и её путь внутри песочницы."
+      },
+      "ProfileWorkspaces": {
+        "properties": {
+          "primary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary"
+          },
+          "additional": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileWorkspace"
+            },
+            "type": "array",
+            "title": "Additional"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileWorkspaces",
+        "description": "Рабочие папки профиля: основная и дополнительные."
       },
       "Progress": {
         "properties": {
@@ -4932,6 +5836,14 @@
         "title": "SandboxInfo",
         "description": "Подробности песочницы (``sbx inspect ИМЯ --format json``)."
       },
+      "SandboxMode": {
+        "type": "string",
+        "enum": [
+          "server",
+          "terminal",
+          "none"
+        ]
+      },
       "SandboxPortRequest": {
         "properties": {
           "sandboxPort": {
@@ -4999,6 +5911,31 @@
         "type": "object",
         "title": "SandboxRemoveRequest",
         "description": "Тело POST /sandboxes/{name}/remove: подтверждение имени и признак силы."
+      },
+      "SandboxState": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "agent"
+        ],
+        "title": "SandboxState",
+        "description": "Живое состояние песочницы профиля из `sbx ls`."
       },
       "SandboxStopRequest": {
         "properties": {
@@ -5526,6 +6463,14 @@
         "type": "object",
         "title": "SettingsPatch",
         "description": "Частичное обновление настроек; неизвестные поля отклоняются."
+      },
+      "SkillsMode": {
+        "type": "string",
+        "enum": [
+          "off",
+          "readonly",
+          "readwrite"
+        ]
       },
       "SourceFile": {
         "properties": {

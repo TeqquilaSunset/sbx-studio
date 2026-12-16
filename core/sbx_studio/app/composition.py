@@ -46,6 +46,7 @@ from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
 from sbx_studio.app.pipeline_part import build_pipeline_part
+from sbx_studio.app.profiles_part import build_profiles_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
     HttpAssetFetcher,
@@ -457,6 +458,9 @@ def compose(
         library=library,
     )
 
+    # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
+    profiles = build_profiles_part(state, client=client)
+
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
@@ -548,6 +552,7 @@ def compose(
             onboarding.router,
             pipeline.router,
             dist.router,
+            profiles.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -661,6 +666,7 @@ def _versioned_routers(
     onboarding: APIRouter,
     pipeline: APIRouter,
     dist: APIRouter,
+    profiles: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары.
@@ -694,4 +700,6 @@ def _versioned_routers(
     versioned.include_router(pipeline, prefix=API_VERSION_PREFIX)
     # Часть «Шаблоны и тары»: списки, удаление, экспорт, импорт.
     versioned.include_router(dist, prefix=API_VERSION_PREFIX)
+    # Часть «Профили запуска»: список, карточка, правка, пароль сервера.
+    versioned.include_router(profiles, prefix=API_VERSION_PREFIX)
     return [versioned]

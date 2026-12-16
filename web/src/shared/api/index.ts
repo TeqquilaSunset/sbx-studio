@@ -63,6 +63,12 @@ export type {
   OperationProgress,
   OperationStatus,
   OperationStep,
+  PasswordInfo,
+  PasswordSource,
+  PasswordValue,
+  Profile,
+  ProfileRequest,
+  ProfileView,
   Params,
   ReleaseEntry,
   RenderManifest,
@@ -75,6 +81,7 @@ export type {
   SandboxInfo,
   SandboxPortRequest,
   SandboxRemoveRequest,
+  SandboxState,
   SandboxSummary,
   SandboxUpdatedData,
   SbxEvent,
@@ -122,6 +129,7 @@ export type {
 } from './domains/network-rules'
 export type { DistributionApi } from './domains/distribution'
 export type { PipelineApi } from './domains/pipeline'
+export type { ProfilesApi } from './domains/profiles'
 export type { SandboxesApi } from './domains/sandboxes'
 export {
   mergeOperation,

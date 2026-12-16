@@ -193,5 +193,11 @@
   "cli.template_save_running.cause": "Шаблон снимается только с остановленной песочницы",
   "cli.template_save_running.action": "Остановите песочницу (команда sbx stop) и повторите экспорт шаблона",
   "cli.policy_already_initialized.cause": "Глобальная политика уже инициализирована: команда sbx policy init работает только один раз",
-  "cli.policy_already_initialized.action": "Для смены режима выполните sbx policy reset --force (удалит локальные правила песочниц и перезапустит демона), затем sbx policy init <режим>"
+  "cli.policy_already_initialized.action": "Для смены режима выполните sbx policy reset --force (удалит локальные правила песочниц и перезапустит демона), затем sbx policy init <режим>",
+  "profile.id_invalid": "Неверный идентификатор профиля: нужны 2-63 символа из латинских букв в нижнем регистре, цифр и дефисов",
+  "profile.not_found": "Профиль «{{id}}» не найден",
+  "profile.already_exists": "Профиль «{{id}}» уже существует",
+  "profile.file_invalid": "Файл профиля «{{id}}» не читается: {{reason}}",
+  "profile.password_missing": "Пароль сервера для профиля «{{id}}» не задан — сгенерируйте его",
+  "profile.keyring_unavailable": "Хранилище учётных данных ОС недоступно — пароль сервера хранится только в памяти до перезапуска приложения"
 }
