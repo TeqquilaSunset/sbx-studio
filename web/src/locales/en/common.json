@@ -199,5 +199,15 @@
   "profile.already_exists": "Profile “{{id}}” already exists",
   "profile.file_invalid": "Profile file “{{id}}” cannot be read: {{reason}}",
   "profile.password_missing": "The server password for profile “{{id}}” is not set — generate it",
-  "profile.keyring_unavailable": "The OS credential store is unavailable — the server password is kept in memory only until the app restarts"
+  "profile.keyring_unavailable": "The OS credential store is unavailable — the server password is kept in memory only until the app restarts",
+  "launch.folder_not_found": "Profile workspace folder not found: {{path}}",
+  "launch.template_missing": "Neither template {{reference}} nor tar for image {{image}} version {{version}} is available",
+  "launch.hint.build": "Build the image in the Images section — the template appears after a successful build",
+  "launch.sandbox_not_running": "Sandbox did not reach the running state (now: {{state}})",
+  "launch.rules_incomplete": "Image network rules were not fully granted: {{missing}} host(s) missing",
+  "launch.server_not_ready": "Agent server did not respond at {{address}} within 60 seconds",
+  "launch.hint.service_status": "Check the agent service with: sbx exec {{name}} -- opencode service status",
+  "launch.server_port_mismatch": "The sandbox is running with server port {{current}}, while the profile says {{port}}",
+  "launch.hint.restart_sandbox": "Stop the sandbox and launch the profile again: the server port is set before the server starts",
+  "launch.server_port_unsupported": "Server port {{port}} cannot be set for an agent of kind “{{kind}}”"
 }

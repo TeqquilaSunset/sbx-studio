@@ -71,6 +71,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "policy.apply",
         "policy.rule",
         "policy.rule.remove",
+        "profile.launch",
         "sandbox.create",
         "sandbox.remove",
         "sandbox.start",

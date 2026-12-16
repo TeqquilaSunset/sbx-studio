@@ -13,6 +13,7 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.sandboxes.environment import DEFAULT_NO_PROXY
 from sbx_studio.sandboxes.operations import SYSTEM_SANDBOX_AGENT, SYSTEM_SANDBOX_NAME
 from sbx_studio.sandboxes.service import SandboxService
 from sbx_studio.sbx.client import SbxApi
@@ -282,7 +283,13 @@ async def test_create_success_hides_env_values_from_log(tmp_path: Path) -> None:
             "template": "docker.io/library/demo:1.0.0",
             "agent": "shell",
             "workspaces": [str(workspace)],
-            "env": {"API_KEY": marker, "B": "b-value"},
+            # Исключения прокси с адресом привязки ядро добавляет само (CH-09).
+            "env": {
+                "API_KEY": marker,
+                "B": "b-value",
+                "NO_PROXY": DEFAULT_NO_PROXY,
+                "no_proxy": DEFAULT_NO_PROXY,
+            },
             "cpus": 2,
             "memory": "1g",
             "publish": ["127.0.0.1:14096:4096/tcp"],
@@ -556,3 +563,24 @@ async def test_remove_not_removed_fails_verify(tmp_path: Path) -> None:
     assert done.error is not None
     assert done.error.code == "sandbox.not_removed"
     assert done.error.params == {"name": "demo"}
+
+
+async def test_create_keeps_user_proxy_exceptions(tmp_path: Path) -> None:
+    """Свои NO_PROXY/no_proxy не перекрываются, задан один - второй повторяет его."""
+    client = StubClient()
+    service, engine, _ = _service(tmp_path, client)
+    op = service.submit_create("lower", env={"NO_PROXY": "localhost,0.0.0.0"})
+    done = await engine.wait_terminal(op.id)
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.create_calls[0]["env"] == {
+        "NO_PROXY": "localhost,0.0.0.0",
+        "no_proxy": "localhost,0.0.0.0",
+    }
+
+    op = service.submit_create("upper", env={})
+    done = await engine.wait_terminal(op.id)
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.create_calls[1]["env"] == {
+        "NO_PROXY": DEFAULT_NO_PROXY,
+        "no_proxy": DEFAULT_NO_PROXY,
+    }

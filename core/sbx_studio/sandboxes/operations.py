@@ -20,6 +20,7 @@ from pydantic import JsonValue
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
+from sbx_studio.sandboxes.environment import with_proxy_exceptions
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import (
     SANDBOX_NAME_MAX,
@@ -174,6 +175,11 @@ async def run_create(
     # в её журнале и теле ошибки (NFR-SEC-07); сама строка команды не пишется.
     for value in env.values():
         ctx.secret(value)
+    # Исключения прокси с адресом привязки — как у запуска профиля: без них
+    # хук автостарта сервера агента ждёт прокси при каждом входе в оболочку (CH-09).
+    create_env = with_proxy_exceptions(env)
+    for value in create_env.values():
+        ctx.secret(value)
 
     await checkpoint(ctx)
     ctx.step("check", _step_title("check"), StepStatus.RUNNING)
@@ -247,8 +253,7 @@ async def run_create(
         options["agent"] = agent
     if workspaces:
         options["workspaces"] = list(workspaces)
-    if env:
-        options["env"] = dict(env)
+    options["env"] = create_env
     if cpus is not None:
         options["cpus"] = cpus
     if memory is not None:

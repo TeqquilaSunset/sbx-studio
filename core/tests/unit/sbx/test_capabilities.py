@@ -213,6 +213,21 @@ class _StubClient:
     def unpublish_port(self, name: str, spec: str, *, on_output: Any = None) -> list[PortMapping]:
         raise NotImplementedError
 
+    def wake_agent(self, sandbox: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def set_agent_password(self, sandbox: str, value: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def set_agent_server_port(self, sandbox: str, port: int, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def agent_server_port(self, sandbox: str, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def link_workspace(self, sandbox: str, target: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

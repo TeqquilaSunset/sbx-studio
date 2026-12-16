@@ -42,6 +42,7 @@ from sbx_studio.app.demo import (
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
 from sbx_studio.app.distribution_part import build_distribution_part
+from sbx_studio.app.launch_part import build_launch_part
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
@@ -461,6 +462,15 @@ def compose(
     # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
     profiles = build_profiles_part(state, client=client)
 
+    # Часть «Запуск профиля» (пакет 2.4): операция profile.launch.
+    launch = build_launch_part(
+        state,
+        profiles=profiles.service,
+        engine=engine,
+        client=client,
+        library=library,
+    )
+
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
@@ -553,6 +563,7 @@ def compose(
             pipeline.router,
             dist.router,
             profiles.router,
+            launch.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -667,9 +678,11 @@ def _versioned_routers(
     pipeline: APIRouter,
     dist: APIRouter,
     profiles: APIRouter,
+    launch: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
-    вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары.
+    вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
+    профили и запуск профиля.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -702,4 +715,6 @@ def _versioned_routers(
     versioned.include_router(dist, prefix=API_VERSION_PREFIX)
     # Часть «Профили запуска»: список, карточка, правка, пароль сервера.
     versioned.include_router(profiles, prefix=API_VERSION_PREFIX)
+    # Часть «Запуск профиля»: операция profile.launch.
+    versioned.include_router(launch, prefix=API_VERSION_PREFIX)
     return [versioned]

@@ -27,6 +27,7 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.sandboxes import ports as sandbox_ports
+from sbx_studio.sandboxes.environment import DEFAULT_NO_PROXY
 from sbx_studio.sandboxes.ports import PortCheck
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import (
@@ -286,7 +287,11 @@ def test_create_returns_202_and_env_secret_not_in_log(tmp_path: Path) -> None:
                 "template": "docker.io/library/demo:1.0.0",
                 "agent": "shell",
                 "workspaces": [str(workspace)],
-                "env": {"API_KEY": marker},
+                "env": {
+                    "API_KEY": marker,
+                    "NO_PROXY": DEFAULT_NO_PROXY,
+                    "no_proxy": DEFAULT_NO_PROXY,
+                },
                 "cpus": 2,
                 "memory": "1g",
                 "publish": ["127.0.0.1:14096:4096/tcp"],

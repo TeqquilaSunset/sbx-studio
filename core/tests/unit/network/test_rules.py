@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from sbx_studio.network.rules import (
     conflicting_rules,
+    denied_resources,
+    granted_resources,
     rule_applied,
     sandbox_rules,
 )
@@ -111,3 +113,43 @@ def test_rule_applied_collects_resources_across_rules() -> None:
     assert rule_applied(policy, "dotnet10", "allow", ["b.example:443"]) is True
     assert rule_applied(policy, "dotnet10", "deny", both) is False
     assert rule_applied(policy, "dotnet10", "allow", ["a.example:443", "c.example:443"]) is False
+
+
+def test_granted_resources_counts_local_and_global_allow() -> None:
+    """Повторно не выдаются ни уже разрешённые песочнице, ни покрытые глобальным allow."""
+    policy = PolicyRules(
+        rules=[
+            rule("local-a", resources=["a.example:443"]),
+            rule("global-all", sandbox_id=None, resources=["b.example:443"]),
+            rule("default-deny", decision="deny", sandbox_id=None, resources=["**"]),
+            rule("fs", decision="allow", sandbox_id=None, resource_type="filesystem:read"),
+        ]
+    )
+    hosts = ["a.example:443", "b.example:443", "c.example:443"]
+    assert granted_resources(policy, "dotnet10", hosts) == {
+        "a.example:443",
+        "b.example:443",
+    }
+    assert granted_resources(policy, "other", hosts) == {"b.example:443"}
+
+
+def test_granted_resources_wildcard_global_allow_covers_everything() -> None:
+    policy = PolicyRules(rules=[rule("global-all", sandbox_id=None, resources=["**"])])
+    assert granted_resources(policy, "any", ["a.example:443", "b.example"]) == {
+        "a.example:443",
+        "b.example",
+    }
+
+
+def test_denied_resources_only_local_deny_of_the_sandbox() -> None:
+    policy = PolicyRules(
+        rules=[
+            rule("deny-a", decision="deny", resources=["a.example:443"]),
+            rule("deny-other", decision="deny", resources=["b.example:443"], sandbox_id="other"),
+            rule("global-deny", decision="deny", sandbox_id=None, resources=["**"]),
+            rule("allow-c", resources=["c.example:443"]),
+        ]
+    )
+    hosts = ["a.example:443", "b.example:443", "c.example:443"]
+    assert denied_resources(policy, "dotnet10", hosts) == {"a.example:443"}
+    assert denied_resources(policy, "other", hosts) == {"b.example:443"}

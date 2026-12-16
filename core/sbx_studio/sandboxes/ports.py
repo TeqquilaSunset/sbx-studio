@@ -61,14 +61,17 @@ async def check_port(
     *,
     timeout: float = PORT_CHECK_TIMEOUT_S,
     transport: httpx.AsyncBaseTransport | None = None,
+    path: str = "/",
 ) -> PortCheck:
-    """Запрос ``http://127.0.0.1:<hostPort>/`` без системного прокси.
+    """Запрос ``http://127.0.0.1:<hostPort><путь>`` без системного прокси.
 
     Ответ любого HTTP-кода означает, что порт доступен (``reachable=True`` и
     код ответа); отказ соединения или таймаут — ``reachable=False`` и причина.
-    ``transport`` — точка подмены для тестов (``httpx.MockTransport``).
+    ``transport`` — точка подмены для тестов (``httpx.MockTransport``);
+    ``path`` — маршрут проверки (по умолчанию корень).
     """
-    url = f"http://{LOCAL_HOST}:{host_port}/"
+    suffix = path if path.startswith("/") else f"/{path}"
+    url = f"http://{LOCAL_HOST}:{host_port}{suffix}"
     if transport is not None:
         client = httpx.AsyncClient(
             transport=transport,

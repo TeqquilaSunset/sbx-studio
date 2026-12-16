@@ -12,9 +12,12 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
+
+from pydantic import JsonValue
 
 from sbx_studio.distribution.passport import (
     checksum_path_for,
@@ -27,6 +30,7 @@ from sbx_studio.distribution.passport import (
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
+from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -59,6 +63,15 @@ _TEMPLATE_STEPS = {
 
 def _title(code: str) -> Localized:
     return Localized(code=code)
+
+
+@dataclass(frozen=True, slots=True)
+class TarInspection:
+    """Итог проверки файла тара перед загрузкой шаблона."""
+
+    path: Path
+    checksum_verified: bool
+    passport: TarPassport | None
 
 
 # --- чистые помощники шаблонов ----------------------------------------------
@@ -349,14 +362,11 @@ async def _sbx_version(ctx: OperationContext, service: DistributionService) -> s
 # --- импорт тара -------------------------------------------------------------
 
 
-async def run_load(ctx: OperationContext, service: DistributionService, path_text: str) -> None:
-    client = service.require_client()
-    await checkpoint(ctx)
-    ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.RUNNING)
+async def inspect_tar_for_load(ctx: OperationContext, path_text: str) -> TarInspection:
+    """Проверяет тар и сумму (если рядом есть). Ошибки: tar.not_found, tar.checksum_mismatch."""
     path = Path(path_text)
     if not path.is_absolute() or not path.name.endswith(".tar") or not path.is_file():
         await ctx.log(f"tar file not found: {path_text}", level=LogLevel.ERROR)
-        ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.FAILED)
         raise CodeError(
             ErrorBody(
                 code="tar.not_found",
@@ -373,12 +383,6 @@ async def run_load(ctx: OperationContext, service: DistributionService, path_tex
             await ctx.log(
                 f"checksum mismatch for {path.name}: expected {expected or 'none'}, got {actual}",
                 level=LogLevel.ERROR,
-            )
-            ctx.step(
-                "check",
-                _title(_DIST_STEPS["check"]),
-                StepStatus.FAILED,
-                detail={"expected": expected, "actual": actual},
             )
             raise CodeError(
                 ErrorBody(
@@ -398,39 +402,30 @@ async def run_load(ctx: OperationContext, service: DistributionService, path_tex
                 f"passport {passport_path.name} is unreadable; ignored",
                 level=LogLevel.WARNING,
             )
-    ctx.step(
-        "check",
-        _title(_DIST_STEPS["check"]),
-        StepStatus.SUCCEEDED,
-        detail={"checksum": checksum_verified, "passport": passport is not None},
+    return TarInspection(
+        path=path,
+        checksum_verified=checksum_verified,
+        passport=passport,
     )
-    await checkpoint(ctx)
-    ctx.step("load", _title(_DIST_STEPS["load"]), StepStatus.RUNNING)
-    try:
-        await call_cli(ctx, client, client.template_load, path_text)
-    except SbxError:
-        ctx.step("load", _title(_DIST_STEPS["load"]), StepStatus.FAILED)
-        raise
-    ctx.step("load", _title(_DIST_STEPS["load"]), StepStatus.SUCCEEDED)
-    await checkpoint(ctx)
-    ctx.step("verify", _title(_DIST_STEPS["verify"]), StepStatus.RUNNING)
-    expected_reference = (
-        passport.template
-        if passport is not None and passport.template
-        else expected_template_from_tar_name(path.name)
-    )
-    if expected_reference is None:
-        await ctx.log(
-            f"cannot determine template reference from tar name {path.name}; verification skipped",
-            level=LogLevel.WARNING,
-        )
-        ctx.step(
-            "verify",
-            _title(_DIST_STEPS["verify"]),
-            StepStatus.SKIPPED,
-            detail={"reason": "name"},
-        )
-        return
+
+
+def expected_reference_for(inspection: TarInspection) -> str | None:
+    """Ссылка шаблона по паспорту или имени тара; не определяется — None."""
+    passport = inspection.passport
+    if passport is not None and passport.template:
+        return passport.template
+    return expected_template_from_tar_name(inspection.path.name)
+
+
+async def load_template_tar(ctx: OperationContext, client: SbxApi, path_text: str) -> None:
+    """Загружает тар в хранилище шаблонов командой sbx template load."""
+    await call_cli(ctx, client, client.template_load, path_text)
+
+
+async def verify_template_loaded(
+    ctx: OperationContext, client: SbxApi, expected_reference: str
+) -> None:
+    """Сверяет появление шаблона после загрузки; иначе template.not_loaded."""
     templates = await call_cli(ctx, client, client.list_all_templates)
     if not any(
         template_reference(template.repository, template.tag) == expected_reference
@@ -440,12 +435,6 @@ async def run_load(ctx: OperationContext, service: DistributionService, path_tex
             f"template {expected_reference} is not in the sbx store after load",
             level=LogLevel.ERROR,
         )
-        ctx.step(
-            "verify",
-            _title(_DIST_STEPS["verify"]),
-            StepStatus.FAILED,
-            detail={"reference": expected_reference},
-        )
         raise CodeError(
             ErrorBody(
                 code="template.not_loaded",
@@ -453,6 +442,66 @@ async def run_load(ctx: OperationContext, service: DistributionService, path_tex
                 technical=f"template {expected_reference} is missing after load",
             )
         )
+
+
+async def run_load(ctx: OperationContext, service: DistributionService, path_text: str) -> None:
+    client = service.require_client()
+    await checkpoint(ctx)
+    ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.RUNNING)
+    try:
+        inspection = await inspect_tar_for_load(ctx, path_text)
+    except CodeError as error:
+        detail: dict[str, JsonValue] | None = None
+        if error.body.code == "tar.checksum_mismatch":
+            detail = {
+                "expected": error.body.params.get("expected", ""),
+                "actual": error.body.params.get("actual", ""),
+            }
+        ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.FAILED, detail=detail)
+        raise
+    ctx.step(
+        "check",
+        _title(_DIST_STEPS["check"]),
+        StepStatus.SUCCEEDED,
+        detail={
+            "checksum": inspection.checksum_verified,
+            "passport": inspection.passport is not None,
+        },
+    )
+    await checkpoint(ctx)
+    ctx.step("load", _title(_DIST_STEPS["load"]), StepStatus.RUNNING)
+    try:
+        await load_template_tar(ctx, client, path_text)
+    except SbxError:
+        ctx.step("load", _title(_DIST_STEPS["load"]), StepStatus.FAILED)
+        raise
+    ctx.step("load", _title(_DIST_STEPS["load"]), StepStatus.SUCCEEDED)
+    await checkpoint(ctx)
+    ctx.step("verify", _title(_DIST_STEPS["verify"]), StepStatus.RUNNING)
+    expected_reference = expected_reference_for(inspection)
+    if expected_reference is None:
+        await ctx.log(
+            f"cannot determine template reference from tar name {inspection.path.name}; "
+            "verification skipped",
+            level=LogLevel.WARNING,
+        )
+        ctx.step(
+            "verify",
+            _title(_DIST_STEPS["verify"]),
+            StepStatus.SKIPPED,
+            detail={"reason": "name"},
+        )
+        return
+    try:
+        await verify_template_loaded(ctx, client, expected_reference)
+    except CodeError:
+        ctx.step(
+            "verify",
+            _title(_DIST_STEPS["verify"]),
+            StepStatus.FAILED,
+            detail={"reference": expected_reference},
+        )
+        raise
     ctx.step(
         "verify",
         _title(_DIST_STEPS["verify"]),
@@ -464,10 +513,14 @@ async def run_load(ctx: OperationContext, service: DistributionService, path_tex
 __all__ = [
     "EXPORT_SANDBOX_PREFIX",
     "SANDBOX_NAME_MAX",
+    "TarInspection",
+    "expected_reference_for",
     "expected_template_from_tar_name",
     "export_sandbox_name",
     "image_template_reference",
+    "inspect_tar_for_load",
     "is_service_template",
+    "load_template_tar",
     "qualify_repository",
     "run_export",
     "run_load",
@@ -475,4 +528,5 @@ __all__ = [
     "sandbox_uses_template",
     "template_reference",
     "template_uses_image",
+    "verify_template_loaded",
 ]

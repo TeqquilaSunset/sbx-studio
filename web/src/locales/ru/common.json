@@ -199,5 +199,15 @@
   "profile.already_exists": "Профиль «{{id}}» уже существует",
   "profile.file_invalid": "Файл профиля «{{id}}» не читается: {{reason}}",
   "profile.password_missing": "Пароль сервера для профиля «{{id}}» не задан — сгенерируйте его",
-  "profile.keyring_unavailable": "Хранилище учётных данных ОС недоступно — пароль сервера хранится только в памяти до перезапуска приложения"
+  "profile.keyring_unavailable": "Хранилище учётных данных ОС недоступно — пароль сервера хранится только в памяти до перезапуска приложения",
+  "launch.folder_not_found": "Рабочая папка профиля не найдена: {{path}}",
+  "launch.template_missing": "Нет ни шаблона {{reference}}, ни тара образа {{image}} версии {{version}}",
+  "launch.hint.build": "Соберите образ в разделе «Образы» — после сборки появится шаблон",
+  "launch.sandbox_not_running": "Песочница не перешла в состояние «работает» (сейчас: {{state}})",
+  "launch.rules_incomplete": "Правила сети образа выданы не полностью: не хватает хостов — {{missing}}",
+  "launch.server_not_ready": "Сервер агента не ответил по адресу {{address}} за 60 секунд",
+  "launch.hint.service_status": "Проверьте сервис агента командой: sbx exec {{name}} -- opencode service status",
+  "launch.server_port_mismatch": "Песочница работает с портом сервера {{current}}, а в профиле указан {{port}}",
+  "launch.hint.restart_sandbox": "Остановите песочницу и запустите профиль снова: порт сервера задаётся до его запуска",
+  "launch.server_port_unsupported": "Порт сервера {{port}} нельзя задать для агента вида «{{kind}}»"
 }

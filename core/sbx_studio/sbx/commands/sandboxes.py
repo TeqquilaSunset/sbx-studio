@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from pydantic import JsonValue
 
-from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback
+from sbx_studio.platform.processes import TIMEOUT_FAST_S, TIMEOUT_NORMAL_S, OutputCallback
 from sbx_studio.sbx.commands._results import ensure_ok
 from sbx_studio.sbx.commands.build import CREATE_TIMEOUT_S
 from sbx_studio.sbx.models import PortMapping, SandboxInfo
@@ -113,6 +113,43 @@ def unpublish_port_args(name: str, spec: str) -> list[str]:
     return ["port", "unpublish", name, spec, "--json"]
 
 
+#: Команда-читатель пароля: `opencode service set` принимает значение только
+#: аргументом, поэтому значение подаётся стандартным вводом (F-01, проба 16.12.2026).
+AGENT_PASSWORD_READER = 'IFS= read -r SBX_PW; opencode service set password "$SBX_PW"; unset SBX_PW'
+#: Путь связи рабочей папки внутри песочницы.
+WORKSPACE_LINK_TARGET = "/home/agent/ws"
+
+
+def wake_agent_args(sandbox: str) -> list[str]:
+    """Первый вызов оболочки входа: хук образа поднимает сервер агента."""
+    return ["exec", sandbox, "--", "bash", "-lc", "true"]
+
+
+def set_agent_password_args(sandbox: str) -> list[str]:
+    """Аргументы задания пароля сервера: значения в аргументах нет (только stdin)."""
+    return ["exec", sandbox, "--", "env", "-u", "BASH_ENV", "bash", "-c", AGENT_PASSWORD_READER]
+
+
+def set_agent_server_port_args(sandbox: str, port: int) -> list[str]:
+    """Аргументы порта сервера агента (задаётся до первого запуска сервера)."""
+    command = f"opencode service set port {int(port)}"
+    return ["exec", sandbox, "--", "env", "-u", "BASH_ENV", "bash", "-c", command]
+
+
+def agent_server_port_args(sandbox: str) -> list[str]:
+    """Аргументы чтения порта сервера агента (без оболочки - хук не запускается)."""
+    return ["exec", sandbox, "--", "opencode", "service", "get", "port"]
+
+
+def link_workspace_args(sandbox: str, target: str) -> list[str]:
+    """Связь `/home/agent/ws` с папкой внутри песочницы (без оболочки)."""
+    args = ["exec", sandbox, "--", "ln", "-sfn"]
+    if target.startswith("-"):
+        args.append("--")
+    args += [target, WORKSPACE_LINK_TARGET]
+    return args
+
+
 def parse_port_mappings(payload: Any, *, raw: str = "") -> list[PortMapping]:
     """Разбор ответа ``port publish/unpublish`` — та же форма, что у ``port ls``."""
     return parse_ports(payload, raw=raw)
@@ -147,6 +184,24 @@ class SandboxesApi(Protocol):
     def unpublish_port(
         self, name: str, spec: str, *, on_output: OutputCallback | None = None
     ) -> list[PortMapping]: ...
+
+    def wake_agent(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None: ...
+
+    def set_agent_password(
+        self, sandbox: str, value: str, *, on_output: OutputCallback | None = None
+    ) -> None: ...
+
+    def set_agent_server_port(
+        self, sandbox: str, port: int, *, on_output: OutputCallback | None = None
+    ) -> None: ...
+
+    def agent_server_port(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> str: ...
+
+    def link_workspace(
+        self, sandbox: str, target: str, *, on_output: OutputCallback | None = None
+    ) -> None: ...
 
 
 class SandboxesCommands:
@@ -232,6 +287,45 @@ class SandboxesCommands:
         payload = self._run_and_parse_json(args, what="port unpublish", on_output=on_output)
         return parse_port_mappings(payload, raw="")
 
+    def wake_agent(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
+        args = wake_agent_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "wake agent")
+
+    def set_agent_password(
+        self, sandbox: str, value: str, *, on_output: OutputCallback | None = None
+    ) -> None:
+        args = set_agent_password_args(sandbox)
+        # Значение пароля идёт только стандартным вводом (NFR-SEC-07).
+        result = self._run(
+            args,
+            stdin=(value + "\n").encode("utf-8"),
+            timeout=TIMEOUT_NORMAL_S,
+            on_output=on_output,
+        )
+        ensure_ok(result, args, "set agent password")
+
+    def set_agent_server_port(
+        self, sandbox: str, port: int, *, on_output: OutputCallback | None = None
+    ) -> None:
+        args = set_agent_server_port_args(sandbox, port)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "set agent server port")
+
+    def agent_server_port(self, sandbox: str, *, on_output: OutputCallback | None = None) -> str:
+        """Порт сервера агента из конфигурации службы (вывод команды)."""
+        args = agent_server_port_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
+        ensure_ok(result, args, "read agent server port")
+        return result.stdout.strip()
+
+    def link_workspace(
+        self, sandbox: str, target: str, *, on_output: OutputCallback | None = None
+    ) -> None:
+        args = link_workspace_args(sandbox, target)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "link workspace")
+
 
 class SandboxesFake:
     """Примесь подделки: записей для меняющих команд песочниц нет."""
@@ -280,6 +374,34 @@ class SandboxesFake:
         del on_output
         raise self._sandbox_no_record(unpublish_port_args(name, spec), "unpublishing port")
 
+    def wake_agent(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
+        del on_output
+        raise self._sandbox_no_record(wake_agent_args(sandbox), "waking agent")
+
+    def set_agent_password(
+        self, sandbox: str, value: str, *, on_output: OutputCallback | None = None
+    ) -> None:
+        del value, on_output
+        raise self._sandbox_no_record(set_agent_password_args(sandbox), "setting agent password")
+
+    def set_agent_server_port(
+        self, sandbox: str, port: int, *, on_output: OutputCallback | None = None
+    ) -> None:
+        del on_output
+        raise self._sandbox_no_record(
+            set_agent_server_port_args(sandbox, port), "setting agent server port"
+        )
+
+    def agent_server_port(self, sandbox: str, *, on_output: OutputCallback | None = None) -> str:
+        del on_output
+        raise self._sandbox_no_record(agent_server_port_args(sandbox), "reading agent server port")
+
+    def link_workspace(
+        self, sandbox: str, target: str, *, on_output: OutputCallback | None = None
+    ) -> None:
+        del on_output
+        raise self._sandbox_no_record(link_workspace_args(sandbox, target), "linking workspace")
+
     def _sandbox_no_record(self, args: list[str], what: str) -> SbxError:
         return SbxError(
             "sbx.demo_no_record",
@@ -289,16 +411,23 @@ class SandboxesFake:
 
 
 __all__ = [
+    "AGENT_PASSWORD_READER",
     "CREATE_TIMEOUT_S",
     "SANDBOX_NAME_MAX",
     "SANDBOX_NAME_MIN",
+    "WORKSPACE_LINK_TARGET",
     "SandboxesApi",
     "SandboxesCommands",
     "SandboxesFake",
+    "agent_server_port_args",
     "create_sandbox_args",
+    "link_workspace_args",
     "parse_port_mappings",
     "publish_port_args",
     "sandbox_name_problem",
+    "set_agent_password_args",
+    "set_agent_server_port_args",
     "start_sandbox_args",
     "unpublish_port_args",
+    "wake_agent_args",
 ]
