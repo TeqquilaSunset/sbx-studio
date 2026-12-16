@@ -155,6 +155,8 @@ function resolveCoreCommand(): ResolvedCoreCommand {
     isPackaged: app.isPackaged,
     resourcesCoreExe: path.join(process.resourcesPath, 'core', 'sbx-studio-core.exe'),
     repoCoreExe: path.join(repoRoot, 'dist', 'core', 'sbx-studio-core', 'sbx-studio-core.exe'),
+    // Разработка без собранного ядра: ядро из соседнего каталога core/ через uv.
+    devCommand: { command: 'uv', args: ['run', 'sbx-studio'], cwd: path.join(repoRoot, 'core') },
   });
 }
 

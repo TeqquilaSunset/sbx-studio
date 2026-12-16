@@ -58,6 +58,16 @@ class StepResult:
     detail: str = ""
 
 
+
+def _web_dev_port() -> int:
+    """Порт сервера интерфейса заглушки; переопределяется SBX_WEB_DEV_PORT."""
+    return int(os.environ.get("SBX_WEB_DEV_PORT", "5173"))
+
+
+def _e2e_real_port() -> int:
+    """Порт ядра сквозных сценариев; переопределяется SBX_E2E_REAL_PORT."""
+    return int(os.environ.get("SBX_E2E_REAL_PORT", "5190"))
+
 def _run(cwd: str, *commands: list[str], name: str | None = None) -> Step:
     argv = tuple(tuple(command) for command in commands)
     return Step(name=name or " ".join(argv[0]), cwd=cwd, commands=argv)
@@ -125,7 +135,7 @@ JOBS: tuple[Job, ...] = (
         steps=(
             _run("web", ["pnpm", "install", "--frozen-lockfile"]),
             _run("web", ["pnpm", "exec", "playwright", "install", "--with-deps", "chromium"]),
-            Step(name="pnpm e2e", cwd="web", commands=(("pnpm", "e2e"),), check_port=5173),
+            Step(name="pnpm e2e", cwd="web", commands=(("pnpm", "e2e"),), check_port=_web_dev_port()),
             Step(
                 name="Ядро — зависимости",
                 cwd="core",
@@ -136,14 +146,14 @@ JOBS: tuple[Job, ...] = (
                 cwd="web",
                 commands=(("pnpm", "e2e:real"),),
                 env=(("E2E_LANG", "ru"),),
-                check_port=5190,
+                check_port=_e2e_real_port(),
             ),
             Step(
                 name="Сквозные сценарии против ядра (демо) — английский",
                 cwd="web",
                 commands=(("pnpm", "e2e:real"),),
                 env=(("E2E_LANG", "en"),),
-                check_port=5190,
+                check_port=_e2e_real_port(),
             ),
         ),
     ),

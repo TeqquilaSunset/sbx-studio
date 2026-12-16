@@ -106,6 +106,30 @@ test('resolveCoreCommand: без переменной в разработке �
   assert.equal(resolved.includeServeArgs, true);
 });
 
+test('resolveCoreCommand: без собранного ядра в разработке — uv run sbx-studio из core/', () => {
+  const devCommand = { command: 'uv', args: ['run', 'sbx-studio'], cwd: 'C:/repo/core' };
+  const resolved = core.resolveCoreCommand({
+    isPackaged: false,
+    resourcesCoreExe: 'C:/app/resources/core/sbx-studio-core.exe',
+    repoCoreExe: 'C:/no-such-dist/core/sbx-studio-core/sbx-studio-core.exe',
+    devCommand,
+  });
+  assert.deepStrictEqual(resolved, { ...devCommand, includeServeArgs: true });
+});
+
+test('resolveCoreCommand: собранное ядро в dist предпочтительнее команды разработки', () => {
+  // Путь к реально существующему файлу - сам этот сценарий.
+  const self = new URL(import.meta.url).pathname.replace(/^\/(?:[A-Za-z]:)/, (m) => m.slice(1));
+  const resolved = core.resolveCoreCommand({
+    isPackaged: false,
+    resourcesCoreExe: 'C:/app/resources/core/sbx-studio-core.exe',
+    repoCoreExe: self,
+    devCommand: { command: 'uv', args: ['run', 'sbx-studio'], cwd: 'C:/repo/core' },
+  });
+  assert.strictEqual(resolved.command, path.resolve(self));
+  assert.deepStrictEqual(resolved.args, []);
+});
+
 test('parseCoreLaunchOptions: --demo, --data-dir в двух формах', () => {
   assert.deepEqual(core.parseCoreLaunchOptions(['electron', '.']), { demo: false });
   assert.deepEqual(core.parseCoreLaunchOptions(['app.exe', '--demo']), { demo: true });
