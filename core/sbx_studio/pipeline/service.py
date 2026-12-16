@@ -9,23 +9,34 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.history import RESTART_ERROR_CODE
 from sbx_studio.ops.models import Operation
 from sbx_studio.pipeline.models import BuildAsset, BuildReport, PreflightReport
 from sbx_studio.pipeline.operations import run_build
 from sbx_studio.pipeline.ports import BuilderPort, RenderPort
 from sbx_studio.render.render import KIT_CHECKS_NAME, RENDER_MANIFEST_NAME
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
 from sbx_studio.store.atomic import atomic_write_bytes, to_json_bytes
+
+_logger = logging.getLogger("sbx_studio.pipeline.service")
+
+#: Код ошибки CLI «песочницы нет» — убирать нечего.
+_NOT_FOUND_CODES = frozenset({"sandbox.not_found"})
+#: Подробность той же ошибки в других формах вывода CLI (``sbx/error_catalog.py``).
+_NOT_FOUND_DETAILS = frozenset({"cli.sandbox_not_found.cause"})
 
 #: Имя файла отчёта о сборке рядом с каталогом кита.
 REPORT_NAME = "report.json"
@@ -96,6 +107,49 @@ class PipelineService:
         limit = SANDBOX_NAME_MAX - len(SANDBOX_PREFIX) - len(suffix) - 1
         slug = slug[:limit].rstrip("-") or "image"
         return f"{SANDBOX_PREFIX}{slug}-{suffix}"
+
+    def remove_orphan_build_sandboxes(self, operations: Sequence[Operation]) -> list[str]:
+        """После старта ядра: убирает сборочные песочницы операций сборки, прерванных перезапуском.
+
+        Жёсткое завершение ядра во время сборки не даёт обработчику убрать
+        песочницу ``sbxstudio-build-…`` — она остаётся в ``sbx`` (ручная матрица
+        выпуска, строка 13). Берутся операции ``image.build`` с причиной «ядро
+        перезапущено»; имя выводится из образа и идентификатора операции, шаг
+        сборки не проверяется — последняя запись истории может отставать от
+        состояния шагов. Отсутствующая песочница — не ошибка, неудаление — строка
+        в журнале. Возвращает имена убранных песочниц.
+        """
+        client = self._client
+        if client is None or self._demo:
+            return []
+        removed: list[str] = []
+        for operation in operations:
+            if operation.type != "image.build" or operation.object is None:
+                continue
+            if operation.error is None or operation.error.code != RESTART_ERROR_CODE:
+                continue
+            sandbox = self.sandbox_name(operation.object, operation.id)
+            try:
+                client.remove_sandbox(sandbox)
+            except SbxError as error:
+                not_found = error.body.code in _NOT_FOUND_CODES or any(
+                    detail.code in _NOT_FOUND_DETAILS for detail in error.body.details
+                )
+                if not not_found:
+                    _logger.warning(
+                        "build sandbox %s of interrupted operation %s was not removed: %s",
+                        sandbox,
+                        operation.id,
+                        error.body.code,
+                    )
+                continue
+            removed.append(sandbox)
+            _logger.info(
+                "removed build sandbox %s left by interrupted operation %s",
+                sandbox,
+                operation.id,
+            )
+        return removed
 
     async def submit_build(self, name: str) -> Operation:
         """Подать операцию `image.build`; образ должен существовать, клиент — быть."""
