@@ -74,6 +74,7 @@
     "save": "Save",
     "saveFailed": "Could not save",
     "fixBeforeSave": "Fix the errors: Save is unavailable until the fields pass validation.",
+    "warningsTitle": "Validation warnings",
     "titleRequired": "Title is empty",
     "versionInvalid": "Version is three numbers separated by dots: 1.2.3",
     "titleLabel": "Title",

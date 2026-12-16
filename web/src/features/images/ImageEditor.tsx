@@ -5,7 +5,7 @@
 // «Проверки». Внешнее изменение файла при несохранённых правках — баннер
 // с различиями (FR-LIB-06).
 
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, TriangleAlert } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,6 +14,7 @@ import { ApiError } from '@/shared/api'
 import type {
   DocumentEnvelope,
   ErrorBody,
+  Issue,
   SourceFile,
 } from '@/shared/api/contracts'
 import { DiffDialog } from '@/shared/ui/diff-dialog'
@@ -184,6 +185,7 @@ export function ImageEditor({
       id={id}
       initial={normalizeImageDocument(query.data.envelope.document)}
       initialHash={query.data.envelope.hash}
+      initialWarnings={query.data.envelope.warnings ?? []}
       initialSource={query.data.source}
       onBack={onBack}
       onOpenBuild={onOpenBuild}
@@ -196,6 +198,8 @@ interface ImageFormProps {
   isNew?: boolean
   initial: ImageDocument
   initialHash?: string
+  /** Предупреждения библиотеки из прочитанного конверта */
+  initialWarnings?: Issue[]
   /** Исходник версии, из которой загружена форма (для различий) */
   initialSource: SourceFile | null
   onBack: () => void
@@ -207,6 +211,7 @@ function ImageForm({
   isNew = false,
   initial,
   initialHash,
+  initialWarnings = [],
   initialSource,
   onBack,
   onOpenBuild,
@@ -216,6 +221,7 @@ function ImageForm({
 
   const [draft, setDraft] = useState<ImageDocument>(initial)
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
+  const [warnings, setWarnings] = useState<Issue[]>(initialWarnings)
   // Исходник версии, из которой загружена форма: база диалога различий
   const [baseText, setBaseText] = useState<string | null>(
     initialSource?.content ?? null,
@@ -261,6 +267,7 @@ function ImageForm({
     setDirty(true)
     setDraft((current) => ({ ...current, ...changes }))
     setServerIssues(null)
+    setWarnings([])
   }
 
   // Проверка при вводе (FR-IMG-05): форматы, дубликаты, недопустимые имена
@@ -311,6 +318,7 @@ function ImageForm({
       )
       setDraft(normalizeImageDocument(saved.document))
       setBaseHash(saved.hash)
+      setWarnings(saved.warnings ?? [])
       setDirty(false)
       markLoaded(saved.hash)
       // Исходник сохранённой версии — база будущих различий; хеш проверяется:
@@ -406,6 +414,37 @@ function ImageForm({
           error={serverIssues.rest}
           namespaces={['images', 'network']}
         />
+      ) : null}
+      {warnings.length > 0 ? (
+        <div
+          role="status"
+          aria-label={t('editor.warningsTitle')}
+          className="flex flex-col gap-1 rounded-xs border border-warning bg-surface px-3 py-2"
+        >
+          <p className="m-0 text-sm font-medium text-warning">
+            {t('editor.warningsTitle')}
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+            {warnings.map((issue, index) => (
+              <li
+                key={`${issue.code}:${issue.key ?? ''}:${index}`}
+                className="flex items-start gap-2"
+              >
+                <TriangleAlert
+                  aria-hidden
+                  className="mt-0.5 size-4 flex-none text-warning"
+                />
+                <span>
+                  {issueText(i18n, { code: issue.code, params: issue.params }, [
+                    'images',
+                    'network',
+                    'common',
+                  ])}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {clientErrors.hasErrors ? (
         <p role="status" className="m-0 text-md text-warning">

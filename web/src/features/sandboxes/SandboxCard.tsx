@@ -13,7 +13,9 @@ import type { TFunction } from 'i18next'
 
 import { ApiError } from '@/shared/api'
 import type { SandboxInfo } from '@/shared/api/contracts'
+import { SandboxCertificatesTab } from '@/features/certificates/SandboxCertificatesTab'
 import { useTemplates } from '@/features/distribution/use-distribution'
+import { SandboxEnvView } from '@/features/environment/SandboxEnvView'
 import { SandboxRulesPanel } from '@/features/network/SandboxRulesPanel'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
@@ -43,9 +45,7 @@ type TabId =
   | 'terminal'
 
 const FUTURE_TABS: readonly TabId[] = [
-  'env',
   'provider',
-  'certificates',
   'files',
   'journal',
   'state',
@@ -238,6 +238,7 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
   const navigate = useNavigate()
   const environment = useEnvironment()
   const info = useSandbox(name)
+  const templates = useTemplates()
   const [activeTab, setActiveTab] = useState<TabId>('overview')
 
   const backLink = (
@@ -341,6 +342,14 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
     id,
     label: t(`card.tabs.${id}`),
   }))
+  const matchedTemplate =
+    templates.data === undefined
+      ? null
+      : matchSandboxTemplate(templates.data, {
+          name: data.name,
+          image: data.image,
+        })
+  const libraryImageId = matchedTemplate?.images[0] ?? null
 
   return (
     <article
@@ -400,6 +409,16 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
         {activeTab === 'overview' ? <OverviewTab info={data} /> : null}
         {activeTab === 'ports' ? <SandboxPortsTab name={name} /> : null}
         {activeTab === 'network' ? <SandboxRulesPanel sandbox={name} /> : null}
+        {activeTab === 'env' ? (
+          <SandboxEnvView name={data.name} state={data.state} />
+        ) : null}
+        {activeTab === 'certificates' ? (
+          <SandboxCertificatesTab
+            sandbox={data.name}
+            state={data.state}
+            imageId={libraryImageId}
+          />
+        ) : null}
         {FUTURE_TABS.includes(activeTab) ? <FutureTab tab={activeTab} /> : null}
       </Tabs>
     </article>

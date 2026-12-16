@@ -1,0 +1,352 @@
+// Тесты экрана «Ключи»: список сервисных и пользовательских ключей, фильтр
+// по песочнице, форма добавления с парольным полем и очисткой значения,
+// операция secret.set, удаление с подтверждением и операцией secret.remove,
+// демо-режим скрывает меняющие действия.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { api } from '@/shared/api'
+import type {
+  Operation,
+  SecretsView,
+  SandboxSummary,
+  SystemStatus,
+} from '@/shared/api/contracts'
+import type {
+  EnvironmentHealth,
+  HealthCheck,
+} from '@/shared/api/domains/diagnostics'
+
+import { SecretsPage } from './SecretsPage'
+
+const MARKER = 'sk-secret-MARKER-1234567890'
+
+function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo: false,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.56.0',
+      serverVersion: 'v0.56.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+    ...overrides,
+  }
+}
+
+function health(): EnvironmentHealth {
+  const check = (id: string): HealthCheck => ({
+    id,
+    status: 'ok',
+    detail: { code: 'health.detail.auth_ok', params: {} },
+    problem: null,
+    action: null,
+    diagnoseId: null,
+  })
+  return {
+    checkedAt: '2026-12-16T10:00:00.000Z',
+    cached: false,
+    sbx: {
+      found: true,
+      path: 'C:/tools/sbx.exe',
+      clientVersion: 'v0.56.0',
+      daemonState: 'running',
+      daemonVersion: 'v0.56.0',
+      verified: true,
+      verifiedRange: '0.55.2-0.56.0',
+    },
+    checks: [check('daemon'), check('auth')],
+    summary: { ok: 2, warn: 0, fail: 0, unknown: 0, skipped: 0 },
+  }
+}
+
+const SANDBOX: SandboxSummary = {
+  name: 'dotnet10',
+  id: 'sbx-1',
+  agent: 'shell',
+  status: 'stopped',
+  lastUsedAt: '2026-12-13T20:29:06Z',
+  mounts: [],
+  workspaces: [],
+  createdAt: '2026-12-13T14:57:23Z',
+  detached: true,
+  cpus: null,
+  memory: null,
+  memoryMib: null,
+}
+
+function view(overrides: Partial<SecretsView> = {}): SecretsView {
+  return {
+    service: [
+      {
+        scope: 'global',
+        type: 'service',
+        name: 'sbxstudio-probe-ch03',
+        maskedValue: '(stored)',
+      },
+    ],
+    custom: [
+      {
+        scope: 'global',
+        targets: ['api.example.com'],
+        env: 'API_KEY',
+        placeholder: 'ph-1',
+        maskedValue: '••••••••',
+        headerBinding: 'X-Api-Key',
+      },
+    ],
+    shadowedServices: ['old-service'],
+    envOnlyCount: 2,
+    ...overrides,
+  }
+}
+
+function operation(
+  type: 'secret.set' | 'secret.remove',
+  title: { code: string; params: Record<string, string> },
+): Operation {
+  const now = '2026-12-16T10:00:00.000Z'
+  const stepIds =
+    type === 'secret.set'
+      ? ['check', 'set', 'verify']
+      : ['check', 'remove', 'verify']
+  return {
+    id: `op-${type}`,
+    type,
+    status: 'succeeded',
+    title,
+    object: title.params.env ?? null,
+    queueClass: null,
+    createdAt: now,
+    startedAt: now,
+    finishedAt: now,
+    steps: stepIds.map((id) => ({
+      id,
+      title: { code: `step.${type}.${id}`, params: {} },
+      status: 'succeeded' as const,
+      detail: {},
+      startedAt: now,
+      finishedAt: now,
+    })),
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
+
+function renderPage() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <SecretsPage />
+      </QueryClientProvider>
+    ),
+  })
+  const routes = [
+    '/operations/$id',
+    '/onboarding',
+    '/diagnostics',
+    '/login',
+  ].map((path) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path,
+      component: () => null,
+    }),
+  )
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(<RouterProvider router={router} />)
+  return { client, router }
+}
+
+function mockBase() {
+  vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+  vi.spyOn(api, 'getHealth').mockResolvedValue(health())
+  vi.spyOn(api, 'listSandboxes').mockResolvedValue([SANDBOX])
+}
+
+beforeEach(() => {
+  mockBase()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('SecretsPage', () => {
+  it('показывает сервисные и пользовательские ключи, затенённые, env-only и фильтр', async () => {
+    const user = userEvent.setup()
+    const list = vi.spyOn(api, 'listSecrets').mockResolvedValue(view())
+    renderPage()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Ключи', level: 1 }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('sbxstudio-probe-ch03')).toBeInTheDocument()
+    expect(screen.getByText('API_KEY')).toBeInTheDocument()
+    expect(screen.getByText('api.example.com')).toBeInTheDocument()
+    expect(screen.getByText('X-Api-Key')).toBeInTheDocument()
+    expect(screen.getByText('••••••••')).toBeInTheDocument()
+    expect(screen.getByText('old-service')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Переменные, заданные при создании: 2\. Они не являются ключами/,
+      ),
+    ).toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText('Песочница'), 'dotnet10')
+    await waitFor(() => expect(list).toHaveBeenCalledWith('dotnet10'))
+  })
+
+  it('добавляет ключ операцией secret.set, очищает значение и не светит его', async () => {
+    const user = userEvent.setup()
+    const initial = view({ custom: [] })
+    const updated = view({
+      custom: [
+        {
+          scope: 'global',
+          targets: ['api.example.com', '*.example.org'],
+          env: 'NEW_KEY',
+          placeholder: '{rand}',
+          maskedValue: '••••••••',
+          headerBinding: 'X-Api-Key',
+        },
+      ],
+    })
+    vi.spyOn(api, 'listSecrets')
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValue(updated)
+    const setSecret = vi.spyOn(api, 'setSecret').mockResolvedValue(
+      operation('secret.set', {
+        code: 'op.secret.set',
+        params: { env: 'NEW_KEY' },
+      }),
+    )
+    renderPage()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Добавить ключ' }),
+    )
+    const value = screen.getByLabelText('Значение')
+    expect(value).toHaveAttribute('type', 'password')
+    await user.type(
+      screen.getByLabelText('Хосты'),
+      'api.example.com, *.example.org',
+    )
+    await user.type(screen.getByLabelText('Имя переменной'), 'NEW_KEY')
+    await user.type(screen.getByLabelText('Заголовок'), 'X-Api-Key')
+    const placeholder = screen.getByLabelText('Заглушка')
+    await user.click(placeholder)
+    await user.paste('{rand}')
+    await user.type(value, MARKER)
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() =>
+      expect(setSecret).toHaveBeenCalledWith(
+        {
+          hosts: ['api.example.com', '*.example.org'],
+          env: 'NEW_KEY',
+          headers: ['X-Api-Key'],
+          placeholder: '{rand}',
+        },
+        MARKER,
+      ),
+    )
+    expect(screen.getByLabelText('Значение')).toHaveValue('')
+    expect(document.body.textContent ?? '').not.toContain(MARKER)
+    expect(
+      await screen.findByText(
+        'Ключ записан в хранилище sbx: NEW_KEY → api.example.com, *.example.org. В приложении значение не сохранено.',
+      ),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('NEW_KEY')).toBeInTheDocument()
+    expect(screen.getByText('выполнено')).toBeInTheDocument()
+  })
+
+  it('пустая форма не отправляется и показывает ошибки полей', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(view())
+    const setSecret = vi.spyOn(api, 'setSecret')
+    renderPage()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Добавить ключ' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(screen.getByText('Укажите хотя бы один хост')).toBeInTheDocument()
+    expect(screen.getByText('Укажите имя переменной')).toBeInTheDocument()
+    expect(screen.getByText('Введите значение ключа')).toBeInTheDocument()
+    expect(setSecret).not.toHaveBeenCalled()
+  })
+
+  it('удаляет ключ с подтверждением операцией secret.remove', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSecrets')
+      .mockResolvedValueOnce(view())
+      .mockResolvedValue(view({ custom: [] }))
+    const remove = vi.spyOn(api, 'removeSecret').mockResolvedValue(
+      operation('secret.remove', {
+        code: 'op.secret.remove',
+        params: { env: 'API_KEY' },
+      }),
+    )
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить ключ API_KEY?',
+    })
+    expect(dialog).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    await waitFor(() =>
+      expect(remove).toHaveBeenCalledWith({
+        env: 'API_KEY',
+        placeholder: 'ph-1',
+      }),
+    )
+    expect(
+      await screen.findByText('Ключ удалён из хранилища sbx'),
+    ).toBeInTheDocument()
+  })
+
+  it('в демо-режиме меняющие действия скрыты с пояснением', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status({ demo: true }))
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(view())
+    renderPage()
+
+    expect(
+      await screen.findByText(/Демо-режим: добавление и удаление ключей/),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Добавить ключ' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Удалить' }),
+    ).not.toBeInTheDocument()
+  })
+})

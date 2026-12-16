@@ -156,8 +156,8 @@ describe('AppShell (каркас)', () => {
   })
 
   it('заглушка раздела показывает «Экран в разработке»', async () => {
-    // /network и /runs — готовые экраны, заглушки проверяем на пути без экрана
-    renderShell('/environment/variables')
+    // /network, /runs и разделы окружения — готовые экраны; заглушку ищем на пути без экрана
+    renderShell('/environment/providers')
     await screen.findByText('Экран в разработке')
     expect(
       screen.getByRole('heading', { name: 'Окружение' }),

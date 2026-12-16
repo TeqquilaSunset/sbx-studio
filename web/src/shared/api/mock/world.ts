@@ -205,10 +205,11 @@ const summaryList = (store: Map<string, MockDoc>): DocumentSummary[] =>
       modifiedAt: doc.modifiedAt,
     }))
 
-const envelope = (doc: MockDoc): DocumentEnvelope => ({
+const envelope = (doc: MockDoc, warnings: Issue[] = []): DocumentEnvelope => ({
   document: structuredClone(doc.document) as unknown as Record<string, unknown>,
   hash: doc.hash,
   modifiedAt: doc.modifiedAt,
+  ...(warnings.length > 0 ? { warnings } : {}),
 })
 
 function notFound(what: string): ApiError {
@@ -395,11 +396,54 @@ function validateImageDoc(document: ImageDocument): Issue[] {
       })
     }
   }
+  const seenEnv = new Map<string, string>()
   for (const name of Object.keys(document.env)) {
     if (!isValidEnvName(name)) {
       issues.push({
         key: `env.${name}`,
         code: 'env.invalid_name',
+        params: { name },
+      })
+    }
+    const lowered = name.toLowerCase()
+    const first = seenEnv.get(lowered)
+    if (first !== undefined) {
+      issues.push({
+        key: `env.${name}`,
+        code: 'env.duplicate_name',
+        params: { key: name, first },
+      })
+    } else {
+      seenEnv.set(lowered, name)
+    }
+    const value = document.env[name] ?? ''
+    if (value === '') {
+      issues.push({
+        key: `env.${name}`,
+        code: 'env.empty_value',
+        params: { name },
+      })
+    }
+    const upper = name.toUpperCase()
+    const warningCode =
+      upper === 'PATH'
+        ? 'env.warning.path'
+        : ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY'].includes(upper)
+          ? 'env.warning.proxy'
+          : [
+                'BASH_ENV',
+                'NODE_EXTRA_CA_CERTS',
+                'JAVA_TOOL_OPTIONS',
+                'PROXY_CA_CERT_B64',
+                'SSL_CERT_FILE',
+                'REQUESTS_CA_BUNDLE',
+              ].includes(upper)
+            ? 'env.warning.sbx_managed'
+            : null
+    if (warningCode !== null) {
+      issues.push({
+        key: `env.${name}`,
+        code: warningCode,
         params: { name },
       })
     }
@@ -409,7 +453,10 @@ function validateImageDoc(document: ImageDocument): Issue[] {
 
 /** Предупреждения не делают проверку неудачной (правило ядра FR-LIB-04) */
 const isWarning = (issue: Issue): boolean =>
-  issue.code === 'host.duplicate' || issue.code === 'host.covered'
+  issue.code === 'host.duplicate' ||
+  issue.code === 'host.covered' ||
+  issue.code === 'env.empty_value' ||
+  issue.code.startsWith('env.warning.')
 
 function saveValidationError(
   kind: string,
@@ -513,7 +560,11 @@ export function mockListImages(): DocumentSummary[] {
 }
 
 export function mockReadImage(id: string): DocumentEnvelope {
-  return envelope(requireDoc(images, id, 'images'))
+  const doc = requireDoc(images, id, 'images')
+  const warnings = validateImageDoc(doc.document as ImageDocument).filter(
+    isWarning,
+  )
+  return envelope(doc, warnings)
 }
 
 export function mockSaveImage(
@@ -525,7 +576,9 @@ export function mockSaveImage(
   const issues = validateImageDoc(normalized)
   const errors = issues.filter((issue) => !isWarning(issue))
   if (errors.length > 0) throw saveValidationError('images', id, errors)
-  return writeDoc(images, id, normalized, baseHash, 'image')
+  const saved = writeDoc(images, id, normalized, baseHash, 'image')
+  const warnings = issues.filter(isWarning)
+  return { ...saved, ...(warnings.length > 0 ? { warnings } : {}) }
 }
 
 /** Исходник файла библиотеки: groups/<имя>.yaml, images/<имя>.yaml */

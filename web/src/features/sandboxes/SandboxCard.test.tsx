@@ -301,7 +301,9 @@ describe('SandboxCard — шапка и вкладки', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Переменные' }))
     expect(
-      screen.getByText(/Переменные окружения песочницы: просмотр/),
+      screen.getByText(
+        /Песочница «dotnet10» остановлена — её переменные не читаются/,
+      ),
     ).toBeInTheDocument()
   })
 

@@ -26,3 +26,16 @@ export async function copyText(text: string): Promise<boolean> {
     return false
   }
 }
+
+/** Чтение текста из буфера обмена; недоступно или отказ — null */
+export async function readTextFromClipboard(): Promise<string | null> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+      const text = await navigator.clipboard.readText()
+      return typeof text === 'string' ? text : null
+    }
+  } catch {
+    return null
+  }
+  return null
+}
