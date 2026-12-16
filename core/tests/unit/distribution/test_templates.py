@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from sbx_studio.dist.passport import (
+from sbx_studio.distribution.passport import (
     checksum_path_for,
     file_sha256,
     passport_path_for,
     write_checksum,
     write_passport,
 )
-from sbx_studio.dist.service import DistService
+from sbx_studio.distribution.service import DistributionService
 from sbx_studio.pipeline.models import TarPassport
 from sbx_studio.sbx.models import SandboxInfo
 from sbx_studio.shared.problems import CodeError
@@ -30,8 +30,8 @@ from .fakes import (
 )
 
 
-def make_service(tmp_path: Path, client: StubClient | None) -> DistService:
-    return DistService(
+def make_service(tmp_path: Path, client: StubClient | None) -> DistributionService:
+    return DistributionService(
         engine=make_engine(tmp_path),
         client=client.as_api() if client is not None else None,
         library=make_library(tmp_path),

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from sbx_studio.dist.passport import (
+from sbx_studio.distribution.passport import (
     checksum_path_for,
     file_sha256,
     parse_tar_name,
@@ -33,7 +33,7 @@ from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
 
 if TYPE_CHECKING:
-    from sbx_studio.dist.service import DistService
+    from sbx_studio.distribution.service import DistributionService
     from sbx_studio.pipeline.models import TarPassport
 
 #: Префикс имени чистой песочницы экспорта и предел длины имени песочницы.
@@ -41,13 +41,13 @@ EXPORT_SANDBOX_PREFIX = "sbxstudio-export-"
 SANDBOX_NAME_MAX = 63
 
 _DIST_STEPS = {
-    "create": "step.dist.create",
-    "stop": "step.dist.stop",
-    "save": "step.dist.save",
-    "passport": "step.dist.passport",
-    "check": "step.dist.check",
-    "load": "step.dist.load",
-    "verify": "step.dist.verify",
+    "create": "step.distribution.create",
+    "stop": "step.distribution.stop",
+    "save": "step.distribution.save",
+    "passport": "step.distribution.passport",
+    "check": "step.distribution.check",
+    "load": "step.distribution.load",
+    "verify": "step.distribution.verify",
 }
 
 _TEMPLATE_STEPS = {
@@ -125,7 +125,7 @@ def expected_template_from_tar_name(file_name: str) -> str | None:
 
 
 async def _sandbox_names(
-    ctx: OperationContext, service: DistService, template: TemplateImage
+    ctx: OperationContext, service: DistributionService, template: TemplateImage
 ) -> list[str]:
     """Имена песочниц, созданных из шаблона (через список и inspect)."""
     client = service.require_client()
@@ -149,7 +149,7 @@ async def _sandbox_names(
 # --- удаление шаблона --------------------------------------------------------
 
 
-async def run_remove(ctx: OperationContext, service: DistService, reference: str) -> None:
+async def run_remove(ctx: OperationContext, service: DistributionService, reference: str) -> None:
     client = service.require_client()
     await checkpoint(ctx)
     ctx.step("check", _title(_TEMPLATE_STEPS["check"]), StepStatus.RUNNING)
@@ -226,7 +226,7 @@ async def run_remove(ctx: OperationContext, service: DistService, reference: str
 # --- экспорт тара ------------------------------------------------------------
 
 
-async def run_export(ctx: OperationContext, service: DistService, name: str) -> None:
+async def run_export(ctx: OperationContext, service: DistributionService, name: str) -> None:
     client = service.require_client()
     await checkpoint(ctx)
     image = service.ensure_image(name)
@@ -336,7 +336,7 @@ async def run_export(ctx: OperationContext, service: DistService, name: str) -> 
                 )
 
 
-async def _sbx_version(ctx: OperationContext, service: DistService) -> str | None:
+async def _sbx_version(ctx: OperationContext, service: DistributionService) -> str | None:
     client = service.require_client()
     try:
         version = await call_cli(ctx, client, client.version)
@@ -349,7 +349,7 @@ async def _sbx_version(ctx: OperationContext, service: DistService) -> str | Non
 # --- импорт тара -------------------------------------------------------------
 
 
-async def run_load(ctx: OperationContext, service: DistService, path_text: str) -> None:
+async def run_load(ctx: OperationContext, service: DistributionService, path_text: str) -> None:
     client = service.require_client()
     await checkpoint(ctx)
     ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.RUNNING)

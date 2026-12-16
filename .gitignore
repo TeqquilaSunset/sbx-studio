@@ -11,9 +11,6 @@ __pycache__/
 .mypy_cache/
 dist/
 build/
-# Пакет раздачи шаблонов и таров называется dist — не путать со сборкой
-!core/sbx_studio/dist/
-!core/tests/unit/dist/
 .coverage
 .coverage.*
 htmlcov/

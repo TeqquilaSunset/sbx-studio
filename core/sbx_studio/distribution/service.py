@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
-from sbx_studio.dist.operations import (
+from sbx_studio.distribution.operations import (
     image_template_reference,
     is_service_template,
     run_export,
@@ -24,7 +24,7 @@ from sbx_studio.dist.operations import (
     template_reference,
     template_uses_image,
 )
-from sbx_studio.dist.passport import (
+from sbx_studio.distribution.passport import (
     PASSPORT_SCHEMA,
     checksum_path_for,
     parse_tar_name,
@@ -53,7 +53,7 @@ from sbx_studio.shared.text import Localized
 DIST_DIRNAME = "dist"
 
 
-class DistService:
+class DistributionService:
     """Служба шаблонов и таров: списки, удаление, экспорт, импорт."""
 
     def __init__(
@@ -335,4 +335,4 @@ def _image_not_found(name: str) -> CodeError:
     )
 
 
-__all__ = ["DIST_DIRNAME", "DistService"]
+__all__ = ["DIST_DIRNAME", "DistributionService"]

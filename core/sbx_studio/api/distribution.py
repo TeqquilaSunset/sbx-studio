@@ -16,7 +16,7 @@ from pydantic import Field
 
 from sbx_studio.api.errors import ApiError, not_found
 from sbx_studio.api.library import translate_error
-from sbx_studio.dist.service import DistService
+from sbx_studio.distribution.service import DistributionService
 from sbx_studio.ops.models import Operation
 from sbx_studio.pipeline.models import TarView, TemplateView
 from sbx_studio.shared.models import CamelModel
@@ -67,7 +67,7 @@ def _submit(action: Callable[[], Operation]) -> Operation:
         raise translate_error(error) from error
 
 
-def build_dist_router(service: DistService) -> APIRouter:
+def build_dist_router(service: DistributionService) -> APIRouter:
     """Роутер шаблонов и таров; зависимости готовые — логики в api нет."""
     router = APIRouter()
 
