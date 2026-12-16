@@ -11,21 +11,15 @@ from collections.abc import Sequence
 
 from sbx_studio.library.models import Image
 from sbx_studio.profiles.models import Profile, ProfileWorkspace
+from sbx_studio.sandboxes.environment import DEFAULT_NO_PROXY, with_proxy_exceptions
 
-#: Исключения прокси по умолчанию плюс адрес привязки сервера агента (CH-09).
-DEFAULT_NO_PROXY = "localhost,127.0.0.1,::1,gateway.docker.internal,0.0.0.0"
 #: Адрес публикации портов на хосте — только петлевая привязка.
 LOCAL_HOST = "127.0.0.1"
 
 
 def launch_env(profile: Profile) -> dict[str, str]:
     """Переменные создания песочницы: профиль плюс NO_PROXY/no_proxy по умолчанию."""
-    env = dict(profile.sandbox.env)
-    if "NO_PROXY" not in env:
-        env["NO_PROXY"] = DEFAULT_NO_PROXY
-    if "no_proxy" not in env:
-        env["no_proxy"] = DEFAULT_NO_PROXY
-    return env
+    return with_proxy_exceptions(profile.sandbox.env)
 
 
 def workspace_spec(item: ProfileWorkspace) -> str:
