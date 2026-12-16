@@ -55,6 +55,7 @@
   "result": {
     "done": "Done: template {{template}}",
     "toImage": "Back to image",
+    "createProfile": "Create launch profile",
     "downloadLog": "Download log",
     "checksFailed": "Image checks failed: {{failed}} of {{total}}",
     "cancelled": "Build cancelled",

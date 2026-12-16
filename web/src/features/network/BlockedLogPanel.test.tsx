@@ -462,6 +462,40 @@ describe('BlockedLogPanel — действия из журнала', () => {
     expect(allowButtons[0]).toBeDisabled()
   })
 
+  it('клик по строке открывает карточку причины (SC-13)', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    renderPanel()
+
+    await user.click(await screen.findByText('example.com:443'))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(
+        'Причина: нет разрешающего правила (запрет по умолчанию)',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Применить' }),
+    ).toBeEnabled()
+  })
+
+  it('в демо-режиме карточка причины открывается кликом по строке, «Применить» выключена', async () => {
+    const user = userEvent.setup()
+    mockBase({ demo: true })
+    renderPanel()
+
+    await user.click(await screen.findByText('example.com:443'))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(/Хост example\.com:443 отсечён/),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Применить' }),
+    ).toBeDisabled()
+  })
+
   it('без sbx показывает объяснение вместо ошибки журнала', async () => {
     vi.spyOn(api, 'listSandboxes').mockResolvedValue([])
     vi.spyOn(api, 'systemStatus').mockResolvedValue({

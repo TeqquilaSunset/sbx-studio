@@ -184,6 +184,11 @@ function buildRouteTree() {
   const runNewRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/runs/new',
+    // После сборки образа приходят с ?image=<идентификатор> — образ предвыбран
+    validateSearch: (search: Record<string, unknown>): { image?: string } => {
+      const image = search.image
+      return typeof image === 'string' && image !== '' ? { image } : {}
+    },
     component: RunNewPage,
   })
 

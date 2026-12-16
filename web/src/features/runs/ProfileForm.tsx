@@ -59,9 +59,15 @@ export interface ProfileFormProps {
   profileId?: string
   /** Сохранённый профиль для правки */
   initial?: Profile
+  /** Предвыбранный образ при создании (переход после сборки образа) */
+  initialImage?: string
 }
 
-export function ProfileForm({ profileId, initial }: ProfileFormProps) {
+export function ProfileForm({
+  profileId,
+  initial,
+  initialImage,
+}: ProfileFormProps) {
   const { t } = useTranslation('runs')
   const navigate = useNavigate()
   const editing = profileId !== undefined && initial !== undefined
@@ -73,9 +79,12 @@ export function ProfileForm({ profileId, initial }: ProfileFormProps) {
     staleTime: 5_000,
   })
 
-  const [draft, setDraft] = useState<ProfileFormState | null>(() =>
-    initial ? profileToForm(initial) : emptyProfileForm('', ''),
-  )
+  const [draft, setDraft] = useState<ProfileFormState | null>(() => {
+    if (initial) return profileToForm(initial)
+    const form = emptyProfileForm('', '')
+    if (initialImage === undefined || initialImage === '') return form
+    return { ...form, image: initialImage, sandboxName: initialImage }
+  })
   const [picker, setPicker] = useState<PickerTarget | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
