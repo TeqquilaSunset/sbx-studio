@@ -90,13 +90,25 @@ test('F-02: разрешить домен — журнал отсечённых,
   await expect(cells.nth(3)).not.toHaveText('—')
   await expect(cells.nth(4)).not.toHaveText('—')
 
-  // Шаги 3–5 в демо не выполняются: карточка причины и выбор области
-  // («сейчас / в образ / в группу») открываются кнопкой «Разрешить…», а она
-  // в демо недоступна (FakeSbx отвечает sbx.demo_no_record на policy allow).
+  // Шаг 3: клик по строке открывает карточку с причиной отсечения. Шаги 4–5
+  // (выбор области и применение) в демо не выполняются: «Применить» выключена
+  // (FakeSbx отвечает sbx.demo_no_record на policy allow).
   await expect(logSection.getByText(t('logDemoReadOnly'))).toBeVisible()
   await expect(
     row.getByRole('button', { name: t('allowAction') }),
   ).toBeDisabled()
+
+  await cells.nth(0).click()
+  const card = page.getByRole('dialog')
+  await expect(card).toBeVisible()
+  await expect(card.getByRole('heading', { level: 2 })).toContainText(
+    t('allowDialogPrefix'),
+  )
+  await expect(
+    card.getByRole('button', { name: t('actionApply') }),
+  ).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(card).toBeHidden()
 })
 
 test('F-03: новый образ — мастер, предпроверка, сборка из четырёх стадий, проверки и шаблон', async ({
@@ -212,13 +224,19 @@ test('F-03: новый образ — мастер, предпроверка, с
   ).toBeVisible()
   await expect(page.locator('[data-check-id]')).toHaveCount(11)
 
-  // Шаг 5: шаблон в хранилище — итог «Готово: шаблон …». Предложения создать
-  // профиль запуска в версии 0.1 нет (FR-PRF/FR-IMG его не вводят), поэтому
-  // проверяем достижимый итог экрана: готовый шаблон и кнопку «К образу».
+  // Шаг 5: шаблон в хранилище — итог «Готово: шаблон …» и предложение создать
+  // профиль запуска: форма профиля открывается с собранным образом.
   await expect(page.getByText(template)).toBeVisible()
   await expect(
     page.getByRole('button', { name: t('backToImage'), exact: true }),
   ).toBeVisible()
+  await page.getByRole('button', { name: t('createProfile') }).click()
+  await expect(
+    page.getByRole('heading', { name: t('profileNewTitle'), level: 1 }),
+  ).toBeVisible()
+  await expect(
+    page.getByLabel(t('profileImageLabel'), { exact: true }),
+  ).toHaveValue(imageId)
 })
 
 test('F-04: ключ модели — провайдер передаёт имя переменной в форму ключа, в демо ввод скрыт', async ({
