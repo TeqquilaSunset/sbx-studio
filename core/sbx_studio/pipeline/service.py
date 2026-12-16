@@ -70,6 +70,10 @@ class PipelineService:
     def demo(self) -> bool:
         return self._demo
 
+    @property
+    def engine(self) -> OperationEngine:
+        return self._engine
+
     def ensure_image(self, name: str) -> Image:
         """Описание образа; неизвестный образ — render.image_not_found."""
         return self._render.ensure_image(name)

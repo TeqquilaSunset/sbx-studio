@@ -19,20 +19,18 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Protocol, cast
-
-from pydantic import JsonValue
+from typing import TYPE_CHECKING, Protocol
 
 from sbx_studio.platform.processes import (
     TIMEOUT_NORMAL_S,
     OutputCallback,
-    ProcessResult,
 )
+from sbx_studio.sbx.commands._results import ensure_ok
 from sbx_studio.sbx.fixtures import SbxRecord
-from sbx_studio.sbx.parsers import SbxError, combine_fragments, raw_fragment
-from sbx_studio.shared.text import Params
+from sbx_studio.sbx.parsers import combine_fragments
 
 if TYPE_CHECKING:
+    from sbx_studio.platform.processes import ProcessResult
     from sbx_studio.sbx.fixtures import RecordStore
 
 
@@ -109,13 +107,13 @@ class SetupCommands:
     def policy_init(self, mode: str, *, on_output: OutputCallback | None = None) -> str:
         args = policy_init_args(mode)
         result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
-        _ensure_ok(result, args, "policy init")
+        ensure_ok(result, args, "policy init")
         return combine_fragments(result.stdout, result.stderr)
 
     def policy_reset(self, *, force: bool = True, on_output: OutputCallback | None = None) -> str:
         args = policy_reset_args(force=force)
         result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
-        _ensure_ok(result, args, "policy reset")
+        ensure_ok(result, args, "policy reset")
         return combine_fragments(result.stdout, result.stderr)
 
     def settings_set(
@@ -127,7 +125,7 @@ class SetupCommands:
     ) -> str:
         args = settings_set_args(key, format_setting_value(value))
         result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
-        _ensure_ok(result, args, "settings set")
+        ensure_ok(result, args, "settings set")
         return combine_fragments(result.stdout, result.stderr)
 
 
@@ -162,34 +160,6 @@ class SetupFake:
         record = self._emulate_call(args)
         self._stream(record, on_output)
         return record.output_text()
-
-
-# --- служебное ---------------------------------------------------------------
-
-
-def _ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:
-    """Проверяет исход текстовой команды: отменён, таймаут или ненулевой код."""
-    if result.cancelled:
-        raise SbxError(
-            "sbx.cancelled",
-            {"args": list(args)},
-            f"{what}: command was cancelled",
-            raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
-        )
-    if result.timed_out:
-        raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
-    if result.exit_code != 0:
-        raise SbxError(
-            "sbx.command_failed",
-            _params(args, result.exit_code),
-            f"{what}: sbx exited with code {result.exit_code}",
-            raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
-            exit_code=result.exit_code,
-        )
-
-
-def _params(args: Sequence[str], exit_code: int | None) -> Params:
-    return {"args": cast(JsonValue, list(args)), "exitCode": exit_code}
 
 
 __all__ = [

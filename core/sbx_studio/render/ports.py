@@ -87,6 +87,10 @@ class LibraryPort(Protocol):
 
     def certificate(self, name: str) -> CertificateSource: ...
 
+    def validate_issues(self) -> list[Issue]:
+        """Замечания проверки всей библиотеки; отбор по документу делает вызывающий."""
+        ...
+
 
 @runtime_checkable
 class AssetStore(Protocol):
