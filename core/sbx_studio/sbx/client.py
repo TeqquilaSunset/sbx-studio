@@ -22,6 +22,7 @@ from sbx_studio.platform.processes import (
     TIMEOUT_LONG_S,
     TIMEOUT_NORMAL_S,
     OutputCallback,
+    OutputStream,
     ProcessHandle,
     ProcessResult,
     ProcessRunner,
@@ -82,6 +83,18 @@ def inspect_args(name: str) -> list[str]:
 
 def list_templates_args() -> list[str]:
     return ["template", "ls", "--json"]
+
+
+def _stderr_only(on_output: OutputCallback | None) -> OutputCallback | None:
+    """Колбэк вывода команды чтения: в журнал идут только строки ошибок."""
+    if on_output is None:
+        return None
+
+    def forward(stream: OutputStream, line: str) -> None:
+        if stream == "stderr":
+            on_output(stream, line)
+
+    return forward
 
 
 def policy_list_args() -> list[str]:
@@ -245,7 +258,10 @@ class SbxClient(
         timeout: float | None = TIMEOUT_NORMAL_S,
         on_output: OutputCallback | None = None,
     ) -> Any:
-        result = self._run(args, stdin=stdin, timeout=timeout, on_output=on_output)
+        # Стандартный вывод здесь - JSON-документ, который разбирается: в журнал
+        # операции он не пишется (`template ls` даёт около 1000 строк). Строки
+        # ошибок идут как прежде, вывод сбойной команды - в теле ошибки.
+        result = self._run(args, stdin=stdin, timeout=timeout, on_output=_stderr_only(on_output))
         return self._payload(result, args, what)
 
     def _payload(self, result: ProcessResult, args: Sequence[str], what: str) -> Any:

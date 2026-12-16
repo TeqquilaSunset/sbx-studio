@@ -110,6 +110,12 @@ def test_inspect_and_ports_contract_from_records(tmp_path: Path) -> None:
     assert body["effectiveWorkingDir"].endswith("dotnet10")
     assert set(body["hostMounts"][0]) == {"containerTarget", "hostPath", "readOnly"}
 
+    # Песочницы нет в записях заглушки (демо-режим): 404, а не сбой окружения.
+    missing = http.get("/api/v1/sandboxes/no-such-sandbox")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "sandbox.not_found"
+    assert http.get("/api/v1/sandboxes/no-such-sandbox/ports").status_code == 404
+
     ports = http.get("/api/v1/sandboxes/dotnet10/ports")
     assert ports.status_code == 200
     assert ports.json() == [

@@ -140,6 +140,10 @@ def _require_client(client: SbxApi | None) -> SbxApi:
 
 
 def _is_sandbox_not_found(error: CodeError) -> bool:
+    # В заглушке (демо-режим, записи) нет записи о песочнице, которой в ней
+    # нет: это тоже «песочница не найдена», а не сбой окружения.
+    if error.body.code == "sbx.demo_no_record":
+        return True
     return any(detail.code == MISSING_DETAIL_CODE for detail in error.body.details)
 
 
