@@ -6,6 +6,9 @@ import {
 } from '@tanstack/react-router'
 
 import { AppRoot } from '@/app/root'
+import { CertificatesPage } from '@/features/certificates/CertificatesPage'
+import { SecretsPage } from '@/features/environment/SecretsPage'
+import { VariablesPage } from '@/features/environment/VariablesPage'
 import { DaemonLogPage } from '@/pages/daemon-log'
 import { DiagnosticsPage } from '@/pages/diagnostics'
 import { DistributionPage } from '@/pages/distribution'
@@ -28,10 +31,7 @@ import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 // Пути разделов без готовых экранов — заглушка «Экран в разработке»
 const placeholderPaths = [
   '/runs',
-  '/environment/variables',
-  '/environment/keys',
   '/environment/providers',
-  '/environment/certificates',
   '/distribution/stores',
   '/integrations/mcp',
   '/integrations/skills',
@@ -114,6 +114,25 @@ function buildRouteTree() {
     component: DistributionPage,
   })
 
+  // Окружение (SC-15, SC-16, SC-25, пакет 2.7): переменные, ключи, сертификаты
+  const environmentVariablesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/variables',
+    component: VariablesPage,
+  })
+
+  const environmentKeysRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/keys',
+    component: SecretsPage,
+  })
+
+  const environmentCertificatesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/certificates',
+    component: CertificatesPage,
+  })
+
   // Песочницы (SC-05, SC-06, SC-07, пакет 2.5): список, карточка, мастер
   const sandboxesRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -179,6 +198,9 @@ function buildRouteTree() {
     imagesRoute,
     distributionRoute,
     imageBuildRoute,
+    environmentVariablesRoute,
+    environmentKeysRoute,
+    environmentCertificatesRoute,
     sandboxesRoute,
     sandboxNewRoute,
     sandboxDetailRoute,
