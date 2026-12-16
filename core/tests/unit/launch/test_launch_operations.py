@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
+import json
 import threading
 import time
 from pathlib import Path
@@ -87,7 +89,7 @@ async def test_cold_launch_runs_all_steps_in_order(tmp_path: Path) -> None:
         client,
         library=library,
         opener=opened.append,
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(
         make_profile(
@@ -176,7 +178,11 @@ async def test_cold_launch_runs_all_steps_in_order(tmp_path: Path) -> None:
     assert client.port_set_calls == []
     assert opened == ["http://127.0.0.1:14196"]
     assert _step(done, "wait").detail["seconds"] >= 0
-    assert _step(done, "guard").detail == {"protected": True, "passwordSet": True}
+    assert _step(done, "guard").detail == {
+        "protected": True,
+        "passwordSet": True,
+        "passwordVerified": True,
+    }
     assert _step(done, "open").status is StepStatus.SUCCEEDED
     assert _step(done, "done").detail == {
         "address": "http://127.0.0.1:14196",
@@ -203,7 +209,7 @@ async def test_warm_launch_reuses_running_sandbox_and_opens_client(tmp_path: Pat
         client,
         library=make_library(tmp_path),
         opener=opened.append,
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
 
@@ -230,7 +236,11 @@ async def test_warm_launch_reuses_running_sandbox_and_opens_client(tmp_path: Pat
     assert rules_step.status is StepStatus.SKIPPED
     assert rules_step.detail == {"added": 0, "total": 4}
     assert opened == ["http://127.0.0.1:4096"]
-    assert _step(done, "guard").detail == {"protected": True, "passwordSet": None}
+    assert _step(done, "guard").detail == {
+        "protected": True,
+        "passwordSet": None,
+        "passwordVerified": None,
+    }
     assert _step(done, "done").detail == {
         "address": "http://127.0.0.1:4096",
         "sandbox": "opencode-sbx",
@@ -255,7 +265,7 @@ async def test_stopped_sandbox_is_started_with_password_and_wake(tmp_path: Path)
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
 
@@ -274,7 +284,11 @@ async def test_stopped_sandbox_is_started_with_password_and_wake(tmp_path: Path)
     server_step = _step(done, "server")
     assert server_step.status is StepStatus.SUCCEEDED
     assert server_step.detail == {"port": 4096}
-    assert _step(done, "guard").detail == {"protected": True, "passwordSet": True}
+    assert _step(done, "guard").detail == {
+        "protected": True,
+        "passwordSet": True,
+        "passwordVerified": True,
+    }
     assert _step(done, "done").detail["address"] == "http://127.0.0.1:4096"
     # Пароль - до вызова оболочки, поднимающего сервер.
     assert client.events.index("set_agent_password") < client.events.index("wake_agent")
@@ -290,7 +304,7 @@ async def test_profile_port_is_set_before_server_start(tmp_path: Path) -> None:
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(
         make_profile(
@@ -330,7 +344,7 @@ async def test_server_port_is_published_when_missing(tmp_path: Path) -> None:
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
 
@@ -358,7 +372,7 @@ async def test_running_sandbox_with_other_server_port_fails_fast(tmp_path: Path)
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(
         make_profile(
@@ -424,7 +438,7 @@ async def test_missing_template_with_tar_is_imported_inside_operation(tmp_path: 
         tmp_path,
         client,
         library=library,
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=None))
 
@@ -496,7 +510,7 @@ async def test_rules_already_granted_skip_rules_step(tmp_path: Path) -> None:
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
 
@@ -525,7 +539,7 @@ async def test_rules_incomplete_fails_after_verify(tmp_path: Path) -> None:
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
 
@@ -600,7 +614,7 @@ async def test_unprotected_server_warns_and_marks_guard_false(tmp_path: Path) ->
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(root=200, session=200),
+        transport=mock_transport(root=200, api=200),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
 
@@ -610,11 +624,15 @@ async def test_unprotected_server_warns_and_marks_guard_false(tmp_path: Path) ->
     assert done.status is OperationStatus.SUCCEEDED
     guard_step = _step(done, "guard")
     assert guard_step.status is StepStatus.SUCCEEDED
-    assert guard_step.detail == {"protected": False, "passwordSet": None}
+    assert guard_step.detail == {
+        "protected": False,
+        "passwordSet": None,
+        "passwordVerified": None,
+    }
     done_step = _step(done, "done")
     assert done_step.detail["protected"] is False
     log = engine.logs.read_text(op.id)
-    assert "server answers without a password" in log
+    assert "server API answers without a password" in log
     assert "warning" in log.lower()
 
 
@@ -635,7 +653,7 @@ async def test_guard_accepts_rejection_with_403(tmp_path: Path) -> None:
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=403),
+        transport=mock_transport(api=403),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
 
@@ -643,7 +661,11 @@ async def test_guard_accepts_rejection_with_403(tmp_path: Path) -> None:
     done = await engine.wait_terminal(op.id)
 
     assert done.status is OperationStatus.SUCCEEDED
-    assert _step(done, "guard").detail == {"protected": True, "passwordSet": None}
+    assert _step(done, "guard").detail == {
+        "protected": True,
+        "passwordSet": None,
+        "passwordVerified": None,
+    }
 
 
 async def test_locally_denied_host_is_not_granted(tmp_path: Path) -> None:
@@ -657,7 +679,7 @@ async def test_locally_denied_host_is_not_granted(tmp_path: Path) -> None:
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
 
@@ -683,7 +705,7 @@ async def test_global_allow_counts_as_granted(tmp_path: Path) -> None:
         tmp_path,
         client,
         library=make_library(tmp_path),
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=None))
 
@@ -746,7 +768,7 @@ async def test_open_client_none_skips_open_step(tmp_path: Path) -> None:
         client,
         library=make_library(tmp_path),
         opener=opened.append,
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=work, open_client="none"))
 
@@ -815,7 +837,7 @@ async def test_password_marker_absent_from_log_history_and_fake_arguments(
         client,
         library=make_library(tmp_path),
         opener=lambda _url: True,
-        transport=mock_transport(session=401),
+        transport=mock_transport(api=401),
     )
     store.create(make_profile(name="opencode-sbx", primary=work))
     profiles.replace_password("demo", MARKER)
@@ -941,7 +963,7 @@ async def test_own_running_sandbox_port_is_not_reported_busy(
     )
     client.grant_all("opencode-sbx", EXPECTED_HOSTS)
     service, engine, _profiles, store = make_service(
-        tmp_path, client, library=make_library(tmp_path), transport=mock_transport(session=401)
+        tmp_path, client, library=make_library(tmp_path), transport=mock_transport(api=401)
     )
     store.create(make_profile(name="opencode-sbx", primary=None))
 
@@ -950,3 +972,239 @@ async def test_own_running_sandbox_port_is_not_reported_busy(
 
     assert done.status is OperationStatus.SUCCEEDED
     assert client.create_calls == []
+
+
+def _write_provider(
+    library: Any,
+    name: str = "corp",
+    *,
+    env: str = "CORP_API_KEY",
+    groups: tuple[str, ...] = (),
+) -> None:
+    """Провайдер библиотеки для проверок запуска профиля."""
+    lines = [
+        "schema: 1",
+        "title: Corp Provider",
+        "endpoint: https://corp.example.test/v1",
+        "auth:",
+        "  secret:",
+        "    host: corp.example.test",
+        f"    env: {env}",
+    ]
+    if groups:
+        lines += ["network:", "  groups:", *(f"    - {group}" for group in groups)]
+    lines += ["models:", "  - id: corp-model-1", "defaultModel: corp-model-1"]
+    path = library.current().root / "providers" / f"{name}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _write_image(
+    library: Any,
+    name: str,
+    *,
+    provider: str | None,
+    agent: str = "opencode",
+    version: str = "1.0.0",
+) -> None:
+    lines = [
+        "schema: 1",
+        f"title: {name}",
+        f'version: "{version}"',
+        "agent:",
+        f"  kind: {agent}",
+    ]
+    if provider:
+        lines.append(f"provider: {provider}")
+    path = library.current().root / "images" / f"{name}.yaml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+async def test_guard_calls_api_config_and_verifies_profile_password(tmp_path: Path) -> None:
+    """Защита проверяется по /api/config; пароль профиля уходит Basic opencode:."""
+    client = LaunchClient()
+    client.templates = [template()]
+    requests: list[tuple[str, str | None]] = []
+    expected_auth = "Basic " + base64.b64encode(f"opencode:{MARKER}".encode()).decode("ascii")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        auth = request.headers.get("authorization")
+        requests.append((request.url.path, auth))
+        if request.url.path == "/api/config":
+            if auth is None:
+                return httpx.Response(401)
+            return httpx.Response(200 if auth == expected_auth else 401)
+        return httpx.Response(200)
+
+    service, engine, profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=httpx.MockTransport(handler),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+    profiles.replace_password("demo", MARKER)
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert _step(done, "guard").detail == {
+        "protected": True,
+        "passwordSet": True,
+        "passwordVerified": True,
+    }
+    api_requests = [(path, auth) for path, auth in requests if path == "/api/config"]
+    assert [path for path, _auth in api_requests] == ["/api/config", "/api/config"]
+    assert api_requests[0][1] is None
+    assert api_requests[1][1] == expected_auth
+    assert MARKER not in engine.logs.read_text(op.id)
+    assert MARKER not in done.model_dump_json(by_alias=True)
+    for path in (tmp_path / "ops").rglob("*"):
+        if path.is_file():
+            assert MARKER not in path.read_text(encoding="utf-8", errors="replace")
+
+
+async def test_guard_password_mismatch_warns_with_hint(tmp_path: Path) -> None:
+    """401 на пароль профиля - предупреждение с подсказкой, не сбой запуска."""
+    client = LaunchClient()
+    client.templates = [template()]
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    service, engine, profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(api=401, accept_any_basic=False),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+    profiles.replace_password("demo", MARKER)
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert _step(done, "guard").detail == {
+        "protected": True,
+        "passwordSet": True,
+        "passwordVerified": False,
+    }
+    log = engine.logs.read_text(op.id)
+    assert "server rejected the profile password (HTTP 401)" in log
+    assert "launch.hint.password_mismatch" in log
+    assert "warning" in log.lower()
+    assert MARKER not in log
+
+
+async def test_provider_key_missing_in_secrets_fails_check_with_add_key_hint(
+    tmp_path: Path,
+) -> None:
+    client = LaunchClient()
+    client.templates = [template()]
+    library = make_library(tmp_path)
+    _write_provider(library)
+    service, engine, _profiles, store = make_service(
+        tmp_path, client, library=library, transport=mock_transport()
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None, provider="corp"))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "provider.key_missing"
+    assert done.error.params == {"provider": "corp", "env": "CORP_API_KEY"}
+    assert done.error.hints == ["provider.hint.add_key"]
+    assert _step(done, "check").status is StepStatus.FAILED
+    assert client.create_calls == []
+    assert client.list_secrets_calls == [None]
+
+
+async def test_provider_key_missing_in_existing_sandbox_requires_recreate(
+    tmp_path: Path,
+) -> None:
+    client = LaunchClient()
+    client.templates = [template()]
+    client.add_sandbox("opencode-sbx", state="running")
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    client.secret_envs = {"CORP_API_KEY"}
+    library = make_library(tmp_path)
+    _write_provider(library)
+    service, engine, _profiles, store = make_service(
+        tmp_path, client, library=library, transport=mock_transport()
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None, provider="corp"))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "provider.key_missing"
+    assert done.error.params == {"provider": "corp", "env": "CORP_API_KEY"}
+    assert done.error.hints == ["provider.hint.recreate_sandbox"]
+    assert _step(done, "check").status is StepStatus.FAILED
+    assert _step(done, "check").detail == {"recreate": True}
+    assert client.env_check_calls == [("opencode-sbx", "CORP_API_KEY")]
+    assert client.create_calls == []
+    assert client.wake_calls == []
+
+
+async def test_profile_provider_config_is_written_before_wake(tmp_path: Path) -> None:
+    client = LaunchClient()
+    client.templates = [template()]
+    client.secret_envs = {"CORP_API_KEY"}
+    client.sandbox_env_vars = {"opencode-sbx": {"CORP_API_KEY"}}
+    library = make_library(tmp_path)
+    _write_provider(library)
+    service, engine, _profiles, store = make_service(
+        tmp_path, client, library=library, transport=mock_transport()
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None, provider="corp"))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert [step.id for step in done.steps] == STEP_IDS
+    assert len(client.config_writes) == 1
+    sandbox, content = client.config_writes[0]
+    assert sandbox == "opencode-sbx"
+    data = json.loads(content.decode("utf-8"))
+    assert data["provider"]["corp"]["options"]["apiKey"] == "{env:CORP_API_KEY}"
+    assert data["model"] == "corp-model-1"
+    assert client.events.index("write_agent_config") < client.events.index("wake_agent")
+    log = engine.logs.read_text(op.id)
+    assert "agent provider set to corp" in log
+    assert _step(done, "server").status is StepStatus.SUCCEEDED
+    assert _step(done, "guard").detail["passwordVerified"] is True
+
+
+async def test_profile_provider_equal_to_image_provider_is_not_rewritten(
+    tmp_path: Path,
+) -> None:
+    client = LaunchClient()
+    client.templates = [template(repository="docker.io/library/corpimg", tag="1.0.0")]
+    client.secret_envs = {"CORP_API_KEY"}
+    library = make_library(tmp_path)
+    _write_provider(library)
+    _write_image(library, "corpimg", provider="corp")
+    service, engine, _profiles, store = make_service(
+        tmp_path, client, library=library, transport=mock_transport()
+    )
+    store.create(
+        make_profile(
+            image="corpimg",
+            name="corpimg-sbx",
+            primary=None,
+            provider="corp",
+        )
+    )
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.config_writes == []
+    log = engine.logs.read_text(op.id)
+    assert "agent provider set to corp" not in log

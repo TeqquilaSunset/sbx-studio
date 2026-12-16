@@ -17,10 +17,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -34,7 +35,7 @@ from sbx_studio.distribution.operations import (
     verify_template_loaded,
 )
 from sbx_studio.launch import plan
-from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
+from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image, Provider
 from sbx_studio.library.service import Library
 from sbx_studio.network.hosts import effective_hosts
 from sbx_studio.network.rules import denied_resources, granted_resources
@@ -43,6 +44,7 @@ from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
 from sbx_studio.platform.processes import OutputCallback
 from sbx_studio.render.ports import GroupSource, ProviderSource
+from sbx_studio.render.render import opencode_config
 from sbx_studio.sandboxes import ports as sandbox_ports
 from sbx_studio.sandboxes.ports import (
     PORT_CHECK_TIMEOUT_S,
@@ -122,13 +124,30 @@ def _profile_library(service: LaunchService, profile: Profile) -> Library:
         return service.library.current()
 
 
+def _provider_model(bound: Library, name: str) -> Provider:
+    """Описание провайдера библиотеки; нет файла - кодированная ошибка provider.not_found."""
+    try:
+        document = bound.read_document("provider", name)
+    except CodeError as error:
+        if error.body.code == "file.not_found":
+            raise CodeError(
+                ErrorBody(
+                    code="provider.not_found",
+                    params={"value": name},
+                    technical=f"provider {name} not found in library",
+                )
+            ) from error
+        raise
+    return cast(Provider, document.model)
+
+
 def _required_hosts(bound: Library, image: Image, provider_name: str | None) -> list[str]:
     """Эффективный список хостов образа с группами и провайдером профиля."""
     group_ids = list(image.network.groups)
     provider: ProviderSource | None = None
     chosen_provider = provider_name or image.provider
     if chosen_provider:
-        provider_model = bound.read_document("provider", chosen_provider).model
+        provider_model = _provider_model(bound, chosen_provider)
         provider = ProviderSource(chosen_provider, provider_model)
         for group_id in provider_model.network.groups:
             if group_id not in group_ids:
@@ -236,6 +255,7 @@ async def _probe_port(
     *,
     timeout: float,
     path: str = "/",
+    headers: Mapping[str, str] | None = None,
 ) -> PortCheck:
     """Запрос к ``127.0.0.1`` без системного прокси, прерываемый отменой операции."""
     probe: asyncio.Task[PortCheck] = asyncio.create_task(
@@ -244,6 +264,7 @@ async def _probe_port(
             timeout=timeout,
             transport=service.transport,
             path=path,
+            headers=headers,
         )
     )
     cancelled: asyncio.Task[bool] = asyncio.create_task(ctx.cancel.wait())
@@ -407,6 +428,74 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
         ctx.step("check", _title("check"), StepStatus.FAILED, detail=check_detail)
         raise
     existing = next((item for item in summaries if item.name == name), None)
+    # Провайдер профиля (или образа) с ключом: переменная с заглушкой попадает
+    # в песочницу только при создании, поэтому ключ должен быть в списке sbx до
+    # создания, а в существующей песочнице переменная должна быть уже внутри.
+    chosen_provider = profile.provider or image.provider
+    if chosen_provider:
+        provider_model = await asyncio.to_thread(_provider_model, bound, chosen_provider)
+        provider_secret = provider_model.auth.secret
+        provider_env = provider_secret.env if provider_secret is not None else None
+        if provider_env:
+            try:
+                secrets = await call_cli(ctx, client, client.list_secrets)
+            except SbxError:
+                ctx.step("check", _title("check"), StepStatus.FAILED, detail=check_detail)
+                raise
+            if not any(item.env == provider_env for item in secrets.custom_secrets):
+                await ctx.log(
+                    f"provider {chosen_provider} requires key {provider_env}, "
+                    "but sbx secrets have no such custom secret",
+                    level=LogLevel.ERROR,
+                )
+                ctx.step(
+                    "check",
+                    _title("check"),
+                    StepStatus.FAILED,
+                    detail={"provider": chosen_provider, "env": provider_env},
+                )
+                raise CodeError(
+                    ErrorBody(
+                        code="provider.key_missing",
+                        params={"provider": chosen_provider, "env": provider_env},
+                        hints=["provider.hint.add_key"],
+                        technical=(
+                            f"provider {chosen_provider} requires key {provider_env}; "
+                            "no custom secret with such env was found"
+                        ),
+                    )
+                )
+            if existing is not None:
+                try:
+                    has_env = await call_cli(
+                        ctx, client, client.sandbox_has_env, name, provider_env
+                    )
+                except SbxError:
+                    ctx.step("check", _title("check"), StepStatus.FAILED, detail=check_detail)
+                    raise
+                if not has_env:
+                    await ctx.log(
+                        f"sandbox {name} has no variable {provider_env}; the key appears "
+                        "only in a sandbox created after the secret was set",
+                        level=LogLevel.ERROR,
+                    )
+                    ctx.step(
+                        "check",
+                        _title("check"),
+                        StepStatus.FAILED,
+                        detail={"recreate": True},
+                    )
+                    raise CodeError(
+                        ErrorBody(
+                            code="provider.key_missing",
+                            params={"provider": chosen_provider, "env": provider_env},
+                            hints=["provider.hint.recreate_sandbox"],
+                            technical=(
+                                f"sandbox {name} has no variable {provider_env}; "
+                                "recreate the sandbox after saving the secret"
+                            ),
+                        )
+                    )
     # Работающая своя песочница уже держит свои порты; иначе занятый порт хоста
     # закончился бы ошибкой публикации без указания, кто его держит.
     if existing is None or existing.status != "running":
@@ -616,6 +705,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     # Пароль задаётся, пока сервер не работает. После остановки песочницы
     # конфигурация сохраняется, но пароль в профиле мог измениться.
     password_set: bool | None = None
+    profile_password: str | None = None
     if image.agent.kind == "opencode" and profile.sandbox.mode != "none" and server_down:
         ctx.step("password", _title("password"), StepStatus.RUNNING)
         try:
@@ -628,6 +718,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                     level=LogLevel.WARNING,
                 )
             password = await asyncio.to_thread(service.profiles.show_password, profile.id)
+            profile_password = password.value
             ctx.secret(password.value)
             await call_cli(ctx, client, client.set_agent_password, name, password.value)
         except (CodeError, SbxError):
@@ -652,6 +743,15 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
         ctx.step("server", _title("server"), StepStatus.RUNNING)
         try:
             await _ensure_server_port(ctx, client, profile, image, name, server_down=server_down)
+            # Конфигурация провайдера профиля записывается до вызова оболочки
+            # входа: работающий сервер подхватывает файл сам, без перезапуска.
+            if profile.provider and profile.provider != image.provider:
+                provider_model = await asyncio.to_thread(_provider_model, bound, profile.provider)
+                content = opencode_config(ProviderSource(profile.provider, provider_model)).encode(
+                    "utf-8"
+                )
+                await call_cli(ctx, client, client.write_agent_config, name, content)
+                await ctx.log(f"agent provider set to {profile.provider}")
         except (CodeError, SbxError):
             ctx.step("server", _title("server"), StepStatus.FAILED)
             raise
@@ -685,28 +785,69 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
         await checkpoint(ctx)
 
         ctx.step("guard", _title("guard"), StepStatus.RUNNING)
+        # Защита проверяется по API агента под /api: GET /api/config без пароля
+        # отклоняется кодом 401, страницы веб-интерфейса публичны.
         probe = await _probe_port(
             ctx,
             service,
             host_port,
             timeout=GUARD_TIMEOUT_S,
-            path="/session",
+            path="/api/config",
         )
         protected = probe.reachable and probe.status_code in (401, 403)
         if not protected:
             if probe.reachable and probe.status_code == 200:
-                await ctx.log("server answers without a password", level=LogLevel.WARNING)
+                await ctx.log(
+                    "server API answers without a password",
+                    level=LogLevel.WARNING,
+                )
             else:
                 await ctx.log(
                     "server protection check returned "
                     f"{probe.status_code if probe.status_code is not None else probe.error}",
                     level=LogLevel.WARNING,
                 )
+        password_verified: bool | None = None
+        if profile_password is not None:
+            ctx.secret(profile_password)
+            token = base64.b64encode(f"opencode:{profile_password}".encode()).decode("ascii")
+            auth_probe = await _probe_port(
+                ctx,
+                service,
+                host_port,
+                timeout=GUARD_TIMEOUT_S,
+                path="/api/config",
+                headers={"Authorization": f"Basic {token}"},
+            )
+            if auth_probe.reachable and auth_probe.status_code == 200:
+                password_verified = True
+            else:
+                password_verified = False
+                status = (
+                    auth_probe.status_code
+                    if auth_probe.status_code is not None
+                    else auth_probe.error
+                )
+                if auth_probe.status_code == 401:
+                    await ctx.log(
+                        "server rejected the profile password (HTTP 401); "
+                        "hint: launch.hint.password_mismatch",
+                        level=LogLevel.WARNING,
+                    )
+                else:
+                    await ctx.log(
+                        f"server password check returned {status}",
+                        level=LogLevel.WARNING,
+                    )
         ctx.step(
             "guard",
             _title("guard"),
             StepStatus.SUCCEEDED,
-            detail={"protected": protected, "passwordSet": password_set},
+            detail={
+                "protected": protected,
+                "passwordSet": password_set,
+                "passwordVerified": password_verified,
+            },
         )
     else:
         ctx.step("wait", _title("wait"), StepStatus.SKIPPED)

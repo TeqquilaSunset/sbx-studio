@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import httpx
 from pydantic import JsonValue
@@ -74,13 +74,15 @@ async def check_port(
     timeout: float = PORT_CHECK_TIMEOUT_S,
     transport: httpx.AsyncBaseTransport | None = None,
     path: str = "/",
+    headers: Mapping[str, str] | None = None,
 ) -> PortCheck:
     """Запрос ``http://127.0.0.1:<hostPort><путь>`` без системного прокси.
 
     Ответ любого HTTP-кода означает, что порт доступен (``reachable=True`` и
     код ответа); отказ соединения или таймаут — ``reachable=False`` и причина.
     ``transport`` — точка подмены для тестов (``httpx.MockTransport``);
-    ``path`` — маршрут проверки (по умолчанию корень).
+    ``path`` — маршрут проверки (по умолчанию корень), ``headers`` — заголовки
+    запроса (например, авторизация при проверке пароля).
     """
     suffix = path if path.startswith("/") else f"/{path}"
     url = f"http://{LOCAL_HOST}:{host_port}{suffix}"
@@ -95,7 +97,7 @@ async def check_port(
         client = create_client(timeout=httpx.Timeout(timeout))
     async with client:
         try:
-            response = await client.get(url)
+            response = await client.get(url, headers=headers)
         except httpx.HTTPError as error:
             return PortCheck(reachable=False, status_code=None, error=type(error).__name__)
         except OSError as error:

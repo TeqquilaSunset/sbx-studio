@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -33,11 +34,13 @@ from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import (
+    CustomSecretInfo,
     PolicyRule,
     PolicyRules,
     PortMapping,
     SandboxInfo,
     SandboxSummary,
+    SecretsList,
     TemplateImage,
 )
 from sbx_studio.sbx.parsers import SbxError
@@ -117,6 +120,13 @@ class LaunchClient:
         self.server_ports: dict[str, str] = {}
         self.port_set_calls: list[tuple[str, int]] = []
         self.publish_calls: list[tuple[str, str]] = []
+        self.secret_envs: set[str] = set()
+        self.sandbox_env_vars: dict[str, set[str]] = {}
+        self.env_check_calls: list[tuple[str, str]] = []
+        self.config_writes: list[tuple[str, bytes]] = []
+        self.config_remove_calls: list[str] = []
+        self.list_secrets_calls: list[str | None] = []
+        self.agent_models_lines: list[str] = []
 
     def as_api(self) -> SbxApi:
         return cast(SbxApi, self)
@@ -246,6 +256,46 @@ class LaunchClient:
     def policy_list(self, *, on_output: Any = None) -> PolicyRules:
         del on_output
         return PolicyRules(rules=[rule.model_copy(deep=True) for rule in self.rules])
+
+    def list_secrets(self, sandbox: str | None = None, *, on_output: Any = None) -> SecretsList:
+        del on_output
+        self.list_secrets_calls.append(sandbox)
+        return SecretsList(
+            custom_secrets=[
+                CustomSecretInfo(scope="global", env=env, value="(stored)")
+                for env in sorted(self.secret_envs)
+            ]
+        )
+
+    def sandbox_has_env(self, sandbox: str, env: str, *, on_output: Any = None) -> bool:
+        del on_output
+        self.env_check_calls.append((sandbox, env))
+        return env in self.sandbox_env_vars.get(sandbox, set())
+
+    def write_agent_config(self, sandbox: str, content: bytes, *, on_output: Any = None) -> None:
+        del on_output
+        self.config_writes.append((sandbox, content))
+        self.calls.append(("write_agent_config", sandbox))
+        self.events.append("write_agent_config")
+
+    def remove_agent_config(self, sandbox: str, *, on_output: Any = None) -> None:
+        del on_output
+        self.config_remove_calls.append(sandbox)
+        self.calls.append(("remove_agent_config", sandbox))
+        self.events.append("remove_agent_config")
+
+    def read_agent_config(self, sandbox: str, *, on_output: Any = None) -> str | None:
+        del sandbox, on_output
+        return None
+
+    def stop_agent_server(self, sandbox: str, *, on_output: Any = None) -> None:
+        del on_output
+        self.calls.append(("stop_agent_server", sandbox))
+        self.events.append("stop_agent_server")
+
+    def agent_models(self, sandbox: str, *, on_output: Any = None) -> list[str]:
+        del sandbox, on_output
+        return list(self.agent_models_lines)
 
     def list_ports(self, name: str, *, on_output: Any = None) -> list[PortMapping]:
         del on_output
@@ -408,6 +458,7 @@ def make_profile(
     *,
     image: str = "opencode",
     image_version: str | None = None,
+    provider: str | None = None,
     name: str = "opencode-sbx",
     mode: SandboxMode = "server",
     primary: Path | str | None = None,
@@ -428,6 +479,7 @@ def make_profile(
         library=None,
         image=image,
         image_version=image_version,
+        provider=provider,
         sandbox=ProfileSandbox(
             name=name,
             mode=mode,
@@ -477,15 +529,36 @@ def make_service(
 
 
 def mock_transport(
-    *, root: int | None = 200, session: int | None = 401, fail_root: bool = False
+    *,
+    root: int | None = 200,
+    api: int | None = 401,
+    password: str | None = None,
+    accept_any_basic: bool = True,
+    fail_root: bool = False,
 ) -> httpx.MockTransport:
-    """Подмена HTTP: корень и /session отвечают заданными кодами или обрывом."""
+    """Подмена HTTP: корень и /api/config отвечают заданными кодами или обрывом."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         if fail_root:
             raise httpx.ConnectError("connection refused", request=request)
-        if request.url.path == "/session":
-            return httpx.Response(401 if session is None else session)
+        if request.url.path == "/api/config":
+            auth = request.headers.get("authorization")
+            if auth is None:
+                return httpx.Response(401 if api is None else api)
+            if accept_any_basic and auth.startswith("Basic "):
+                try:
+                    decoded = base64.b64decode(auth[6:]).decode("utf-8")
+                except (ValueError, UnicodeDecodeError):
+                    decoded = ""
+                if decoded.startswith("opencode:"):
+                    return httpx.Response(200)
+            if password is not None:
+                expected = "Basic " + base64.b64encode(f"opencode:{password}".encode()).decode(
+                    "ascii"
+                )
+                if auth == expected:
+                    return httpx.Response(200)
+            return httpx.Response(401)
         return httpx.Response(200 if root is None else root)
 
     return httpx.MockTransport(handler)
