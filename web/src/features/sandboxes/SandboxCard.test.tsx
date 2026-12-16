@@ -1,0 +1,473 @@
+// Тесты карточки песочницы (SC-06, T-2.5.6, T-2.5.7): независимая загрузка
+// вкладок, агент shell без вкладки провайдера с пояснением, порты
+// (публикация, снятие, проверка доступности, копирование адреса), пустое
+// состояние 404 и пояснение окружения без sbx.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { ApiError, api } from '@/shared/api'
+import type {
+  PortCheck,
+  PortMapping,
+  SandboxInfo,
+  SandboxSummary,
+  Settings,
+  SystemStatus,
+  TemplateView,
+} from '@/shared/api/contracts'
+
+import { SandboxCard } from './SandboxCard'
+
+function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo: false,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.56.0',
+      serverVersion: 'v0.56.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+    ...overrides,
+  }
+}
+
+function summary(): SandboxSummary {
+  return {
+    name: 'dotnet10',
+    id: 'sbx-1',
+    agent: 'shell',
+    status: 'stopped',
+    lastUsedAt: '2026-12-13T20:29:06Z',
+    mounts: [],
+    workspaces: ['C:/work/proj'],
+    createdAt: '2026-12-13T14:57:23Z',
+    detached: true,
+    cpus: null,
+    memory: null,
+    memoryMib: null,
+  }
+}
+
+function info(overrides: Partial<SandboxInfo> = {}): SandboxInfo {
+  return {
+    id: '883df483',
+    createdAt: '2026-12-13T21:57:23+07:00',
+    name: 'dotnet10',
+    agent: 'shell',
+    kits: ['docker.io/sbx/shell@sha256:8a4da'],
+    state: 'stopped',
+    createdVersion: 'v0.56.0',
+    uptime: null,
+    image: 'sandbox-kit-assembled:f077195d569e4632',
+    imageDigest: 'sha256:0b8efc4b0495e63e',
+    cpus: 2,
+    memory: '2g',
+    workspace: 'C:/work/proj',
+    additionalWorkspaces: [
+      {
+        dir: 'C:/work/libs',
+        target: '/home/agent/libs',
+        readOnly: true,
+      },
+    ],
+    network: 'dotnet10',
+    networkPolicy: { scope: 'sandbox' },
+    proxy: {},
+    detached: true,
+    mcpGateway: null,
+    mcpMode: 'dynamic',
+    mcpServers: [],
+    runtimeMounts: [],
+    sessions: 0,
+    daemonVersion: 'v0.56.0',
+    daemonUptime: '1h',
+    hostMounts: [
+      {
+        containerTarget: '/c/Users/User/Documents/sbx-workspaces/dotnet10',
+        hostPath: 'C:\\Users\\User\\Documents\\sbx-workspaces\\dotnet10',
+        readOnly: false,
+      },
+    ],
+    workingDir: '',
+    effectiveWorkingDir: '/c/Users/User/Documents/sbx-workspaces/dotnet10',
+    ...overrides,
+  }
+}
+
+const PORT: PortMapping = {
+  hostIp: '127.0.0.1',
+  hostPort: 4096,
+  sandboxPort: 4096,
+  protocol: 'tcp4',
+  inactive: true,
+}
+
+const TEMPLATE: TemplateView = {
+  reference: 'docker.io/library/dotnet10:1.0.0',
+  repository: 'docker.io/library/dotnet10',
+  tag: '1.0.0',
+  digest: 'sha256:0b8e',
+  size: 100,
+  flavor: null,
+  createdAt: '2026-12-16T09:00:00Z',
+  images: ['dotnet10'],
+  sandboxes: ['dotnet10'],
+}
+
+function renderCard(name = 'dotnet10') {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <SandboxCard name={name} />
+      </QueryClientProvider>
+    ),
+  })
+  const routes = [
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/sandboxes',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/settings',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/images',
+      validateSearch: (search: Record<string, unknown>): { image?: string } =>
+        typeof search['image'] === 'string' ? { image: search['image'] } : {},
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/operations/$id',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/onboarding',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/login',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/diagnostics',
+      component: () => null,
+    }),
+  ]
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(<RouterProvider router={router} />)
+  return { client, router }
+}
+
+function mockBase() {
+  vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+  vi.spyOn(api, 'getHealth').mockResolvedValue({
+    checkedAt: '2026-12-16T10:00:00.000Z',
+    cached: false,
+    sbx: {
+      found: true,
+      path: 'C:/tools/sbx.exe',
+      clientVersion: 'v0.56.0',
+      daemonState: 'running',
+      daemonVersion: 'v0.56.0',
+      verified: true,
+      verifiedRange: '0.55.2-0.56.0',
+    },
+    checks: [
+      {
+        id: 'daemon',
+        status: 'ok',
+        detail: { code: 'health.detail.daemon_up', params: {} },
+        problem: null,
+        action: null,
+        diagnoseId: null,
+      },
+      {
+        id: 'auth',
+        status: 'ok',
+        detail: { code: 'health.detail.auth_ok', params: {} },
+        problem: null,
+        action: null,
+        diagnoseId: null,
+      },
+    ],
+    summary: { ok: 2, warn: 0, fail: 0, unknown: 0, skipped: 0 },
+  })
+  vi.spyOn(api, 'getSettings').mockResolvedValue({
+    advancedMode: false,
+  } as Settings)
+  vi.spyOn(api, 'listSandboxes').mockResolvedValue([summary()])
+  vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE])
+  vi.spyOn(api, 'getSandbox').mockResolvedValue(info())
+  const listPorts = vi
+    .spyOn(api, 'listSandboxPorts')
+    .mockResolvedValue([{ ...PORT }])
+  const listRules = vi.spyOn(api, 'listSandboxRules').mockResolvedValue([])
+  return { listPorts, listRules }
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await i18n.changeLanguage('ru')
+  Object.defineProperty(navigator, 'clipboard', {
+    value: undefined,
+    configurable: true,
+  })
+})
+
+describe('SandboxCard — шапка и вкладки', () => {
+  it('вкладки грузятся независимо; shell скрывает провайдера с пояснением', async () => {
+    const user = userEvent.setup()
+    const { listPorts, listRules } = mockBase()
+    renderCard()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Песочница: dotnet10' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('остановлена')).toBeInTheDocument()
+    expect(screen.getByText('Агент: shell')).toBeInTheDocument()
+    expect(screen.getAllByText(/2\s*CPU/).length).toBeGreaterThan(0)
+    expect(
+      screen.getByText(/Агент shell не запускает сервер агента/),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('tab', { name: 'Провайдер' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'К списку' })).toHaveAttribute(
+      'href',
+      '/sandboxes',
+    )
+
+    // Обзор показывает поля карточки, но не переменные окружения
+    expect(await screen.findByText(TEMPLATE.reference)).toBeInTheDocument()
+    expect(
+      screen.getByText('sandbox-kit-assembled:f077195d569e4632'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/C:\/work\/libs.*\/home\/agent\/libs/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/только чтение/)).toBeInTheDocument()
+
+    expect(listPorts).not.toHaveBeenCalled()
+    expect(listRules).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('tab', { name: 'Порты' }))
+    await waitFor(() => expect(listPorts).toHaveBeenCalledWith('dotnet10'))
+    expect(await screen.findByText('127.0.0.1:4096')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Публикация доступна только на этой машине (127.0.0.1).',
+      ),
+    ).toBeInTheDocument()
+    expect(listRules).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('tab', { name: 'Сеть' }))
+    await waitFor(() => expect(listRules).toHaveBeenCalledWith('dotnet10'))
+
+    await user.click(screen.getByRole('tab', { name: 'Переменные' }))
+    expect(
+      screen.getByText(/Переменные окружения песочницы: просмотр/),
+    ).toBeInTheDocument()
+  })
+
+  it('для opencode вкладка провайдера есть и объясняет следующую версию', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'getSandbox').mockResolvedValue(info({ agent: 'opencode' }))
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    await user.click(screen.getByRole('tab', { name: 'Провайдер' }))
+    expect(
+      screen.getByText(/Провайдер моделей песочницы: выбор/),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Агент shell не запускает сервер агента/),
+    ).not.toBeInTheDocument()
+  })
+})
+
+describe('SandboxCard — порты', () => {
+  it('публикует и снимает публикацию, проверяет доступность и копирует адрес', async () => {
+    const user = userEvent.setup()
+    const { listPorts } = mockBase()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    const published: PortMapping[] = [
+      { ...PORT },
+      { ...PORT, hostPort: 14096, sandboxPort: 4096, inactive: false },
+    ]
+    const publish = vi.spyOn(api, 'publishPort').mockResolvedValue(published)
+    const unpublish = vi.spyOn(api, 'unpublishPort').mockResolvedValue([])
+    const check = vi.spyOn(api, 'checkPort').mockResolvedValue({
+      reachable: true,
+      statusCode: 200,
+      error: null,
+    } satisfies PortCheck)
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    await user.click(screen.getByRole('tab', { name: 'Порты' }))
+    await screen.findByText('127.0.0.1:4096')
+    expect(listPorts).toHaveBeenCalled()
+
+    // Проверка доступности — ответ, недоступно, ошибка
+    const row = () =>
+      document.querySelector<HTMLElement>('[data-host-port="4096"]')!
+    await user.click(
+      within(row()).getByRole('button', { name: 'Проверить доступность' }),
+    )
+    expect(
+      await within(row()).findByText('Доступен, ответ HTTP 200'),
+    ).toBeInTheDocument()
+    expect(check).toHaveBeenCalledWith('dotnet10', 4096)
+
+    await user.click(
+      within(row()).getByRole('button', { name: 'Копировать адрес' }),
+    )
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:4096'),
+    )
+    expect(
+      await within(row()).findByText('Адрес скопирован'),
+    ).toBeInTheDocument()
+
+    // Публикация: пустой порт — ошибка у поля
+    await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
+    expect(
+      await screen.findByText('Укажите порт песочницы'),
+    ).toBeInTheDocument()
+    expect(publish).not.toHaveBeenCalled()
+
+    await user.type(screen.getByLabelText('Порт песочницы'), '4096')
+    await user.type(screen.getByLabelText('Порт хоста'), '14096')
+    await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
+    await waitFor(() =>
+      expect(publish).toHaveBeenCalledWith('dotnet10', {
+        sandboxPort: 4096,
+        hostPort: 14096,
+      }),
+    )
+    expect(
+      await screen.findByText('Порт 14096 опубликован на 127.0.0.1'),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('127.0.0.1:14096')).toBeInTheDocument()
+
+    // Ошибка проверки доступности
+    check.mockRejectedValueOnce(
+      new ApiError(503, {
+        code: 'system.no_sbx',
+        params: {},
+        technical: 'no sbx',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    await user.click(
+      within(row()).getByRole('button', { name: 'Проверить доступность' }),
+    )
+    expect(
+      await within(row()).findByText(/Ошибка проверки/),
+    ).toBeInTheDocument()
+
+    // Снятие публикации
+    await user.click(
+      within(row()).getByRole('button', { name: 'Снять публикацию' }),
+    )
+    await waitFor(() =>
+      expect(unpublish).toHaveBeenCalledWith('dotnet10', 4096),
+    )
+    expect(
+      await screen.findByText('Публикация порта 4096 снята'),
+    ).toBeInTheDocument()
+  })
+
+  it('в демо-режиме публикация и снятие недоступны с пояснением', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status({ demo: true }))
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    await user.click(screen.getByRole('tab', { name: 'Порты' }))
+    expect(
+      await screen.findByText(/Демо-режим: публикация и снятие портов/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Опубликовать порт' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Снять публикацию' }),
+    ).toBeDisabled()
+  })
+})
+
+describe('SandboxCard — особые состояния', () => {
+  it('404 sandbox.not_found: пустое состояние с кнопкой к списку', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'getSandbox').mockRejectedValue(
+      new ApiError(404, {
+        code: 'sandbox.not_found',
+        params: { name: 'ghost' },
+        technical: 'not found',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    const { router } = renderCard('ghost')
+    expect(await screen.findByText('Песочница не найдена')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'К списку песочниц' }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/sandboxes')
+    })
+  })
+
+  it('без sbx показывает пояснение окружения', async () => {
+    mockBase()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(
+      status({ sbx: null, warning: { code: 'sbx.not_found', params: {} } }),
+    )
+    renderCard()
+    expect(
+      await screen.findByText('sbx не найден на этой машине'),
+    ).toBeInTheDocument()
+  })
+})
