@@ -1,6 +1,6 @@
 """Сертификаты в работающей песочнице и перезапуск сервера агента — повтор (FR-CRT-06).
 
-Первый прогон показал: оболочка bash от root (`sbx exec -u root … bash -c`) bringt
+Первый прогон показал: оболочка bash от root (`sbx exec -u root … bash -c`) запускает
 хук автостарта `/etc/sandbox-persistent.sh`, и его журнал
 `/tmp/opencode-service.log` получает владельца root — после этого сервер агента
 от пользователя не запускается («Permission denied»). Здесь команды от root
