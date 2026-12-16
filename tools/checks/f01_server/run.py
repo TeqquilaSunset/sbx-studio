@@ -76,7 +76,9 @@ def show(
             print(text[:limit])
 
 
-def probe_http(method: str, path: str, *, basic: str | None = None, timeout: float = 5.0) -> int | str:
+def probe_http(
+    method: str, path: str, *, basic: str | None = None, timeout: float = 5.0
+) -> int | str:
     """Запрос к серверу на хосте без системного прокси; `basic` — «user:password»."""
     connection = http_client.HTTPConnection("127.0.0.1", HOST_PORT, timeout=timeout)
     headers = {}
@@ -175,7 +177,7 @@ def main() -> int:
                 [
                     *SHELL,
                     "-c",
-                    "sed -E 's/(\"password\": \")[^\"]*/\\1<пароль>/' "
+                    'sed -E \'s/("password": ")[^"]*/\\1<пароль>/\' '
                     "/home/agent/.config/opencode/service.json; "
                     "stat -c '%a %U' /home/agent/.config/opencode/service.json",
                 ]
@@ -188,7 +190,11 @@ def main() -> int:
         started = time.monotonic()
         show("kick bash -lc true", sbx(["exec", SANDBOX, "--", "bash", "-lc", "true"]), limit=200)
         ready = wait_ready()
-        print(f"сервер ответил через {ready:.2f} с после кика" if ready else "сервер не ответил за 60 с")
+        print(
+            f"сервер ответил через {ready:.2f} с после кика"
+            if ready
+            else "сервер не ответил за 60 с"
+        )
         protection(password)
 
         # Защита изнутри песочницы на её собственный адрес (не loopback): так
@@ -197,11 +203,11 @@ def main() -> int:
             "IP=$(hostname -i | awk '{print $1}'); echo \"ip=$IP\"; "
             "for path in /session /config; do "
             "printf '%s own-ip: %s\\n' \"$path\" \"$(curl --noproxy '*' -s -o /dev/null -m 10 "
-            "-w '%{http_code}' \"http://$IP:4096$path\")\"; "
+            '-w \'%{http_code}\' "http://$IP:4096$path")"; '
             "printf '%s own-ip+verный: %s\\n' \"$path\" \"$(curl --noproxy '*' -s -o /dev/null "
-            "-m 10 -u \":$SBX_PW\" -w '%{http_code}' \"http://$IP:4096$path\")\"; "
+            '-m 10 -u ":$SBX_PW" -w \'%{http_code}\' "http://$IP:4096$path")"; '
             "printf '%s loopback: %s\\n' \"$path\" \"$(curl --noproxy '*' -s -o /dev/null -m 10 "
-            "-w '%{http_code}' \"http://127.0.0.1:4096$path\")\"; done"
+            '-w \'%{http_code}\' "http://127.0.0.1:4096$path")"; done'
         )
         show(
             "защита изнутри песочницы",
@@ -209,10 +215,18 @@ def main() -> int:
             secret=password,
             limit=600,
         )
-        show("service status", sbx(["exec", SANDBOX, "--", "opencode", "service", "status"]), limit=300)
+        show(
+            "service status",
+            sbx(["exec", SANDBOX, "--", "opencode", "service", "status"]),
+            limit=300,
+        )
         show("service stop", sbx(["exec", SANDBOX, "--", "opencode", "service", "stop"]), limit=300)
         closed = wait_closed()
-        print(f"service stop: порт закрылся через {closed:.2f} с" if closed else "service stop: сервер продолжает отвечать 30 с")
+        print(
+            f"service stop: порт закрылся через {closed:.2f} с"
+            if closed
+            else "service stop: сервер продолжает отвечать 30 с"
+        )
         if closed is None:
             show(
                 "процессы opencode в песочнице",
@@ -221,22 +235,35 @@ def main() -> int:
             )
             show(
                 "pkill -f 'opencode serve'",
-                sbx([*SHELL, "-c", "pkill -f 'opencode serve'; sleep 1; pgrep -af opencode || true"]),
+                sbx(
+                    [*SHELL, "-c", "pkill -f 'opencode serve'; sleep 1; pgrep -af opencode || true"]
+                ),
                 limit=400,
             )
             closed = wait_closed()
-            print(f"pkill: порт закрылся через {closed:.2f} с" if closed else "pkill: сервер продолжает отвечать 30 с")
+            print(
+                f"pkill: порт закрылся через {closed:.2f} с"
+                if closed
+                else "pkill: сервер продолжает отвечать 30 с"
+            )
         if closed is not None:
             show("kick again", sbx(["exec", SANDBOX, "--", "bash", "-lc", "true"]), limit=200)
             ready = wait_ready()
-            print(f"повторный кик: сервер ответил через {ready:.2f} с" if ready else "повторный кик: сервер не ответил за 60 с")
+            print(
+                f"повторный кик: сервер ответил через {ready:.2f} с"
+                if ready
+                else "повторный кик: сервер не ответил за 60 с"
+            )
             protection(password)
 
         # 4. Смена пароля на работающей песочнице: задать и перезапустить.
         new_password = secrets.token_urlsafe(24)
         show(
             "смена пароля (stdin) + service restart",
-            sbx([*SHELL, "-c", READER + "; opencode service restart"], stdin=(new_password + "\n").encode()),
+            sbx(
+                [*SHELL, "-c", READER + "; opencode service restart"],
+                stdin=(new_password + "\n").encode(),
+            ),
             secret=password,
             limit=400,
         )
@@ -251,7 +278,9 @@ def main() -> int:
     finally:
         show(f"rm --force {SANDBOX}", sbx(["rm", "--force", SANDBOX]), limit=160)
         for reference in sorted(templates() - base):
-            show(f"template rm {reference}", sbx(["template", "rm", "--force", reference]), limit=160)
+            show(
+                f"template rm {reference}", sbx(["template", "rm", "--force", reference]), limit=160
+            )
         print("шаблонов после:", len(templates()), "| было:", len(base))
     return 0
 
