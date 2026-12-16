@@ -24,7 +24,7 @@ from sbx_studio.certificates.models import (
 from sbx_studio.certificates.service import CertificateService
 from sbx_studio.ops.models import Operation
 from sbx_studio.shared.models import CamelModel
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.problems import CodeError, Issue
 
 STATUS_BY_CODE: dict[str, int] = {
     "certificate.already_exists": 409,
@@ -38,6 +38,8 @@ STATUS_BY_CODE: dict[str, int] = {
     "library.no_current": 409,
     "sandbox.not_found": 404,
     "system.no_sbx": 503,
+    "tls.endpoint_invalid": 400,
+    "tls.provider_not_found": 404,
 }
 
 
@@ -52,6 +54,12 @@ class SandboxCertificateRequest(CamelModel):
     """Тело POST /sandboxes/{name}/certificates: имя сертификата библиотеки."""
 
     name: str = Field(min_length=1)
+
+
+class TlsCheckRequest(CamelModel):
+    """Тело POST /sandboxes/{name}/tls-check: имя провайдера библиотеки."""
+
+    provider: str = ""
 
 
 def translate_error(error: CodeError) -> ApiError:
@@ -116,6 +124,30 @@ def build_certificates_router(service: CertificateService) -> APIRouter:
     async def uninstall_certificate(name: str, cert_name: str) -> Operation:
         return _call(lambda: service.submit_uninstall(name, cert_name))
 
+    @router.post(
+        "/sandboxes/{name}/tls-check",
+        status_code=202,
+        response_model=Operation,
+    )
+    async def tls_check(name: str, request: TlsCheckRequest) -> Operation:
+        if request.provider.strip() == "":
+            raise ApiError(
+                422,
+                "request.invalid",
+                technical="request validation failed",
+                details=[
+                    Issue(
+                        key="provider",
+                        code="request.invalid_field",
+                        params={
+                            "reason": "string_too_short",
+                            "message": "provider must not be empty",
+                        },
+                    )
+                ],
+            )
+        return _call(lambda: service.submit_tls_check(name, request.provider))
+
     return router
 
 
@@ -123,6 +155,7 @@ __all__ = [
     "STATUS_BY_CODE",
     "CertificateImportRequest",
     "SandboxCertificateRequest",
+    "TlsCheckRequest",
     "build_certificates_router",
     "translate_error",
 ]

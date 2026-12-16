@@ -182,7 +182,12 @@ def test_render_shell_agent_has_no_config_and_no_provides() -> None:
 
 
 def test_render_certificates_layer_and_checks() -> None:
-    """Сертификаты: COPY в системное хранилище, update-ca-certificates и проверки."""
+    """Сертификаты: COPY в системное хранилище, update-ca-certificates и проверки.
+
+    Файл в хранилище — ``.crt``: ``update-ca-certificates`` читает в каталоге
+    только такие файлы (файл ``.pem`` из кита в песочнице не доверялся). Проверка
+    сборки — доверие через системный пакет, а не «файл разбирается».
+    """
     result = render_image(
         name="mini",
         image=make_image(),
@@ -192,9 +197,18 @@ def test_render_certificates_layer_and_checks() -> None:
         certificates=[CertificateSource("corp-root-ca", "ef" * 32)],
     )
     dockerfile = result.files["kit.dockerfile"]
-    assert "COPY assets/certs/corp-root-ca.pem /usr/local/share/ca-certificates/" in dockerfile
+    assert (
+        "COPY assets/certs/corp-root-ca.pem /usr/local/share/ca-certificates/corp-root-ca.crt"
+        in dockerfile
+    )
     assert "RUN update-ca-certificates" in dockerfile
-    assert "check-result cert.corp-root-ca" in result.files["checks.sh"]
+    checks = result.files["checks.sh"]
+    assert "check-result cert.corp-root-ca" in checks
+    assert (
+        "openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt "
+        "/usr/local/share/ca-certificates/corp-root-ca.crt"
+    ) in checks
+    assert "corp-root-ca.pem -noout" not in checks
     assert "certificate.corp-root-ca" in result.inputs
 
 

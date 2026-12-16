@@ -184,6 +184,11 @@ function buildRouteTree() {
   const runNewRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/runs/new',
+    // После сборки образа приходят с ?image=<идентификатор> — образ предвыбран
+    validateSearch: (search: Record<string, unknown>): { image?: string } => {
+      const image = search.image
+      return typeof image === 'string' && image !== '' ? { image } : {}
+    },
     component: RunNewPage,
   })
 
@@ -208,6 +213,8 @@ function buildRouteTree() {
   const sandboxDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/sandboxes/$name',
+    validateSearch: (search: Record<string, unknown>): { tab?: string } =>
+      typeof search['tab'] === 'string' ? { tab: search['tab'] } : {},
     component: SandboxDetailPage,
   })
 

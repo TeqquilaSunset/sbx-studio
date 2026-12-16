@@ -24,9 +24,9 @@
   },
   "outputs": {
     "agent/opencode.json": "5ca70949818214eaeb967108c9f801f784f965438a72cec7baa42a61d5963b21",
-    "checks.sh": "2e3879630dd905eb0d7177a71785e9c9c97cdc847a5a6a4099071a11ddf790b4",
+    "checks.sh": "97eb7e17d44a1b24e5e50da9d0d6402d88a0ea8d43c56dd343719b484546cf46",
     "instructions.md": "a12a73b5cf6f2b2163a1f3c41d2fab5b6f0bf3c160e92e169e7f293bb0100d0a",
-    "kit.dockerfile": "fd41464f7658e8fb45baf02f14a2021830c6ef00d31632a02244581f8ce7ec81",
+    "kit.dockerfile": "9d1ec57764565333bc7d8ad1817d23e502fbd2639359adf4a4013204c4b2deff",
     "kit.yaml": "81f797ff3cafb39dbb8f5b8f83eb977dafe3307a3c47ff6d7ada437db13fe26c"
   },
   "assets": [

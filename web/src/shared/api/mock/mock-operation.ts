@@ -9,8 +9,8 @@ export interface MockOperationStepSpec {
   id: string
   /** Код заголовка шага (`step.secret.check` и т. п.) */
   title: string
-  /** Итог шага: по умолчанию succeeded; skipped — для пропущенных шагов */
-  status?: 'succeeded' | 'skipped'
+  /** Итог шага: по умолчанию succeeded; skipped — пропущен, failed — ошибка шага */
+  status?: 'succeeded' | 'failed' | 'skipped'
   detail?: Params
 }
 

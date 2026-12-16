@@ -256,5 +256,14 @@
   "step.provider.rules": "Правила сети провайдера",
   "step.provider.key": "Проверка ключа провайдера",
   "step.provider.config": "Запись конфигурации агента",
-  "step.provider.verify": "Проверка моделей провайдера"
+  "step.provider.verify": "Проверка моделей провайдера",
+  "op.cert.tls_check": "Проверка TLS провайдера {{provider}} в песочнице {{sandbox}}",
+  "step.tls.check": "Проверка песочницы и провайдера",
+  "step.tls.resolve": "Разрешение имени на хосте",
+  "step.tls.host": "Соединение с хоста",
+  "step.tls.rule": "Правило сети песочницы",
+  "step.tls.sandbox": "Запрос из песочницы",
+  "step.tls.chain": "Цепочка через прокси и напрямую",
+  "step.tls.agent": "Запрос через агента",
+  "step.tls.verdict": "Итог проверки"
 }

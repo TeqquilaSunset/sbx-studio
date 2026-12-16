@@ -249,7 +249,18 @@ export function BlockedLogPanel() {
                 hiddenMatches(key, entry.host),
               )
               return (
-                <TableRow key={`${entry.sandboxId}-${entry.host}`}>
+                <TableRow
+                  key={`${entry.sandboxId}-${entry.host}`}
+                  className="cursor-pointer"
+                  // Клик по строке открывает карточку причины (SC-13); кнопки
+                  // в строке — сами действия, карточку они не открывают.
+                  onClick={(event) => {
+                    const target = event.target as HTMLElement
+                    if (target.closest('button, a, input, select, label'))
+                      return
+                    setActionEntry(entry)
+                  }}
+                >
                   <TableCell className="font-mono">{entry.host}</TableCell>
                   <TableCell className="font-mono">{entry.sandboxId}</TableCell>
                   <TableCell>
@@ -320,6 +331,7 @@ export function BlockedLogPanel() {
         <HostActionDialog
           key={`${actionEntry.sandboxId}-${actionEntry.host}`}
           entry={actionEntry}
+          readOnly={demo}
           onClose={() => setActionEntry(null)}
           onOperation={(opId) => setPendingOpId(opId)}
           onImageChanged={(imageId) => setImageChanged(imageId)}

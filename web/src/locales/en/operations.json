@@ -256,5 +256,14 @@
   "step.provider.rules": "Provider network rules",
   "step.provider.key": "Checking the provider key",
   "step.provider.config": "Writing the agent configuration",
-  "step.provider.verify": "Verifying provider models"
+  "step.provider.verify": "Verifying provider models",
+  "op.cert.tls_check": "Checking TLS of provider {{provider}} in sandbox {{sandbox}}",
+  "step.tls.check": "Checking the sandbox and provider",
+  "step.tls.resolve": "Resolving the host name",
+  "step.tls.host": "Connecting from the host",
+  "step.tls.rule": "Sandbox network rule",
+  "step.tls.sandbox": "Request from the sandbox",
+  "step.tls.chain": "Chain via proxy and direct",
+  "step.tls.agent": "Request via the agent",
+  "step.tls.verdict": "Check result"
 }

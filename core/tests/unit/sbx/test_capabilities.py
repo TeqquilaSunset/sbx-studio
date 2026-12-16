@@ -77,6 +77,26 @@ class _StubClient:
     def sandbox_env(self, sandbox: str, *, on_output: Any = None) -> list[tuple[str, str]]:
         raise NotImplementedError
 
+    def sandbox_curl(self, sandbox: str, url: str, *, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
+    def sandbox_openssl(
+        self,
+        sandbox: str,
+        host: str,
+        port: int,
+        *,
+        proxy: str | None = None,
+        on_output: Any = None,
+    ) -> Any:
+        raise NotImplementedError
+
+    def sandbox_node(self, sandbox: str, url: str, *, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
+    def sandbox_env_value(self, sandbox: str, env: str, *, on_output: Any = None) -> str | None:
+        raise NotImplementedError
+
     def diagnose(self, *, on_output: Any = None) -> DiagnoseReport:
         raise NotImplementedError
 

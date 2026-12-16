@@ -48,7 +48,7 @@ RUN tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 \
  && node --version && npm --version
 
 # --- certificates ---
-COPY assets/certs/corp-ca.pem /usr/local/share/ca-certificates/corp-ca.pem
+COPY assets/certs/corp-ca.pem /usr/local/share/ca-certificates/corp-ca.crt
 RUN update-ca-certificates
 
 # --- environment ---
