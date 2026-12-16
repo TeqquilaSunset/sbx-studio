@@ -405,3 +405,172 @@ def test_providers_503_without_client_and_list_still_works(tmp_path: Path) -> No
         )
         assert switched.status_code == 503
         assert switched.json()["error"]["code"] == "system.no_sbx"
+
+
+def test_provider_document_read_and_write(tmp_path: Path) -> None:
+    with Harness(tmp_path) as h:
+        read = h.http.get(f"{PREFIX}/providers/corp")
+        assert read.status_code == 200
+        envelope = read.json()
+        assert envelope["document"] == {
+            "schema": 1,
+            "title": "Corp Cloud",
+            "endpoint": "https://ai.corp.example/v1",
+            "local": False,
+            "auth": {
+                "secret": {"host": "ai.corp.example", "env": "CORP_API_KEY"},
+                "header": None,
+            },
+            "network": {"groups": [], "hostServices": []},
+            "certificates": [],
+            "models": [
+                {
+                    "id": "corp-model-1",
+                    "title": "Corp Model",
+                    "context": 8192,
+                    "output": 2048,
+                }
+            ],
+            "defaultModel": "corp-model-1",
+            "agent": None,
+        }
+        assert envelope["hash"]
+        assert envelope["modifiedAt"].endswith("Z")
+        assert "warnings" not in envelope
+
+        document = envelope["document"]
+        document["title"] = "Corp Cloud Updated"
+        document["models"].append(
+            {"id": "corp-model-2", "title": None, "context": None, "output": None}
+        )
+        saved = h.http.put(
+            f"{PREFIX}/providers/corp",
+            json={"document": document, "baseHash": envelope["hash"]},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert saved.status_code == 200
+        body = saved.json()
+        assert body["document"]["title"] == "Corp Cloud Updated"
+        assert [item["id"] for item in body["document"]["models"]] == [
+            "corp-model-1",
+            "corp-model-2",
+        ]
+        assert body["hash"] != envelope["hash"]
+        listed = h.http.get(f"{PREFIX}/providers").json()
+        assert listed[0]["title"] == "Corp Cloud Updated"
+        assert [item["id"] for item in listed[0]["models"]] == ["corp-model-1", "corp-model-2"]
+
+        stale = h.http.put(
+            f"{PREFIX}/providers/corp",
+            json={"document": document, "baseHash": envelope["hash"]},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert stale.status_code == 409
+        assert stale.json()["error"]["code"] == "library.file_changed"
+
+
+def test_provider_document_create_validation_and_not_found(tmp_path: Path) -> None:
+    with Harness(tmp_path, with_provider=False) as h:
+        missing = h.http.get(f"{PREFIX}/providers/ghost")
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "provider.not_found"
+        assert missing.json()["error"]["params"] == {"value": "ghost"}
+
+        document: dict[str, Any] = {
+            "schema": 1,
+            "title": "New Provider",
+            "endpoint": "https://new.example.test/v1",
+            "auth": {"secret": {"host": "new.example.test", "env": "NEW_API_KEY"}},
+            "models": [{"id": "new-model", "context": 8192, "output": 2048}],
+            "defaultModel": "new-model",
+        }
+        created = h.http.put(
+            f"{PREFIX}/providers/new-provider",
+            json={"document": document},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert created.status_code == 200
+        created_body = created.json()
+        assert created_body["document"]["title"] == "New Provider"
+        file = tmp_path / "lib" / "providers" / "new-provider.yaml"
+        assert file.is_file()
+        assert "New Provider" in file.read_text("utf-8")
+        listed = h.http.get(f"{PREFIX}/providers").json()
+        assert [item["name"] for item in listed] == ["new-provider"]
+
+        # Существующий файл без baseHash: конфликт, как у образов
+        no_hash = h.http.put(
+            f"{PREFIX}/providers/new-provider",
+            json={"document": document},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert no_hash.status_code == 409
+        assert no_hash.json()["error"]["code"] == "library.file_changed"
+
+        invalid = {**document, "title": ""}
+        rejected = h.http.put(
+            f"{PREFIX}/providers/new-provider",
+            json={"document": invalid, "baseHash": created_body["hash"]},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert rejected.status_code == 400
+        error = rejected.json()["error"]
+        assert error["code"] == "library.validation_failed"
+        assert any(detail["key"] == "title" for detail in error["details"])
+
+        missing_endpoint = dict(document)
+        missing_endpoint.pop("endpoint")
+        rejected_endpoint = h.http.put(
+            f"{PREFIX}/providers/new-provider",
+            json={"document": missing_endpoint, "baseHash": created_body["hash"]},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert rejected_endpoint.status_code == 400
+        error = rejected_endpoint.json()["error"]
+        assert error["code"] == "library.validation_failed"
+        assert any(
+            detail["key"] == "endpoint" and detail["code"] == "schema.field_required"
+            for detail in error["details"]
+        )
+
+        mismatch = {**document, "name": "other-provider"}
+        rejected_name = h.http.put(
+            f"{PREFIX}/providers/new-provider",
+            json={"document": mismatch, "baseHash": created_body["hash"]},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert rejected_name.status_code == 400
+        assert rejected_name.json()["error"]["code"] == "provider.name_invalid"
+
+        bad_name = h.http.get(f"{PREFIX}/providers/bad%20name")
+        assert bad_name.status_code == 400
+        assert bad_name.json()["error"]["code"] == "provider.name_invalid"
+
+
+def test_provider_document_works_without_sbx_client(tmp_path: Path) -> None:
+    with Harness(tmp_path, with_client=False) as h:
+        read = h.http.get(f"{PREFIX}/providers/corp")
+        assert read.status_code == 200
+        envelope = read.json()
+        document = envelope["document"]
+        document["title"] = "Corp Without SbX"
+        saved = h.http.put(
+            f"{PREFIX}/providers/corp",
+            json={"document": document, "baseHash": envelope["hash"]},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert saved.status_code == 200
+        assert saved.json()["document"]["title"] == "Corp Without SbX"
+        created = h.http.put(
+            f"{PREFIX}/providers/offline",
+            json={
+                "document": {
+                    "schema": 1,
+                    "title": "Offline",
+                    "endpoint": "http://localhost:9999/v1",
+                    "local": True,
+                }
+            },
+            headers=STATE_HEADER_ONLY,
+        )
+        assert created.status_code == 200
