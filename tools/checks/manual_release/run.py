@@ -464,7 +464,13 @@ def main() -> int:
         probe_row(Ctx(data_dir), result, "launch/run.py", cache)
         record(4, result.status, "та же проба: тёплый запуск и запуск после остановки", result.seconds)
     if 6 in wanted:
-        probe_row(Ctx(data_dir), record(6, "", ""), "secrets/run.py", cache)
+        result = record(6, "", "")
+        probe_row(Ctx(data_dir), result, "secrets/run.py", cache)
+        result.status = "частично"
+        result.note += (
+            "; ответ 200 реального сервиса с подменённым значением не измеряется — "
+            "хост пробы вымышленный (проверка ключа запросом — FR-SEC-05, версия 0.2)"
+        )
     if 7 in wanted:
         result = record(7, "", "")
         probe_row(Ctx(data_dir), result, "provider/run_app.py", cache)

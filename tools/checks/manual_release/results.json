@@ -1,16 +1,16 @@
 [
   {
-    "number": 13,
-    "title": "Завершение приложения во время сборки и повторный запуск",
+    "number": 2,
+    "title": "Импорт тара, первый профиль, запуск",
     "status": "ок",
-    "note": "сборка снята через 6.6 с; процессов sbx.exe: было 2, стало 1 (ждали 0.0 с); песочницы после снятия: ['dotnet10(running)', 'sbx-kit-builder(stopped)']; после перезапуска операция op_47d4d: interrupted; песочницы: ['dotnet10(running)', 'sbx-kit-builder(stopped)']",
-    "seconds": 6.827999999979511
+    "note": "проба launch/run.py: exit 0, за 42 с, журнал launch-run.log",
+    "seconds": 0.0
   },
   {
-    "number": 14,
-    "title": "Сертификат: импорт, сборка образа с ним, запрос по HTTPS из песочницы; установка в работающую",
+    "number": 4,
+    "title": "Повторный запуск существующей песочницы",
     "status": "ок",
-    "note": "сборка 31.1 с, проверки: ['pass opencode-version', 'pass cert.matrix-release-ca', 'pass group.opencode', 'pass network.default-deny']; в песочнице из шаблона до установки: exit 2 up: unable to get local issuer certificate\nerror /tmp/matrix-leaf.pem: verification failed; после cert.install (4.4 с): exit 0 /tmp/matrix-leaf.pem: OK; rm matrix-certificate: exit=0 Removed sandbox matrix-certificate",
-    "seconds": 51.469000000011874
+    "note": "та же проба: тёплый запуск и запуск после остановки",
+    "seconds": 0.0
   }
 ]
