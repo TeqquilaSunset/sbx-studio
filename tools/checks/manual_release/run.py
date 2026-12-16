@@ -514,14 +514,33 @@ def main() -> int:
     for item in results:
         print(f"{item.number:>2} | {item.status:<14} | {item.title}")
         print(f"   {item.note}")
+    # Частичный прогон не затирает итоги остальных строк: results.json хранит
+    # последнюю версию каждой строки.
+    merged = {item.number: asdict(item) for item in results}
+    for number, row in _previous_results().items():
+        merged.setdefault(number, row)
     (Path(__file__).parent / "results.json").write_text(
-        json.dumps([asdict(item) for item in results], ensure_ascii=False, indent=2),
+        json.dumps([merged[number] for number in sorted(merged)], ensure_ascii=False, indent=2),
         encoding="utf-8",
         newline="\n",
     )
     failed = [item.number for item in results if item.status in ("сбой", "внимание")]
     print(f"сбоев и замечаний: {len(failed)} {failed}")
     return 1 if failed else 0
+
+
+def _previous_results() -> dict[int, dict[str, object]]:
+    """Прошлые итоги по номерам строк; нет файла или файл битый — пусто."""
+    path = Path(__file__).parent / "results.json"
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    previous: dict[int, dict[str, object]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict) and isinstance(row.get("number"), int):
+            previous[row["number"]] = row
+    return previous
 
 
 if __name__ == "__main__":
