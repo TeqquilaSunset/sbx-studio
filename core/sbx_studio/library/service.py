@@ -21,7 +21,7 @@ import os
 import re
 import threading
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -38,6 +38,7 @@ from sbx_studio.library.validate import (
     MODEL_BY_KIND,
     ValidationResult,
     validate_document,
+    validate_document_warnings,
     validate_library,
 )
 from sbx_studio.library.watcher import (
@@ -130,6 +131,8 @@ class LibraryDocument:
     model: Any
     hash: str
     modified_at: str
+    # Предупреждения проверки, полученные при сохранении (FR-ENV-02).
+    warnings: list[Issue] = field(default_factory=list)
 
     def document_json(self) -> dict[str, Any]:
         """Документ в виде JSON (camelCase), как его отдаёт и принимает API."""
@@ -425,11 +428,15 @@ class Library:
             if issues:
                 raise CodeError(
                     _error_body(
-                        "library.validation_failed", {"file": str(relative)}, details=issues
+                        "library.validation_failed",
+                        {"file": str(relative)},
+                        details=list(issues),
                     )
                 )
+            warnings = validate_document_warnings(kind, name, node)
             save_document(self.root, relative, node, formatting)
             document = self.read_document(kind, name)
+            document.warnings = list(warnings)
             # Снимок после своего сохранения: таймер не увидит изменения повторно,
             # событие `library.changed` об изменении — одно (10.7.5).
             self.watcher.snapshot()

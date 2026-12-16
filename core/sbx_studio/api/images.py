@@ -36,14 +36,18 @@ def build_images_router(service: LibraryService) -> APIRouter:
 
         return await asyncio.to_thread(call_service, action)
 
-    @router.get("/images/{image_id}")
+    @router.get(
+        "/images/{image_id}", response_model=DocumentEnvelope, response_model_exclude_defaults=True
+    )
     async def read_image(image_id: str) -> DocumentEnvelope:
         def action() -> DocumentEnvelope:
             return envelope_of(service.current().read_document("image", image_id))
 
         return await asyncio.to_thread(call_service, action)
 
-    @router.put("/images/{image_id}")
+    @router.put(
+        "/images/{image_id}", response_model=DocumentEnvelope, response_model_exclude_defaults=True
+    )
     async def write_image(image_id: str, request: ImagePutRequest) -> DocumentEnvelope:
         def action() -> DocumentEnvelope:
             library = service.current()

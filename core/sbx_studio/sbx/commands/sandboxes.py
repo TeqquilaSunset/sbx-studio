@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from pydantic import JsonValue
 
-from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback
+from sbx_studio.platform.processes import TIMEOUT_FAST_S, TIMEOUT_NORMAL_S, OutputCallback
 from sbx_studio.sbx.commands._results import ensure_ok
 from sbx_studio.sbx.commands.build import CREATE_TIMEOUT_S
 from sbx_studio.sbx.models import PortMapping, SandboxInfo
@@ -105,6 +105,25 @@ def start_sandbox_args(name: str) -> list[str]:
     return ["run", "--name", name, "--detach"]
 
 
+def sandbox_env_args(name: str) -> list[str]:
+    """Фактические переменные песочницы: ``sbx exec ИМЯ -- printenv``."""
+    return ["exec", name, "--", "printenv"]
+
+
+def parse_env_lines(text: str) -> list[tuple[str, str]]:
+    """Разбор вывода ``printenv``: строки NAME=VALUE, значение может содержать ``=``."""
+    entries: list[tuple[str, str]] = []
+    for raw in text.splitlines():
+        line = raw.rstrip("\r")
+        if not line:
+            continue
+        name, separator, value = line.partition("=")
+        if not separator or not name:
+            continue
+        entries.append((name, value))
+    return entries
+
+
 def publish_port_args(name: str, spec: str) -> list[str]:
     return ["port", "publish", name, spec, "--json"]
 
@@ -147,6 +166,10 @@ class SandboxesApi(Protocol):
     def unpublish_port(
         self, name: str, spec: str, *, on_output: OutputCallback | None = None
     ) -> list[PortMapping]: ...
+
+    def sandbox_env(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[tuple[str, str]]: ...
 
 
 class SandboxesCommands:
@@ -232,6 +255,28 @@ class SandboxesCommands:
         payload = self._run_and_parse_json(args, what="port unpublish", on_output=on_output)
         return parse_port_mappings(payload, raw="")
 
+    def sandbox_env(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[tuple[str, str]]:
+        """Читает фактические переменные песочницы; вывод в ошибку не попадает."""
+        args = sandbox_env_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
+        try:
+            ensure_ok(result, args, "read sandbox environment")
+        except SbxError as error:
+            # Вывод printenv может содержать значения переменных: в тело ошибки
+            # (параметры и карточку) его не переносим (NFR-SEC-07); причина и
+            # действие из справочника остаются.
+            sanitized = SbxError(
+                error.body.code,
+                dict(error.body.params),
+                error.body.technical,
+                exit_code=error.exit_code,
+            )
+            sanitized.body = error.body.model_copy(update={"output": ""})
+            raise sanitized from error
+        return parse_env_lines(result.stdout)
+
 
 class SandboxesFake:
     """Примесь подделки: записей для меняющих команд песочниц нет."""
@@ -280,6 +325,12 @@ class SandboxesFake:
         del on_output
         raise self._sandbox_no_record(unpublish_port_args(name, spec), "unpublishing port")
 
+    def sandbox_env(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[tuple[str, str]]:
+        del on_output
+        raise self._sandbox_no_record(sandbox_env_args(sandbox), "reading sandbox environment")
+
     def _sandbox_no_record(self, args: list[str], what: str) -> SbxError:
         return SbxError(
             "sbx.demo_no_record",
@@ -296,8 +347,10 @@ __all__ = [
     "SandboxesCommands",
     "SandboxesFake",
     "create_sandbox_args",
+    "parse_env_lines",
     "parse_port_mappings",
     "publish_port_args",
+    "sandbox_env_args",
     "sandbox_name_problem",
     "start_sandbox_args",
     "unpublish_port_args",

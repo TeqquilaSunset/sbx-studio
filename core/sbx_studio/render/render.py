@@ -18,8 +18,9 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import JsonValue
@@ -30,6 +31,7 @@ from ruamel.yaml.scalarstring import FoldedScalarString
 from sbx_studio.catalogs.models import (
     AssetArch,
     Catalog,
+    Recipe,
     RecipeAsset,
     Release,
     ToolRecord,
@@ -107,6 +109,92 @@ class AllowHostSource:
     host: str
     source: str
     ref: str
+
+
+_ENV_INSTRUCTION_RE = re.compile(r"^ENV\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+
+
+def _dockerfile_env(line: str) -> tuple[str, str] | None:
+    """Инструкция ``ENV KEY=VALUE`` строки рецепта; прочие строки — ``None``."""
+    match = _ENV_INSTRUCTION_RE.match(line.strip())
+    if match is None:
+        return None
+    value = match.group(2).strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return match.group(1), value
+
+
+def _recipe_env(recipe: Recipe) -> dict[str, str]:
+    """Итоговые переменные рецепта в порядке строк ENV Dockerfile.
+
+    Сначала переменные ``recipe.env`` (рендер пишет их отсортированными), затем
+    инструкции ``ENV`` из строк рецепта в их порядке; позже перекрывает раньше.
+    """
+    env: dict[str, str] = {key: recipe.env[key] for key in sorted(recipe.env)}
+    for step in recipe.dockerfile:
+        parsed = _dockerfile_env(step.line)
+        if parsed is not None:
+            env[parsed[0]] = parsed[1]
+    return env
+
+
+@dataclass(frozen=True)
+class EnvLayer:
+    """Переменные слоя рецепта и его источник (``agent:<id>`` / ``tool:<id>``).
+
+    ``pre_env`` — то, что рендер пишет строками ENV перед слоем; ``env`` —
+    итоговые переменные слоя вместе с инструкциями ENV внутри Dockerfile.
+    """
+
+    source: str
+    pre_env: dict[str, str]
+    env: dict[str, str]
+
+
+def collect_env_layers(image: Image, catalog: Catalog) -> list[EnvLayer]:
+    """Переменные слоёв образа в порядке Dockerfile: агент, затем инструменты.
+
+    Общий источник с рендером (FR-ENV-03): те же записи каталога и тот же
+    порядок, что при записи строк ENV. Переменные самого образа добавляются
+    после слоёв — их перекрывает последняя запись.
+    """
+    layers: list[EnvLayer] = []
+    agent = catalog.agents.get(image.agent.kind)
+    if agent is None:
+        raise CodeError(
+            ErrorBody(
+                code="render.agent_unknown",
+                params={"agent": image.agent.kind},
+                technical=f"agent {image.agent.kind} is not in the catalog",
+            )
+        )
+    layers.append(
+        EnvLayer(
+            source=f"agent:{agent.id}",
+            pre_env=dict(agent.recipe.env),
+            env=_recipe_env(agent.recipe),
+        )
+    )
+    for entry in image.tools:
+        tool_name, _ = _parse_tool_entry(entry)
+        record = catalog.tools.get(tool_name)
+        if record is None:
+            raise CodeError(
+                ErrorBody(
+                    code="render.tool_unknown",
+                    params={"tool": tool_name},
+                    technical=f"tool {tool_name} is not in the catalog",
+                )
+            )
+        layers.append(
+            EnvLayer(
+                source=f"tool:{record.id}",
+                pre_env=dict(record.recipe.env),
+                env=_recipe_env(record.recipe),
+            )
+        )
+    return layers
 
 
 def collect_allow_host_sources(
@@ -191,6 +279,12 @@ def render_image(
     agent = _agent_layer(catalog, image, arch)
     layers = [agent]
     layers += _tool_layers(catalog, image, arch, resolved, agent.final_user)
+    # Переменные слоёв — из общего сборщика (то же, что читает эффективные переменные).
+    env_layers = collect_env_layers(image, catalog)
+    layers = [
+        replace(layer, env=env_layer.pre_env)
+        for layer, env_layer in zip(layers, env_layers, strict=True)
+    ]
 
     assets = _with_certificate_assets(_collect_assets(layers), certificates)
     recipe: list[tuple[str, str]] = [

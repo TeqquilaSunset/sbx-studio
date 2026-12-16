@@ -115,10 +115,11 @@ class CurrentLibraryOut(CamelModel):
 
 
 class ValidateOut(CamelModel):
-    """Результат проверки: ошибки делают проверку неудачной, предупреждения — нет."""
+    """Результат проверки: ошибки в ``issues``, предупреждения — в ``warnings``."""
 
     ok: bool
     issues: list[Issue]
+    warnings: list[Issue] = Field(default_factory=list)
 
 
 class DocumentEnvelope(CamelModel):
@@ -127,6 +128,7 @@ class DocumentEnvelope(CamelModel):
     document: dict[str, JsonValue]
     hash: str
     modified_at: str
+    warnings: list[Issue] = Field(default_factory=list)
 
 
 def envelope_of(document: Any) -> DocumentEnvelope:
@@ -135,6 +137,7 @@ def envelope_of(document: Any) -> DocumentEnvelope:
         document=document.document_json(),
         hash=document.hash,
         modified_at=document.modified_at,
+        warnings=list(getattr(document, "warnings", []) or []),
     )
 
 
@@ -222,11 +225,17 @@ def build_library_router(
 
         return await asyncio.to_thread(call_service, action)
 
-    @router.post("/library/validate")
+    @router.post(
+        "/library/validate", response_model=ValidateOut, response_model_exclude_defaults=True
+    )
     async def validate_library() -> ValidateOut:
         def action() -> ValidateOut:
             result = service.current().validate()
-            return ValidateOut(ok=result.ok, issues=list(result.issues))
+            return ValidateOut(
+                ok=result.ok,
+                issues=list(result.issues),
+                warnings=list(result.warnings),
+            )
 
         return await asyncio.to_thread(call_service, action)
 
