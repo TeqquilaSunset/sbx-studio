@@ -188,6 +188,8 @@ describe('ProfileForm', () => {
   })
 
   it('без провайдеров выбор выключен с пояснением', async () => {
+    // GET /providers недоступен: форма берёт имена из дерева файлов
+    vi.spyOn(api, 'listProviders').mockRejectedValue(new Error('no core'))
     vi.spyOn(api, 'libraryFiles').mockResolvedValue({
       name: 'library',
       path: '',

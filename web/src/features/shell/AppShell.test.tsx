@@ -157,11 +157,9 @@ describe('AppShell (каркас)', () => {
 
   it('заглушка раздела показывает «Экран в разработке»', async () => {
     // /network, /runs и разделы окружения — готовые экраны; заглушку ищем на пути без экрана
-    renderShell('/environment/providers')
+    renderShell('/distribution/stores')
     await screen.findByText('Экран в разработке')
-    expect(
-      screen.getByRole('heading', { name: 'Окружение' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Раздача' })).toBeInTheDocument()
   })
 
   it('без sbx: полоса ограниченного режима видна на любом экране, навигация на месте', async () => {

@@ -1,0 +1,393 @@
+// Тесты редактора провайдера: все поля 5.2.3 с подсказками и уровнем
+// «образ → песочница → сеанс», проверка обязательных полей и лимитов,
+// таблица моделей (добавление, перестановка, удаление), сохранение нового
+// и существующего документа с baseHash, предупреждения проверки библиотеки
+// и карточка ошибки валидации.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient } from '@tanstack/react-query'
+import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { createAppRouter } from '@/app/router'
+import { ApiError, api } from '@/shared/api'
+import type { CertificateView, DocumentEnvelope } from '@/shared/api/contracts'
+
+const CERT: CertificateView = {
+  name: 'demo-ca',
+  chain: [],
+  firstNotBefore: '2026-12-15T00:00:00.000Z',
+  lastNotAfter: '2126-12-15T00:00:00.000Z',
+  daysLeft: 36500,
+  expiresSoon: false,
+  expired: false,
+  usedBy: { images: [], providers: [] },
+  problem: null,
+}
+
+const GROUPS = [
+  {
+    id: 'demo-cloud',
+    title: 'Демо-облако',
+    hash: 'g1',
+    modifiedAt: '2026-12-16T10:00:00.000Z',
+  },
+  {
+    id: 'opencode',
+    title: 'OpenCode',
+    hash: 'g2',
+    modifiedAt: '2026-12-16T10:00:00.000Z',
+  },
+]
+
+function providerDocument(): Record<string, unknown> {
+  return {
+    schema: 1,
+    title: 'Corp Cloud',
+    endpoint: 'https://ai.corp.example/v1',
+    local: false,
+    auth: {
+      secret: { host: 'ai.corp.example', env: 'CORP_API_KEY' },
+      header: 'X-Api-Key',
+    },
+    network: { groups: ['opencode'], hostServices: ['localhost:1234'] },
+    certificates: ['demo-ca'],
+    models: [
+      { id: 'corp-model', title: 'Corp Model', context: 8192, output: 2048 },
+      { id: 'corp-fast', title: null, context: null, output: null },
+    ],
+    defaultModel: 'corp-model',
+    agent: { opencode: { name: 'Corp', npm: '@corp/sdk' } },
+  }
+}
+
+function renderEditor(path: string) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const router = createAppRouter(
+    createMemoryHistory({ initialEntries: [path] }),
+  )
+  render(<RouterProvider router={router} />)
+  return { client, router }
+}
+
+function mockLookups() {
+  vi.spyOn(api, 'listNetworkGroups').mockResolvedValue(GROUPS)
+  vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+  vi.spyOn(api, 'listProviders').mockResolvedValue([])
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('ProviderEditor — создание', () => {
+  it('собирает все поля в документ 5.2.3 и сохраняет нового провайдера', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    const save = vi.spyOn(api, 'saveProvider').mockResolvedValue({
+      document: {
+        ...providerDocument(),
+        title: 'E2E Provider',
+        endpoint: 'https://api.e2e.test/v1',
+      },
+      hash: 'h-new',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    const { router } = renderEditor('/environment/providers/new')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Новый провайдер' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Уровни применения: образ → песочница → сеанс/),
+    ).toBeInTheDocument()
+    // Подсказка уровня образа у полей, попадающих в кит
+    expect(screen.getAllByText(/Уровень: образ/).length).toBeGreaterThan(3)
+
+    const saveButton = () => screen.getByRole('button', { name: 'Сохранить' })
+    expect(saveButton()).toBeDisabled()
+
+    await user.type(screen.getByLabelText('Имя провайдера'), 'Bad_Name')
+    expect(
+      screen.getByText(/Имя не подходит: нужно 2–41 символ/),
+    ).toBeInTheDocument()
+    expect(saveButton()).toBeDisabled()
+    await user.clear(screen.getByLabelText('Имя провайдера'))
+    await user.type(screen.getByLabelText('Имя провайдера'), 'e2e-provider')
+
+    await user.type(screen.getByLabelText('Название'), 'E2E Provider')
+    await user.type(screen.getByLabelText('Адрес'), 'https://api.e2e.test/v1')
+    await user.click(
+      screen.getByRole('switch', { name: 'Служба на этой машине' }),
+    )
+    await user.type(screen.getByLabelText('Домен ключа'), 'api.e2e.test')
+    await user.type(screen.getByLabelText('Имя переменной'), 'E2E_API_KEY')
+    await user.type(screen.getByLabelText('Заголовок'), 'X-Api-Key')
+
+    await user.click(screen.getByRole('checkbox', { name: /demo-cloud/ }))
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить службу хоста' }),
+    )
+    await user.type(
+      screen.getByLabelText('Служба хоста, строка 1'),
+      'localhost:11434',
+    )
+    await user.click(screen.getByRole('checkbox', { name: 'demo-ca' }))
+
+    await user.click(screen.getByRole('button', { name: 'Добавить модель' }))
+    await user.type(
+      screen.getByLabelText('Идентификатор модели, строка 1'),
+      'model-a',
+    )
+    await user.type(
+      screen.getByLabelText('Название модели, строка 1'),
+      'Model A',
+    )
+    await user.type(screen.getByLabelText('Контекст модели, строка 1'), '8192')
+    await user.type(screen.getByLabelText('Выход модели, строка 1'), '2048')
+    await user.selectOptions(
+      screen.getByLabelText('Модель по умолчанию'),
+      'model-a',
+    )
+    await user.type(screen.getByLabelText('Название для агента'), 'E2E')
+    await user.type(screen.getByLabelText('Пакет SDK (npm)'), '@e2e/provider')
+
+    expect(saveButton()).toBeEnabled()
+    await user.click(saveButton())
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(save.mock.calls[0]).toEqual([
+      'e2e-provider',
+      {
+        schema: 1,
+        title: 'E2E Provider',
+        endpoint: 'https://api.e2e.test/v1',
+        local: true,
+        auth: {
+          secret: { host: 'api.e2e.test', env: 'E2E_API_KEY' },
+          header: 'X-Api-Key',
+        },
+        network: {
+          groups: ['demo-cloud'],
+          hostServices: ['localhost:11434'],
+        },
+        certificates: ['demo-ca'],
+        models: [
+          {
+            id: 'model-a',
+            title: 'Model A',
+            context: 8192,
+            output: 2048,
+          },
+        ],
+        defaultModel: 'model-a',
+        agent: {
+          opencode: { name: 'E2E', npm: '@e2e/provider' },
+        },
+      },
+      undefined,
+    ])
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/environment/providers'),
+    )
+  })
+
+  it('проверяет дубликаты моделей, лимиты и перестановку, удаление', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    renderEditor('/environment/providers/new')
+    await screen.findByRole('heading', { name: 'Новый провайдер' })
+
+    await user.type(screen.getByLabelText('Имя провайдера'), 'models-test')
+    await user.type(screen.getByLabelText('Название'), 'Models')
+    await user.type(screen.getByLabelText('Адрес'), 'http://localhost:8000/v1')
+
+    await user.click(screen.getByRole('button', { name: 'Добавить модель' }))
+    await user.click(screen.getByRole('button', { name: 'Добавить модель' }))
+    await user.type(
+      screen.getByLabelText('Идентификатор модели, строка 1'),
+      'dup',
+    )
+    await user.type(
+      screen.getByLabelText('Идентификатор модели, строка 2'),
+      'dup',
+    )
+    await user.type(screen.getByLabelText('Контекст модели, строка 1'), '-5')
+    await user.type(screen.getByLabelText('Выход модели, строка 2'), 'abc')
+
+    expect(
+      screen.getAllByText(/Модель «dup» уже есть в списке/).length,
+    ).toBeGreaterThan(0)
+    expect(
+      screen.getByText(/Контекст — целое число больше нуля/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Выход — целое число больше нуля/),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    await user.type(
+      screen.getByLabelText('Идентификатор модели, строка 2'),
+      '-two',
+    )
+    expect(
+      screen.queryByText(/Модель «dup» уже есть в списке/),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Поднять модель 2' }))
+    expect(screen.getByLabelText('Идентификатор модели, строка 1')).toHaveValue(
+      'dup-two',
+    )
+    await user.click(screen.getByRole('button', { name: 'Удалить модель 1' }))
+    expect(screen.getByLabelText('Идентификатор модели, строка 1')).toHaveValue(
+      'dup',
+    )
+    expect(
+      screen.queryByLabelText('Идентификатор модели, строка 2'),
+    ).not.toBeInTheDocument()
+  })
+})
+
+describe('ProviderEditor — правка', () => {
+  it('загружает документ, сохраняет с baseHash и показывает предупреждения', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    const envelope: DocumentEnvelope = {
+      document: providerDocument(),
+      hash: 'h1',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    }
+    vi.spyOn(api, 'readProvider').mockResolvedValue(envelope)
+    const savedDoc = { ...providerDocument(), title: 'Corp Cloud 2' }
+    const save = vi.spyOn(api, 'saveProvider').mockResolvedValue({
+      document: savedDoc,
+      hash: 'h2',
+      modifiedAt: '2026-12-16T10:05:00.000Z',
+      warnings: [
+        {
+          code: 'provider.default_model_unknown',
+          params: { value: 'ghost' },
+        },
+      ],
+    })
+    renderEditor('/environment/providers/corp')
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Провайдер: Corp Cloud',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('providers/corp.yaml')).toBeInTheDocument()
+    expect(screen.getByLabelText('Имя провайдера')).toHaveValue('corp')
+    expect(screen.getByLabelText('Имя провайдера')).toBeDisabled()
+    expect(screen.getByLabelText('Название')).toHaveValue('Corp Cloud')
+    expect(screen.getByLabelText('Домен ключа')).toHaveValue('ai.corp.example')
+    expect(screen.getByLabelText('Имя переменной')).toHaveValue('CORP_API_KEY')
+    expect(screen.getByLabelText('Служба хоста, строка 1')).toHaveValue(
+      'localhost:1234',
+    )
+    expect(
+      await screen.findByRole('checkbox', { name: /demo-cloud/ }),
+    ).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /opencode/ })).toBeChecked()
+    expect(
+      await screen.findByRole('checkbox', { name: 'demo-ca' }),
+    ).toBeChecked()
+    expect(screen.getByLabelText('Идентификатор модели, строка 1')).toHaveValue(
+      'corp-model',
+    )
+    expect(screen.getByLabelText('Идентификатор модели, строка 2')).toHaveValue(
+      'corp-fast',
+    )
+    expect(screen.getByLabelText('Модель по умолчанию')).toHaveValue(
+      'corp-model',
+    )
+    expect(screen.getByLabelText('Название для агента')).toHaveValue('Corp')
+    expect(screen.getByLabelText('Пакет SDK (npm)')).toHaveValue('@corp/sdk')
+
+    const title = screen.getByLabelText('Название')
+    await user.clear(title)
+    await user.type(title, 'Corp Cloud 2')
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const [name, document, baseHash] = save.mock.calls[0] ?? []
+    expect(name).toBe('corp')
+    expect(baseHash).toBe('h1')
+    expect((document as { title: string }).title).toBe('Corp Cloud 2')
+    expect(await screen.findByText('Провайдер сохранён')).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Модель по умолчанию «ghost» отсутствует/),
+    ).toBeInTheDocument()
+  })
+
+  it('ошибка валидации ядра показывается карточкой и у поля', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    vi.spyOn(api, 'readProvider').mockResolvedValue({
+      document: providerDocument(),
+      hash: 'h1',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    vi.spyOn(api, 'saveProvider').mockRejectedValue(
+      new ApiError(400, {
+        code: 'library.validation_failed',
+        params: { file: 'providers/corp.yaml' },
+        technical: 'validation failed',
+        details: [
+          {
+            file: 'providers/corp.yaml',
+            key: 'title',
+            code: 'schema.field_required',
+            params: { key: 'title' },
+          },
+        ],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderEditor('/environment/providers/corp')
+    await screen.findByRole('heading', { name: 'Провайдер: Corp Cloud' })
+
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    expect(
+      await screen.findByText('Не удалось сохранить провайдера'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByText('Не заполнено поле title').length,
+    ).toBeGreaterThan(0)
+    const card = screen
+      .getByText('Не удалось сохранить провайдера')
+      .closest('section')
+    expect(card).not.toBeNull()
+    expect(within(card as HTMLElement).getByText(/title/)).toBeInTheDocument()
+  })
+
+  it('неизвестный провайдер — пустое состояние с возвратом к списку', async () => {
+    mockLookups()
+    vi.spyOn(api, 'readProvider').mockRejectedValue(
+      new ApiError(404, {
+        code: 'provider.not_found',
+        params: { value: 'ghost' },
+        technical: 'not found',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderEditor('/environment/providers/ghost')
+    expect(
+      await screen.findByText('Провайдер не найден', undefined, {
+        timeout: 4000,
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'К списку провайдеров' }),
+    ).toHaveAttribute('href', '/environment/providers')
+  })
+})

@@ -307,15 +307,32 @@ describe('SandboxCard — шапка и вкладки', () => {
     ).toBeInTheDocument()
   })
 
-  it('для opencode вкладка провайдера есть и объясняет следующую версию', async () => {
+  it('для opencode вкладка провайдера показывает провайдера песочницы', async () => {
     const user = userEvent.setup()
     mockBase()
-    vi.spyOn(api, 'getSandbox').mockResolvedValue(info({ agent: 'opencode' }))
+    vi.spyOn(api, 'getSandbox').mockResolvedValue(
+      info({ agent: 'opencode', state: 'running' }),
+    )
+    vi.spyOn(api, 'sandboxProvider').mockResolvedValue({
+      current: null,
+      image: 'demo-cloud',
+      keyEnv: 'DEMO_CLOUD_API_KEY',
+      candidates: ['demo-cloud', 'demo-local'],
+      agentSupported: true,
+      configBroken: false,
+    })
     renderCard()
     await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
     await user.click(screen.getByRole('tab', { name: 'Провайдер' }))
     expect(
-      screen.getByText(/Провайдер моделей песочницы: выбор/),
+      await screen.findByRole('heading', { name: 'Провайдер' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('провайдер образа demo-cloud')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Переключить' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Вернуть провайдера образа' }),
     ).toBeInTheDocument()
     expect(
       screen.queryByText(/Агент shell не запускает сервер агента/),

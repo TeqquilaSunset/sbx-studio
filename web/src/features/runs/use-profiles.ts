@@ -1,6 +1,6 @@
 // Запросы профилей запуска: список с обновлением по событию
 // `sandbox.updated`, карточка, сохранение, удаление и провайдеры текущей
-// библиотеки (дерево файлов ядра).
+// библиотеки (GET /providers, при недоступности: дерево файлов ядра).
 
 import { useContext, useEffect } from 'react'
 import {
@@ -99,11 +99,20 @@ export function providerNamesFromTree(tree: FileNode): string[] {
     .sort((left, right) => left.localeCompare(right))
 }
 
-/** Провайдеры текущей библиотеки; дерево файлов недоступно — пустой список */
+/** Провайдеры текущей библиотеки; GET /providers недоступен: запасной путь по дереву файлов */
 export function useProviders(): UseQueryResult<string[]> {
   return useQuery({
-    queryKey: ['library', 'files', 'providers'],
-    queryFn: async () => providerNamesFromTree(await api.libraryFiles()),
+    queryKey: ['library', 'providers', 'names'],
+    queryFn: async () => {
+      try {
+        const providers = await api.listProviders()
+        return providers
+          .map((provider) => provider.name)
+          .sort((left, right) => left.localeCompare(right))
+      } catch {
+        return providerNamesFromTree(await api.libraryFiles())
+      }
+    },
     staleTime: 30_000,
   })
 }
