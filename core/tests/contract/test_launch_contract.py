@@ -84,7 +84,7 @@ class Harness:
             client=self.client.as_api() if self.client is not None else None,
             library=self.library,
             opener=lambda _url: True,
-            transport=mock_transport(session=401),
+            transport=mock_transport(api=401),
         )
         versioned = APIRouter()
         versioned.include_router(part.router, prefix=PREFIX)

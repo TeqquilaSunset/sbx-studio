@@ -230,3 +230,22 @@ def test_garbage_is_unreadable() -> None:
         assert parsed.problem.params == {"name": "junk"}
         assert parsed.pem == b""
         assert parsed.chain == []
+
+
+def test_der_ending_with_whitespace_byte_is_not_truncated() -> None:
+    """Последний байт подписи случаен: DER, кончающийся пробельным байтом, не режется."""
+    whitespace = b" \t\n\r\x0b\x0c"
+    target: bytes | None = None
+    for _attempt in range(4000):
+        key = _key()
+        name = _name("Trailing")
+        candidate = _der(_certificate("Trailing", name, key, key.public_key(), ca=True))
+        if candidate[-1:] in whitespace:
+            target = candidate
+            break
+    assert target is not None, "за 4000 сертификатов не встретился нужный последний байт"
+
+    parsed = load_certificate_bytes(target, name="trailing", now=NOW)
+
+    assert parsed.problem is None
+    assert parsed.chain[0].subject == "CN=Trailing"

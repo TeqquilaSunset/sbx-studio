@@ -326,7 +326,7 @@ def render_image(
         KIT_INSTRUCTIONS_NAME: _instructions(name, image, layers),
     }
     if provider is not None and image.agent.kind in _AGENT_CONFIGS:
-        files[_AGENT_CONFIGS[image.agent.kind].kit_path] = _opencode_config(provider)
+        files[_AGENT_CONFIGS[image.agent.kind].kit_path] = opencode_config(provider)
 
     return RenderResult(
         name=name,
@@ -737,7 +737,7 @@ def _instructions(name: str, image: Image, layers: list[_Layer]) -> str:
     return "\n".join(parts)
 
 
-def _opencode_config(provider: ProviderSource) -> str:
+def opencode_config(provider: ProviderSource) -> str:
     """Конфигурация агента OpenCode из провайдера (5.2.3): адрес, ключ-заглушка, модели."""
     model = provider.model
     options = model.agent.opencode if model.agent else None

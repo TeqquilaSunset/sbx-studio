@@ -50,6 +50,7 @@ from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
 from sbx_studio.app.pipeline_part import build_pipeline_part
 from sbx_studio.app.profiles_part import build_profiles_part
+from sbx_studio.app.providers_part import build_providers_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
     HttpAssetFetcher,
@@ -474,6 +475,9 @@ def compose(
     # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
     profiles = build_profiles_part(state, client=client)
 
+    # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
+    providers = build_providers_part(engine=engine, client=client, library=library)
+
     # Часть «Запуск профиля» (пакет 2.4): операция profile.launch.
     launch = build_launch_part(
         state,
@@ -579,6 +583,7 @@ def compose(
             dist.router,
             profiles.router,
             launch.router,
+            providers.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -697,6 +702,7 @@ def _versioned_routers(
     dist: APIRouter,
     profiles: APIRouter,
     launch: APIRouter,
+    providers: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
@@ -738,4 +744,6 @@ def _versioned_routers(
     versioned.include_router(profiles, prefix=API_VERSION_PREFIX)
     # Часть «Запуск профиля»: операция profile.launch.
     versioned.include_router(launch, prefix=API_VERSION_PREFIX)
+    # Часть «Провайдеры»: список, активный провайдер песочницы, переключение.
+    versioned.include_router(providers, prefix=API_VERSION_PREFIX)
     return [versioned]

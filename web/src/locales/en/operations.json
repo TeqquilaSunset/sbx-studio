@@ -250,5 +250,11 @@
   "step.secret.check": "Checking secret parameters",
   "step.secret.set": "Saving the secret",
   "step.secret.remove": "Removing the secret",
-  "step.secret.verify": "Verifying the secret list"
+  "step.secret.verify": "Verifying the secret list",
+  "op.provider.switch": "Switching provider {{name}} in sandbox {{sandbox}}",
+  "step.provider.check": "Checking the sandbox and provider",
+  "step.provider.rules": "Provider network rules",
+  "step.provider.key": "Checking the provider key",
+  "step.provider.config": "Writing the agent configuration",
+  "step.provider.verify": "Verifying provider models"
 }

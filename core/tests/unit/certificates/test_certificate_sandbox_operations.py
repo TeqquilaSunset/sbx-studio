@@ -173,6 +173,19 @@ class StubClient:
             return False
         return file_name in self.store_links
 
+    def stop_agent_server(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
+        del on_output
+        self.calls.append(("stop_agent_server", sandbox))
+
+    def wake_agent(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
+        del on_output
+        self.calls.append(("wake_agent", sandbox))
+
+    def agent_models(self, sandbox: str, *, on_output: OutputCallback | None = None) -> list[str]:
+        del on_output
+        self.calls.append(("agent_models", sandbox))
+        return []
+
     def cancel_active(self) -> int:
         self.cancel_active_calls += 1
         self.install_release.set()
@@ -363,7 +376,7 @@ def test_fake_sbx_certificate_commands_raise_demo_no_record(tmp_path: Path) -> N
 # --- операции cert.install / cert.uninstall -----------------------------------
 
 
-async def test_install_success_order_and_restart_skipped(tmp_path: Path) -> None:
+async def test_install_success_order_and_restart_skipped_for_shell(tmp_path: Path) -> None:
     client = StubClient()
     client.add("demo", state="running")
     service, engine, _ = _service(tmp_path, client)
@@ -382,7 +395,7 @@ async def test_install_success_order_and_restart_skipped(tmp_path: Path) -> None
     assert all(step.status is StepStatus.SUCCEEDED for step in done.steps[:3])
     restart = _step(done, "restart")
     assert restart.status is StepStatus.SKIPPED
-    assert restart.detail == {"reason": "agent_restart_unverified"}
+    assert restart.detail == {"reason": "no_agent_server"}
     names = [name for name, _ in client.calls]
     assert names == [
         "inspect",
@@ -403,7 +416,7 @@ async def test_install_success_order_and_restart_skipped(tmp_path: Path) -> None
     assert FILE_NAME in client.cert_files
     log = engine.logs.read_text(op.id)
     assert "2 added, 0 removed" in log
-    assert "agent_restart_unverified" in log
+    assert "no_agent_server" in log
 
 
 async def test_install_stopped_sandbox_not_woken(tmp_path: Path) -> None:
@@ -523,8 +536,10 @@ async def test_uninstall_success_steps_and_verify(tmp_path: Path) -> None:
     done = await engine.wait_terminal(op.id)
 
     assert done.status is OperationStatus.SUCCEEDED
-    assert [step.id for step in done.steps] == ["check", "remove", "verify"]
-    assert all(step.status is StepStatus.SUCCEEDED for step in done.steps)
+    assert [step.id for step in done.steps] == ["check", "remove", "verify", "restart"]
+    assert all(step.status is StepStatus.SUCCEEDED for step in done.steps[:3])
+    assert _step(done, "restart").status is StepStatus.SKIPPED
+    assert _step(done, "restart").detail == {"reason": "no_agent_server"}
     names = [name for name, _ in client.calls]
     assert names == [
         "inspect",
@@ -582,6 +597,62 @@ async def test_uninstall_verify_failed_when_file_remains(tmp_path: Path) -> None
     assert done.error is not None
     assert done.error.code == "certificate.verify_failed"
     assert _step(done, "verify").status is StepStatus.FAILED
+
+
+async def test_install_restarts_agent_server_for_opencode_image(tmp_path: Path) -> None:
+    client = StubClient()
+    client.add("demo", state="running", image="docker.io/library/opencode:0.1.0")
+    client.templates = [
+        TemplateImage(
+            repository="docker.io/library/opencode",
+            tag="0.1.0",
+            digest="sha256:template",
+        )
+    ]
+    service, engine, _ = _service(tmp_path, client)
+
+    op = service.submit_install("demo", CERT_NAME)
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    restart = _step(done, "restart")
+    assert restart.status is StepStatus.SUCCEEDED
+    assert restart.detail == {"restarted": True}
+    names = [name for name, _ in client.calls]
+    assert names[:5] == [
+        "inspect",
+        "install_certificate_file",
+        "update_ca_certificates",
+        "certificate_in_store",
+        "verify_certificate",
+    ]
+    assert names[5:] == ["stop_agent_server", "wake_agent", "agent_models"]
+    log = engine.logs.read_text(op.id)
+    assert "agent server restarted in sandbox demo" in log
+
+
+async def test_uninstall_restarts_agent_server_for_opencode_image(tmp_path: Path) -> None:
+    client = StubClient()
+    client.add("demo", state="running", image="docker.io/library/opencode:0.1.0")
+    client.templates = [
+        TemplateImage(
+            repository="docker.io/library/opencode",
+            tag="0.1.0",
+            digest="sha256:template",
+        )
+    ]
+    client.cert_files.add(FILE_NAME)
+    service, engine, _ = _service(tmp_path, client, with_cert=False)
+
+    op = service.submit_uninstall("demo", CERT_NAME)
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert [step.id for step in done.steps] == ["check", "remove", "verify", "restart"]
+    assert _step(done, "restart").status is StepStatus.SUCCEEDED
+    assert _step(done, "restart").detail == {"restarted": True}
+    names = [name for name, _ in client.calls]
+    assert names[-3:] == ["stop_agent_server", "wake_agent", "agent_models"]
 
 
 def _assert_no_sbx(action: Callable[[], object]) -> None:

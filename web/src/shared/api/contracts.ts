@@ -351,6 +351,21 @@ export type SandboxCertificateRequest =
 /** Сертификаты песочницы: добавленные образом и вручную */
 export type SandboxCertificates = components['schemas']['SandboxCertificates']
 
+// ——— Провайдеры библиотеки и песочницы (FR-PRV-01/04) ————————————————
+
+/** Модель провайдера в списке */
+export type ProviderModelView = components['schemas']['ProviderModelView']
+
+/** Провайдер библиотеки: описание, ключ, модели, образы и сертификаты */
+export type ProviderView = components['schemas']['ProviderView']
+
+/** Активный провайдер песочницы и кандидаты из библиотеки */
+export type SandboxProvider = components['schemas']['SandboxProvider']
+
+/** Тело POST /sandboxes/{name}/provider: имя провайдера или null (образ) */
+export type ProviderSwitchRequest =
+  components['schemas']['ProviderSwitchRequest']
+
 // ——— render.json: в схеме это dict[str, object], структура — из ядра ———
 // (core/sbx_studio/render/manifest.py build_manifest)
 

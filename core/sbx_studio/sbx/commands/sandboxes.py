@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from pydantic import JsonValue
 
 from sbx_studio.platform.processes import TIMEOUT_FAST_S, TIMEOUT_NORMAL_S, OutputCallback
-from sbx_studio.sbx.commands._results import ensure_ok
+from sbx_studio.sbx.commands._results import ensure_ok, stderr_only
 from sbx_studio.sbx.commands.build import CREATE_TIMEOUT_S
 from sbx_studio.sbx.models import PortMapping, SandboxInfo
 from sbx_studio.sbx.parsers import SbxError, parse_ports
@@ -51,6 +51,10 @@ VERIFY_CERT_PATH = "/tmp/sbx-studio-verify.pem"
 #: Префикс и расширение файлов, которые ставит приложение (отличают ручные).
 CERT_FILE_PREFIX = "sbx-studio-"
 CERT_FILE_SUFFIX = ".crt"
+#: Конфигурация агента OpenCode внутри песочницы (тот же путь, что в рендере).
+AGENT_CONFIG_PATH = "/home/agent/.config/opencode/opencode.json"
+#: Шаблон процесса сервера агента для pkill (скобки не совпадают с самой командой).
+AGENT_SERVER_PATTERN = "[o]pencode serve"
 
 
 def certificate_file_name(name: str) -> str:
@@ -191,6 +195,39 @@ def link_workspace_args(sandbox: str, target: str) -> list[str]:
 def parse_port_mappings(payload: Any, *, raw: str = "") -> list[PortMapping]:
     """Разбор ответа ``port publish/unpublish`` — та же форма, что у ``port ls``."""
     return parse_ports(payload, raw=raw)
+
+
+# --- конфигурация и сервер агента OpenCode (без оболочки) -------------------
+
+
+def write_agent_config_args(sandbox: str) -> list[str]:
+    """Запись конфигурации агента от пользователя: ``exec -- tee путь`` (stdin)."""
+    return ["exec", sandbox, "--", "tee", AGENT_CONFIG_PATH]
+
+
+def remove_agent_config_args(sandbox: str) -> list[str]:
+    """Удаление конфигурации агента от пользователя без оболочки."""
+    return ["exec", sandbox, "--", "rm", "-f", AGENT_CONFIG_PATH]
+
+
+def read_agent_config_args(sandbox: str) -> list[str]:
+    """Чтение конфигурации агента от пользователя без оболочки."""
+    return ["exec", sandbox, "--", "cat", AGENT_CONFIG_PATH]
+
+
+def stop_agent_server_args(sandbox: str) -> list[str]:
+    """Остановка сервера агента завершением его процесса от пользователя."""
+    return ["exec", sandbox, "--", "pkill", "-u", "agent", "-f", AGENT_SERVER_PATTERN]
+
+
+def agent_models_args(sandbox: str) -> list[str]:
+    """Список моделей агента по текущей конфигурации песочницы."""
+    return ["exec", sandbox, "--", "opencode", "models"]
+
+
+def printenv_var_args(sandbox: str, env: str) -> list[str]:
+    """Наличие одной переменной в песочнице: ``exec ИМЯ -- printenv ИМЯ``."""
+    return ["exec", sandbox, "--", "printenv", env]
 
 
 # --- сертификаты песочницы (команды от root без оболочки, файл — stdin) -----
@@ -337,6 +374,24 @@ class SandboxesApi(Protocol):
     def certificate_in_store(
         self, sandbox: str, file_name: str, *, on_output: OutputCallback | None = None
     ) -> bool: ...
+    def write_agent_config(
+        self, sandbox: str, content: bytes, *, on_output: OutputCallback | None = None
+    ) -> None: ...
+    def remove_agent_config(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> None: ...
+    def read_agent_config(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> str | None: ...
+    def stop_agent_server(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> None: ...
+    def agent_models(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> list[str]: ...
+    def sandbox_has_env(
+        self, sandbox: str, env: str, *, on_output: OutputCallback | None = None
+    ) -> bool: ...
     def sandbox_env(
         self, sandbox: str, *, on_output: OutputCallback | None = None
     ) -> list[tuple[str, str]]: ...
@@ -474,7 +529,10 @@ class SandboxesCommands:
     ) -> None:
         """Кладёт файл центра от root без оболочки; содержимое — стандартным вводом."""
         args = install_certificate_file_args(sandbox, file_name)
-        result = self._run(args, stdin=pem, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        # tee повторяет PEM стандартного ввода - в журнал он не идёт
+        result = self._run(
+            args, stdin=pem, timeout=TIMEOUT_NORMAL_S, on_output=stderr_only(on_output)
+        )
         ensure_ok(result, args, "install certificate")
 
     def update_ca_certificates(
@@ -533,6 +591,79 @@ class SandboxesCommands:
             return False
         ensure_ok(result, args, "check certificate in store")
         return True
+
+    def write_agent_config(
+        self,
+        sandbox: str,
+        content: bytes,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        """Пишет конфигурацию агента от пользователя; содержимое - только stdin."""
+        args = write_agent_config_args(sandbox)
+        # tee повторяет содержимое стандартного ввода - в журнал оно не идёт
+        result = self._run(
+            args, stdin=content, timeout=TIMEOUT_NORMAL_S, on_output=stderr_only(on_output)
+        )
+        ensure_ok(result, args, "write agent config")
+
+    def remove_agent_config(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
+        args = remove_agent_config_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "remove agent config")
+
+    def read_agent_config(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> str | None:
+        """Содержимое конфигурации агента; файла нет - ``None``."""
+        args = read_agent_config_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=stderr_only(on_output))
+        if not result.cancelled and not result.timed_out and result.exit_code == 0:
+            return result.stdout
+        missing = "no such file" in (result.stderr + result.stdout).lower()
+        if not result.cancelled and not result.timed_out and result.exit_code == 1 and missing:
+            return None
+        ensure_ok(result, args, "read agent config")
+        return result.stdout
+
+    def stop_agent_server(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
+        """Завершает процесс сервера агента; код 1 pkill (нет процесса) - не сбой."""
+        args = stop_agent_server_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        if not result.cancelled and not result.timed_out and result.exit_code == 1:
+            return
+        ensure_ok(result, args, "stop agent server")
+
+    def agent_models(self, sandbox: str, *, on_output: OutputCallback | None = None) -> list[str]:
+        """Строки ``<провайдер>/<модель>`` по текущей конфигурации песочницы."""
+        args = agent_models_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=stderr_only(on_output))
+        ensure_ok(result, args, "list agent models")
+        return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+    def sandbox_has_env(
+        self, sandbox: str, env: str, *, on_output: OutputCallback | None = None
+    ) -> bool:
+        """Есть ли переменная в окружении песочницы; значение не читается наружу."""
+        args = printenv_var_args(sandbox, env)
+        # Значение переменной (заглушка ключа) в журнал операции не пишется
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=stderr_only(on_output))
+        if result.cancelled or result.timed_out:
+            raise SbxError(
+                "sbx.cancelled" if result.cancelled else "sbx.timeout",
+                {"args": cast(JsonValue, list(args))},
+                "check sandbox environment: command did not finish",
+            )
+        if result.exit_code == 0:
+            return True
+        if result.exit_code == 1:
+            return False
+        raise SbxError(
+            "sbx.command_failed",
+            {"args": cast(JsonValue, list(args)), "exitCode": result.exit_code},
+            f"check sandbox environment: sbx exited with code {result.exit_code}",
+            exit_code=result.exit_code,
+        )
 
     def sandbox_env(
         self, sandbox: str, *, on_output: OutputCallback | None = None
@@ -685,6 +816,42 @@ class SandboxesFake:
             certificate_in_store_args(sandbox, file_name), "checking certificate in store"
         )
 
+    def write_agent_config(
+        self,
+        sandbox: str,
+        content: bytes,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        del content, on_output
+        raise self._sandbox_no_record(write_agent_config_args(sandbox), "writing agent config")
+
+    def remove_agent_config(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
+        del on_output
+        raise self._sandbox_no_record(remove_agent_config_args(sandbox), "removing agent config")
+
+    def read_agent_config(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> str | None:
+        del on_output
+        raise self._sandbox_no_record(read_agent_config_args(sandbox), "reading agent config")
+
+    def stop_agent_server(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
+        del on_output
+        raise self._sandbox_no_record(stop_agent_server_args(sandbox), "stopping agent server")
+
+    def agent_models(self, sandbox: str, *, on_output: OutputCallback | None = None) -> list[str]:
+        del on_output
+        raise self._sandbox_no_record(agent_models_args(sandbox), "listing agent models")
+
+    def sandbox_has_env(
+        self, sandbox: str, env: str, *, on_output: OutputCallback | None = None
+    ) -> bool:
+        del on_output
+        raise self._sandbox_no_record(
+            printenv_var_args(sandbox, env), "checking sandbox environment"
+        )
+
     def sandbox_env(
         self, sandbox: str, *, on_output: OutputCallback | None = None
     ) -> list[tuple[str, str]]:
@@ -700,7 +867,9 @@ class SandboxesFake:
 
 
 __all__ = [
+    "AGENT_CONFIG_PATH",
     "AGENT_PASSWORD_READER",
+    "AGENT_SERVER_PATTERN",
     "CA_BUNDLE_PATH",
     "CA_CERTIFICATES_DIR",
     "CERT_FILE_PREFIX",
@@ -713,6 +882,7 @@ __all__ = [
     "SandboxesApi",
     "SandboxesCommands",
     "SandboxesFake",
+    "agent_models_args",
     "agent_server_port_args",
     "certificate_file_name",
     "certificate_in_store_args",
@@ -723,16 +893,21 @@ __all__ = [
     "list_certificate_files_args",
     "parse_env_lines",
     "parse_port_mappings",
+    "printenv_var_args",
     "publish_port_args",
+    "read_agent_config_args",
+    "remove_agent_config_args",
     "remove_certificate_file_args",
     "sandbox_env_args",
     "sandbox_name_problem",
     "set_agent_password_args",
     "set_agent_server_port_args",
     "start_sandbox_args",
+    "stop_agent_server_args",
     "unpublish_port_args",
     "update_ca_certificates_args",
     "verify_certificate_args",
     "wake_agent_args",
+    "write_agent_config_args",
     "write_verify_certificate_args",
 ]

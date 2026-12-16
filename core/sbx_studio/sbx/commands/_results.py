@@ -11,9 +11,25 @@ from typing import cast
 
 from pydantic import JsonValue
 
-from sbx_studio.platform.processes import ProcessResult
+from sbx_studio.platform.processes import OutputCallback, OutputStream, ProcessResult
 from sbx_studio.sbx.parsers import SbxError, combine_fragments, raw_fragment
 from sbx_studio.shared.text import Params
+
+
+def stderr_only(on_output: OutputCallback | None) -> OutputCallback | None:
+    """Колбэк вывода команды, чей стандартный вывод - данные для разбора.
+
+    В журнал операции идут только строки ошибок: значение переменной, файл
+    конфигурации, эхо ``tee`` и списки моделей не являются журналом.
+    """
+    if on_output is None:
+        return None
+
+    def forward(stream: OutputStream, line: str) -> None:
+        if stream == "stderr":
+            on_output(stream, line)
+
+    return forward
 
 
 def ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:

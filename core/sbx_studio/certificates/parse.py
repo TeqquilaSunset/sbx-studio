@@ -139,10 +139,15 @@ def _parse_pem_blocks(blocks: list[str], name: str, now: datetime | None) -> Par
 
 
 def _der_bytes(data: bytes) -> bytes | None:
-    """DER напрямую (начинается с 0x30) или в виде base64-текста."""
+    """DER напрямую (начинается с 0x30) или в виде base64-текста.
+
+    Бинарный DER не обрезается по краям: последний байт подписи случаен и
+    примерно в 2 % случаев совпадает с пробельным (0x20, 0x0a, 0x0d...);
+    ``strip`` отрезал бы его, и сертификат не разбирался.
+    """
+    if data.startswith(b"\x30"):
+        return data
     stripped = data.strip()
-    if stripped.startswith(b"\x30"):
-        return stripped
     if not stripped or _BASE64_TEXT_RE.fullmatch(stripped) is None:
         return None
     decoded = _decode_base64(stripped)

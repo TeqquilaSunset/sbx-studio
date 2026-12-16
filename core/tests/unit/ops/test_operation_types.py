@@ -75,6 +75,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "policy.rule",
         "policy.rule.remove",
         "profile.launch",
+        "provider.switch",
         "sandbox.create",
         "sandbox.remove",
         "sandbox.start",
@@ -103,6 +104,7 @@ def test_queue_class_is_derived_from_type() -> None:
     assert registry.require("image.validate").queue_for(None) is None
     assert registry.require("policy.rule").queue_for("web") == "sandbox:web"
     assert registry.require("policy.rule.remove").queue_for("web") == "sandbox:web"
+    assert registry.require("provider.switch").queue_for("web") == "sandbox:web"
 
 
 async def test_engine_uses_registry_queue_class_by_default(tmp_path: Path) -> None:

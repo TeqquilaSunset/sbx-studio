@@ -18,6 +18,7 @@ import { createMockDistributionApi } from '../domains/distribution'
 import { createMockEnvironmentApi } from '../domains/environment'
 import { createMockPipelineApi } from '../domains/pipeline'
 import { createMockProfilesApi } from '../domains/profiles'
+import { createMockProvidersApi } from '../domains/providers'
 import { createMockSecretsApi } from '../domains/secrets'
 import type {
   EventConnectionState,
@@ -1011,6 +1012,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     interactive: editable,
     runOperation: runMockOperation,
   })
+  const providersMock = createMockProvidersApi({ noSbx })
 
   return {
     ...login,
@@ -1040,6 +1042,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...distMock,
     // Домен профилей запуска: профили и пароли в памяти; обычный режим — с демо-профилем
     ...profilesMock,
+    // Домен провайдеров: демо-список, переключение в демо недоступно
+    ...providersMock,
     // Домен сертификатов: демо-сертификат, изменения в демо недоступны
     ...certificatesMock,
     // Домен переменных окружения: демо-переменные образов и песочницы

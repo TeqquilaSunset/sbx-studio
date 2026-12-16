@@ -12,7 +12,6 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
-from typing import cast
 
 from sbx_studio.certificates.models import (
     CertificateDetail,
@@ -33,6 +32,7 @@ from sbx_studio.library.service import DOCUMENT_NAME_PATTERN, Library, LibrarySe
 from sbx_studio.library.validate import DIR_BY_KIND
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
+from sbx_studio.sandboxes.image import library_images, matching_library_images
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import CERT_FILE_PREFIX, CERT_FILE_SUFFIX
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
@@ -304,14 +304,17 @@ class CertificateService:
             raise
 
     def _library_images(self, bound: Library) -> list[tuple[str, Image]]:
-        images: list[tuple[str, Image]] = []
-        for summary in bound.list_documents("image"):
-            try:
-                document = bound.read_document("image", summary.id, check_changes=False)
-            except CodeError:
-                continue
-            images.append((summary.id, cast(Image, document.model)))
-        return images
+        return library_images(bound)
+
+    def sandbox_agent_kind(self, info: SandboxInfo, templates: list[TemplateImage]) -> str | None:
+        """Вид агента образа песочницы по шаблону; без образа - поле ``agent``."""
+        bound = self._current_library()
+        if bound is None:
+            return info.agent or None
+        matches = matching_library_images(info, templates, self._library_images(bound))
+        if matches:
+            return matches[0][1].agent.kind
+        return info.agent or None
 
 
 def _view_from_parsed(

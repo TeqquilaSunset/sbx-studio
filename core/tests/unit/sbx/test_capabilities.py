@@ -261,6 +261,24 @@ class _StubClient:
     def certificate_in_store(self, sandbox: str, file_name: str, *, on_output: Any = None) -> bool:
         raise NotImplementedError
 
+    def write_agent_config(self, sandbox: str, content: bytes, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def remove_agent_config(self, sandbox: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def read_agent_config(self, sandbox: str, *, on_output: Any = None) -> str | None:
+        raise NotImplementedError
+
+    def stop_agent_server(self, sandbox: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def agent_models(self, sandbox: str, *, on_output: Any = None) -> list[str]:
+        raise NotImplementedError
+
+    def sandbox_has_env(self, sandbox: str, env: str, *, on_output: Any = None) -> bool:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

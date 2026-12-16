@@ -21,6 +21,8 @@ import { createHttpPipelineApi } from './domains/pipeline'
 import type { PipelineApi } from './domains/pipeline'
 import { createHttpProfilesApi } from './domains/profiles'
 import type { ProfilesApi } from './domains/profiles'
+import { createHttpProvidersApi } from './domains/providers'
+import type { ProvidersApi } from './domains/providers'
 import { createHttpSecretsApi } from './domains/secrets'
 import type { SecretsApi } from './domains/secrets'
 import {
@@ -89,6 +91,7 @@ export interface SbxApi
     PipelineApi,
     DistributionApi,
     ProfilesApi,
+    ProvidersApi,
     CertificatesApi,
     EnvironmentApi,
     SecretsApi {
@@ -366,6 +369,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpDistributionApi({ client, unwrap }),
     // Домен профилей запуска
     ...createHttpProfilesApi({ client, unwrap }),
+    // Домен провайдеров: список, активный провайдер песочницы, переключение
+    ...createHttpProvidersApi({ client, unwrap }),
     // Домен сертификатов библиотеки и песочницы
     ...createHttpCertificatesApi({ client, unwrap }),
     // Домен переменных окружения: переменные образа и песочницы
