@@ -24,6 +24,7 @@ from sbx_studio.sbx.capability_table import (
     table_capabilities,
 )
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.commands.build import BuildOutcome, CheckResult
 from sbx_studio.sbx.commands.diagnostics import DaemonStatus, SettingEntry
 from sbx_studio.sbx.models import (
     ClientVersion,
@@ -82,6 +83,39 @@ class _StubClient:
     def kit_validate(
         self, path: str, *, offline: bool = False, on_output: Any = None
     ) -> KitValidateResult:
+        raise NotImplementedError
+
+    def build_kit(
+        self,
+        sandbox: str,
+        kit_dir: str,
+        *,
+        env_extra: dict[str, str] | None = None,
+        on_output: Any = None,
+        cancel: threading.Event | None = None,
+    ) -> BuildOutcome:
+        raise NotImplementedError
+
+    def run_checks(self, sandbox: str, script: str, *, on_output: Any = None) -> list[CheckResult]:
+        raise NotImplementedError
+
+    def stop_sandbox(self, name: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def remove_sandbox(self, name: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def template_save(
+        self,
+        sandbox: str,
+        tag: str,
+        *,
+        output: str | None = None,
+        on_output: Any = None,
+    ) -> str:
+        raise NotImplementedError
+
+    def template_load(self, tar: str, *, on_output: Any = None) -> None:
         raise NotImplementedError
 
     def settings_list(self, *, on_output: Any = None) -> list[SettingEntry]:

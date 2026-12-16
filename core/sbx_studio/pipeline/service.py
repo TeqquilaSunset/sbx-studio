@@ -1,0 +1,245 @@
+"""Служба конвейера сборки образа (T-2.3.2, T-2.3.3, T-2.3.5).
+
+Подаёт операцию `image.build`, читает и пишет отчёт о сборке, собирает
+предпроверку перед сборкой. Отчёт лежит рядом с каталогом кита:
+`<библиотека>/.studio/images/<образ>/report.json` (5.2.6); повторный рендер
+родительский каталог не удаляет (пишет только внутри `kit/`).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, cast
+from uuid import uuid4
+
+from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
+from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.models import Operation
+from sbx_studio.pipeline.models import BuildAsset, BuildReport, PreflightReport
+from sbx_studio.pipeline.operations import run_build
+from sbx_studio.pipeline.ports import BuilderPort, RenderPort
+from sbx_studio.render.render import KIT_CHECKS_NAME, RENDER_MANIFEST_NAME
+from sbx_studio.sbx.client import SbxApi
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
+from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shared.text import Localized
+from sbx_studio.store.atomic import atomic_write_bytes, to_json_bytes
+
+#: Имя файла отчёта о сборке рядом с каталогом кита.
+REPORT_NAME = "report.json"
+
+#: Префикс и предел имени сборочной песочницы (2-63 символа: буквы, цифры, дефисы, точки).
+SANDBOX_PREFIX = "sbxstudio-build-"
+SANDBOX_NAME_MAX = 63
+
+
+class PipelineService:
+    """Служба конвейера сборки: подача, отчёт, предпроверка."""
+
+    def __init__(
+        self,
+        engine: OperationEngine,
+        render: RenderPort,
+        client: SbxApi | None,
+        builder: BuilderPort | None,
+        scrubber: SecretScrubber,
+        demo: bool = False,
+    ) -> None:
+        self._engine = engine
+        self._render = render
+        self._client = client
+        self._builder = builder
+        self._scrubber = scrubber
+        self._demo = demo
+
+    @property
+    def client(self) -> SbxApi | None:
+        return self._client
+
+    @property
+    def builder(self) -> BuilderPort | None:
+        return self._builder
+
+    @property
+    def render(self) -> RenderPort:
+        return self._render
+
+    @property
+    def demo(self) -> bool:
+        return self._demo
+
+    def ensure_image(self, name: str) -> Image:
+        """Описание образа; неизвестный образ — render.image_not_found."""
+        return self._render.ensure_image(name)
+
+    def kit_dir(self, name: str) -> Path:
+        """Каталог кита образа (результат рендера)."""
+        return self._render.kit_dir(name)
+
+    @staticmethod
+    def sandbox_name(image: str, operation_id: str) -> str:
+        """Имя сборочной песочницы: `sbxstudio-build-<образ>-<6 символов id>`.
+
+        Образ в нижнем регистре: буквы и цифры, остальное — один дефис; имя
+        целиком не длиннее 63 символов. Без идентификатора операции (пустая
+        строка) берутся шесть hex-символов нового uuid4.
+        """
+        slug = re.sub(r"[^a-z0-9]+", "-", image.lower()).strip("-")
+        source = re.sub(r"[^a-z0-9]", "", operation_id.lower())
+        suffix = source[-6:] if len(source) >= 6 else (source + uuid4().hex)[:6]
+        limit = SANDBOX_NAME_MAX - len(SANDBOX_PREFIX) - len(suffix) - 1
+        slug = slug[:limit].rstrip("-") or "image"
+        return f"{SANDBOX_PREFIX}{slug}-{suffix}"
+
+    async def submit_build(self, name: str) -> Operation:
+        """Подать операцию `image.build`; образ должен существовать, клиент — быть."""
+        self.ensure_image(name)
+        if self._client is None:
+            raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+        return self._engine.submit(
+            lambda ctx: run_build(ctx, self, name),
+            type="image.build",
+            title=Localized(code="op.image.build", params={"name": name}),
+            object=name,
+        )
+
+    def _report_path(self, name: str) -> Path:
+        return self.kit_dir(name).parent / REPORT_NAME
+
+    def report(self, name: str) -> BuildReport | None:
+        """Отчёт о последней сборке; файла нет (или имя неверно) — None."""
+        if re.fullmatch(IMAGE_NAME_PATTERN, name) is None:
+            return None
+        path = self._report_path(name)
+        if not path.is_file():
+            return None
+        return BuildReport.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def write_report(self, report: BuildReport) -> None:
+        """Атомарно пишет отчёт о сборке; значения ключей скрываются фильтром."""
+        path = self._report_path(report.image)
+        text = to_json_bytes(report).decode("utf-8")
+        payload = self._scrubber.hide(text).encode("utf-8")
+        atomic_write_bytes(path, payload)
+
+    def preflight(self, name: str) -> PreflightReport:
+        """Предпроверка перед сборкой: ассеты и кэш, файлы кита, проверка образа."""
+        image = self.ensure_image(name)
+        kit_dir = self.kit_dir(name)
+        checks_script = (kit_dir / KIT_CHECKS_NAME).is_file()
+        manifest = _read_manifest(kit_dir / RENDER_MANIFEST_NAME)
+        if manifest is None:
+            return PreflightReport(
+                image=name,
+                version=image.version,
+                rendered=False,
+                checks_script=checks_script,
+                assets=[],
+                download_count=0,
+                download_bytes=0,
+                problems=[Issue(code="render.not_rendered", params={"name": name})],
+                ready=False,
+            )
+        assets = self._manifest_assets(manifest)
+        uncached = [asset for asset in assets if not asset.cached]
+        download_count = len(uncached)
+        download_bytes: int | None
+        if any(asset.size is None for asset in uncached):
+            download_bytes = None
+        else:
+            download_bytes = sum(asset.size or 0 for asset in uncached)
+        problems: list[Issue] = []
+        validator = getattr(self._render, "validate_image", None)
+        if callable(validator):
+            problems.extend(cast(list[Issue], validator(name)))
+        problems.extend(_missing_files(kit_dir, manifest, assets))
+        rendered = True
+        ready = rendered and checks_script and not problems
+        return PreflightReport(
+            image=name,
+            version=image.version,
+            rendered=rendered,
+            checks_script=checks_script,
+            assets=assets,
+            download_count=download_count,
+            download_bytes=download_bytes,
+            problems=problems,
+            ready=ready,
+        )
+
+    def _manifest_assets(self, manifest: dict[str, Any]) -> list[BuildAsset]:
+        raw = manifest.get("assets")
+        if not isinstance(raw, list):
+            return []
+        assets: list[BuildAsset] = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            data = cast(dict[str, Any], item)
+            target = _as_str(data.get("target"))
+            digest = _as_str(data.get("digest"))
+            algorithm = _as_str(data.get("algorithm"), "sha256") or "sha256"
+            size = _as_int(data.get("size"))
+            cached = bool(self._render.asset_cached(digest)) if digest else False
+            assets.append(
+                BuildAsset(
+                    target=target,
+                    digest=digest,
+                    algorithm=algorithm,
+                    size=size,
+                    cached=cached,
+                )
+            )
+        return assets
+
+
+def _read_manifest(path: Path) -> dict[str, Any] | None:
+    """`render.json` как словарь; файла нет или он не годится — None."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        data: object = json.loads(text)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return cast(dict[str, Any], data)
+
+
+def _missing_files(
+    kit_dir: Path, manifest: dict[str, Any], assets: list[BuildAsset]
+) -> list[Issue]:
+    """Полнота файлов кита: всё из манифеста, кроме ещё нескачанных ассетов."""
+    problems: list[Issue] = []
+    seen: set[str] = set()
+    outputs = manifest.get("outputs")
+    if isinstance(outputs, dict):
+        for path in sorted(key for key in outputs if isinstance(key, str)):
+            seen.add(path)
+            if not (kit_dir / path).is_file():
+                problems.append(_missing_file_issue(path))
+    for asset in sorted(assets, key=lambda item: item.target):
+        if not asset.cached or not asset.target or asset.target in seen:
+            continue
+        seen.add(asset.target)
+        if not (kit_dir / asset.target).is_file():
+            problems.append(_missing_file_issue(asset.target))
+    return problems
+
+
+def _missing_file_issue(path: str) -> Issue:
+    return Issue(file=path, code="render.kit.missing_file", params={"path": path})
+
+
+def _as_str(value: object, default: str = "") -> str:
+    return value if isinstance(value, str) else default
+
+
+def _as_int(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+__all__ = ["REPORT_NAME", "SANDBOX_NAME_MAX", "SANDBOX_PREFIX", "PipelineService"]

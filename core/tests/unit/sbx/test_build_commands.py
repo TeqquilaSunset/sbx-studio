@@ -1,0 +1,199 @@
+"""Команды конвейера сборки: аргументы, разбор, BuildFake и ensure_ok."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sbx_studio.platform.processes import ProcessResult
+from sbx_studio.sbx.commands._results import command_params, ensure_ok
+from sbx_studio.sbx.commands.build import (
+    BuildOutcome,
+    build_kit_args,
+    kit_tag_from_output,
+    parse_check_results,
+    remove_sandbox_args,
+    run_checks_args,
+    stop_sandbox_args,
+    template_load_args,
+    template_reference_from_output,
+    template_save_args,
+)
+from sbx_studio.sbx.fake import FakeSbx
+from sbx_studio.sbx.fixtures import RecordStore
+from sbx_studio.sbx.parsers import SbxError
+
+
+def _fake(tmp_path: Path, **kwargs: Any) -> FakeSbx:
+    return FakeSbx(RecordStore(tmp_path), **kwargs)
+
+
+def test_arg_builders_are_stable() -> None:
+    assert build_kit_args("sbx-build", "/kit/dir") == ["create", "--name", "sbx-build", "/kit/dir"]
+    assert run_checks_args("sbx-build") == [
+        "exec",
+        "sbx-build",
+        "--",
+        "env",
+        "-u",
+        "BASH_ENV",
+        "bash",
+        "-s",
+    ]
+    assert stop_sandbox_args("sbx-build") == ["stop", "sbx-build"]
+    assert remove_sandbox_args("sbx-build") == ["rm", "sbx-build", "--force"]
+    assert template_save_args("sbx-build", "demo:1.0.0") == [
+        "template",
+        "save",
+        "sbx-build",
+        "demo:1.0.0",
+    ]
+    assert template_save_args("sbx-build", "demo:1.0.0", "out.tar") == [
+        "template",
+        "save",
+        "sbx-build",
+        "demo:1.0.0",
+        "--output",
+        "out.tar",
+    ]
+    assert template_load_args("out.tar") == ["template", "load", "out.tar"]
+
+
+def test_parse_check_results_handles_detail_and_noise() -> None:
+    text = "\n".join(
+        [
+            "starting checks",
+            "check-result opencode-version pass opencode v2.5.1",
+            "",
+            "check-result dotnet-version pass 10.0.405",
+            "check-result group.github skip no probe",
+            "check-result no-detail fail",
+            "there is no check-result here",
+            "check-result cert.corp-ca pass parseable with spaces",
+        ]
+    )
+    results = parse_check_results(text)
+
+    assert [(item.id, item.status, item.detail) for item in results] == [
+        ("opencode-version", "pass", "opencode v2.5.1"),
+        ("dotnet-version", "pass", "10.0.405"),
+        ("group.github", "skip", "no probe"),
+        ("no-detail", "fail", ""),
+        ("cert.corp-ca", "pass", "parseable with spaces"),
+    ]
+
+
+def test_kit_tag_from_output_takes_first_match() -> None:
+    text = "noise\nbuilt sbx-kit-src:kit-123abc and sbx-kit-src:kit-ffff\n"
+    assert kit_tag_from_output(text) == "kit-123abc"
+    assert kit_tag_from_output("no kit tag here") is None
+
+
+def test_template_reference_from_output() -> None:
+    assert (
+        template_reference_from_output("Saved template docker.io/library/demo:1.0.0\n")
+        == "docker.io/library/demo:1.0.0"
+    )
+    assert template_reference_from_output("something else") is None
+
+
+def test_ensure_ok_maps_outcomes_to_errors() -> None:
+    args = ["stop", "demo"]
+
+    cancelled = ProcessResult(exit_code=None, stdout="", stderr="", duration_ms=1, cancelled=True)
+    with pytest.raises(SbxError) as exc:
+        ensure_ok(cancelled, args, "stop")
+    assert exc.value.body.code == "sbx.cancelled"
+    assert exc.value.body.params["args"] == args
+
+    timed_out = ProcessResult(exit_code=None, stdout="", stderr="", duration_ms=1, timed_out=True)
+    with pytest.raises(SbxError) as exc:
+        ensure_ok(timed_out, args, "stop")
+    assert exc.value.body.code == "sbx.timeout"
+
+    failed = ProcessResult(
+        exit_code=125,
+        stdout="partial",
+        stderr="error: boom",
+        duration_ms=1,
+    )
+    with pytest.raises(SbxError) as exc:
+        ensure_ok(failed, args, "stop")
+    assert exc.value.body.code == "sbx.command_failed"
+    assert exc.value.body.params == command_params(args, 125)
+    assert exc.value.exit_code == 125
+    assert "error: boom" in exc.value.raw
+
+    ok = ProcessResult(exit_code=0, stdout="", stderr="", duration_ms=1)
+    ensure_ok(ok, args, "stop")
+
+
+def test_build_fake_emits_lines_and_returns_demo_tag(tmp_path: Path) -> None:
+    sleeps: list[float] = []
+    lines: list[tuple[str, str]] = []
+    fake = _fake(tmp_path, sleep=sleeps.append)
+
+    outcome = fake.build_kit(
+        "sbx-demo", "/secret/kit", on_output=lambda stream, line: lines.append((stream, line))
+    )
+
+    assert outcome == BuildOutcome(kit_tag="kit-demo0000demo")
+    assert [line for _, line in lines] == [
+        "KITS building…",
+        "✓ assembled kit image ready (cached)",
+        "Created sandbox sbx-demo",
+    ]
+    assert all(stream == "stdout" for stream, _ in lines)
+    assert sleeps and all(delay == 0.2 for delay in sleeps)
+    assert round(sum(sleeps), 6) == 6.0
+
+
+def test_build_fake_cancel_raises_cancelled(tmp_path: Path) -> None:
+    lines: list[tuple[str, str]] = []
+    fake = _fake(tmp_path, sleep=lambda _: None)
+    cancel = threading.Event()
+    cancel.set()
+
+    with pytest.raises(SbxError) as exc:
+        fake.build_kit(
+            "sbx-demo",
+            "/kit",
+            on_output=lambda stream, line: lines.append((stream, line)),
+            cancel=cancel,
+        )
+    assert exc.value.body.code == "sbx.cancelled"
+    assert lines == [("stdout", "KITS building…")]
+
+
+def test_build_fake_checks_eleven_lines(tmp_path: Path) -> None:
+    sleeps: list[float] = []
+    lines: list[tuple[str, str]] = []
+    fake = _fake(tmp_path, sleep=sleeps.append)
+
+    results = fake.run_checks(
+        "sbx-demo", "script", on_output=lambda stream, line: lines.append((stream, line))
+    )
+
+    assert len(results) == 11
+    assert len(lines) == 11
+    assert len(sleeps) == 11
+    assert all(delay == 0.15 for delay in sleeps)
+    assert results[0].id == "opencode-version"
+    assert results[0].detail == "opencode v2.5.1"
+    assert results[-1].status == "pass"
+    passed = sum(1 for item in results if item.status == "pass")
+    failed = sum(1 for item in results if item.status == "fail")
+    skipped = sum(1 for item in results if item.status == "skip")
+    assert (passed, failed, skipped) == (8, 0, 3)
+
+
+def test_build_fake_commands_noop_and_template(tmp_path: Path) -> None:
+    fake = _fake(tmp_path, sleep=lambda _: None)
+
+    fake.stop_sandbox("sbx-demo")
+    fake.remove_sandbox("sbx-demo")
+    fake.template_load("template.tar")
+    assert fake.template_save("sbx-demo", "demo:1.0.0") == "docker.io/library/demo:1.0.0"

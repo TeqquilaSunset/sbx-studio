@@ -98,6 +98,34 @@ def sleep_ms(delay_ms: int) -> None:
         time.sleep(delay_ms / 1000)
 
 
+def build_command_output(argv: list[str], stdin: bytes) -> str | None:
+    """Минимальные ответы конвейера сборки: create, exec, stop, rm, template save/load."""
+    del stdin
+    if argv[:1] == ["create"] and len(argv) >= 3 and argv[1] == "--name":
+        name = argv[2]
+        return (
+            "KITS building…\n"
+            "✓ assembled kit image ready (cached)\n"
+            "sbx-kit-src:kit-abcdef012345\n"
+            f"Created sandbox {name}\n"
+        )
+    if argv[:1] == ["exec"] and len(argv) >= 2:
+        return (
+            "check-result opencode-version pass opencode v2.5.1\n"
+            "check-result dotnet-version pass 10.0.405\n"
+            "check-result group.github skip no probe\n"
+        )
+    if argv[:1] == ["stop"] and len(argv) >= 2:
+        return f"Stopped sandbox {argv[1]}\n"
+    if argv[:1] == ["rm"] and len(argv) >= 2:
+        return f"Removed sandbox {argv[1]}\n"
+    if argv[:2] == ["template", "save"] and len(argv) >= 4:
+        return f"Saved template docker.io/library/{argv[3]}\n"
+    if argv[:2] == ["template", "load"] and len(argv) >= 3:
+        return f"Loaded template {argv[2]}\n"
+    return None
+
+
 def print_stream_lines(record: dict, lines: int) -> None:
     """Строки потока журнала с метками времени из записи."""
     stamp = record.get("recordedAt") if isinstance(record.get("recordedAt"), str) else ""
@@ -134,6 +162,13 @@ def main() -> int:
         return 125
     if scenario == "timeout":
         time.sleep(TIMEOUT_SCENARIO_SLEEP_S)  # сценарий ждёт отмены или таймаута вызывающего
+        return 0
+
+    build_output = build_command_output(argv, stdin)
+    if build_output is not None:
+        sleep_ms(delay_ms)
+        write_stream(sys.stdout, build_output)
+        sys.stdout.flush()
         return 0
 
     variant = env.get("FAKE_SBX_VARIANT") or None

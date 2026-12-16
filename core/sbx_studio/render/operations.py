@@ -15,6 +15,7 @@ import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from pydantic import JsonValue
 
@@ -43,7 +44,7 @@ from sbx_studio.render.versions import (
     validate_params,
 )
 from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.text import Localized
 
 _RENDER_STEP_TITLES: dict[str, str] = {
@@ -103,6 +104,26 @@ class RenderService:
     def kit_dir(self, name: str) -> Path:
         """Каталог кита образа: `<библиотека>/.studio/images/<имя>/kit/` (5.2.6)."""
         return self._studio_dir / "images" / name / "kit"
+
+    def asset_cached(self, digest: str) -> bool:
+        """Есть ли файл ассета в кэше хоста (предпроверка сборки, T-2.3.2)."""
+        if self._asset_store is None:
+            return False
+        return self._asset_store.locate(digest) is not None
+
+    def validate_image(self, name: str) -> list[Issue]:
+        """Замечания проверки библиотеки по самому образу: схема, значения, ссылки."""
+        self.ensure_image(name)
+        validator = getattr(self._library, "validate_issues", None)
+        if not callable(validator):
+            return []  # подложка без проверки библиотеки (тесты рендера)
+        issues = cast(list[Issue], validator())
+        file = f"images/{name}.yaml"
+        return [issue for issue in issues if issue.file == file]
+
+    async def run_in_operation(self, ctx: OperationContext, name: str) -> None:
+        """Рендер внутри чужой операции (конвейер сборки): шаги те же, что у image.render."""
+        await _run_render(ctx, self, name)
 
     @property
     def verify_assets(self) -> bool:

@@ -1,0 +1,46 @@
+"""Общие проверки исхода команд адаптера: отмена, таймаут, ненулевой код.
+
+Вынесено из ``diagnostics.py``, чтобы примеси доменов не дублировали одно и то
+же тело ошибки (``SbxError`` с параметрами args/exitCode и фрагментом вывода).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import cast
+
+from pydantic import JsonValue
+
+from sbx_studio.platform.processes import ProcessResult
+from sbx_studio.sbx.parsers import SbxError, combine_fragments, raw_fragment
+from sbx_studio.shared.text import Params
+
+
+def ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:
+    """Проверяет исход текстовой команды: отменён, таймаут или ненулевой код."""
+    if result.cancelled:
+        raise SbxError(
+            "sbx.cancelled",
+            {"args": list(args)},
+            f"{what}: command was cancelled",
+            raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
+        )
+    if result.timed_out:
+        raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
+    if result.exit_code != 0:
+        raise SbxError(
+            "sbx.command_failed",
+            command_params(args, result.exit_code),
+            f"{what}: sbx exited with code {result.exit_code}",
+            raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
+            exit_code=result.exit_code,
+        )
+
+
+def command_params(args: Sequence[str], exit_code: int | None) -> Params:
+    """Параметры ошибки команды: аргументы и код выхода."""
+    # Список строк валиден как JsonValue; cast повторяет стиль client.py.
+    return {"args": cast(JsonValue, list(args)), "exitCode": exit_code}
+
+
+__all__ = ["command_params", "ensure_ok"]

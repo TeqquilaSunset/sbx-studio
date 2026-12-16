@@ -26,6 +26,7 @@ from sbx_studio.platform.processes import (
     ProcessResult,
     ProcessRunner,
 )
+from sbx_studio.sbx.commands.build import BuildApi, BuildCommands
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsApi, DiagnosticsCommands
 from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
 from sbx_studio.sbx.commands.setup import SetupApi, SetupCommands
@@ -118,12 +119,13 @@ def kit_validate_args(path: str, *, offline: bool = False) -> list[str]:
     return args
 
 
-class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, Protocol):
+class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, Protocol):
     """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``.
 
     Команды ранних экранов объявлены здесь; команды диагностики добавлены
     примесью ``DiagnosticsApi`` (пакет ``sbx/commands``, T-2.1.10), команды
-    настройки окружения — примесью ``SetupApi`` (онбординг, FR-ONB-05/06).
+    настройки окружения — примесью ``SetupApi`` (онбординг, FR-ONB-05/06),
+    команды конвейера сборки — примесью ``BuildApi`` (T-2.3.3).
     """
 
     def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
@@ -164,13 +166,14 @@ class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, Protocol):
         """Отменяет все идущие сейчас команды; возвращает число отменённых."""
 
 
-class SbxClient(SetupCommands, DiagnosticsCommands, PoliciesCommands):
+class SbxClient(SetupCommands, DiagnosticsCommands, PoliciesCommands, BuildCommands):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
 
     Идущие команды запоминаются, чтобы потребитель мог отменить их
     ``cancel_active`` (10.5.3: длительные команды — без таймаута, но с отменой).
     Команды диагностики добавлены примесью ``DiagnosticsCommands``, команды
-    настройки окружения — примесью ``SetupCommands``.
+    настройки окружения — примесью ``SetupCommands``, команды конвейера
+    сборки — примесью ``BuildCommands``.
     """
 
     def __init__(
@@ -293,6 +296,13 @@ class SbxClient(SetupCommands, DiagnosticsCommands, PoliciesCommands):
             list_templates_args(), what="template ls", on_output=on_output
         )
         return filter_service_templates(parse_templates(payload, raw=""))
+
+    def list_all_templates(self, *, on_output: OutputCallback | None = None) -> list[TemplateImage]:
+        """Все образы шаблонов, включая служебные сборщика (поиск тега кита по digest)."""
+        payload = self._run_and_parse_json(
+            list_templates_args(), what="template ls", on_output=on_output
+        )
+        return parse_templates(payload, raw="")
 
     def policy_list(self, *, on_output: OutputCallback | None = None) -> PolicyRules:
         payload = self._run_and_parse_json(

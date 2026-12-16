@@ -19,9 +19,7 @@ builder status``; при неузнаваемом выводе модель не
 from __future__ import annotations
 
 import threading
-from typing import TYPE_CHECKING, Any, Protocol, cast
-
-from pydantic import JsonValue
+from typing import TYPE_CHECKING, Any, Protocol
 
 from sbx_studio.platform.processes import (
     TIMEOUT_FAST_S,
@@ -30,6 +28,7 @@ from sbx_studio.platform.processes import (
     ProcessResult,
     ProcessRunner,
 )
+from sbx_studio.sbx.commands._results import command_params, ensure_ok
 from sbx_studio.sbx.fixtures import RecordStore, SbxRecord
 from sbx_studio.sbx.models import TolerantModel
 from sbx_studio.sbx.parsers import (
@@ -39,7 +38,6 @@ from sbx_studio.sbx.parsers import (
     get_str,
     raw_fragment,
 )
-from sbx_studio.shared.text import Params
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -204,7 +202,7 @@ class DiagnosticsCommands:
         """Статус демона: машинного флага нет — разбор текста (камень 13)."""
         args = daemon_status_args()
         result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
-        _ensure_ok(result, args, "daemon status")
+        ensure_ok(result, args, "daemon status")
         return parse_daemon_status(result.stdout)
 
     def daemon_logs(
@@ -213,7 +211,7 @@ class DiagnosticsCommands:
         """Одноразовый хвост журнала демона: последние ``limit`` строк."""
         args = daemon_logs_args(limit)
         result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
-        _ensure_ok(result, args, "daemon logs")
+        ensure_ok(result, args, "daemon logs")
         return split_log_lines(result.stdout)
 
     def daemon_logs_follow(
@@ -250,7 +248,7 @@ class DiagnosticsCommands:
         if not result.cancelled and result.exit_code not in (0, None):
             raise SbxError(
                 "sbx.command_failed",
-                _params(args, result.exit_code),
+                command_params(args, result.exit_code),
                 f"daemon logs --follow: sbx exited with code {result.exit_code}",
                 raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
                 exit_code=result.exit_code,
@@ -314,32 +312,3 @@ class DiagnosticsFake:
         args = daemon_logs_follow_args()
         record = self._emulate_call(args)
         self._stream(record, on_output)
-
-
-# --- служебное ---------------------------------------------------------------
-
-
-def _ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:
-    """Проверяет исход текстовой команды: отменён, таймаут или ненулевой код."""
-    if result.cancelled:
-        raise SbxError(
-            "sbx.cancelled",
-            {"args": list(args)},
-            f"{what}: command was cancelled",
-            raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
-        )
-    if result.timed_out:
-        raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
-    if result.exit_code != 0:
-        raise SbxError(
-            "sbx.command_failed",
-            _params(args, result.exit_code),
-            f"{what}: sbx exited with code {result.exit_code}",
-            raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
-            exit_code=result.exit_code,
-        )
-
-
-def _params(args: Sequence[str], exit_code: int | None) -> Params:
-    # Список строк валиден как JsonValue; cast повторяет стиль client.py.
-    return {"args": cast(JsonValue, list(args)), "exitCode": exit_code}

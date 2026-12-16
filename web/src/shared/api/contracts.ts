@@ -216,6 +216,20 @@ export type OnboardingStepView = components['schemas']['OnboardingStepView']
 /** Ответ GET /onboarding */
 export type OnboardingView = components['schemas']['OnboardingView']
 
+// ——— Конвейер сборки образа (T-2.3.2/3/5) ——————————————————————————
+
+/** Строка проверки образа из сценария `check-result` */
+export type CheckResult = components['schemas']['CheckResult']
+
+/** Ассет кита в предпроверке: цель, хеш, размер и наличие в кэше хоста */
+export type BuildAsset = components['schemas']['BuildAsset']
+
+/** Отчёт о последней сборке образа (`report.json`) */
+export type BuildReport = components['schemas']['BuildReport']
+
+/** Предпроверка перед сборкой */
+export type PreflightReport = components['schemas']['PreflightReport']
+
 // ——— render.json: в схеме это dict[str, object], структура — из ядра ———
 // (core/sbx_studio/render/manifest.py build_manifest)
 

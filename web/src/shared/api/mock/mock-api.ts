@@ -13,6 +13,7 @@ import { createMockNetworkRulesApi } from '../domains/network-rules'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
+import { createMockPipelineApi } from '../domains/pipeline'
 import type {
   EventConnectionState,
   EventsConnection,
@@ -714,6 +715,143 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     },
   })
 
+  let mockBuildSeq = 0
+  const createBuildOperation = (imageId: string): Operation => {
+    mockBuildSeq += 1
+    const startedAt = iso(new Date())
+    const id = `op-build-${mockBuildSeq}`
+    const step = (
+      stepId: string,
+      titleCode: string,
+      status: OperationStep['status'],
+      detail: OperationStep['detail'],
+      offset: number,
+      endOffset: number,
+    ): OperationStep => ({
+      id: stepId,
+      title: { code: titleCode, params: {} },
+      status,
+      detail,
+      startedAt: at(startedAt, offset),
+      finishedAt: at(startedAt, endOffset),
+    })
+    const template = `docker.io/library/${imageId}:1.0.0`
+    const lines = [
+      makeLine(
+        1,
+        startedAt,
+        `building image ${imageId} in sandbox sbxstudio-build-${imageId.toLowerCase()}-demo00`,
+      ),
+      makeLine(2, at(startedAt, 1000), 'KITS building…'),
+      makeLine(3, at(startedAt, 4000), '✓ assembled kit image ready (cached)'),
+      makeLine(
+        4,
+        at(startedAt, 5000),
+        `Created sandbox sbxstudio-build-${imageId.toLowerCase()}-demo00`,
+      ),
+      makeLine(
+        5,
+        at(startedAt, 6000),
+        `build report written for image ${imageId}`,
+      ),
+    ]
+    const operation: Operation = {
+      id,
+      type: 'image.build',
+      status: 'succeeded',
+      title: { code: 'op.image.build', params: { name: imageId } },
+      object: imageId,
+      queueClass: 'build',
+      createdAt: startedAt,
+      startedAt,
+      finishedAt: at(startedAt, 6000),
+      steps: [
+        step('builder', 'step.builder', 'skipped', { demo: true }, 0, 0),
+        step(
+          'load',
+          'step.render.load',
+          'succeeded',
+          { groups: 0, certificates: 0 },
+          0,
+          100,
+        ),
+        step(
+          'resolve',
+          'step.render.resolve',
+          'succeeded',
+          { metadata: 0 },
+          100,
+          200,
+        ),
+        step(
+          'render',
+          'step.render.render',
+          'succeeded',
+          { files: 5, assets: 0 },
+          200,
+          400,
+        ),
+        step(
+          'assets',
+          'step.render.assets',
+          'succeeded',
+          { assets: 0, missing: 0 },
+          400,
+          500,
+        ),
+        step(
+          'write',
+          'step.render.write',
+          'succeeded',
+          { written: 5, unchanged: 0 },
+          500,
+          700,
+        ),
+        step(
+          'verify',
+          'step.render.verify',
+          'succeeded',
+          { unchanged: false },
+          700,
+          800,
+        ),
+        step(
+          'build',
+          'step.build',
+          'succeeded',
+          { kitTag: 'kit-demo0000demo', seconds: 0.2 },
+          800,
+          3000,
+        ),
+        step(
+          'checks',
+          'step.checks',
+          'succeeded',
+          { passed: 8, failed: 0, skipped: 3 },
+          3000,
+          5000,
+        ),
+        step(
+          'template',
+          'step.template',
+          'succeeded',
+          { template },
+          5000,
+          6000,
+        ),
+      ],
+      progress: null,
+      cancellable: false,
+      logSize: lines.reduce((sum, line) => sum + line.text.length + 1, 0),
+      logLines: lines.length,
+      error: null,
+    }
+    store.set(id, { op: operation, lines, streaming: false })
+    return cloneOp(operation)
+  }
+
+  const pipelineMock = createMockPipelineApi({ createBuildOperation })
+
   return {
     ...login,
     mode: 'mock',
@@ -725,6 +863,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...createMockSandboxesApi(),
     // Домен «Мастер первого запуска»: состояние в настройках заглушки
     ...onboardingMock,
+    // Домен конвейера сборки образа: сборка, отчёт, предпроверка
+    ...pipelineMock,
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({

@@ -44,6 +44,7 @@ from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
+from sbx_studio.app.pipeline_part import build_pipeline_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
     HttpAssetFetcher,
@@ -61,7 +62,7 @@ from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.watcher import LibraryChange
 from sbx_studio.onboarding.state import mark_demo_completed
-from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import EventEnvelope, Operation
@@ -72,7 +73,7 @@ from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
 from sbx_studio.sbx import SbxError
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
 from sbx_studio.sbx.client import SbxApi, SbxClient
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.problems import CodeError, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized, Params
 
@@ -237,6 +238,18 @@ class RenderGateway:
 
     def read_manifest(self, name: str) -> dict[str, object]:
         return self._service().read_manifest(name)
+
+    def kit_dir(self, name: str) -> Path:
+        return self._service().kit_dir(name)
+
+    def asset_cached(self, digest: str) -> bool:
+        return self._service().asset_cached(digest)
+
+    def validate_image(self, name: str) -> list[Issue]:
+        return self._service().validate_image(name)
+
+    async def run_in_operation(self, ctx: OperationContext, name: str) -> None:
+        await self._service().run_in_operation(ctx, name)
 
 
 @dataclass
@@ -424,6 +437,14 @@ def compose(
         engine=engine,
     )
 
+    # Часть «Конвейер сборки образа» (T-2.3.3): операция image.build, отчёт, предпроверка.
+    pipeline = build_pipeline_part(
+        state,
+        engine=engine,
+        render=render,
+        client=client,
+    )
+
     prune_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
@@ -513,6 +534,7 @@ def compose(
             sandboxes.router,
             network.router,
             onboarding.router,
+            pipeline.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -624,9 +646,10 @@ def _versioned_routers(
     sandboxes: APIRouter,
     network: APIRouter,
     onboarding: APIRouter,
+    pipeline: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
-    вход, диагностика, каталог, мастер первого запуска.
+    вход, диагностика, каталог, мастер первого запуска, конвейер сборки.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -653,4 +676,6 @@ def _versioned_routers(
     versioned.include_router(catalog, prefix=API_VERSION_PREFIX)
     # Часть «Мастер первого запуска»: состояние шагов, живые факты, операции.
     versioned.include_router(onboarding, prefix=API_VERSION_PREFIX)
+    # Часть «Конвейер сборки образа»: сборка, отчёт, предпроверка.
+    versioned.include_router(pipeline, prefix=API_VERSION_PREFIX)
     return [versioned]

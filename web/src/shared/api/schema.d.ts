@@ -897,6 +897,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/images/{image_id}/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build Image
+         * @description Подать операцию `image.build` (конвейер сборки образа).
+         */
+        post: operations["build_image_api_v1_images__image_id__build_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Report
+         * @description Отчёт о последней сборке образа; файла нет — 404 pipeline.report_not_found.
+         */
+        get: operations["read_report_api_v1_images__image_id__report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preflight Image
+         * @description Предпроверка перед сборкой: ассеты, кэш, файлы кита и проверка образа.
+         */
+        post: operations["preflight_image_api_v1_images__image_id__preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -948,6 +1008,58 @@ export interface components {
             entries?: components["schemas"]["BrowseEntry"][];
         };
         /**
+         * BuildAsset
+         * @description Ассет кита в предпроверке: цель, хеш, размер и наличие в кэше хоста.
+         */
+        BuildAsset: {
+            /** Target */
+            target: string;
+            /** Digest */
+            digest: string;
+            /**
+             * Algorithm
+             * @default sha256
+             */
+            algorithm: string;
+            /** Size */
+            size?: number | null;
+            /**
+             * Cached
+             * @default false
+             */
+            cached: boolean;
+        };
+        /**
+         * BuildReport
+         * @description Отчёт о сборке образа: `<библиотека>/.studio/images/<образ>/report.json`.
+         */
+        BuildReport: {
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Builtat */
+            builtAt: string;
+            /** Operationid */
+            operationId: string;
+            /** Durationsec */
+            durationSec: number;
+            /** Kittag */
+            kitTag: string | null;
+            /** Template */
+            template: string | null;
+            /** Checks */
+            checks: components["schemas"]["CheckResult"][];
+            /** Passed */
+            passed: number;
+            /** Failed */
+            failed: number;
+            /** Skipped */
+            skipped: number;
+            /** Sandbox */
+            sandbox: string;
+        };
+        /**
          * Catalog
          * @description Каталог движка: агенты и инструменты по порядку записей.
          */
@@ -956,6 +1068,27 @@ export interface components {
             agents: components["schemas"]["AgentEntry"][];
             /** Tools */
             tools: components["schemas"]["ToolEntry"][];
+        };
+        /**
+         * CheckResult
+         * @description Строка ``check-result <id> <pass|fail|skip> <detail>`` сценария проверок.
+         */
+        CheckResult: {
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
         };
         /**
          * CurrentLibraryOut
@@ -1567,6 +1700,30 @@ export interface components {
             protocol: string;
             /** Inactive */
             inactive: boolean;
+        };
+        /**
+         * PreflightReport
+         * @description Предпроверка перед сборкой: что будет скачано и чего не хватает (FR-IMG-08).
+         */
+        PreflightReport: {
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Rendered */
+            rendered: boolean;
+            /** Checksscript */
+            checksScript: boolean;
+            /** Assets */
+            assets: components["schemas"]["BuildAsset"][];
+            /** Downloadcount */
+            downloadCount: number;
+            /** Downloadbytes */
+            downloadBytes: number | null;
+            /** Problems */
+            problems: components["schemas"]["Issue"][];
+            /** Ready */
+            ready: boolean;
         };
         /**
          * Progress
@@ -3595,6 +3752,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Operation"];
+                };
+            };
+        };
+    };
+    build_image_api_v1_images__image_id__build_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_report_api_v1_images__image_id__report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preflight_image_api_v1_images__image_id__preflight_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreflightReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
