@@ -206,5 +206,8 @@
   "launch.sandbox_not_running": "Песочница не перешла в состояние «работает» (сейчас: {{state}})",
   "launch.rules_incomplete": "Правила сети образа выданы не полностью: не хватает хостов — {{missing}}",
   "launch.server_not_ready": "Сервер агента не ответил по адресу {{address}} за 60 секунд",
-  "launch.hint.service_status": "Проверьте сервис агента командой: sbx exec {{name}} -- opencode service status"
+  "launch.hint.service_status": "Проверьте сервис агента командой: sbx exec {{name}} -- opencode service status",
+  "launch.server_port_mismatch": "Песочница работает с портом сервера {{current}}, а в профиле указан {{port}}",
+  "launch.hint.restart_sandbox": "Остановите песочницу и запустите профиль снова: порт сервера задаётся до его запуска",
+  "launch.server_port_unsupported": "Порт сервера {{port}} нельзя задать для агента вида «{{kind}}»"
 }

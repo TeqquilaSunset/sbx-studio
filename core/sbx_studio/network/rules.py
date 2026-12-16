@@ -124,11 +124,59 @@ def rule_applied(
     return wanted.issubset(covered)
 
 
+def granted_resources(
+    rules: PolicyRules | Sequence[PolicyRule],
+    sandbox: str,
+    resources: Sequence[str],
+    *,
+    sandbox_id: str | None = None,
+) -> set[str]:
+    """Ресурсы из списка, которые песочнице уже разрешены.
+
+    Считаются её локальные правила ``allow`` и глобальный ``allow`` сети
+    (``**`` либо сам ресурс): повторно выдавать их командой не нужно.
+    """
+    wanted = set(resources)
+    covered: set[str] = set()
+    for rule in sandbox_rule_records(rules, sandbox, sandbox_id=sandbox_id):
+        if rule.decision == "allow":
+            covered.update(rule.resources)
+    items = rules.rules if isinstance(rules, PolicyRules) else list(rules)
+    for rule in items:
+        if rule.resource_type != "network" or rule.sandbox_id or rule.decision != "allow":
+            continue
+        if "**" in rule.resources:
+            covered.update(wanted)
+        else:
+            covered.update(rule.resources)
+    return wanted & covered
+
+
+def denied_resources(
+    rules: PolicyRules | Sequence[PolicyRule],
+    sandbox: str,
+    resources: Sequence[str],
+    *,
+    sandbox_id: str | None = None,
+) -> set[str]:
+    """Ресурсы из списка, запрещённые песочнице её локальными правилами ``deny``.
+
+    CLI отклоняет ``allow`` напротив такого правила; решение пользователя
+    запуск профиля не отменяет - ресурс остаётся запрещённым.
+    """
+    denied: set[str] = set()
+    for rule in conflicting_rules(rules, sandbox, "allow", resources, sandbox_id=sandbox_id):
+        denied.update(rule.resources)
+    return set(resources) & denied
+
+
 __all__ = [
     "IMMUTABLE_NOTE_CODE",
     "RuleSource",
     "RuleView",
     "conflicting_rules",
+    "denied_resources",
+    "granted_resources",
     "rule_applied",
     "rule_source",
     "sandbox_rule_records",

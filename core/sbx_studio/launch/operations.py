@@ -3,7 +3,11 @@
 Шаги идут в порядке сценария F-01: ``check`` -> ``template`` (импорт тара,
 если шаблона нет) -> ``sandbox`` (создание, запуск существующей) -> ``link``
 -> ``rules`` -> ``password`` -> ``server`` -> ``wait`` -> ``guard`` -> ``open``
--> ``done``. После каждого шага — точка отмены. Ожидание сервера опрашивает
+-> ``done``. После каждого шага - точка отмены. Пароль и порт сервера агента
+задаются, пока сервер не работает (песочница создана или поднята из остановки);
+сервер поднимается вызовом оболочки входа при каждом запуске - хук образа
+поднимает его, только если он не работает, а после остановки песочницы сервера
+нет (проверено настоящей пробой 16.12.2026). Ожидание сервера опрашивает
 ``127.0.0.1`` без системного прокси, пишет строку состояния каждые 2 секунды и
 обновляет прогресс четвертьсекундными тактами. Значение пароля сервера
 регистрируется в фильтре сокрытия до вызова CLI и передаётся только
@@ -16,6 +20,7 @@ import asyncio
 import contextlib
 import re
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -32,7 +37,7 @@ from sbx_studio.launch import plan
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.library.service import Library
 from sbx_studio.network.hosts import effective_hosts
-from sbx_studio.network.rules import sandbox_rule_records
+from sbx_studio.network.rules import denied_resources, granted_resources
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
@@ -130,13 +135,19 @@ def _required_hosts(bound: Library, image: Image, provider_name: str | None) -> 
     return [entry.host for entry in effective_hosts(image, groups, provider=provider)]
 
 
-def _allowed_resources(rules: PolicyRules, sandbox: str) -> set[str]:
-    """Хосты, уже разрешённые песочнице правилами ``allow``."""
-    allowed: set[str] = set()
-    for rule in sandbox_rule_records(rules, sandbox):
-        if rule.decision == "allow":
-            allowed.update(rule.resources)
-    return allowed
+def _rules_plan(
+    rules: PolicyRules, sandbox: str, hosts: Sequence[str]
+) -> tuple[list[str], set[str]]:
+    """Хосты для команды выдачи и хосты под локальным запретом песочницы.
+
+    Уже разрешённые (локальным или глобальным ``allow``) повторно не выдаются;
+    запрещённые локальным ``deny`` команда не получает - CLI отклоняет
+    противоположное решение, а решение пользователя запуск не отменяет.
+    """
+    granted = granted_resources(rules, sandbox, hosts)
+    denied = denied_resources(rules, sandbox, hosts)
+    missing = [host for host in hosts if host not in granted and host not in denied]
+    return missing, denied
 
 
 async def _policy_allow(
@@ -149,6 +160,68 @@ async def _policy_allow(
         return client.policy_allow(resources, sandbox=sandbox)
 
     return await call_cli(ctx, client, invoke)
+
+
+def _port_unsupported(image: Image, port: int) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="launch.server_port_unsupported",
+            params={"kind": image.agent.kind, "port": port},
+            technical=f"server port {port} cannot be set for agent kind {image.agent.kind}",
+        )
+    )
+
+
+async def _ensure_server_port(
+    ctx: OperationContext,
+    client: SbxApi,
+    profile: Profile,
+    image: Image,
+    sandbox: str,
+    *,
+    server_down: bool,
+) -> None:
+    """Публикация порта сервера на хосте и, если нужно, настройка порта в песочнице.
+
+    Порт из профиля, отличный от порта образа, задаётся серверу командой
+    ``opencode service set port`` - только пока сервер не работает: у работающей
+    песочницы сервер слушает прежний порт, и запуск падает с пояснением, пока
+    песочницу не остановят (смена порта у работающего сервера не проверялась).
+    """
+    server_port = plan.server_sandbox_port(profile, image)
+    host_port = plan.server_host_port(profile, image)
+    published = await call_cli(ctx, client, client.list_ports, sandbox)
+    if not any(
+        item.sandbox_port == server_port and item.host_port == host_port for item in published
+    ):
+        await ctx.log(f"publishing sandbox port {server_port} on {plan.LOCAL_HOST}:{host_port}")
+        await call_cli(
+            ctx,
+            client,
+            client.publish_port,
+            sandbox,
+            f"{plan.LOCAL_HOST}:{host_port}:{server_port}",
+        )
+    if server_port == image.server.port:
+        return
+    if image.agent.kind != "opencode":
+        raise _port_unsupported(image, server_port)
+    current = (await call_cli(ctx, client, client.agent_server_port, sandbox)).strip()
+    if current == str(server_port):
+        return
+    if not server_down:
+        raise CodeError(
+            ErrorBody(
+                code="launch.server_port_mismatch",
+                params={"port": server_port, "current": current},
+                hints=["launch.hint.restart_sandbox"],
+                technical=(
+                    f"running sandbox keeps server port {current}, profile expects {server_port}"
+                ),
+            )
+        )
+    await ctx.log(f"setting agent server port to {server_port}")
+    await call_cli(ctx, client, client.set_agent_server_port, sandbox, server_port)
 
 
 async def _probe_port(
@@ -284,6 +357,18 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
             raise _image_not_found(image_name) from error
         raise
     version = profile.image_version or image.version
+    if (
+        profile.server.port is not None
+        and profile.server.port != image.server.port
+        and image.agent.kind != "opencode"
+    ):
+        unsupported = _port_unsupported(image, profile.server.port)
+        await ctx.log(
+            f"server port {profile.server.port} is not supported: {unsupported.body.code}",
+            level=LogLevel.ERROR,
+        )
+        ctx.step("check", _title("check"), StepStatus.FAILED, detail={"image": image_name})
+        raise unsupported
     reference = image_template_reference(image_name, version)
     try:
         templates = await call_cli(ctx, client, client.list_all_templates)
@@ -406,6 +491,10 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
             StepStatus.SUCCEEDED,
             detail={"existing": existing is not None, "state": "running"},
         )
+    # Сервер агента сейчас не работает: песочница создана заново или поднята
+    # из остановки (после остановки сервера в песочнице нет). Пароль и порт
+    # задаются до первого запуска сервера.
+    server_down = created or (existing is not None and existing.status != "running")
     await checkpoint(ctx)
 
     # --- link -------------------------------------------------------------
@@ -461,13 +550,18 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     except SbxError:
         ctx.step("rules", _title("rules"), StepStatus.FAILED)
         raise
-    allowed = _allowed_resources(current_rules, name)
-    missing = [host for host in needed_hosts if host not in allowed]
+    missing, denied = _rules_plan(current_rules, name, needed_hosts)
     rules_detail: dict[str, JsonValue] = {"added": len(missing), "total": len(needed_hosts)}
+    for host in sorted(denied):
+        await ctx.log(
+            f"host {host} stays denied by a local rule of sandbox {name}",
+            level=LogLevel.WARNING,
+        )
     if not missing:
         await ctx.log(f"network rules already granted: {len(needed_hosts)} hosts")
         ctx.step("rules", _title("rules"), StepStatus.SKIPPED, detail=rules_detail)
     else:
+        await ctx.log(f"granting {len(missing)} network rules to sandbox {name}")
         try:
             output = await _policy_allow(ctx, client, missing, name)
             for line in output.splitlines():
@@ -477,8 +571,10 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
         except SbxError:
             ctx.step("rules", _title("rules"), StepStatus.FAILED, detail=rules_detail)
             raise
-        covered = _allowed_resources(fresh_rules, name)
-        still_missing = [host for host in needed_hosts if host not in covered]
+        covered = granted_resources(fresh_rules, name, needed_hosts)
+        still_missing = [
+            host for host in needed_hosts if host not in covered and host not in denied
+        ]
         if still_missing:
             await ctx.log(
                 f"network rules incomplete: {len(still_missing)} hosts are not covered",
@@ -500,9 +596,10 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
     # --- password ---------------------------------------------------------
-    if profile.sandbox.mode == "none":
-        ctx.step("password", _title("password"), StepStatus.SKIPPED)
-    elif image.agent.kind == "opencode" and created:
+    # Пароль задаётся, пока сервер не работает. После остановки песочницы
+    # конфигурация сохраняется, но пароль в профиле мог измениться.
+    password_set: bool | None = None
+    if image.agent.kind == "opencode" and profile.sandbox.mode != "none" and server_down:
         ctx.step("password", _title("password"), StepStatus.RUNNING)
         try:
             password_info = await asyncio.to_thread(service.profiles.ensure_password, profile.id)
@@ -519,6 +616,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
         except (CodeError, SbxError):
             ctx.step("password", _title("password"), StepStatus.FAILED)
             raise
+        password_set = True
         ctx.step(
             "password",
             _title("password"),
@@ -530,19 +628,23 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
     # --- server -----------------------------------------------------------
+    server_port = plan.server_sandbox_port(profile, image)
     if profile.sandbox.mode != "server":
         ctx.step("server", _title("server"), StepStatus.SKIPPED)
-    elif created:
+    else:
         ctx.step("server", _title("server"), StepStatus.RUNNING)
+        try:
+            await _ensure_server_port(ctx, client, profile, image, name, server_down=server_down)
+        except (CodeError, SbxError):
+            ctx.step("server", _title("server"), StepStatus.FAILED)
+            raise
         await ctx.log(f"starting agent server in sandbox {name}")
         try:
             await call_cli(ctx, client, client.wake_agent, name)
         except SbxError:
             ctx.step("server", _title("server"), StepStatus.FAILED)
             raise
-        ctx.step("server", _title("server"), StepStatus.SUCCEEDED)
-    else:
-        ctx.step("server", _title("server"), StepStatus.SKIPPED, detail={"existing": True})
+        ctx.step("server", _title("server"), StepStatus.SUCCEEDED, detail={"port": server_port})
     await checkpoint(ctx)
 
     # --- wait, guard ------------------------------------------------------
@@ -573,7 +675,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
             timeout=GUARD_TIMEOUT_S,
             path="/session",
         )
-        protected = probe.reachable and probe.status_code == 401
+        protected = probe.reachable and probe.status_code in (401, 403)
         if not protected:
             if probe.reachable and probe.status_code == 200:
                 await ctx.log("server answers without a password", level=LogLevel.WARNING)
@@ -587,7 +689,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
             "guard",
             _title("guard"),
             StepStatus.SUCCEEDED,
-            detail={"protected": protected},
+            detail={"protected": protected, "passwordSet": password_set},
         )
     else:
         ctx.step("wait", _title("wait"), StepStatus.SKIPPED)

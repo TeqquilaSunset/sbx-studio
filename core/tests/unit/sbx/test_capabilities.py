@@ -219,6 +219,12 @@ class _StubClient:
     def set_agent_password(self, sandbox: str, value: str, *, on_output: Any = None) -> None:
         raise NotImplementedError
 
+    def set_agent_server_port(self, sandbox: str, port: int, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def agent_server_port(self, sandbox: str, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
     def link_workspace(self, sandbox: str, target: str, *, on_output: Any = None) -> None:
         raise NotImplementedError
 

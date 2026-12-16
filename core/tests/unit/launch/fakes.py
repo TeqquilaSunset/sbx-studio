@@ -113,6 +113,10 @@ class LaunchClient:
         self.inspect_calls: list[str] = []
         self.list_sandboxes_calls = 0
         self.cancel_active_calls = 0
+        self.ports: dict[str, list[PortMapping]] = {}
+        self.server_ports: dict[str, str] = {}
+        self.port_set_calls: list[tuple[str, int]] = []
+        self.publish_calls: list[tuple[str, str]] = []
 
     def as_api(self) -> SbxApi:
         return cast(SbxApi, self)
@@ -126,6 +130,8 @@ class LaunchClient:
         mounts: Sequence[str] = (),
         workspace: str = "",
         workspaces: Sequence[str] = (),
+        ports: Sequence[PortMapping] | None = None,
+        server_port: str = "4096",
     ) -> SandboxInfo:
         info = SandboxInfo(
             id=f"id-{name}",
@@ -143,6 +149,8 @@ class LaunchClient:
             mounts=list(mounts),
             workspaces=list(workspaces) or ([workspace] if workspace else []),
         )
+        self.ports.setdefault(name, list(ports or []))
+        self.server_ports.setdefault(name, server_port)
         return info
 
     def grant_all(self, sandbox: str, hosts: Sequence[str]) -> None:
@@ -158,6 +166,35 @@ class LaunchClient:
                     provenance={"created_via": "added"},
                 )
             )
+
+    def deny(self, sandbox: str, hosts: Sequence[str]) -> None:
+        """Локальное правило ``deny`` песочницы - решение пользователя."""
+        self.rules.append(
+            PolicyRule(
+                id=f"deny-{len(self.rules)}",
+                resource_type="network",
+                decision="deny",
+                resources=list(hosts),
+                sandbox_id=sandbox,
+                editable=True,
+                provenance={"created_via": "added"},
+            )
+        )
+
+    def allow_globally(self, hosts: Sequence[str]) -> None:
+        """Глобальное правило ``allow`` сети (без ``sandbox_id``)."""
+        self.rules.append(
+            PolicyRule(
+                id=f"global-{len(self.rules)}",
+                scope="global",
+                applies_to="all",
+                resource_type="network",
+                decision="allow",
+                resources=list(hosts),
+                editable=True,
+                provenance={"created_via": "added"},
+            )
+        )
 
     def _no_route_error(self, args: list[str], raw: str) -> SbxError:
         return SbxError(
@@ -211,8 +248,28 @@ class LaunchClient:
         return PolicyRules(rules=[rule.model_copy(deep=True) for rule in self.rules])
 
     def list_ports(self, name: str, *, on_output: Any = None) -> list[PortMapping]:
-        del name, on_output
-        return []
+        del on_output
+        return [item.model_copy(deep=True) for item in self.ports.get(name, [])]
+
+    def publish_port(self, name: str, spec: str, *, on_output: Any = None) -> list[PortMapping]:
+        del on_output
+        self.publish_calls.append((name, spec))
+        self.events.append("publish_port")
+        host_ip, host, sandbox_port = spec.split(":")
+        self.ports.setdefault(name, []).append(
+            PortMapping(host_ip=host_ip, host_port=int(host), sandbox_port=int(sandbox_port))
+        )
+        return self.list_ports(name)
+
+    def agent_server_port(self, sandbox: str, *, on_output: Any = None) -> str:
+        del on_output
+        return self.server_ports.get(sandbox, "4096")
+
+    def set_agent_server_port(self, sandbox: str, port: int, *, on_output: Any = None) -> None:
+        del on_output
+        self.port_set_calls.append((sandbox, port))
+        self.server_ports[sandbox] = str(port)
+        self.events.append("set_agent_server_port")
 
     # --- команды ------------------------------------------------------------
 
@@ -252,6 +309,12 @@ class LaunchClient:
             if host in workspaces or any(spec.startswith(f"{host}:") for spec in workspaces):
                 mounts.append(f"{host}:{target}")
         primary = workspaces[0] if workspaces else ""
+        mappings: list[PortMapping] = []
+        for spec in publish:
+            host_ip, host, sandbox_port = spec.split(":")
+            mappings.append(
+                PortMapping(host_ip=host_ip, host_port=int(host), sandbox_port=int(sandbox_port))
+            )
         info = self.add_sandbox(
             name,
             state=self.create_state,
@@ -259,6 +322,9 @@ class LaunchClient:
             mounts=mounts,
             workspace=primary,
             workspaces=workspaces,
+            ports=mappings,
+            # Новая песочница: сервер агента ещё слушает порт образа (4096).
+            server_port="4096",
         )
         return info.model_copy(deep=True)
 

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from pydantic import JsonValue
 
-from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback
+from sbx_studio.platform.processes import TIMEOUT_FAST_S, TIMEOUT_NORMAL_S, OutputCallback
 from sbx_studio.sbx.commands._results import ensure_ok
 from sbx_studio.sbx.commands.build import CREATE_TIMEOUT_S
 from sbx_studio.sbx.models import PortMapping, SandboxInfo
@@ -130,6 +130,17 @@ def set_agent_password_args(sandbox: str) -> list[str]:
     return ["exec", sandbox, "--", "env", "-u", "BASH_ENV", "bash", "-c", AGENT_PASSWORD_READER]
 
 
+def set_agent_server_port_args(sandbox: str, port: int) -> list[str]:
+    """Аргументы порта сервера агента (задаётся до первого запуска сервера)."""
+    command = f"opencode service set port {int(port)}"
+    return ["exec", sandbox, "--", "env", "-u", "BASH_ENV", "bash", "-c", command]
+
+
+def agent_server_port_args(sandbox: str) -> list[str]:
+    """Аргументы чтения порта сервера агента (без оболочки - хук не запускается)."""
+    return ["exec", sandbox, "--", "opencode", "service", "get", "port"]
+
+
 def link_workspace_args(sandbox: str, target: str) -> list[str]:
     """Связь `/home/agent/ws` с папкой внутри песочницы (без оболочки)."""
     args = ["exec", sandbox, "--", "ln", "-sfn"]
@@ -179,6 +190,14 @@ class SandboxesApi(Protocol):
     def set_agent_password(
         self, sandbox: str, value: str, *, on_output: OutputCallback | None = None
     ) -> None: ...
+
+    def set_agent_server_port(
+        self, sandbox: str, port: int, *, on_output: OutputCallback | None = None
+    ) -> None: ...
+
+    def agent_server_port(
+        self, sandbox: str, *, on_output: OutputCallback | None = None
+    ) -> str: ...
 
     def link_workspace(
         self, sandbox: str, target: str, *, on_output: OutputCallback | None = None
@@ -286,6 +305,20 @@ class SandboxesCommands:
         )
         ensure_ok(result, args, "set agent password")
 
+    def set_agent_server_port(
+        self, sandbox: str, port: int, *, on_output: OutputCallback | None = None
+    ) -> None:
+        args = set_agent_server_port_args(sandbox, port)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "set agent server port")
+
+    def agent_server_port(self, sandbox: str, *, on_output: OutputCallback | None = None) -> str:
+        """Порт сервера агента из конфигурации службы (вывод команды)."""
+        args = agent_server_port_args(sandbox)
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
+        ensure_ok(result, args, "read agent server port")
+        return result.stdout.strip()
+
     def link_workspace(
         self, sandbox: str, target: str, *, on_output: OutputCallback | None = None
     ) -> None:
@@ -351,6 +384,18 @@ class SandboxesFake:
         del value, on_output
         raise self._sandbox_no_record(set_agent_password_args(sandbox), "setting agent password")
 
+    def set_agent_server_port(
+        self, sandbox: str, port: int, *, on_output: OutputCallback | None = None
+    ) -> None:
+        del on_output
+        raise self._sandbox_no_record(
+            set_agent_server_port_args(sandbox, port), "setting agent server port"
+        )
+
+    def agent_server_port(self, sandbox: str, *, on_output: OutputCallback | None = None) -> str:
+        del on_output
+        raise self._sandbox_no_record(agent_server_port_args(sandbox), "reading agent server port")
+
     def link_workspace(
         self, sandbox: str, target: str, *, on_output: OutputCallback | None = None
     ) -> None:
@@ -374,12 +419,14 @@ __all__ = [
     "SandboxesApi",
     "SandboxesCommands",
     "SandboxesFake",
+    "agent_server_port_args",
     "create_sandbox_args",
     "link_workspace_args",
     "parse_port_mappings",
     "publish_port_args",
     "sandbox_name_problem",
     "set_agent_password_args",
+    "set_agent_server_port_args",
     "start_sandbox_args",
     "unpublish_port_args",
     "wake_agent_args",

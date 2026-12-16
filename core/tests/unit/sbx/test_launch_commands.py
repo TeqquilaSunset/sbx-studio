@@ -8,13 +8,20 @@ from typing import Any
 
 import pytest
 
-from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback, ProcessResult
+from sbx_studio.platform.processes import (
+    TIMEOUT_FAST_S,
+    TIMEOUT_NORMAL_S,
+    OutputCallback,
+    ProcessResult,
+)
 from sbx_studio.sbx.commands.sandboxes import (
     AGENT_PASSWORD_READER,
     WORKSPACE_LINK_TARGET,
     SandboxesCommands,
+    agent_server_port_args,
     link_workspace_args,
     set_agent_password_args,
+    set_agent_server_port_args,
     wake_agent_args,
 )
 from sbx_studio.sbx.fake import FakeSbx
@@ -137,10 +144,45 @@ def test_command_failure_reports_code_without_password_value() -> None:
     assert excinfo.value.body.params["args"] == set_agent_password_args("demo")
 
 
+def test_server_port_args_avoid_the_hook_and_carry_only_the_port() -> None:
+    assert set_agent_server_port_args("demo", 5000) == [
+        "exec",
+        "demo",
+        "--",
+        "env",
+        "-u",
+        "BASH_ENV",
+        "bash",
+        "-c",
+        "opencode service set port 5000",
+    ]
+    assert agent_server_port_args("demo") == [
+        "exec",
+        "demo",
+        "--",
+        "opencode",
+        "service",
+        "get",
+        "port",
+    ]
+
+
+def test_server_port_is_set_and_read_through_the_runner() -> None:
+    host = CommandHost()
+
+    host.set_agent_server_port("demo", 5000)
+    assert host.agent_server_port("demo") == ""
+
+    assert host.calls[0]["args"] == set_agent_server_port_args("demo", 5000)
+    assert host.calls[0]["timeout"] == TIMEOUT_NORMAL_S
+    assert host.calls[1]["args"] == agent_server_port_args("demo")
+    assert host.calls[1]["timeout"] == TIMEOUT_FAST_S
+
+
 def test_fake_returns_no_record_for_new_sandbox_commands(tmp_path: Path) -> None:
     fake = FakeSbx(RecordStore(tmp_path))
 
-    calls: tuple[tuple[Callable[[], None], list[str]], ...] = (
+    calls: tuple[tuple[Callable[[], object], list[str]], ...] = (
         (lambda: fake.wake_agent("demo"), wake_agent_args("demo")),
         (
             lambda: fake.set_agent_password("demo", MARKER),
@@ -150,6 +192,11 @@ def test_fake_returns_no_record_for_new_sandbox_commands(tmp_path: Path) -> None
             lambda: fake.link_workspace("demo", "/c/work/data"),
             link_workspace_args("demo", "/c/work/data"),
         ),
+        (
+            lambda: fake.set_agent_server_port("demo", 5000),
+            set_agent_server_port_args("demo", 5000),
+        ),
+        (lambda: fake.agent_server_port("demo"), agent_server_port_args("demo")),
     )
     for action, args in calls:
         with pytest.raises(SbxError) as excinfo:
@@ -160,5 +207,11 @@ def test_fake_returns_no_record_for_new_sandbox_commands(tmp_path: Path) -> None
 
 
 def test_client_mixin_implements_protocol_methods() -> None:
-    for method in ("wake_agent", "set_agent_password", "link_workspace"):
+    for method in (
+        "wake_agent",
+        "set_agent_password",
+        "set_agent_server_port",
+        "agent_server_port",
+        "link_workspace",
+    ):
         assert callable(getattr(SandboxesCommands, method))

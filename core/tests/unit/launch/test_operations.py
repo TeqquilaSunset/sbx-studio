@@ -19,6 +19,7 @@ from sbx_studio.ops.models import OperationStatus, StepStatus
 from sbx_studio.profiles.models import ProfilePort, ProfileWorkspace
 from sbx_studio.sandboxes import ports as sandbox_ports
 from sbx_studio.sandboxes.ports import PortCheck
+from sbx_studio.sbx.models import PortMapping
 from sbx_studio.shared.problems import CodeError
 
 from .fakes import (
@@ -171,9 +172,11 @@ async def test_cold_launch_runs_all_steps_in_order(tmp_path: Path) -> None:
     ]
     positions = [events.index(name) for name in order]
     assert positions == sorted(positions)
+    assert client.publish_calls == []
+    assert client.port_set_calls == []
     assert opened == ["http://127.0.0.1:14196"]
     assert _step(done, "wait").detail["seconds"] >= 0
-    assert _step(done, "guard").detail == {"protected": True}
+    assert _step(done, "guard").detail == {"protected": True, "passwordSet": True}
     assert _step(done, "open").status is StepStatus.SUCCEEDED
     assert _step(done, "done").detail == {
         "address": "http://127.0.0.1:14196",
@@ -191,6 +194,7 @@ async def test_warm_launch_reuses_running_sandbox_and_opens_client(tmp_path: Pat
         state="running",
         mounts=[f"{work}:/c/work/project"],
         workspace=str(work),
+        ports=[PortMapping(host_ip="127.0.0.1", host_port=4096, sandbox_port=4096)],
     )
     client.grant_all("opencode-sbx", EXPECTED_HOSTS)
     opened: list[str] = []
@@ -210,19 +214,23 @@ async def test_warm_launch_reuses_running_sandbox_and_opens_client(tmp_path: Pat
     assert client.create_calls == []
     assert client.start_calls == []
     assert client.password_calls == []
-    assert client.wake_calls == []
+    assert client.publish_calls == []
     assert client.policy_allow_calls == []
     sandbox_step = _step(done, "sandbox")
     assert sandbox_step.status is StepStatus.SKIPPED
     assert sandbox_step.detail == {"existing": True, "state": "running"}
     assert _step(done, "password").status is StepStatus.SKIPPED
+    # Работающей песочнице сервер не перенастраивают, но вызов оболочки идёт:
+    # хук образа поднимает сервер, если его нет.
     server_step = _step(done, "server")
-    assert server_step.status is StepStatus.SKIPPED
-    assert server_step.detail == {"existing": True}
+    assert server_step.status is StepStatus.SUCCEEDED
+    assert server_step.detail == {"port": 4096}
+    assert client.wake_calls == ["opencode-sbx"]
     rules_step = _step(done, "rules")
     assert rules_step.status is StepStatus.SKIPPED
     assert rules_step.detail == {"added": 0, "total": 4}
     assert opened == ["http://127.0.0.1:4096"]
+    assert _step(done, "guard").detail == {"protected": True, "passwordSet": None}
     assert _step(done, "done").detail == {
         "address": "http://127.0.0.1:4096",
         "sandbox": "opencode-sbx",
@@ -230,7 +238,8 @@ async def test_warm_launch_reuses_running_sandbox_and_opens_client(tmp_path: Pat
     }
 
 
-async def test_stopped_sandbox_is_started_without_password_or_wake(tmp_path: Path) -> None:
+async def test_stopped_sandbox_is_started_with_password_and_wake(tmp_path: Path) -> None:
+    """После остановки песочницы сервера в ней нет: пароль задаётся заново, сервер поднимается."""
     work, _extra = _host_setup(tmp_path)
     client = LaunchClient()
     client.templates = [template()]
@@ -239,6 +248,7 @@ async def test_stopped_sandbox_is_started_without_password_or_wake(tmp_path: Pat
         state="stopped",
         mounts=[f"{work}:/c/work/project"],
         workspace=str(work),
+        ports=[PortMapping(host_ip="127.0.0.1", host_port=4096, sandbox_port=4096)],
     )
     client.grant_all("opencode-sbx", EXPECTED_HOSTS)
     service, engine, _profiles, store = make_service(
@@ -255,14 +265,148 @@ async def test_stopped_sandbox_is_started_without_password_or_wake(tmp_path: Pat
     assert done.status is OperationStatus.SUCCEEDED
     assert client.start_calls == ["opencode-sbx"]
     assert client.create_calls == []
-    assert client.password_calls == []
-    assert client.wake_calls == []
+    assert client.password_calls == ["opencode-sbx"]
+    assert client.wake_calls == ["opencode-sbx"]
+    assert client.publish_calls == []
     assert client.infos["opencode-sbx"].state == "running"
     assert _step(done, "sandbox").status is StepStatus.SUCCEEDED
+    assert _step(done, "password").status is StepStatus.SUCCEEDED
     server_step = _step(done, "server")
-    assert server_step.status is StepStatus.SKIPPED
-    assert server_step.detail == {"existing": True}
+    assert server_step.status is StepStatus.SUCCEEDED
+    assert server_step.detail == {"port": 4096}
+    assert _step(done, "guard").detail == {"protected": True, "passwordSet": True}
     assert _step(done, "done").detail["address"] == "http://127.0.0.1:4096"
+    # Пароль - до вызова оболочки, поднимающего сервер.
+    assert client.events.index("set_agent_password") < client.events.index("wake_agent")
+
+
+async def test_profile_port_is_set_before_server_start(tmp_path: Path) -> None:
+    """Порт из профиля, отличный от порта образа, задаётся серверу до первого запуска."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.mount_targets = {str(work): "/c/work/project"}
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(session=401),
+    )
+    store.create(
+        make_profile(
+            name="opencode-sbx",
+            primary=work,
+            ports=[ProfilePort(sandbox=5000, host=15000)],
+            server_port=5000,
+        )
+    )
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.create_calls[0]["publish"] == ["127.0.0.1:15000:5000"]
+    assert client.port_set_calls == [("opencode-sbx", 5000)]
+    assert client.publish_calls == []
+    order = ["set_agent_password", "set_agent_server_port", "wake_agent"]
+    positions = [client.events.index(name) for name in order]
+    assert positions == sorted(positions)
+    assert _step(done, "server").detail == {"port": 5000}
+    assert _step(done, "done").detail["address"] == "http://127.0.0.1:15000"
+
+
+async def test_server_port_is_published_when_missing(tmp_path: Path) -> None:
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.add_sandbox(
+        "opencode-sbx",
+        state="running",
+        mounts=[f"{work}:/c/work/project"],
+        workspace=str(work),
+    )
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(session=401),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=work))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.publish_calls == [("opencode-sbx", "127.0.0.1:4096:4096")]
+
+
+async def test_running_sandbox_with_other_server_port_fails_fast(tmp_path: Path) -> None:
+    """Работающей песочнице порт не сменить: сбой с пояснением, а не минута ожидания."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.add_sandbox(
+        "opencode-sbx",
+        state="running",
+        mounts=[f"{work}:/c/work/project"],
+        workspace=str(work),
+        ports=[PortMapping(host_ip="127.0.0.1", host_port=4096, sandbox_port=4096)],
+    )
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(session=401),
+    )
+    store.create(
+        make_profile(
+            name="opencode-sbx",
+            primary=work,
+            ports=[ProfilePort(sandbox=5000, host=15000)],
+            server_port=5000,
+        )
+    )
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.server_port_mismatch"
+    assert done.error.params == {"port": 5000, "current": "4096"}
+    assert done.error.hints == ["launch.hint.restart_sandbox"]
+    assert _step(done, "server").status is StepStatus.FAILED
+    assert client.port_set_calls == []
+    assert client.wake_calls == []
+    assert all(step.id not in ("wait", "open", "done") for step in done.steps)
+
+
+async def test_shell_agent_with_custom_port_fails_at_check(tmp_path: Path) -> None:
+    client = LaunchClient()
+    client.templates = [template(repository="docker.io/library/plain", tag="1.0.0")]
+    library = make_library(tmp_path)
+    image_path = library.current().resolve_path("images/plain.yaml")
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    image_path.write_text(
+        'schema: 1\ntitle: Plain\nversion: "1.0.0"\nagent:\n  kind: shell\n',
+        encoding="utf-8",
+    )
+    service, engine, _profiles, store = make_service(
+        tmp_path, client, library=library, transport=mock_transport()
+    )
+    store.create(make_profile(image="plain", name="plain-sbx", primary=None, server_port=5000))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.server_port_unsupported"
+    assert done.error.params == {"kind": "shell", "port": 5000}
+    assert _step(done, "check").status is StepStatus.FAILED
+    assert client.create_calls == []
 
 
 async def test_missing_template_with_tar_is_imported_inside_operation(tmp_path: Path) -> None:
@@ -466,12 +610,91 @@ async def test_unprotected_server_warns_and_marks_guard_false(tmp_path: Path) ->
     assert done.status is OperationStatus.SUCCEEDED
     guard_step = _step(done, "guard")
     assert guard_step.status is StepStatus.SUCCEEDED
-    assert guard_step.detail == {"protected": False}
+    assert guard_step.detail == {"protected": False, "passwordSet": None}
     done_step = _step(done, "done")
     assert done_step.detail["protected"] is False
     log = engine.logs.read_text(op.id)
     assert "server answers without a password" in log
     assert "warning" in log.lower()
+
+
+async def test_guard_accepts_rejection_with_403(tmp_path: Path) -> None:
+    """Защищён и тот сервер, что отклоняет запрос без пароля кодом 403."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.add_sandbox(
+        "opencode-sbx",
+        state="running",
+        mounts=[f"{work}:/c/work/project"],
+        workspace=str(work),
+        ports=[PortMapping(host_ip="127.0.0.1", host_port=4096, sandbox_port=4096)],
+    )
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(session=403),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=work))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert _step(done, "guard").detail == {"protected": True, "passwordSet": None}
+
+
+async def test_locally_denied_host_is_not_granted(tmp_path: Path) -> None:
+    """Локальный запрет песочницы запуск не отменяет: хост остаётся запрещённым."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.mount_targets = {str(work): "/c/work/project"}
+    client.deny("opencode-sbx", ["opencode.ai:443"])
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(session=401),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=work))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    granted = [host for host in EXPECTED_HOSTS if host != "opencode.ai:443"]
+    assert client.policy_allow_calls == [(granted, "opencode-sbx")]
+    rules_step = _step(done, "rules")
+    assert rules_step.status is StepStatus.SUCCEEDED
+    assert rules_step.detail == {"added": 3, "total": 4}
+    log = engine.logs.read_text(op.id)
+    assert "host opencode.ai:443 stays denied by a local rule" in log
+
+
+async def test_global_allow_counts_as_granted(tmp_path: Path) -> None:
+    """Глобальное allow сети покрывает хосты образа: правила песочнице не нужны."""
+    client = LaunchClient()
+    client.templates = [template()]
+    client.allow_globally(["**"])
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(session=401),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.policy_allow_calls == []
+    rules_step = _step(done, "rules")
+    assert rules_step.status is StepStatus.SKIPPED
+    assert rules_step.detail == {"added": 0, "total": 4}
 
 
 async def test_mode_none_skips_server_steps_and_returns_null_address(tmp_path: Path) -> None:
