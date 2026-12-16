@@ -25,7 +25,7 @@ from sbx_studio.render.ports import (
     MetadataFetcher,
     ProviderSource,
 )
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 
 # Содержимое, чьи sha256 равны хешам ассетов x64 в мини-каталоге.
 FAKE_ASSET_CONTENT = b"fake-asset-content"
@@ -221,12 +221,14 @@ class FakeLibrary(LibraryPort):
         providers: dict[str, Provider] | None = None,
         certificates: dict[str, str] | None = None,
         cert_paths: dict[str, Path] | None = None,
+        issues: list[Issue] | None = None,
     ) -> None:
         self.images = images or {}
         self.groups = groups or {}
         self.providers = providers or {}
         self.certificates = certificates or {}
         self.cert_paths = cert_paths or {}
+        self.issues = issues or []
 
     def image(self, name: str) -> Image:
         if name not in self.images:
@@ -252,6 +254,9 @@ class FakeLibrary(LibraryPort):
         if name not in self.certificates:
             raise CodeError(ErrorBody(code="library.certificate_not_found", params={"name": name}))
         return CertificateSource(name, self.certificates[name], path=self.cert_paths.get(name))
+
+    def validate_issues(self) -> list[Issue]:
+        return list(self.issues)
 
 
 class FakeFetcher:

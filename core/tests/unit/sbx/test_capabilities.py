@@ -173,6 +173,9 @@ class _StubClient:
     def policy_log_for(self, sandbox: str | None, limit: int) -> PolicyLog:
         raise NotImplementedError
 
+    def list_all_templates(self, *, on_output: Any = None) -> list[TemplateImage]:
+        raise NotImplementedError
+
     def cancel_active(self) -> int:
         raise NotImplementedError
 

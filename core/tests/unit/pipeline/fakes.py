@@ -242,7 +242,7 @@ class StubClient:
             raise self.inspect_error
         return self.inspect_info
 
-    def list_templates(self, *, on_output: OutputCallback | None = None) -> list[TemplateImage]:
+    def list_all_templates(self, *, on_output: OutputCallback | None = None) -> list[TemplateImage]:
         self.templates_calls += 1
         return list(self.templates)
 

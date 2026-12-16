@@ -15,7 +15,6 @@ import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 from pydantic import JsonValue
 
@@ -114,12 +113,8 @@ class RenderService:
     def validate_image(self, name: str) -> list[Issue]:
         """Замечания проверки библиотеки по самому образу: схема, значения, ссылки."""
         self.ensure_image(name)
-        validator = getattr(self._library, "validate_issues", None)
-        if not callable(validator):
-            return []  # подложка без проверки библиотеки (тесты рендера)
-        issues = cast(list[Issue], validator())
         file = f"images/{name}.yaml"
-        return [issue for issue in issues if issue.file == file]
+        return [issue for issue in self._library.validate_issues() if issue.file == file]
 
     async def run_in_operation(self, ctx: OperationContext, name: str) -> None:
         """Рендер внутри чужой операции (конвейер сборки): шаги те же, что у image.render."""

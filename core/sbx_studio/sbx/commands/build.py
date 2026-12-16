@@ -22,7 +22,7 @@ from sbx_studio.platform.processes import (
     OutputCallback,
 )
 from sbx_studio.sbx.commands._results import command_params, ensure_ok
-from sbx_studio.sbx.models import TolerantModel
+from sbx_studio.sbx.models import TemplateImage, TolerantModel
 from sbx_studio.sbx.parsers import (
     SbxError,
     combine_fragments,
@@ -191,6 +191,10 @@ class BuildApi(Protocol):
 
     def template_load(self, tar: str, *, on_output: OutputCallback | None = None) -> None: ...
 
+    def list_all_templates(self, *, on_output: OutputCallback | None = None) -> list[TemplateImage]:
+        """Все шаблоны, включая служебные образы сборщика (поиск тега кита)."""
+        ...
+
 
 class BuildCommands:
     """Примесь настоящего клиента: команды сборки на ``_run``/``_runner`` хоста."""
@@ -347,6 +351,10 @@ class BuildFake:
 
         _records: RecordStore
 
+        def list_templates(
+            self, *, on_output: OutputCallback | None = None
+        ) -> list[TemplateImage]: ...
+
     def _pause(self, seconds: float) -> None:
         self._sleep(seconds)
 
@@ -423,6 +431,10 @@ class BuildFake:
 
     def template_load(self, tar: str, *, on_output: OutputCallback | None = None) -> None:
         del tar, on_output
+
+    def list_all_templates(self, *, on_output: OutputCallback | None = None) -> list[TemplateImage]:
+        """Подделка не фильтрует служебные образы: полный список совпадает с обычным."""
+        return self.list_templates(on_output=on_output)
 
 
 def _output_text(result: ProcessResult) -> str:

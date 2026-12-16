@@ -29,7 +29,6 @@ from sbx_studio.platform.builder import BuilderState
 from sbx_studio.render.render import KIT_CHECKS_NAME
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.build import CheckResult
-from sbx_studio.sbx.models import TemplateImage
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -172,7 +171,7 @@ async def _call[T](
 
 async def _wait_for_render(ctx: OperationContext, service: PipelineService, name: str) -> None:
     """Ждёт активный рендер того же образа: иначе рендер и сборка пишут один кит."""
-    engine = service._engine
+    engine = service.engine
     pending = [
         operation.id
         for operation in engine.list(limit=1000)
@@ -406,14 +405,8 @@ async def _kit_tag_by_digest(ctx: OperationContext, client: SbxApi, sandbox: str
         digest = info.image_digest
         if not digest:
             return None
-        # Список list_templates настоящего клиента отфильтрован от служебных
-        # образов сборщика; для поиска тега кита нужен полный список.
-        raw_lister = getattr(client, "list_all_templates", None)
-        if callable(raw_lister):
-            lister = cast(Callable[..., list[TemplateImage]], raw_lister)
-            templates = await _call(ctx, client, lister)
-        else:
-            templates = await _call(ctx, client, client.list_templates)
+        # Полный список шаблонов: обычный отфильтрован от служебных образов сборщика.
+        templates = await _call(ctx, client, client.list_all_templates)
     except SbxError as error:
         await ctx.log(
             f"kit tag lookup for image failed: {error.body.code}",

@@ -27,15 +27,13 @@ from sbx_studio.platform.processes import (
     OutputCallback,
     ProcessResult,
 )
+from sbx_studio.sbx.commands._results import ensure_ok
 from sbx_studio.sbx.fixtures import RecordStore, SbxRecord
 from sbx_studio.sbx.models import PolicyLog
 from sbx_studio.sbx.parsers import (
     SbxError,
-    combine_fragments,
     parse_policy_log,
-    raw_fragment,
 )
-from sbx_studio.shared.text import Params
 
 
 def _resource_arg(resources: Sequence[str] | str) -> str:
@@ -162,7 +160,7 @@ class PoliciesCommands:
 
     def _policy_change(self, args: list[str], what: str) -> str:
         result = self._run(args, timeout=TIMEOUT_NORMAL_S)
-        _ensure_ok(result, args, what)
+        ensure_ok(result, args, what)
         return "\n".join(part for part in (result.stdout, result.stderr) if part)
 
     def policy_allow(
@@ -275,31 +273,3 @@ class PoliciesFake:
             if record is None:
                 raise
         return parse_policy_log(self._from_record(record, what="policy log"), raw="")
-
-
-# --- служебное ---------------------------------------------------------------
-
-
-def _ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:
-    """Исход текстовой команды: отмена, таймаут или ненулевой код — ошибка."""
-    if result.cancelled:
-        raise SbxError(
-            "sbx.cancelled",
-            {"args": list(args)},
-            f"{what}: command was cancelled",
-            raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
-        )
-    if result.timed_out:
-        raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
-    if result.exit_code != 0:
-        raise SbxError(
-            "sbx.command_failed",
-            _params(args, result.exit_code),
-            f"{what}: sbx exited with code {result.exit_code}",
-            raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
-            exit_code=result.exit_code,
-        )
-
-
-def _params(args: Sequence[str], exit_code: int | None) -> Params:
-    return {"args": cast(JsonValue, list(args)), "exitCode": exit_code}
