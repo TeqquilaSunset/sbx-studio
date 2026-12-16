@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from pydantic import JsonValue
 
 from sbx_studio.platform.processes import TIMEOUT_FAST_S, TIMEOUT_NORMAL_S, OutputCallback
-from sbx_studio.sbx.commands._results import ensure_ok
+from sbx_studio.sbx.commands._results import ensure_ok, stderr_only
 from sbx_studio.sbx.commands.build import CREATE_TIMEOUT_S
 from sbx_studio.sbx.models import PortMapping, SandboxInfo
 from sbx_studio.sbx.parsers import SbxError, parse_ports
@@ -529,7 +529,10 @@ class SandboxesCommands:
     ) -> None:
         """Кладёт файл центра от root без оболочки; содержимое — стандартным вводом."""
         args = install_certificate_file_args(sandbox, file_name)
-        result = self._run(args, stdin=pem, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        # tee повторяет PEM стандартного ввода - в журнал он не идёт
+        result = self._run(
+            args, stdin=pem, timeout=TIMEOUT_NORMAL_S, on_output=stderr_only(on_output)
+        )
         ensure_ok(result, args, "install certificate")
 
     def update_ca_certificates(
@@ -598,7 +601,10 @@ class SandboxesCommands:
     ) -> None:
         """Пишет конфигурацию агента от пользователя; содержимое - только stdin."""
         args = write_agent_config_args(sandbox)
-        result = self._run(args, stdin=content, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        # tee повторяет содержимое стандартного ввода - в журнал оно не идёт
+        result = self._run(
+            args, stdin=content, timeout=TIMEOUT_NORMAL_S, on_output=stderr_only(on_output)
+        )
         ensure_ok(result, args, "write agent config")
 
     def remove_agent_config(self, sandbox: str, *, on_output: OutputCallback | None = None) -> None:
@@ -611,7 +617,7 @@ class SandboxesCommands:
     ) -> str | None:
         """Содержимое конфигурации агента; файла нет - ``None``."""
         args = read_agent_config_args(sandbox)
-        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=stderr_only(on_output))
         if not result.cancelled and not result.timed_out and result.exit_code == 0:
             return result.stdout
         missing = "no such file" in (result.stderr + result.stdout).lower()
@@ -631,7 +637,7 @@ class SandboxesCommands:
     def agent_models(self, sandbox: str, *, on_output: OutputCallback | None = None) -> list[str]:
         """Строки ``<провайдер>/<модель>`` по текущей конфигурации песочницы."""
         args = agent_models_args(sandbox)
-        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=stderr_only(on_output))
         ensure_ok(result, args, "list agent models")
         return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
@@ -640,7 +646,8 @@ class SandboxesCommands:
     ) -> bool:
         """Есть ли переменная в окружении песочницы; значение не читается наружу."""
         args = printenv_var_args(sandbox, env)
-        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
+        # Значение переменной (заглушка ключа) в журнал операции не пишется
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=stderr_only(on_output))
         if result.cancelled or result.timed_out:
             raise SbxError(
                 "sbx.cancelled" if result.cancelled else "sbx.timeout",
