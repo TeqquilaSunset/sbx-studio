@@ -34,6 +34,7 @@ from sbx_studio.sbx.commands.secrets import SecretsFake
 from sbx_studio.sbx.commands.setup import SetupFake
 from sbx_studio.sbx.commands.skills import SkillsFake
 from sbx_studio.sbx.commands.ssh import SshFake
+from sbx_studio.sbx.commands.volumes import VolumesFake
 from sbx_studio.sbx.fixtures import RecordStore, SbxRecord
 from sbx_studio.sbx.models import (
     DiagnoseReport,
@@ -80,6 +81,7 @@ class FakeSbx(
     SandboxesFake,
     SecretsFake,
     SkillsFake,
+    VolumesFake,
 ):
     """Отвечает как CLI из записей; конструктор повторяет настройки записи.
 
@@ -90,7 +92,9 @@ class FakeSbx(
     примесью ``BuildFake`` (имитация сборки, проверок и шаблона), команды
     песочниц — примесью ``SandboxesFake`` (записей нет — ``sbx.demo_no_record``),
     команды ключей — примесью ``SecretsFake`` (список из записей), команды
-    навыков — примесью ``SkillsFake`` (список из записи ``skills-ls.json``).
+    навыков — примесью ``SkillsFake`` (список из записи ``skills-ls.json``),
+    команды томов — примесью ``VolumesFake`` (список из записи
+    ``volume-ls.json``).
     """
 
     def __init__(

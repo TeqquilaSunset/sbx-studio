@@ -10,6 +10,7 @@ import { KeyValueList, type KeyValueItem } from '@/shared/ui/key-value'
 import { StatusBadge } from '@/shared/ui/status-badge'
 
 import { memoryDisplay } from './model'
+import { SandboxVolumes } from './SandboxVolumes'
 
 export interface SandboxStateTabProps {
   /** Карточка песочницы — источник всех сведений вкладки */
@@ -137,6 +138,7 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
       {items.length > 0 ? (
         <KeyValueList items={items} className="max-w-3xl" />
       ) : null}
+      <SandboxVolumes sandbox={info.name} />
     </div>
   )
 }

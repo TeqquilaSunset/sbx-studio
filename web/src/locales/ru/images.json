@@ -62,6 +62,7 @@
     "tools": "Инструменты",
     "network": "Сеть",
     "env": "Переменные",
+    "volumes": "Тома",
     "checks": "Проверки"
   },
   "source": {
@@ -162,7 +163,21 @@
     "bumpPatch": "Патч",
     "bumpMinor": "Минор",
     "bumpMajor": "Мажор",
-    "outdatedBuild": "Собрать"
+    "outdatedBuild": "Собрать",
+    "volumesTitle": "Постоянные тома",
+    "volumesHint": "Том подключается к папке внутри песочницы: содержимое хранится на хосте и переживает удаление песочницы. Путь — абсолютный, например /home/agent/.local/share; размер — предел ёмкости (2g); права — восьмеричные (0755); «в памяти» (tmpfs) — содержимое пропадает при остановке.",
+    "volumesEmpty": "Томов пока нет — добавьте, если агенту нужно хранить данные между запусками.",
+    "volumePathColumn": "Путь",
+    "volumeSizeColumn": "Размер",
+    "volumeModeColumn": "Права",
+    "volumeTmpfsColumn": "В памяти (tmpfs)",
+    "volumeActionsColumn": "Действия",
+    "volumePathLabel": "Путь тома {{number}}",
+    "volumeSizeLabel": "Размер тома {{number}}",
+    "volumeModeLabel": "Права тома {{number}}",
+    "volumeTmpfsLabel": "В памяти (tmpfs), том {{number}}",
+    "volumeRemove": "Удалить том {{number}}",
+    "volumeAdd": "Новый том"
   },
   "checks": {
     "validate": "Проверить",
@@ -293,6 +308,11 @@
   "yaml.unreadable": "Файл {{file}} не читается: {{message}}",
   "checks.notPassed": "Проверка не прошла",
   "demo.asset_download_failed": "Ассет {{asset}} не скачался для образа {{image}} — демо-сценарий сбоя загрузки",
+  "volume.path_invalid": "Путь тома «{{value}}» недопустим: нужен абсолютный путь POSIX без «..» и не внутри /var/lib/docker",
+  "volume.duplicate": "Путь тома «{{value}}» указан дважды (первый раз — {{firstAt}})",
+  "volume.size_invalid": "Размер тома «{{value}}» недопустим: число с единицей — например 2g, 512mb, 1.5 GB",
+  "volume.mode_invalid": "Права тома «{{value}}» недопустимы: восьмеричное число из 3–4 цифр, например 0755",
+  "volume.inside_workspace": "Том «{{value}}» внутри /home/agent: он закрывает содержимое этой папки, пришедшее из образа",
   "wizard": {
     "title": "Мастер создания образа",
     "back": "К списку",
@@ -335,6 +355,8 @@
     "serverPortLabel": "Порт сервера агента",
     "serverPortHint": "1–65535; по умолчанию 4096; применяется при сборке образа.",
     "agentRequired": "Агент не выбран",
-    "portInvalid": "Порт: целое число от 1 до 65535"
+    "portInvalid": "Порт: целое число от 1 до 65535",
+    "volumesTitle": "Тома",
+    "volumesHint": "Необязательно: постоянные тома, подключаемые к папкам песочницы. Путь — абсолютный, например /home/agent/.local/share; размер — предел ёмкости (2g); права — восьмеричные (0755)."
   }
 }

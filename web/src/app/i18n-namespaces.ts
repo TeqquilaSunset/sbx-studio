@@ -16,6 +16,7 @@ import enRuns from '@/locales/en/runs.json'
 import enSandboxes from '@/locales/en/sandboxes.json'
 import enShell from '@/locales/en/shell.json'
 import enSkills from '@/locales/en/skills.json'
+import enVolumes from '@/locales/en/volumes.json'
 import ruBuild from '@/locales/ru/build.json'
 import ruCertificates from '@/locales/ru/certificates.json'
 import ruDiagnostics from '@/locales/ru/diagnostics.json'
@@ -28,6 +29,7 @@ import ruRuns from '@/locales/ru/runs.json'
 import ruSandboxes from '@/locales/ru/sandboxes.json'
 import ruShell from '@/locales/ru/shell.json'
 import ruSkills from '@/locales/ru/skills.json'
+import ruVolumes from '@/locales/ru/volumes.json'
 
 void i18n.addResourceBundle('ru', 'build', ruBuild, true, true)
 void i18n.addResourceBundle('ru', 'shell', ruShell, true, true)
@@ -41,6 +43,7 @@ void i18n.addResourceBundle('ru', 'environment', ruEnvironment, true, true)
 void i18n.addResourceBundle('ru', 'certificates', ruCertificates, true, true)
 void i18n.addResourceBundle('ru', 'providers', ruProviders, true, true)
 void i18n.addResourceBundle('ru', 'skills', ruSkills, true, true)
+void i18n.addResourceBundle('ru', 'volumes', ruVolumes, true, true)
 void i18n.addResourceBundle('en', 'build', enBuild, true, true)
 void i18n.addResourceBundle('en', 'shell', enShell, true, true)
 void i18n.addResourceBundle('en', 'operations', enOperations, true, true)
@@ -53,6 +56,7 @@ void i18n.addResourceBundle('en', 'environment', enEnvironment, true, true)
 void i18n.addResourceBundle('en', 'certificates', enCertificates, true, true)
 void i18n.addResourceBundle('en', 'providers', enProviders, true, true)
 void i18n.addResourceBundle('en', 'skills', enSkills, true, true)
+void i18n.addResourceBundle('en', 'volumes', enVolumes, true, true)
 
 /** Обновляет атрибут языка у документа (12.12, пункт 5) */
 export function applyDocumentLanguage(language: string) {

@@ -35,6 +35,7 @@ from sbx_studio.sbx.commands.secrets import SecretsApi, SecretsCommands
 from sbx_studio.sbx.commands.setup import SetupApi, SetupCommands
 from sbx_studio.sbx.commands.skills import SkillsApi, SkillsCommands
 from sbx_studio.sbx.commands.ssh import SshApi, SshCommands
+from sbx_studio.sbx.commands.volumes import VolumesApi, VolumesCommands
 from sbx_studio.sbx.models import (
     DiagnoseReport,
     KitBuilderStatus,
@@ -123,6 +124,7 @@ class SbxApi(
     SandboxesApi,
     SecretsApi,
     SkillsApi,
+    VolumesApi,
     Protocol,
 ):
     """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``.
@@ -134,7 +136,8 @@ class SbxApi(
     команды конвейера сборки — примесью ``BuildApi`` (T-2.3.3), команды
     песочниц — примесью ``SandboxesApi`` (T-2.5.3/5/7), команды ключей —
     примесью ``SecretsApi`` (пакет 2.7, FR-SEC-01/02), команды навыков —
-    примесью ``SkillsApi`` (пакет 3.7, FR-SKL-01…05).
+    примесью ``SkillsApi`` (пакет 3.7, FR-SKL-01…05), команды постоянных
+    томов — примесью ``VolumesApi`` (пакет 3.7, FR-VOL-01…03).
     """
 
     def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
@@ -180,6 +183,7 @@ class SbxClient(
     SandboxesCommands,
     SecretsCommands,
     SkillsCommands,
+    VolumesCommands,
 ):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
 

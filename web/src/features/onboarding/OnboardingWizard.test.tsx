@@ -85,7 +85,7 @@ describe('OnboardingWizard: ход мастера', () => {
       await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
     ).toBeInTheDocument()
     const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
-    expect(within(nav).getAllByRole('button')).toHaveLength(8)
+    expect(within(nav).getAllByRole('button')).toHaveLength(9)
     expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
     expect(stepButton('sbx')).toHaveTextContent('текущий')
     expect(stepButton('login')).toHaveTextContent('впереди')

@@ -30,6 +30,8 @@ import { useExternalChange } from '@/features/library/use-external-change'
 
 import { readImage, readFileSource, saveImage } from './api'
 import { ChecksTab } from './ChecksTab'
+import { isVolumeIssueKey } from './volumes-model'
+import { VolumesTab } from './VolumesTab'
 import {
   DeleteImageDialog,
   DuplicateImageDialog,
@@ -69,7 +71,15 @@ export interface ImageEditorProps {
   onRenamed?: (newId: string) => void
 }
 
-const TABS = ['general', 'agent', 'tools', 'network', 'env', 'checks'] as const
+const TABS = [
+  'general',
+  'agent',
+  'tools',
+  'network',
+  'env',
+  'volumes',
+  'checks',
+] as const
 
 type TabId = (typeof TABS)[number]
 
@@ -80,6 +90,7 @@ interface ServerIssues {
   allow: Map<number, string>
   deny: Map<number, string>
   services: Map<number, string>
+  volumes: Issue[]
   rest: ErrorBody | null
 }
 
@@ -89,6 +100,7 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   const allow = new Map<number, string>()
   const deny = new Map<number, string>()
   const services = new Map<number, string>()
+  const volumes: Issue[] = []
   const details: ErrorBody['details'] = []
   for (const detail of body.details ?? []) {
     const key = detail.key ?? ''
@@ -99,6 +111,10 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
       const map =
         listName === 'allow' ? allow : listName === 'deny' ? deny : services
       map.set(Number(listIndex), detail.code)
+      continue
+    }
+    if (isVolumeIssueKey(key)) {
+      volumes.push(detail)
       continue
     }
     const envMatch = /^env\.(.+)$/.exec(key)
@@ -119,6 +135,7 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
     allow,
     deny,
     services,
+    volumes,
     rest: details.length > 0 ? { ...body, details } : null,
   }
 }
@@ -344,6 +361,7 @@ function ImageForm({
       ['tools', duplicateTools],
       ['network', lists],
       ['env', badEnvNames],
+      ['volumes', false],
       ['checks', false],
     ])
     return { hasErrors, flags, titleError: title, versionError: version }
@@ -406,7 +424,9 @@ function ImageForm({
   const tabItems = TABS.map((tabId) => ({
     id: tabId,
     label: t(`tabs.${tabId}`),
-    error: clientErrors.flags.get(tabId) ?? false,
+    error:
+      (clientErrors.flags.get(tabId) ?? false) ||
+      (tabId === 'volumes' && (serverIssues?.volumes.length ?? 0) > 0),
   }))
 
   return (
@@ -614,6 +634,13 @@ function ImageForm({
                   draft={draft}
                   patch={patch}
                   serverEnv={serverIssues?.env}
+                />
+              ) : null}
+              {tab === 'volumes' ? (
+                <VolumesTab
+                  draft={draft}
+                  patch={patch}
+                  serverIssues={serverIssues?.volumes}
                 />
               ) : null}
               {tab === 'checks' ? (

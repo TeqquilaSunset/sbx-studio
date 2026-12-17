@@ -1158,6 +1158,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/volumes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Volumes */
+        get: operations["list_volumes_api_v1_volumes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/volumes/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Volume */
+        get: operations["read_volume_api_v1_volumes__name__get"];
+        put?: never;
+        post?: never;
+        /** Delete Volume */
+        delete: operations["delete_volume_api_v1_volumes__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images/{image_id}/hosts": {
         parameters: {
             query?: never;
@@ -4804,6 +4839,37 @@ export interface components {
          */
         VersionKind: "none" | "fixed" | "release-table" | "metadata";
         /**
+         * VolumeView
+         * @description Постоянный том в форме API (FR-VOL-01/02).
+         */
+        VolumeView: {
+            /** Name */
+            name: string;
+            /** Sandbox */
+            sandbox: string;
+            /** Path */
+            path: string;
+            /** Size */
+            size?: string | null;
+            /** Mode */
+            mode?: string | null;
+            /**
+             * Mounted
+             * @default false
+             */
+            mounted: boolean;
+            /**
+             * Inuse
+             * @default false
+             */
+            inUse: boolean;
+            /**
+             * Sandboxexists
+             * @default false
+             */
+            sandboxExists: boolean;
+        };
+        /**
          * WorkspaceMount
          * @description Дополнительная папка песочницы из ``sbx inspect``.
          */
@@ -7066,6 +7132,97 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Operation"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_volumes_api_v1_volumes_get: {
+        parameters: {
+            query?: {
+                sandbox?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_volume_api_v1_volumes__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_volume_api_v1_volumes__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

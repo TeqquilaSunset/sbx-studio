@@ -60,3 +60,4 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `kit-builder-status.json` | `kit builder status` | текст без машинного флага (у команды нет `--format`/`--json`) |
 | `kit-validate.json` | `kit validate ./definitely-missing-kit --offline` | ошибка: пути не существует, код 1 (записан запасной исход — валидация существующего кита v3 запускает сборку) |
 | `inspect-demo-tls.json` | `inspect demo-tls --format json` | синтетическая карточка работающей демо-песочницы для сквозного сценария проверки TLS (T-2.7.18); структура повторяет `inspect.json` |
+| `volume-ls.json` | `volume ls --format json` | JSON: массив томов (два тома песочницы `dotnet10`); запись составлена по справке 7.x, сверить с настоящим выводом после входа в Docker |

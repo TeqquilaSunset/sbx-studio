@@ -79,6 +79,12 @@ export const navItems: NavItem[] = [
         path: '/environment/skills',
         icon: Sparkles,
       },
+      {
+        id: 'env-volumes',
+        labelKey: 'nav.volumes',
+        path: '/environment/volumes',
+        icon: HardDrive,
+      },
     ],
   },
   {
@@ -135,12 +141,6 @@ export const navItems: NavItem[] = [
         labelKey: 'nav.integrationsMcp',
         path: '/integrations/mcp',
         icon: Server,
-      },
-      {
-        id: 'int-volumes',
-        labelKey: 'nav.integrationsVolumes',
-        path: '/integrations/volumes',
-        icon: HardDrive,
       },
     ],
   },

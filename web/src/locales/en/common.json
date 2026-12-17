@@ -306,5 +306,14 @@
   "skills.update_unsupported": "Skill “{{skill}}” was not installed from a repository and cannot be updated; add it from a repository again",
   "skills.verify_failed": "The skills list does not confirm the command result — refresh the list and check the store",
   "skills.not_found": "Skill “{{name}}” was not found in the store",
-  "skills.hint.force": "Enable “Replace existing” or pass --force: process standard input is not a terminal"
+  "skills.hint.force": "Enable “Replace existing” or pass --force: process standard input is not a terminal",
+  "volume.path_invalid": "Volume path “{{value}}” is invalid: use an absolute POSIX path without “..” and outside /var/lib/docker",
+  "volume.duplicate": "Volume path “{{value}}” is listed twice (first at {{firstAt}})",
+  "volume.size_invalid": "Volume size “{{value}}” is invalid: use a number with a unit such as 2g, 512mb, 1.5 GB",
+  "volume.mode_invalid": "Volume mode “{{value}}” is invalid: an octal number of 3–4 digits such as 0755",
+  "volume.inside_workspace": "Volume “{{value}}” is inside /home/agent: it hides the contents of that folder that come from the image",
+  "volume.not_found": "Volume “{{name}}” is not in the sbx list — refresh the list",
+  "volume.in_use": "Volume “{{name}}” belongs to sandbox “{{sandbox}}” — remove the sandbox first, then the volume",
+  "volume.remove_failed": "Volume “{{name}}” is still listed after removal — try again",
+  "volume.hint.remove_sandbox": "Remove the sandbox (including a stopped one) in the Sandboxes section, then remove the volume"
 }

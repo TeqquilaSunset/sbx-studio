@@ -125,6 +125,7 @@ function seed(): void {
       provider: null,
       server: { autostart: true, port: 4096 },
       instructions: null,
+      volumes: [],
     },
     hash: hashOf('image-opencode'),
     modifiedAt: at(120),
@@ -148,6 +149,7 @@ function seed(): void {
       server: { autostart: true, port: 4096 },
       instructions:
         'Before reporting a task done, run `dotnet build` and the tests.',
+      volumes: [],
     },
     hash: hashOf('image-dotnet10'),
     modifiedAt: at(60),
@@ -175,6 +177,7 @@ function seed(): void {
       provider: null,
       server: { autostart: false, port: 4097 },
       instructions: null,
+      volumes: [],
     },
     hash: hashOf('image-legacy'),
     modifiedAt: at(30),

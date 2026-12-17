@@ -29,6 +29,8 @@ import { createHttpSecretsApi } from './domains/secrets'
 import type { SecretsApi } from './domains/secrets'
 import { createHttpSkillsApi } from './domains/skills'
 import type { SkillsApi } from './domains/skills'
+import { createHttpVolumesApi } from './domains/volumes'
+import type { VolumesApi } from './domains/volumes'
 import {
   createHttpNetworkRulesApi,
   type NetworkRulesApi,
@@ -104,7 +106,8 @@ export interface SbxApi
     CertificatesApi,
     EnvironmentApi,
     SecretsApi,
-    SkillsApi {
+    SkillsApi,
+    VolumesApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -425,6 +428,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpSecretsApi({ client, unwrap }),
     // Домен навыков агентов: список, импорт с предпросмотром, операции
     ...createHttpSkillsApi({ client, unwrap }),
+    // Домен томов: список, карточка и удаление
+    ...createHttpVolumesApi({ client, unwrap }),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),

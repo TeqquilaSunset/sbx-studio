@@ -4,7 +4,7 @@
     "name": "shell_bare"
   },
   "inputs": {
-    "image": "8dfd7d183016593044539df6be6c97f38c2fab1d64cde8a8fb520171b671e3e5",
+    "image": "e1bf202cf754581fde729037c83c358912640d16ffe42f645fc028c264352111",
     "groups": {},
     "provider": null,
     "certificates": {},

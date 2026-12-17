@@ -62,6 +62,7 @@
     "tools": "Tools",
     "network": "Network",
     "env": "Variables",
+    "volumes": "Volumes",
     "checks": "Checks"
   },
   "source": {
@@ -162,7 +163,21 @@
     "bumpPatch": "Patch",
     "bumpMinor": "Minor",
     "bumpMajor": "Major",
-    "outdatedBuild": "Build"
+    "outdatedBuild": "Build",
+    "volumesTitle": "Persistent volumes",
+    "volumesHint": "A volume is mounted into a folder inside the sandbox: its data lives on the host and survives sandbox removal. Path is absolute, e.g. /home/agent/.local/share; size is a capacity limit (2g); mode is octal (0755); “in memory” (tmpfs) loses its contents on stop.",
+    "volumesEmpty": "No volumes yet — add one if the agent needs to keep data between runs.",
+    "volumePathColumn": "Path",
+    "volumeSizeColumn": "Size",
+    "volumeModeColumn": "Mode",
+    "volumeTmpfsColumn": "In memory (tmpfs)",
+    "volumeActionsColumn": "Actions",
+    "volumePathLabel": "Volume {{number}} path",
+    "volumeSizeLabel": "Volume {{number}} size",
+    "volumeModeLabel": "Volume {{number}} mode",
+    "volumeTmpfsLabel": "In memory (tmpfs), volume {{number}}",
+    "volumeRemove": "Remove volume {{number}}",
+    "volumeAdd": "New volume"
   },
   "checks": {
     "validate": "Validate",
@@ -293,6 +308,11 @@
   "yaml.unreadable": "File {{file}} is not readable: {{message}}",
   "checks.notPassed": "Validation did not pass",
   "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario",
+  "volume.path_invalid": "Volume path “{{value}}” is invalid: use an absolute POSIX path without “..” and outside /var/lib/docker",
+  "volume.duplicate": "Volume path “{{value}}” is listed twice (first at {{firstAt}})",
+  "volume.size_invalid": "Volume size “{{value}}” is invalid: use a number with a unit such as 2g, 512mb, 1.5 GB",
+  "volume.mode_invalid": "Volume mode “{{value}}” is invalid: an octal number of 3–4 digits such as 0755",
+  "volume.inside_workspace": "Volume “{{value}}” is inside /home/agent: it hides the contents of that folder that come from the image",
   "wizard": {
     "title": "Image creation wizard",
     "back": "Back to list",
@@ -335,6 +355,8 @@
     "serverPortLabel": "Agent server port",
     "serverPortHint": "1–65535; 4096 by default; applied when the image is built.",
     "agentRequired": "No agent selected",
-    "portInvalid": "Port: an integer from 1 to 65535"
+    "portInvalid": "Port: an integer from 1 to 65535",
+    "volumesTitle": "Volumes",
+    "volumesHint": "Optional: persistent volumes mounted into sandbox folders. Path is absolute, e.g. /home/agent/.local/share; size is a capacity limit (2g); mode is octal (0755)."
   }
 }
