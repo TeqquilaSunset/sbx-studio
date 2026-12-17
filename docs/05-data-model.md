@@ -258,15 +258,15 @@ instructions: |
 
 | Поле профиля | Поле `sbxenv.yaml` |
 |---|---|
-| `sandbox.name` | `name` |
-| `sandbox.mode` = `terminal` → `agent` | `agent` |
-| `sandbox.workspaces.primary` | `workspace` |
-| `sandbox.workspaces.additional[]` | `additionalWorkspaces[]` с `path`, `target`, `readOnly` |
-| `sandbox.env` | `env` |
-| Шаблон, ресурсы | `sandboxOptions`: `template`, `cpus`, `memory`, `pullPolicy` |
-| `sandbox.ports[]` | `ports[]` |
+| `sandbox.name`, иначе `image`, иначе `id` | `name` |
+| `image.agent.kind` образа библиотеки (`opencode` или `shell`) | `agent` |
+| `sandbox.workspaces.primary` (если задана) | `workspace` |
+| `sandbox.workspaces.additional[]` | `additionalWorkspaces[]` с `path`, `target`, `readOnly` (пустые `target` и `readOnly: false` не пишутся) |
+| `sandbox.env` плюс исключения прокси `NO_PROXY`, `no_proxy` (значения профиля сохраняются, отсутствующие дополняются как при запуске) | `env` |
+| `profile.image` и `imageVersion` (или `image.version`), `sandbox.resources.cpus`, `.memory` | `sandboxOptions`: `template` (`docker.io/library/<образ>:<версия>`), `cpus` и `memory` (если заданы), `pullPolicy: never` |
+| `sandbox.ports[]` и порт сервера агента (`server.port` профиля или `server.port` образа), как при запуске | `ports[]` с `sandbox` и `host` (порт на хосте) |
 
-Не выносятся: провайдер и его конфигурация, пароль сервера, правила сети, сборка при отсутствии шаблона, действия после запуска. Ограничения показываются при экспорте.
+Не выносятся: провайдер и его конфигурация, пароль сервера и защита, правила сети, сборка при отсутствии шаблона, действия после запуска (открытие клиента, связывание папки), проверка занятости портов. Ограничения показываются при экспорте; пароля и правил сети в файле нет.
 
 ## 5.8 Резервные копии состояния песочницы
 
