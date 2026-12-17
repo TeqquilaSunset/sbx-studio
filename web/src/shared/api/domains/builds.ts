@@ -33,6 +33,8 @@ export interface BuildsApi {
   buildLog(ref: string): Promise<string>
   /** Адрес скачивания трассировки OpenTelemetry (`GET /builds/{ref}/trace`) */
   buildTraceUrl(ref: string): string
+  /** Трассировка OpenTelemetry файлом (`GET /builds/{ref}/trace`) */
+  downloadBuildTrace(ref: string): Promise<Blob>
   /** Экспортировать запись в выбранную папку (`POST /builds/{ref}/export`) */
   exportBuildRecord(
     ref: string,
@@ -110,6 +112,23 @@ export function createHttpBuildsApi({
 
     buildTraceUrl(ref) {
       return `/api/v1/builds/${encodeURIComponent(ref)}/trace`
+    },
+
+    // Скачивание идёт отсюда, из слоя API: обращение к сети вне shared/api
+    // запрещено статическим тестом NFR-PRV-01.
+    async downloadBuildTrace(ref) {
+      const response = await fetch(
+        `/api/v1/builds/${encodeURIComponent(ref)}/trace`,
+        {
+          credentials: 'same-origin',
+          headers: { 'X-Sbx-Studio': '1' },
+        },
+      )
+      if (!response.ok) {
+        const body = asErrorBody(await response.json().catch(() => null))
+        throw new ApiError(response.status, body)
+      }
+      return response.blob()
     },
 
     exportBuildRecord(ref, body) {
@@ -268,6 +287,13 @@ export function createMockBuildsApi(
 
     buildTraceUrl(ref) {
       return `/api/v1/builds/${encodeURIComponent(ref)}/trace`
+    },
+
+    async downloadBuildTrace(ref) {
+      requireRecord(ref)
+      return new Blob([JSON.stringify({ trace: ref }, null, 2)], {
+        type: 'application/json',
+      })
     },
 
     async exportBuildRecord(ref, body) {

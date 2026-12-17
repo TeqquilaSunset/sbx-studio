@@ -279,11 +279,10 @@
   "step.tls.verdict": "Итог проверки",
   "op.dist.copy": "Копирование тара в папку",
   "op.dist.publish": "Публикация релиза на GitHub",
-  "step.copy": "Копирование тара",
-  "step.verify": "Проверка результата",
-  "step.gh": "Проверка GitHub CLI",
-  "step.token": "Проверка токена GitHub",
-  "step.release": "Создание черновика релиза",
-  "step.upload": "Загрузка ресурсов",
-  "step.publish": "Публикация релиза"
+  "step.distribution.copy": "Копирование тара",
+  "step.distribution.gh": "Проверка GitHub CLI",
+  "step.distribution.token": "Проверка токена GitHub",
+  "step.distribution.release": "Создание черновика релиза",
+  "step.distribution.upload": "Загрузка ресурсов",
+  "step.distribution.publish": "Публикация релиза"
 }

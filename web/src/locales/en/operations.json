@@ -279,11 +279,10 @@
   "step.tls.verdict": "Check result",
   "op.dist.copy": "Copying tarball to folder",
   "op.dist.publish": "Publishing a GitHub release",
-  "step.copy": "Copying the tarball",
-  "step.verify": "Verifying the result",
-  "step.gh": "Checking GitHub CLI",
-  "step.token": "Checking the GitHub token",
-  "step.release": "Creating the release draft",
-  "step.upload": "Uploading assets",
-  "step.publish": "Publishing the release"
+  "step.distribution.copy": "Copying the tarball",
+  "step.distribution.gh": "Checking GitHub CLI",
+  "step.distribution.token": "Checking the GitHub token",
+  "step.distribution.release": "Creating the release draft",
+  "step.distribution.upload": "Uploading assets",
+  "step.distribution.publish": "Publishing the release"
 }

@@ -218,6 +218,7 @@
   "release.rate_limited": "GitHub ограничил частоту запросов — повторите позже",
   "release.request_failed": "Запрос к GitHub не выполнен: {{operation}} — ответ {{status}}",
   "release.asset_mismatch": "Загруженный ресурс {{name}} не совпал с таром — релиз не опубликован",
+  "release.not_published": "Релиз не опубликован — проверка после публикации не прошла",
   "build.not_found": "Запись сборки не найдена",
   "build.destination_invalid": "Папка для экспорта записи не подходит — выберите существующий каталог",
   "build.history_failed": "Не удалось прочитать историю сборок с инфраструктуры Docker",

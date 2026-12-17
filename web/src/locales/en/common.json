@@ -218,6 +218,7 @@
   "release.rate_limited": "GitHub rate-limited the request — try again later",
   "release.request_failed": "GitHub request failed: {{operation}} — response {{status}}",
   "release.asset_mismatch": "Uploaded asset {{name}} did not match the tarball — the release was not published",
+  "release.not_published": "The release was not published — verification after publishing failed",
   "build.not_found": "Build record not found",
   "build.destination_invalid": "Folder for exporting the record is invalid — choose an existing directory",
   "build.history_failed": "Could not read the build history from the Docker infrastructure",

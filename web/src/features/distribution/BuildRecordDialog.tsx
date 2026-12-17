@@ -7,8 +7,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
-import { asErrorBody } from '@/shared/api/errors'
+import { api } from '@/shared/api'
 import type {
   BuildExportResult,
   BuildRecord,
@@ -96,15 +95,7 @@ export function BuildRecordDialog({
     setActionError(null)
     setTraceBusy(true)
     try {
-      const response = await fetch(api.buildTraceUrl(recordRef), {
-        credentials: 'same-origin',
-        headers: { 'X-Sbx-Studio': '1' },
-      })
-      if (!response.ok) {
-        const body = asErrorBody(await response.json().catch(() => null))
-        throw new ApiError(response.status, body)
-      }
-      const blob = await response.blob()
+      const blob = await api.downloadBuildTrace(recordRef)
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
