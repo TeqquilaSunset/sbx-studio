@@ -1,0 +1,3 @@
+error: skill "nosuch" not found in repository; available skills: academy-guide, algorithmic-art, brand-guidelines, canvas-design, claude-api, discernment-nudge, doc-coauthoring, docx, frontend-design, internal-comms, mcp-builder, pdf, pptx, skill-creator, slack-gif-creator, template-skill, theme-factory, web-artifacts-builder, webapp-testing, xlsx
+  try: sbx skills add --help
+exit: 1

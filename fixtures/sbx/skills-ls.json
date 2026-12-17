@@ -1,0 +1,18 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "skills",
+    "ls",
+    "--format",
+    "json"
+  ],
+  "exitCode": 0,
+  "durationMs": 625,
+  "stdout": "{\n  \"store\": \"C:\\\\Users\\\\User\\\\AppData\\\\Local\\\\DockerSandboxes\\\\sandboxes\\\\state\\\\agent-skills\",\n  \"skills\": [\n    \"pdf\"\n  ]\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-17T15:49:10Z",
+  "redactions": [
+    "home"
+  ]
+}
