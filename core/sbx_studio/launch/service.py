@@ -17,7 +17,9 @@ from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
 from sbx_studio.platform.opener import open_url
+from sbx_studio.platform.terminal import TerminalWindow
 from sbx_studio.profiles.service import ProfileService
+from sbx_studio.sandboxes.terminal import TerminalSession, open_sandbox_terminal
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
@@ -35,6 +37,7 @@ class LaunchService:
         opener: Callable[[str], object] = open_url,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        terminal_opener: Callable[[str, TerminalSession], TerminalWindow] | None = None,
     ) -> None:
         self._profiles = profiles
         self._client = client
@@ -42,6 +45,7 @@ class LaunchService:
         self._library = library
         self._opener = opener
         self._transport = transport
+        self._terminal_opener = terminal_opener
 
     @property
     def profiles(self) -> ProfileService:
@@ -72,6 +76,20 @@ class LaunchService:
         if self._client is None:
             raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
         return self._client
+
+    def open_terminal(self, name: str, session: TerminalSession) -> TerminalWindow | None:
+        """Открывает окно терминала с сеансом песочницы (FR-PRF-08, FR-CLI-05).
+
+        ``None`` — окно не открывается: настоящего CLI нет (демо-режим — у подделки
+        нет ``prefix``). Сбой открытия — ``TerminalError``.
+        """
+        if self._terminal_opener is not None:
+            return self._terminal_opener(name, session)
+        client = self._client
+        prefix = getattr(client, "prefix", None) if client is not None else None
+        if prefix is None:
+            return None
+        return open_sandbox_terminal(prefix, name, session)
 
     def submit(self, profile_id: str) -> Operation:
         """Подать операцию ``profile.launch`` для профиля."""
