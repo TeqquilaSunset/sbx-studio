@@ -151,6 +151,7 @@ describe('buildSandboxCreateRequest', () => {
       cpus: 2,
       memory: '1g',
       publish: ['127.0.0.1:4096:4096'],
+      skills: 'readwrite',
     })
     expect(body).toEqual({
       name: 'demo',
@@ -161,6 +162,7 @@ describe('buildSandboxCreateRequest', () => {
       cpus: 2,
       memory: '1g',
       publish: ['127.0.0.1:4096:4096'],
+      skills: 'readwrite',
     })
     expect(body.env).not.toHaveProperty('NO_PROXY')
     expect(
@@ -173,6 +175,7 @@ describe('buildSandboxCreateRequest', () => {
         cpus: null,
         memory: null,
         publish: [],
+        skills: null,
       }),
     ).toEqual({
       name: 'plain',
@@ -180,6 +183,7 @@ describe('buildSandboxCreateRequest', () => {
       workspaces: [],
       env: {},
       publish: [],
+      skills: null,
     })
   })
 })

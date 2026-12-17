@@ -101,6 +101,10 @@ describe('ProfileForm', () => {
     await user.type(screen.getByLabelText('Порт песочницы 1'), '4096')
     await user.type(screen.getByLabelText('Порт хоста 1'), '4097')
 
+    await user.selectOptions(
+      screen.getByLabelText('Доступ к навыкам'),
+      'readwrite',
+    )
     await user.selectOptions(screen.getByLabelText('Открыть клиента'), 'none')
     await user.click(
       screen.getByRole('checkbox', {
@@ -130,6 +134,7 @@ describe('ProfileForm', () => {
       sandbox: {
         name: 'opencode',
         mode: 'server',
+        skills: 'readwrite',
         workspaces: {
           primary: 'C:/work/my',
           additional: [
