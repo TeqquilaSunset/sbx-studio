@@ -1420,6 +1420,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Profile */
+        post: operations["import_profile_api_v1_profiles_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/{profile_id}": {
         parameters: {
             query?: never;
@@ -1434,6 +1451,57 @@ export interface paths {
         post?: never;
         /** Delete Profile */
         delete: operations["delete_profile_api_v1_profiles__profile_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Profile */
+        post: operations["duplicate_profile_api_v1_profiles__profile_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/sbxenv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Sbxenv */
+        post: operations["export_sbxenv_api_v1_profiles__profile_id__sbxenv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Profile */
+        get: operations["export_profile_api_v1_profiles__profile_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2583,6 +2651,80 @@ export interface components {
             };
         };
         /**
+         * ProfileDuplicateBody
+         * @description Тело дублирования профиля: новый идентификатор и необязательный заголовок.
+         */
+        ProfileDuplicateBody: {
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * ProfileExport
+         * @description Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).
+         *
+         *     Пароль сервера в файл не входит: `ProfileServer.password` исключён из
+         *     сериализации; при импорте значение поля не принимается.
+         */
+        "ProfileExport-Input": {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /**
+             * Exportedat
+             * Format: date-time
+             */
+            exportedAt: string;
+            /** Appversion */
+            appVersion: string;
+            library?: components["schemas"]["ProfileLibraryRef"] | null;
+            profile: components["schemas"]["ProfileRequest-Input"];
+        };
+        /**
+         * ProfileExport
+         * @description Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).
+         *
+         *     Пароль сервера в файл не входит: `ProfileServer.password` исключён из
+         *     сериализации; при импорте значение поля не принимается.
+         */
+        "ProfileExport-Output": {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /** Exportedat */
+            exportedAt: string;
+            /** Appversion */
+            appVersion: string;
+            library?: components["schemas"]["ProfileLibraryRef"] | null;
+            profile: components["schemas"]["ProfileRequest-Output"];
+        };
+        /**
+         * ProfileImportBody
+         * @description Тело импорта профиля: документ файла экспорта и необязательный новый id.
+         */
+        ProfileImportBody: {
+            document: components["schemas"]["ProfileExport-Input"];
+            /** Id */
+            id?: string | null;
+        };
+        /**
+         * ProfileImportResult
+         * @description Итог импорта профиля из файла: профиль с живыми фактами и предупреждения.
+         */
+        ProfileImportResult: {
+            view: components["schemas"]["ProfileView"];
+            /** Warnings */
+            warnings?: components["schemas"]["Localized"][];
+        };
+        /**
          * ProfileLaunch
          * @description Действия после запуска песочницы.
          */
@@ -2602,6 +2744,16 @@ export interface components {
             workspaceLink: boolean;
         };
         /**
+         * ProfileLibraryRef
+         * @description Ссылка на библиотеку в файле экспорта профиля: идентификатор и имя.
+         */
+        ProfileLibraryRef: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * ProfilePort
          * @description Публикация порта песочницы на `127.0.0.1`.
          */
@@ -2618,7 +2770,7 @@ export interface components {
          *     Идентификатор проверяет служба: пустой даёт `profile.id_invalid` с
          *     причиной `required`, неверный формат — тот же код с параметром `id`.
          */
-        ProfileRequest: {
+        "ProfileRequest-Input": {
             /**
              * Schema
              * @default 1
@@ -2648,6 +2800,49 @@ export interface components {
             provider?: string | null;
             launch?: components["schemas"]["ProfileLaunch"];
             server?: components["schemas"]["ProfileServer-Input"];
+            /**
+             * Autostart
+             * @default false
+             */
+            autostart: boolean;
+        };
+        /**
+         * ProfileRequest
+         * @description Тело POST/PUT: поля профиля без служебных `createdAt`/`updatedAt`.
+         *
+         *     Идентификатор проверяет служба: пустой даёт `profile.id_invalid` с
+         *     причиной `required`, неверный формат — тот же код с параметром `id`.
+         */
+        "ProfileRequest-Output": {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Library */
+            library?: string | null;
+            /**
+             * Image
+             * @default
+             */
+            image: string;
+            /** Imageversion */
+            imageVersion?: string | null;
+            sandbox?: components["schemas"]["ProfileSandbox"];
+            /** Provider */
+            provider?: string | null;
+            launch?: components["schemas"]["ProfileLaunch"];
+            server?: components["schemas"]["ProfileServer-Output"];
             /**
              * Autostart
              * @default false
@@ -3192,6 +3387,16 @@ export interface components {
             serverVersion?: string | null;
             /** Daemonstate */
             daemonState?: string | null;
+        };
+        /**
+         * SbxenvExport
+         * @description Итог экспорта профиля в `sbxenv.yaml`: текст файла и перечень ограничений.
+         */
+        SbxenvExport: {
+            /** Yaml */
+            yaml: string;
+            /** Limitations */
+            limitations?: components["schemas"]["Localized"][];
         };
         /**
          * SecretRemoveRequest
@@ -6253,7 +6458,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProfileRequest"];
+                "application/json": components["schemas"]["ProfileRequest-Input"];
             };
         };
         responses: {
@@ -6264,6 +6469,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_profile_api_v1_profiles_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileImportResult"];
                 };
             };
             /** @description Validation Error */
@@ -6319,7 +6557,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProfileRequest"];
+                "application/json": components["schemas"]["ProfileRequest-Input"];
             };
         };
         responses: {
@@ -6360,6 +6598,103 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_profile_api_v1_profiles__profile_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileDuplicateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_sbxenv_api_v1_profiles__profile_id__sbxenv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SbxenvExport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_profile_api_v1_profiles__profile_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileExport-Output"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -16,7 +16,7 @@ import type {
 } from '../contracts'
 import type { paths } from '../schema'
 
-/** Порядок шагов мастера (SC-23) */
+/** Порядок шагов мастера (SC-23, FR-ONB-11) */
 export const ONBOARDING_STEP_IDS = [
   'sbx',
   'install',
@@ -25,6 +25,7 @@ export const ONBOARDING_STEP_IDS = [
   'telemetry',
   'library',
   'image',
+  'profile',
 ] as const
 
 export type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number]
@@ -124,7 +125,7 @@ export interface MockOnboardingDeps {
   getState(): OnboardingState
   /** Сохранить состояние (как settings.onboarding) */
   setState(state: OnboardingState): void
-  /** Живые факты шага: sbx, virtualization, auth, policy, telemetry, library, image */
+  /** Живые факты шага: sbx, virtualization, auth, policy, telemetry, library, image, profile */
   getStepData(stepId: OnboardingStepId): unknown
   /** Создать и запомнить операцию заглушки */
   createOperation(

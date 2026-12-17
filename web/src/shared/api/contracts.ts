@@ -306,7 +306,25 @@ export type TemplateImportBody = components['schemas']['TemplateImportBody']
 export type Profile = components['schemas']['Profile']
 
 /** Тело POST/PUT: поля профиля без служебных createdAt и updatedAt */
-export type ProfileRequest = components['schemas']['ProfileRequest']
+export type ProfileRequest = components['schemas']['ProfileRequest-Input']
+
+/** Тело POST /profiles/{id}/duplicate: новый идентификатор и заголовок */
+export type ProfileDuplicateBody = components['schemas']['ProfileDuplicateBody']
+
+/** Ссылка на библиотеку в файле экспорта профиля */
+export type ProfileLibraryRef = components['schemas']['ProfileLibraryRef']
+
+/** Файл экспорта профиля (FR-PRF-12): без пароля сервера */
+export type ProfileExport = components['schemas']['ProfileExport-Output']
+
+/** Тело POST /profiles/import: документ файла и необязательный новый id */
+export type ProfileImportBody = components['schemas']['ProfileImportBody']
+
+/** Итог импорта профиля: профиль с живыми фактами и предупреждения */
+export type ProfileImportResult = components['schemas']['ProfileImportResult']
+
+/** Итог экспорта в sbxenv.yaml: текст файла и перечень ограничений */
+export type SbxenvExport = components['schemas']['SbxenvExport']
 
 /** Живое состояние песочницы профиля из `sbx ls` */
 export type SandboxState = components['schemas']['SandboxState']
