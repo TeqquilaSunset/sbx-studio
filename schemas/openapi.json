@@ -1673,6 +1673,158 @@
         }
       }
     },
+    "/api/v1/sandboxes/{name}/terminal": {
+      "post": {
+        "summary": "Open Sandbox Terminal",
+        "description": "Открыть внешнее окно терминала с сеансом песочницы.",
+        "operationId": "open_sandbox_terminal_api_v1_sandboxes__name__terminal_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxTerminalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalOpened"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/files": {
+      "get": {
+        "summary": "List Sandbox Files",
+        "description": "Содержимое папки песочницы; первая строка ``find`` описывает сам путь.",
+        "operationId": "list_sandbox_files_api_v1_sandboxes__name__files_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "/",
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxDirListing"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{name}/agent-log": {
+      "get": {
+        "summary": "Read Agent Log",
+        "description": "Хвост журнала сервера агента; пока файла нет — ``exists: false``.",
+        "operationId": "read_agent_log_api_v1_sandboxes__name__agent_log_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentLog"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/certificates": {
       "get": {
         "summary": "List Certificates",
@@ -3756,6 +3908,38 @@
         "title": "AgentEntry",
         "description": "Агент каталога для мастера и редактора образа."
       },
+      "AgentLog": {
+        "properties": {
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sandbox",
+          "path",
+          "exists"
+        ],
+        "title": "AgentLog",
+        "description": "Хвост журнала сервера агента OpenCode."
+      },
       "BrowseEntry": {
         "properties": {
           "name": {
@@ -5541,6 +5725,7 @@
           "desktop_app",
           "desktopApp",
           "embedded",
+          "terminal",
           "none"
         ]
       },
@@ -6976,6 +7161,103 @@
         "title": "SandboxCreateRequest",
         "description": "Тело POST /sandboxes: источник, имя, папки, ресурсы, переменные, порты."
       },
+      "SandboxDirEntry": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "dir",
+              "file",
+              "link",
+              "other"
+            ],
+            "title": "Kind"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "modifiedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modifiedat"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "SandboxDirEntry",
+        "description": "Запись папки: имя, вид, размер, время изменения и цель ссылки."
+      },
+      "SandboxDirListing": {
+        "properties": {
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxDirEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sandbox",
+          "path"
+        ],
+        "title": "SandboxDirListing",
+        "description": "Содержимое папки песочницы."
+      },
       "SandboxEnv": {
         "properties": {
           "name": {
@@ -7486,6 +7768,17 @@
         ],
         "title": "SandboxSummary",
         "description": "Строка списка песочниц (``sbx ls --format json``)."
+      },
+      "SandboxTerminalRequest": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/TerminalSession"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SandboxTerminalRequest",
+        "description": "Тело POST /sandboxes/{name}/terminal: какой сеанс открыть."
       },
       "SbxHealth": {
         "properties": {
@@ -8535,6 +8828,49 @@
         ],
         "title": "TemplateView",
         "description": "Шаблон хранилища sbx: ссылка, образы текущей библиотеки и песочницы."
+      },
+      "TerminalKind": {
+        "type": "string",
+        "enum": [
+          "windows_terminal",
+          "console"
+        ]
+      },
+      "TerminalOpened": {
+        "properties": {
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          },
+          "session": {
+            "$ref": "#/components/schemas/TerminalSession"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TerminalKind"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sandbox",
+          "session",
+          "kind",
+          "command"
+        ],
+        "title": "TerminalOpened",
+        "description": "Итог: песочница, сеанс, вид окна и команда для показа и копирования."
+      },
+      "TerminalSession": {
+        "type": "string",
+        "enum": [
+          "agent",
+          "shell",
+          "opencode"
+        ]
       },
       "TicketOut": {
         "properties": {

@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Query
 
 from sbx_studio.api.errors import ApiError
 from sbx_studio.api.sandboxes import _is_sandbox_not_found, _raise_not_found
@@ -23,7 +23,7 @@ from sbx_studio.sandboxes.files import (
     SandboxDirListing,
 )
 from sbx_studio.sandboxes.service import SandboxService
-from sbx_studio.shared.problems import CodeError, Issue
+from sbx_studio.shared.problems import CodeError
 
 
 def _translate(error: CodeError) -> ApiError:
@@ -54,35 +54,6 @@ def _call[T](name: str, action: Callable[[], T]) -> T:
         raise _translate(error) from error
 
 
-def _check_limit(request: Request) -> None:
-    """``limit`` вне диапазона — 422 (те же границы, что у ``Query``)."""
-    raw = request.query_params.get("limit")
-    if raw is None:
-        return
-    try:
-        value = int(raw)
-    except ValueError:
-        return
-    if 1 <= value <= MAX_LOG_LINES:
-        return
-    reason = "greater_than_equal" if value < 1 else "less_than_equal"
-    raise ApiError(
-        422,
-        "request.invalid",
-        technical="request validation failed",
-        details=[
-            Issue(
-                key="limit",
-                code="request.invalid_field",
-                params={
-                    "reason": reason,
-                    "message": f"limit must be between 1 and {MAX_LOG_LINES}",
-                },
-            )
-        ],
-    )
-
-
 def build_sandbox_files_router(service: SandboxService) -> APIRouter:
     """Роутер просмотра папок и журнала агента; зависимости готовые."""
     router = APIRouter()
@@ -92,11 +63,7 @@ def build_sandbox_files_router(service: SandboxService) -> APIRouter:
         """Содержимое папки песочницы; первая строка ``find`` описывает сам путь."""
         return await asyncio.to_thread(_call, name, lambda: service.list_dir(name, path))
 
-    @router.get(
-        "/sandboxes/{name}/agent-log",
-        response_model=AgentLog,
-        dependencies=[Depends(_check_limit)],
-    )
+    @router.get("/sandboxes/{name}/agent-log", response_model=AgentLog)
     async def read_agent_log(
         name: str,
         limit: int = Query(DEFAULT_LOG_LINES, ge=1, le=MAX_LOG_LINES),

@@ -316,10 +316,13 @@ def test_agent_log_limit_bounds_are_validated(tmp_path: Path) -> None:
         assert h.stub is not None
         h.stub.add("demo", state="running")
 
+        # Общий обработчик ошибок валидации отдаёт 400 request.invalid — как у остальных маршрутов.
         for limit in (0, 5000):
             response = h.http.get(f"{PREFIX}/sandboxes/demo/agent-log", params={"limit": limit})
-            assert response.status_code == 422, limit
-            assert response.json()["error"]["code"] == "request.invalid"
+            assert response.status_code == 400, limit
+            error = response.json()["error"]
+            assert error["code"] == "request.invalid"
+            assert error["details"][0]["key"] == "query.limit"
         assert h.stub.tail_calls == []
 
 
