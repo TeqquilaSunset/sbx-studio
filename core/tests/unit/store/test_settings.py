@@ -142,6 +142,37 @@ def test_current_library_always_points_to_existing_entry(tmp_path: Path) -> None
     assert store.update(lambda s: setattr(s, "libraries", [])).current_library is None
 
 
+def test_listener_called_after_successful_update_and_replace(tmp_path: Path) -> None:
+    """Слушатель настроек вызывается после update/replace, но не после отказа проверки."""
+    store = _store(tmp_path)
+    seen: list[str] = []
+    store.add_listener(lambda settings: seen.append(settings.theme))
+
+    store.update(lambda s: setattr(s, "theme", "dark"))
+    assert seen[-1] == "dark"
+
+    store.replace(Settings(theme="light"))
+    assert seen[-1] == "light"
+
+    with pytest.raises(ValidationError):
+        store.update(lambda s: setattr(s, "accent", "pink"))
+    assert len(seen) == 2
+
+
+def test_listener_failure_does_not_break_saved_update(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+
+    def broken(settings: Settings) -> None:
+        del settings
+        raise RuntimeError("listener failed")
+
+    store.add_listener(broken)
+    updated = store.update(lambda s: setattr(s, "theme", "dark"))
+
+    assert updated.theme == "dark"
+    assert store.data.theme == "dark"
+
+
 def test_concurrent_updates_do_not_lose_writes(tmp_path: Path) -> None:
     import threading
 

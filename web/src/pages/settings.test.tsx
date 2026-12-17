@@ -51,6 +51,7 @@ describe('SettingsPage (T-1.8.1)', () => {
     expect(
       screen.getByRole('heading', { name: 'Рабочие папки' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Журнал' })).toBeInTheDocument()
     // Библиотека из настроек заглушки в таблице
     expect(await screen.findByText('Демо-библиотека')).toBeInTheDocument()
   })

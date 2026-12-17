@@ -37,10 +37,17 @@ class LibraryRef(CamelModel):
 
 
 class LoggingSettings(CamelModel):
+    """Настройки журнала: уровень, срок хранения записей и журналов, число операций.
+
+    Срок хранения истории и число терминальных операций в памяти берутся отсюда
+    при старте и применяются при смене настроек (NFR-OBS-02, FR-OPS-07, FR-APP-05).
+    """
+
     level: Literal["debug", "info", "warning", "error"] = "info"
-    # Срок хранения по умолчанию — 30 дней (NFR-OBS-02, FR-OPS-07); тот же срок
-    # использует ops/history.py (DEFAULT_RETENTION_DAYS).
+    # Срок хранения истории и ротированных файлов журнала — 30 дней по умолчанию.
     retention_days: int = Field(default=30, ge=1, le=365)
+    # Сколько последних терминальных операций держится в памяти и архиве (5.5).
+    max_operations: int = Field(default=200, ge=10, le=5000)
 
 
 class ShellSettings(CamelModel):
@@ -99,6 +106,7 @@ class SettingsStore:
         self._lock = threading.RLock()
         self._extra: dict[str, JsonValue] = {}
         self._data = self._read()
+        self._listeners: list[Callable[[Settings], None]] = []
 
     @property
     def path(self) -> Path:
@@ -109,6 +117,11 @@ class SettingsStore:
         """Текущие настройки; изменять их можно только через `update` или `replace`."""
         with self._lock:
             return self._data.model_copy(deep=True)
+
+    def add_listener(self, callback: Callable[[Settings], None]) -> None:
+        """Регистрирует слушателя: вызывается после успешного `update`/`replace` (FR-OPS-07)."""
+        with self._lock:
+            self._listeners.append(callback)
 
     def update(self, mutate: Callable[[Settings], None]) -> Settings:
         """Меняет копию, проверяет и записывает; при ошибке проверки файл остаётся прежним."""
@@ -152,6 +165,12 @@ class SettingsStore:
         payload.update(self._extra)  # поля более новой версии — нетронутыми
         atomic_write_bytes(self._path, to_json_bytes(payload))
         self._data = data
+        for callback in list(self._listeners):
+            try:
+                callback(data.model_copy(deep=True))
+            except Exception:
+                # Слушатель не должен ронять уже сохранённое обновление настроек.
+                _logger.exception("settings listener failed")
         return data.model_copy(deep=True)
 
     @staticmethod

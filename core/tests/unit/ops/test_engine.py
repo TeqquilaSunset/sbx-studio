@@ -6,6 +6,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -74,6 +75,59 @@ async def test_success_flow_with_steps_log_progress(engine: OperationEngine) -> 
     page = engine.logs.read(op.id)
     assert [line.text for line in page.lines] == ["validating image", "render done"]
     assert page.next == 0
+
+
+async def test_submit_keeps_params_in_operation_list_and_events(
+    engine: OperationEngine, bus: EventBus
+) -> None:
+    """Параметры повтора сохраняются в операции и попадают в список и события (T-3.10.4)."""
+
+    async def handler(ctx: OperationContext) -> None:
+        pass
+
+    subscription = bus.subscribe()
+    op = engine.submit(
+        handler,
+        type="image.render",
+        title=RENDER_TITLE,
+        object="demo",
+        params={"name": "demo"},
+    )
+    assert op.params == {"name": "demo"}
+    await engine.wait_terminal(op.id)
+
+    stored = engine.get(op.id)
+    assert stored is not None and stored.params == {"name": "demo"}
+    listed = engine.list(limit=10, status=OperationStatus.SUCCEEDED)
+    assert any(item.id == op.id and item.params == {"name": "demo"} for item in listed)
+    updated = [
+        cast(dict[str, Any], data["operation"])["params"]
+        for kind, data in _drain(bus, subscription)
+        if kind == "op.updated" and cast(dict[str, Any], data["operation"])["id"] == op.id
+    ]
+    assert updated and all(value == {"name": "demo"} for value in updated)
+
+
+async def test_configure_max_terminal_moves_excess_to_archive(engine: OperationEngine) -> None:
+    """configure_max_terminal сужает память сразу: лишние терминальные уходят в архив."""
+
+    async def handler(ctx: OperationContext) -> None:
+        pass
+
+    operations = []
+    for _ in range(6):
+        op = engine.submit(handler, type="image.validate", title=RENDER_TITLE)
+        await engine.wait_terminal(op.id)
+        operations.append(op)
+
+    engine.configure_max_terminal(2)
+
+    # В памяти — две последние терминальные операции; самые старые вытеснены.
+    live = [op_id for op_id in engine._order if op_id in engine._ops]
+    assert live == [operations[-2].id, operations[-1].id]
+    assert engine.get(operations[0].id) is None
+    assert engine.get(operations[-1].id) is not None
+    assert len(engine.list(limit=100)) <= 4
 
 
 async def test_log_events_carry_line_numbers_and_multiline_splits(

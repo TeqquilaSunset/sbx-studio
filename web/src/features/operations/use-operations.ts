@@ -1,5 +1,5 @@
-// Хуки операций: живое время для таймеров шагов и отмена операции с
-// обновлением кеша. Файл без компонентов.
+// Хуки операций: живое время для таймеров шагов, отмена и повтор операции
+// с обновлением кеша. Файл без компонентов.
 
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -22,6 +22,23 @@ export function useCancelOperation() {
   return useMutation({
     mutationFn: (id: string) => api.cancelOperation(id),
     // Ответ отмены (`cancelling`) может опоздать после события `interrupted`
+    onSuccess: (operation) => {
+      applyOperation(queryClient, operation)
+    },
+  })
+}
+
+export interface RepeatOperationInput {
+  id: string
+  /** Подтверждение имени для `sandbox.remove` */
+  confirmName?: string | null
+}
+
+export function useRepeatOperation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, confirmName }: RepeatOperationInput) =>
+      api.repeatOperation(id, confirmName),
     onSuccess: (operation) => {
       applyOperation(queryClient, operation)
     },

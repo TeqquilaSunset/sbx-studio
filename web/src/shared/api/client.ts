@@ -111,6 +111,8 @@ export interface SbxApi
   listOperations(limit?: number): Promise<Operation[]>
   getOperation(id: string): Promise<Operation>
   cancelOperation(id: string): Promise<Operation>
+  /** Повтор операции с теми же параметрами; имя — подтверждение для удаления (FR-OPS-05) */
+  repeatOperation(id: string, confirmName?: string | null): Promise<Operation>
   logPage(id: string, from: number, limit?: number): Promise<LogPage>
   /** Журнал как текст — для скачивания файла (FR-OPS-02) */
   logText(id: string): Promise<string>
@@ -457,6 +459,16 @@ export function createHttpApi(): SbxApi {
         client.POST('/api/v1/operations/{op_id}/cancel', {
           ...REQUEST_INIT,
           params: { path: { op_id: id } },
+        }),
+      )
+    },
+
+    async repeatOperation(id, confirmName) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/operations/{op_id}/repeat', {
+          ...REQUEST_INIT,
+          params: { path: { op_id: id } },
+          body: { confirmName: confirmName ?? null },
         }),
       )
     },

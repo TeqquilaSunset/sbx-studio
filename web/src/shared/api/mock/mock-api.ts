@@ -114,8 +114,8 @@ function seedSettings(): Settings {
     currentLibrary: 'lib-1a2b3c4d',
     workspacesRoot: null,
     serverPort: 0,
-    logging: { level: 'info', retentionDays: 14 },
     shell: { autostart: false, closeToTray: true },
+    logging: { level: 'info', retentionDays: 14, maxOperations: 200 },
     hiddenHosts: [],
     advancedMode: false,
     demo: false,
@@ -251,6 +251,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
     status: 'succeeded',
     title: { code: 'op.image.render', params: { name: 'nginx-base:1.0' } },
     object: 'nginx-base:1.0',
+    params: { name: 'nginx-base:1.0' },
     queueClass: 'build',
     createdAt: minutesAgo(125),
     startedAt: okStarted,
@@ -280,6 +281,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
     status: 'failed',
     title: { code: 'op.image.validate', params: { name: 'alpine-tools:0.3' } },
     object: 'alpine-tools:0.3',
+    params: { name: 'alpine-tools:0.3' },
     queueClass: 'build',
     createdAt: minutesAgo(66),
     startedAt: failStarted,
@@ -321,6 +323,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
     status: 'running',
     title: { code: 'op.library.check' },
     object: null,
+    params: {},
     queueClass: 'library',
     createdAt: minutesAgo(4),
     startedAt: longStarted,
@@ -409,6 +412,7 @@ export class MockEventsConnection implements EventsConnection {
 
 const cloneOp = (op: Operation): Operation => ({
   ...op,
+  params: op.params == null ? op.params : structuredClone(op.params),
   steps: (op.steps ?? []).map((step) => ({ ...step })),
   progress: op.progress ? { ...op.progress } : null,
 })
@@ -842,6 +846,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   })
 
   let mockBuildSeq = 0
+  let mockRepeatSeq = 0
   const createBuildOperation = (imageId: string): Operation => {
     mockBuildSeq += 1
     const startedAt = iso(new Date())
@@ -887,6 +892,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       status: 'succeeded',
       title: { code: 'op.image.build', params: { name: imageId } },
       object: imageId,
+      params: { name: imageId },
       queueClass: 'build',
       createdAt: startedAt,
       startedAt,
@@ -1409,6 +1415,76 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         })
       }, CANCEL_GRACE_MS)
       return cloneOp(entry.op)
+    },
+
+    async repeatOperation(id, confirmName) {
+      const entry = store.get(id)
+      if (!entry) {
+        throw new ApiError(404, {
+          code: 'operation.not_found',
+          params: { id },
+          technical: `mock: unknown operation ${id}`,
+          details: [],
+          hints: [],
+          output: '',
+        })
+      }
+      const previous = entry.op
+      if (previous.params == null) {
+        throw new ApiError(409, {
+          code: 'operation.not_repeatable',
+          params: { type: previous.type },
+          technical: 'mock: operation is not repeatable',
+          details: [],
+          hints: ['operation.hint.not_repeatable'],
+          output: '',
+        })
+      }
+      if (
+        previous.type === 'sandbox.remove' &&
+        (confirmName ?? null) !== (previous.object ?? null)
+      ) {
+        throw new ApiError(409, {
+          code: 'operation.repeat_confirm_required',
+          params: { name: previous.object ?? '' },
+          technical: 'mock: confirmation name is required',
+          details: [],
+          hints: [],
+          output: '',
+        })
+      }
+      mockRepeatSeq += 1
+      const now = new Date().toISOString()
+      const repeated: Operation = {
+        ...cloneOp(previous),
+        id: `op-repeat-${mockRepeatSeq}`,
+        status: 'succeeded',
+        createdAt: now,
+        startedAt: now,
+        finishedAt: now,
+        steps: (previous.steps ?? []).map((step) => ({
+          ...step,
+          title: { ...step.title },
+          detail: { ...(step.detail ?? {}) },
+          status: 'succeeded',
+          startedAt: now,
+          finishedAt: now,
+        })),
+        progress: null,
+        cancellable: false,
+        logSize: 0,
+        logLines: 0,
+        error: null,
+      }
+      store.set(repeated.id, {
+        op: cloneOp(repeated),
+        lines: [],
+        streaming: false,
+      })
+      connection?.emit('op.updated', repeated.id, {
+        operation: cloneOp(repeated),
+      })
+      return cloneOp(repeated)
     },
 
     async logPage(id, from, limit = 1000) {

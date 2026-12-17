@@ -72,6 +72,8 @@ class Operation(CamelModel):
     status: OperationStatus
     title: Localized
     object: str | None = None
+    # Параметры для повтора (JSON без секретов); None — операцию повторять нельзя.
+    params: Params | None = None
     queue_class: str | None = None
     created_at: UtcDateTime
     started_at: UtcDateTime | None = None

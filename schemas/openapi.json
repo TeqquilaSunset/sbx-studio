@@ -424,6 +424,63 @@
         }
       }
     },
+    "/api/v1/operations/{op_id}/repeat": {
+      "post": {
+        "summary": "Repeat Operation",
+        "description": "Повтор операции с теми же параметрами (FR-OPS-05).\n\nОперации без параметров и типы вне реестра — 409 `operation.not_repeatable`;\nудаление песочницы без подтверждения имени — 409 `operation.repeat_confirm_required`.",
+        "operationId": "repeat_operation_api_v1_operations__op_id__repeat_post",
+        "parameters": [
+          {
+            "name": "op_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Op Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RepeatBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "summary": "List Libraries",
@@ -3294,95 +3351,6 @@
         }
       }
     },
-    "/api/v1/tars/{name}/copy": {
-      "post": {
-        "summary": "Copy Tar",
-        "description": "Подать операцию копирования тара в папку с проверкой суммы.",
-        "operationId": "copy_tar_api_v1_tars__name__copy_post",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Name"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TarCopyBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Operation"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/tars/publish": {
-      "post": {
-        "summary": "Publish Tars",
-        "description": "Подать операцию публикации релиза GitHub.",
-        "operationId": "publish_tars_api_v1_tars_publish_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TarPublishBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Operation"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/tars": {
       "get": {
         "summary": "List Tars",
@@ -3399,65 +3367,6 @@
                   },
                   "type": "array",
                   "title": "Response List Tars Api V1 Tars Get"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/release/status": {
-      "get": {
-        "summary": "Release Status",
-        "description": "Наличие `gh` и вход в GitHub; сети не требует.",
-        "operationId": "release_status_api_v1_release_status_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReleaseStatus"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/images/{image_id}/kit/zip": {
-      "post": {
-        "summary": "Zip Kit",
-        "description": "Упаковать каталог кита образа в zip в папке раздачи.",
-        "operationId": "zip_kit_api_v1_images__image_id__kit_zip_post",
-        "parameters": [
-          {
-            "name": "image_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Image Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KitZipView"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3754,141 +3663,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PasswordInfo"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/profiles/{profile_id}/shortcut": {
-      "post": {
-        "summary": "Create Profile Shortcut",
-        "operationId": "create_profile_shortcut_api_v1_profiles__profile_id__shortcut_post",
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ShortcutCreateBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShortcutInfo"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "summary": "Delete Profile Shortcut",
-        "operationId": "delete_profile_shortcut_api_v1_profiles__profile_id__shortcut_delete",
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          },
-          {
-            "name": "location",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "enum": [
-                "desktop",
-                "start_menu"
-              ],
-              "type": "string",
-              "title": "Location"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/profiles/{profile_id}/shortcuts": {
-      "get": {
-        "summary": "List Profile Shortcuts",
-        "operationId": "list_profile_shortcuts_api_v1_profiles__profile_id__shortcuts_get",
-        "parameters": [
-          {
-            "name": "profile_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Profile Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ShortcutInfo"
-                  },
-                  "title": "Response List Profile Shortcuts Api V1 Profiles  Profile Id  Shortcuts Get"
                 }
               }
             }
@@ -5530,59 +5304,6 @@
         "description": "Одна подробность ошибки: где и что не так.\n\nПользовательский текст интерфейс собирает по `code` и `params`; `hint` —\nкод подсказки из того же словаря. Свободный текст в подробности не пишется:\nпояснение разработчику принадлежит `technical` тела ошибки."
       },
       "JsonValue": {},
-      "KitZipView": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "path": {
-            "type": "string",
-            "title": "Path"
-          },
-          "size": {
-            "type": "integer",
-            "title": "Size"
-          },
-          "sha256": {
-            "type": "string",
-            "title": "Sha256"
-          },
-          "createdAt": {
-            "type": "string",
-            "title": "Createdat"
-          },
-          "image": {
-            "type": "string",
-            "title": "Image"
-          },
-          "version": {
-            "type": "string",
-            "title": "Version"
-          },
-          "files": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Files"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "path",
-          "size",
-          "sha256",
-          "createdAt",
-          "image",
-          "version",
-          "files"
-        ],
-        "title": "KitZipView",
-        "description": "Архив кита образа в папке раздачи (T-3.5.3, FR-DST-06)."
-      },
       "LibraryCreateRequest": {
         "properties": {
           "path": {
@@ -5777,11 +5498,19 @@
             "minimum": 1.0,
             "title": "Retentiondays",
             "default": 30
+          },
+          "maxOperations": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 10.0,
+            "title": "Maxoperations",
+            "default": 200
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "LoggingSettings"
+        "title": "LoggingSettings",
+        "description": "Настройки журнала: уровень, срок хранения записей и журналов, число операций.\n\nСрок хранения истории и число терминальных операций в памяти берутся отсюда\nпри старте и применяются при смене настроек (NFR-OBS-02, FR-OPS-07, FR-APP-05)."
       },
       "LoginInputBody": {
         "properties": {
@@ -6091,6 +5820,16 @@
               }
             ],
             "title": "Object"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Params"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "queueClass": {
             "anyOf": [
@@ -7265,17 +7004,9 @@
         "title": "ReleaseEntry",
         "description": "Выпуск в списке выбора интерфейса."
       },
-      "ReleaseStatus": {
+      "RepeatBody": {
         "properties": {
-          "available": {
-            "type": "boolean",
-            "title": "Available"
-          },
-          "loggedIn": {
-            "type": "boolean",
-            "title": "Loggedin"
-          },
-          "account": {
+          "confirmName": {
             "anyOf": [
               {
                 "type": "string"
@@ -7284,18 +7015,13 @@
                 "type": "null"
               }
             ],
-            "title": "Account"
+            "title": "Confirmname"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "available",
-          "loggedIn",
-          "account"
-        ],
-        "title": "ReleaseStatus",
-        "description": "Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2)."
+        "title": "RepeatBody",
+        "description": "Тело повтора операции: подтверждение имени для удаления песочницы."
       },
       "RuleCreateRequest": {
         "properties": {
@@ -8535,14 +8261,8 @@
             "$ref": "#/components/schemas/LoggingSettings",
             "default": {
               "level": "info",
-              "retentionDays": 30
-            }
-          },
-          "shell": {
-            "$ref": "#/components/schemas/ShellSettings",
-            "default": {
-              "autostart": false,
-              "closeToTray": true
+              "retentionDays": 30,
+              "maxOperations": 200
             }
           },
           "hiddenHosts": {
@@ -8684,16 +8404,6 @@
               }
             ]
           },
-          "shell": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ShellSettings"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "hiddenHosts": {
             "anyOf": [
               {
@@ -8749,64 +8459,6 @@
         "type": "object",
         "title": "SettingsPatch",
         "description": "Частичное обновление настроек; неизвестные поля отклоняются."
-      },
-      "ShellSettings": {
-        "properties": {
-          "autostart": {
-            "type": "boolean",
-            "title": "Autostart",
-            "default": false
-          },
-          "closeToTray": {
-            "type": "boolean",
-            "title": "Closetotray",
-            "default": true
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "ShellSettings",
-        "description": "Настройки оболочки для рабочего стола (FR-PRF-10): автозапуск и сворачивание в трей."
-      },
-      "ShortcutCreateBody": {
-        "properties": {
-          "location": {
-            "$ref": "#/components/schemas/ShortcutLocation"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "location"
-        ],
-        "title": "ShortcutCreateBody",
-        "description": "Тело создания ярлыка: место."
-      },
-      "ShortcutInfo": {
-        "properties": {
-          "location": {
-            "$ref": "#/components/schemas/ShortcutLocation"
-          },
-          "path": {
-            "type": "string",
-            "title": "Path"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "location",
-          "path"
-        ],
-        "title": "ShortcutInfo",
-        "description": "Ярлык профиля: место и путь файла."
-      },
-      "ShortcutLocation": {
-        "type": "string",
-        "enum": [
-          "desktop",
-          "start_menu"
-        ]
       },
       "SkillsMode": {
         "type": "string",
@@ -8952,27 +8604,6 @@
         "title": "SystemStatus",
         "description": "Состояние ядра для каркаса интерфейса (FR-APP-04)."
       },
-      "TarCopyBody": {
-        "properties": {
-          "destination": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Destination"
-          },
-          "confirmed": {
-            "type": "boolean",
-            "title": "Confirmed",
-            "default": false
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "destination"
-        ],
-        "title": "TarCopyBody",
-        "description": "Тело POST копирования тара: папка назначения и подтверждение облачной папки."
-      },
       "TarPassport": {
         "properties": {
           "schema": {
@@ -9109,60 +8740,6 @@
         ],
         "title": "TarPassport",
         "description": "Паспорт выпуска тара (5.9.1); значений ключей в нём нет."
-      },
-      "TarPublishBody": {
-        "properties": {
-          "names": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Names"
-          },
-          "repository": {
-            "type": "string",
-            "title": "Repository"
-          },
-          "tag": {
-            "type": "string",
-            "title": "Tag"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "default": ""
-          },
-          "notes": {
-            "type": "string",
-            "title": "Notes",
-            "default": ""
-          },
-          "replace": {
-            "type": "boolean",
-            "title": "Replace",
-            "default": false
-          },
-          "confirmedTag": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirmedtag"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "names",
-          "repository",
-          "tag"
-        ],
-        "title": "TarPublishBody",
-        "description": "Тело POST публикации релиза GitHub: тары, репозиторий, тег и перезапись тега."
       },
       "TarView": {
         "properties": {

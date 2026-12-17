@@ -219,6 +219,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/{op_id}/repeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repeat Operation
+         * @description Повтор операции с теми же параметрами (FR-OPS-05).
+         *
+         *     Операции без параметров и типы вне реестра — 409 `operation.not_repeatable`;
+         *     удаление песочницы без подтверждения имени — 409 `operation.repeat_confirm_required`.
+         */
+        post: operations["repeat_operation_api_v1_operations__op_id__repeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries": {
         parameters: {
             query?: never;
@@ -1382,46 +1405,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/tars/{name}/copy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Copy Tar
-         * @description Подать операцию копирования тара в папку с проверкой суммы.
-         */
-        post: operations["copy_tar_api_v1_tars__name__copy_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/tars/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Publish Tars
-         * @description Подать операцию публикации релиза GitHub.
-         */
-        post: operations["publish_tars_api_v1_tars_publish_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/tars": {
         parameters: {
             query?: never;
@@ -1436,46 +1419,6 @@ export interface paths {
         get: operations["list_tars_api_v1_tars_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/release/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Release Status
-         * @description Наличие `gh` и вход в GitHub; сети не требует.
-         */
-        get: operations["release_status_api_v1_release_status_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/images/{image_id}/kit/zip": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Zip Kit
-         * @description Упаковать каталог кита образа в zip в папке раздачи.
-         */
-        post: operations["zip_kit_api_v1_images__image_id__kit_zip_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1548,41 +1491,6 @@ export interface paths {
         put?: never;
         /** Replace Password */
         post: operations["replace_password_api_v1_profiles__profile_id__password_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/profiles/{profile_id}/shortcut": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Profile Shortcut */
-        post: operations["create_profile_shortcut_api_v1_profiles__profile_id__shortcut_post"];
-        /** Delete Profile Shortcut */
-        delete: operations["delete_profile_shortcut_api_v1_profiles__profile_id__shortcut_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/profiles/{profile_id}/shortcuts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Profile Shortcuts */
-        get: operations["list_profile_shortcuts_api_v1_profiles__profile_id__shortcuts_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2264,28 +2172,6 @@ export interface components {
         };
         JsonValue: unknown;
         /**
-         * KitZipView
-         * @description Архив кита образа в папке раздачи (T-3.5.3, FR-DST-06).
-         */
-        KitZipView: {
-            /** Name */
-            name: string;
-            /** Path */
-            path: string;
-            /** Size */
-            size: number;
-            /** Sha256 */
-            sha256: string;
-            /** Createdat */
-            createdAt: string;
-            /** Image */
-            image: string;
-            /** Version */
-            version: string;
-            /** Files */
-            files: string[];
-        };
-        /**
          * LibraryCreateRequest
          * @description Тело POST /libraries: путь и признак «создать со стартовым набором».
          */
@@ -2365,7 +2251,13 @@ export interface components {
             /** Lastseen */
             lastSeen: string;
         };
-        /** LoggingSettings */
+        /**
+         * LoggingSettings
+         * @description Настройки журнала: уровень, срок хранения записей и журналов, число операций.
+         *
+         *     Срок хранения истории и число терминальных операций в памяти берутся отсюда
+         *     при старте и применяются при смене настроек (NFR-OBS-02, FR-OPS-07, FR-APP-05).
+         */
         LoggingSettings: {
             /**
              * Level
@@ -2378,6 +2270,11 @@ export interface components {
              * @default 30
              */
             retentionDays: number;
+            /**
+             * Maxoperations
+             * @default 200
+             */
+            maxOperations: number;
         };
         /**
          * LoginInputBody
@@ -2513,6 +2410,7 @@ export interface components {
             title: components["schemas"]["Localized"];
             /** Object */
             object?: string | null;
+            params?: components["schemas"]["Params"] | null;
             /** Queueclass */
             queueClass?: string | null;
             /** Createdat */
@@ -2986,16 +2884,12 @@ export interface components {
             default: boolean;
         };
         /**
-         * ReleaseStatus
-         * @description Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2).
+         * RepeatBody
+         * @description Тело повтора операции: подтверждение имени для удаления песочницы.
          */
-        ReleaseStatus: {
-            /** Available */
-            available: boolean;
-            /** Loggedin */
-            loggedIn: boolean;
-            /** Account */
-            account: string | null;
+        RepeatBody: {
+            /** Confirmname */
+            confirmName?: string | null;
         };
         /**
          * RuleCreateRequest
@@ -3452,17 +3346,11 @@ export interface components {
             /**
              * @default {
              *       "level": "info",
-             *       "retentionDays": 30
+             *       "retentionDays": 30,
+             *       "maxOperations": 200
              *     }
              */
             logging: components["schemas"]["LoggingSettings"];
-            /**
-             * @default {
-             *       "autostart": false,
-             *       "closeToTray": true
-             *     }
-             */
-            shell: components["schemas"]["ShellSettings"];
             /** Hiddenhosts */
             hiddenHosts?: string[];
             /**
@@ -3500,7 +3388,6 @@ export interface components {
             /** Serverport */
             serverPort?: number | null;
             logging?: components["schemas"]["LoggingSettings"] | null;
-            shell?: components["schemas"]["ShellSettings"] | null;
             /** Hiddenhosts */
             hiddenHosts?: string[] | null;
             /** Advancedmode */
@@ -3512,40 +3399,6 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
         };
-        /**
-         * ShellSettings
-         * @description Настройки оболочки для рабочего стола (FR-PRF-10): автозапуск и сворачивание в трей.
-         */
-        ShellSettings: {
-            /**
-             * Autostart
-             * @default false
-             */
-            autostart: boolean;
-            /**
-             * Closetotray
-             * @default true
-             */
-            closeToTray: boolean;
-        };
-        /**
-         * ShortcutCreateBody
-         * @description Тело создания ярлыка: место.
-         */
-        ShortcutCreateBody: {
-            location: components["schemas"]["ShortcutLocation"];
-        };
-        /**
-         * ShortcutInfo
-         * @description Ярлык профиля: место и путь файла.
-         */
-        ShortcutInfo: {
-            location: components["schemas"]["ShortcutLocation"];
-            /** Path */
-            path: string;
-        };
-        /** @enum {string} */
-        ShortcutLocation: "desktop" | "start_menu";
         /** @enum {string} */
         SkillsMode: "off" | "readonly" | "readwrite";
         /**
@@ -3602,19 +3455,6 @@ export interface components {
             devOrigin?: string | null;
         };
         /**
-         * TarCopyBody
-         * @description Тело POST копирования тара: папка назначения и подтверждение облачной папки.
-         */
-        TarCopyBody: {
-            /** Destination */
-            destination: string;
-            /**
-             * Confirmed
-             * @default false
-             */
-            confirmed: boolean;
-        };
-        /**
          * TarPassport
          * @description Паспорт выпуска тара (5.9.1); значений ключей в нём нет.
          */
@@ -3655,35 +3495,6 @@ export interface components {
             template: string;
             /** Tar */
             tar: string;
-        };
-        /**
-         * TarPublishBody
-         * @description Тело POST публикации релиза GitHub: тары, репозиторий, тег и перезапись тега.
-         */
-        TarPublishBody: {
-            /** Names */
-            names: string[];
-            /** Repository */
-            repository: string;
-            /** Tag */
-            tag: string;
-            /**
-             * Title
-             * @default
-             */
-            title: string;
-            /**
-             * Notes
-             * @default
-             */
-            notes: string;
-            /**
-             * Replace
-             * @default false
-             */
-            replace: boolean;
-            /** Confirmedtag */
-            confirmedTag?: string | null;
         };
         /**
          * TarView
@@ -4172,6 +3983,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repeat_operation_api_v1_operations__op_id__repeat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                op_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RepeatBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6437,74 +6283,6 @@ export interface operations {
             };
         };
     };
-    copy_tar_api_v1_tars__name__copy_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TarCopyBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Operation"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    publish_tars_api_v1_tars_publish_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TarPublishBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Operation"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_tars_api_v1_tars_get: {
         parameters: {
             query?: never;
@@ -6521,57 +6299,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TarView"][];
-                };
-            };
-        };
-    };
-    release_status_api_v1_release_status_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReleaseStatus"];
-                };
-            };
-        };
-    };
-    zip_kit_api_v1_images__image_id__kit_zip_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                image_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["KitZipView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6808,103 +6535,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasswordInfo"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_profile_shortcut_api_v1_profiles__profile_id__shortcut_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profile_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ShortcutCreateBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShortcutInfo"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_profile_shortcut_api_v1_profiles__profile_id__shortcut_delete: {
-        parameters: {
-            query: {
-                location: "desktop" | "start_menu";
-            };
-            header?: never;
-            path: {
-                profile_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_profile_shortcuts_api_v1_profiles__profile_id__shortcuts_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profile_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShortcutInfo"][];
                 };
             };
             /** @description Validation Error */

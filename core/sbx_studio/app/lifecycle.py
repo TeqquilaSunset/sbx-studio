@@ -26,7 +26,7 @@ from sbx_studio.api.security import SecurityPolicy
 from sbx_studio.app.auth import TICKET_TTL_SEC, AuthService, new_token
 from sbx_studio.app.composition import Composition
 from sbx_studio.app.config import BOOTSTRAP_ENV, LOOPBACK_HOST, AppConfig
-from sbx_studio.app.logging_setup import setup_app_logging
+from sbx_studio.app.logging_setup import cleanup_rotated, log_level, setup_app_logging
 from sbx_studio.app.paths import AppPaths
 from sbx_studio.app.state import AppState
 from sbx_studio.platform.instance import InstanceLock
@@ -45,8 +45,6 @@ EXIT_GRACE_SEC = 2
 # Предел остановки служб композиции: вместе с грациозным остановом — меньше 5 с.
 EXIT_SHUTDOWN_SEC = 2.5
 PARENT_POLL_SEC = 2.0
-
-_LOG_LEVELS = {"debug": 10, "info": 20, "warning": 30, "error": 40}
 
 
 class InstanceInfo(CamelModel):
@@ -116,7 +114,8 @@ def _run(
     bootstrap = _resolve_bootstrap(paths)
     auth = AuthService(bootstrap, scrubber=scrubber)
     settings = SettingsStore(paths.settings_file)
-    setup_app_logging(paths.app_log_file, scrubber, level=_log_level(settings))
+    setup_app_logging(paths.app_log_file, scrubber, level=log_level(settings))
+    cleanup_rotated(paths.app_log_file, settings.data.logging.retention_days)
 
     # Порт: аргумент запуска, иначе настройка, иначе свободный (10.3.2).
     sock = _bind_loopback(config.port or settings.data.server_port or 0)
@@ -359,7 +358,3 @@ def _resolve_bootstrap(paths: AppPaths) -> str:
     token = new_token()
     atomic_write_bytes(token_file, token.encode("ascii"))
     return token
-
-
-def _log_level(settings: SettingsStore) -> int:
-    return _LOG_LEVELS.get(settings.data.logging.level, logging.INFO)

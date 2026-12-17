@@ -11,6 +11,7 @@ import { useSettings } from '@/shared/api/queries'
 import { AppearanceSection } from '@/features/settings/AppearanceSection'
 import { AdvancedSection } from '@/features/settings/AdvancedSection'
 import { LibrariesSection } from '@/features/settings/LibrariesSection'
+import { LoggingSection } from '@/features/settings/LoggingSection'
 import { PortSection } from '@/features/settings/PortSection'
 import { ShellSection } from '@/features/settings/ShellSection'
 import { WorkspacesSection } from '@/features/settings/WorkspacesSection'
@@ -41,6 +42,7 @@ export function SettingsPage() {
           <PortSection settings={settings.data} />
           <ShellSection settings={settings.data} />
           <AdvancedSection settings={settings.data} />
+          <LoggingSection settings={settings.data} />
           <OnboardingWizardButton label={t('onboardingWizard')} />
         </div>
       )}

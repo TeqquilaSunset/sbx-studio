@@ -92,6 +92,11 @@ describe('HTTP-клиент: заголовок состояния на мути
       '/operations/op-1/cancel',
     ],
     [
+      'repeatOperation: POST /operations/{id}/repeat',
+      () => api().repeatOperation('op-1', 'demo'),
+      '/operations/op-1/repeat',
+    ],
+    [
       'createOrAttachLibrary: POST /libraries',
       () => api().createOrAttachLibrary({ path: 'C:/lib', create: true }),
       '/libraries',
