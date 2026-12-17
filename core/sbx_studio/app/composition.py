@@ -34,6 +34,7 @@ from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.sandboxes import sandbox_summaries_json
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
+from sbx_studio.app.alerts_part import build_alerts_part
 from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.certificates_part import build_certificates_part
 from sbx_studio.app.demo import (
@@ -541,6 +542,17 @@ def compose(
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     providers = build_providers_part(engine=engine, client=client, library=library)
 
+    # Часть «Оповещения обзора» (T-3.6.13, FR-DASH-04): состояние образов, профили,
+    # ключи провайдеров, сертификаты, сборочные песочницы — одним маршрутом.
+    alerts = build_alerts_part(
+        data_dir=state.config.data_dir,
+        library=library,
+        client=client,
+        divergence=image_actions.actions.divergence,
+        provider_views=providers.service.views,
+        engine=engine,
+    )
+
     # Часть «Запуск профиля» (пакет 2.4): операция profile.launch.
     launch = build_launch_part(
         state,
@@ -679,6 +691,7 @@ def compose(
             providers.router,
             image_actions.router,
             image_actions.actions,
+            alerts.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -951,10 +964,11 @@ def _versioned_routers(
     providers: APIRouter,
     image_actions_router: APIRouter,
     image_actions: ImageActions,
+    alerts: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
-    профили и запуск профиля.
+    профили, запуск профиля, провайдеры и оповещения обзора.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -1001,4 +1015,6 @@ def _versioned_routers(
     versioned.include_router(launch, prefix=API_VERSION_PREFIX)
     # Часть «Провайдеры»: список, активный провайдер песочницы, переключение.
     versioned.include_router(providers, prefix=API_VERSION_PREFIX)
+    # Часть «Оповещения обзора»: сводка для блока «Требует внимания».
+    versioned.include_router(alerts, prefix=API_VERSION_PREFIX)
     return [versioned]

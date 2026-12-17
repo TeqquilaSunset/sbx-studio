@@ -5275,6 +5275,24 @@
           }
         }
       }
+    },
+    "/api/v1/alerts": {
+      "get": {
+        "summary": "Read Alerts",
+        "operationId": "read_alerts_api_v1_alerts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertsView"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5358,6 +5376,100 @@
         ],
         "title": "AgentLog",
         "description": "Хвост журнала сервера агента OpenCode."
+      },
+      "Alert": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AlertKind"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AlertSeverity"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Localized"
+          },
+          "action": {
+            "$ref": "#/components/schemas/AlertAction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "severity",
+          "message",
+          "action"
+        ],
+        "title": "Alert",
+        "description": "Одно оповещение обзора (FR-DASH-04): вид, важность, текст кодом и действие."
+      },
+      "AlertAction": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "params": {
+            "$ref": "#/components/schemas/Params"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "params"
+        ],
+        "title": "AlertAction",
+        "description": "Куда ведёт оповещение: стабильный код и параметры; маршрут знает интерфейс."
+      },
+      "AlertKind": {
+        "type": "string",
+        "enum": [
+          "profile_without_artifact",
+          "image_outdated",
+          "provider_key_missing",
+          "certificate_expiring",
+          "certificate_expired",
+          "build_sandbox_left"
+        ]
+      },
+      "AlertSeverity": {
+        "type": "string",
+        "enum": [
+          "warn",
+          "fail"
+        ]
+      },
+      "AlertsView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "unchecked": {
+            "items": {
+              "$ref": "#/components/schemas/AlertKind"
+            },
+            "type": "array",
+            "title": "Unchecked"
+          },
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "unchecked",
+          "checkedAt"
+        ],
+        "title": "AlertsView",
+        "description": "Оповещения обзора: строки, непроверенные виды и момент расчёта."
       },
       "BrowseEntry": {
         "properties": {

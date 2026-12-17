@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +17,7 @@ from sbx_studio.library.service import LibraryService
 from sbx_studio.pipeline.models import BuildReport
 from sbx_studio.render.ports import CertificateSource, GroupSource, ProviderSource
 from sbx_studio.render.sources import SourceInputs, hash_model, source_inputs
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.store.settings import SettingsStore
 
 
@@ -96,9 +97,10 @@ class Harness:
         self.profile_calls: list[tuple[str, str]] = []
         self.tar_calls: list[tuple[str, str]] = []
         self.tar_failure: Exception | None = None
+        self.inputs_error: Exception | None = None
         self.actions = ImageActions(
             self.library,
-            current_inputs=lambda name: current_inputs(self.library, name),
+            current_inputs=self._current_inputs,
             report_reader=lambda name: self.reports.get(name),
             profiles_using=lambda name: list(self.profiles),
             sandboxes_using=lambda name, version: list(self.sandboxes),
@@ -107,6 +109,11 @@ class Harness:
             rename_profile_image=self.rename_profile_image,
             rename_tars=self.rename_tars,
         )
+
+    def _current_inputs(self, name: str) -> SourceInputs:
+        if self.inputs_error is not None:
+            raise self.inputs_error
+        return current_inputs(self.library, name)
 
     def rename_profile_image(self, old: str, new: str) -> int:
         self.profile_calls.append((old, new))
@@ -361,6 +368,72 @@ def test_delete_failure_is_coded(harness: Harness, monkeypatch: pytest.MonkeyPat
         harness.actions.delete("demo")
     assert caught.value.body.code == "image.delete_failed"
     assert caught.value.body.params == {"name": "demo"}
+
+
+# --- расхождение состава (divergence) ----------------------------------------
+
+
+def test_divergence_false_without_report_or_source_inputs(harness: Harness) -> None:
+    assert harness.actions.divergence("demo") == (False, [])
+
+    harness.reports["demo"] = make_report(inputs=None)
+    assert harness.actions.divergence("demo") == (False, [])
+
+    harness.reports["demo"] = make_report(inputs=current_inputs(harness.library, "demo"))
+    assert harness.actions.divergence("demo") == (False, [])
+
+
+def test_divergence_reports_changed_inputs_like_state(harness: Harness) -> None:
+    inputs = current_inputs(harness.library, "demo")
+    harness.reports["demo"] = make_report(inputs=inputs)
+
+    bound = harness.library.current()
+    document = bound.read_document("image", "demo")
+    data = document.document_json()
+    data["title"] = "Demo переименованная"
+    bound.write_document("image", "demo", data, document.hash)
+
+    assert harness.actions.divergence("demo") == (True, ["image"])
+    state = harness.actions.state("demo")
+    assert state.outdated is True
+    assert state.changed_inputs == ["image"]
+
+    group = bound.read_document("group", "opencode")
+    group_data = group.document_json()
+    group_data["title"] = "OpenCode обновлённая"
+    bound.write_document("group", "opencode", group_data, group.hash)
+
+    assert harness.actions.divergence("demo") == (True, ["image", "group.opencode"])
+    assert harness.actions.state("demo").outdated is True
+    assert harness.actions.state("demo").changed_inputs == ["image", "group.opencode"]
+
+
+def test_divergence_unavailable_inputs_is_outdated_with_warning(
+    harness: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    inputs = current_inputs(harness.library, "demo")
+    harness.reports["demo"] = make_report(inputs=inputs)
+    harness.inputs_error = CodeError(ErrorBody(code="render.source_failed"))
+
+    with caplog.at_level(logging.WARNING, logger="sbx_studio.library.image_actions"):
+        assert harness.actions.divergence("demo") == (True, [])
+        state = harness.actions.state("demo")
+
+    assert state.outdated is True
+    assert state.changed_inputs == []
+    assert any(
+        "source inputs of image demo are unavailable: render.source_failed" in record.getMessage()
+        for record in caplog.records
+    )
+
+    caplog.clear()
+    harness.inputs_error = RuntimeError("hash failed")
+    with caplog.at_level(logging.WARNING, logger="sbx_studio.library.image_actions"):
+        assert harness.actions.divergence("demo") == (True, [])
+    assert any(
+        "source inputs of image demo are unavailable: RuntimeError" in record.getMessage()
+        for record in caplog.records
+    )
 
 
 def test_state_hash_equality_uses_render_hash() -> None:

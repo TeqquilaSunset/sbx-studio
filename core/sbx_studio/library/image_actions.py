@@ -84,24 +84,31 @@ class ImageActions:
 
     # --- состояние -----------------------------------------------------------
 
+    def divergence(self, image_id: str) -> tuple[bool, list[str]]:
+        """Разошёлся ли состав образа с отчётом сборки: (изменён, что изменилось).
+
+        Не собран или в отчёте нет ``sourceInputs`` — ``(False, [])``; текущие хеши
+        недоступны — ``(True, [])`` с предупреждением в журнал (как в ``state``).
+        """
+        report = self._report_reader(image_id)
+        if report is None or report.source_inputs is None:
+            return False, []
+        try:
+            current = self._current_inputs(image_id)
+        except Exception as error:
+            code = error.body.code if isinstance(error, CodeError) else type(error).__name__
+            _logger.warning("source inputs of image %s are unavailable: %s", image_id, code)
+            return True, []
+        changed = _changed_inputs(report.source_inputs, current)
+        return bool(changed), changed
+
     def state(self, image_id: str) -> ImageState:
         """Состояние образа: отчёт, расхождение состава и ссылки."""
         library = self._library.current()
         document = _require_image(library, image_id)
         image = cast(Image, document.model)
         report = self._report_reader(image_id)
-        changed_inputs: list[str] = []
-        outdated = False
-        if report is not None and report.source_inputs is not None:
-            try:
-                current = self._current_inputs(image_id)
-            except Exception as error:
-                code = error.body.code if isinstance(error, CodeError) else type(error).__name__
-                _logger.warning("source inputs of image %s are unavailable: %s", image_id, code)
-                outdated = True
-            else:
-                changed_inputs = _changed_inputs(report.source_inputs, current)
-                outdated = bool(changed_inputs)
+        outdated, changed_inputs = self.divergence(image_id)
         references = ImageReferences(
             profiles=sorted(self._profiles_using(image_id)),
             sandboxes=sorted(self._sandboxes_using(image_id, image.version)),
