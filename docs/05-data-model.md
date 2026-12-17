@@ -213,7 +213,7 @@ instructions: |
 | `sandbox.resources.cpus`, `.memory` | целое, строка | по умолчанию `sbx` | Ресурсы песочницы |
 | `sandbox.env` | отображение | пусто | Переменные песочницы |
 | `sandbox.ports[]` | `sandbox`, `host` | пусто | Публикация портов на `127.0.0.1` |
-| `sandbox.skills` | `off`, `readonly`, `readwrite` | по умолчанию `sbx` | Доступ к хранилищу навыков |
+| `sandbox.skills` | `off`, `readonly`, `readwrite` | по умолчанию `sbx` | Доступ к хранилищу навыков: передаётся в `sbx create --skills <режим>`; `null` — режим по умолчанию `sbx` (`readonly`) |
 | `sandbox.clone` | логическое | ложь | Режим клона Git (версия «потом», D-26) |
 | `sandbox.ephemeral` | логическое | ложь | Удалить песочницу после сессии |
 | `provider` | строка | из образа | Провайдер этой песочницы |
