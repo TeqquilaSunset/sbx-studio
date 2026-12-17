@@ -177,9 +177,10 @@ export function PublishDialog({
       names: draft.names,
       repository: draft.repository,
       tag: draft.tag,
-      ...(draft.title !== '' ? { title: draft.title } : {}),
-      ...(draft.notes !== '' ? { notes: draft.notes } : {}),
-      ...(replacing ? { replace: true, confirmedTag: confirmTag.trim() } : {}),
+      title: draft.title,
+      notes: draft.notes,
+      replace: replacing,
+      ...(replacing ? { confirmedTag: confirmTag.trim() } : {}),
     }
     publish.mutate(request, {
       onSuccess: (operation) => {

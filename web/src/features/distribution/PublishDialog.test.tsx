@@ -237,6 +237,7 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
         tag: 'vdotnet10-1.0.0',
         title: 'Release 1',
         notes: 'Notes',
+        replace: false,
       })
     })
     const link = await screen.findByRole('link', {
@@ -284,6 +285,9 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
         names: [TAR_DOTNET],
         repository: 'owner/repo',
         tag: 'vdotnet10-1.0.0',
+        title: '',
+        notes: '',
+        replace: false,
       })
     })
 
@@ -320,6 +324,8 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
         names: [TAR_DOTNET],
         repository: 'owner/repo',
         tag: 'vdotnet10-1.0.0',
+        title: '',
+        notes: '',
         replace: true,
         confirmedTag: 'vdotnet10-1.0.0',
       })

@@ -796,6 +796,25 @@ def _param_bool(params: Params, key: str) -> bool:
     return params.get(key) is True
 
 
+def _param_optional_text(params: Params, key: str) -> str | None:
+    value = params.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _param_text_list(params: Params, key: str) -> list[str]:
+    value = params.get(key)
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str)]
+
+
+def _param_text_map(params: Params, key: str) -> dict[str, str]:
+    value = params.get(key)
+    if not isinstance(value, dict):
+        return {}
+    return {name: item for name, item in value.items() if isinstance(item, str)}
+
+
 def _build_repeat_registry(
     *,
     render: RenderGateway,
@@ -820,7 +839,12 @@ def _build_repeat_registry(
         return await render.submit_validate(_param_text(params, "name"))
 
     async def repeat_build(params: Params) -> Operation:
-        return await pipeline.submit_build(_param_text(params, "name"))
+        template = params.get("template")
+        return await pipeline.submit_build(
+            _param_text(params, "name"),
+            template=template if isinstance(template, bool) else True,
+            tool_overrides=_param_text_map(params, "tool_overrides"),
+        )
 
     def repeat_export(params: Params) -> Operation:
         return distribution.submit_export(_param_text(params, "name"))
@@ -830,6 +854,24 @@ def _build_repeat_registry(
 
     def repeat_template_remove(params: Params) -> Operation:
         return distribution.submit_remove(_param_text(params, "reference"))
+
+    def repeat_copy(params: Params) -> Operation:
+        return distribution.submit_copy(
+            _param_text(params, "name"),
+            _param_text(params, "destination"),
+            confirmed=_param_bool(params, "confirmed"),
+        )
+
+    def repeat_publish(params: Params) -> Operation:
+        return distribution.submit_publish(
+            names=_param_text_list(params, "names"),
+            repository=_param_text(params, "repository"),
+            tag=_param_text(params, "tag"),
+            title=_param_text(params, "title"),
+            notes=_param_text(params, "notes"),
+            replace=_param_bool(params, "replace"),
+            confirmed_tag=_param_optional_text(params, "confirmed_tag"),
+        )
 
     def repeat_start(params: Params) -> Operation:
         return sandboxes.submit_start(_param_text(params, "name"))
@@ -862,6 +904,8 @@ def _build_repeat_registry(
     registry.register("image.export", repeat_export)
     registry.register("template.load", repeat_load)
     registry.register("template.remove", repeat_template_remove)
+    registry.register("dist.copy", repeat_copy)
+    registry.register("dist.publish", repeat_publish)
     # Создание песочницы не повторяется: переменные окружения могут содержать секреты,
     # а параметры повтора хранятся в истории в открытом виде.
     registry.register("sandbox.start", repeat_start)

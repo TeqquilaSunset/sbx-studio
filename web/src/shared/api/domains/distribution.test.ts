@@ -74,12 +74,19 @@ describe('createMockDistributionApi', () => {
       () => dist.removeTemplate('docker.io/library/demo:1.0.0'),
       () => dist.exportImage('demo'),
       () => dist.importTemplate('C:/tmp/demo-1.0.0.tar'),
-      () => dist.copyTar('demo-1.0.0.tar', { destination: 'C:/dist' }),
+      () =>
+        dist.copyTar('demo-1.0.0.tar', {
+          destination: 'C:/dist',
+          confirmed: false,
+        }),
       () =>
         dist.publishTars({
           names: ['demo-1.0.0.tar'],
           repository: 'owner/repo',
           tag: 'vdemo-1.0.0',
+          title: '',
+          notes: '',
+          replace: false,
         }),
       () => dist.zipKit('demo'),
     ]

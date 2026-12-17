@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import cast
 from uuid import uuid4
 
+from pydantic import JsonValue
+
 from sbx_studio.distribution import github
 from sbx_studio.distribution.operations import (
     check_copy_conflict,
@@ -333,6 +335,7 @@ class DistributionService:
             type="dist.copy",
             title=Localized(code="op.dist.copy", params={"name": name}),
             object=name,
+            params={"name": name, "destination": destination, "confirmed": confirmed},
         )
 
     def submit_publish(
@@ -383,6 +386,15 @@ class DistributionService:
             type="dist.publish",
             title=Localized(code="op.dist.publish", params={"repository": repository, "tag": tag}),
             object=", ".join(selected),
+            params={
+                "names": cast(list[JsonValue], selected),
+                "repository": repository,
+                "tag": tag,
+                "title": title,
+                "notes": notes,
+                "replace": replace,
+                "confirmed_tag": confirmed_tag,
+            },
         )
 
     def release_status(self) -> ReleaseStatus:

@@ -89,7 +89,10 @@ async def test_render_service_submits_params(tmp_path: Path) -> None:
 
 async def test_pipeline_service_submits_build_params() -> None:
     engine = CaptureEngine()
-    render = SimpleNamespace(ensure_image=lambda name: object())
+    render = SimpleNamespace(
+        ensure_image=lambda name: object(),
+        validate_tool_overrides=lambda name, overrides: None,
+    )
     service = PipelineService(
         engine=cast(Any, engine),
         render=cast(Any, render),
@@ -100,20 +103,35 @@ async def test_pipeline_service_submits_build_params() -> None:
 
     await service.submit_build("demo")
     assert engine.calls[-1]["type"] == "image.build"
-    assert engine.calls[-1]["params"] == {"name": "demo"}
+    assert engine.calls[-1]["params"] == {
+        "name": "demo",
+        "template": True,
+        "tool_overrides": {},
+    }
+
+    await service.submit_build("demo", template=False, tool_overrides={"opencode": "1.2.3"})
+    assert engine.calls[-1]["type"] == "image.build"
+    assert engine.calls[-1]["params"] == {
+        "name": "demo",
+        "template": False,
+        "tool_overrides": {"opencode": "1.2.3"},
+    }
 
 
 def test_distribution_service_submits_params(tmp_path: Path) -> None:
     engine = CaptureEngine()
 
     class Bound:
+        def __init__(self, root: Path) -> None:
+            self.root = root
+
         def read_document(self, kind: str, name: str) -> Any:
             del kind, name
             return SimpleNamespace(model=object())
 
     class Library:
         def current(self) -> Bound:
-            return Bound()
+            return Bound(tmp_path)
 
     service = DistributionService(
         engine=cast(Any, engine),
@@ -134,6 +152,40 @@ def test_distribution_service_submits_params(tmp_path: Path) -> None:
     service.submit_import(path)
     assert engine.calls[-1]["type"] == "template.load"
     assert engine.calls[-1]["params"] == {"path": path}
+
+    dist = tmp_path / ".studio" / "dist"
+    dist.mkdir(parents=True)
+    tar = dist / "demo-1.0.0.tar"
+    tar.write_bytes(b"tar")
+    destination = tmp_path / "out"
+    destination.mkdir()
+    service.submit_copy(tar.name, str(destination), confirmed=True)
+    assert engine.calls[-1]["type"] == "dist.copy"
+    assert engine.calls[-1]["params"] == {
+        "name": tar.name,
+        "destination": str(destination),
+        "confirmed": True,
+    }
+
+    service.submit_publish(
+        names=[tar.name],
+        repository="owner/repo",
+        tag="v1.0.0",
+        title="Demo",
+        notes="Notes",
+        replace=True,
+        confirmed_tag="v1.0.0",
+    )
+    assert engine.calls[-1]["type"] == "dist.publish"
+    assert engine.calls[-1]["params"] == {
+        "names": [tar.name],
+        "repository": "owner/repo",
+        "tag": "v1.0.0",
+        "title": "Demo",
+        "notes": "Notes",
+        "replace": True,
+        "confirmed_tag": "v1.0.0",
+    }
 
 
 def test_sandbox_service_submits_params(tmp_path: Path) -> None:

@@ -65,9 +65,7 @@ export function CopyTarDialog({
     if (destination === null || copyTar.isPending) return
     setError(null)
     setSyncedKind(null)
-    const body: TarCopyBody = confirmed
-      ? { destination, confirmed: true }
-      : { destination }
+    const body: TarCopyBody = { destination, confirmed }
     copyTar.mutate(
       { name: tar.name, body },
       {

@@ -172,7 +172,11 @@ class PipelineService:
             type="image.build",
             title=Localized(code="op.image.build", params={"name": name}),
             object=name,
-            params={"name": name},
+            params={
+                "name": name,
+                "template": template,
+                "tool_overrides": dict(tool_overrides or {}),
+            },
         )
 
     async def submit_check(self, name: str) -> Operation:

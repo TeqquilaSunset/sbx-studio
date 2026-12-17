@@ -303,84 +303,34 @@ export type TemplateImportBody = components['schemas']['TemplateImportBody']
 // Этап 3, первая волна: до регенерации схемы (10.39, 10.40)
 
 /** Тело POST копирования тара в папку (T-3.5.1): папка и подтверждение синхронизируемой папки */
-export interface TarCopyBody {
-  destination: string
-  confirmed?: boolean
-}
+export type TarCopyBody = components['schemas']['TarCopyBody']
 
 /** Тело POST публикации таров в GitHub Release (T-3.5.2) */
-export interface TarPublishBody {
-  names: string[]
-  repository: string
-  tag: string
-  title?: string
-  notes?: string
-  replace?: boolean
-  confirmedTag?: string | null
-}
+export type TarPublishBody = components['schemas']['TarPublishBody']
 
 /** Состояние GitHub CLI для публикации релиза (GET /release/status) */
-export interface ReleaseStatus {
-  available: boolean
-  loggedIn: boolean
-  account: string | null
-}
+export type ReleaseStatus = components['schemas']['ReleaseStatus']
 
 /** Архив кита текущего рендера в папке раздачи (POST /images/{id}/kit/zip, T-3.5.3) */
-export interface KitZipView {
-  name: string
-  path: string
-  size: number
-  sha256: string
-  createdAt: string
-  image: string
-  version: string
-  files: string[]
-}
+export type KitZipView = components['schemas']['KitZipView']
 
 /** Строка истории сборок китов (GET /builds, T-3.5.4/3.5.5) */
-export interface BuildRecord {
-  ref: string
-  image: string | null
-  name: string
-  status: 'completed' | 'error' | 'canceled'
-  startedAt: string | null
-  completedAt: string | null
-  durationSec: number
-  stepsCompleted: number
-  stepsTotal: number
-  stepsCached: number
-}
+export type BuildRecord = components['schemas']['BuildRecord']
 
 /** Материал сборки: источник и его digest */
-export interface BuildMaterial {
-  uri: string
-  digests: string[]
-}
+export type BuildMaterial = components['schemas']['BuildMaterial']
 
 /** Вложение записи сборки: digest и тип содержимого */
-export interface BuildAttachment {
-  digest: string
-  type: string
-}
+export type BuildAttachment = components['schemas']['BuildAttachment']
 
 /** Подробности записи истории сборок (GET /builds/{ref}) */
-export interface BuildRecordDetail extends BuildRecord {
-  platform: string[]
-  materials: BuildMaterial[]
-  attachments: BuildAttachment[]
-  context: string | null
-}
+export type BuildRecordDetail = components['schemas']['BuildRecordDetail']
 
 /** Тело POST экспорта записи сборки в папку */
-export interface BuildExportBody {
-  destination: string
-}
+export type BuildExportBody = components['schemas']['BuildExportBody']
 
 /** Итог экспорта записи сборки: путь сохранённого файла */
-export interface BuildExportResult {
-  path: string
-}
+export type BuildExportResult = components['schemas']['BuildExportOut']
 
 // ——— Профили запуска (T-2.4, FR-PRF-01, FR-PRF-06) ——————————————————
 
@@ -531,56 +481,25 @@ export interface RenderManifest {
 // совпадают с контрактом ядра и не переименовываются.
 
 /** Тело PUT /library/files/source: текст файла и хеш версии, на которой основана правка */
-export interface SourcePutRequest {
-  path: string
-  content: string
-  baseHash?: string | null
-}
+export type SourcePutRequest = components['schemas']['SourcePutRequest']
 
 /** Входы рендера образа в отчёте сборки: документ, группы, провайдер, сертификаты */
-export interface SourceInputs {
-  image: string
-  groups: Record<string, string>
-  provider: { name: string; sha256: string } | null
-  certificates: Record<string, string>
-}
+export type SourceInputs = components['schemas']['SourceInputs']
 
 /** Ссылки на образ из библиотеки и песочниц: профили, песочницы, тары, шаблоны */
-export interface ImageReferences {
-  profiles: string[]
-  sandboxes: string[]
-  tars: string[]
-  templates: string[]
-}
+export type ImageReferences = components['schemas']['ImageReferences']
 
 /** Состояние образа: собран ли, изменён ли после сборки, ссылки и отчёт */
-export interface ImageState {
-  id: string
-  version: string
-  built: boolean
-  outdated: boolean
-  changedInputs: string[]
-  lastBuiltAt: string | null
-  report: BuildReport3 | null
-  references: ImageReferences
-}
+export type ImageState = components['schemas']['ImageState']
 
 /** Тело POST /images/{id}/duplicate: новый идентификатор и необязательный заголовок */
-export interface ImageDuplicateBody {
-  id: string
-  title?: string | null
-}
+export type ImageDuplicateBody = components['schemas']['ImageDuplicateBody']
 
 /** Тело POST /images/{id}/rename: новый идентификатор */
-export interface ImageRenameBody {
-  id: string
-}
+export type ImageRenameBody = components['schemas']['ImageRenameBody']
 
 /** Тело POST /images/{id}/build: создавать ли шаблон и временные подмены версий */
-export interface BuildRequest {
-  template?: boolean
-  toolOverrides?: Record<string, string>
-}
+export type BuildRequest = components['schemas']['BuildRequest']
 
 /** Отчёт о сборке с полями этапа 3: подмены, пропуск шаблона и время проверок */
 // Отчёт сборки с полями этапа 3: после регенерации схемы совпадает с сгенерированным
@@ -588,25 +507,13 @@ export interface BuildRequest {
 export type BuildReport3 = BuildReport
 
 /** Строка предпросмотра очистки остановленных песочниц */
-export interface CleanupItem {
-  name: string
-  agent: string
-  status: string
-  image: string
-  system: boolean
-  removable: boolean
-  reason: MessageCode | null
-}
+export type CleanupItem = components['schemas']['CleanupItem']
 
 /** Предпросмотр очистки остановленных песочниц */
-export interface CleanupPreview {
-  items: CleanupItem[]
-}
+export type CleanupPreview = components['schemas']['CleanupPreview']
 
 /** Тело POST /sandboxes/cleanup: имена выбранных песочниц */
-export interface SandboxCleanupBody {
-  names: string[]
-}
+export type SandboxCleanupBody = components['schemas']['SandboxCleanupBody']
 
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 

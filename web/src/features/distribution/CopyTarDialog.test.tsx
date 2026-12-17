@@ -230,6 +230,7 @@ describe('Копирование тара в папку (T-3.5.1)', () => {
     await waitFor(() => {
       expect(copyTar).toHaveBeenCalledWith(TAR_NAME, {
         destination: 'C:/dist',
+        confirmed: false,
       })
     })
 

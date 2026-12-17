@@ -121,6 +121,11 @@ function makeReport(patch: Partial<BuildReport3> = {}): BuildReport3 {
     failed: 0,
     skipped: 3,
     sandbox: 'sbxstudio-build-dotnet10-demo00',
+    toolOverrides: {},
+    templateSkipped: false,
+    checkedAt: null,
+    checkedBy: null,
+    sourceInputs: null,
     ...patch,
   }
 }
