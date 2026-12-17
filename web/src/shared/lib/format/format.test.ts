@@ -70,6 +70,18 @@ describe('formatSize', () => {
   })
 })
 
+// Несколько единиц подряд Intl склеивает по списочному образцу, а он зависит от
+// версии ICU сборки Node: Windows даёт «4 hr, 5 min», Ubuntu — «4 hr 5 min»;
+// пробел перед второй единицей — то NBSP, то узкий NBSP. Сравниваются
+// нормализованные строки: любые пробелы — обычные, запятые убраны.
+function units(value: string): string {
+  return value
+    .replace(/[\u00A0\u202F\u2009]/g, ' ')
+    .replace(/,\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 describe('formatDuration', () => {
   it('малые доли — десятыми секунды (как в макете)', () => {
     expect(formatDuration(0.1)).toBe(`0,1${NBSP}с`)
@@ -79,24 +91,20 @@ describe('formatDuration', () => {
 
   it('целые секунды и минуты через Intl.DurationFormat', () => {
     expect(formatDuration(38)).toBe(`38${NBSP}с`)
-    expect(formatDuration(92)).toBe(`1${NBSP}мин${NBSP}32${NBSP}с`)
-    expect(formatDuration(245)).toBe(`4${NBSP}мин${NBSP}5${NBSP}с`)
+    expect(units(formatDuration(92))).toBe('1 мин 32 с')
+    expect(units(formatDuration(245))).toBe('4 мин 5 с')
     expect(formatDuration(180)).toBe(`3${NBSP}мин`)
   })
 
   it('часы и сутки', () => {
-    expect(formatDuration(14700)).toBe(`4${NBSP}ч${NBSP}5${NBSP}мин`)
+    expect(units(formatDuration(14700))).toBe('4 ч 5 мин')
     expect(formatDuration(14400)).toBe(`4${NBSP}ч`)
-    expect(formatDuration(2 * 86400 + 3 * 3600)).toBe(
-      `2${NBSP}дн.${NBSP}3${NBSP}ч`,
-    )
+    expect(units(formatDuration(2 * 86400 + 3 * 3600))).toBe('2 дн. 3 ч')
   })
 
   it('английские единицы', () => {
     expect(formatDuration(38, { lang: 'en' })).toBe(`38${NBSP}sec`)
-    expect(formatDuration(14700, { lang: 'en' })).toBe(
-      `4${NBSP}hr,${NBSP}5${NBSP}min`,
-    )
+    expect(units(formatDuration(14700, { lang: 'en' }))).toBe('4 hr 5 min')
   })
 
   it('отрицательное и нечисловое — пустая строка', () => {

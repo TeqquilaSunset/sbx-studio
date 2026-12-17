@@ -44,6 +44,8 @@ const tempBase = join(tmpdir(), 'sbxlab-int', 'checks-entry', 'e2e-real')
 const CORE_START_TIMEOUT_MS = 180_000
 const STOP_TIMEOUT_MS = 30_000
 const LEFTOVER_TIMEOUT_MS = 15_000
+// Строк вывода ядра в сообщении о неудачном запуске
+const CORE_TAIL_LINES = 60
 
 function log(message) {
   console.log(`[e2e-real] ${message}`)
@@ -118,12 +120,19 @@ sys.exit(0 if probe.connect_ex(("127.0.0.1", ${portToCheck})) != 0 else 1)
 function waitForReady(child, onLine) {
   return new Promise((resolve, reject) => {
     let buffer = ''
-    const timer = setTimeout(() => {
-      reject(new Error('строка готовности не пришла за отведённое время'))
-    }, CORE_START_TIMEOUT_MS)
-    const onData = (chunk) => {
-      onLine?.(chunk.toString())
-      buffer += chunk.toString()
+    // Хвост вывода ядра: причина тихого выхода иначе видна только при
+    // SBX_E2E_VERBOSE, а в конвейере stderr проглатывается
+    const tail = []
+    const feed = (chunk, isStdout) => {
+      const text = chunk.toString()
+      onLine?.(text)
+      for (const line of text.split('\n')) {
+        if (line.trim() === '') continue
+        tail.push(line)
+        if (tail.length > CORE_TAIL_LINES) tail.shift()
+      }
+      if (!isStdout) return
+      buffer += text
       let index = buffer.indexOf('\n')
       while (index !== -1) {
         const line = buffer.slice(0, index).trim()
@@ -145,11 +154,15 @@ function waitForReady(child, onLine) {
         index = buffer.indexOf('\n')
       }
     }
-    child.stdout?.on('data', onData)
-    child.stderr?.on('data', (chunk) => onLine?.(chunk.toString()))
+    const timer = setTimeout(() => {
+      reject(new Error('строка готовности не пришла за отведённое время'))
+    }, CORE_START_TIMEOUT_MS)
+    child.stdout?.on('data', (chunk) => feed(chunk, true))
+    child.stderr?.on('data', (chunk) => feed(chunk, false))
     child.on('exit', (code) => {
       clearTimeout(timer)
-      reject(new Error(`пусковая команда завершилась с кодом ${code}`))
+      const output = tail.length > 0 ? `\n${tail.join('\n')}` : ''
+      reject(new Error(`пусковая команда завершилась с кодом ${code}${output}`))
     })
     child.on('error', (error) => {
       clearTimeout(timer)

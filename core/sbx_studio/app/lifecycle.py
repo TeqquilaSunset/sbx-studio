@@ -318,9 +318,17 @@ def _watch_parent(pid: int, poll_sec: float, server: uvicorn.Server, stop: threa
 
 
 def _bind_loopback(port: int) -> socket.socket:
-    """Сокет только на `127.0.0.1`; порт 0 — свободный (NFR-SEC-01)."""
+    """Сокет только на `127.0.0.1`; порт 0 — свободный (NFR-SEC-01).
+
+    На POSIX перед привязкой ставится `SO_REUSEADDR`: без него ядро, запущенное
+    на только что освобождённом фиксированном порту, падает с EADDRINUSE, пока
+    соединения предыдущего запуска не вышли из TIME_WAIT (до двух минут). На
+    Windows опция позволяет перехватить порт у работающего слушателя — её не ставим.
+    """
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
+        if sys.platform != "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((LOOPBACK_HOST, port))
         sock.listen(128)
         sock.setblocking(False)
