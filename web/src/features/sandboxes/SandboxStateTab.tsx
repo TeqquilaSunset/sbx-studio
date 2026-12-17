@@ -113,12 +113,15 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
   }
   add(t('card.state.runtimeMounts'), info.runtimeMounts.join(', '), true)
   add(t('card.state.network'), info.network)
-  addNode(
-    t('card.state.networkPolicy'),
-    JSON.stringify(info.networkPolicy),
-    true,
-  )
-  addNode(t('card.state.proxy'), JSON.stringify(info.proxy), true)
+  // Пустой объект — сведений нет: строка «{}» ничего не говорит.
+  const networkPolicy = JSON.stringify(info.networkPolicy)
+  if (networkPolicy !== '{}') {
+    addNode(t('card.state.networkPolicy'), networkPolicy, true)
+  }
+  const proxy = JSON.stringify(info.proxy)
+  if (proxy !== '{}') {
+    addNode(t('card.state.proxy'), proxy, true)
+  }
   add(t('card.state.mcpGateway'), info.mcpGateway ?? '')
   add(t('card.state.mcpMode'), info.mcpMode ?? '')
   add(t('card.state.mcpServers'), info.mcpServers.join(', '))
