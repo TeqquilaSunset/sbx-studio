@@ -85,7 +85,7 @@ describe('OnboardingWizard: ход мастера', () => {
       await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
     ).toBeInTheDocument()
     const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
-    expect(within(nav).getAllByRole('button')).toHaveLength(7)
+    expect(within(nav).getAllByRole('button')).toHaveLength(8)
     expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
     expect(stepButton('sbx')).toHaveTextContent('текущий')
     expect(stepButton('login')).toHaveTextContent('впереди')
@@ -582,5 +582,77 @@ describe('шаг первого образа', () => {
     await waitFor(() =>
       expect(stepButton('image')).toHaveAttribute('data-status', 'skipped'),
     )
+  })
+})
+
+describe('шаг первого профиля запуска', () => {
+  it('выбирает образ и ведёт к форме профиля с предвыбранным образом', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'profile', { profiles: 0, images: 3 }),
+    )
+    const router = renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('profile'))
+
+    expect(await screen.findByText('Профилей запуска: 0')).toBeInTheDocument()
+    const select = await screen.findByLabelText('Образ')
+    await waitFor(() => expect(select).toBeEnabled())
+    await user.selectOptions(select, 'dotnet10')
+    await user.click(screen.getByRole('button', { name: 'Создать профиль' }))
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/runs/new'),
+    )
+    expect(router.state.location.href).toContain('image=dotnet10')
+  })
+
+  it('профиль уже есть — шаг показан выполненным по живому факту', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'profile', { profiles: 1, images: 3 }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    expect(stepButton('profile')).toHaveAttribute('data-status', 'done')
+    expect(stepButton('profile')).toHaveTextContent('выполнен')
+    await user.click(stepButton('profile'))
+    expect(
+      await screen.findByText('Профиль запуска уже создан — шаг выполнен'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Создать профиль' }),
+    ).toBeInTheDocument()
+  })
+
+  it('без профилей шаг пропускается кнопкой «Пропустить шаг»', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    const view = withStepData(base, 'profile', { profiles: 0, images: 3 })
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(view)
+    vi.spyOn(api, 'setOnboardingStep').mockImplementation(
+      async (stepId, status) => ({
+        ...view,
+        steps: view.steps.map((step) =>
+          step.id === stepId ? { ...step, status } : step,
+        ),
+      }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('profile'))
+
+    expect(
+      await screen.findByRole('button', { name: 'Создать профиль' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    await waitFor(() =>
+      expect(stepButton('profile')).toHaveAttribute('data-status', 'skipped'),
+    )
+    expect(stepButton('profile')).toHaveTextContent('пропущен')
   })
 })
