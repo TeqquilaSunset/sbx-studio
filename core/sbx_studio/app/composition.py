@@ -753,32 +753,8 @@ def _param_text(params: Params, key: str) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _param_optional_text(params: Params, key: str) -> str | None:
-    value = params.get(key)
-    return value if isinstance(value, str) else None
-
-
-def _param_optional_int(params: Params, key: str) -> int | None:
-    value = params.get(key)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
 def _param_bool(params: Params, key: str) -> bool:
     return params.get(key) is True
-
-
-def _param_text_list(params: Params, key: str) -> list[str]:
-    value = params.get(key)
-    if not isinstance(value, list):
-        return []
-    return [item for item in value if isinstance(item, str)]
-
-
-def _param_text_map(params: Params, key: str) -> dict[str, str]:
-    value = params.get(key)
-    if not isinstance(value, dict):
-        return {}
-    return {name: item for name, item in value.items() if isinstance(item, str)}
 
 
 def _build_repeat_registry(
@@ -816,18 +792,6 @@ def _build_repeat_registry(
     def repeat_template_remove(params: Params) -> Operation:
         return distribution.submit_remove(_param_text(params, "reference"))
 
-    def repeat_create(params: Params) -> Operation:
-        return sandboxes.submit_create(
-            _param_text(params, "name"),
-            template=_param_optional_text(params, "template"),
-            agent=_param_text(params, "agent") or "shell",
-            workspaces=_param_text_list(params, "workspaces"),
-            env=_param_text_map(params, "env"),
-            cpus=_param_optional_int(params, "cpus"),
-            memory=_param_optional_text(params, "memory"),
-            publish=_param_text_list(params, "publish"),
-        )
-
     def repeat_start(params: Params) -> Operation:
         return sandboxes.submit_start(_param_text(params, "name"))
 
@@ -859,7 +823,8 @@ def _build_repeat_registry(
     registry.register("image.export", repeat_export)
     registry.register("template.load", repeat_load)
     registry.register("template.remove", repeat_template_remove)
-    registry.register("sandbox.create", repeat_create)
+    # Создание песочницы не повторяется: переменные окружения могут содержать секреты,
+    # а параметры повтора хранятся в истории в открытом виде.
     registry.register("sandbox.start", repeat_start)
     registry.register("sandbox.stop", repeat_stop)
     registry.register("sandbox.remove", repeat_sandbox_remove)

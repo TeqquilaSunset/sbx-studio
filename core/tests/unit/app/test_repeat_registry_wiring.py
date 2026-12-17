@@ -69,7 +69,6 @@ async def test_composition_repeaters_call_service_methods_with_same_arguments() 
         submit_remove=calls.sync("distribution.submit_remove"),
     )
     sandboxes = SimpleNamespace(
-        submit_create=calls.sync("sandboxes.submit_create"),
         submit_start=calls.sync("sandboxes.submit_start"),
         submit_stop=calls.sync("sandboxes.submit_stop"),
         submit_remove=calls.sync("sandboxes.submit_remove"),
@@ -86,6 +85,7 @@ async def test_composition_repeaters_call_service_methods_with_same_arguments() 
         certificates=cast(Any, certificates),
     )
     assert isinstance(registry, RepeatRegistry)
+    assert registry.has("sandbox.create") is False
 
     cases: list[tuple[str, dict[str, Any], str | None, str | None]] = [
         ("image.render", {"name": "demo"}, None, None),
@@ -94,21 +94,6 @@ async def test_composition_repeaters_call_service_methods_with_same_arguments() 
         ("image.export", {"name": "demo"}, None, None),
         ("template.load", {"path": "C:/tmp/demo.tar"}, None, None),
         ("template.remove", {"reference": "docker.io/library/demo:1.0"}, None, None),
-        (
-            "sandbox.create",
-            {
-                "name": "demo",
-                "template": "docker.io/library/demo:1.0",
-                "agent": "opencode",
-                "workspaces": ["/a", "/b"],
-                "env": {"K": "V"},
-                "cpus": 2,
-                "memory": "4g",
-                "publish": ["8080:80"],
-            },
-            None,
-            None,
-        ),
         ("sandbox.start", {"name": "demo"}, None, None),
         ("sandbox.stop", {"name": "demo", "restart": True}, None, None),
         ("sandbox.remove", {"name": "demo", "force": True}, "demo", "demo"),
@@ -126,19 +111,6 @@ async def test_composition_repeaters_call_service_methods_with_same_arguments() 
         ("distribution.submit_export", ("demo",), {}),
         ("distribution.submit_import", ("C:/tmp/demo.tar",), {}),
         ("distribution.submit_remove", ("docker.io/library/demo:1.0",), {}),
-        (
-            "sandboxes.submit_create",
-            ("demo",),
-            {
-                "template": "docker.io/library/demo:1.0",
-                "agent": "opencode",
-                "workspaces": ["/a", "/b"],
-                "env": {"K": "V"},
-                "cpus": 2,
-                "memory": "4g",
-                "publish": ["8080:80"],
-            },
-        ),
         ("sandboxes.submit_start", ("demo",), {}),
         ("sandboxes.submit_stop", ("demo",), {"restart": True}),
         ("sandboxes.submit_remove", ("demo",), {"confirm_name": "demo", "force": True}),
