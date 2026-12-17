@@ -61,7 +61,7 @@ test('мастер первого запуска: шаги, пропуск, за
   const nav = page.getByRole('navigation', { name: strings.stepsLabel })
   await expect(nav).toBeVisible()
   const stepButtons = nav.locator('[data-step-id]')
-  await expect(stepButtons).toHaveCount(8)
+  await expect(stepButtons).toHaveCount(9)
   for (const [id, label] of Object.entries(strings.steps)) {
     await expect(nav.locator(`[data-step-id="${id}"]`)).toContainText(label)
   }

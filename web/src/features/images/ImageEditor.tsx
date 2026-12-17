@@ -156,7 +156,9 @@ export function ImageEditor({
 }: ImageEditorProps) {
   const { t } = useTranslation('images')
   const query = useQuery({
-    queryKey: ['library', 'images', 'image', id],
+    // Свой ключ: под `['library', 'images', 'image', id]` лежит сырой
+    // DocumentEnvelope (редактор переменных, предпроверка сборки)
+    queryKey: ['library', 'images', 'image', id, 'editor'],
     queryFn: async (): Promise<ImageLoad> => {
       const envelope = await readImage(id)
       // Исходник той же версии — база различий при внешнем изменении (FR-LIB-06)
