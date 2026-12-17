@@ -62,3 +62,41 @@ def test_exit_usage_is_two() -> None:
 def test_config_error_message_names_the_problem(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match=r"0\.0\.0\.0"):
         AppConfig.create(host="0.0.0.0", data_dir=tmp_path)
+
+
+def test_desktop_executable_and_args_default_to_empty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("SBX_STUDIO_DESKTOP_EXE", raising=False)
+    monkeypatch.delenv("SBX_STUDIO_DESKTOP_ARGS", raising=False)
+    config = AppConfig.create(data_dir=tmp_path)
+    assert config.desktop_executable is None
+    assert config.desktop_args == []
+
+
+def test_desktop_executable_blank_is_none(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("SBX_STUDIO_DESKTOP_EXE", "   ")
+    config = AppConfig.create(data_dir=tmp_path)
+    assert config.desktop_executable is None
+
+
+def test_desktop_executable_and_args_are_read_from_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("SBX_STUDIO_DESKTOP_EXE", "C:/Program Files/sbx-studio/sbx-studio.exe")
+    monkeypatch.setenv("SBX_STUDIO_DESKTOP_ARGS", '["C:/work/desktop", "--hidden"]')
+    config = AppConfig.create(data_dir=tmp_path)
+    assert config.desktop_executable == "C:/Program Files/sbx-studio/sbx-studio.exe"
+    assert config.desktop_args == ["C:/work/desktop", "--hidden"]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["", "not json", '{"a": 1}', "[1, 2]", '"text"', "null"],
+)
+def test_broken_desktop_args_become_empty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, raw: str
+) -> None:
+    monkeypatch.setenv("SBX_STUDIO_DESKTOP_ARGS", raw)
+    config = AppConfig.create(data_dir=tmp_path)
+    assert config.desktop_args == []

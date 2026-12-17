@@ -15,7 +15,7 @@ from sbx_studio.api.deps import StateDep
 from sbx_studio.api.errors import bad_request
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import Issue
-from sbx_studio.store.settings import LibraryRef, LoggingSettings, Settings
+from sbx_studio.store.settings import LibraryRef, LoggingSettings, Settings, ShellSettings
 
 router = APIRouter(prefix="/api/v1/settings", tags=["settings"])
 
@@ -31,6 +31,7 @@ class SettingsPatch(CamelModel):
     workspaces_root: str | None = None
     server_port: int | None = Field(default=None, ge=0, le=65535)
     logging: LoggingSettings | None = None
+    shell: ShellSettings | None = None
     hidden_hosts: list[str] | None = None
     advanced_mode: bool | None = None
     demo: bool | None = None

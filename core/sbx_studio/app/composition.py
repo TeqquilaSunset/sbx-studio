@@ -84,6 +84,7 @@ from sbx_studio.sbx.client import SbxApi, SbxClient
 from sbx_studio.shared.problems import CodeError, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized, Params
+from sbx_studio.shell.shortcuts import ShortcutService, profiles_title_lookup
 
 _logger = logging.getLogger(__name__)
 
@@ -475,7 +476,16 @@ def compose(
     )
 
     # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
-    profiles = build_profiles_part(state, client=client)
+    # Служба ярлыков (T-3.4.1) собирается из конфигурации запуска и службы профилей.
+    profiles = build_profiles_part(
+        state,
+        client=client,
+        shortcuts=lambda service: ShortcutService(
+            desktop_executable=state.config.desktop_executable,
+            desktop_args=state.config.desktop_args,
+            profile_title=profiles_title_lookup(service),
+        ),
+    )
 
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     providers = build_providers_part(engine=engine, client=client, library=library)

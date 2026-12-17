@@ -58,6 +58,24 @@
     "save": "Save",
     "invalid": "Port is a number from 0 to 65535"
   },
+  "shell": {
+    "title": "Application",
+    "autostart": "Start with the system",
+    "autostartHint": "Launch sbx-studio at sign-in — the window stays in the tray",
+    "closeToTray": "Minimize to tray on close",
+    "closeToTrayHint": "Closing the window hides it in the tray; the app keeps running",
+    "browserNote": "These settings apply in the sbx-studio desktop app"
+  },
+  "advanced": {
+    "title": "Advanced mode",
+    "toggle": "Advanced mode",
+    "toggleHint": "Enables dangerous actions unavailable in normal mode",
+    "confirmTitle": "Enable advanced mode?",
+    "confirmDescription": "Advanced mode enables dangerous actions. Enabling requires confirmation.",
+    "allowsTitle": "The mode enables",
+    "allowsRemoveSystemSandbox": "Removal of the system kit builder sandbox",
+    "confirmEnable": "Enable"
+  },
   "saveError": {
     "title": "Change was not saved",
     "what": "The core rejected the change.",

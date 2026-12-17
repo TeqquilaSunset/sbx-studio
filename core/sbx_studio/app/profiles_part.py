@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from fastapi import APIRouter
@@ -17,6 +18,7 @@ from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialSt
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.shell.shortcuts import ShortcutService
 
 
 @dataclass
@@ -32,10 +34,13 @@ def build_profiles_part(
     *,
     client: SbxApi | None,
     credentials: CredentialStore | None = None,
+    shortcuts: Callable[[ProfileService], ShortcutService] | None = None,
 ) -> ProfilesPart:
     """Собирает службу профилей и роутер поверх общего клиента `sbx`.
 
     `credentials` — точка подмены для тестов; по умолчанию настоящее хранилище ОС.
+    `shortcuts` — сборка службы ярлыков из готовой службы профилей (делает
+    корень композиции: ей нужны `state.config` и `ProfileService`).
     """
     service = ProfileService(
         store=ProfileStore(state.config.data_dir),
@@ -43,7 +48,8 @@ def build_profiles_part(
         client=client,
         credentials=(credentials if credentials is not None else KeyringCredentialStore()),
     )
-    return ProfilesPart(service=service, router=build_profiles_router(service))
+    shortcut_service = shortcuts(service) if shortcuts is not None else None
+    return ProfilesPart(service=service, router=build_profiles_router(service, shortcut_service))
 
 
 __all__ = ["ProfilesPart", "build_profiles_part"]

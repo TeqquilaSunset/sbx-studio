@@ -3771,6 +3771,141 @@
         }
       }
     },
+    "/api/v1/profiles/{profile_id}/shortcut": {
+      "post": {
+        "summary": "Create Profile Shortcut",
+        "operationId": "create_profile_shortcut_api_v1_profiles__profile_id__shortcut_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShortcutCreateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortcutInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Profile Shortcut",
+        "operationId": "delete_profile_shortcut_api_v1_profiles__profile_id__shortcut_delete",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "desktop",
+                "start_menu"
+              ],
+              "type": "string",
+              "title": "Location"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/shortcuts": {
+      "get": {
+        "summary": "List Profile Shortcuts",
+        "operationId": "list_profile_shortcuts_api_v1_profiles__profile_id__shortcuts_get",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShortcutInfo"
+                  },
+                  "title": "Response List Profile Shortcuts Api V1 Profiles  Profile Id  Shortcuts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles/{profile_id}/launch": {
       "post": {
         "summary": "Launch Profile",
@@ -8403,6 +8538,13 @@
               "retentionDays": 30
             }
           },
+          "shell": {
+            "$ref": "#/components/schemas/ShellSettings",
+            "default": {
+              "autostart": false,
+              "closeToTray": true
+            }
+          },
           "hiddenHosts": {
             "items": {
               "type": "string"
@@ -8542,6 +8684,16 @@
               }
             ]
           },
+          "shell": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShellSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hiddenHosts": {
             "anyOf": [
               {
@@ -8597,6 +8749,64 @@
         "type": "object",
         "title": "SettingsPatch",
         "description": "Частичное обновление настроек; неизвестные поля отклоняются."
+      },
+      "ShellSettings": {
+        "properties": {
+          "autostart": {
+            "type": "boolean",
+            "title": "Autostart",
+            "default": false
+          },
+          "closeToTray": {
+            "type": "boolean",
+            "title": "Closetotray",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ShellSettings",
+        "description": "Настройки оболочки для рабочего стола (FR-PRF-10): автозапуск и сворачивание в трей."
+      },
+      "ShortcutCreateBody": {
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/ShortcutLocation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location"
+        ],
+        "title": "ShortcutCreateBody",
+        "description": "Тело создания ярлыка: место."
+      },
+      "ShortcutInfo": {
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/ShortcutLocation"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location",
+          "path"
+        ],
+        "title": "ShortcutInfo",
+        "description": "Ярлык профиля: место и путь файла."
+      },
+      "ShortcutLocation": {
+        "type": "string",
+        "enum": [
+          "desktop",
+          "start_menu"
+        ]
       },
       "SkillsMode": {
         "type": "string",

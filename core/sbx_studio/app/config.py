@@ -6,12 +6,16 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
 
 LOOPBACK_HOST = "127.0.0.1"
 BOOTSTRAP_ENV = "SBX_STUDIO_BOOTSTRAP"
+# Исполняемый файл оболочки и его аргументы — для ярлыков профилей (FR-PRF-09).
+DESKTOP_EXE_ENV = "SBX_STUDIO_DESKTOP_EXE"
+DESKTOP_ARGS_ENV = "SBX_STUDIO_DESKTOP_ARGS"
 
 # Код выхода при непригодных аргументах; «уже запущено» — в app/lifecycle.py.
 EXIT_USAGE = 2
@@ -24,6 +28,26 @@ class ConfigError(Exception):
 def bootstrap_source() -> str:
     """Откуда берётся пропуск запуска: переменная окружения или файл `run/`."""
     return "env" if os.environ.get(BOOTSTRAP_ENV) else "file"
+
+
+def desktop_executable() -> str | None:
+    """Исполняемый файл оболочки из окружения; пусто — его нет (`None`)."""
+    value = os.environ.get(DESKTOP_EXE_ENV, "").strip()
+    return value or None
+
+
+def desktop_args() -> list[str]:
+    """Аргументы запуска оболочки из JSON-списка строк; битый — пустой список."""
+    raw = os.environ.get(DESKTOP_ARGS_ENV, "").strip()
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return []
+    if not isinstance(parsed, list) or not all(isinstance(item, str) for item in parsed):
+        return []
+    return list(parsed)
 
 
 def _valid_dev_origin(value: str) -> bool:
@@ -47,6 +71,8 @@ class AppConfig:
         dev_origin: str | None,
         parent_pid: int | None,
         bootstrap_source_value: str,
+        desktop_executable_value: str | None = None,
+        desktop_args_value: list[str] | None = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -55,6 +81,8 @@ class AppConfig:
         self.dev_origin = dev_origin
         self.parent_pid = parent_pid
         self.bootstrap_source = bootstrap_source_value
+        self.desktop_executable = desktop_executable_value
+        self.desktop_args = list(desktop_args_value or [])
 
     @classmethod
     def create(
@@ -92,6 +120,8 @@ class AppConfig:
             dev_origin=dev_origin,
             parent_pid=parent_pid,
             bootstrap_source_value=bootstrap_source(),
+            desktop_executable_value=desktop_executable(),
+            desktop_args_value=desktop_args(),
         )
 
 

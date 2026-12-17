@@ -9,8 +9,10 @@ import { useTranslation } from 'react-i18next'
 import { useSettings } from '@/shared/api/queries'
 
 import { AppearanceSection } from '@/features/settings/AppearanceSection'
+import { AdvancedSection } from '@/features/settings/AdvancedSection'
 import { LibrariesSection } from '@/features/settings/LibrariesSection'
 import { PortSection } from '@/features/settings/PortSection'
+import { ShellSection } from '@/features/settings/ShellSection'
 import { WorkspacesSection } from '@/features/settings/WorkspacesSection'
 import { ErrorState, LoadingState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
@@ -37,6 +39,8 @@ export function SettingsPage() {
           <LibrariesSection />
           <WorkspacesSection settings={settings.data} />
           <PortSection settings={settings.data} />
+          <ShellSection settings={settings.data} />
+          <AdvancedSection settings={settings.data} />
           <OnboardingWizardButton label={t('onboardingWizard')} />
         </div>
       )}

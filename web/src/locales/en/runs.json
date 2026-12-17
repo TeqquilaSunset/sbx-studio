@@ -11,6 +11,7 @@
     "openClient": "Open client",
     "edit": "Edit",
     "delete": "Delete",
+    "shortcut": "Shortcut",
     "launch": "Launch",
     "launching": "Launching…",
     "stop": "Stop",
@@ -42,6 +43,20 @@
     "consequencePassword": "The stored server password of this profile",
     "keepsSandbox": "Sandbox “{{name}}” is not deleted",
     "confirm": "Delete"
+  },
+  "shortcut": {
+    "title": "Shortcut for profile “{{title}}”",
+    "loading": "Reading profile shortcuts…",
+    "loadFailed": "Profile shortcuts could not be read",
+    "existingTitle": "Existing shortcuts",
+    "chooseTitle": "Where to create the shortcut",
+    "desktop": "On the desktop",
+    "startMenu": "In the Start menu",
+    "delete": "Delete shortcut",
+    "created": "Shortcut created",
+    "deleted": "Shortcut deleted",
+    "failed": "Shortcut was not created",
+    "deleteFailed": "Shortcut was not deleted"
   },
   "overview": {
     "title": "Launches",
