@@ -99,15 +99,21 @@ class Harness:
 
 
 def wait_report(http: TestClient, image_id: str, timeout: float = 5.0) -> dict[str, Any]:
+    """Окончательный отчёт: после проверок отчёт пишется ещё без шаблона и
+    переписывается после шага ``template``; первый ответ 200 может быть
+    промежуточным (на медленном компьютере конвейера так и случилось)."""
     deadline = time.monotonic() + timeout
+    last: dict[str, Any] | None = None
     while time.monotonic() < deadline:
         response = http.get(f"{PREFIX}/images/{image_id}/report")
         if response.status_code == 200:
-            body: dict[str, Any] = response.json()
-            return body
-        assert response.status_code == 404
+            last = response.json()
+            if last.get("template") is not None:
+                return last
+        else:
+            assert response.status_code == 404
         time.sleep(0.02)
-    raise AssertionError("build report never appeared")
+    raise AssertionError(f"final build report never appeared, last report: {last}")
 
 
 def test_report_missing_is_404(tmp_path: Path) -> None:
