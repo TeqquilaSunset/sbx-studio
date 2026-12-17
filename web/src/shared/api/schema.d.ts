@@ -933,6 +933,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Skills */
+        get: operations["list_skills_api_v1_skills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Skills Import */
+        post: operations["preview_skills_import_api_v1_skills_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Skills */
+        post: operations["import_skills_api_v1_skills_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Skills */
+        post: operations["add_skills_api_v1_skills_add_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Skills */
+        post: operations["update_skills_api_v1_skills_update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Skill */
+        delete: operations["remove_skill_api_v1_skills__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images/{image_id}/hosts": {
         parameters: {
             query?: never;
@@ -2125,6 +2227,26 @@ export interface components {
             baseHash?: string | null;
         };
         /**
+         * ImportDirectory
+         * @description Каталог агента хоста в предпросмотре импорта: путь и найден ли он.
+         */
+        ImportDirectory: {
+            /** Path */
+            path: string;
+            /** Found */
+            found: boolean;
+        };
+        /**
+         * ImportItem
+         * @description Навык, который будет импортирован, и каталог-источник.
+         */
+        ImportItem: {
+            /** Name */
+            name: string;
+            /** Source */
+            source: string;
+        };
+        /**
          * Issue
          * @description Одна подробность ошибки: где и что не так.
          *
@@ -2946,6 +3068,8 @@ export interface components {
             memory?: string | null;
             /** Publish */
             publish?: string[];
+            /** Skills */
+            skills?: ("off" | "readonly" | "readwrite") | null;
         };
         /**
          * SandboxDirEntry
@@ -3355,8 +3479,71 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
         };
+        /**
+         * SkillView
+         * @description Строка списка навыков: только имя (``sbx skills ls`` не даёт источника).
+         */
+        SkillView: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * SkillsAddBody
+         * @description Тело POST /skills/add: репозиторий, выбранные навыки и ``--force``.
+         */
+        SkillsAddBody: {
+            /** Repository */
+            repository: string;
+            /** Skills */
+            skills?: string[];
+            /** Force */
+            force?: boolean;
+        };
+        /**
+         * SkillsImportBody
+         * @description Тело POST /skills/import: заменять ли существующие навыки (``--force``).
+         */
+        SkillsImportBody: {
+            /** Force */
+            force?: boolean;
+        };
+        /**
+         * SkillsImportPreview
+         * @description Предпросмотр импорта: каталоги, навыки и итог ``Dry run`` (FR-SKL-03).
+         */
+        SkillsImportPreview: {
+            /** Directories */
+            directories: components["schemas"]["ImportDirectory"][];
+            /** Items */
+            items: components["schemas"]["ImportItem"][];
+            /** Total */
+            total: number;
+        };
         /** @enum {string} */
         SkillsMode: "off" | "readonly" | "readwrite";
+        /**
+         * SkillsUpdateBody
+         * @description Тело POST /skills/update: имена навыков; пусто — обновить все.
+         */
+        SkillsUpdateBody: {
+            /** Skills */
+            skills?: string[];
+        };
+        /**
+         * SkillsView
+         * @description Список установленных навыков и хранилище на хосте (FR-SKL-01).
+         */
+        SkillsView: {
+            /** Store */
+            store: string | null;
+            /** Skills */
+            skills: components["schemas"]["SkillView"][];
+            /**
+             * Experimental
+             * @default true
+             */
+            experimental: boolean;
+        };
         /**
          * SourceFile
          * @description Исходник файла: только чтение (правка текста — FR-LIB-07, версия 0.2).
@@ -5434,6 +5621,176 @@ export interface operations {
                 "application/json": components["schemas"]["SecretRemoveRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_skills_api_v1_skills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillsView"];
+                };
+            };
+        };
+    };
+    preview_skills_import_api_v1_skills_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillsImportPreview"];
+                };
+            };
+        };
+    };
+    import_skills_api_v1_skills_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillsImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_skills_api_v1_skills_add_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillsAddBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_skills_api_v1_skills_update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillsUpdateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_skill_api_v1_skills__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             202: {

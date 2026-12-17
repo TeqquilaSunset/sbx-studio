@@ -81,6 +81,32 @@ export type WorkspaceMount = components['schemas']['WorkspaceMount']
 /** Хостовая папка песочницы */
 export type HostMount = components['schemas']['HostMount']
 
+// ——— Навыки агентов (T-3.7.1/2, FR-SKL-01…05) ——————————————————————
+
+/** Строка списка навыков: только имя */
+export type SkillView = components['schemas']['SkillView']
+
+/** Список установленных навыков и хранилище на хосте (GET /skills) */
+export type SkillsView = components['schemas']['SkillsView']
+
+/** Каталог агента хоста в предпросмотре импорта: путь и признак наличия */
+export type ImportDirectory = components['schemas']['ImportDirectory']
+
+/** Навык для импорта и каталог-источник */
+export type ImportItem = components['schemas']['ImportItem']
+
+/** Предпросмотр импорта навыков (POST /skills/import/preview) */
+export type SkillsImportPreview = components['schemas']['SkillsImportPreview']
+
+/** Тело POST /skills/import: заменять ли существующие навыки */
+export type SkillsImportBody = components['schemas']['SkillsImportBody']
+
+/** Тело POST /skills/add: репозиторий, выбранные навыки и признак замены */
+export type SkillsAddBody = components['schemas']['SkillsAddBody']
+
+/** Тело POST /skills/update: имена навыков; пусто — все */
+export type SkillsUpdateBody = components['schemas']['SkillsUpdateBody']
+
 // ——— Сеть: хосты образа, правила песочницы, журнал, политика (FR-NET) ——
 
 /** Хост разрешённой сети образа и его источник (GET /images/{id}/hosts) */

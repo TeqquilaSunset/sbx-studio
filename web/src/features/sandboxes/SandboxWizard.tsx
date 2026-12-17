@@ -12,7 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { api, applyOperation, type Operation } from '@/shared/api'
-import type { ErrorBody } from '@/shared/api/contracts'
+import type { ErrorBody, SkillsMode } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { loadImageListInfo } from '@/features/images/image-list-info'
 import { useTemplates } from '@/features/distribution/use-distribution'
@@ -138,6 +138,7 @@ export function SandboxWizard() {
   const [envRows, setEnvRows] = useState<EnvRow[]>([])
   const [portRows, setPortRows] = useState<PortRow[]>([])
   const [agent, setAgent] = useState('shell')
+  const [skills, setSkills] = useState<SkillsMode | null>(null)
 
   const [submitting, setSubmitting] = useState(false)
   const [operation, setOperation] = useState<Operation | null>(null)
@@ -344,6 +345,7 @@ export function SandboxWizard() {
       cpus: cpusValue,
       memory: memoryValue,
       publish: portsComputed.publish,
+      skills,
     })
     setSubmitting(true)
     void api
@@ -1010,6 +1012,28 @@ export function SandboxWizard() {
             >
               <option value="shell">{t('wizard.agent.shell')}</option>
               <option value="opencode">{t('wizard.agent.opencode')}</option>
+            </Select>
+          </Field>
+          <Field
+            label={t('wizard.skills.label')}
+            hint={t('wizard.skills.hint')}
+            className="max-w-xs"
+          >
+            <Select
+              value={skills ?? ''}
+              disabled={submitting}
+              onChange={(event) =>
+                setSkills(
+                  event.target.value === ''
+                    ? null
+                    : (event.target.value as SkillsMode),
+                )
+              }
+            >
+              <option value="">{t('wizard.skills.default')}</option>
+              <option value="off">{t('wizard.skills.off')}</option>
+              <option value="readonly">{t('wizard.skills.readonly')}</option>
+              <option value="readwrite">{t('wizard.skills.readwrite')}</option>
             </Select>
           </Field>
           <Field

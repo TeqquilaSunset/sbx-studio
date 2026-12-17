@@ -112,6 +112,14 @@ export type {
   SecretsView,
   ServiceSecretView,
   CustomSecretView,
+  SkillView,
+  SkillsView,
+  ImportDirectory,
+  ImportItem,
+  SkillsImportPreview,
+  SkillsImportBody,
+  SkillsAddBody,
+  SkillsUpdateBody,
   Settings,
   SettingsPatch,
   SourceFile,
@@ -161,6 +169,7 @@ export type { ProfilesApi } from './domains/profiles'
 export type { ProvidersApi } from './domains/providers'
 export type { SandboxesApi } from './domains/sandboxes'
 export type { SecretsApi } from './domains/secrets'
+export type { SkillsApi } from './domains/skills'
 export {
   mergeOperation,
   mergeOperationLists,

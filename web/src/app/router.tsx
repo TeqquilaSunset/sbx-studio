@@ -33,6 +33,7 @@ import { RunsPage } from '@/pages/runs'
 import { SandboxDetailPage } from '@/pages/sandbox-detail'
 import { SandboxesPage } from '@/pages/sandboxes'
 import { SettingsPage } from '@/pages/settings'
+import { SkillsPage } from '@/pages/skills'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 
@@ -40,7 +41,6 @@ import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 const placeholderPaths = [
   '/distribution/stores',
   '/integrations/mcp',
-  '/integrations/skills',
   '/integrations/volumes',
   '/settings/sbx',
 ] as const
@@ -173,6 +173,13 @@ function buildRouteTree() {
     component: CertificatesPage,
   })
 
+  // Навыки агентов (SC-28, T-3.7.2, FR-SKL-01…05)
+  const environmentSkillsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/skills',
+    component: SkillsPage,
+  })
+
   // Песочницы (SC-05, SC-06, SC-07, пакет 2.5): список, карточка, мастер
   // Запуски (SC-02, SC-04, пакет 2.4): список профилей, создание и правка
   const runsRoute = createRoute({
@@ -273,6 +280,7 @@ function buildRouteTree() {
     environmentProviderNewRoute,
     environmentProviderEditRoute,
     environmentCertificatesRoute,
+    environmentSkillsRoute,
     sandboxesRoute,
     sandboxNewRoute,
     sandboxDetailRoute,

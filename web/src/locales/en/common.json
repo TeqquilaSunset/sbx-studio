@@ -256,5 +256,12 @@
   "sandbox.files.not_found": "Folder “{{path}}” is not found in the sandbox.",
   "sandbox.files.permission_denied": "Access to folder “{{path}}” is denied.",
   "sandbox.files.not_dir": "“{{path}}” is not a folder.",
-  "sandbox.agent_log.failed": "Could not read the agent server log."
+  "sandbox.agent_log.failed": "Could not read the agent server log.",
+  "skills.repository_invalid": "Repository address “{{repository}}” is invalid: use an https:// Git URL or owner/repository",
+  "skills.not_in_repository": "Skill “{{skill}}” was not found in the repository. Available skills: {{available}}",
+  "skills.confirmation_required": "Replacement needs confirmation: enable “Replace existing” and try again",
+  "skills.update_unsupported": "Skill “{{skill}}” was not installed from a repository and cannot be updated; add it from a repository again",
+  "skills.verify_failed": "The skills list does not confirm the command result — refresh the list and check the store",
+  "skills.not_found": "Skill “{{name}}” was not found in the store",
+  "skills.hint.force": "Enable “Replace existing” or pass --force: process standard input is not a terminal"
 }

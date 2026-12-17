@@ -360,6 +360,14 @@
       "shell": "shell",
       "opencode": "opencode"
     },
+    "skills": {
+      "label": "Skills access",
+      "hint": "How the sandbox can access the shared skills store on the host; by default sbx grants read-only access.",
+      "default": "sbx default (read-only)",
+      "off": "Off",
+      "readonly": "Read-only",
+      "readwrite": "Read and write"
+    },
     "provider": {
       "label": "Provider",
       "hint": "In version 0.1 the provider is not selected at creation: it comes from the image or the launch profile.",

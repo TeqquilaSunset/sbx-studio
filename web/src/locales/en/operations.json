@@ -265,5 +265,14 @@
   "step.tls.sandbox": "Request from the sandbox",
   "step.tls.chain": "Chain via proxy and direct",
   "step.tls.agent": "Request via the agent",
-  "step.tls.verdict": "Check result"
+  "step.tls.verdict": "Check result",
+  "op.skills.add": "Adding skills from repository {{repository}}",
+  "op.skills.import": "Importing skills from this computer",
+  "op.skills.update": "Updating skills: {{names}}",
+  "op.skills.remove": "Removing skill {{name}}",
+  "step.skills.add": "Adding skills",
+  "step.skills.import": "Importing skills",
+  "step.skills.update": "Updating skills",
+  "step.skills.remove": "Removing the skill",
+  "step.skills.verify": "Verifying the skills list"
 }
