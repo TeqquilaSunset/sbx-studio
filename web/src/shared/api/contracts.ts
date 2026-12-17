@@ -300,6 +300,88 @@ export type TemplateRemoveBody = components['schemas']['TemplateRemoveBody']
 /** Тело POST импорта тара: абсолютный путь к файлу */
 export type TemplateImportBody = components['schemas']['TemplateImportBody']
 
+// Этап 3, первая волна: до регенерации схемы (10.39, 10.40)
+
+/** Тело POST копирования тара в папку (T-3.5.1): папка и подтверждение синхронизируемой папки */
+export interface TarCopyBody {
+  destination: string
+  confirmed?: boolean
+}
+
+/** Тело POST публикации таров в GitHub Release (T-3.5.2) */
+export interface TarPublishBody {
+  names: string[]
+  repository: string
+  tag: string
+  title?: string
+  notes?: string
+  replace?: boolean
+  confirmedTag?: string | null
+}
+
+/** Состояние GitHub CLI для публикации релиза (GET /release/status) */
+export interface ReleaseStatus {
+  available: boolean
+  loggedIn: boolean
+  account: string | null
+}
+
+/** Архив кита текущего рендера в папке раздачи (POST /images/{id}/kit/zip, T-3.5.3) */
+export interface KitZipView {
+  name: string
+  path: string
+  size: number
+  sha256: string
+  createdAt: string
+  image: string
+  version: string
+  files: string[]
+}
+
+/** Строка истории сборок китов (GET /builds, T-3.5.4/3.5.5) */
+export interface BuildRecord {
+  ref: string
+  image: string | null
+  name: string
+  status: 'completed' | 'error' | 'canceled'
+  startedAt: string | null
+  completedAt: string | null
+  durationSec: number
+  stepsCompleted: number
+  stepsTotal: number
+  stepsCached: number
+}
+
+/** Материал сборки: источник и его digest */
+export interface BuildMaterial {
+  uri: string
+  digests: string[]
+}
+
+/** Вложение записи сборки: digest и тип содержимого */
+export interface BuildAttachment {
+  digest: string
+  type: string
+}
+
+/** Подробности записи истории сборок (GET /builds/{ref}) */
+export interface BuildRecordDetail extends BuildRecord {
+  platform: string[]
+  materials: BuildMaterial[]
+  attachments: BuildAttachment[]
+  context: string | null
+}
+
+/** Тело POST экспорта записи сборки в папку */
+export interface BuildExportBody {
+  destination: string
+}
+
+/** Итог экспорта записи сборки: путь сохранённого файла */
+export interface BuildExportResult {
+  path: string
+}
+
 // ——— Профили запуска (T-2.4, FR-PRF-01, FR-PRF-06) ——————————————————
 
 /** Профиль запуска `profiles/<id>.yaml` (5.3); значения по умолчанию из таблицы */

@@ -20,6 +20,12 @@ export type {
   AgentEntry,
   BrowseEntry,
   BuildAsset,
+  BuildAttachment,
+  BuildExportBody,
+  BuildExportResult,
+  BuildMaterial,
+  BuildRecord,
+  BuildRecordDetail,
   BuildReport,
   CertInfo,
   CertificateDetail,
@@ -31,7 +37,9 @@ export type {
   SandboxCertificateRequest,
   SandboxCertificates,
   TlsCheckRequest,
+  TarCopyBody,
   TarPassport,
+  TarPublishBody,
   TarView,
   TemplateImportBody,
   TemplateRemoveBody,
@@ -49,6 +57,7 @@ export type {
   EventKind,
   FileNode,
   Issue,
+  KitZipView,
   LibraryCreateRequest,
   LibraryOut,
   LibraryRef,
@@ -85,6 +94,7 @@ export type {
   SandboxProvider,
   Params,
   ReleaseEntry,
+  ReleaseStatus,
   RenderManifest,
   RenderManifestAsset,
   RenderManifestInputs,
@@ -153,6 +163,7 @@ export type {
   HostSource,
   PolicyLogView,
 } from './domains/network-rules'
+export type { BuildsApi } from './domains/builds'
 export type { CertificatesApi } from './domains/certificates'
 export type { DistributionApi } from './domains/distribution'
 export type { EnvironmentApi } from './domains/environment'
