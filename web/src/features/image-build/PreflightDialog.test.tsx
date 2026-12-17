@@ -178,6 +178,75 @@ describe('PreflightDialog', () => {
     ).toBeInTheDocument()
   })
 
+  it('параметры сборки: флажок шаблона и подмена версии уходят в onBuild (T-3.9.7/8)', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'preflightImage').mockResolvedValue(baseReport())
+    vi.spyOn(api, 'readImage').mockResolvedValue({
+      document: {
+        schema: 1,
+        title: 'Демо',
+        version: '1.0.0',
+        agent: { kind: 'opencode' },
+        tools: ['dotnet'],
+        network: { groups: [], allow: [], deny: [], hostServices: [] },
+        env: {},
+        certificates: [],
+        server: { autostart: true, port: 4096 },
+      },
+      hash: 'h1',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    vi.spyOn(api, 'getCatalog').mockResolvedValue({
+      agents: [],
+      tools: [
+        {
+          id: 'dotnet',
+          title: '.NET SDK',
+          summary: '',
+          versionKind: 'metadata',
+          versionParam: 'sdk',
+          paramsSchema: {},
+          defaultParams: {},
+          releases: [
+            { version: '10.0.405', default: true },
+            { version: '10.0.404', default: false },
+          ],
+        },
+        {
+          id: 'python',
+          title: 'Python',
+          summary: '',
+          versionKind: 'fixed',
+          versionParam: null,
+          paramsSchema: {},
+          defaultParams: {},
+          releases: [],
+        },
+      ],
+    })
+    const { onBuild } = renderDialog({})
+
+    const checkbox = await screen.findByRole('checkbox', {
+      name: 'Создать шаблон',
+    })
+    expect(checkbox).toBeChecked()
+    const select = await screen.findByLabelText('Версия инструмента .NET SDK')
+    expect(select).toHaveValue('')
+    // У инструментов без выпусков выбора версии нет
+    expect(
+      screen.queryByLabelText('Версия инструмента Python'),
+    ).not.toBeInTheDocument()
+
+    await user.click(checkbox)
+    await user.selectOptions(select, '10.0.404')
+    await user.click(screen.getByRole('button', { name: 'Собрать' }))
+
+    expect(onBuild).toHaveBeenCalledWith({
+      template: false,
+      toolOverrides: { dotnet: '10.0.404' },
+    })
+  })
+
   it('неизвестный размер загрузки показывает «размер неизвестен»', async () => {
     vi.spyOn(api, 'preflightImage').mockResolvedValue(
       baseReport({

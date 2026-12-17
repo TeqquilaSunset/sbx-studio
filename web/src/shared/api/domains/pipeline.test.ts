@@ -98,6 +98,47 @@ describe('createMockPipelineApi', () => {
     expect(operation.id).toBe('op-build-42')
     expect(report?.operationId).toBe('op-build-42')
   })
+
+  it('сборка без шаблона и с подменой версий попадает в отчёт (T-3.9.7/8)', async () => {
+    const built: string[] = []
+    const pipeline = createMockPipelineApi({
+      now: () => NOW,
+      onBuilt: (imageId) => {
+        built.push(imageId)
+      },
+    })
+
+    const operation = await pipeline.buildImage('demo', {
+      template: false,
+      toolOverrides: { dotnet: '10.0.404' },
+    })
+    const report = await pipeline.imageReport('demo')
+
+    expect(
+      operation.steps?.find((step) => step.id === 'template')?.status,
+    ).toBe('skipped')
+    expect(report?.templateSkipped).toBe(true)
+    expect(report?.template).toBeNull()
+    expect(report?.toolOverrides).toEqual({ dotnet: '10.0.404' })
+    expect(built).toEqual(['demo'])
+  })
+
+  it('повтор проверок без сборки — операция image.check и отметка в отчёте (T-3.9.9)', async () => {
+    const pipeline = createMockPipelineApi({ now: () => NOW })
+
+    const operation = await pipeline.checkImage('demo')
+    const report = await pipeline.imageReport('demo')
+
+    expect(operation.type).toBe('image.check')
+    expect(operation.title).toEqual({
+      code: 'op.image.check',
+      params: { name: 'demo' },
+    })
+    expect(operation.object).toBe('demo')
+    expect(operation.status).toBe('succeeded')
+    expect(report?.checkedAt).toBe(NOW.toISOString())
+    expect(report?.checkedBy).toBe(operation.id)
+  })
 })
 
 interface CallResult {
@@ -108,7 +149,12 @@ interface CallResult {
 
 describe('createHttpPipelineApi', () => {
   function makeClient(error?: unknown) {
-    const calls: Array<{ method: string; path: string; params?: unknown }> = []
+    const calls: Array<{
+      method: string
+      path: string
+      params?: unknown
+      body?: unknown
+    }> = []
     const report: BuildReport = {
       image: 'demo',
       version: '1.0.0',
@@ -126,9 +172,14 @@ describe('createHttpPipelineApi', () => {
     const client = {
       POST: async (
         path: string,
-        init?: { params?: unknown },
+        init?: { params?: unknown; body?: unknown },
       ): Promise<CallResult> => {
-        calls.push({ method: 'POST', path, params: init?.params })
+        calls.push({
+          method: 'POST',
+          path,
+          params: init?.params,
+          body: init?.body,
+        })
         return { data: report, response: new Response() }
       },
       GET: async (
@@ -169,6 +220,26 @@ describe('createHttpPipelineApi', () => {
     expect(
       calls.every((call) => JSON.stringify(call.params).includes('demo')),
     ).toBe(true)
+  })
+
+  it('передаёт тело сборки и вызывает повтор проверок', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const pipeline = createHttpPipelineApi({ client, unwrap })
+
+    await pipeline.buildImage('demo', {
+      template: false,
+      toolOverrides: { dotnet: '10.0.404' },
+    })
+    await pipeline.checkImage('demo')
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'POST /api/v1/images/{image_id}/build',
+      'POST /api/v1/images/{image_id}/check',
+    ])
+    expect(calls[0]?.body).toEqual({
+      template: false,
+      toolOverrides: { dotnet: '10.0.404' },
+    })
   })
 
   it('404 pipeline.report_not_found превращает в null', async () => {

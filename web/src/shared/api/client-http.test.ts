@@ -155,6 +155,46 @@ describe('HTTP-клиент: заголовок состояния на мути
       () => api().removeSandboxRule('dotnet10', 'rule-1'),
       '/sandboxes/dotnet10/rules/rule-1',
     ],
+    [
+      'saveFileSource: PUT /library/files/source',
+      () =>
+        api().saveFileSource({
+          path: 'images/img.yaml',
+          content: 'title: x',
+          baseHash: 'h',
+        }),
+      '/library/files/source',
+    ],
+    [
+      'duplicateImage: POST /images/{id}/duplicate',
+      () => api().duplicateImage('img', { id: 'copy', title: 'Копия' }),
+      '/images/img/duplicate',
+    ],
+    [
+      'renameImage: POST /images/{id}/rename',
+      () => api().renameImage('img', { id: 'renamed' }),
+      '/images/img/rename',
+    ],
+    [
+      'deleteImage: DELETE /images/{id}',
+      () => api().deleteImage('img'),
+      '/images/img',
+    ],
+    [
+      'buildImage: POST /images/{id}/build',
+      () => api().buildImage('img', { template: false }),
+      '/images/img/build',
+    ],
+    [
+      'checkImage: POST /images/{id}/check',
+      () => api().checkImage('img'),
+      '/images/img/check',
+    ],
+    [
+      'submitCleanup: POST /sandboxes/cleanup',
+      () => api().submitCleanup({ names: ['a'] }),
+      '/sandboxes/cleanup',
+    ],
   ]
 
   for (const [label, action, pathPart] of cases) {
@@ -171,6 +211,15 @@ describe('HTTP-клиент: заголовок состояния на мути
     const call = lastCall(fetchMock)
     expect(call.url).toContain('/settings')
     expect(call.header).toBe('1')
+  })
+
+  it('новые GET-маршруты этапа 3: состояния образов и предпросмотр очистки', async () => {
+    await api().listImageStates()
+    expect(lastCall(fetchMock).url).toContain('/api/v1/images/states')
+    await api().readImageState('img')
+    expect(lastCall(fetchMock).url).toContain('/api/v1/images/img/state')
+    await api().cleanupPreview()
+    expect(lastCall(fetchMock).url).toContain('/api/v1/sandboxes/cleanup')
   })
 
   it('заголовок идёт вместе с cookie того же источника', async () => {

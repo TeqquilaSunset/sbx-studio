@@ -14,7 +14,7 @@ import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
 import type {
-  BuildReport,
+  BuildReport3,
   LogLine,
   Operation,
   OperationStep,
@@ -104,7 +104,7 @@ const logLines: LogLine[] = [
   },
 ]
 
-function makeReport(patch: Partial<BuildReport> = {}): BuildReport {
+function makeReport(patch: Partial<BuildReport3> = {}): BuildReport3 {
   return {
     image: 'dotnet10',
     version: '1.0.0',
@@ -403,6 +403,58 @@ describe('BuildScreen — без операции', () => {
     expect(await screen.findByText('opencode v2.5.1')).toBeInTheDocument()
     expect(screen.getByText('Пройдено: 8')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Собрать' })).toBeEnabled()
+  })
+
+  it('отчёт без шаблона: пометка, подмены версий и время последних проверок (T-3.9.7…9)', async () => {
+    vi.spyOn(api, 'imageReport').mockResolvedValue(
+      makeReport({
+        template: null,
+        templateSkipped: true,
+        toolOverrides: { dotnet: '10.0.404' },
+        checkedAt: '2026-12-16T10:05:00.000Z',
+      }),
+    )
+    renderAt('/images/dotnet10/build')
+
+    expect(await screen.findByText('Шаблон не создавался')).toBeInTheDocument()
+    expect(screen.getByText('Временные подмены версий')).toBeInTheDocument()
+    expect(screen.getByText('dotnet → 10.0.404')).toBeInTheDocument()
+    expect(screen.getByText(/Последние проверки:/)).toBeInTheDocument()
+    expect(screen.queryByText(/Готово: шаблон/)).not.toBeInTheDocument()
+  })
+
+  it('итог успешной сборки без шаблона: «Готово: шаблон не создавался»', async () => {
+    const started = Date.now() - 5_000
+    const steps = succeededSteps(started, '').map((item) =>
+      item.id === 'template'
+        ? { ...item, status: 'skipped' as const, detail: { skipped: true } }
+        : item,
+    )
+    const operation = makeOperation({
+      id: 'op-no-template',
+      status: 'succeeded',
+      startedAt: iso(started),
+      finishedAt: iso(started + 5_000),
+      createdAt: iso(started),
+      cancellable: false,
+      steps,
+    })
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation)
+    vi.spyOn(api, 'imageReport').mockResolvedValue(
+      makeReport({
+        operationId: 'op-no-template',
+        template: null,
+        templateSkipped: true,
+      }),
+    )
+    renderAt('/images/dotnet10/build?op=op-no-template')
+
+    expect(
+      await screen.findByRole('region', {
+        name: 'Готово: шаблон не создавался',
+      }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Шаблон не создавался')).toBeInTheDocument()
   })
 
   it('пустое состояние: «Образ ещё не собирали»; «Собрать» подаёт операцию и открывает её', async () => {

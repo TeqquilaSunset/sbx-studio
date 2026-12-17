@@ -456,3 +456,58 @@ describe('ImageList — недоступное окружение', () => {
     ).toBeInTheDocument()
   })
 })
+
+describe('ImageList — состояние образа и действия (T-3.9.5, T-3.9.2…4)', () => {
+  it('показывает значок «Изменён после сборки» с подсказкой changedInputs', async () => {
+    mockRows()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      {
+        id: 'dotnet10',
+        version: '1.0.0',
+        built: true,
+        outdated: true,
+        changedInputs: ['image', 'group:nuget'],
+        lastBuiltAt: '2026-12-16T08:15:00.000Z',
+        report: null,
+        references: { profiles: [], sandboxes: [], tars: [], templates: [] },
+      },
+    ])
+    renderList()
+
+    await screen.findByText('.NET 10 SDK')
+    const badge = within(row('dotnet10')).getByText('Изменён после сборки')
+    expect(badge).toBeInTheDocument()
+    expect(badge.closest('[title]')).toHaveAttribute(
+      'title',
+      'Состав отличается от собранного: image, group:nuget',
+    )
+    expect(
+      within(row('opencode')).queryByText('Изменён после сборки'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('кнопки строки открывают диалоги дублирования и удаления', async () => {
+    const user = userEvent.setup()
+    mockRows()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([])
+    renderList()
+    await screen.findByText('.NET 10 SDK')
+
+    await user.click(
+      within(row('dotnet10')).getByRole('button', { name: 'Дублировать' }),
+    )
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'Дублировать образ dotnet10?',
+      }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Отменить' }))
+
+    await user.click(
+      within(row('dotnet10')).getByRole('button', { name: 'Удалить' }),
+    )
+    expect(
+      await screen.findByRole('dialog', { name: 'Удалить образ dotnet10?' }),
+    ).toBeInTheDocument()
+  })
+})
