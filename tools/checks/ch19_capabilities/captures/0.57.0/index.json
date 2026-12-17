@@ -1,0 +1,1686 @@
+[
+  {
+    "slug": "sbx",
+    "argv": [
+      "sbx",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "sbx.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "version--json",
+    "argv": [
+      "sbx",
+      "version",
+      "--json"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "version--json.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "attach--help",
+    "argv": [
+      "sbx",
+      "attach",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "attach--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "cp--help",
+    "argv": [
+      "sbx",
+      "cp",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "cp--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "create--help",
+    "argv": [
+      "sbx",
+      "create",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "create--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "exec--help",
+    "argv": [
+      "sbx",
+      "exec",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "exec--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "inspect--help",
+    "argv": [
+      "sbx",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "ls--help",
+    "argv": [
+      "sbx",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "move--help",
+    "argv": [
+      "sbx",
+      "move",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "move--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "port-ls--help",
+    "argv": [
+      "sbx",
+      "port",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "port-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "port-publish--help",
+    "argv": [
+      "sbx",
+      "port",
+      "publish",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "port-publish--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "port-unpublish--help",
+    "argv": [
+      "sbx",
+      "port",
+      "unpublish",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "port-unpublish--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "prune--help",
+    "argv": [
+      "sbx",
+      "prune",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "prune--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "rm--help",
+    "argv": [
+      "sbx",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "run--help",
+    "argv": [
+      "sbx",
+      "run",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "run--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "stop--help",
+    "argv": [
+      "sbx",
+      "stop",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "stop--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "ttl--help",
+    "argv": [
+      "sbx",
+      "ttl",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "ttl--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "daemon-log-level-set--help",
+    "argv": [
+      "sbx",
+      "daemon",
+      "log-level",
+      "set",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "daemon-log-level-set--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "daemon-logs--help",
+    "argv": [
+      "sbx",
+      "daemon",
+      "logs",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "daemon-logs--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "daemon-restart--help",
+    "argv": [
+      "sbx",
+      "daemon",
+      "restart",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "daemon-restart--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "daemon-start--help",
+    "argv": [
+      "sbx",
+      "daemon",
+      "start",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 94,
+    "stdout_file": "daemon-start--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "daemon-status--help",
+    "argv": [
+      "sbx",
+      "daemon",
+      "status",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "daemon-status--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "daemon-stop--help",
+    "argv": [
+      "sbx",
+      "daemon",
+      "stop",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 94,
+    "stdout_file": "daemon-stop--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "df--help",
+    "argv": [
+      "sbx",
+      "df",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "df--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "diagnose--help",
+    "argv": [
+      "sbx",
+      "diagnose",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "diagnose--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "mcp-add--help",
+    "argv": [
+      "sbx",
+      "mcp",
+      "add",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "mcp-add--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "mcp-auth-rm--help",
+    "argv": [
+      "sbx",
+      "mcp",
+      "auth",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "mcp-auth-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "mcp-auth-status--help",
+    "argv": [
+      "sbx",
+      "mcp",
+      "auth",
+      "status",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "mcp-auth-status--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "mcp-inspect--help",
+    "argv": [
+      "sbx",
+      "mcp",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "mcp-inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "mcp-load--help",
+    "argv": [
+      "sbx",
+      "mcp",
+      "load",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "mcp-load--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "mcp-ls--help",
+    "argv": [
+      "sbx",
+      "mcp",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "mcp-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "mcp-rm--help",
+    "argv": [
+      "sbx",
+      "mcp",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "mcp-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "mcp-unload--help",
+    "argv": [
+      "sbx",
+      "mcp",
+      "unload",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "mcp-unload--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-allow-network--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "allow",
+      "network",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "policy-allow-network--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-approval-inspect--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "approval",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-approval-inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-approval-ls--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "approval",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-approval-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-approval-respond--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "approval",
+      "respond",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "policy-approval-respond--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-check-http--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "check",
+      "http",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-check-http--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-check-network--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "check",
+      "network",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-check-network--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-deny-network--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "deny",
+      "network",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "policy-deny-network--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-init--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "init",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "policy-init--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-inspect--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-log--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "log",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "policy-log--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-ls--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-profile-ls--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "profile",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-profile-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-refresh--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "refresh",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-refresh--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-reset--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "reset",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "policy-reset--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "policy-rm-network--help",
+    "argv": [
+      "sbx",
+      "policy",
+      "rm",
+      "network",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "policy-rm-network--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "reset--help",
+    "argv": [
+      "sbx",
+      "reset",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "reset--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "secret-import--help",
+    "argv": [
+      "sbx",
+      "secret",
+      "import",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "secret-import--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "secret-ls--help",
+    "argv": [
+      "sbx",
+      "secret",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "secret-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "secret-rm--help",
+    "argv": [
+      "sbx",
+      "secret",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "secret-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "secret-set--help",
+    "argv": [
+      "sbx",
+      "secret",
+      "set",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "secret-set--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "secret-set-custom--help",
+    "argv": [
+      "sbx",
+      "secret",
+      "set-custom",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "secret-set-custom--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "settings-get--help",
+    "argv": [
+      "sbx",
+      "settings",
+      "get",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "settings-get--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "settings-ls--help",
+    "argv": [
+      "sbx",
+      "settings",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "settings-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "settings-set--help",
+    "argv": [
+      "sbx",
+      "settings",
+      "set",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "settings-set--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "settings-unset--help",
+    "argv": [
+      "sbx",
+      "settings",
+      "unset",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "settings-unset--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "template-inspect--help",
+    "argv": [
+      "sbx",
+      "template",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "template-inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "template-load--help",
+    "argv": [
+      "sbx",
+      "template",
+      "load",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "template-load--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "template-ls--help",
+    "argv": [
+      "sbx",
+      "template",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "template-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "template-prune--help",
+    "argv": [
+      "sbx",
+      "template",
+      "prune",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 157,
+    "stdout_file": "template-prune--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "template-rm--help",
+    "argv": [
+      "sbx",
+      "template",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 140,
+    "stdout_file": "template-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "template-save--help",
+    "argv": [
+      "sbx",
+      "template",
+      "save",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 141,
+    "stdout_file": "template-save--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "tui--help",
+    "argv": [
+      "sbx",
+      "tui",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 94,
+    "stdout_file": "tui--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "volume-create--help",
+    "argv": [
+      "sbx",
+      "volume",
+      "create",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "volume-create--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "volume-inspect--help",
+    "argv": [
+      "sbx",
+      "volume",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "volume-inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "volume-ls--help",
+    "argv": [
+      "sbx",
+      "volume",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "volume-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "volume-rm--help",
+    "argv": [
+      "sbx",
+      "volume",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "volume-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "env-create--help",
+    "argv": [
+      "sbx",
+      "env",
+      "create",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "env-create--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "env-exec--help",
+    "argv": [
+      "sbx",
+      "env",
+      "exec",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "env-exec--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "env-plan--help",
+    "argv": [
+      "sbx",
+      "env",
+      "plan",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "env-plan--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "env-rm--help",
+    "argv": [
+      "sbx",
+      "env",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "env-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "env-run--help",
+    "argv": [
+      "sbx",
+      "env",
+      "run",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "env-run--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-add--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "add",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "kit-add--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-builder-history-export--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "builder",
+      "history",
+      "export",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "kit-builder-history-export--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-builder-history-inspect--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "builder",
+      "history",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "kit-builder-history-inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-builder-history-logs--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "builder",
+      "history",
+      "logs",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "kit-builder-history-logs--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-builder-history-ls--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "builder",
+      "history",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "kit-builder-history-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-builder-history-rm--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "builder",
+      "history",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "kit-builder-history-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-builder-history-trace--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "builder",
+      "history",
+      "trace",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "kit-builder-history-trace--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-builder-rm--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "builder",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "kit-builder-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-builder-status--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "builder",
+      "status",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "kit-builder-status--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-inspect--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "kit-inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-pack--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "pack",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "kit-pack--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-provenance--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "provenance",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "kit-provenance--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-pull--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "pull",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "kit-pull--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-push--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "push",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "kit-push--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-sign--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "sign",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "kit-sign--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-validate--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "validate",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "kit-validate--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "kit-verify--help",
+    "argv": [
+      "sbx",
+      "kit",
+      "verify",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "kit-verify--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "setup-ssh-remove--help",
+    "argv": [
+      "sbx",
+      "setup",
+      "ssh",
+      "remove",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "setup-ssh-remove--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "skills-add--help",
+    "argv": [
+      "sbx",
+      "skills",
+      "add",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "skills-add--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "skills-import--help",
+    "argv": [
+      "sbx",
+      "skills",
+      "import",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "skills-import--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "skills-ls--help",
+    "argv": [
+      "sbx",
+      "skills",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "skills-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "skills-rm--help",
+    "argv": [
+      "sbx",
+      "skills",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "skills-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "skills-update--help",
+    "argv": [
+      "sbx",
+      "skills",
+      "update",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "skills-update--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "completion-bash--help",
+    "argv": [
+      "sbx",
+      "completion",
+      "bash",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "completion-bash--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "completion-fish--help",
+    "argv": [
+      "sbx",
+      "completion",
+      "fish",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "completion-fish--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "completion-powershell--help",
+    "argv": [
+      "sbx",
+      "completion",
+      "powershell",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "completion-powershell--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "completion-zsh--help",
+    "argv": [
+      "sbx",
+      "completion",
+      "zsh",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "completion-zsh--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "login--help",
+    "argv": [
+      "sbx",
+      "login",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 125,
+    "stdout_file": "login--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "logout--help",
+    "argv": [
+      "sbx",
+      "logout",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "logout--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "version--help",
+    "argv": [
+      "sbx",
+      "version",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "version--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "update--help",
+    "argv": [
+      "sbx",
+      "update",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "update--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "schedule-create--help",
+    "argv": [
+      "sbx",
+      "schedule",
+      "create",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "schedule-create--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "schedule-inspect--help",
+    "argv": [
+      "sbx",
+      "schedule",
+      "inspect",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "schedule-inspect--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "schedule-ls--help",
+    "argv": [
+      "sbx",
+      "schedule",
+      "ls",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "schedule-ls--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "schedule-rm--help",
+    "argv": [
+      "sbx",
+      "schedule",
+      "rm",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "schedule-rm--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "schedule-run--help",
+    "argv": [
+      "sbx",
+      "schedule",
+      "run",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 109,
+    "stdout_file": "schedule-run--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "schedule-runs--help",
+    "argv": [
+      "sbx",
+      "schedule",
+      "runs",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "schedule-runs--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  },
+  {
+    "slug": "schedule-update--help",
+    "argv": [
+      "sbx",
+      "schedule",
+      "update",
+      "--help"
+    ],
+    "exit_code": 0,
+    "duration_ms": 110,
+    "stdout_file": "schedule-update--help.txt",
+    "stderr_file": null,
+    "method": "direct",
+    "fallback": null
+  }
+]

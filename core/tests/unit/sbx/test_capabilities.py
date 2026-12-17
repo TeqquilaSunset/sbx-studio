@@ -599,8 +599,10 @@ def test_capability_table_helpers() -> None:
     assert is_verified("v0.56.0")
     assert is_verified("v0.55.2")
     assert not is_verified("v0.55.1")
-    assert not is_verified("v0.57.0")
+    assert is_verified("v0.57.0")
+    assert not is_verified("v0.58.0")
     assert table_capabilities("v0.55.2") is not None
+    assert table_capabilities("v0.57.0") is not None
     assert table_capabilities("v0.54.0") is None
 
 

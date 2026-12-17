@@ -1,8 +1,8 @@
 {
   "only_old": [],
   "only_new": [],
-  "changed_count": 6,
-  "unchanged_count": 105,
+  "changed_count": 14,
+  "unchanged_count": 97,
   "old_commands_with_issues": 1,
   "new_commands_with_issues": 1,
   "per_command": {
@@ -163,8 +163,16 @@
         "create",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "flags": {
+          "added": [
+            "--type"
+          ],
+          "removed": []
+        },
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -395,8 +403,15 @@
         "create",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "flags": {
+          "added": [
+            "--type"
+          ],
+          "removed": []
+        }
+      },
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -491,8 +506,23 @@
         "run",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "flags": {
+          "added": [
+            "--type"
+          ],
+          "removed": []
+        },
+        "usage": {
+          "old": [
+            "  sbx env run [PATH...] [-- ARG...] [flags]"
+          ],
+          "new": [
+            "  sbx env run [flags] [PATH...] [-- ARG...]"
+          ]
+        }
+      },
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -565,19 +595,17 @@
         "add",
         "--help"
       ],
-      "diff": {
-        "description_changed": true
-      },
-      "text_identical": false,
+      "diff": {},
+      "text_identical": true,
       "old_json_flags": [],
       "new_json_flags": []
     },
     "kit-builder-history-export--help": {
       "in_old": true,
       "in_new": true,
-      "old_exit_code": 1,
+      "old_exit_code": 0,
       "new_exit_code": 0,
-      "old_method": "help-fallback",
+      "old_method": "direct",
       "new_method": "direct",
       "old_argv": [
         "sbx",
@@ -603,9 +631,9 @@
     "kit-builder-history-inspect--help": {
       "in_old": true,
       "in_new": true,
-      "old_exit_code": 1,
+      "old_exit_code": 0,
       "new_exit_code": 0,
-      "old_method": "help-fallback",
+      "old_method": "direct",
       "new_method": "direct",
       "old_argv": [
         "sbx",
@@ -631,9 +659,9 @@
     "kit-builder-history-logs--help": {
       "in_old": true,
       "in_new": true,
-      "old_exit_code": 1,
+      "old_exit_code": 0,
       "new_exit_code": 0,
-      "old_method": "help-fallback",
+      "old_method": "direct",
       "new_method": "direct",
       "old_argv": [
         "sbx",
@@ -659,9 +687,9 @@
     "kit-builder-history-ls--help": {
       "in_old": true,
       "in_new": true,
-      "old_exit_code": 1,
+      "old_exit_code": 0,
       "new_exit_code": 0,
-      "old_method": "help-fallback",
+      "old_method": "direct",
       "new_method": "direct",
       "old_argv": [
         "sbx",
@@ -687,9 +715,9 @@
     "kit-builder-history-rm--help": {
       "in_old": true,
       "in_new": true,
-      "old_exit_code": 1,
+      "old_exit_code": 0,
       "new_exit_code": 0,
-      "old_method": "help-fallback",
+      "old_method": "direct",
       "new_method": "direct",
       "old_argv": [
         "sbx",
@@ -715,9 +743,9 @@
     "kit-builder-history-trace--help": {
       "in_old": true,
       "in_new": true,
-      "old_exit_code": 1,
+      "old_exit_code": 0,
       "new_exit_code": 0,
-      "old_method": "help-fallback",
+      "old_method": "direct",
       "new_method": "direct",
       "old_argv": [
         "sbx",
@@ -1099,16 +1127,8 @@
         "add",
         "--help"
       ],
-      "diff": {
-        "flags": {
-          "added": [
-            "--sandbox-identity-headers"
-          ],
-          "removed": []
-        },
-        "description_changed": true
-      },
-      "text_identical": false,
+      "diff": {},
+      "text_identical": true,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -1326,7 +1346,7 @@
         "--help"
       ],
       "diff": {},
-      "text_identical": true,
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -1351,8 +1371,10 @@
         "network",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -1805,8 +1827,10 @@
         "publish",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [
         "--format",
         "--json"
@@ -1863,8 +1887,10 @@
         "prune",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [
         "--format",
         "--json"
@@ -1913,10 +1939,8 @@
         "rm",
         "--help"
       ],
-      "diff": {
-        "description_changed": true
-      },
-      "text_identical": false,
+      "diff": {},
+      "text_identical": true,
       "old_json_flags": [
         "--format",
         "--json"
@@ -1943,8 +1967,16 @@
         "run",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "flags": {
+          "added": [
+            "--type"
+          ],
+          "removed": []
+        },
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -1963,88 +1995,8 @@
         "sbx",
         "--help"
       ],
-      "diff": {
-        "subcommands": {
-          "added": [
-            "schedule"
-          ],
-          "removed": []
-        },
-        "subcommand_groups": {
-          "old": {
-            "attach": "Sandbox Commands:",
-            "cp": "Sandbox Commands:",
-            "create": "Sandbox Commands:",
-            "exec": "Sandbox Commands:",
-            "inspect": "Sandbox Commands:",
-            "ls": "Sandbox Commands:",
-            "move": "Sandbox Commands:",
-            "port": "Sandbox Commands:",
-            "prune": "Sandbox Commands:",
-            "rm": "Sandbox Commands:",
-            "run": "Sandbox Commands:",
-            "stop": "Sandbox Commands:",
-            "ttl": "Sandbox Commands:",
-            "daemon": "Management Commands:",
-            "df": "Management Commands:",
-            "diagnose": "Management Commands:",
-            "mcp": "Management Commands:",
-            "policy": "Management Commands:",
-            "reset": "Management Commands:",
-            "secret": "Management Commands:",
-            "settings": "Management Commands:",
-            "template": "Management Commands:",
-            "tui": "Management Commands:",
-            "volume": "Management Commands:",
-            "env": "Experimental Commands:",
-            "kit": "Experimental Commands:",
-            "setup": "Experimental Commands:",
-            "skills": "Experimental Commands:",
-            "completion": "Other Commands:",
-            "help": "Other Commands:",
-            "login": "Other Commands:",
-            "logout": "Other Commands:",
-            "version": "Other Commands:"
-          },
-          "new": {
-            "attach": "Sandbox Commands:",
-            "cp": "Sandbox Commands:",
-            "create": "Sandbox Commands:",
-            "exec": "Sandbox Commands:",
-            "inspect": "Sandbox Commands:",
-            "ls": "Sandbox Commands:",
-            "move": "Sandbox Commands:",
-            "port": "Sandbox Commands:",
-            "prune": "Sandbox Commands:",
-            "rm": "Sandbox Commands:",
-            "run": "Sandbox Commands:",
-            "stop": "Sandbox Commands:",
-            "ttl": "Sandbox Commands:",
-            "daemon": "Management Commands:",
-            "df": "Management Commands:",
-            "diagnose": "Management Commands:",
-            "mcp": "Management Commands:",
-            "policy": "Management Commands:",
-            "reset": "Management Commands:",
-            "schedule": "Management Commands:",
-            "secret": "Management Commands:",
-            "settings": "Management Commands:",
-            "template": "Management Commands:",
-            "tui": "Management Commands:",
-            "volume": "Management Commands:",
-            "env": "Experimental Commands:",
-            "kit": "Experimental Commands:",
-            "setup": "Experimental Commands:",
-            "skills": "Experimental Commands:",
-            "completion": "Other Commands:",
-            "help": "Other Commands:",
-            "login": "Other Commands:",
-            "logout": "Other Commands:",
-            "version": "Other Commands:"
-          }
-        }
-      },
-      "text_identical": false,
+      "diff": {},
+      "text_identical": true,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -2067,8 +2019,16 @@
         "create",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "flags": {
+          "added": [
+            "--type"
+          ],
+          "removed": []
+        },
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -2235,8 +2195,16 @@
         "update",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "flags": {
+          "added": [
+            "--type"
+          ],
+          "removed": []
+        },
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -2389,8 +2357,10 @@
         "get",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [
         "--format",
         "--json"
@@ -2419,8 +2389,10 @@
         "ls",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [
         "--format",
         "--json"
@@ -2707,8 +2679,16 @@
         "load",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "flags": {
+          "added": [
+            "--type"
+          ],
+          "removed": []
+        },
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [],
       "new_json_flags": []
     },
@@ -2843,8 +2823,10 @@
         "ttl",
         "--help"
       ],
-      "diff": {},
-      "text_identical": true,
+      "diff": {
+        "description_changed": true
+      },
+      "text_identical": false,
       "old_json_flags": [
         "--format",
         "--json"
@@ -3005,15 +2987,8 @@
         "ls",
         "--help"
       ],
-      "diff": {
-        "flags": {
-          "added": [
-            "--sandbox"
-          ],
-          "removed": []
-        }
-      },
-      "text_identical": false,
+      "diff": {},
+      "text_identical": true,
       "old_json_flags": [
         "--format",
         "--json"
@@ -3042,18 +3017,8 @@
         "rm",
         "--help"
       ],
-      "diff": {
-        "usage": {
-          "old": [
-            "  sbx volume rm NAME [flags]"
-          ],
-          "new": [
-            "  sbx volume rm NAME [NAME...] [flags]"
-          ]
-        },
-        "description_changed": true
-      },
-      "text_identical": false,
+      "diff": {},
+      "text_identical": true,
       "old_json_flags": [
         "--format",
         "--json"
@@ -3118,9 +3083,9 @@
     "structure_identical": true,
     "old": {
       "client": {
-        "version": "v0.55.2",
-        "revision": "08e84cf232d3af69a90325910bc5a94c316e9d10",
-        "build_id": "48069260912.1"
+        "version": "v0.56.0",
+        "revision": "2b95432640d336c41dba1c8fe465a6d10d05468d",
+        "build_id": "48145090917.1"
       },
       "server": {
         "state": "running",
@@ -3132,16 +3097,16 @@
     },
     "new": {
       "client": {
-        "version": "v0.56.0",
-        "revision": "2b95432640d336c41dba1c8fe465a6d10d05468d",
-        "build_id": "48145090917.1"
+        "version": "v0.57.0",
+        "revision": "9d19048e5ee8fb0caeefbb564ec858260a6ce6dc",
+        "build_id": "49776327632.1"
       },
       "server": {
         "state": "running",
-        "version": "v0.56.0",
-        "revision": "2b95432640d336c41dba1c8fe465a6d10d05468d",
-        "build_id": "48145090917.1",
-        "api_version": "0.61.0"
+        "version": "v0.57.0",
+        "revision": "9d19048e5ee8fb0caeefbb564ec858260a6ce6dc",
+        "build_id": "49776327632.1",
+        "api_version": "0.68.0"
       }
     }
   }

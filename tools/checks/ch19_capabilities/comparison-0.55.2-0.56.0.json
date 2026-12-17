@@ -1,0 +1,3148 @@
+{
+  "only_old": [],
+  "only_new": [],
+  "changed_count": 6,
+  "unchanged_count": 105,
+  "old_commands_with_issues": 1,
+  "new_commands_with_issues": 1,
+  "per_command": {
+    "attach--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "attach",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "attach",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "completion-bash--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "completion",
+        "bash",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "completion",
+        "bash",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "completion-fish--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "completion",
+        "fish",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "completion",
+        "fish",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "completion-powershell--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "completion",
+        "powershell",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "completion",
+        "powershell",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "completion-zsh--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "completion",
+        "zsh",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "completion",
+        "zsh",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "cp--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "cp",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "cp",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "create--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "create",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "create",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "daemon-log-level-set--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "daemon",
+        "log-level",
+        "set",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "daemon",
+        "log-level",
+        "set",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "daemon-logs--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "daemon",
+        "logs",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "daemon",
+        "logs",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "daemon-restart--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "daemon",
+        "restart",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "daemon",
+        "restart",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "daemon-start--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "daemon",
+        "start",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "daemon",
+        "start",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "daemon-status--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "daemon",
+        "status",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "daemon",
+        "status",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "daemon-stop--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "daemon",
+        "stop",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "daemon",
+        "stop",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "df--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "df",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "df",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "diagnose--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "diagnose",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "diagnose",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "env-create--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "env",
+        "create",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "env",
+        "create",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "env-exec--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "env",
+        "exec",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "env",
+        "exec",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "env-plan--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "env",
+        "plan",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "env",
+        "plan",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "env-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "env",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "env",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "env-run--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "env",
+        "run",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "env",
+        "run",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "exec--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "exec",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "exec",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "kit-add--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "add",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "add",
+        "--help"
+      ],
+      "diff": {
+        "description_changed": true
+      },
+      "text_identical": false,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-builder-history-export--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 1,
+      "new_exit_code": 0,
+      "old_method": "help-fallback",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "export",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "export",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-builder-history-inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 1,
+      "new_exit_code": 0,
+      "old_method": "help-fallback",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-builder-history-logs--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 1,
+      "new_exit_code": 0,
+      "old_method": "help-fallback",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "logs",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "logs",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-builder-history-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 1,
+      "new_exit_code": 0,
+      "old_method": "help-fallback",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-builder-history-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 1,
+      "new_exit_code": 0,
+      "old_method": "help-fallback",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-builder-history-trace--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 1,
+      "new_exit_code": 0,
+      "old_method": "help-fallback",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "trace",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "history",
+        "trace",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-builder-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-builder-status--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "status",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "builder",
+        "status",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "kit-pack--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "pack",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "pack",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-provenance--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "provenance",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "provenance",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "kit-pull--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "pull",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "pull",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-push--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "push",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "push",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-sign--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "sign",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "sign",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "kit-validate--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "validate",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "validate",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "kit-verify--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "kit",
+        "verify",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "kit",
+        "verify",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "login--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "login",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "login",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "logout--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "logout",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "logout",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "mcp-add--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "mcp",
+        "add",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "mcp",
+        "add",
+        "--help"
+      ],
+      "diff": {
+        "flags": {
+          "added": [
+            "--sandbox-identity-headers"
+          ],
+          "removed": []
+        },
+        "description_changed": true
+      },
+      "text_identical": false,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "mcp-auth-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "mcp",
+        "auth",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "mcp",
+        "auth",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "mcp-auth-status--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "mcp",
+        "auth",
+        "status",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "mcp",
+        "auth",
+        "status",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "mcp-inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "mcp",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "mcp",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "mcp-load--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "mcp",
+        "load",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "mcp",
+        "load",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "mcp-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "mcp",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "mcp",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "mcp-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "mcp",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "mcp",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "mcp-unload--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "mcp",
+        "unload",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "mcp",
+        "unload",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "move--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "move",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "move",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "policy-allow-network--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "allow",
+        "network",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "allow",
+        "network",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "policy-approval-inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "approval",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "approval",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "policy-approval-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "approval",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "approval",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "policy-approval-respond--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "approval",
+        "respond",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "approval",
+        "respond",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "policy-check-http--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "check",
+        "http",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "check",
+        "http",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "policy-check-network--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "check",
+        "network",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "check",
+        "network",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "policy-deny-network--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "deny",
+        "network",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "deny",
+        "network",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "policy-init--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "init",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "init",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "policy-inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "policy-log--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "log",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "log",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "policy-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "policy-profile-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "profile",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "profile",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "policy-refresh--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "refresh",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "refresh",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "policy-reset--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "reset",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "reset",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "policy-rm-network--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "policy",
+        "rm",
+        "network",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "policy",
+        "rm",
+        "network",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "port-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "port",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "port",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "port-publish--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "port",
+        "publish",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "port",
+        "publish",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "port-unpublish--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "port",
+        "unpublish",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "port",
+        "unpublish",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "prune--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "prune",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "prune",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "reset--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "reset",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "reset",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "rm",
+        "--help"
+      ],
+      "diff": {
+        "description_changed": true
+      },
+      "text_identical": false,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "run--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "run",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "run",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "sbx": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "--help"
+      ],
+      "diff": {
+        "subcommands": {
+          "added": [
+            "schedule"
+          ],
+          "removed": []
+        },
+        "subcommand_groups": {
+          "old": {
+            "attach": "Sandbox Commands:",
+            "cp": "Sandbox Commands:",
+            "create": "Sandbox Commands:",
+            "exec": "Sandbox Commands:",
+            "inspect": "Sandbox Commands:",
+            "ls": "Sandbox Commands:",
+            "move": "Sandbox Commands:",
+            "port": "Sandbox Commands:",
+            "prune": "Sandbox Commands:",
+            "rm": "Sandbox Commands:",
+            "run": "Sandbox Commands:",
+            "stop": "Sandbox Commands:",
+            "ttl": "Sandbox Commands:",
+            "daemon": "Management Commands:",
+            "df": "Management Commands:",
+            "diagnose": "Management Commands:",
+            "mcp": "Management Commands:",
+            "policy": "Management Commands:",
+            "reset": "Management Commands:",
+            "secret": "Management Commands:",
+            "settings": "Management Commands:",
+            "template": "Management Commands:",
+            "tui": "Management Commands:",
+            "volume": "Management Commands:",
+            "env": "Experimental Commands:",
+            "kit": "Experimental Commands:",
+            "setup": "Experimental Commands:",
+            "skills": "Experimental Commands:",
+            "completion": "Other Commands:",
+            "help": "Other Commands:",
+            "login": "Other Commands:",
+            "logout": "Other Commands:",
+            "version": "Other Commands:"
+          },
+          "new": {
+            "attach": "Sandbox Commands:",
+            "cp": "Sandbox Commands:",
+            "create": "Sandbox Commands:",
+            "exec": "Sandbox Commands:",
+            "inspect": "Sandbox Commands:",
+            "ls": "Sandbox Commands:",
+            "move": "Sandbox Commands:",
+            "port": "Sandbox Commands:",
+            "prune": "Sandbox Commands:",
+            "rm": "Sandbox Commands:",
+            "run": "Sandbox Commands:",
+            "stop": "Sandbox Commands:",
+            "ttl": "Sandbox Commands:",
+            "daemon": "Management Commands:",
+            "df": "Management Commands:",
+            "diagnose": "Management Commands:",
+            "mcp": "Management Commands:",
+            "policy": "Management Commands:",
+            "reset": "Management Commands:",
+            "schedule": "Management Commands:",
+            "secret": "Management Commands:",
+            "settings": "Management Commands:",
+            "template": "Management Commands:",
+            "tui": "Management Commands:",
+            "volume": "Management Commands:",
+            "env": "Experimental Commands:",
+            "kit": "Experimental Commands:",
+            "setup": "Experimental Commands:",
+            "skills": "Experimental Commands:",
+            "completion": "Other Commands:",
+            "help": "Other Commands:",
+            "login": "Other Commands:",
+            "logout": "Other Commands:",
+            "version": "Other Commands:"
+          }
+        }
+      },
+      "text_identical": false,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "schedule-create--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "schedule",
+        "create",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "schedule",
+        "create",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "schedule-inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "schedule",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "schedule",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "schedule-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "schedule",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "schedule",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "schedule-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "schedule",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "schedule",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "schedule-run--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "schedule",
+        "run",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "schedule",
+        "run",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "schedule-runs--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "schedule",
+        "runs",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "schedule",
+        "runs",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "schedule-update--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "schedule",
+        "update",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "schedule",
+        "update",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "secret-import--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "secret",
+        "import",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "secret",
+        "import",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "secret-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "secret",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "secret",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "secret-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "secret",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "secret",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "secret-set--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "secret",
+        "set",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "secret",
+        "set",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "secret-set-custom--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "secret",
+        "set-custom",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "secret",
+        "set-custom",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format"
+      ],
+      "new_json_flags": [
+        "--format"
+      ]
+    },
+    "settings-get--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "settings",
+        "get",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "settings",
+        "get",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "settings-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "settings",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "settings",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "settings-set--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "settings",
+        "set",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "settings",
+        "set",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "settings-unset--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "settings",
+        "unset",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "settings",
+        "unset",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "setup-ssh-remove--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "setup",
+        "ssh",
+        "remove",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "setup",
+        "ssh",
+        "remove",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "skills-add--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "skills",
+        "add",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "skills",
+        "add",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "skills-import--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "skills",
+        "import",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "skills",
+        "import",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "skills-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "skills",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "skills",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "skills-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "skills",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "skills",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "skills-update--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "skills",
+        "update",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "skills",
+        "update",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "stop--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "stop",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "stop",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "template-inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "template",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "template",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "template-load--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "template",
+        "load",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "template",
+        "load",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "template-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "template",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "template",
+        "ls",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "template-prune--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "template",
+        "prune",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "template",
+        "prune",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "template-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "template",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "template",
+        "rm",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "template-save--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "template",
+        "save",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "template",
+        "save",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "ttl--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "ttl",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "ttl",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "tui--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "tui",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "tui",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "update--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "update",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "update",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [],
+      "new_json_flags": []
+    },
+    "version--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "version",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "version",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "volume-create--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "volume",
+        "create",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "volume",
+        "create",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "volume-inspect--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "volume",
+        "inspect",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "volume",
+        "inspect",
+        "--help"
+      ],
+      "diff": {},
+      "text_identical": true,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "volume-ls--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "volume",
+        "ls",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "volume",
+        "ls",
+        "--help"
+      ],
+      "diff": {
+        "flags": {
+          "added": [
+            "--sandbox"
+          ],
+          "removed": []
+        }
+      },
+      "text_identical": false,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    },
+    "volume-rm--help": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "volume",
+        "rm",
+        "--help"
+      ],
+      "new_argv": [
+        "sbx",
+        "volume",
+        "rm",
+        "--help"
+      ],
+      "diff": {
+        "usage": {
+          "old": [
+            "  sbx volume rm NAME [flags]"
+          ],
+          "new": [
+            "  sbx volume rm NAME [NAME...] [flags]"
+          ]
+        },
+        "description_changed": true
+      },
+      "text_identical": false,
+      "old_json_flags": [
+        "--format",
+        "--json"
+      ],
+      "new_json_flags": [
+        "--format",
+        "--json"
+      ]
+    }
+  },
+  "non_help": {
+    "version--json": {
+      "in_old": true,
+      "in_new": true,
+      "old_exit_code": 0,
+      "new_exit_code": 0,
+      "old_method": "direct",
+      "new_method": "direct",
+      "old_argv": [
+        "sbx",
+        "version",
+        "--json"
+      ],
+      "new_argv": [
+        "sbx",
+        "version",
+        "--json"
+      ],
+      "diff": {
+        "banner_changed": true
+      },
+      "text_identical": false,
+      "old_json_flags": [],
+      "new_json_flags": []
+    }
+  },
+  "version_json_check": {
+    "old_key_paths": [
+      "client",
+      "client.version",
+      "client.revision",
+      "client.build_id",
+      "server",
+      "server.state",
+      "server.version",
+      "server.revision",
+      "server.build_id",
+      "server.api_version"
+    ],
+    "new_key_paths": [
+      "client",
+      "client.version",
+      "client.revision",
+      "client.build_id",
+      "server",
+      "server.state",
+      "server.version",
+      "server.revision",
+      "server.build_id",
+      "server.api_version"
+    ],
+    "structure_identical": true,
+    "old": {
+      "client": {
+        "version": "v0.55.2",
+        "revision": "08e84cf232d3af69a90325910bc5a94c316e9d10",
+        "build_id": "48069260912.1"
+      },
+      "server": {
+        "state": "running",
+        "version": "v0.56.0",
+        "revision": "2b95432640d336c41dba1c8fe465a6d10d05468d",
+        "build_id": "48145090917.1",
+        "api_version": "0.61.0"
+      }
+    },
+    "new": {
+      "client": {
+        "version": "v0.56.0",
+        "revision": "2b95432640d336c41dba1c8fe465a6d10d05468d",
+        "build_id": "48145090917.1"
+      },
+      "server": {
+        "state": "running",
+        "version": "v0.56.0",
+        "revision": "2b95432640d336c41dba1c8fe465a6d10d05468d",
+        "build_id": "48145090917.1",
+        "api_version": "0.61.0"
+      }
+    }
+  }
+}
