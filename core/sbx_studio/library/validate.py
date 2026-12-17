@@ -44,9 +44,23 @@ from sbx_studio.shared.text import Params
 KNOWN_TOOLS: frozenset[str] = frozenset({"dotnet", "python", "node"})
 
 # Коды, которые не делают проверку неудачной (FR-LIB-04: дубликаты и покрытие — предупреждения).
-WARNING_CODES: frozenset[str] = frozenset({"host.duplicate", "host.covered"})
+WARNING_CODES: frozenset[str] = frozenset(
+    {"host.duplicate", "host.covered", "volume.inside_workspace"}
+)
 
 ENV_NAME_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*$"
+
+# Размер тома образа: число с единицей ёмкости (2g, 512mb, 1.5 GB).
+VOLUME_SIZE_PATTERN = re.compile(r"^\d+(\.\d+)?\s?(b|kb|k|mb|m|gb|g|tb|t)$", re.IGNORECASE)
+
+# Права тома: восьмеричная запись из 3-4 цифр (0755, 755, 1777).
+VOLUME_MODE_PATTERN = re.compile(r"^[0-7]{3,4}$")
+
+# Каталог данных Docker: том под ним конфликтует с возможностью dockerd@1 (спецификация китов v3).
+DOCKER_DATA_DIR = "/var/lib/docker"
+
+# Рабочая папка агента: том внутри неё закрывает содержимое, пришедшее из образа.
+AGENT_HOME_PREFIX = "/home/agent/"
 
 KINDS: tuple[str, ...] = ("manifest", "group", "provider", "image", "store", "certificate")
 DIR_BY_KIND: dict[str, str] = {
@@ -319,7 +333,8 @@ def _value_rules(
     if kind == "group":
         return _group_rules(file, node), []
     if kind == "image":
-        return _image_rules(file, node), _image_env_warnings(file, node)
+        warnings = _image_env_warnings(file, node) + _image_volume_warnings(file, node)
+        return _image_rules(file, node), warnings
     if kind == "store":
         return _store_rules(file, node), []
     return [], []
@@ -396,7 +411,126 @@ def _image_rules(file: str, node: CommentedMap) -> list[Issue]:
                 )
             )
         seen.add(tool)
+    issues.extend(_image_volume_issues(file, node))
     return issues
+
+
+def _normalize_volume_path(path: str) -> str:
+    """Абсолютный путь POSIX без пустых частей, `.` и хвостового слэша."""
+    parts = [part for part in path.split("/") if part not in ("", ".")]
+    return "/" + "/".join(parts) if parts else "/"
+
+
+def volume_path_problem(path: str) -> str | None:
+    """Причина непригодности пути тома или ``None``.
+
+    Путь обязан быть абсолютным POSIX, без ``..`` и не внутри каталога данных
+    Docker — там он конфликтует с ``dockerd@1`` (спецификация китов v3).
+    """
+    if not path.startswith("/"):
+        return "not_absolute"
+    if any(part == ".." for part in path.split("/")):
+        return "parent_reference"
+    normalized = _normalize_volume_path(path)
+    if normalized == DOCKER_DATA_DIR or normalized.startswith(DOCKER_DATA_DIR + "/"):
+        return "docker_data_dir"
+    return None
+
+
+def _image_volume_issues(file: str, node: CommentedMap) -> list[Issue]:
+    """Правила томов образа: путь, дубликат, размер, права."""
+    volumes = node.get("volumes")
+    if not isinstance(volumes, CommentedSeq):
+        return []
+    issues: list[Issue] = []
+    seen: dict[str, int] = {}
+    for index, entry in enumerate(volumes):
+        if not isinstance(entry, CommentedMap):
+            continue
+        path = entry.get("path")
+        if isinstance(path, str):
+            line, column = _find_position(node, ["volumes", index, "path"])
+            key = f"volumes[{index}].path"
+            if volume_path_problem(path) is not None:
+                issues.append(
+                    _issue(
+                        file,
+                        "volume.path_invalid",
+                        key=key,
+                        line=line,
+                        column=column,
+                        params={"value": path},
+                    )
+                )
+            normalized = _normalize_volume_path(path)
+            first = seen.get(normalized)
+            if first is not None:
+                issues.append(
+                    _issue(
+                        file,
+                        "volume.duplicate",
+                        key=key,
+                        line=line,
+                        column=column,
+                        params={"value": path, "firstAt": f"volumes[{first}].path"},
+                    )
+                )
+            else:
+                seen[normalized] = index
+        size = entry.get("size")
+        if isinstance(size, str) and VOLUME_SIZE_PATTERN.fullmatch(size) is None:
+            line, column = _find_position(node, ["volumes", index, "size"])
+            issues.append(
+                _issue(
+                    file,
+                    "volume.size_invalid",
+                    key=f"volumes[{index}].size",
+                    line=line,
+                    column=column,
+                    params={"value": size},
+                )
+            )
+        mode = entry.get("mode")
+        if isinstance(mode, str) and VOLUME_MODE_PATTERN.fullmatch(mode) is None:
+            line, column = _find_position(node, ["volumes", index, "mode"])
+            issues.append(
+                _issue(
+                    file,
+                    "volume.mode_invalid",
+                    key=f"volumes[{index}].mode",
+                    line=line,
+                    column=column,
+                    params={"value": mode},
+                )
+            )
+    return issues
+
+
+def _image_volume_warnings(file: str, node: CommentedMap) -> list[Issue]:
+    """Предупреждение: том внутри `/home/agent/` закрывает содержимое этой папки образа."""
+    volumes = node.get("volumes")
+    if not isinstance(volumes, CommentedSeq):
+        return []
+    warnings: list[Issue] = []
+    for index, entry in enumerate(volumes):
+        if not isinstance(entry, CommentedMap):
+            continue
+        path = entry.get("path")
+        if not isinstance(path, str) or volume_path_problem(path) is not None:
+            continue
+        if _normalize_volume_path(path).startswith(AGENT_HOME_PREFIX):
+            line, column = _find_position(node, ["volumes", index, "path"])
+            warnings.append(
+                _issue(
+                    file,
+                    "volume.inside_workspace",
+                    key=f"volumes[{index}].path",
+                    line=line,
+                    column=column,
+                    params={"value": path},
+                )
+            )
+    return warnings
 
 
 #: Переменные прокси, которые ``sbx`` задаёт в песочнице сам (FR-ENV-02).
@@ -795,11 +929,15 @@ def _file_name(kind: str, name: str | None) -> str:
 
 
 __all__ = [
+    "AGENT_HOME_PREFIX",
     "DIR_BY_KIND",
+    "DOCKER_DATA_DIR",
     "KNOWN_TOOLS",
     "MODEL_BY_KIND",
     "PROXY_ENV_NAMES",
     "SBX_MANAGED_ENV_NAMES",
+    "VOLUME_MODE_PATTERN",
+    "VOLUME_SIZE_PATTERN",
     "WARNING_CODES",
     "ValidationResult",
     "check_host_entry",
@@ -808,4 +946,5 @@ __all__ = [
     "validate_document_result",
     "validate_document_warnings",
     "validate_library",
+    "volume_path_problem",
 ]

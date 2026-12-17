@@ -1,0 +1,7 @@
+schema: 1
+title: OpenCode
+comment: Model catalog and release feeds of the opencode agent
+hosts:
+  - opencode.ai:443
+  - api.opencode.ai:443
+probe: https://api.opencode.ai

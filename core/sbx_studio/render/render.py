@@ -37,7 +37,7 @@ from sbx_studio.catalogs.models import (
     ToolRecord,
     VersionKind,
 )
-from sbx_studio.library.models import Image
+from sbx_studio.library.models import Image, ImageVolume
 from sbx_studio.render.ports import AssetRef, CertificateSource, GroupSource, ProviderSource
 from sbx_studio.render.versions import (
     asset_map,
@@ -72,6 +72,7 @@ CERTS_SUBDIR = "certs/"
 # Типы capabilities — образец кита v3 и spec docker/sandbox-kit-spec.
 _CAP_SBX = "com.docker.sandbox/sbx@1"
 _CAP_NETWORK_POLICY = "com.docker.sandbox/network-policy@1"
+_CAP_VOLUME = "com.docker.sandbox/volume@1"
 
 
 @dataclass(frozen=True)
@@ -588,12 +589,30 @@ def _kit_yaml(
     }
     if provides:
         descriptor["provides"] = _flow(provides)
-    descriptor["capabilities"] = [
+    capabilities: list[dict[str, Any]] = [
         {"type": _CAP_SBX},
         {"type": _CAP_NETWORK_POLICY, "config": {"runtime": runtime}},
     ]
+    # Тома образа — каждому свой запрос capability в порядке образа (kit spec v3).
+    capabilities += [
+        {"type": _CAP_VOLUME, "config": _volume_capability_config(volume)}
+        for volume in image.volumes
+    ]
+    descriptor["capabilities"] = capabilities
     text = _dump_yaml(descriptor)
     return f"{KIT_SYNTAX_LINE}\n{text}"
+
+
+def _volume_capability_config(volume: ImageVolume) -> dict[str, Any]:
+    """Config capability тома: пустые необязательные поля опускаются, tmpfs — только истина."""
+    config: dict[str, Any] = {"path": volume.path}
+    if volume.size:
+        config["size"] = volume.size
+    if volume.mode:
+        config["mode"] = volume.mode
+    if volume.tmpfs:
+        config["tmpfs"] = True
+    return config
 
 
 def _dockerfile(

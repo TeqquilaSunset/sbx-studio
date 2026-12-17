@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "image": {
+    "name": "opencode_volumes"
+  },
+  "inputs": {
+    "image": "f9612ac9a5bd0ec0953028c4bb1f7a7f4463894b0f603be7639ce6e94ae74e54",
+    "groups": {
+      "opencode": "6d992ee2af02a101e690d95ae35294dcedd5053d3e67801f10062b5f8b56c85d"
+    },
+    "provider": {
+      "name": "lmstudio",
+      "sha256": "367521a80d96d652d6b5b2bc34a67bfc8ec0c6a599898f9aa1346c6f5137e287"
+    },
+    "certificates": {},
+    "catalog": "00a55ae7c95f67297fd1f4a2c7ca1b9ed66aef1b962571046a487c7ec7075e07",
+    "arch": "x64"
+  },
+  "outputs": {
+    "agent/opencode.json": "df9c3147eb3aa84adb8fcef8776ae20ce50b16a71e9b860b6c6f58de14eccbc4",
+    "checks.sh": "c4f049ee273fe0789ad673dce24e50e7d40f76124a0bffe5ac6e6d3925e3f724",
+    "instructions.md": "d1f6530b552ea3e4e3b2aba717f30e4213ccd27c1e739807e6c9988375a17e2d",
+    "kit.dockerfile": "227dae37ccfa7c6c391e695402e9272b4156ab3cb43bb8248c2f678c37c90edf",
+    "kit.yaml": "f53fce1fb11cc2db94771e391fd1aaac1e7fd085d6f89f28d49a09462d4070ab"
+  },
+  "assets": [
+    {
+      "target": "assets/opencode-linux-x64-baseline.tar.gz",
+      "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-baseline.tar.gz",
+      "digest": "44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def",
+      "algorithm": "sha256",
+      "size": 134247627
+    }
+  ]
+}
