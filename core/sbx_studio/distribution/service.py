@@ -203,6 +203,7 @@ class DistributionService:
             type="template.remove",
             title=Localized(code="op.template.remove", params={"reference": reference}),
             object=reference,
+            params={"reference": reference},
         )
 
     def submit_export(self, image_id: str) -> Operation:
@@ -214,6 +215,7 @@ class DistributionService:
             type="image.export",
             title=Localized(code="op.image.export", params={"name": image_id}),
             object=image_id,
+            params={"name": image_id},
         )
 
     def submit_import(self, path: str) -> Operation:
@@ -225,6 +227,7 @@ class DistributionService:
             type="template.load",
             title=Localized(code="op.template.load", params={"name": name}),
             object=path,
+            params={"path": path},
         )
 
     # Алиасы по смыслу действий для вызывающей стороны.

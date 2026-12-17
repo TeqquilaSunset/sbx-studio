@@ -45,9 +45,11 @@ from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.environment_part import build_environment_part
 from sbx_studio.app.launch_part import build_launch_part
+from sbx_studio.app.logging_settings import listen_logging_settings
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
+from sbx_studio.app.paths import AppPaths
 from sbx_studio.app.pipeline_part import build_pipeline_part
 from sbx_studio.app.profiles_part import build_profiles_part
 from sbx_studio.app.providers_part import build_providers_part
@@ -62,9 +64,12 @@ from sbx_studio.app.sandboxes_part import build_sandboxes_part
 from sbx_studio.app.secrets_part import build_secrets_part
 from sbx_studio.app.state import AppState
 from sbx_studio.catalogs.loader import load_catalogs
+from sbx_studio.certificates.service import CertificateService
+from sbx_studio.distribution.service import DistributionService
 from sbx_studio.events.bus import EventBus
 from sbx_studio.events.polling import SubscriptionPoller
 from sbx_studio.events.ws import EventsHub
+from sbx_studio.launch.service import LaunchService
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.watcher import LibraryChange
@@ -73,11 +78,13 @@ from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import EventEnvelope, Operation, OperationStatus
+from sbx_studio.ops.repeat import RepeatRegistry
 from sbx_studio.pipeline.service import PipelineService
 from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
+from sbx_studio.sandboxes.service import SandboxService
 from sbx_studio.sbx import SbxError
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
 from sbx_studio.sbx.client import SbxApi, SbxClient
@@ -307,6 +314,7 @@ class Composition:
     hub: EventsHub
     logs: OperationLogs
     history: OperationHistory
+    repeats: RepeatRegistry
     library_service: LibraryService
     render: RenderGateway
     sbx_provider: SbxInfoProvider
@@ -334,9 +342,18 @@ def compose(
     """
     bus = EventBus()
     bridge = EventBridge(bus)
+    logging_settings = state.settings.data.logging
     logs = OperationLogs(state.config.data_dir)
-    history = OperationHistory(state.config.data_dir)
-    engine = OperationEngine(bus, logs, history, state.scrubber)
+    history = OperationHistory(
+        state.config.data_dir, retention_days=logging_settings.retention_days
+    )
+    engine = OperationEngine(
+        bus,
+        logs,
+        history,
+        state.scrubber,
+        max_terminal=logging_settings.max_operations,
+    )
     hub = EventsHub(bus)
     library = LibraryService(state.settings)
     render = RenderGateway(
@@ -488,6 +505,24 @@ def compose(
         library=library,
     )
 
+    # Повтор операции: каждый повторщик вызывает тот же метод службы (FR-OPS-05).
+    repeats = _build_repeat_registry(
+        render=render,
+        pipeline=pipeline.service,
+        distribution=dist.service,
+        sandboxes=sandboxes.service,
+        launch=launch.service,
+        certificates=certificates.service,
+    )
+    # Смена настроек журнала применяется сразу: уровень, сроки хранения и число операций.
+    listen_logging_settings(
+        state.settings,
+        log_file=AppPaths.for_data_dir(state.config.data_dir).app_log_file,
+        scrubber=state.scrubber,
+        history=history,
+        engine=engine,
+    )
+
     prune_task: asyncio.Task[None] | None = None
     orphan_task: asyncio.Task[None] | None = None
 
@@ -571,6 +606,7 @@ def compose(
         hub=hub,
         logs=logs,
         history=history,
+        repeats=repeats,
         library_service=library,
         render=render,
         sbx_provider=status,
@@ -579,6 +615,7 @@ def compose(
             hub,
             library,
             render,
+            repeats,
             diagnostics.router,
             login.router,
             catalog.router,
@@ -711,11 +748,133 @@ def _make_capabilities(
     return Capabilities(client=client)
 
 
+def _param_text(params: Params, key: str) -> str:
+    value = params.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def _param_optional_text(params: Params, key: str) -> str | None:
+    value = params.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _param_optional_int(params: Params, key: str) -> int | None:
+    value = params.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _param_bool(params: Params, key: str) -> bool:
+    return params.get(key) is True
+
+
+def _param_text_list(params: Params, key: str) -> list[str]:
+    value = params.get(key)
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str)]
+
+
+def _param_text_map(params: Params, key: str) -> dict[str, str]:
+    value = params.get(key)
+    if not isinstance(value, dict):
+        return {}
+    return {name: item for name, item in value.items() if isinstance(item, str)}
+
+
+def _build_repeat_registry(
+    *,
+    render: RenderGateway,
+    pipeline: PipelineService,
+    distribution: DistributionService,
+    sandboxes: SandboxService,
+    launch: LaunchService,
+    certificates: CertificateService,
+) -> RepeatRegistry:
+    """Реестр повторов типов из перечня T-3.10.4 (FR-OPS-05).
+
+    Повторщик читает сохранённые параметры операции и подаёт новую операцию
+    тем же методом службы с теми же аргументами; типы без параметров в реестр
+    не входят и не повторяются.
+    """
+    registry = RepeatRegistry()
+
+    async def repeat_render(params: Params) -> Operation:
+        return await render.submit_render(_param_text(params, "name"))
+
+    async def repeat_validate(params: Params) -> Operation:
+        return await render.submit_validate(_param_text(params, "name"))
+
+    async def repeat_build(params: Params) -> Operation:
+        return await pipeline.submit_build(_param_text(params, "name"))
+
+    def repeat_export(params: Params) -> Operation:
+        return distribution.submit_export(_param_text(params, "name"))
+
+    def repeat_load(params: Params) -> Operation:
+        return distribution.submit_import(_param_text(params, "path"))
+
+    def repeat_template_remove(params: Params) -> Operation:
+        return distribution.submit_remove(_param_text(params, "reference"))
+
+    def repeat_create(params: Params) -> Operation:
+        return sandboxes.submit_create(
+            _param_text(params, "name"),
+            template=_param_optional_text(params, "template"),
+            agent=_param_text(params, "agent") or "shell",
+            workspaces=_param_text_list(params, "workspaces"),
+            env=_param_text_map(params, "env"),
+            cpus=_param_optional_int(params, "cpus"),
+            memory=_param_optional_text(params, "memory"),
+            publish=_param_text_list(params, "publish"),
+        )
+
+    def repeat_start(params: Params) -> Operation:
+        return sandboxes.submit_start(_param_text(params, "name"))
+
+    def repeat_stop(params: Params) -> Operation:
+        return sandboxes.submit_stop(
+            _param_text(params, "name"), restart=_param_bool(params, "restart")
+        )
+
+    def repeat_sandbox_remove(params: Params) -> Operation:
+        name = _param_text(params, "name")
+        # Подтверждение имени реестр уже проверил; службе оно передаётся тем же именем.
+        return sandboxes.submit_remove(name, confirm_name=name, force=_param_bool(params, "force"))
+
+    def repeat_launch(params: Params) -> Operation:
+        return launch.submit(_param_text(params, "profile_id"))
+
+    def repeat_tls_check(params: Params) -> Operation:
+        return certificates.submit_tls_check(
+            _param_text(params, "sandbox"), _param_text(params, "provider_name")
+        )
+
+    async def repeat_library_check(params: Params) -> Operation:
+        del params
+        return await render.submit_library_check()
+
+    registry.register("image.render", repeat_render)
+    registry.register("image.validate", repeat_validate)
+    registry.register("image.build", repeat_build)
+    registry.register("image.export", repeat_export)
+    registry.register("template.load", repeat_load)
+    registry.register("template.remove", repeat_template_remove)
+    registry.register("sandbox.create", repeat_create)
+    registry.register("sandbox.start", repeat_start)
+    registry.register("sandbox.stop", repeat_stop)
+    registry.register("sandbox.remove", repeat_sandbox_remove)
+    registry.register("profile.launch", repeat_launch)
+    registry.register("cert.tls_check", repeat_tls_check)
+    registry.register("library.check", repeat_library_check)
+    return registry
+
+
 def _versioned_routers(
     engine: OperationEngine,
     hub: EventsHub,
     library: LibraryService,
     render: RenderGateway,
+    repeats: RepeatRegistry,
     diagnostics: APIRouter,
     login_router: APIRouter,
     catalog: APIRouter,
@@ -740,7 +899,9 @@ def _versioned_routers(
     (`RenderService.submit_library_check`), своей подачи в композиции нет.
     """
     versioned = APIRouter()
-    versioned.include_router(build_operation_router(engine, engine.logs), prefix=API_VERSION_PREFIX)
+    versioned.include_router(
+        build_operation_router(engine, engine.logs, repeats), prefix=API_VERSION_PREFIX
+    )
     versioned.include_router(build_events_router(hub), prefix=API_VERSION_PREFIX)
     versioned.include_router(
         build_library_router(library, render.submit_library_check), prefix=API_VERSION_PREFIX

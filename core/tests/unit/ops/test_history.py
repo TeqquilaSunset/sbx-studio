@@ -19,7 +19,7 @@ from sbx_studio.ops.models import Operation, OperationStatus, OperationStep
 from sbx_studio.platform.paths import long_path
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import ErrorBody
-from sbx_studio.shared.text import Localized
+from sbx_studio.shared.text import Localized, Params
 
 STEP_INTERVAL = 0.02
 
@@ -114,6 +114,37 @@ def test_restored_operation_keeps_log_counters(tmp_path: Path) -> None:
     assert restored.log_size == 5_400_000
 
 
+def test_params_survive_history_round_trip(tmp_path: Path) -> None:
+    """Параметры повтора пишутся в снимок истории и возвращаются при восстановлении (T-3.10.4)."""
+    history = OperationHistory(tmp_path)
+    now = utcnow()
+    params: Params = {
+        "name": "demo",
+        "workspaces": ["/a", "/b"],
+        "env": {"KEY": "value"},
+        "cpus": 2,
+        "memory": None,
+        "publish": ["8080:80"],
+    }
+    operation = Operation(
+        id="op_params",
+        type="sandbox.create",
+        status=OperationStatus.SUCCEEDED,
+        title=Localized(code="op.sandbox.create", params={"name": "demo"}),
+        object="demo",
+        params=params,
+        created_at=now,
+        started_at=now,
+        finished_at=now,
+    )
+    history.append(operation)
+
+    record = json.loads(history.file.read_text(encoding="utf-8").strip().splitlines()[0])
+    assert record["params"] == params
+    restored = history.read_all()[0]
+    assert restored.params == params
+
+
 def test_old_records_without_log_counters_are_tolerated(tmp_path: Path) -> None:
     """Записи без logLines/logSize (старый формат) читаются с нулями, не падают."""
     history = OperationHistory(tmp_path)
@@ -168,6 +199,25 @@ def test_cleanup_purges_old_records_and_logs(tmp_path: Path) -> None:
     assert purged == 1
     assert [op.id for op in history.read_all()] == ["op_new"]
     assert not (logs_dir / "op_old.log").exists()
+
+
+async def test_configure_applies_new_retention_and_cleans_in_background(tmp_path: Path) -> None:
+    """configure(retention_days) меняет срок и сразу запускает очистку в потоке (FR-OPS-07)."""
+    clock = _FakeClock(datetime(2026, 12, 14, 12, 0, 0, tzinfo=UTC))
+    history = OperationHistory(tmp_path, clock=clock, retention_days=DEFAULT_RETENTION_DAYS)
+    history.append(_operation(OperationStatus.SUCCEEDED, created=clock.now, op_id="op_old"))
+    clock.now += timedelta(days=10)
+    history.append(_operation(OperationStatus.SUCCEEDED, created=clock.now, op_id="op_new"))
+
+    # Прежний срок в 30 дней оставил бы обе записи.
+    history.configure(5)
+
+    for _ in range(200):
+        if [op.id for op in history.read_all()] == ["op_new"]:
+            break
+        await asyncio.sleep(0.01)
+    assert [op.id for op in history.read_all()] == ["op_new"]
+    assert history.retention_cutoff() == clock.now - timedelta(days=5)
 
 
 async def test_cleanup_timer_runs_with_injected_interval(tmp_path: Path) -> None:

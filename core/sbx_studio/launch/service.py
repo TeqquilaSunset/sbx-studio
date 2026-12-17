@@ -106,6 +106,7 @@ class LaunchService:
                 params={"id": profile.id, "title": profile.title},
             ),
             object=name,
+            params={"profile_id": profile.id},
         )
 
 

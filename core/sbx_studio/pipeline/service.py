@@ -161,6 +161,7 @@ class PipelineService:
             type="image.build",
             title=Localized(code="op.image.build", params={"name": name}),
             object=name,
+            params={"name": name},
         )
 
     def _report_path(self, name: str) -> Path:

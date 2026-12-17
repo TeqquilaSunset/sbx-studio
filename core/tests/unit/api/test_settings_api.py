@@ -42,7 +42,7 @@ def test_get_settings_defaults_in_camel_case(client: TestClient) -> None:
     assert body["currentLibrary"] is None
     assert body["workspacesRoot"] is None
     assert body["serverPort"] == 0
-    assert body["logging"] == {"level": "info", "retentionDays": 30}
+    assert body["logging"] == {"level": "info", "retentionDays": 30, "maxOperations": 200}
     assert body["advancedMode"] is False
     assert body["demo"] is False
 

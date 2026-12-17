@@ -424,6 +424,63 @@
         }
       }
     },
+    "/api/v1/operations/{op_id}/repeat": {
+      "post": {
+        "summary": "Repeat Operation",
+        "description": "Повтор операции с теми же параметрами (FR-OPS-05).\n\nОперации без параметров и типы вне реестра — 409 `operation.not_repeatable`;\nудаление песочницы без подтверждения имени — 409 `operation.repeat_confirm_required`.",
+        "operationId": "repeat_operation_api_v1_operations__op_id__repeat_post",
+        "parameters": [
+          {
+            "name": "op_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Op Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RepeatBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "summary": "List Libraries",
@@ -5441,11 +5498,19 @@
             "minimum": 1.0,
             "title": "Retentiondays",
             "default": 30
+          },
+          "maxOperations": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 10.0,
+            "title": "Maxoperations",
+            "default": 200
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "LoggingSettings"
+        "title": "LoggingSettings",
+        "description": "Настройки журнала: уровень, срок хранения записей и журналов, число операций.\n\nСрок хранения истории и число терминальных операций в памяти берутся отсюда\nпри старте и применяются при смене настроек (NFR-OBS-02, FR-OPS-07, FR-APP-05)."
       },
       "LoginInputBody": {
         "properties": {
@@ -5755,6 +5820,16 @@
               }
             ],
             "title": "Object"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Params"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "queueClass": {
             "anyOf": [
@@ -6928,6 +7003,25 @@
         ],
         "title": "ReleaseEntry",
         "description": "Выпуск в списке выбора интерфейса."
+      },
+      "RepeatBody": {
+        "properties": {
+          "confirmName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmname"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RepeatBody",
+        "description": "Тело повтора операции: подтверждение имени для удаления песочницы."
       },
       "RuleCreateRequest": {
         "properties": {
@@ -8167,7 +8261,8 @@
             "$ref": "#/components/schemas/LoggingSettings",
             "default": {
               "level": "info",
-              "retentionDays": 30
+              "retentionDays": 30,
+              "maxOperations": 200
             }
           },
           "hiddenHosts": {

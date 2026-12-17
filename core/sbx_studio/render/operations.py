@@ -151,6 +151,7 @@ class RenderService:
             title=Localized(code="op.image.render", params={"name": name}),
             object=name,
             cancellable=True,
+            params={"name": name},
         )
 
     async def submit_validate(self, name: str) -> Operation:
@@ -162,6 +163,7 @@ class RenderService:
             title=Localized(code="op.image.validate", params={"name": name}),
             object=name,
             cancellable=True,
+            params={"name": name},
         )
 
     async def submit_library_check(self) -> Operation:
@@ -171,6 +173,7 @@ class RenderService:
             type="library.check",
             title=Localized(code="op.library.check"),
             cancellable=True,
+            params={},
         )
 
     def ensure_image(self, name: str) -> Image:

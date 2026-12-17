@@ -306,6 +306,7 @@ class CertificateService:
                 params={"provider": provider_name, "sandbox": sandbox},
             ),
             object=sandbox,
+            params={"sandbox": sandbox, "provider_name": provider_name},
         )
 
     # --- внутреннее -----------------------------------------------------------------

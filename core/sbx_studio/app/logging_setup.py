@@ -8,16 +8,25 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.store.settings import SettingsStore
 
 LOG_MAX_BYTES = 5 * 1024 * 1024
 # app.log + 9 ролловеров = 10 файлов по 5 МБ.
 LOG_BACKUP_COUNT = 9
 
 _FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
+
+_LOG_LEVELS = {
+    "debug": logging.DEBUG,
+    "info": logging.INFO,
+    "warning": logging.WARNING,
+    "error": logging.ERROR,
+}
 
 # Отдельный форматировщик только для трассировок: секреты в них прячутся здесь,
 # а не при выводе (NFR-SEC-07).
@@ -48,6 +57,41 @@ class ScrubbingFilter(logging.Filter):
         return True
 
 
+def log_level(settings: SettingsStore) -> int:
+    """Уровень корневого журнала по настройкам ядра (FR-APP-05)."""
+    return _LOG_LEVELS.get(settings.data.logging.level, logging.INFO)
+
+
+def cleanup_rotated(log_file: Path, retention_days: int, *, now: datetime | None = None) -> int:
+    """Удаляет ротированные файлы `app.log.N` старше срока хранения (FR-APP-05).
+
+    Сам `app.log` не трогается: активный файл ротирует обработчик. Возвращает
+    число удалённых файлов; нечитаемый или занятый файл пропускается.
+    """
+    moment = now if now is not None else datetime.now(UTC)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    cutoff = moment - timedelta(days=retention_days)
+    folder = log_file.parent
+    if not folder.is_dir():
+        return 0
+    prefix = f"{log_file.name}."
+    removed = 0
+    for path in folder.iterdir():
+        if not path.name.startswith(prefix):
+            continue
+        if not path.name[len(prefix) :].isdigit() or not path.is_file():
+            continue
+        try:
+            if datetime.fromtimestamp(path.stat().st_mtime, tz=UTC) >= cutoff:
+                continue
+            path.unlink()
+            removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def setup_app_logging(
     log_file: Path,
     scrubber: SecretScrubber,
@@ -62,6 +106,7 @@ def setup_app_logging(
     обработчики консоли не ставятся вовсе.
     """
     global _installed
+    log_file.parent.mkdir(parents=True, exist_ok=True)
     root = logging.getLogger()
     root.setLevel(level)
     if _installed is not None:

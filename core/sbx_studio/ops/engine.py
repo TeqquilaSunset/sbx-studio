@@ -164,6 +164,7 @@ class OperationEngine:
         object: str | None = None,  # noqa: A002
         queue_class: str | None = None,
         cancellable: bool = True,
+        params: Params | None = None,
     ) -> Operation:
         """Ставит операцию в очередь; класс параллельности по умолчанию — из реестра типов."""
         operation_type = self._types.get(type)
@@ -184,6 +185,7 @@ class OperationEngine:
             status=OperationStatus.QUEUED,
             title=title,
             object=object,
+            params=params,
             queue_class=resolved_class,
             created_at=self._clock(),
             cancellable=cancellable and operation_type.cancellable,
@@ -238,6 +240,11 @@ class OperationEngine:
         for op in self._history.recover():
             self._archived.setdefault(op.id, op)
         self._prune_archived()
+
+    def configure_max_terminal(self, max_terminal: int) -> None:
+        """Меняет предел терминальных операций; лишние сразу уходят в архив (FR-OPS-07)."""
+        self._max_terminal = max(1, max_terminal)
+        self._prune_memory()
 
     def prune_archived(self, cutoff: datetime) -> int:
         """Выкидывает архив операций, завершившихся раньше срока — вместе с очисткой истории.

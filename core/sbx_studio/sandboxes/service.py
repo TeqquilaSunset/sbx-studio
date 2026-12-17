@@ -9,6 +9,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import cast
+
+from pydantic import JsonValue
 
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
@@ -97,6 +100,16 @@ class SandboxService:
             type="sandbox.create",
             title=Localized(code="op.sandbox.create", params={"name": name}),
             object=name,
+            params={
+                "name": name,
+                "template": template,
+                "agent": agent,
+                "workspaces": cast(list[JsonValue], items),
+                "env": cast(dict[str, JsonValue], variables),
+                "cpus": cpus,
+                "memory": memory,
+                "publish": cast(list[JsonValue], specs),
+            },
         )
 
     def submit_start(self, name: str) -> Operation:
@@ -107,6 +120,7 @@ class SandboxService:
             type="sandbox.start",
             title=Localized(code="op.sandbox.start", params={"name": name}),
             object=name,
+            params={"name": name},
         )
 
     def submit_stop(self, name: str, *, restart: bool = False) -> Operation:
@@ -121,6 +135,7 @@ class SandboxService:
             type="sandbox.stop",
             title=title,
             object=name,
+            params={"name": name, "restart": restart},
         )
 
     def submit_restart(self, name: str) -> Operation:
@@ -141,6 +156,7 @@ class SandboxService:
             type="sandbox.remove",
             title=Localized(code="op.sandbox.remove", params={"name": name}),
             object=name,
+            params={"name": name, "force": force},
         )
 
     # --- порты (синхронные вызовы CLI, маршрут уводит их в поток) -------------
