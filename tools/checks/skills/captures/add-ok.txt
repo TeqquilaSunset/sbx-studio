@@ -1,0 +1,4 @@
+Added skill pdf
+Added 1 skill into <состояние sbx>\agent-skills
+Sandboxes sharing skills read-only link store entries at start, so a newly stored skill appears there after their next start; read-write sandboxes see it immediately. Agents may also scan skills only on startup.
+exit: 0

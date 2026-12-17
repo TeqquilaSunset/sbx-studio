@@ -1,0 +1,9 @@
+Skills directory found at <домашний каталог>\.agents\skills:
+Would import skill "example-skill-a"
+Would import skill "example-skill-b"
+No skills directory found at <домашний каталог>\.claude\skills; nothing to import
+No skills directory found at <домашний каталог>\.config\opencode\skills; nothing to import
+No skills directory found at <домашний каталог>\.copilot\skills; nothing to import
+No skills directory found at <домашний каталог>\.cursor\skills; nothing to import
+No skills directory found at <домашний каталог>\.factory\skills; nothing to import
+Dry run: 2 skills would be imported into <состояние sbx>\agent-skills
