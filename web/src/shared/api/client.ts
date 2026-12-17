@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch'
 
+import { createHttpAlertsApi, type AlertsApi } from './domains/alerts'
 import {
   createHttpCertificatesApi,
   type CertificatesApi,
@@ -107,7 +108,8 @@ export interface SbxApi
     EnvironmentApi,
     SecretsApi,
     SkillsApi,
-    VolumesApi {
+    VolumesApi,
+    AlertsApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -430,6 +432,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpSkillsApi({ client, unwrap }),
     // Домен томов: список, карточка и удаление
     ...createHttpVolumesApi({ client, unwrap }),
+    // Домен оповещений обзора: блок «Требует внимания»
+    ...createHttpAlertsApi({ client, unwrap }),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),

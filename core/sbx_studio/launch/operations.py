@@ -21,7 +21,7 @@ import base64
 import contextlib
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -56,7 +56,7 @@ from sbx_studio.sandboxes.ports import (
 from sbx_studio.sandboxes.terminal import TerminalSession
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import sandbox_name_problem
-from sbx_studio.sbx.models import PolicyRules
+from sbx_studio.sbx.models import PolicyRules, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
@@ -124,6 +124,21 @@ def _profile_library(service: LaunchService, profile: Profile) -> Library:
         if error.body.code != "library.not_found":
             raise
         return service.library.current()
+
+
+def image_tar_path(root: Path, image_name: str, version: str) -> Path:
+    """Тар образа в каталоге раздачи библиотеки: ``.studio/dist/<образ>-<версия>.tar``."""
+    return root / ".studio" / "dist" / f"{image_name}-{version}.tar"
+
+
+def template_for_image_present(
+    templates: Iterable[TemplateImage], image_name: str, version: str
+) -> bool:
+    """Есть ли в хранилище шаблон образа ``<образ>:<версия>`` (по репозиторию и тегу)."""
+    reference = image_template_reference(image_name, version)
+    return any(
+        template_reference(template.repository, template.tag) == reference for template in templates
+    )
 
 
 def _provider_model(bound: Library, name: str) -> Provider:
@@ -417,10 +432,8 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     except SbxError:
         ctx.step("check", _title("check"), StepStatus.FAILED)
         raise
-    template_present = any(
-        template_reference(template.repository, template.tag) == reference for template in templates
-    )
-    tar_path = bound.root / ".studio" / "dist" / f"{image_name}-{version}.tar"
+    template_present = template_for_image_present(templates, image_name, version)
+    tar_path = image_tar_path(bound.root, image_name, version)
     tar_present = await asyncio.to_thread(tar_path.is_file)
     check_detail: dict[str, JsonValue] = {"template": template_present, "tar": tar_present}
     if not template_present and not tar_present:
@@ -979,4 +992,12 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
 
-__all__ = ["GUARD_TIMEOUT_S", "WAIT_LOG_EVERY_S", "WAIT_STEP_S", "WAIT_TIMEOUT_S", "run_launch"]
+__all__ = [
+    "GUARD_TIMEOUT_S",
+    "WAIT_LOG_EVERY_S",
+    "WAIT_STEP_S",
+    "WAIT_TIMEOUT_S",
+    "image_tar_path",
+    "run_launch",
+    "template_for_image_present",
+]

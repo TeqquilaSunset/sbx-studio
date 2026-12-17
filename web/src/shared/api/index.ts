@@ -18,6 +18,11 @@ export type {
 } from './client'
 export type {
   AgentEntry,
+  Alert,
+  AlertAction,
+  AlertKind,
+  AlertSeverity,
+  AlertsView,
   BrowseEntry,
   BuildAsset,
   BuildAttachment,
@@ -192,6 +197,7 @@ export type {
   HostSource,
   PolicyLogView,
 } from './domains/network-rules'
+export type { AlertsApi } from './domains/alerts'
 export type { BuildsApi } from './domains/builds'
 export type { CertificatesApi } from './domains/certificates'
 export type { DistributionApi } from './domains/distribution'
