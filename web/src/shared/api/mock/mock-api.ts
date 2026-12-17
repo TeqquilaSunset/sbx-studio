@@ -9,6 +9,7 @@
 // вырезается и `yaml` в чанки не попадает.
 
 import { createMockDiagnosticsApi } from './diagnostics'
+import { createMockAlertsApi } from '../domains/alerts'
 import { createMockCertificatesApi } from '../domains/certificates'
 import { createMockNetworkRulesApi } from '../domains/network-rules'
 import { createMockSandboxesApi } from '../domains/sandboxes'
@@ -1216,6 +1217,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     }),
     // Домен томов: запись volume-ls.json, удаление в демо недоступно
     ...createMockVolumesApi({ noSbx, interactive: editable }),
+    // Домен оповещений обзора: демо-строки в памяти
+    ...createMockAlertsApi(),
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({

@@ -546,6 +546,23 @@ export type CleanupPreview = components['schemas']['CleanupPreview']
 /** Тело POST /sandboxes/cleanup: имена выбранных песочниц */
 export type SandboxCleanupBody = components['schemas']['SandboxCleanupBody']
 
+// ——— Оповещения обзора (FR-DASH-04, T-3.6.13) ————————————————————————
+
+/** Вид оповещения обзора */
+export type AlertKind = components['schemas']['AlertKind']
+
+/** Важность оповещения: предупреждение или сбой */
+export type AlertSeverity = components['schemas']['AlertSeverity']
+
+/** Действие оповещения: стабильный код и параметры; маршрут знает интерфейс */
+export type AlertAction = components['schemas']['AlertAction']
+
+/** Одно оповещение обзора: вид, важность, текст кодом и действие */
+export type Alert = components['schemas']['Alert']
+
+/** Оповещения обзора: строки, непроверенные виды и момент расчёта */
+export type AlertsView = components['schemas']['AlertsView']
+
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 
 export type LogStream = 'stdout' | 'stderr' | 'core'

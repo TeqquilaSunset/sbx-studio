@@ -1,6 +1,7 @@
-// Тесты обзора (SC-01, T-2.1.14/17/18): панель здоровья (норма, отклонение
-// с действием, версия вне диапазона), таблица песочниц (состояния, ленивые
-// порты только у работающих, пустое состояние), операции и «Обновить».
+// Тесты обзора (SC-01, T-2.1.14/17/18, FR-DASH-04): панель здоровья (норма,
+// отклонение с действием, версия вне диапазона), блок «Требует внимания»,
+// таблица песочниц (состояния, ленивые порты только у работающих, пустое
+// состояние), операции и «Обновить».
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -20,7 +21,7 @@ import type {
   SandboxInfo,
   SandboxSummary,
 } from '@/shared/api/domains/sandboxes'
-import type { SystemStatus } from '@/shared/api/contracts'
+import type { AlertsView, SystemStatus } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 const FREE_BYTES = 12_777_527_705 // 11,9 ГБ
@@ -95,6 +96,15 @@ function systemStatus(overrides: Partial<SystemStatus> = {}): SystemStatus {
     },
     warning: null,
     devOrigin: null,
+    ...overrides,
+  }
+}
+
+function alertsView(overrides: Partial<AlertsView> = {}): AlertsView {
+  return {
+    items: [],
+    unchecked: [],
+    checkedAt: '2026-12-18T12:00:00.000Z',
     ...overrides,
   }
 }
@@ -578,11 +588,12 @@ describe('OverviewPage — операции и обновление (T-2.1.18)',
     ).toBeInTheDocument()
   })
 
-  it('«Обновить» перечитывает окружение GET/health, песочницы и операции без сетевой пробы', async () => {
+  it('«Обновить» перечитывает окружение GET/health, оповещения, песочницы и операции без сетевой пробы', async () => {
     const user = userEvent.setup()
     const healthSpy = vi
       .spyOn(api, 'getHealth')
       .mockResolvedValue(healthFixture())
+    const alertsSpy = vi.spyOn(api, 'alerts').mockResolvedValue(alertsView())
     const sandboxesSpy = vi.spyOn(api, 'listSandboxes')
     const operationsSpy = vi.spyOn(api, 'listOperations')
     const refreshHealthSpy = vi.spyOn(api, 'refreshHealth')
@@ -591,12 +602,14 @@ describe('OverviewPage — операции и обновление (T-2.1.18)',
     await screen.findByTestId('health-summary')
     await screen.findByTestId('sandboxes-table')
     const healthBefore = healthSpy.mock.calls.length
+    const alertsBefore = alertsSpy.mock.calls.length
     const sandboxesBefore = sandboxesSpy.mock.calls.length
     const operationsBefore = operationsSpy.mock.calls.length
 
     await user.click(screen.getByRole('button', { name: 'Обновить' }))
     await waitFor(() => {
       expect(healthSpy.mock.calls.length).toBeGreaterThan(healthBefore)
+      expect(alertsSpy.mock.calls.length).toBeGreaterThan(alertsBefore)
       expect(sandboxesSpy.mock.calls.length).toBeGreaterThan(sandboxesBefore)
       expect(operationsSpy.mock.calls.length).toBeGreaterThan(operationsBefore)
     })
@@ -610,5 +623,50 @@ describe('OverviewPage — операции и обновление (T-2.1.18)',
     const refresh = screen.getByRole('button', { name: 'Обновить' })
     refresh.focus()
     expect(refresh).toHaveFocus()
+  })
+})
+
+describe('OverviewPage — оповещения (FR-DASH-04, T-3.6.13)', () => {
+  it('блок «Требует внимания» показывается при оповещениях и ведёт на исправление', async () => {
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([])
+    vi.spyOn(api, 'listOperations').mockResolvedValue([])
+    vi.spyOn(api, 'alerts').mockResolvedValue(
+      alertsView({
+        items: [
+          {
+            kind: 'provider_key_missing',
+            severity: 'warn',
+            message: {
+              code: 'alert.provider_key_missing',
+              params: {
+                provider: 'demo-cloud',
+                env: 'DEMO_CLOUD_API_KEY',
+              },
+            },
+            action: {
+              code: 'alert.action.add_key',
+              params: { env: 'DEMO_CLOUD_API_KEY' },
+            },
+          },
+        ],
+      }),
+    )
+    renderOverview()
+
+    const block = await screen.findByTestId('overview-alerts')
+    expect(
+      within(block).getByRole('heading', { name: 'Требует внимания (1)' }),
+    ).toBeInTheDocument()
+    expect(
+      within(block).getByText(
+        'Провайдер «demo-cloud»: нет ключа (DEMO_CLOUD_API_KEY)',
+      ),
+    ).toBeInTheDocument()
+    const link = within(block).getByRole('link', { name: 'Добавить ключ' })
+    expect(link).toHaveAttribute(
+      'href',
+      '/environment/keys?env=DEMO_CLOUD_API_KEY',
+    )
   })
 })
