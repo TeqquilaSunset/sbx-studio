@@ -13,6 +13,9 @@ from sbx_studio.onboarding.service import OnboardingService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.profiles.models import ProfileRequest
+from sbx_studio.profiles.service import ProfileService
+from sbx_studio.profiles.store import ProfileStore
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
 from sbx_studio.shared.problems import CodeError
@@ -68,6 +71,7 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
         "telemetry",
         "library",
         "image",
+        "profile",
     ]
     assert by_id["sbx"].data == {
         "found": True,
@@ -86,6 +90,7 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
         "name": "Старт",
     }
     assert by_id["image"].data == {"count": 1}
+    assert by_id["profile"].data == {"profiles": 0, "images": 1}
 
 
 async def test_view_without_library_and_without_client(tmp_path: Path) -> None:
@@ -122,6 +127,40 @@ async def test_view_without_library_and_without_client(tmp_path: Path) -> None:
     assert by_id["telemetry"].data == {"disabled": None}
     assert by_id["library"].data == {"connected": False, "id": None, "name": None}
     assert by_id["image"].data == {"count": 0}
+    assert by_id["profile"].data == {"profiles": 0, "images": 0}
+
+
+async def test_profile_step_counts_profiles_and_images_and_can_be_skipped(
+    tmp_path: Path,
+) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "starter", "Старт")
+    profiles = ProfileService(
+        store=ProfileStore(tmp_path / "data"),
+        settings=settings,
+        library=library,
+    )
+    profiles.create(ProfileRequest(id="one", image="opencode"))
+    health = HealthService(
+        HealthDeps(library=library, data_dir=tmp_path, disk_usage=lambda _p: (1, 0, 50))
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+        profiles=profiles,
+    )
+
+    view = await service.view()
+    by_id = {step.id: step for step in view.steps}
+
+    assert by_id["profile"].data == {"profiles": 1, "images": 1}
+    skipped = service.set_step("profile", "skipped")
+    assert skipped.steps["profile"].status == "skipped"
+    assert skipped.steps["profile"].at is not None
 
 
 def test_create_library_makes_it_current(tmp_path: Path) -> None:

@@ -54,6 +54,7 @@ def test_get_onboarding_default_contract(client: TestClient) -> None:
         "telemetry",
         "library",
         "image",
+        "profile",
     ]
     by_id = {step["id"]: step for step in body["steps"]}
     assert by_id["sbx"]["status"] == "pending"
@@ -70,6 +71,7 @@ def test_get_onboarding_default_contract(client: TestClient) -> None:
     assert by_id["telemetry"]["data"] == {"disabled": True}
     assert by_id["library"]["data"]["connected"] is False
     assert by_id["image"]["data"] == {"count": 0}
+    assert by_id["profile"]["data"] == {"profiles": 0, "images": 0}
 
 
 def test_post_step_requires_state_header_and_updates_next(client: TestClient) -> None:
