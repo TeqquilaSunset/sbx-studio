@@ -1,0 +1,300 @@
+// Тесты раздела «Тома» (SC-29, FR-VOL-01…03): таблица, карточка,
+// удаление с вводом имени, карточка in_use со ссылкой на песочницу,
+// пустое состояние и демо-режим без меняющих действий.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { ApiError, api } from '@/shared/api'
+import type { SystemStatus, VolumeView } from '@/shared/api/contracts'
+import type {
+  EnvironmentHealth,
+  HealthCheck,
+} from '@/shared/api/domains/diagnostics'
+
+import { VolumesSection } from './VolumesSection'
+
+function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo: false,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-17T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.57.0',
+      serverVersion: 'v0.57.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+    ...overrides,
+  }
+}
+
+function health(): EnvironmentHealth {
+  const check = (id: string): HealthCheck => ({
+    id,
+    status: 'ok',
+    detail: { code: 'health.detail.auth_ok', params: {} },
+    problem: null,
+    action: null,
+    diagnoseId: null,
+  })
+  return {
+    checkedAt: '2026-12-17T10:00:00.000Z',
+    cached: false,
+    sbx: {
+      found: true,
+      path: 'C:/tools/sbx.exe',
+      clientVersion: 'v0.57.0',
+      daemonState: 'running',
+      daemonVersion: 'v0.57.0',
+      verified: true,
+      verifiedRange: '0.55.2-0.57.0',
+    },
+    checks: [check('daemon'), check('auth')],
+    summary: { ok: 2, warn: 0, fail: 0, unknown: 0, skipped: 0 },
+  }
+}
+
+const V1: VolumeView = {
+  name: 'sbx-vol-dotnet10-nuget-4f2a9c1e',
+  sandbox: 'dotnet10',
+  path: '/home/agent/.nuget/packages',
+  size: '2g',
+  mode: '0755',
+  mounted: true,
+  inUse: true,
+  sandboxExists: true,
+}
+
+const V2: VolumeView = {
+  name: 'v-free',
+  sandbox: 'old-project',
+  path: '/srv/data',
+  size: '1g',
+  mode: '0755',
+  mounted: false,
+  inUse: false,
+  sandboxExists: false,
+}
+
+function renderPage() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <VolumesSection />
+      </QueryClientProvider>
+    ),
+  })
+  const routes = ['/images', '/sandboxes/$name'].map((path) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path,
+      component: () => null,
+    }),
+  )
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(<RouterProvider router={router} />)
+}
+
+function mockBase() {
+  vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+  vi.spyOn(api, 'getHealth').mockResolvedValue(health())
+}
+
+beforeEach(() => {
+  mockBase()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('VolumesSection', () => {
+  it('показывает таблицу томов: песочница ссылкой, путь, размер, состояние', async () => {
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V1, V2])
+    renderPage()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Тома', level: 1 }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText('sbx-vol-dotnet10-nuget-4f2a9c1e'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('/home/agent/.nuget/packages')).toBeInTheDocument()
+    expect(screen.getByText('2g')).toBeInTheDocument()
+    expect(screen.getByText('смонтирован')).toBeInTheDocument()
+    expect(screen.getByText('не смонтирован')).toBeInTheDocument()
+    expect(screen.getByText('используется')).toBeInTheDocument()
+    expect(screen.getByText('не используется')).toBeInTheDocument()
+
+    const sandboxLink = screen.getByRole('link', { name: 'dotnet10' })
+    expect(sandboxLink).toHaveAttribute('href', '/sandboxes/dotnet10')
+    expect(screen.getByText(/old-project/)).toBeInTheDocument()
+    expect(screen.getByText(/песочница удалена/)).toBeInTheDocument()
+  })
+
+  it('открывает карточку тома со сведениями и правами', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V1])
+    renderPage()
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'sbx-vol-dotnet10-nuget-4f2a9c1e',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Карточка тома' })
+    expect(within(dialog).getByText('2g')).toBeInTheDocument()
+    expect(within(dialog).getByText('0755')).toBeInTheDocument()
+    expect(within(dialog).getByText('да')).toBeInTheDocument()
+    expect(within(dialog).getByText('используется')).toBeInTheDocument()
+
+    const closeButtons = within(dialog).getAllByRole('button', {
+      name: 'Закрыть',
+    })
+    await user.click(closeButtons[closeButtons.length - 1] as HTMLElement)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('удаляет том после ввода имени и показывает итог', async () => {
+    const user = userEvent.setup()
+    const list = vi
+      .spyOn(api, 'listVolumes')
+      .mockResolvedValueOnce([V1, V2])
+      .mockResolvedValue([V1])
+    const remove = vi.spyOn(api, 'deleteVolume').mockResolvedValue(undefined)
+    renderPage()
+
+    const row = (await screen.findByText('v-free')).closest('tr')
+    expect(row).not.toBeNull()
+    await user.click(
+      within(row as HTMLElement).getByRole('button', { name: 'Удалить' }),
+    )
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить том v-free?',
+    })
+    expect(
+      within(dialog).getByText(
+        'Все данные тома будут потеряны безвозвратно — восстановить их нельзя',
+      ),
+    ).toBeInTheDocument()
+    const confirm = within(dialog).getByRole('button', {
+      name: 'Удалить безвозвратно',
+    })
+    expect(confirm).toBeDisabled()
+    await user.type(
+      within(dialog).getByLabelText('Введите имя тома для подтверждения'),
+      'v-free',
+    )
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('v-free'))
+    expect(await screen.findByText('Том «v-free» удалён')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByText('v-free')).not.toBeInTheDocument(),
+    )
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('при volume.in_use показывает карточку с пояснением и ссылкой на песочницу', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V1])
+    vi.spyOn(api, 'deleteVolume').mockRejectedValue(
+      new ApiError(409, {
+        code: 'volume.in_use',
+        params: { name: V1.name, sandbox: 'dotnet10' },
+        technical: 'in use',
+        details: [],
+        hints: ['volume.hint.remove_sandbox'],
+        output: '',
+      }),
+    )
+    renderPage()
+
+    const row = (
+      await screen.findByText('sbx-vol-dotnet10-nuget-4f2a9c1e')
+    ).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', { name: 'Удалить' }),
+    )
+    const confirmDialog = await screen.findByRole('dialog', {
+      name: 'Удалить том sbx-vol-dotnet10-nuget-4f2a9c1e?',
+    })
+    await user.type(
+      within(confirmDialog).getByLabelText(
+        'Введите имя тома для подтверждения',
+      ),
+      V1.name,
+    )
+    await user.click(
+      within(confirmDialog).getByRole('button', {
+        name: 'Удалить безвозвратно',
+      }),
+    )
+
+    const inUse = await screen.findByRole('dialog', {
+      name: 'Том нельзя удалить, пока песочница существует',
+    })
+    expect(
+      within(inUse).getByText(/принадлежит песочнице «dotnet10»/),
+    ).toBeInTheDocument()
+    expect(
+      within(inUse).getByText(/Удалите песочницу \(включая остановленную\)/),
+    ).toBeInTheDocument()
+    const link = within(inUse).getByRole('link', {
+      name: 'Открыть песочницу «dotnet10»',
+    })
+    expect(link).toHaveAttribute('href', '/sandboxes/dotnet10')
+  })
+
+  it('пустое состояние ведёт к образам', async () => {
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([])
+    renderPage()
+
+    expect(
+      await screen.findByText(
+        'Тома появляются у песочниц, чей образ объявляет постоянный том',
+      ),
+    ).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Открыть образы' })
+    expect(link).toHaveAttribute('href', '/images')
+  })
+
+  it('в демо-режиме удаление скрыто с пояснением', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status({ demo: true }))
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V1, V2])
+    renderPage()
+
+    expect(
+      await screen.findByText(
+        'Демо-режим: удаление томов недоступно без настоящего sbx.',
+      ),
+    ).toBeInTheDocument()
+    expect(await screen.findByText(V1.name)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Удалить' }),
+    ).not.toBeInTheDocument()
+  })
+})
