@@ -18,6 +18,14 @@
   "cancelAria": "Cancel operation {{name}}",
   "cancelBusy": "Cancelling…",
   "openLog": "Open operation log {{name}}",
+  "repeat": {
+    "button": "Repeat",
+    "busy": "Repeating…",
+    "confirm": "Repeat removal",
+    "removeTitle": "Repeat removal of sandbox “{{name}}”?",
+    "removeText": "A new sandbox removal operation for “{{name}}” will be created. Enter the sandbox name to confirm.",
+    "confirmNameLabel": "Enter the sandbox name to confirm"
+  },
   "list": {
     "title": "Operations",
     "empty": "No operations yet",
@@ -85,6 +93,9 @@
   "op.step.queued": "Waiting in queue {{queueClass}}: {{ahead}} ahead",
   "operation.not_found": "Operation {{id}} not found",
   "operation.not_cancellable": "Operation {{id}} cannot be cancelled: it is already finished",
+  "operation.not_repeatable": "Operation of type {{type}} cannot be repeated: its parameters were not saved or the type is not supported",
+  "operation.repeat_confirm_required": "To repeat sandbox removal, confirm the sandbox name “{{name}}”",
+  "operation.hint.not_repeatable": "Repeat is available only for operations with saved parameters of a supported type",
   "operation.unknown_type": "Unknown operation type: {{type}}",
   "asset.download.failed": "Asset was not downloaded: {{url}}",
   "asset.hash.mismatch": "Asset digest mismatch: expected {{expected}}, got {{actual}}",

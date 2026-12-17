@@ -10,6 +10,7 @@ import { useSettings } from '@/shared/api/queries'
 
 import { AppearanceSection } from '@/features/settings/AppearanceSection'
 import { LibrariesSection } from '@/features/settings/LibrariesSection'
+import { LoggingSection } from '@/features/settings/LoggingSection'
 import { PortSection } from '@/features/settings/PortSection'
 import { WorkspacesSection } from '@/features/settings/WorkspacesSection'
 import { ErrorState, LoadingState } from '@/features/shell/states'
@@ -37,6 +38,7 @@ export function SettingsPage() {
           <LibrariesSection />
           <WorkspacesSection settings={settings.data} />
           <PortSection settings={settings.data} />
+          <LoggingSection settings={settings.data} />
           <OnboardingWizardButton label={t('onboardingWizard')} />
         </div>
       )}

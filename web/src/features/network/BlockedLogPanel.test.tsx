@@ -85,7 +85,7 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     currentLibrary: null,
     workspacesRoot: null,
     serverPort: 0,
-    logging: { level: 'info', retentionDays: 30 },
+    logging: { level: 'info', retentionDays: 30, maxOperations: 200 },
     hiddenHosts: [],
     advancedMode: false,
     demo: false,

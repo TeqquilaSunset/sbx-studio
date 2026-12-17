@@ -219,6 +219,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/{op_id}/repeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repeat Operation
+         * @description Повтор операции с теми же параметрами (FR-OPS-05).
+         *
+         *     Операции без параметров и типы вне реестра — 409 `operation.not_repeatable`;
+         *     удаление песочницы без подтверждения имени — 409 `operation.repeat_confirm_required`.
+         */
+        post: operations["repeat_operation_api_v1_operations__op_id__repeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries": {
         parameters: {
             query?: never;
@@ -2228,7 +2251,13 @@ export interface components {
             /** Lastseen */
             lastSeen: string;
         };
-        /** LoggingSettings */
+        /**
+         * LoggingSettings
+         * @description Настройки журнала: уровень, срок хранения записей и журналов, число операций.
+         *
+         *     Срок хранения истории и число терминальных операций в памяти берутся отсюда
+         *     при старте и применяются при смене настроек (NFR-OBS-02, FR-OPS-07, FR-APP-05).
+         */
         LoggingSettings: {
             /**
              * Level
@@ -2241,6 +2270,11 @@ export interface components {
              * @default 30
              */
             retentionDays: number;
+            /**
+             * Maxoperations
+             * @default 200
+             */
+            maxOperations: number;
         };
         /**
          * LoginInputBody
@@ -2376,6 +2410,7 @@ export interface components {
             title: components["schemas"]["Localized"];
             /** Object */
             object?: string | null;
+            params?: components["schemas"]["Params"] | null;
             /** Queueclass */
             queueClass?: string | null;
             /** Createdat */
@@ -2849,6 +2884,14 @@ export interface components {
             default: boolean;
         };
         /**
+         * RepeatBody
+         * @description Тело повтора операции: подтверждение имени для удаления песочницы.
+         */
+        RepeatBody: {
+            /** Confirmname */
+            confirmName?: string | null;
+        };
+        /**
          * RuleCreateRequest
          * @description Тело POST правил песочницы: решение и список ресурсов.
          */
@@ -3303,7 +3346,8 @@ export interface components {
             /**
              * @default {
              *       "level": "info",
-             *       "retentionDays": 30
+             *       "retentionDays": 30,
+             *       "maxOperations": 200
              *     }
              */
             logging: components["schemas"]["LoggingSettings"];
@@ -3939,6 +3983,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repeat_operation_api_v1_operations__op_id__repeat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                op_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RepeatBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

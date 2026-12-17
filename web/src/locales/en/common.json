@@ -113,6 +113,7 @@
   "store.name_invalid": "Store name is invalid: {{name}} — letters, digits and hyphens, 2-41 characters",
   "unknownCode": "Error {{code}}",
   "unknownHint": "Hint: {{code}}",
+  "operation.hint.not_repeatable": "Repeat is available only for operations with saved parameters of a supported type",
   "demo.asset_download_failed": "Asset {{asset}} was not downloaded for image {{image}} — the demo download-failure scenario",
   "demo.asset_download_unreachable": "Host {{host}} dropped the connection a couple of steps into the transfer",
   "demo.hint.retry_render": "Run the render again: a repeated attempt usually succeeds after a dropped connection",
