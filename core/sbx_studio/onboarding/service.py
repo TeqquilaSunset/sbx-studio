@@ -12,7 +12,7 @@ import asyncio
 import logging
 import time
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import JsonValue
 
@@ -37,6 +37,9 @@ from sbx_studio.shared.models import CamelModel, format_utc, utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
 from sbx_studio.store.settings import LibraryRef, Settings, SettingsStore
+
+if TYPE_CHECKING:
+    from sbx_studio.profiles.service import ProfileService
 
 _logger = logging.getLogger("sbx_studio.onboarding.service")
 
@@ -85,12 +88,14 @@ class OnboardingService:
         library: LibraryService,
         client: SbxApi | None,
         engine: OperationEngine,
+        profiles: ProfileService | None = None,
     ) -> None:
         self._settings = settings
         self._health = health
         self._library = library
         self._client = client
         self._engine = engine
+        self._profiles = profiles
 
     # --- состояние ---
 
@@ -153,6 +158,7 @@ class OnboardingService:
         report = await self._health.health()
         checks = {check.id: check for check in report.checks}
         diagnose = self._health.latest_diagnose()
+        images = self._image_count()
         data: dict[str, JsonValue] = {
             "sbx": _sbx_data(report),
             "install": _virtualization_data(checks.get("virtualization")),
@@ -160,7 +166,8 @@ class OnboardingService:
             "policy": _policy_data(checks.get("policy"), diagnose),
             "telemetry": _telemetry_data(checks.get("telemetry")),
             "library": self._library_data(),
-            "image": self._image_data(),
+            "image": {"count": images},
+            "profile": {"profiles": self._profile_count(), "images": images},
         }
         steps = [
             OnboardingStepView(
@@ -210,12 +217,19 @@ class OnboardingService:
             return {"connected": False, "id": None, "name": None}
         return {"connected": True, "id": library.id, "name": library.name}
 
-    def _image_data(self) -> JsonValue:
+    def _image_count(self) -> int:
         try:
-            count = len(self._library.current().list_documents("image"))
+            return len(self._library.current().list_documents("image"))
         except (CodeError, OSError):
-            count = 0
-        return {"count": count}
+            return 0
+
+    def _profile_count(self) -> int:
+        if self._profiles is None:
+            return 0
+        try:
+            return self._profiles.count()
+        except (CodeError, OSError):
+            return 0
 
 
 # --- разбор живых фактов ------------------------------------------------------

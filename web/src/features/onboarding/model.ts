@@ -1,7 +1,11 @@
 // Логика шагов мастера: чтение живых фактов из ответа ядра, выбор текущего
 // шага и условие перехода «Далее» (FR-ONB-01, SC-23).
 
-import type { OnboardingStepView, OnboardingView } from '@/shared/api/contracts'
+import type {
+  OnboardingStepStatus,
+  OnboardingStepView,
+  OnboardingView,
+} from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 
 export interface SbxStepData {
@@ -24,6 +28,11 @@ export interface LibraryStepData {
 
 export interface ImageStepData {
   count: number
+}
+
+export interface ProfileStepData {
+  profiles: number
+  images: number
 }
 
 const asRecord = (value: unknown): Record<string, unknown> =>
@@ -82,6 +91,28 @@ export function readImageData(value: unknown): ImageStepData {
   return { count: typeof count === 'number' ? count : 0 }
 }
 
+export function readProfileData(value: unknown): ProfileStepData {
+  const data = asRecord(value)
+  const profiles = data['profiles']
+  const images = data['images']
+  return {
+    profiles: typeof profiles === 'number' ? profiles : 0,
+    images: typeof images === 'number' ? images : 0,
+  }
+}
+
+/**
+ * Статус шага для показа: шаг первого профиля считается выполненным, когда
+ * в библиотеке уже есть профиль запуска (живой факт), даже если в состоянии
+ * мастера он ещё не отмечен.
+ */
+export function stepStatusOf(step: OnboardingStepView): OnboardingStepStatus {
+  if (step.id === 'profile' && readProfileData(step.data).profiles > 0) {
+    return 'done'
+  }
+  return step.status
+}
+
 /** Шаг, на котором открывается мастер: nextStep, иначе первый pending/первый */
 export function initialStepId(view: OnboardingView): OnboardingStepId {
   const ids = view.steps.map((step) => step.id)
@@ -123,6 +154,8 @@ export function canAdvance(step: OnboardingStepView | undefined): boolean {
       return readLibraryData(step.data).connected
     case 'image':
       return false
+    case 'profile':
+      return readProfileData(step.data).profiles > 0
     default:
       return false
   }

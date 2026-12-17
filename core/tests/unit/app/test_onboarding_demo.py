@@ -95,6 +95,6 @@ async def test_demo_onboarding_route_works(
         body = response.json()
         assert body["state"]["completed"] is True
         assert body["nextStep"] is None
-        assert len(body["steps"]) == 7
+        assert len(body["steps"]) == 8
     finally:
         await composition.shutdown()

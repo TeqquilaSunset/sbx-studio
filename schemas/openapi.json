@@ -4120,7 +4120,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProfileRequest"
+                "$ref": "#/components/schemas/ProfileRequest-Input"
               }
             }
           },
@@ -4133,6 +4133,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/import": {
+      "post": {
+        "summary": "Import Profile",
+        "operationId": "import_profile_api_v1_profiles_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileImportResult"
                 }
               }
             }
@@ -4207,7 +4245,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProfileRequest"
+                "$ref": "#/components/schemas/ProfileRequest-Input"
               }
             }
           }
@@ -4252,6 +4290,133 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/duplicate": {
+      "post": {
+        "summary": "Duplicate Profile",
+        "operationId": "duplicate_profile_api_v1_profiles__profile_id__duplicate_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileDuplicateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/sbxenv": {
+      "post": {
+        "summary": "Export Sbxenv",
+        "operationId": "export_sbxenv_api_v1_profiles__profile_id__sbxenv_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SbxenvExport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/export": {
+      "get": {
+        "summary": "Export Profile",
+        "operationId": "export_profile_api_v1_profiles__profile_id__export_get",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileExport-Output"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -7843,6 +8008,157 @@
         "title": "ProfileDesktopApp",
         "description": "Шаблон запуска клиента OpenCode Desktop."
       },
+      "ProfileDuplicateBody": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileDuplicateBody",
+        "description": "Тело дублирования профиля: новый идентификатор и необязательный заголовок."
+      },
+      "ProfileExport-Input": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schema",
+            "default": 1
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Exportedat"
+          },
+          "appVersion": {
+            "type": "string",
+            "title": "Appversion"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileLibraryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRequest-Input"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exportedAt",
+          "appVersion",
+          "profile"
+        ],
+        "title": "ProfileExport",
+        "description": "Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).\n\nПароль сервера в файл не входит: `ProfileServer.password` исключён из\nсериализации; при импорте значение поля не принимается."
+      },
+      "ProfileExport-Output": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schema",
+            "default": 1
+          },
+          "exportedAt": {
+            "type": "string",
+            "title": "Exportedat"
+          },
+          "appVersion": {
+            "type": "string",
+            "title": "Appversion"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileLibraryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRequest-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exportedAt",
+          "appVersion",
+          "profile"
+        ],
+        "title": "ProfileExport",
+        "description": "Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).\n\nПароль сервера в файл не входит: `ProfileServer.password` исключён из\nсериализации; при импорте значение поля не принимается."
+      },
+      "ProfileImportBody": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/ProfileExport-Input"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "title": "ProfileImportBody",
+        "description": "Тело импорта профиля: документ файла экспорта и необязательный новый id."
+      },
+      "ProfileImportResult": {
+        "properties": {
+          "view": {
+            "$ref": "#/components/schemas/ProfileView"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Localized"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "view"
+        ],
+        "title": "ProfileImportResult",
+        "description": "Итог импорта профиля из файла: профиль с живыми фактами и предупреждения."
+      },
       "ProfileLaunch": {
         "properties": {
           "buildIfMissing": {
@@ -7875,6 +8191,26 @@
         "title": "ProfileLaunch",
         "description": "Действия после запуска песочницы."
       },
+      "ProfileLibraryRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ProfileLibraryRef",
+        "description": "Ссылка на библиотеку в файле экспорта профиля: идентификатор и имя."
+      },
       "ProfilePort": {
         "properties": {
           "sandbox": {
@@ -7899,7 +8235,7 @@
         "title": "ProfilePort",
         "description": "Публикация порта песочницы на `127.0.0.1`."
       },
-      "ProfileRequest": {
+      "ProfileRequest-Input": {
         "properties": {
           "schema": {
             "type": "integer",
@@ -7963,6 +8299,82 @@
           },
           "server": {
             "$ref": "#/components/schemas/ProfileServer-Input"
+          },
+          "autostart": {
+            "type": "boolean",
+            "title": "Autostart",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileRequest",
+        "description": "Тело POST/PUT: поля профиля без служебных `createdAt`/`updatedAt`.\n\nИдентификатор проверяет служба: пустой даёт `profile.id_invalid` с\nпричиной `required`, неверный формат — тот же код с параметром `id`."
+      },
+      "ProfileRequest-Output": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schema",
+            "default": 1
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "default": ""
+          },
+          "imageVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageversion"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/ProfileSandbox"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "launch": {
+            "$ref": "#/components/schemas/ProfileLaunch"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ProfileServer-Output"
           },
           "autostart": {
             "type": "boolean",
@@ -9528,6 +9940,28 @@
         "type": "object",
         "title": "SbxInfo",
         "description": "Сведения о `sbx` для статуса; заполняет провайдер пакета sbx."
+      },
+      "SbxenvExport": {
+        "properties": {
+          "yaml": {
+            "type": "string",
+            "title": "Yaml"
+          },
+          "limitations": {
+            "items": {
+              "$ref": "#/components/schemas/Localized"
+            },
+            "type": "array",
+            "title": "Limitations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "yaml"
+        ],
+        "title": "SbxenvExport",
+        "description": "Итог экспорта профиля в `sbxenv.yaml`: текст файла и перечень ограничений."
       },
       "SecretRemoveRequest": {
         "properties": {

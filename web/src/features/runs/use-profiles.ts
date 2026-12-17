@@ -14,6 +14,9 @@ import { api, queryKeys, type FileNode } from '@/shared/api'
 import { BridgeContext } from '@/shared/api/bridge-context'
 import type {
   Profile,
+  ProfileDuplicateBody,
+  ProfileImportBody,
+  ProfileImportResult,
   ProfileRequest,
   ProfileView,
   ShortcutInfo,
@@ -85,6 +88,38 @@ export function useDeleteProfile() {
     onSuccess: (_data, profileId) => {
       queryClient.removeQueries({ queryKey: queryKeys.profile(profileId) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+    },
+  })
+}
+
+/** Дублирование профиля: новый идентификатор и необязательный заголовок */
+export function useDuplicateProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { profileId: string; body: ProfileDuplicateBody }) =>
+      api.duplicateProfile(vars.profileId, vars.body),
+    onSuccess: (view) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+      if (view.profile.id) {
+        queryClient.setQueryData(queryKeys.profile(view.profile.id), view)
+      }
+    },
+  })
+}
+
+/** Импорт профиля из файла экспорта; возвращает предупреждения */
+export function useImportProfile() {
+  const queryClient = useQueryClient()
+  return useMutation<ProfileImportResult, Error, ProfileImportBody>({
+    mutationFn: (body) => api.importProfile(body),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+      if (result.view.profile.id) {
+        queryClient.setQueryData(
+          queryKeys.profile(result.view.profile.id),
+          result.view,
+        )
+      }
     },
   })
 }

@@ -11,7 +11,8 @@
     "policy": "Network policy",
     "telemetry": "Telemetry",
     "library": "Image library",
-    "image": "First image"
+    "image": "First image",
+    "profile": "First launch profile"
   },
   "stepStatus": {
     "pending": "ahead",
@@ -148,6 +149,17 @@
     "buildHint": "The build opens on a separate screen: four stages, a live log and checks.",
     "buildUnavailable": "The library has no images — create an image in the Images section",
     "tarImportHint": "The tar import opens on the Distribution screen"
+  },
+  "profile": {
+    "title": "First launch profile",
+    "intro": "Create the first launch profile with the chosen image so it can be launched in one click. This step is optional and can be skipped.",
+    "imagesLabel": "Image",
+    "imagesHint": "Library image the sandbox will be created from.",
+    "noImages": "The library has no images — create an image in the Images section",
+    "createProfile": "Create profile",
+    "profilesCount": "Launch profiles: {{count}}",
+    "already": "A launch profile is already created — this step is done",
+    "doneHint": "You can create another profile or go to the next step."
   },
   "onboarding.step_unknown": "Unknown wizard step: {{step}}",
   "onboarding.policy_not_applied": "The global policy is not deny-all: mode {{mode}}",

@@ -19,6 +19,7 @@ import {
   initialStepId,
   nextStepId,
   readVirtualizationData,
+  stepStatusOf,
 } from './model'
 import {
   ImageStep,
@@ -26,6 +27,7 @@ import {
   LibraryStep,
   LoginStep,
   PolicyStep,
+  ProfileStep,
   SbxStep,
   StepStatusIcon,
   TelemetryStep,
@@ -119,8 +121,9 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
 
   const statusLabel = (step: (typeof steps)[number]) => {
     const isCurrent = step.id === currentId
-    if (step.status === 'done') return t('stepStatus.done')
-    if (step.status === 'skipped') return t('stepStatus.skipped')
+    const status = stepStatusOf(step)
+    if (status === 'done') return t('stepStatus.done')
+    if (status === 'skipped') return t('stepStatus.skipped')
     return isCurrent ? t('stepStatus.current') : t('stepStatus.pending')
   }
 
@@ -162,6 +165,18 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
             }}
           />
         )
+      case 'profile':
+        return (
+          <ProfileStep
+            step={current}
+            onOpenForm={(imageId) => {
+              void navigate({
+                to: '/runs/new',
+                search: { image: imageId },
+              })
+            }}
+          />
+        )
       default:
         return null
     }
@@ -173,14 +188,15 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         <ol className="m-0 flex list-none flex-col gap-1 p-0">
           {steps.map((step, index) => {
             const isCurrent = step.id === currentId
-            const done = step.status === 'done'
-            const skipped = step.status === 'skipped'
+            const status = stepStatusOf(step)
+            const done = status === 'done'
+            const skipped = status === 'skipped'
             return (
               <li key={step.id}>
                 <button
                   type="button"
                   data-step-id={step.id}
-                  data-status={step.status}
+                  data-status={status}
                   aria-current={isCurrent ? 'step' : undefined}
                   onClick={() => setSelectedId(step.id as OnboardingStepId)}
                   className={cn(
@@ -204,7 +220,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                     )}
                   >
                     {done || skipped ? (
-                      <StepStatusIcon status={step.status} />
+                      <StepStatusIcon status={status} />
                     ) : (
                       index + 1
                     )}

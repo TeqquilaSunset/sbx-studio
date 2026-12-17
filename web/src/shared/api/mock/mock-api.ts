@@ -770,6 +770,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return cloneOp(operation)
   }
 
+  let mockProfileCount = editable ? 0 : 1
   const onboardingMock = createMockOnboardingApi({
     getState: () =>
       (settingsStore.onboarding ??
@@ -804,6 +805,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
             : { connected: false, id: null, name: null }
         case 'image':
           return { count: current ? 3 : 0 }
+        case 'profile':
+          return {
+            profiles: mockProfileCount,
+            images: current ? 3 : 0,
+          }
       }
     },
     createOperation: createOnboardingOperation,
@@ -1014,6 +1020,16 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     interactive: editable,
     noSbx,
     seedDemoProfile: !editable,
+    libraryName: (id) =>
+      (settingsStore.libraries ?? []).find((library) => library.id === id)
+        ?.name ?? null,
+    imageExists: async (image) => {
+      const list = await (await world()).mockListImages()
+      return list.some((item) => item.id === image)
+    },
+    onProfilesChanged: (count) => {
+      mockProfileCount = count
+    },
     recordOperation: (operation, lines) => {
       store.set(operation.id, {
         op: cloneOp(operation),

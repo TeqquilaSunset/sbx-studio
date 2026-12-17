@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, api } from '@/shared/api'
 import type {
   ErrorBody,
   Issue,
@@ -25,6 +25,7 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { CopyableRow } from '@/shared/ui/copyable-row'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
+import { Select } from '@/shared/ui/select'
 import { StatusBadge } from '@/shared/ui/status-badge'
 
 import { FolderPicker } from './FolderPicker'
@@ -41,6 +42,7 @@ import {
   readImageData,
   readLibraryData,
   readPolicyData,
+  readProfileData,
   readSbxData,
   readTelemetryData,
   readVirtualizationData,
@@ -783,6 +785,82 @@ export function ImageStep({
         </Button>
         <Button variant="primary" onClick={onDefer}>
           {t('actions.defer')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+// --- шаг 8: первый профиль запуска --------------------------------------------
+
+export function ProfileStep({
+  step,
+  onOpenForm,
+}: {
+  step: OnboardingStepView
+  /** Перейти к форме профиля с предвыбранным образом */
+  onOpenForm: (imageId: string) => void
+}) {
+  const { t } = useTranslation('onboarding')
+  const data = readProfileData(step.data)
+  const [selectedId, setSelectedId] = useState('')
+  const images = useQuery({
+    queryKey: ['library', 'images', 'onboarding-profile'],
+    queryFn: () => api.listImages(),
+    enabled: data.images > 0,
+  })
+  const options = images.data ?? []
+  const selected = selectedId || options[0]?.id || ''
+  const noImages =
+    data.images === 0 || (!images.isPending && options.length === 0)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="m-0 max-w-2xl text-md">{t('profile.intro')}</p>
+      {data.profiles > 0 ? (
+        <div
+          className="flex flex-col gap-1 rounded-sm border border-success bg-surface-2 px-3 py-2"
+          role="status"
+        >
+          <p className="m-0 flex items-center gap-2 text-md text-success">
+            <CheckCircle2 size={16} aria-hidden />
+            {t('profile.already')}
+          </p>
+          <p className="sbx-muted m-0 text-sm">{t('profile.doneHint')}</p>
+        </div>
+      ) : null}
+      <p className="sbx-muted m-0 text-sm">
+        {t('profile.profilesCount', { count: data.profiles })}
+      </p>
+      <Field
+        label={t('profile.imagesLabel')}
+        hint={noImages ? t('profile.noImages') : t('profile.imagesHint')}
+        className="max-w-xl"
+      >
+        <Select
+          value={selected}
+          disabled={noImages || images.isPending}
+          onChange={(event) => setSelectedId(event.target.value)}
+        >
+          {options.length === 0 ? (
+            <option value="">{t('profile.noImages')}</option>
+          ) : null}
+          {options.map((image) => (
+            <option key={image.id} value={image.id}>
+              {image.title ? `${image.title} (${image.id})` : image.id}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div>
+        <Button
+          variant="primary"
+          disabled={selected === '' || images.isPending}
+          onClick={() => {
+            if (selected !== '') onOpenForm(selected)
+          }}
+        >
+          {t('profile.createProfile')}
         </Button>
       </div>
     </div>

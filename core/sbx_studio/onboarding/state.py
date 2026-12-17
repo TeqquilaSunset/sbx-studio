@@ -16,7 +16,7 @@ from pydantic import Field, JsonValue
 from sbx_studio.shared.models import CamelModel, format_utc, utcnow
 from sbx_studio.store.settings import Settings, SettingsStore
 
-#: Порядок шагов мастера (SC-23, FR-ONB-01..08).
+#: Порядок шагов мастера (SC-23, FR-ONB-01..08, FR-ONB-11).
 ONBOARDING_STEPS: tuple[str, ...] = (
     "sbx",
     "install",
@@ -25,6 +25,7 @@ ONBOARDING_STEPS: tuple[str, ...] = (
     "telemetry",
     "library",
     "image",
+    "profile",
 )
 
 StepStatus = Literal["pending", "done", "skipped"]

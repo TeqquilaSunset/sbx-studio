@@ -13,8 +13,10 @@ import {
   canAdvance,
   initialStepId,
   nextStepId,
+  readProfileData,
   readSbxData,
   readTelemetryData,
+  stepStatusOf,
 } from './model'
 import {
   detectOs,
@@ -74,10 +76,12 @@ describe('порядок шагов и nextStep', () => {
       'telemetry',
       'library',
       'image',
+      'profile',
     ])
     expect(initialStepId(current)).toBe('login')
     expect(nextStepId(current, 'login')).toBe('policy')
-    expect(nextStepId(current, 'image')).toBeNull()
+    expect(nextStepId(current, 'image')).toBe('profile')
+    expect(nextStepId(current, 'profile')).toBeNull()
   })
 
   it('завершённый мастер без nextStep открывается на первом шаге', () => {
@@ -131,7 +135,43 @@ describe('порядок шагов и nextStep', () => {
     expect(canAdvance({ id: 'image', status: 'skipped', data: null })).toBe(
       true,
     )
+    expect(
+      canAdvance({
+        id: 'profile',
+        status: 'pending',
+        data: { profiles: 0, images: 3 },
+      }),
+    ).toBe(false)
+    expect(
+      canAdvance({
+        id: 'profile',
+        status: 'pending',
+        data: { profiles: 1, images: 3 },
+      }),
+    ).toBe(true)
+    expect(canAdvance({ id: 'profile', status: 'skipped', data: null })).toBe(
+      true,
+    )
     expect(readTelemetryData({ disabled: false })).toEqual({ disabled: false })
+    expect(readProfileData({ profiles: 2, images: 3 })).toEqual({
+      profiles: 2,
+      images: 3,
+    })
+    expect(readProfileData(null)).toEqual({ profiles: 0, images: 0 })
+    expect(
+      stepStatusOf({
+        id: 'profile',
+        status: 'pending',
+        data: { profiles: 1, images: 3 },
+      }),
+    ).toBe('done')
+    expect(
+      stepStatusOf({
+        id: 'profile',
+        status: 'pending',
+        data: { profiles: 0, images: 3 },
+      }),
+    ).toBe('pending')
   })
 })
 

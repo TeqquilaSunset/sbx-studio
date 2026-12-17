@@ -480,6 +480,19 @@ def compose(
     # Часть «Каталог»: статический каталог агентов и инструментов движка.
     catalog = build_catalog_part()
 
+    # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
+    # Служба ярлыков (T-3.4.1) собирается из конфигурации запуска и службы профилей.
+    profiles = build_profiles_part(
+        state,
+        client=client,
+        library=library,
+        shortcuts=lambda service: ShortcutService(
+            desktop_executable=state.config.desktop_executable,
+            desktop_args=state.config.desktop_args,
+            profile_title=profiles_title_lookup(service),
+        ),
+    )
+
     # Часть «Мастер первого запуска» (FR-ONB-01..08): состояние, живые факты
     # шагов из кеша «Доктора», операции политики и телеметрии.
     onboarding = build_onboarding_part(
@@ -488,6 +501,7 @@ def compose(
         library=library,
         client=client,
         engine=engine,
+        profiles=profiles.service,
     )
 
     # Часть «Конвейер сборки образа» (T-2.3.3): операция image.build, отчёт, предпроверка.
@@ -505,18 +519,6 @@ def compose(
         client=client,
         library=library,
         kit_dir=render.kit_dir,
-    )
-
-    # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
-    # Служба ярлыков (T-3.4.1) собирается из конфигурации запуска и службы профилей.
-    profiles = build_profiles_part(
-        state,
-        client=client,
-        shortcuts=lambda service: ShortcutService(
-            desktop_executable=state.config.desktop_executable,
-            desktop_args=state.config.desktop_args,
-            profile_title=profiles_title_lookup(service),
-        ),
     )
 
     # Часть «Действия с образом» (T-3.9.2…5): состояние, дублирование, переименование, удаление.
