@@ -3,7 +3,7 @@
     "number": 1,
     "title": "Чистая машина без sbx: установка, вход, запрет по умолчанию, телеметрия выключена",
     "status": "ок",
-    "note": "GET /onboarding -> 200; живые факты шагов: sbx: {\"found\": true, \"path\": \"C:\\\\Users\\\\User\\\\AppData\\\\Local\\\\DockerSandboxes\\\\bin\\, install: true, login: \"authenticated\", policy: \"deny-all\", telemetry: {\"disabled\": true}, library: {\"connected\": true, \"id\": \"lib-bef4798e\", \"name\": \"library\"}, image: {\"count\": 1}; чистая машина без sbx не воспроизводится: проверены живые факты на машине с sbx (вход, запрет по умолчанию deny-all, телеметрия выключена); онбординг без sbx закрыт демо-сценариями",
+    "note": "GET /onboarding -> 200; живые факты шагов: sbx: {\"found\": true, install: true, login: \"authenticated\", policy: \"deny-all\", telemetry: {\"disabled\": true}, library: {\"connected\": true, \"id\": \"lib-bef4798e\", \"name\": \"library\"}, image: {\"count\": 1}; чистая машина без sbx не воспроизводится: проверены живые факты на машине с sbx (вход, запрет по умолчанию deny-all, телеметрия выключена); онбординг без sbx закрыт демо-сценариями",
     "seconds": 2.1880000000237487
   },
   {

@@ -155,12 +155,19 @@ def sandboxes() -> list[str]:
 # --- строки-сценарии ---------------------------------------------------------------------
 
 
+def _fact(data: object, limit: int = 80) -> str:
+    """Данные шага для записи результата: без путей — домашний каталог в файлы не попадает."""
+    if isinstance(data, dict):
+        data = {key: value for key, value in data.items() if key != "path"}
+    return json.dumps(data, ensure_ascii=False)[:limit]
+
+
 def row_01_onboarding(ctx: Ctx, result: Result) -> None:
     """Чистая машина без sbx: на машине разработки проверяется состояние онбординга."""
     code, view = ctx.api("/onboarding")
     steps = view.get("steps", []) if isinstance(view, dict) else []
-    summary = ", ".join(f"{step.get('id')}: {json.dumps(step.get('data'), ensure_ascii=False)[:80]}" for step in steps)
-    result.note = f"GET /onboarding -> {code}; живые факты шагов: {summary or json.dumps(view, ensure_ascii=False)[:300]}"
+    summary = ", ".join(f"{step.get('id')}: {_fact(step.get('data'))}" for step in steps)
+    result.note = f"GET /onboarding -> {code}; живые факты шагов: {summary or _fact(view, 300)}"
     facts_ok = isinstance(view, dict) and bool(steps) and all(_step_fact_ok(step) for step in steps)
     result.status = "ок" if code == 200 and facts_ok else "внимание"
     result.note += (
