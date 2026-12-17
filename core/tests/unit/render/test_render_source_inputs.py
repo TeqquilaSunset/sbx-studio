@@ -1,0 +1,74 @@
+"""Хеши состава образа `source_inputs` равны входам эталонного рендера (FR-IMG-17)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from golden.render.cases import CASES_DIR, case_names
+from ruamel.yaml import YAML
+
+from sbx_studio.library.models import Image, NetworkGroup, Provider
+from sbx_studio.render.ports import CertificateSource, GroupSource, ProviderSource
+from sbx_studio.render.sources import source_inputs
+
+_loader = YAML(typ="safe", pure=True)
+
+
+def _load(path: Path) -> Any:
+    with path.open("rb") as handle:
+        return _loader.load(handle)
+
+
+def _case_inputs(
+    name: str,
+) -> tuple[
+    Image,
+    list[GroupSource],
+    ProviderSource | None,
+    list[CertificateSource],
+]:
+    input_dir = CASES_DIR / name / "input"
+    image = Image.model_validate(_load(input_dir / "image.yaml"))
+    groups = [
+        GroupSource(path.stem, NetworkGroup.model_validate(_load(path)))
+        for path in sorted((input_dir / "groups").glob("*.yaml"))
+    ]
+    provider: ProviderSource | None = None
+    for path in sorted((input_dir / "providers").glob("*.yaml")):
+        provider = ProviderSource(path.stem, Provider.model_validate(_load(path)))
+        break
+    certificates: list[CertificateSource] = []
+    certs_dir = input_dir / "certs"
+    if certs_dir.is_dir():
+        for path in sorted(certs_dir.glob("*.pem")):
+            certificates.append(
+                CertificateSource(
+                    path.stem,
+                    hashlib.sha256(path.read_bytes()).hexdigest(),
+                    path=path,
+                )
+            )
+    return image, groups, provider, certificates
+
+
+@pytest.mark.parametrize("name", case_names())
+def test_source_inputs_match_render_manifest(name: str) -> None:
+    image, groups, provider, certificates = _case_inputs(name)
+    expected = json.loads((CASES_DIR / name / "expected" / "render.json").read_text("utf-8"))
+    inputs = expected["inputs"]
+
+    sources = source_inputs(
+        image=image,
+        groups=groups,
+        provider=provider,
+        certificates=certificates,
+    )
+
+    assert sources.image == inputs["image"]
+    assert sources.groups == inputs["groups"]
+    assert sources.provider == inputs["provider"]
+    assert sources.certificates == inputs["certificates"]

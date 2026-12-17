@@ -343,6 +343,56 @@ class Library:
             modified_at=format_utc(datetime.fromtimestamp(stat.st_mtime, tz=UTC)),
         )
 
+    def write_source(self, relative: str, content: str, base_hash: str | None) -> SourceFile:
+        """Сохраняет текст исходника документа с моделью (FR-LIB-07, FR-IMG-06).
+
+        Текст разбирается и проверяется до записи; комментарии пользователя
+        сохраняются, так как пишется разобранный узел (10.7.2). Файл вне видов
+        документов с моделью (образ, группа, провайдер, хранилище) отклоняется.
+        """
+        normalized = PurePosixPath(relative)
+        path = self.resolve_path(relative)
+        relative_text = normalized.as_posix()
+        with self._lock:
+            if not path.is_file():
+                raise CodeError(_error_body("file.not_found", {"file": relative_text}))
+            kind, name = _source_document_kind(normalized, relative_text)
+            try:
+                raw = path.read_bytes()
+            except OSError as error:
+                raise CodeError(
+                    _error_body(
+                        "file.unreadable",
+                        {"file": relative_text},
+                        technical=_os_error(error),
+                    )
+                ) from error
+            current_hash = content_hash(raw)
+            if base_hash != current_hash:
+                raise CodeError(
+                    _error_body(
+                        "library.file_changed",
+                        {"file": relative_text},
+                        technical=(
+                            f"base hash mismatch for {relative_text}: "
+                            f"client {base_hash!r}, file {current_hash!r}"
+                        ),
+                    )
+                )
+            node, formatting = _parse_source_text(content, relative_text)
+            issues = validate_document(kind, name, node)
+            if issues:
+                raise CodeError(
+                    _error_body(
+                        "library.validation_failed",
+                        {"file": relative_text},
+                        details=list(issues),
+                    )
+                )
+            save_document(self.root, normalized, node, formatting)
+            self.watcher.snapshot()
+        return self.source(relative)
+
     def resolve_path(self, relative: str) -> Path:
         """Относительный путь внутри библиотеки; выход за корень — ошибка (400)."""
         candidate = PurePosixPath(relative)
@@ -865,6 +915,84 @@ def _check_model_kind(kind: str) -> None:
                 technical=f"kind {kind!r} has no document model yet",
             )
         )
+
+
+# Каталоги документов с моделью, которые разрешено править как исходник текста.
+_SOURCE_KINDS: dict[str, str] = {
+    DIR_BY_KIND["image"]: "image",
+    DIR_BY_KIND["group"]: "group",
+    DIR_BY_KIND["provider"]: "provider",
+    DIR_BY_KIND["store"]: "store",
+}
+
+
+def _source_document_kind(relative: PurePosixPath, relative_text: str) -> tuple[str, str]:
+    """Вид и имя документа из пути `<каталог>/<имя>.yaml`; иное — `file.kind_invalid`."""
+    parts = relative.parts
+    kind = _SOURCE_KINDS.get(parts[0]) if len(parts) == 2 else None
+    if kind is None or relative.suffix != ".yaml":
+        raise CodeError(_error_body("file.kind_invalid", {"kind": relative_text}))
+    name = relative.stem
+    if re.fullmatch(DOCUMENT_NAME_PATTERN, name) is None:
+        raise CodeError(_error_body(f"{kind}.name_invalid", {"name": name}))
+    return kind, name
+
+
+def _parse_source_text(content: str, relative: str) -> tuple[CommentedMap, YamlFormatting]:
+    """Разбор текста исходника: синтаксис — `yaml.syntax`, не отображение — `schema.invalid`."""
+    try:
+        return load_bytes(content.encode("utf-8"))
+    except YamlDecodeError as error:
+        raise CodeError(
+            _error_body(
+                "file.unreadable",
+                {"file": relative},
+                technical=error.message,
+                details=[
+                    Issue(
+                        file=relative,
+                        line=error.line,
+                        column=error.column,
+                        code="file.not_text",
+                        params={"message": error.message},
+                    )
+                ],
+            )
+        ) from error
+    except YamlReadError as error:
+        if error.message in ("document is not a mapping", "document is empty"):
+            raise CodeError(
+                _error_body(
+                    "file.unreadable",
+                    {"file": relative},
+                    technical=error.message,
+                    details=[
+                        Issue(
+                            file=relative,
+                            line=error.line,
+                            column=error.column,
+                            code="schema.invalid",
+                            params={"reason": "not_mapping"},
+                        )
+                    ],
+                )
+            ) from error
+        raise CodeError(
+            _error_body(
+                "file.unreadable",
+                {"file": relative},
+                technical=error.message,
+                details=[
+                    Issue(
+                        file=relative,
+                        line=error.line,
+                        column=error.column,
+                        code="yaml.syntax",
+                        params={"message": error.message},
+                    )
+                ],
+            )
+        ) from error
 
 
 def _parse_document(raw: bytes, relative: PurePosixPath) -> tuple[CommentedMap, YamlFormatting]:

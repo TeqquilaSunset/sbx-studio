@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import threading
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
 
@@ -17,11 +18,13 @@ from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import StepStatus
 from sbx_studio.platform.builder import BuilderState
 from sbx_studio.platform.processes import OutputCallback
+from sbx_studio.render.sources import SourceInputs
+from sbx_studio.render.sources import source_inputs as build_source_inputs
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.build import BuildOutcome, CheckResult
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
-from sbx_studio.shared.problems import Issue
+from sbx_studio.shared.problems import CodeError, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
 
@@ -66,11 +69,26 @@ class FakeRender:
         self.issues = issues or []
         self.cached = cached or set()
         self.render_calls: list[str] = []
+        self.render_overrides: list[dict[str, str] | None] = []
         self.ensure_calls: list[str] = []
+        self.override_checks: list[tuple[str, dict[str, str]]] = []
+        self.override_error: CodeError | None = None
+        self.source_inputs_value: SourceInputs | None = None
 
     def ensure_image(self, name: str) -> Image:
         self.ensure_calls.append(name)
         return self.image.model_copy(update={"title": f"Image {name}"})
+
+    def source_inputs(self, name: str) -> SourceInputs:
+        del name
+        if self.source_inputs_value is not None:
+            return self.source_inputs_value
+        return build_source_inputs(image=self.image, groups=[], provider=None, certificates=[])
+
+    def validate_tool_overrides(self, name: str, overrides: Mapping[str, str]) -> None:
+        self.override_checks.append((name, dict(overrides)))
+        if self.override_error is not None:
+            raise self.override_error
 
     def kit_dir(self, name: str) -> Path:
         return self.root / "images" / name / "kit"
@@ -92,8 +110,15 @@ class FakeRender:
     def validate_image(self, name: str) -> list[Issue]:
         return list(self.issues)
 
-    async def run_in_operation(self, ctx: OperationContext, name: str) -> None:
+    async def run_in_operation(
+        self,
+        ctx: OperationContext,
+        name: str,
+        *,
+        tool_overrides: Mapping[str, str] | None = None,
+    ) -> None:
         self.render_calls.append(name)
+        self.render_overrides.append(dict(tool_overrides) if tool_overrides else None)
         kit = self.kit_dir(name)
         kit.mkdir(parents=True, exist_ok=True)
         (kit / "kit.yaml").write_text("# kit\n", encoding="utf-8")
@@ -157,6 +182,7 @@ class StubClient:
         self.stop_calls: list[str] = []
         self.remove_calls: list[str] = []
         self.template_save_calls: list[tuple[str, str, str | None]] = []
+        self.create_from_template_calls: list[tuple[str, str]] = []
         self.inspect_calls: list[str] = []
         self.templates_calls = 0
         self.cancel_active_calls = 0
@@ -167,6 +193,7 @@ class StubClient:
         self.template_reference: str | None = None
         self.build_error: Exception | None = None
         self.checks_error: Exception | None = None
+        self.create_from_template_error: Exception | None = None
         self.stop_error: Exception | None = None
         self.template_error: Exception | None = None
         self.remove_error: Exception | None = None
@@ -241,6 +268,20 @@ class StubClient:
         if self.template_error is not None:
             raise self.template_error
         return self.template_reference or f"docker.io/library/{tag}"
+
+    def create_from_template(
+        self,
+        sandbox: str,
+        reference: str,
+        *,
+        env_extra: dict[str, str] | None = None,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        del env_extra, on_output
+        self.create_from_template_calls.append((sandbox, reference))
+        self.events.append("create_from_template")
+        if self.create_from_template_error is not None:
+            raise self.create_from_template_error
 
     def template_load(self, tar: str, *, on_output: OutputCallback | None = None) -> None:
         del tar, on_output

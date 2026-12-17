@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
@@ -21,7 +21,7 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import RESTART_ERROR_CODE
 from sbx_studio.ops.models import Operation
 from sbx_studio.pipeline.models import BuildAsset, BuildReport, PreflightReport
-from sbx_studio.pipeline.operations import run_build
+from sbx_studio.pipeline.operations import run_build, run_check
 from sbx_studio.pipeline.ports import BuilderPort, RenderPort
 from sbx_studio.render.render import KIT_CHECKS_NAME, RENDER_MANIFEST_NAME
 from sbx_studio.sbx.client import SbxApi
@@ -43,6 +43,8 @@ REPORT_NAME = "report.json"
 
 #: Префикс и предел имени сборочной песочницы (2-63 символа: буквы, цифры, дефисы, точки).
 SANDBOX_PREFIX = "sbxstudio-build-"
+#: Префикс имени песочницы повтора проверок (T-3.9.9).
+CHECK_SANDBOX_PREFIX = "sbxstudio-check-"
 SANDBOX_NAME_MAX = 63
 
 
@@ -101,12 +103,12 @@ class PipelineService:
         целиком не длиннее 63 символов. Без идентификатора операции (пустая
         строка) берутся шесть hex-символов нового uuid4.
         """
-        slug = re.sub(r"[^a-z0-9]+", "-", image.lower()).strip("-")
-        source = re.sub(r"[^a-z0-9]", "", operation_id.lower())
-        suffix = source[-6:] if len(source) >= 6 else (source + uuid4().hex)[:6]
-        limit = SANDBOX_NAME_MAX - len(SANDBOX_PREFIX) - len(suffix) - 1
-        slug = slug[:limit].rstrip("-") or "image"
-        return f"{SANDBOX_PREFIX}{slug}-{suffix}"
+        return _sandbox_name(SANDBOX_PREFIX, image, operation_id)
+
+    @staticmethod
+    def check_sandbox_name(image: str, operation_id: str) -> str:
+        """Имя песочницы повтора проверок: `sbxstudio-check-<образ>-<6 символов id>`."""
+        return _sandbox_name(CHECK_SANDBOX_PREFIX, image, operation_id)
 
     def remove_orphan_build_sandboxes(self, operations: Sequence[Operation]) -> list[str]:
         """После старта ядра: убирает сборочные песочницы операций сборки, прерванных перезапуском.
@@ -151,15 +153,54 @@ class PipelineService:
             )
         return removed
 
-    async def submit_build(self, name: str) -> Operation:
-        """Подать операцию `image.build`; образ должен существовать, клиент — быть."""
+    async def submit_build(
+        self,
+        name: str,
+        *,
+        template: bool = True,
+        tool_overrides: Mapping[str, str] | None = None,
+    ) -> Operation:
+        """Подать операцию `image.build`; подмены версий проверяются до постановки."""
         self.ensure_image(name)
         if self._client is None:
             raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+        overrides = dict(tool_overrides or {})
+        if overrides:
+            self._render.validate_tool_overrides(name, overrides)
         return self._engine.submit(
-            lambda ctx: run_build(ctx, self, name),
+            lambda ctx: run_build(ctx, self, name, template=template, tool_overrides=overrides),
             type="image.build",
             title=Localized(code="op.image.build", params={"name": name}),
+            object=name,
+        )
+
+    async def submit_check(self, name: str) -> Operation:
+        """Подать повтор проверок `image.check` по сохранённому шаблону (T-3.9.9)."""
+        self.ensure_image(name)
+        if self._client is None:
+            raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+        report = self.report(name)
+        if report is None or report.template is None:
+            raise CodeError(
+                ErrorBody(
+                    code="pipeline.template_missing",
+                    params={"name": name},
+                    hints=["pipeline.hint.build_first"],
+                    technical=f"image {name} has no built template to run checks in",
+                )
+            )
+        if not (self.kit_dir(name) / KIT_CHECKS_NAME).is_file():
+            raise CodeError(
+                ErrorBody(
+                    code="pipeline.checks_script_missing",
+                    params={"name": name},
+                    technical=f"checks script is missing in the kit of image {name}",
+                )
+            )
+        return self._engine.submit(
+            lambda ctx: run_check(ctx, self, name),
+            type="image.check",
+            title=Localized(code="op.image.check", params={"name": name}),
             object=name,
         )
 
@@ -256,6 +297,16 @@ class PipelineService:
         return assets
 
 
+def _sandbox_name(prefix: str, image: str, operation_id: str) -> str:
+    """Имя песочницы с префиксом: `<префикс><образ>-<6 символов id>`, не длиннее 63."""
+    slug = re.sub(r"[^a-z0-9]+", "-", image.lower()).strip("-")
+    source = re.sub(r"[^a-z0-9]", "", operation_id.lower())
+    suffix = source[-6:] if len(source) >= 6 else (source + uuid4().hex)[:6]
+    limit = SANDBOX_NAME_MAX - len(prefix) - len(suffix) - 1
+    slug = slug[:limit].rstrip("-") or "image"
+    return f"{prefix}{slug}-{suffix}"
+
+
 def _read_manifest(path: Path) -> dict[str, Any] | None:
     """`render.json` как словарь; файла нет или он не годится — None."""
     try:
@@ -303,4 +354,10 @@ def _as_int(value: object) -> int | None:
     return value
 
 
-__all__ = ["REPORT_NAME", "SANDBOX_NAME_MAX", "SANDBOX_PREFIX", "PipelineService"]
+__all__ = [
+    "CHECK_SANDBOX_PREFIX",
+    "REPORT_NAME",
+    "SANDBOX_NAME_MAX",
+    "SANDBOX_PREFIX",
+    "PipelineService",
+]

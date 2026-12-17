@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
@@ -21,6 +22,7 @@ from pydantic import JsonValue
 from sbx_studio.catalogs.models import (
     AssetArch,
     AssetDigest,
+    Catalog,
     Recipe,
     RecipeAsset,
     RecipeCheck,
@@ -28,6 +30,7 @@ from sbx_studio.catalogs.models import (
     ToolRecord,
     VersionKind,
 )
+from sbx_studio.library.models import Image
 from sbx_studio.render.ports import AssetRef
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
@@ -76,9 +79,10 @@ def version_param_name(tool: ToolRecord) -> str | None:
 
     В записи каталога нет отдельного поля «имя параметра с версией», поэтому
     берётся единственный обязательный параметр схемы (у dotnet — `sdk`);
-    если обязательных нет — параметр `version`.
+    если обязательных нет — параметр `version`. Имя есть у видов `metadata`
+    и `release-table`; у `fixed` и `none` версия не параметр.
     """
-    if tool.version_kind is not VersionKind.METADATA:
+    if tool.version_kind not in (VersionKind.METADATA, VersionKind.RELEASE_TABLE):
         return None
     properties = tool.params_schema.get("properties")
     required = tool.params_schema.get("required")
@@ -91,10 +95,49 @@ def version_param_name(tool: ToolRecord) -> str | None:
 
 def pinned_tool_version(tool: ToolRecord, params: dict[str, JsonValue]) -> str | None:
     """Закреплённая версия инструмента с живыми метаданными (см. version_param_name)."""
+    if tool.version_kind is not VersionKind.METADATA:
+        return None
     name = version_param_name(tool)
     if name is None:
         return None
     return _as_version_string(params.get(name))
+
+
+def apply_tool_overrides(
+    image: Image, overrides: Mapping[str, str], *, catalog: Catalog | None = None
+) -> Image:
+    """Копия описания образа с подменёнными на одну сборку версиями инструментов.
+
+    Запись инструмента становится ``{имя: {**параметры, <параметр версии>: значение}}``;
+    имя параметра берётся из каталога через ``version_param_name`` (без каталога —
+    ``version``). Документ образа в библиотеке не меняется (T-3.9.7).
+    """
+    if not overrides:
+        return image
+    resolved_catalog = catalog
+    if resolved_catalog is None:
+        from sbx_studio.catalogs.loader import load_catalogs
+
+        resolved_catalog = load_catalogs()
+    tools: list[Any] = []
+    for entry in image.tools:
+        if isinstance(entry, str):
+            tool_name, options = entry, None
+        elif isinstance(entry, dict) and len(entry) == 1:
+            raw_name, raw_options = next(iter(entry.items()))
+            tool_name = str(raw_name)
+            options = raw_options if isinstance(raw_options, dict) else None
+        else:
+            tools.append(entry)
+            continue
+        if tool_name not in overrides:
+            tools.append(entry)
+            continue
+        record = resolved_catalog.tools.get(tool_name)
+        param_name = version_param_name(record) if record is not None else None
+        updated = {**(options or {}), (param_name or "version"): overrides[tool_name]}
+        tools.append({tool_name: updated})
+    return image.model_copy(update={"tools": tools})
 
 
 def _as_version_string(value: JsonValue | None) -> str | None:

@@ -13,10 +13,12 @@ from dataclasses import dataclass
 
 from fastapi import APIRouter
 
+from sbx_studio.api.builds import build_builds_router
 from sbx_studio.api.pipeline import build_pipeline_router
 from sbx_studio.app.demo import demo_sbx_api
 from sbx_studio.app.state import AppState
 from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.pipeline.history import BuildHistoryService
 from sbx_studio.pipeline.ports import BuilderPort, RenderPort
 from sbx_studio.pipeline.service import PipelineService
 from sbx_studio.platform.builder import BuilderManager
@@ -27,9 +29,10 @@ from sbx_studio.shared.problems import CodeError
 
 @dataclass
 class PipelinePart:
-    """Служба конвейера и её маршруты для корня композиции."""
+    """Служба конвейера, история сборок и их маршруты для корня композиции."""
 
     service: PipelineService
+    history: BuildHistoryService
     router: APIRouter
 
 
@@ -59,7 +62,15 @@ def build_pipeline_part(
         scrubber=state.scrubber,
         demo=state.demo,
     )
-    return PipelinePart(service=service, router=build_pipeline_router(service))
+    history = BuildHistoryService(
+        builder=builder if isinstance(builder, BuilderManager) else None,
+        scrubber=state.scrubber,
+        demo=state.demo,
+    )
+    router = APIRouter()
+    router.include_router(build_pipeline_router(service))
+    router.include_router(build_builds_router(history))
+    return PipelinePart(service=service, history=history, router=router)
 
 
 __all__ = ["PipelinePart", "build_pipeline_part"]

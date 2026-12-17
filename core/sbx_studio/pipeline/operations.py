@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from collections.abc import Mapping
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
@@ -26,6 +27,7 @@ from sbx_studio.pipeline.models import BuildReport
 from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
 from sbx_studio.platform.builder import BuilderState
 from sbx_studio.render.render import KIT_CHECKS_NAME
+from sbx_studio.render.sources import SourceInputs
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.build import CheckResult
 from sbx_studio.sbx.parsers import SbxError
@@ -90,8 +92,19 @@ async def _ensure_builder(ctx: OperationContext, builder: BuilderPort) -> Builde
         await close_quietly(bridge)
 
 
-async def run_build(ctx: OperationContext, service: PipelineService, name: str) -> None:
-    """Обработчик `image.build`: от рендера до шаблона и отчёта."""
+async def run_build(
+    ctx: OperationContext,
+    service: PipelineService,
+    name: str,
+    *,
+    template: bool = True,
+    tool_overrides: Mapping[str, str] | None = None,
+) -> None:
+    """Обработчик `image.build`: от рендера до шаблона и отчёта.
+
+    `template=False` пропускает шаг шаблона; `tool_overrides` подменяют версии
+    инструментов только в этой сборке (документ образа не меняется).
+    """
     started = time.monotonic()
     client = service.client
     if client is None:
@@ -99,6 +112,7 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
     image = service.ensure_image(name)
     version = image.version
     sandbox = service.sandbox_name(name, ctx.op_id)
+    overrides = dict(tool_overrides or {})
 
     await _wait_for_render(ctx, service, name)
     await checkpoint(ctx)
@@ -137,7 +151,7 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
         )
 
     await checkpoint(ctx)
-    await service.render.run_in_operation(ctx, name)
+    await service.render.run_in_operation(ctx, name, tool_overrides=overrides or None)
     await checkpoint(ctx)
     kit_dir = service.kit_dir(name)
     checks_path = kit_dir / KIT_CHECKS_NAME
@@ -208,7 +222,8 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
             await _write_report(
                 ctx,
                 service,
-                _make_report(
+                await _make_report(
+                    service,
                     started=started,
                     ctx=ctx,
                     name=name,
@@ -217,6 +232,7 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
                     template=None,
                     checks=results,
                     sandbox=sandbox,
+                    tool_overrides=overrides,
                 ),
             )
             raise CodeError(
@@ -227,10 +243,36 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
                 )
             )
         ctx.step("checks", _step_title("checks"), StepStatus.SUCCEEDED, detail=counts)
+        if not template:
+            ctx.step(
+                "template",
+                _step_title("template"),
+                StepStatus.SKIPPED,
+                detail={"skipped": "no_template"},
+            )
+            await _write_report(
+                ctx,
+                service,
+                await _make_report(
+                    service,
+                    started=started,
+                    ctx=ctx,
+                    name=name,
+                    version=version,
+                    kit_tag=kit_tag,
+                    template=None,
+                    checks=results,
+                    sandbox=sandbox,
+                    tool_overrides=overrides,
+                    template_skipped=True,
+                ),
+            )
+            return
         await _write_report(
             ctx,
             service,
-            _make_report(
+            await _make_report(
+                service,
                 started=started,
                 ctx=ctx,
                 name=name,
@@ -239,6 +281,7 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
                 template=None,
                 checks=results,
                 sandbox=sandbox,
+                tool_overrides=overrides,
             ),
         )
 
@@ -261,7 +304,8 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
         await _write_report(
             ctx,
             service,
-            _make_report(
+            await _make_report(
+                service,
                 started=started,
                 ctx=ctx,
                 name=name,
@@ -270,6 +314,7 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
                 template=reference,
                 checks=results,
                 sandbox=sandbox,
+                tool_overrides=overrides,
             ),
         )
     finally:
@@ -282,6 +327,113 @@ async def run_build(ctx: OperationContext, service: PipelineService, name: str) 
                     f"could not remove build sandbox {sandbox}: {code}",
                     level=LogLevel.WARNING,
                 )
+
+
+async def run_check(ctx: OperationContext, service: PipelineService, name: str) -> None:
+    """Обработчик `image.check`: проверки в чистой песочнице по шаблону отчёта."""
+    client = service.client
+    if client is None:
+        raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+    await checkpoint(ctx)
+    report = await asyncio.to_thread(service.report, name)
+    if report is None or report.template is None:
+        raise CodeError(
+            ErrorBody(
+                code="pipeline.template_missing",
+                params={"name": name},
+                hints=["pipeline.hint.build_first"],
+                technical=f"image {name} has no built template to run checks in",
+            )
+        )
+    checks_path = service.kit_dir(name) / KIT_CHECKS_NAME
+    if not checks_path.is_file():
+        raise CodeError(
+            ErrorBody(
+                code="pipeline.checks_script_missing",
+                params={"name": name},
+                technical=f"checks script is missing in the kit of image {name}",
+            )
+        )
+    script = await asyncio.to_thread(checks_path.read_text, encoding="utf-8")
+    sandbox = service.check_sandbox_name(name, ctx.op_id)
+    cleanup_started = False
+    try:
+        await checkpoint(ctx)
+        ctx.step("create", _step_title("create"), StepStatus.RUNNING)
+        cleanup_started = True
+        await ctx.log(f"creating check sandbox {sandbox} from {report.template}")
+        try:
+            await call_cli(ctx, client, client.create_from_template, sandbox, report.template)
+        except SbxError:
+            ctx.step("create", _step_title("create"), StepStatus.FAILED)
+            raise
+        ctx.step(
+            "create",
+            _step_title("create"),
+            StepStatus.SUCCEEDED,
+            detail={"sandbox": sandbox},
+        )
+
+        await checkpoint(ctx)
+        ctx.step("checks", _step_title("checks"), StepStatus.RUNNING)
+        results = await call_cli(ctx, client, client.run_checks, sandbox, script)
+        if not results:
+            await ctx.log(
+                "checks script produced no check-result lines",
+                level=LogLevel.ERROR,
+            )
+            raise CodeError(
+                ErrorBody(
+                    code="pipeline.checks_unexpected",
+                    params={"name": name},
+                    technical="checks script produced no check-result lines",
+                )
+            )
+        passed = sum(1 for item in results if item.status == "pass")
+        failed = sum(1 for item in results if item.status == "fail")
+        skipped = sum(1 for item in results if item.status == "skip")
+        counts: Params = {"passed": passed, "failed": failed, "skipped": skipped}
+        updated = report.model_copy(
+            update={
+                "checks": results,
+                "passed": passed,
+                "failed": failed,
+                "skipped": skipped,
+                "checked_at": utcnow(),
+                "checked_by": ctx.op_id,
+            }
+        )
+        await asyncio.to_thread(service.write_report, updated)
+        await ctx.log(f"build report updated for image {name}")
+        if failed:
+            ctx.step("checks", _step_title("checks"), StepStatus.FAILED, detail=counts)
+            raise CodeError(
+                ErrorBody(
+                    code="pipeline.checks_failed",
+                    params={"failed": failed, "total": len(results)},
+                    technical=f"{failed} of {len(results)} image checks failed",
+                )
+            )
+        ctx.step("checks", _step_title("checks"), StepStatus.SUCCEEDED, detail=counts)
+    finally:
+        if cleanup_started:
+            ctx.step("cleanup", _step_title("cleanup"), StepStatus.RUNNING)
+            try:
+                await asyncio.to_thread(client.remove_sandbox, sandbox)
+            except Exception as error:
+                code = error.body.code if isinstance(error, SbxError) else type(error).__name__
+                await ctx.log(
+                    f"could not remove check sandbox {sandbox}: {code}",
+                    level=LogLevel.WARNING,
+                )
+                ctx.step(
+                    "cleanup",
+                    _step_title("cleanup"),
+                    StepStatus.FAILED,
+                    detail={"error": str(code)},
+                )
+            else:
+                ctx.step("cleanup", _step_title("cleanup"), StepStatus.SUCCEEDED)
 
 
 async def _kit_tag_by_digest(ctx: OperationContext, client: SbxApi, sandbox: str) -> str | None:
@@ -309,7 +461,23 @@ async def _kit_tag_by_digest(ctx: OperationContext, client: SbxApi, sandbox: str
     return None
 
 
-def _make_report(
+async def _current_source_inputs(
+    ctx: OperationContext, service: PipelineService, name: str
+) -> SourceInputs | None:
+    """Текущие хеши состава образа из библиотеки (не подменённого образа сборки)."""
+    try:
+        return await asyncio.to_thread(service.render.source_inputs, name)
+    except Exception as error:
+        code = error.body.code if isinstance(error, CodeError) else type(error).__name__
+        await ctx.log(
+            f"could not read source inputs of image {name}: {code}",
+            level=LogLevel.WARNING,
+        )
+        return None
+
+
+async def _make_report(
+    service: PipelineService,
     *,
     started: float,
     ctx: OperationContext,
@@ -319,10 +487,13 @@ def _make_report(
     template: str | None,
     checks: list[CheckResult],
     sandbox: str,
+    tool_overrides: dict[str, str],
+    template_skipped: bool = False,
 ) -> BuildReport:
     passed = sum(1 for item in checks if item.status == "pass")
     failed = sum(1 for item in checks if item.status == "fail")
     skipped = sum(1 for item in checks if item.status == "skip")
+    source_inputs = await _current_source_inputs(ctx, service, name)
     return BuildReport(
         image=name,
         version=version,
@@ -336,6 +507,9 @@ def _make_report(
         failed=failed,
         skipped=skipped,
         sandbox=sandbox,
+        source_inputs=source_inputs,
+        tool_overrides=dict(tool_overrides),
+        template_skipped=template_skipped,
     )
 
 
@@ -346,4 +520,4 @@ async def _write_report(
     await ctx.log(f"build report written for image {report.image}")
 
 
-__all__ = ["run_build"]
+__all__ = ["run_build", "run_check"]
