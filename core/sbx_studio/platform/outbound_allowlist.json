@@ -48,5 +48,10 @@
     "module": "sbx_studio.app.lifecycle",
     "callable": "_bind_loopback",
     "purpose": "local.loopback"
+  },
+  {
+    "module": "sbx_studio.distribution.github",
+    "callable": "publish_release",
+    "purpose": "release.publish"
   }
 ]

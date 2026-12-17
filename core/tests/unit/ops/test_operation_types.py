@@ -68,6 +68,8 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "cert.install",
         "cert.tls_check",
         "cert.uninstall",
+        "dist.copy",
+        "dist.publish",
         "image.build",
         "image.export",
         "image.render",

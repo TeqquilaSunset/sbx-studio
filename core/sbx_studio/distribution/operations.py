@@ -1,17 +1,24 @@
-"""Обработчики операций раздачи: `template.remove`, `image.export`, `template.load`.
+"""Обработчики операций раздачи: `template.remove`, `image.export`, `template.load`,
+`dist.copy`, `dist.publish`.
 
 Удаление шаблона проверяет его наличие и использование песочницами, затем
 выполняет команду и сверяет отсутствие. Экспорт создаёт чистую песочницу из
 шаблона, останавливает её, сохраняет тар, пишет сумму и паспорт; очистка
 песочницы идёт в `finally`. Импорт проверяет файл и сумму (если есть рядом),
-загружает тар и сверяет появление шаблона.
+загружает тар и сверяет появление шаблона. Копирование выпуска переносит тар,
+сумму и паспорт в папку назначения блоками с прогрессом и сверяет сумму копии;
+публикация релиза GitHub проводит черновик через `gh`-токен, загрузку
+ресурсов и публикацию.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import os
 import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,6 +26,7 @@ from uuid import uuid4
 
 from pydantic import JsonValue
 
+from sbx_studio.distribution import github
 from sbx_studio.distribution.passport import (
     checksum_path_for,
     file_sha256,
@@ -30,6 +38,7 @@ from sbx_studio.distribution.passport import (
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
+from sbx_studio.platform import folders
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
@@ -43,6 +52,8 @@ if TYPE_CHECKING:
 #: Префикс имени чистой песочницы экспорта и предел длины имени песочницы.
 EXPORT_SANDBOX_PREFIX = "sbxstudio-export-"
 SANDBOX_NAME_MAX = 63
+#: Размер блока копирования тара в папку (1 МиБ).
+COPY_BLOCK_BYTES = 1024 * 1024
 
 _DIST_STEPS = {
     "create": "step.distribution.create",
@@ -52,6 +63,12 @@ _DIST_STEPS = {
     "check": "step.distribution.check",
     "load": "step.distribution.load",
     "verify": "step.distribution.verify",
+    "copy": "step.distribution.copy",
+    "gh": "step.distribution.gh",
+    "token": "step.distribution.token",
+    "release": "step.distribution.release",
+    "upload": "step.distribution.upload",
+    "publish": "step.distribution.publish",
 }
 
 _TEMPLATE_STEPS = {
@@ -510,10 +527,356 @@ async def run_load(ctx: OperationContext, service: DistributionService, path_tex
     )
 
 
+# --- копирование выпуска в папку --------------------------------------------
+
+
+def _tar_not_found(path: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="tar.not_found",
+            params={"path": path},
+            technical=f"tar file not found: {path}",
+        )
+    )
+
+
+def _destination_invalid(path: str, reason: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="tar.destination_invalid",
+            params={"path": path, "reason": reason},
+            technical=f"destination {path} is invalid: {reason}",
+        )
+    )
+
+
+def _destination_same(dist_dir: Path, destination: Path) -> bool:
+    """Совпадает ли папка назначения с каталогом раздачи или лежит внутри него."""
+    try:
+        dist_resolved = dist_dir.resolve()
+    except OSError:
+        dist_resolved = dist_dir
+    try:
+        destination_resolved = destination.resolve()
+    except OSError:
+        destination_resolved = destination
+    dist_key = os.path.normcase(str(dist_resolved))
+    if os.path.normcase(str(destination_resolved)) == dist_key:
+        return True
+    return any(os.path.normcase(str(parent)) == dist_key for parent in destination_resolved.parents)
+
+
+def validate_copy_destination(destination: str, dist_dir: Path) -> Path:
+    """Проверяет папку назначения копирования: абсолютность, наличие, каталог, не свой."""
+    path = Path(destination)
+    if not path.is_absolute():
+        raise _destination_invalid(destination, "not_absolute")
+    if not path.exists():
+        raise _destination_invalid(destination, "not_found")
+    if not path.is_dir():
+        raise _destination_invalid(destination, "not_dir")
+    if _destination_same(dist_dir, path):
+        raise _destination_invalid(destination, "same_folder")
+    return path
+
+
+def check_synced_destination(destination: str, *, confirmed: bool) -> None:
+    """Облачная или сетевая папка без подтверждения — tar.destination_synced."""
+    kind = folders.synced_folder_kind(destination)
+    if kind is not None and not confirmed:
+        raise CodeError(
+            ErrorBody(
+                code="tar.destination_synced",
+                params={"path": destination, "kind": kind},
+                hints=["tar.hint.synced_folder"],
+                technical=(
+                    f"destination {destination} is synchronized with {kind}; confirmation required"
+                ),
+            )
+        )
+
+
+def source_checksum(tar_path: Path) -> str:
+    """Сумма источника: из файла суммы рядом, а если его нет — считает по тару."""
+    digest = read_checksum(checksum_path_for(tar_path))
+    if digest is not None:
+        return digest
+    return file_sha256(tar_path)
+
+
+def check_copy_conflict(tar_path: Path, destination_dir: Path) -> None:
+    """В назначении уже есть файл с тем же именем и другой суммой — tar.destination_exists."""
+    target = destination_dir / tar_path.name
+    if not target.exists():
+        return
+    expected = source_checksum(tar_path)
+    if target.is_file():
+        try:
+            actual = file_sha256(target)
+        except OSError:
+            actual = ""
+        if actual == expected:
+            return
+    raise CodeError(
+        ErrorBody(
+            code="tar.destination_exists",
+            params={"path": str(target)},
+            technical=f"destination already contains {tar_path.name} with a different checksum",
+        )
+    )
+
+
+async def _copy_blocks(
+    ctx: OperationContext,
+    source: Path,
+    temp: Path,
+    *,
+    done_before: int,
+    total: int,
+    started: float,
+) -> int:
+    """Копирует файл блоками по 1 МиБ; отмена проверяется между блоками."""
+    done = done_before
+    with source.open("rb") as reader, temp.open("wb") as writer:
+        while True:
+            if ctx.cancel.is_set():
+                raise SbxError("sbx.cancelled")
+            block = await asyncio.to_thread(reader.read, COPY_BLOCK_BYTES)
+            if not block:
+                break
+            await asyncio.to_thread(writer.write, block)
+            done += len(block)
+            elapsed = time.monotonic() - started
+            rate = done / elapsed if elapsed > 0 else 0.0
+            ctx.progress(done, total, unit="bytes", rate=rate)
+            if ctx.cancel.is_set():
+                raise SbxError("sbx.cancelled")
+        await asyncio.to_thread(writer.flush)
+        await asyncio.to_thread(os.fsync, writer.fileno())
+    return done
+
+
+async def _remove_copied(ctx: OperationContext, targets: Sequence[Path]) -> None:
+    for target in targets:
+        try:
+            await asyncio.to_thread(target.unlink, missing_ok=True)
+        except OSError as error:
+            await ctx.log(
+                f"could not remove {target.name}: {type(error).__name__}",
+                level=LogLevel.WARNING,
+            )
+
+
+async def run_copy(
+    ctx: OperationContext,
+    service: DistributionService,
+    name: str,
+    destination: str,
+    confirmed: bool,
+) -> None:
+    """Копирует тар, файл суммы и паспорт в папку назначения и сверяет сумму копии."""
+    await checkpoint(ctx)
+    ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.RUNNING)
+    try:
+        tar_path = service.require_tar(name)
+        destination_dir = validate_copy_destination(destination, service.dist_dir())
+        check_copy_conflict(tar_path, destination_dir)
+        check_synced_destination(destination, confirmed=confirmed)
+    except CodeError:
+        ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.FAILED)
+        raise
+    sources: list[Path] = [tar_path]
+    checksum_source = checksum_path_for(tar_path)
+    if checksum_source.is_file():
+        sources.append(checksum_source)
+    passport_source = passport_path_for(tar_path)
+    if passport_source.is_file():
+        sources.append(passport_source)
+    expected: str | None = None
+    if checksum_source.is_file():
+        expected = await asyncio.to_thread(read_checksum, checksum_source)
+    if expected is None:
+        expected = await asyncio.to_thread(file_sha256, tar_path)
+    targets = [destination_dir / source.name for source in sources]
+    total_bytes = sum(source.stat().st_size for source in sources)
+    ctx.step(
+        "check",
+        _title(_DIST_STEPS["check"]),
+        StepStatus.SUCCEEDED,
+        detail={"files": len(sources), "bytes": total_bytes},
+    )
+    await checkpoint(ctx)
+    ctx.step("copy", _title(_DIST_STEPS["copy"]), StepStatus.RUNNING)
+    started = time.monotonic()
+    temps: list[Path] = []
+    copied: list[Path] = []
+    try:
+        ctx.progress(0, total_bytes, unit="bytes", rate=0.0)
+        done = 0
+        for source, target in zip(sources, targets, strict=True):
+            temp = target.with_name(f"{target.name}.{uuid4().hex[:8]}.tmp")
+            temps.append(temp)
+            done = await _copy_blocks(
+                ctx,
+                source,
+                temp,
+                done_before=done,
+                total=total_bytes,
+                started=started,
+            )
+            await asyncio.to_thread(os.replace, temp, target)
+            copied.append(target)
+            await ctx.log(f"copied {target.name} ({source.stat().st_size} bytes)")
+        elapsed = time.monotonic() - started
+        rate = total_bytes / elapsed if elapsed > 0 else 0.0
+        ctx.progress(total_bytes, total_bytes, unit="bytes", rate=rate)
+    finally:
+        for temp in temps:
+            with contextlib.suppress(OSError):
+                await asyncio.to_thread(temp.unlink, missing_ok=True)
+    ctx.step(
+        "copy",
+        _title(_DIST_STEPS["copy"]),
+        StepStatus.SUCCEEDED,
+        detail={"files": len(sources), "bytes": total_bytes},
+    )
+    await checkpoint(ctx)
+    ctx.step("verify", _title(_DIST_STEPS["verify"]), StepStatus.RUNNING)
+    destination_tar = targets[0]
+    actual = await asyncio.to_thread(file_sha256, destination_tar)
+    if actual != expected:
+        await ctx.log(
+            f"checksum mismatch for {destination_tar.name}: expected {expected}, got {actual}",
+            level=LogLevel.ERROR,
+        )
+        await _remove_copied(ctx, copied)
+        ctx.step(
+            "verify",
+            _title(_DIST_STEPS["verify"]),
+            StepStatus.FAILED,
+            detail={"expected": expected, "actual": actual},
+        )
+        raise CodeError(
+            ErrorBody(
+                code="tar.checksum_mismatch",
+                params={"path": str(destination_tar), "expected": expected, "actual": actual},
+                technical=f"tar checksum mismatch for {destination_tar.name}",
+            )
+        )
+    total_seconds = time.monotonic() - started
+    await ctx.log(
+        f"copied {len(sources)} file(s), {total_bytes} bytes in {total_seconds:.2f} s;"
+        f" sha256 {actual[:12]}… verified"
+    )
+    ctx.step(
+        "verify",
+        _title(_DIST_STEPS["verify"]),
+        StepStatus.SUCCEEDED,
+        detail={"sha256": actual},
+    )
+
+
+# --- публикация релиза GitHub -----------------------------------------------
+
+
+async def run_publish(
+    ctx: OperationContext,
+    service: DistributionService,
+    names: Sequence[str],
+    repository: str,
+    tag: str,
+    title: str,
+    notes: str,
+    replace: bool,
+    confirmed_tag: str | None,
+) -> None:
+    """Проверяет `gh`, берёт токен в памяти, публикует черновик и сверяет релиз."""
+    del confirmed_tag  # подтверждение перезаписи проверено при подаче операции
+    assets = [service.require_tar(name) for name in names]
+    await checkpoint(ctx)
+    ctx.step("gh", _title(_DIST_STEPS["gh"]), StepStatus.RUNNING)
+    if github.find_gh() is None:
+        await ctx.log("gh is not installed or not in PATH", level=LogLevel.ERROR)
+        ctx.step("gh", _title(_DIST_STEPS["gh"]), StepStatus.FAILED)
+        raise CodeError(
+            ErrorBody(
+                code="release.gh_missing",
+                hints=["release.hint.install_gh"],
+                technical="gh executable not found in PATH",
+            )
+        )
+    logged_in, output = await asyncio.to_thread(github.gh_logged_in, service.runner)
+    if not logged_in:
+        await ctx.log("gh is not logged in", level=LogLevel.ERROR)
+        ctx.step("gh", _title(_DIST_STEPS["gh"]), StepStatus.FAILED)
+        raise CodeError(
+            ErrorBody(
+                code="release.gh_not_logged_in",
+                hints=["release.hint.login"],
+                technical=output or "gh auth status reported no login",
+            )
+        )
+    ctx.step("gh", _title(_DIST_STEPS["gh"]), StepStatus.SUCCEEDED)
+    await checkpoint(ctx)
+    ctx.step("token", _title(_DIST_STEPS["token"]), StepStatus.RUNNING)
+    token = ""
+    try:
+        try:
+            token = await asyncio.to_thread(github.gh_token, service.runner)
+        except CodeError:
+            ctx.step("token", _title(_DIST_STEPS["token"]), StepStatus.FAILED)
+            raise
+        ctx.secret(token)
+        ctx.step("token", _title(_DIST_STEPS["token"]), StepStatus.SUCCEEDED)
+
+        def on_stage(stage: str, phase: github.StagePhase) -> None:
+            status = StepStatus.RUNNING if phase == "start" else StepStatus.SUCCEEDED
+            ctx.step(stage, _title(_DIST_STEPS[stage]), status)
+
+        html_url = await github.publish_release(
+            ctx,
+            token=token,
+            repository=repository,
+            tag=tag,
+            title=title,
+            notes=notes,
+            assets=assets,
+            replace=replace,
+            on_stage=on_stage,
+        )
+        await checkpoint(ctx)
+        ctx.step("verify", _title(_DIST_STEPS["verify"]), StepStatus.RUNNING)
+        try:
+            await github.verify_release(
+                ctx,
+                token=token,
+                repository=repository,
+                tag=tag,
+                assets=assets,
+            )
+        except CodeError:
+            ctx.step("verify", _title(_DIST_STEPS["verify"]), StepStatus.FAILED)
+            raise
+        await ctx.log(f"published release {repository}@{tag}: {html_url}")
+        ctx.step(
+            "verify",
+            _title(_DIST_STEPS["verify"]),
+            StepStatus.SUCCEEDED,
+            detail={"htmlUrl": html_url, "assets": len(assets)},
+        )
+    finally:
+        # Ссылка на секрет не держится до конца обработчика; из фильтра движок
+        # уберёт значение при финализации операции.
+        token = ""
+
+
 __all__ = [
+    "COPY_BLOCK_BYTES",
     "EXPORT_SANDBOX_PREFIX",
     "SANDBOX_NAME_MAX",
     "TarInspection",
+    "check_copy_conflict",
+    "check_synced_destination",
     "expected_reference_for",
     "expected_template_from_tar_name",
     "export_sandbox_name",
@@ -522,11 +885,15 @@ __all__ = [
     "is_service_template",
     "load_template_tar",
     "qualify_repository",
+    "run_copy",
     "run_export",
     "run_load",
+    "run_publish",
     "run_remove",
     "sandbox_uses_template",
+    "source_checksum",
     "template_reference",
     "template_uses_image",
+    "validate_copy_destination",
     "verify_template_loaded",
 ]

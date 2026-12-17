@@ -1382,6 +1382,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tars/{name}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Tar
+         * @description Подать операцию копирования тара в папку с проверкой суммы.
+         */
+        post: operations["copy_tar_api_v1_tars__name__copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tars/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Tars
+         * @description Подать операцию публикации релиза GitHub.
+         */
+        post: operations["publish_tars_api_v1_tars_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tars": {
         parameters: {
             query?: never;
@@ -1396,6 +1436,46 @@ export interface paths {
         get: operations["list_tars_api_v1_tars_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/release/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Release Status
+         * @description Наличие `gh` и вход в GitHub; сети не требует.
+         */
+        get: operations["release_status_api_v1_release_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/kit/zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zip Kit
+         * @description Упаковать каталог кита образа в zip в папке раздачи.
+         */
+        post: operations["zip_kit_api_v1_images__image_id__kit_zip_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2149,6 +2229,28 @@ export interface components {
         };
         JsonValue: unknown;
         /**
+         * KitZipView
+         * @description Архив кита образа в папке раздачи (T-3.5.3, FR-DST-06).
+         */
+        KitZipView: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
+            /** Sha256 */
+            sha256: string;
+            /** Createdat */
+            createdAt: string;
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Files */
+            files: string[];
+        };
+        /**
          * LibraryCreateRequest
          * @description Тело POST /libraries: путь и признак «создать со стартовым набором».
          */
@@ -2849,6 +2951,18 @@ export interface components {
             default: boolean;
         };
         /**
+         * ReleaseStatus
+         * @description Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2).
+         */
+        ReleaseStatus: {
+            /** Available */
+            available: boolean;
+            /** Loggedin */
+            loggedIn: boolean;
+            /** Account */
+            account: string | null;
+        };
+        /**
          * RuleCreateRequest
          * @description Тело POST правил песочницы: решение и список ресурсов.
          */
@@ -3411,6 +3525,19 @@ export interface components {
             devOrigin?: string | null;
         };
         /**
+         * TarCopyBody
+         * @description Тело POST копирования тара: папка назначения и подтверждение облачной папки.
+         */
+        TarCopyBody: {
+            /** Destination */
+            destination: string;
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+        };
+        /**
          * TarPassport
          * @description Паспорт выпуска тара (5.9.1); значений ключей в нём нет.
          */
@@ -3451,6 +3578,35 @@ export interface components {
             template: string;
             /** Tar */
             tar: string;
+        };
+        /**
+         * TarPublishBody
+         * @description Тело POST публикации релиза GitHub: тары, репозиторий, тег и перезапись тега.
+         */
+        TarPublishBody: {
+            /** Names */
+            names: string[];
+            /** Repository */
+            repository: string;
+            /** Tag */
+            tag: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+            /** Confirmedtag */
+            confirmedTag?: string | null;
         };
         /**
          * TarView
@@ -6204,6 +6360,74 @@ export interface operations {
             };
         };
     };
+    copy_tar_api_v1_tars__name__copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TarCopyBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_tars_api_v1_tars_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TarPublishBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tars_api_v1_tars_get: {
         parameters: {
             query?: never;
@@ -6220,6 +6444,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TarView"][];
+                };
+            };
+        };
+    };
+    release_status_api_v1_release_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseStatus"];
+                };
+            };
+        };
+    };
+    zip_kit_api_v1_images__image_id__kit_zip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitZipView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
