@@ -3373,6 +3373,42 @@
         }
       }
     },
+    "/api/v1/onboarding/ssh": {
+      "post": {
+        "summary": "Setup Onboarding Ssh",
+        "operationId": "setup_onboarding_ssh_api_v1_onboarding_ssh_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/ssh/remove": {
+      "post": {
+        "summary": "Remove Onboarding Ssh",
+        "operationId": "remove_onboarding_ssh_api_v1_onboarding_ssh_remove_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{image_id}/build": {
       "post": {
         "summary": "Build Image",

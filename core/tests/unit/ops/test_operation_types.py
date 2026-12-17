@@ -57,6 +57,8 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "system.login",
         "system.daemon.restart",
         "system.reset",
+        "system.ssh_setup",
+        "system.ssh_remove",
         "state.backup",
         "state.restore",
         "mcp.auth",
@@ -91,6 +93,8 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "secret.remove",
         "secret.set",
         "settings.apply",
+        "system.ssh_remove",
+        "system.ssh_setup",
         "template.load",
         "template.remove",
     ]

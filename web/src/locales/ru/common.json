@@ -88,6 +88,8 @@
   "shortcut.requires_desktop_app": "Ярлык создаёт приложение sbx-studio для рабочего стола — в браузере он недоступен",
   "shortcut.create_failed": "Не удалось создать ярлык",
   "shortcut.hint.desktop_app": "Откройте sbx-studio в настольном приложении и повторите",
+  "system.ssh_setup_failed": "SSH-доступ не настроен: проверка «Доктора» вернула статус «{{status}}»",
+  "system.ssh_remove_failed": "Настройка SSH не отменена: проверка «Доктора» всё ещё в норме (статус «{{status}}»)",
   "sandbox.not_found": "Песочница «{{name}}» не найдена",
   "sandbox.name_invalid": "Имя песочницы «{{name}}» недопустимо ({{reason}})",
   "sandbox.already_exists": "Песочница «{{name}}» уже существует",

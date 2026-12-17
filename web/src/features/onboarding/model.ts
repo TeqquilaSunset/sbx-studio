@@ -1,5 +1,5 @@
 // Логика шагов мастера: чтение живых фактов из ответа ядра, выбор текущего
-// шага и условие перехода «Далее» (FR-ONB-01, SC-23).
+// шага и условие перехода «Далее» (FR-ONB-01, FR-ONB-10, SC-23).
 
 import type {
   OnboardingStepStatus,
@@ -14,6 +14,10 @@ export interface SbxStepData {
   clientVersion: string | null
   verified: boolean
   verifiedRange: string | null
+}
+
+export interface SshStepData {
+  configured: boolean | null
 }
 
 export interface TelemetryStepData {
@@ -66,6 +70,15 @@ export function readAuthData(value: unknown): string {
 
 export function readPolicyData(value: unknown): string {
   return typeof value === 'string' ? value : 'unknown'
+}
+
+export function readSshData(value: unknown): SshStepData {
+  const data = asRecord(value)
+  const configured = data['configured']
+  return {
+    configured:
+      configured === true ? true : configured === false ? false : null,
+  }
 }
 
 export function readTelemetryData(value: unknown): TelemetryStepData {
@@ -146,6 +159,9 @@ export function canAdvance(step: OnboardingStepView | undefined): boolean {
       return true
     case 'login':
       return readAuthData(step.data) === 'authenticated'
+    case 'ssh':
+      // Шаг необязательный: перейти дальше можно всегда
+      return true
     case 'policy':
       return readPolicyData(step.data) === 'deny-all'
     case 'telemetry':

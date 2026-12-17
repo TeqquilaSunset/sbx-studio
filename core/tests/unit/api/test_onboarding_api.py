@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,18 +26,18 @@ POST_HEADERS = {STATE_HEADER: STATE_HEADER_VALUE}
 @pytest.fixture
 def client(
     make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
-) -> TestClient:
+) -> Iterator[TestClient]:
     state = make_state()
     composition = compose(
         state,
         sbx_api=FakeSbx(RecordStore(FIXTURES)),
         network_ports=False,
     )
-    built = make_client(state, extra_routers=composition.routers)
-    ticket = built.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
-    session = built.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
-    assert session.status_code == 204
-    return built
+    with make_client(state, extra_routers=composition.routers) as built:
+        ticket = built.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+        session = built.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+        assert session.status_code == 204
+        yield built
 
 
 def test_get_onboarding_default_contract(client: TestClient) -> None:
@@ -50,6 +52,7 @@ def test_get_onboarding_default_contract(client: TestClient) -> None:
         "sbx",
         "install",
         "login",
+        "ssh",
         "policy",
         "telemetry",
         "library",
@@ -67,6 +70,7 @@ def test_get_onboarding_default_contract(client: TestClient) -> None:
     }
     assert by_id["install"]["data"] is True
     assert by_id["login"]["data"] == "authenticated"
+    assert by_id["ssh"]["data"] == {"configured": True}
     assert by_id["policy"]["data"] == "deny-all"
     assert by_id["telemetry"]["data"] == {"disabled": True}
     assert by_id["library"]["data"]["connected"] is False
@@ -168,6 +172,55 @@ def test_onboarding_policy_and_telemetry_submit_operations(client: TestClient) -
     assert telemetry.status_code == 202
     assert telemetry.json()["type"] == "settings.apply"
     assert telemetry.json()["queueClass"] == "settings"
+
+
+def _wait_operation(client: TestClient, operation_id: str) -> dict[str, Any]:
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        response = client.get(f"/api/v1/operations/{operation_id}")
+        if response.status_code == 200:
+            body: dict[str, Any] = response.json()
+            if body["status"] in ("succeeded", "failed", "interrupted"):
+                return body
+        time.sleep(0.02)
+    raise AssertionError(f"operation {operation_id} did not finish")
+
+
+def test_onboarding_ssh_submits_setup_and_remove_operations(client: TestClient) -> None:
+    setup = client.post("/api/v1/onboarding/ssh", headers=POST_HEADERS)
+    assert setup.status_code == 202
+    setup_body = setup.json()
+    assert setup_body["type"] == "system.ssh_setup"
+    assert setup_body["queueClass"] == "settings"
+    assert setup_body["title"]["code"] == "op.system.ssh_setup"
+    assert _wait_operation(client, setup_body["id"])["status"] == "succeeded"
+
+    remove = client.post("/api/v1/onboarding/ssh/remove", headers=POST_HEADERS)
+    assert remove.status_code == 202
+    remove_body = remove.json()
+    assert remove_body["type"] == "system.ssh_remove"
+    assert remove_body["queueClass"] == "settings"
+    assert remove_body["title"]["code"] == "op.system.ssh_remove"
+    assert _wait_operation(client, remove_body["id"])["status"] == "succeeded"
+
+
+def test_onboarding_ssh_step_is_updated_like_other_steps(client: TestClient) -> None:
+    for step_id in ("sbx", "install", "login"):
+        done = client.post(
+            f"/api/v1/onboarding/steps/{step_id}",
+            json={"status": "done"},
+            headers=POST_HEADERS,
+        )
+        assert done.status_code == 200
+    skipped = client.post(
+        "/api/v1/onboarding/steps/ssh",
+        json={"status": "skipped"},
+        headers=POST_HEADERS,
+    )
+    assert skipped.status_code == 200
+    body = skipped.json()
+    assert body["state"]["steps"]["ssh"]["status"] == "skipped"
+    assert body["nextStep"] == "policy"
 
 
 def test_onboarding_state_persists_across_store_restart(

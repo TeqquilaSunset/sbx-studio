@@ -175,6 +175,12 @@ class _StubClient:
     ) -> str:
         raise NotImplementedError
 
+    def setup_ssh(self, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def remove_ssh(self, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
     def policy_allow(
         self,
         resources: object,

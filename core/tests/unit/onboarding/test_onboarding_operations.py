@@ -46,6 +46,13 @@ def _report(status: str, message: str) -> DiagnoseReport:
     )
 
 
+def _ssh_report(status: str) -> DiagnoseReport:
+    return DiagnoseReport(
+        checks=[DiagnoseCheck(id="ssh-client-config", status=status, message="ssh config")],
+        summary=DiagnoseSummary(),
+    )
+
+
 class _SetupStub:
     """Подменённый клиент: только команды онбординга, вызовы записываются."""
 
@@ -97,6 +104,16 @@ class _SetupStub:
         del on_output
         self.calls.append(("settings_set", (key, value)))
         return self._settings_output
+
+    def setup_ssh(self, *, on_output: Any = None) -> None:
+        self.calls.append(("setup_ssh", True))
+        if on_output is not None:
+            on_output("stdout", "setup ssh: configured")
+
+    def remove_ssh(self, *, on_output: Any = None) -> None:
+        self.calls.append(("remove_ssh", True))
+        if on_output is not None:
+            on_output("stdout", "setup ssh remove: removed")
 
 
 def _service(tmp_path: Path, client: _SetupStub) -> tuple[OnboardingService, OperationEngine]:
@@ -289,3 +306,102 @@ async def test_settings_apply_rejects_key_outside_allow_list(tmp_path: Path) -> 
         await service.submit_settings_apply("browser.enabled", True)
     assert caught.value.body.code == "settings.key_not_allowed"
     assert client.calls == []
+
+
+async def test_ssh_setup_succeeds_and_updates_live_fact(tmp_path: Path) -> None:
+    client = _SetupStub(reports=[_ssh_report("pass")])
+    service, engine = _service(tmp_path, client)
+    op = await service.submit_ssh_setup()
+    final = await engine.wait_terminal(op.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    assert final.type == "system.ssh_setup"
+    assert final.queue_class == "settings"
+    assert final.title.code == "op.system.ssh_setup"
+    assert [call for call in client.calls if call[0] != "version"] == [("setup_ssh", True)]
+    assert [step.id for step in final.steps] == ["setup", "verify"]
+    assert final.steps[1].detail == {"status": "ok"}
+    log = engine.logs.read_text(op.id)
+    assert "running sbx setup ssh" in log
+    assert "setup ssh: configured" in log
+
+    view = await service.view()
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["ssh"].data == {"configured": True}
+
+
+async def test_ssh_setup_fails_when_check_is_not_ok(tmp_path: Path) -> None:
+    client = _SetupStub(reports=[_ssh_report("fail")])
+    service, engine = _service(tmp_path, client)
+    op = await service.submit_ssh_setup()
+    final = await engine.wait_terminal(op.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "system.ssh_setup_failed"
+    assert final.error.params["status"] == "warn"
+    failed = [step for step in final.steps if step.status.value == "failed"]
+    assert failed and failed[0].id == "verify"
+    assert failed[0].detail == {"status": "warn"}
+    log = engine.logs.read_text(op.id)
+    assert "verification failed: check status is warn" in log
+
+
+async def test_ssh_remove_succeeds_when_check_is_not_ok(tmp_path: Path) -> None:
+    client = _SetupStub(reports=[_ssh_report("fail")])
+    service, engine = _service(tmp_path, client)
+    op = await service.submit_ssh_remove()
+    final = await engine.wait_terminal(op.id)
+    assert final.status is OperationStatus.SUCCEEDED
+    assert final.type == "system.ssh_remove"
+    assert final.queue_class == "settings"
+    assert final.title.code == "op.system.ssh_remove"
+    assert [call for call in client.calls if call[0] != "version"] == [("remove_ssh", True)]
+    assert [step.id for step in final.steps] == ["remove", "verify"]
+    assert final.steps[1].detail == {"status": "warn"}
+    log = engine.logs.read_text(op.id)
+    assert "running sbx setup ssh remove" in log
+    assert "setup ssh remove: removed" in log
+
+    view = await service.view()
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["ssh"].data == {"configured": False}
+
+
+async def test_ssh_remove_fails_when_check_is_still_ok(tmp_path: Path) -> None:
+    client = _SetupStub(reports=[_ssh_report("pass")])
+    service, engine = _service(tmp_path, client)
+    op = await service.submit_ssh_remove()
+    final = await engine.wait_terminal(op.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "system.ssh_remove_failed"
+    assert final.error.params["status"] == "ok"
+    failed = [step for step in final.steps if step.status.value == "failed"]
+    assert failed and failed[0].id == "verify"
+    assert failed[0].detail == {"status": "ok"}
+
+
+async def test_ssh_operations_require_sbx_client(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    health = HealthService(
+        HealthDeps(library=library, data_dir=tmp_path, client=None, which=lambda _name: None)
+    )
+    engine = OperationEngine(
+        EventBus(),
+        OperationLogs(tmp_path),
+        OperationHistory(tmp_path),
+        SecretScrubber(),
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=engine,
+    )
+    with pytest.raises(CodeError) as setup_error:
+        await service.submit_ssh_setup()
+    assert setup_error.value.body.code == "system.no_sbx"
+    with pytest.raises(CodeError) as remove_error:
+        await service.submit_ssh_remove()
+    assert remove_error.value.body.code == "system.no_sbx"
