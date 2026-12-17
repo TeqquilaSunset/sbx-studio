@@ -80,7 +80,7 @@
 | `sbx template prune` | Remove unused template images | Очистка неиспользуемых шаблонов | 0.2 |
 | `sbx template rm` | Remove a template image | Операция `template.remove` — `/distribution/tars` | 0.1 |
 | `sbx template save` | Save a snapshot of the sandbox as a template | Экспорт тара — операция `image.export`, `/distribution/tars` | 0.1 |
-| `sbx tui` | Open the interactive TUI dashboard | Открыть панель sbx в терминале | 0.2 |
+| `sbx tui` | Open the interactive TUI dashboard | Не открывается из приложения (D-26) | — |
 | `sbx volume create` | Create a new persistent volume | Создание тома: нужна поддержка в образе | потом |
 | `sbx volume inspect` | Show volume details | Карточка тома | 0.2 |
 | `sbx volume ls` | List persistent volumes | Тома | 0.2 |
@@ -91,12 +91,12 @@
 | `sbx env rm` | Remove a sandbox environment and its scoped resources | Файлы окружения sbxenv.yaml: экспорт профиля | 0.2 |
 | `sbx env run` | Create (if needed) and attach to a sandbox environment | Файлы окружения sbxenv.yaml: экспорт профиля | 0.2 |
 | `sbx kit add` | Add a mixin to a sandbox (deprecated) | Устаревшая команда, помечена устаревшей в самом sbx | — |
-| `sbx kit builder history export` | Export a kit build record into a bundle | История сборок китов: экспорт записи | 0.2 |
-| `sbx kit builder history inspect` | Show a kit build record | История сборок китов: запись | 0.2 |
-| `sbx kit builder history logs` | Show a kit build's logs | История сборок китов: журнал | 0.2 |
-| `sbx kit builder history ls` | List kit build records | История сборок китов: список | 0.2 |
-| `sbx kit builder history rm` | Remove kit build records | История сборок китов: удаление записи | 0.2 |
-| `sbx kit builder history trace` | Show the execution trace of a kit build | История сборок китов: трассировка | 0.2 |
+| `sbx kit builder history export` | Export a kit build record into a bundle | История сборок китов: экспорт записи — не вызывается, источник записей — `docker buildx history` (D-26) | — |
+| `sbx kit builder history inspect` | Show a kit build record | История сборок китов: запись — не вызывается, источник записей — `docker buildx history` (D-26) | — |
+| `sbx kit builder history logs` | Show a kit build's logs | История сборок китов: журнал — не вызывается, источник записей — `docker buildx history` (D-26) | — |
+| `sbx kit builder history ls` | List kit build records | История сборок китов: список — не вызывается, источник записей — `docker buildx history` (D-26) | — |
+| `sbx kit builder history rm` | Remove kit build records | История сборок китов: удаление записи — не вызывается, источник записей — `docker buildx history` (D-26) | — |
+| `sbx kit builder history trace` | Show the execution trace of a kit build | История сборок китов: трассировка — не вызывается, источник записей — `docker buildx history` (D-26) | — |
 | `sbx kit builder rm` | Remove the kit builder sandbox and its build cache | Удаление сборщика и его кеша | 0.2 |
 | `sbx kit builder status` | Show the kit builder sandbox and build-cache state | «Доктор» — `/diagnostics`; экран сборки — `/images/$imageId/build` | 0.1 |
 | `sbx kit inspect` | Show kit artifact details | Содержимое кита — предпросмотр рендера (операция `image.render`) в редакторе образа, `/images`; команда для китов v3 непригодна (7.4) | — |
@@ -317,6 +317,9 @@
 | 70 | `sbx exec` над остановленной песочницей запускает её | Вкладки «Файлы» и «Журнал» читают только работающую песочницу; над остановленной служба отвечает `sandbox.not_running` с подсказкой `sandbox.hint.start_first` (чтение через `sbx exec` разбудило бы её) |
 | 71 | `sbx run --name` для песочницы приложения (агент `shell`) открывает оболочку, а не интерфейс OpenCode | Отдельный сеанс `opencode` (`sbx exec -it ИМЯ -- opencode`) — для образов с OpenCode; сеанс `agent` — `sbx run --name`, `shell` — `sbx exec -it ИМЯ bash` |
 | 72 | Повторная публикация того же порта переиспользует порт, при каждом запуске песочницы выделяется новый (0.57.0) | Применять к публикациям профиля, привязку хоста держать явной |
+| 73 | 17.12.2026 после перезагрузки машины все команды демона (`ls`, `volume ls`, `kit builder history ls`) отвечали `not signed in to Docker`; `sbx daemon restart` и запуск Docker Desktop не помогли, `sbx diagnose` показывает «Authentication — not signed in». Без входа работают `sbx skills …` (хранилище на хосте), `sbx diagnose`, `sbx daemon status`, `sbx daemon logs` и справка | Для записей ответов CLI и проб после перезагрузки нужен `sbx login` (подтверждение в браузере владельца). В приложении «Доктор» и панель здоровья показывают «нет авторизации» и действие — войти |
+| 74 | История сборок на сборщике приложения: `sbx kit builder history` пуст (камень 54), а `docker buildx history ls --builder sbx-studio` перечисляет записи сборок приложения (17.12.2026: шесть записей, сборки 16–36 часов назад; более старых сборок в списке не было). `history inspect --format json` даёт имя, время начала и конца, длительность, состояние, шаги (выполнено, всего, из кеша), материалы с digest, вложения (манифест образа, провенанс SLSA); `history logs` и `history trace` отвечают; есть `export` и `rm`. В поле `Context` записи — локальный путь каталога сборки с именем пользователя | История сборок (FR-IMG-18) читается из `docker buildx history` сборщика `sbx-studio`; локальные пути в записях закрываются фильтром сокрытия; срок хранения записей уточнить пробой. Материалы: `tools/checks/build_history/RESULTS.md` |
+| 75 | Навыки: хранилище общее для всех песочниц и лежит на хосте (`<состояние sbx>/agent-skills`); при старте песочницы записи хранилища линкуются в каталог навыков агента только для чтения, сам каталог остаётся записываемым; `sbx skills ls` и `sbx skills import --dry-run` работают без входа в Docker; все подкоманды помечены EXPERIMENTAL | Список, добавление, импорт, обновление и удаление навыков (FR-SKL) не требуют работающей песочницы; режим доступа песочницы задаётся при создании (`--skills=off\|readonly\|readwrite`); в интерфейсе — пометка «экспериментально» |
 
 ## 7.6 Выявление возможностей и деградация
 
