@@ -43,6 +43,13 @@ class LoggingSettings(CamelModel):
     retention_days: int = Field(default=30, ge=1, le=365)
 
 
+class ShellSettings(CamelModel):
+    """Настройки оболочки для рабочего стола (FR-PRF-10): автозапуск и сворачивание в трей."""
+
+    autostart: bool = False
+    close_to_tray: bool = True
+
+
 class Settings(CamelModel):
     """Содержимое `settings.json`; поля этапа 2 добавляются по мере появления экранов."""
 
@@ -61,6 +68,8 @@ class Settings(CamelModel):
     workspaces_root: str | None = None
     server_port: int = Field(default=0, ge=0, le=65535)
     logging: LoggingSettings = LoggingSettings()
+    # Настройки оболочки; в старом файле без поля — значения по умолчанию.
+    shell: ShellSettings = ShellSettings()
     # Хосты, всегда скрытые в журнале отсечённых (FR-NET-06).
     hidden_hosts: list[str] = Field(default_factory=list)
     advanced_mode: bool = False
