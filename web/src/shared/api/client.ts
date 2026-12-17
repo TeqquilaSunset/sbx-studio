@@ -13,6 +13,8 @@ import { createHttpLoginApi } from './domains/login'
 import type { LoginApi } from './domains/login'
 import { createHttpOnboardingApi } from './domains/onboarding'
 import type { OnboardingApi } from './domains/onboarding'
+import { createHttpBuildsApi } from './domains/builds'
+import type { BuildsApi } from './domains/builds'
 import { createHttpDistributionApi } from './domains/distribution'
 import type { DistributionApi } from './domains/distribution'
 import { createHttpEnvironmentApi } from './domains/environment'
@@ -89,6 +91,7 @@ export interface SbxApi
     OnboardingApi,
     NetworkRulesApi,
     PipelineApi,
+    BuildsApi,
     DistributionApi,
     ProfilesApi,
     ProvidersApi,
@@ -365,6 +368,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpOnboardingApi({ client, unwrap }),
     // Домен конвейера сборки образа
     ...createHttpPipelineApi({ client, unwrap }),
+    // Домен истории сборок китов
+    ...createHttpBuildsApi({ client, unwrap }),
     // Домен шаблонов и таров
     ...createHttpDistributionApi({ client, unwrap }),
     // Домен профилей запуска

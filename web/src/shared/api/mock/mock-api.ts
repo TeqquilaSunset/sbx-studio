@@ -14,6 +14,7 @@ import { createMockNetworkRulesApi } from '../domains/network-rules'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
+import { createMockBuildsApi } from '../domains/builds'
 import { createMockDistributionApi } from '../domains/distribution'
 import { createMockEnvironmentApi } from '../domains/environment'
 import { createMockPipelineApi } from '../domains/pipeline'
@@ -974,6 +975,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   }
 
   const pipelineMock = createMockPipelineApi({ createBuildOperation })
+  const buildsMock = createMockBuildsApi()
   const distMock = createMockDistributionApi()
   const launchCancels = new Map<string, () => void>()
   const profilesMock = createMockProfilesApi({
@@ -1042,6 +1044,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...onboardingMock,
     // Домен конвейера сборки образа: сборка, отчёт, предпроверка
     ...pipelineMock,
+    // Домен истории сборок китов: демо-записи в памяти
+    ...buildsMock,
     // Домен шаблонов и таров: записи template-ls.json, действия в демо недоступны
     ...distMock,
     // Домен профилей запуска: профили и пароли в памяти; обычный режим — с демо-профилем

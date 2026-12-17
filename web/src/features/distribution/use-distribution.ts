@@ -17,11 +17,19 @@ import {
   shareOperation,
   type Operation,
 } from '@/shared/api'
-import type { TarView, TemplateView } from '@/shared/api/contracts'
+import type {
+  KitZipView,
+  ReleaseStatus,
+  TarCopyBody,
+  TarPublishBody,
+  TarView,
+  TemplateView,
+} from '@/shared/api/contracts'
 
 export const distributionKeys = {
   templates: ['distribution', 'templates'] as const,
   tars: ['distribution', 'tars'] as const,
+  releaseStatus: ['distribution', 'release-status'] as const,
 }
 
 const OPERATION_POLL_MS = 400
@@ -70,6 +78,51 @@ export function useImportTemplate() {
     onSuccess: (operation) => {
       applyOperation(queryClient, operation)
     },
+  })
+}
+
+/** Копировать тар в папку операцией `dist.copy` (T-3.5.1) */
+export function useCopyTar() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: {
+      name: string
+      body: TarCopyBody
+    }): Promise<Operation> => api.copyTar(variables.name, variables.body),
+    onSuccess: (operation) => {
+      applyOperation(queryClient, operation)
+    },
+  })
+}
+
+/** Опубликовать тары в GitHub Release операцией `dist.publish` (T-3.5.2) */
+export function usePublishTars() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: TarPublishBody): Promise<Operation> =>
+      api.publishTars(body),
+    onSuccess: (operation) => {
+      applyOperation(queryClient, operation)
+    },
+  })
+}
+
+/** Наличие и вход GitHub CLI для публикации релиза (T-3.5.2) */
+export function useReleaseStatus(
+  enabled: boolean,
+): UseQueryResult<ReleaseStatus> {
+  return useQuery({
+    queryKey: distributionKeys.releaseStatus,
+    queryFn: () => api.releaseStatus(),
+    enabled,
+    staleTime: 0,
+  })
+}
+
+/** Упаковать кит текущего рендера в zip (T-3.5.3) */
+export function useZipKit() {
+  return useMutation({
+    mutationFn: (imageId: string): Promise<KitZipView> => api.zipKit(imageId),
   })
 }
 

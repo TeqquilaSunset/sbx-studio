@@ -12,6 +12,10 @@ import {
   createMockDistributionApi,
 } from './distribution'
 
+// Тесты домена шаблонов и таров: заглушка (записи template-ls.json, пустые
+// тары, действия недоступны) и HTTP-реализация (пути, тела, параметры,
+// методы раздачи этапа 3: копирование, публикация, статус gh, zip кита).
+
 const OPERATION: Operation = {
   id: 'op_1',
   type: 'template.remove',
@@ -70,6 +74,14 @@ describe('createMockDistributionApi', () => {
       () => dist.removeTemplate('docker.io/library/demo:1.0.0'),
       () => dist.exportImage('demo'),
       () => dist.importTemplate('C:/tmp/demo-1.0.0.tar'),
+      () => dist.copyTar('demo-1.0.0.tar', { destination: 'C:/dist' }),
+      () =>
+        dist.publishTars({
+          names: ['demo-1.0.0.tar'],
+          repository: 'owner/repo',
+          tag: 'vdemo-1.0.0',
+        }),
+      () => dist.zipKit('demo'),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -79,6 +91,11 @@ describe('createMockDistributionApi', () => {
           error.body.code === 'sbx.demo_no_record',
       )
     }
+    expect(await dist.releaseStatus()).toEqual({
+      available: true,
+      loggedIn: true,
+      account: 'demo',
+    })
   })
 })
 
@@ -100,14 +117,30 @@ describe('createHttpDistributionApi', () => {
     const client = {
       GET: async (path: string, init?: Call['init']): Promise<CallResult> => {
         calls.push({ method: 'GET', path, init })
-        return {
-          data: path === '/api/v1/templates' ? [] : [],
-          response: new Response(),
-        }
+        const data =
+          path === '/api/v1/templates'
+            ? []
+            : path === '/api/v1/release/status'
+              ? { available: true, loggedIn: true, account: 'gh' }
+              : []
+        return { data, response: new Response() }
       },
       POST: async (path: string, init?: Call['init']): Promise<CallResult> => {
         calls.push({ method: 'POST', path, init })
-        return { data: OPERATION, response: new Response() }
+        const data =
+          path === '/api/v1/images/{image_id}/kit/zip'
+            ? {
+                name: 'demo-1.0.0-kit.zip',
+                path: 'C:/lib/.studio/dist/demo-1.0.0-kit.zip',
+                size: 2048,
+                sha256: 'a'.repeat(64),
+                createdAt: '2026-12-16T10:00:00.000Z',
+                image: 'demo',
+                version: '1.0.0',
+                files: ['kit.yaml', 'Dockerfile'],
+              }
+            : OPERATION
+        return { data, response: new Response() }
       },
     } as unknown as Client<paths>
     const unwrap = async <T>(call: () => Promise<CallResult>): Promise<T> => {
@@ -142,5 +175,55 @@ describe('createHttpDistributionApi', () => {
     })
     expect(calls[2]?.init?.params).toEqual({ path: { image_id: 'demo' } })
     expect(calls[3]?.init?.body).toEqual({ path: 'C:/tars/demo-1.0.0.tar' })
+  })
+
+  it('копирование, публикация, статус gh и zip кита — новые маршруты', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const dist = createHttpDistributionApi({ client, unwrap })
+
+    await dist.copyTar('demo-1.0.0.tar', {
+      destination: 'C:/dist',
+      confirmed: true,
+    })
+    await dist.publishTars({
+      names: ['demo-1.0.0.tar'],
+      repository: 'owner/repo',
+      tag: 'vdemo-1.0.0',
+      title: 'Demo',
+      notes: 'Notes',
+      replace: true,
+      confirmedTag: 'vdemo-1.0.0',
+    })
+    const status = await dist.releaseStatus()
+    const zip = await dist.zipKit('demo')
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'POST /api/v1/tars/{name}/copy',
+      'POST /api/v1/tars/publish',
+      'GET /api/v1/release/status',
+      'POST /api/v1/images/{image_id}/kit/zip',
+    ])
+    expect(calls[0]?.init?.params).toEqual({
+      path: { name: 'demo-1.0.0.tar' },
+    })
+    expect(calls[0]?.init?.body).toEqual({
+      destination: 'C:/dist',
+      confirmed: true,
+    })
+    expect(calls[1]?.init?.body).toEqual({
+      names: ['demo-1.0.0.tar'],
+      repository: 'owner/repo',
+      tag: 'vdemo-1.0.0',
+      title: 'Demo',
+      notes: 'Notes',
+      replace: true,
+      confirmedTag: 'vdemo-1.0.0',
+    })
+    expect(calls[3]?.init?.params).toEqual({ path: { image_id: 'demo' } })
+    expect(status).toEqual({ available: true, loggedIn: true, account: 'gh' })
+    expect(zip).toMatchObject({
+      name: 'demo-1.0.0-kit.zip',
+      image: 'demo',
+    })
   })
 })

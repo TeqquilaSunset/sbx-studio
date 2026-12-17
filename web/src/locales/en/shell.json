@@ -16,6 +16,7 @@
     "environmentCertificates": "Certificates",
     "distribution": "Distribution",
     "distributionTars": "Tars",
+    "dist-builds": "Build history",
     "distributionStores": "Stores",
     "diagnostics": "Diagnostics",
     "diagnosticsDoctor": "Doctor",

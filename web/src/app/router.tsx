@@ -17,6 +17,7 @@ import { VariablesPage } from '@/features/environment/VariablesPage'
 import { DaemonLogPage } from '@/pages/daemon-log'
 import { DiagnosticsPage } from '@/pages/diagnostics'
 import { DistributionPage } from '@/pages/distribution'
+import { DistributionBuildsPage } from '@/pages/distribution-builds'
 import { GalleryPage } from '@/pages/gallery'
 import { ImageBuildPage } from '@/pages/image-build'
 import { ImagesPage } from '@/pages/images'
@@ -122,6 +123,13 @@ function buildRouteTree() {
         ? { import: search.import }
         : {},
     component: DistributionPage,
+  })
+
+  // История сборок (SC-30, T-3.5.5): записи, журналы и трассировки
+  const distributionBuildsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/distribution/builds',
+    component: DistributionBuildsPage,
   })
 
   // Окружение (SC-15, SC-16, SC-25, пакет 2.7): переменные, ключи, сертификаты
@@ -263,6 +271,7 @@ function buildRouteTree() {
     networkRoute,
     imagesRoute,
     distributionRoute,
+    distributionBuildsRoute,
     imageBuildRoute,
     runsRoute,
     runNewRoute,
