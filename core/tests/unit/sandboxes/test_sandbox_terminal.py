@@ -2,20 +2,54 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from sbx_studio.platform.terminal import TerminalError, TerminalWindow
 from sbx_studio.sandboxes import terminal as module
 from sbx_studio.sandboxes.terminal import (
+    SandboxTerminal,
     TerminalSession,
     connection_command,
     open_sandbox_terminal,
+    open_terminal_for,
     terminal_command,
     terminal_cwd,
 )
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.models import SandboxInfo
+from sbx_studio.shared.problems import CodeError, ErrorBody
+
+
+class StubClient:
+    """Клиент-заглушка: ``inspect`` из словаря, ``prefix`` — путь к CLI."""
+
+    def __init__(self, infos: dict[str, SandboxInfo], prefix: Sequence[str]) -> None:
+        self.infos = infos
+        self.prefix = list(prefix)
+        self.inspected: list[str] = []
+        self.error: CodeError | None = None
+
+    def inspect(self, name: str) -> SandboxInfo:
+        self.inspected.append(name)
+        if self.error is not None:
+            raise self.error
+        return self.infos[name].model_copy(deep=True)
+
+
+class NoPrefixClient:
+    """Подделка без CLI (демо-режим): ``inspect`` отвечает, ``prefix`` нет."""
+
+    def __init__(self, info: SandboxInfo) -> None:
+        self.info = info
+        self.inspected: list[str] = []
+
+    def inspect(self, name: str) -> SandboxInfo:
+        self.inspected.append(name)
+        return self.info.model_copy(deep=True)
 
 
 def test_agent_session_command() -> None:
@@ -125,3 +159,112 @@ def test_opens_window_with_built_command(
         "title": "sbx-studio: demo",
         "cwd": tmp_path,
     }
+
+
+@pytest.mark.parametrize(
+    ("session", "expected_command"),
+    [
+        ("agent", "sbx run --name demo"),
+        ("shell", "sbx exec -it demo bash"),
+        ("opencode", "sbx exec -it demo -- opencode"),
+    ],
+)
+def test_open_terminal_for_opens_window_with_workspace_cwd(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    session: TerminalSession,
+    expected_command: str,
+) -> None:
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    prefix = ["C:/Tools/sbx.exe"]
+    stub = StubClient({"demo": SandboxInfo(name="demo", workspace=str(workspace))}, prefix)
+    client = cast(SbxApi, stub)
+    opened: dict[str, object] = {}
+
+    def fake_open_sandbox_terminal(
+        base: Sequence[str],
+        name: str,
+        chosen: TerminalSession,
+        *,
+        cwd: Path | None = None,
+    ) -> TerminalWindow:
+        opened.update(prefix=list(base), name=name, session=chosen, cwd=cwd)
+        return TerminalWindow(kind="console")
+
+    monkeypatch.setattr(module, "open_sandbox_terminal", fake_open_sandbox_terminal)
+    result = open_terminal_for(client, "demo", session)
+    assert opened == {
+        "prefix": prefix,
+        "name": "demo",
+        "session": session,
+        "cwd": workspace,
+    }
+    assert result == SandboxTerminal(
+        sandbox="demo",
+        session=session,
+        kind="console",
+        command=expected_command,
+    )
+
+
+def test_open_terminal_for_without_prefix_is_demo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stub = NoPrefixClient(SandboxInfo(name="demo"))
+    client = cast(SbxApi, stub)
+    opened: list[object] = []
+
+    def fake_open_sandbox_terminal(*args: object, **kwargs: object) -> TerminalWindow:
+        opened.append((args, kwargs))
+        return TerminalWindow(kind="windows_terminal")
+
+    monkeypatch.setattr(module, "open_sandbox_terminal", fake_open_sandbox_terminal)
+    with pytest.raises(CodeError) as caught:
+        open_terminal_for(client, "demo", "agent")
+    assert caught.value.body.code == "system.demo"
+    assert caught.value.body.params == {"name": "demo"}
+    assert stub.inspected == ["demo"]
+    assert opened == []
+
+
+@pytest.mark.parametrize("name", ["bad name", "demo;ls"])
+def test_open_terminal_for_rejects_invalid_name(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+) -> None:
+    client = cast(
+        SbxApi,
+        StubClient({name: SandboxInfo(name=name)}, ["C:/Tools/sbx.exe"]),
+    )
+    opened: list[object] = []
+
+    def fake_open_sandbox_terminal(*args: object, **kwargs: object) -> TerminalWindow:
+        opened.append((args, kwargs))
+        return TerminalWindow(kind="windows_terminal")
+
+    monkeypatch.setattr(module, "open_sandbox_terminal", fake_open_sandbox_terminal)
+    with pytest.raises(CodeError) as caught:
+        open_terminal_for(client, name, "agent")
+    assert caught.value.body.code == "sandbox.name_invalid"
+    assert opened == []
+
+
+def test_open_terminal_for_inspect_error_passes_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stub = StubClient({"demo": SandboxInfo(name="demo")}, ["C:/Tools/sbx.exe"])
+    error = CodeError(ErrorBody(code="sbx.command_failed", technical="inspect failed"))
+    stub.error = error
+    client = cast(SbxApi, stub)
+    opened: list[object] = []
+
+    def fake_open_sandbox_terminal(*args: object, **kwargs: object) -> TerminalWindow:
+        opened.append((args, kwargs))
+        return TerminalWindow(kind="windows_terminal")
+
+    monkeypatch.setattr(module, "open_sandbox_terminal", fake_open_sandbox_terminal)
+    with pytest.raises(CodeError) as caught:
+        open_terminal_for(client, "demo", "agent")
+    assert caught.value is error
+    assert opened == []

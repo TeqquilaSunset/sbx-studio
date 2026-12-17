@@ -13,10 +13,17 @@ OpenCode в песочнице из образа с ним (``sbx exec -it ИМ�
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from sbx_studio.platform.terminal import TerminalError, TerminalWindow, open_terminal
+from sbx_studio.platform.terminal import (
+    TerminalError,
+    TerminalKind,
+    TerminalWindow,
+    open_terminal,
+)
+from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import sandbox_name_problem
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
@@ -90,10 +97,44 @@ def open_sandbox_terminal(
     )
 
 
+@dataclass(frozen=True)
+class SandboxTerminal:
+    """Открытый сеанс: песочница, вид сеанса, вид окна и команда для показа в интерфейсе."""
+
+    sandbox: str
+    session: TerminalSession
+    kind: TerminalKind
+    command: str
+
+
+def open_terminal_for(client: SbxApi, name: str, session: TerminalSession) -> SandboxTerminal:
+    """Сеанс терминала песочницы: сверяет песочницу по ``inspect`` и открывает окно.
+
+    Подделка (демо-режим) настоящего CLI не имеет — ``prefix`` отсутствует, окно
+    не открывается: ``system.demo``. Ошибки ``inspect`` и открытия окна идут выше как есть.
+    """
+    info = client.inspect(name)
+    raw_prefix = getattr(client, "prefix", None)
+    prefix: Sequence[str] | None = raw_prefix() if callable(raw_prefix) else raw_prefix
+    if prefix is None:
+        raise CodeError(
+            ErrorBody(
+                code="system.demo",
+                params={"name": name},
+                technical="terminal is not opened without the sandbox CLI",
+            )
+        )
+    command = connection_command(name, session)
+    window = open_sandbox_terminal(prefix, name, session, cwd=terminal_cwd(info.workspace))
+    return SandboxTerminal(sandbox=name, session=session, kind=window.kind, command=command)
+
+
 __all__ = [
+    "SandboxTerminal",
     "TerminalSession",
     "connection_command",
     "open_sandbox_terminal",
+    "open_terminal_for",
     "session_command",
     "terminal_command",
     "terminal_cwd",

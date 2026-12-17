@@ -1,4 +1,4 @@
-"""Сборка части «Песочницы»: чтение списка, карточки и портов, действия и порты.
+"""Сборка части «Песочницы»: чтение списка, карточки и портов, действия, порты и терминал.
 
 Корень композиции вызывает ``build_sandboxes_part(client, engine=…, settings=…)``
 и подключает роутер с префиксом версии. Без клиента ``sbx`` (демо без записей)
@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from fastapi import APIRouter
 
 from sbx_studio.api.sandbox_actions import build_sandbox_actions_router
+from sbx_studio.api.sandbox_terminal import build_sandbox_terminal_router
 from sbx_studio.api.sandboxes import build_sandboxes_router
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.sandboxes.service import SandboxService
@@ -38,6 +39,7 @@ def build_sandboxes_part(
     router = APIRouter()
     router.include_router(build_sandboxes_router(client))
     router.include_router(build_sandbox_actions_router(service))
+    router.include_router(build_sandbox_terminal_router(service))
     return SandboxesPart(service=service, router=router)
 
 
