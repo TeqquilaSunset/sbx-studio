@@ -464,4 +464,79 @@ describe('createHttpProfilesApi', () => {
       },
     )
   })
+
+  it('ходит к ярлыкам профиля: создание, удаление и список', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const profiles = createHttpProfilesApi({ client, unwrap })
+
+    await profiles.createProfileShortcut('demo', 'desktop')
+    await profiles.deleteProfileShortcut('demo', 'start_menu')
+    await profiles.listProfileShortcuts('demo')
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'POST /api/v1/profiles/{profile_id}/shortcut',
+      'DELETE /api/v1/profiles/{profile_id}/shortcut',
+      'GET /api/v1/profiles/{profile_id}/shortcuts',
+    ])
+    expect(calls[0]?.init?.params).toEqual({ path: { profile_id: 'demo' } })
+    expect(calls[0]?.init?.body).toEqual({ location: 'desktop' })
+    expect(calls[1]?.init?.params).toEqual({
+      path: { profile_id: 'demo' },
+      query: { location: 'start_menu' },
+    })
+    expect(calls[2]?.init?.params).toEqual({ path: { profile_id: 'demo' } })
+  })
+})
+
+describe('ярлыки профилей', () => {
+  it('заглушка создаёт, перечисляет и удаляет ярлыки в памяти', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+
+    expect(await profiles.listProfileShortcuts('demo-opencode')).toEqual([])
+
+    const desktop = await profiles.createProfileShortcut(
+      'demo-opencode',
+      'desktop',
+    )
+    expect(desktop.location).toBe('desktop')
+    expect(desktop.path).toContain('Desktop/sbx-studio OpenCode.lnk')
+    const startMenu = await profiles.createProfileShortcut(
+      'demo-opencode',
+      'start_menu',
+    )
+    expect(startMenu.location).toBe('start_menu')
+    expect(startMenu.path).toContain('Start Menu/Programs/sbx-studio')
+    expect(await profiles.listProfileShortcuts('demo-opencode')).toEqual([
+      desktop,
+      startMenu,
+    ])
+
+    await profiles.deleteProfileShortcut('demo-opencode', 'desktop')
+    expect(await profiles.listProfileShortcuts('demo-opencode')).toEqual([
+      startMenu,
+    ])
+    // Повторное удаление отсутствующего ярлыка — не ошибка.
+    await expect(
+      profiles.deleteProfileShortcut('demo-opencode', 'desktop'),
+    ).resolves.toBeUndefined()
+
+    await expect(profiles.listProfileShortcuts('missing')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.not_found')
+        return true
+      },
+    )
+    await expect(
+      profiles.createProfileShortcut('missing', 'desktop'),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 404, 'profile.not_found')
+      return true
+    })
+    await expect(
+      profiles.deleteProfileShortcut('missing', 'desktop'),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 404, 'profile.not_found')
+      return true
+    })
+  })
 })
