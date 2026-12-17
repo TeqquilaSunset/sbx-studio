@@ -466,15 +466,10 @@ export function ProfileForm({
               }
             >
               <option value="server">{t('modes.server')}</option>
-              <option value="terminal" disabled>
-                {t('modes.terminal')}
-              </option>
+              <option value="terminal">{t('modes.terminal')}</option>
               <option value="none">{t('modes.none')}</option>
             </Select>
           </Field>
-          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-            {t('form.mode.terminalDisabled')}
-          </p>
         </section>
 
         <section className="flex flex-col gap-3">
@@ -1016,7 +1011,11 @@ export function ProfileForm({
           </h2>
           <Field
             label={t('form.launch.openClientLabel')}
-            hint={t('form.launch.openClientHint')}
+            hint={
+              form.openClient === 'terminal'
+                ? t('form.launch.terminalHint')
+                : t('form.launch.openClientHint')
+            }
             className="max-w-xl"
           >
             <Select
@@ -1027,6 +1026,7 @@ export function ProfileForm({
               }
             >
               <option value="browser">{t('form.launch.browser')}</option>
+              <option value="terminal">{t('form.launch.terminal')}</option>
               <option value="desktop_app" disabled>
                 {t('form.launch.clientDesktop')}
               </option>

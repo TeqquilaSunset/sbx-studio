@@ -24,7 +24,7 @@ import { cn } from '@/shared/lib/cn'
 
 import { profileErrorBody, unknownLaunchError } from './error-body'
 import { useLaunch } from './launch-context'
-import { launchStepDetail } from './launch-details'
+import { launchStepDetail, terminalSessionLabel } from './launch-details'
 
 function stepDetailValue(
   operation: Operation,
@@ -121,11 +121,23 @@ export function LaunchPanel({
   const guardProtected = stepDetailValue(operation, 'guard', 'protected')
   const guardWarning =
     operation.status === 'succeeded' && guardProtected === false
-  const openDetail = steps.find((step) => step.id === 'open')?.detail ?? {}
-  const terminalPending =
-    operation.status === 'succeeded' &&
-    openDetail.client === 'terminal' &&
-    openDetail.pending === true
+  const openStep = steps.find((step) => step.id === 'open')
+  const openDetail = openStep?.detail ?? {}
+  const terminalOutcome =
+    operation.status === 'succeeded' && openDetail.client === 'terminal'
+      ? openStep?.status === 'succeeded'
+        ? 'opened'
+        : openStep?.status === 'skipped' && openDetail.reason === 'demo'
+          ? 'demo'
+          : null
+      : null
+  const terminalSession =
+    terminalOutcome === 'opened'
+      ? terminalSessionLabel(
+          t,
+          typeof openDetail.session === 'string' ? openDetail.session : null,
+        )
+      : null
   const doneDetail = steps.find((step) => step.id === 'done')?.detail ?? {}
   const address =
     typeof doneDetail.address === 'string' && doneDetail.address !== ''
@@ -346,9 +358,13 @@ export function LaunchPanel({
                 {t('launch.guardWarning')}
               </p>
             ) : null}
-            {terminalPending ? (
+            {terminalOutcome === 'opened' && terminalSession !== null ? (
               <p role="status" className="sbx-muted m-0 text-sm">
-                {t('launch.terminalPending')}
+                {t('launch.terminalOpened', { session: terminalSession })}
+              </p>
+            ) : terminalOutcome === 'demo' ? (
+              <p role="status" className="sbx-muted m-0 text-sm">
+                {t('launch.terminalDemo')}
               </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-2">

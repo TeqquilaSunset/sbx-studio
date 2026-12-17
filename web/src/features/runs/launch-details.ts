@@ -30,6 +30,27 @@ function sourceLabel(t: TFunction<'runs'>, source: string | null): string {
   return source ?? ''
 }
 
+/** Подпись сеанса терминала запуска; null — сеанс не задан */
+export function terminalSessionLabel(
+  t: TFunction<'runs'>,
+  session: string | null,
+): string | null {
+  if (session === 'agent') return t('launch.sessionAgent')
+  if (session === 'shell') return t('launch.sessionShell')
+  if (session === 'opencode') return t('launch.sessionOpencode')
+  return null
+}
+
+/** Подпись окна терминала; null — вид окна не задан */
+export function terminalKindLabel(
+  t: TFunction<'runs'>,
+  kind: string | null,
+): string | null {
+  if (kind === 'windows_terminal') return t('launch.kindWindowsTerminal')
+  if (kind === 'console') return t('launch.kindConsole')
+  return kind
+}
+
 /** Подпись подробности шага; null — подробности нет */
 export function launchStepDetail(
   t: TFunction<'runs'>,
@@ -156,17 +177,27 @@ export function launchStepDetail(
       return passwordText ? `${base} · ${passwordText}` : base
     }
     case 'open': {
+      const client = textOf(detail.client)
+      if (client === 'terminal') {
+        if (textOf(detail.reason) === 'demo') {
+          return t('launch.details.openTerminalDemo')
+        }
+        const parts = [t('launch.details.openTerminal')]
+        const session = terminalSessionLabel(t, textOf(detail.session))
+        if (session !== null) parts.push(session)
+        const kind = terminalKindLabel(t, textOf(detail.kind))
+        if (kind !== null) parts.push(kind)
+        return parts.join(' · ')
+      }
       if (step.status === 'skipped') {
-        const client = textOf(detail.client)
         if (client === 'none') return t('launch.details.openNone')
-        if (client === 'terminal') return t('launch.details.openTerminal')
         if (detail.supported === false && client !== null) {
           return t('launch.details.openUnsupported', { client })
         }
         return t('launch.details.openSkipped')
       }
       if (step.status === 'succeeded') {
-        if (textOf(detail.client) === 'browser') {
+        if (client === 'browser') {
           return t('launch.details.openBrowser')
         }
       }

@@ -261,7 +261,6 @@
     "commandCopied": "Команда подключения скопирована в буфер",
     "copyFailed": "Не удалось скопировать в буфер",
     "passwordCopyFailed": "Не удалось получить пароль сервера",
-    "terminalPending": "Терминал ещё не открывается автоматически: он появится отдельной задачей в следующей версии.",
     "guardWarning": "Сервер отвечает и без пароля: защита паролем не подтверждена.",
     "passwordSetEarlier": "Пароль задавался раньше, в этом запуске не менялся.",
     "passwordSetNow": "Пароль задан перед запуском сервера.",
@@ -317,6 +316,8 @@
     "terminalDemo": "Терминал не открывается: в демо-режиме нет настоящего sbx.",
     "sessionAgent": "сеанс агента",
     "sessionShell": "оболочка",
-    "sessionOpencode": "OpenCode"
+    "sessionOpencode": "OpenCode",
+    "kindWindowsTerminal": "Windows Terminal",
+    "kindConsole": "классическая консоль"
   }
 }

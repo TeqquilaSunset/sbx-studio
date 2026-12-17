@@ -261,7 +261,6 @@
     "commandCopied": "Connection command copied to clipboard",
     "copyFailed": "Could not copy to clipboard",
     "passwordCopyFailed": "Could not get the server password",
-    "terminalPending": "The terminal does not open automatically yet: it will appear as a separate task in the next version.",
     "guardWarning": "The server answers without a password: password protection is not confirmed.",
     "passwordSetEarlier": "The password was set earlier and was not changed in this launch.",
     "passwordSetNow": "The password was set before starting the server.",
@@ -317,6 +316,8 @@
     "terminalDemo": "The terminal does not open: demo mode has no real sbx.",
     "sessionAgent": "agent session",
     "sessionShell": "shell",
-    "sessionOpencode": "OpenCode"
+    "sessionOpencode": "OpenCode",
+    "kindWindowsTerminal": "Windows Terminal",
+    "kindConsole": "classic console"
   }
 }
