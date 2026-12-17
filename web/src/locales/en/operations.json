@@ -265,5 +265,14 @@
   "step.tls.sandbox": "Request from the sandbox",
   "step.tls.chain": "Chain via proxy and direct",
   "step.tls.agent": "Request via the agent",
-  "step.tls.verdict": "Check result"
+  "step.tls.verdict": "Check result",
+  "op.dist.copy": "Copying tarball to folder",
+  "op.dist.publish": "Publishing a GitHub release",
+  "step.copy": "Copying the tarball",
+  "step.verify": "Verifying the result",
+  "step.gh": "Checking GitHub CLI",
+  "step.token": "Checking the GitHub token",
+  "step.release": "Creating the release draft",
+  "step.upload": "Uploading assets",
+  "step.publish": "Publishing the release"
 }

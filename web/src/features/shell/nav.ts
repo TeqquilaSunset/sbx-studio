@@ -7,6 +7,7 @@ import {
   Cloud,
   Database,
   HardDrive,
+  History,
   KeyRound,
   LayoutDashboard,
   Network,
@@ -84,6 +85,12 @@ export const navItems: NavItem[] = [
         labelKey: 'nav.distributionTars',
         path: '/distribution/tars',
         icon: Archive,
+      },
+      {
+        id: 'dist-builds',
+        labelKey: 'nav.dist-builds',
+        path: '/distribution/builds',
+        icon: History,
       },
       {
         id: 'dist-stores',

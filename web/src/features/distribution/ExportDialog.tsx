@@ -1,21 +1,30 @@
-// Диалог экспорта образа в тар (T-2.3.7, FR-DST-01): выбор образа текущей
-// библиотеки; образ без шаблона выключен с подсказкой «Сначала соберите
-// образ». Экспорт — операция image.export, ход виден в панели операций.
+// Диалог экспорта образа в тар (T-2.3.7, T-3.5.3, FR-DST-01/06): выбор
+// образа текущей библиотеки; образ без шаблона выключен с подсказкой
+// «Сначала соберите образ». Экспорт — операция image.export; рядом —
+// упаковка кита текущего рендера в zip (результат — путь и сумма, для
+// неотрендеренного образа — карточка с переходом к сборке).
 
 import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
 import { api } from '@/shared/api'
-import type { ErrorBody, Operation, TemplateView } from '@/shared/api/contracts'
+import type {
+  ErrorBody,
+  KitZipView,
+  Operation,
+  TemplateView,
+} from '@/shared/api/contracts'
 import { LoadingState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { Button } from '@/shared/ui/button'
 import { Dialog } from '@/shared/ui/dialog'
+import { Notification } from '@/shared/ui/notification'
 import { cn } from '@/shared/lib/cn'
 
 import { distributionErrorBody } from './error-body'
-import { useExportImage, useTemplates } from './use-distribution'
+import { useExportImage, useTemplates, useZipKit } from './use-distribution'
 
 export interface ExportDialogProps {
   open: boolean
@@ -40,18 +49,31 @@ export function ExportDialog({ open, onClose, onStarted }: ExportDialogProps) {
   })
   const templates = useTemplates(open)
   const exportImage = useExportImage()
+  const zipKit = useZipKit()
   const [selected, setSelected] = useState<string | null>(null)
   const [error, setError] = useState<ErrorBody | null>(null)
+  const [zipResult, setZipResult] = useState<KitZipView | null>(null)
+  const [zipError, setZipError] = useState<ErrorBody | null>(null)
+  const [zipImageId, setZipImageId] = useState<string | null>(null)
 
-  const handleClose = () => {
+  const reset = () => {
     setSelected(null)
     setError(null)
+    setZipResult(null)
+    setZipError(null)
+    setZipImageId(null)
+  }
+
+  const handleClose = () => {
+    reset()
     onClose()
   }
 
   const submit = () => {
     if (selected === null || exportImage.isPending) return
     setError(null)
+    setZipResult(null)
+    setZipError(null)
     const imageId = selected
     exportImage.mutate(imageId, {
       onSuccess: (operation) => {
@@ -64,6 +86,25 @@ export function ExportDialog({ open, onClose, onStarted }: ExportDialogProps) {
       },
     })
   }
+
+  const submitZip = () => {
+    if (selected === null || zipKit.isPending) return
+    setZipResult(null)
+    setZipError(null)
+    setZipImageId(null)
+    const imageId = selected
+    zipKit.mutate(imageId, {
+      onSuccess: (view) => {
+        setZipResult(view)
+      },
+      onError: (cause) => {
+        setZipError(distributionErrorBody(cause))
+        setZipImageId(imageId)
+      },
+    })
+  }
+
+  const busy = exportImage.isPending || zipKit.isPending
 
   const loading = images.isPending || templates.isPending
   const loadError = images.isError
@@ -85,8 +126,16 @@ export function ExportDialog({ open, onClose, onStarted }: ExportDialogProps) {
             {t('common:actions.cancel')}
           </Button>
           <Button
+            variant="secondary"
+            disabled={selected === null || busy}
+            loading={zipKit.isPending}
+            onClick={submitZip}
+          >
+            {t('tars.zipKit')}
+          </Button>
+          <Button
             variant="primary"
-            disabled={selected === null}
+            disabled={selected === null || busy}
             loading={exportImage.isPending}
             onClick={submit}
           >
@@ -102,6 +151,39 @@ export function ExportDialog({ open, onClose, onStarted }: ExportDialogProps) {
             title={t('tars.exportFailed')}
             error={error}
             namespaces={['distribution']}
+          />
+        ) : null}
+        {zipError ? (
+          <div className="flex flex-col items-start gap-2">
+            <ApiErrorCard
+              title={t('tars.zipFailed')}
+              error={zipError}
+              namespaces={['distribution']}
+            />
+            {zipError.code === 'render.not_rendered' && zipImageId !== null ? (
+              <Button variant="secondary" size="sm" asChild>
+                <Link
+                  to="/images/$imageId/build"
+                  params={{ imageId: zipImageId }}
+                >
+                  {t('tars.zipGoToBuild')}
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {zipResult ? (
+          <Notification
+            tone="success"
+            title={t('tars.zipDoneTitle', { name: zipResult.name })}
+            description={
+              <span className="flex flex-col gap-0.5">
+                <span>{t('tars.zipDonePath', { path: zipResult.path })}</span>
+                <span className="sbx-mono break-all">
+                  {t('tars.zipDoneChecksum', { sha256: zipResult.sha256 })}
+                </span>
+              </span>
+            }
           />
         ) : null}
         {loading ? (
@@ -140,6 +222,9 @@ export function ExportDialog({ open, onClose, onStarted }: ExportDialogProps) {
                         onChange={() => {
                           setSelected(image.id)
                           setError(null)
+                          setZipResult(null)
+                          setZipError(null)
+                          setZipImageId(null)
                         }}
                         className="size-4 flex-none accent-accent-solid disabled:opacity-50"
                       />

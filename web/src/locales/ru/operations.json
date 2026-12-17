@@ -265,5 +265,14 @@
   "step.tls.sandbox": "Запрос из песочницы",
   "step.tls.chain": "Цепочка через прокси и напрямую",
   "step.tls.agent": "Запрос через агента",
-  "step.tls.verdict": "Итог проверки"
+  "step.tls.verdict": "Итог проверки",
+  "op.dist.copy": "Копирование тара в папку",
+  "op.dist.publish": "Публикация релиза на GitHub",
+  "step.copy": "Копирование тара",
+  "step.verify": "Проверка результата",
+  "step.gh": "Проверка GitHub CLI",
+  "step.token": "Проверка токена GitHub",
+  "step.release": "Создание черновика релиза",
+  "step.upload": "Загрузка ресурсов",
+  "step.publish": "Публикация релиза"
 }
