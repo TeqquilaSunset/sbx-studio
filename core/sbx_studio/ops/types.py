@@ -126,6 +126,9 @@ def default_registry() -> OperationTypeRegistry:
     add("system.login")
     add("system.daemon.restart")
     add("system.reset")
+    # SSH-доступ к песочницам (FR-ONB-10): меняет файлы пользователя — один слот с настройками.
+    add("system.ssh_setup", queue_class="settings", implemented=True)
+    add("system.ssh_remove", queue_class="settings", implemented=True)
     add("mcp.auth")
     add("skills.add")
     # Библиотека: проверка — одна на библиотеку.

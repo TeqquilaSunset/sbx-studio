@@ -1,9 +1,10 @@
-"""Служба мастера первого запуска и его операции (FR-ONB-01..08, FR-GEN-01).
+"""Служба мастера первого запуска и его операции (FR-ONB-01..08, FR-ONB-10, FR-GEN-01).
 
 Состояние шагов живёт в `settings.onboarding`; живые факты шагов — из кеша
 «Доктора» (`HealthService.health`) и текущей библиотеки. Операции
-`policy.apply` и `settings.apply` меняют внешнее состояние `sbx` командами
-адаптера и пишут шаги и журнал через двигатель операций.
+`policy.apply`, `settings.apply`, `system.ssh_setup` и `system.ssh_remove`
+меняют внешнее состояние `sbx` командами адаптера и пишут шаги и журнал через
+двигатель операций.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from sbx_studio.onboarding.state import (
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation
 from sbx_studio.ops.models import StepStatus as OpStepStatus
+from sbx_studio.pipeline.runtime import call_cli
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.setup import settings_set_requires_restart
 from sbx_studio.sbx.models import DiagnoseCheck, DiagnoseReport
@@ -157,6 +159,7 @@ class OnboardingService:
             "sbx": _sbx_data(report),
             "install": _virtualization_data(checks.get("virtualization")),
             "login": _auth_data(checks.get("auth"), diagnose),
+            "ssh": _ssh_data(checks.get("ssh")),
             "policy": _policy_data(checks.get("policy"), diagnose),
             "telemetry": _telemetry_data(checks.get("telemetry")),
             "library": self._library_data(),
@@ -200,6 +203,31 @@ class OnboardingService:
     async def submit_telemetry_disable(self) -> Operation:
         """Отключить телеметрию ``sbx`` через ``settings.apply``."""
         return await self.submit_settings_apply(TELEMETRY_KEY, True)
+
+    async def submit_ssh_setup(self) -> Operation:
+        """Операция ``system.ssh_setup``: ``sbx setup ssh`` → проверка ``ssh`` «Доктора»."""
+        client = self._require_ssh_client()
+        return self._engine.submit(
+            lambda ctx: _run_ssh_setup(ctx, client, self._health),
+            type="system.ssh_setup",
+            title=Localized(code="op.system.ssh_setup"),
+            cancellable=True,
+        )
+
+    async def submit_ssh_remove(self) -> Operation:
+        """Операция ``system.ssh_remove``: ``sbx setup ssh remove`` → проверка ``ssh``."""
+        client = self._require_ssh_client()
+        return self._engine.submit(
+            lambda ctx: _run_ssh_remove(ctx, client, self._health),
+            type="system.ssh_remove",
+            title=Localized(code="op.system.ssh_remove"),
+            cancellable=True,
+        )
+
+    def _require_ssh_client(self) -> SbxApi:
+        if self._client is None:
+            raise _no_sbx()
+        return self._client
 
     # --- живые факты шагов ---
 
@@ -294,6 +322,11 @@ def _auth_data(check: HealthCheck | None, report: DiagnoseReport | None) -> Json
     return "unknown"
 
 
+def _ssh_data(check: HealthCheck | None) -> JsonValue:
+    """Настроен ли SSH-клиент: строка ``ssh`` «Доктора» в статусе ``ok``."""
+    return {"configured": check is not None and check.status == "ok"}
+
+
 def _policy_data(check: HealthCheck | None, report: DiagnoseReport | None) -> JsonValue:
     raw = _diagnose_check(report, "global-network-policy")
     if raw is not None and raw.message:
@@ -369,6 +402,16 @@ def _require_client(client: SbxApi | None) -> SbxApi:
         raise SbxError(
             "sbx.start_failed", {"reason": "client unavailable"}, "sbx client is unavailable"
         )
+    return client
+
+
+def _no_sbx() -> CodeError:
+    return CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+
+
+def _require_ssh_source(client: SbxApi | None) -> SbxApi:
+    if client is None:
+        raise _no_sbx()
     return client
 
 
@@ -516,6 +559,94 @@ def _format_value(value: SettingsValue) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value)
+
+
+async def _ssh_health_status(health: HealthService) -> str:
+    """Статус строки ``ssh`` «Доктора» после сброса кеша: ``ok`` — настроено."""
+    health.invalidate()
+    report = await health.health()
+    for check in report.checks:
+        if check.id == "ssh":
+            return check.status
+    return "unknown"
+
+
+async def _run_ssh_setup(
+    ctx: OperationContext, client: SbxApi | None, health: HealthService
+) -> None:
+    """Настройка SSH: ``sbx setup ssh`` → проверка ``ssh`` «Доктора» в статусе ``ok``."""
+    await _checkpoint(ctx)
+    source = _require_ssh_source(client)
+    ctx.step("setup", _step("step.system.setup"), OpStepStatus.RUNNING)
+    await ctx.log("running sbx setup ssh")
+    await call_cli(ctx, source, source.setup_ssh)
+    ctx.step("setup", _step("step.system.setup"), OpStepStatus.SUCCEEDED)
+
+    await _checkpoint(ctx)
+    ctx.step("verify", _step("step.system.verify"), OpStepStatus.RUNNING)
+    status = await _ssh_health_status(health)
+    if status != "ok":
+        ctx.step(
+            "verify",
+            _step("step.system.verify"),
+            OpStepStatus.FAILED,
+            detail={"status": status},
+        )
+        await ctx.log(
+            f"SSH configuration verification failed: check status is {status}", LogLevel.ERROR
+        )
+        raise CodeError(
+            ErrorBody(
+                code="system.ssh_setup_failed",
+                params={"status": status},
+                technical=f"SSH client check status after setup is {status}",
+            )
+        )
+    ctx.step(
+        "verify",
+        _step("step.system.verify"),
+        OpStepStatus.SUCCEEDED,
+        detail={"status": status},
+    )
+    await ctx.log("SSH client configuration is configured")
+
+
+async def _run_ssh_remove(
+    ctx: OperationContext, client: SbxApi | None, health: HealthService
+) -> None:
+    """Отмена настройки SSH: ``sbx setup ssh remove`` → проверка ``ssh`` не ``ok``."""
+    await _checkpoint(ctx)
+    source = _require_ssh_source(client)
+    ctx.step("remove", _step("step.system.remove"), OpStepStatus.RUNNING)
+    await ctx.log("running sbx setup ssh remove")
+    await call_cli(ctx, source, source.remove_ssh)
+    ctx.step("remove", _step("step.system.remove"), OpStepStatus.SUCCEEDED)
+
+    await _checkpoint(ctx)
+    ctx.step("verify", _step("step.system.verify"), OpStepStatus.RUNNING)
+    status = await _ssh_health_status(health)
+    if status == "ok":
+        ctx.step(
+            "verify",
+            _step("step.system.verify"),
+            OpStepStatus.FAILED,
+            detail={"status": status},
+        )
+        await ctx.log("SSH configuration removal failed: check status is still ok", LogLevel.ERROR)
+        raise CodeError(
+            ErrorBody(
+                code="system.ssh_remove_failed",
+                params={"status": status},
+                technical="SSH client check status is still ok after removal",
+            )
+        )
+    ctx.step(
+        "verify",
+        _step("step.system.verify"),
+        OpStepStatus.SUCCEEDED,
+        detail={"status": status},
+    )
+    await ctx.log(f"SSH client configuration is removed (check status: {status})")
 
 
 __all__ = [

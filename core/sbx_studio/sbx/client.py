@@ -33,6 +33,7 @@ from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
 from sbx_studio.sbx.commands.sandboxes import SandboxesApi, SandboxesCommands
 from sbx_studio.sbx.commands.secrets import SecretsApi, SecretsCommands
 from sbx_studio.sbx.commands.setup import SetupApi, SetupCommands
+from sbx_studio.sbx.commands.ssh import SshApi, SshCommands
 from sbx_studio.sbx.models import (
     DiagnoseReport,
     KitBuilderStatus,
@@ -112,12 +113,15 @@ def kit_validate_args(path: str, *, offline: bool = False) -> list[str]:
     return args
 
 
-class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, SecretsApi, Protocol):
+class SbxApi(
+    DiagnosticsApi, SetupApi, SshApi, PoliciesApi, BuildApi, SandboxesApi, SecretsApi, Protocol
+):
     """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``.
 
     Команды ранних экранов объявлены здесь; команды диагностики добавлены
     примесью ``DiagnosticsApi`` (пакет ``sbx/commands``, T-2.1.10), команды
     настройки окружения — примесью ``SetupApi`` (онбординг, FR-ONB-05/06),
+    команды SSH-доступа — примесью ``SshApi`` (онбординг, FR-ONB-10),
     команды конвейера сборки — примесью ``BuildApi`` (T-2.3.3), команды
     песочниц — примесью ``SandboxesApi`` (T-2.5.3/5/7), команды ключей —
     примесью ``SecretsApi`` (пакет 2.7, FR-SEC-01/02).
@@ -159,6 +163,7 @@ class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, Secr
 
 class SbxClient(
     SetupCommands,
+    SshCommands,
     DiagnosticsCommands,
     PoliciesCommands,
     BuildCommands,
@@ -170,9 +175,10 @@ class SbxClient(
     Идущие команды запоминаются, чтобы потребитель мог отменить их
     ``cancel_active`` (10.5.3: длительные команды — без таймаута, но с отменой).
     Команды диагностики добавлены примесью ``DiagnosticsCommands``, команды
-    настройки окружения — примесью ``SetupCommands``, команды конвейера
-    сборки — примесью ``BuildCommands``, команды песочниц — примесью
-    ``SandboxesCommands``, команды ключей — примесью ``SecretsCommands``.
+    настройки окружения — примесью ``SetupCommands``, команды SSH-доступа —
+    примесью ``SshCommands``, команды конвейера сборки — примесью
+    ``BuildCommands``, команды песочниц — примесью ``SandboxesCommands``,
+    команды ключей — примесью ``SecretsCommands``.
     """
 
     def __init__(
