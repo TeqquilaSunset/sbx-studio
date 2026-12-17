@@ -2,7 +2,11 @@
 // сопоставление песочницы с шаблоном библиотеки, предупреждения о папках
 // (FR-SBX-04), разбор памяти и портов, сборка спецификаций папок и портов.
 
-import type { SandboxCreateRequest, TemplateView } from '@/shared/api/contracts'
+import type {
+  SandboxCreateRequest,
+  SkillsMode,
+  TemplateView,
+} from '@/shared/api/contracts'
 import { formatSize } from '@/shared/lib/format'
 
 const NAME_MIN = 2
@@ -185,6 +189,7 @@ export interface SandboxDraft {
   cpus: number | null
   memory: string | null
   publish: string[]
+  skills: SkillsMode | null
 }
 
 /**
@@ -203,5 +208,6 @@ export function buildSandboxCreateRequest(
     ...(draft.cpus !== null ? { cpus: draft.cpus } : {}),
     ...(draft.memory !== null ? { memory: draft.memory } : {}),
     publish: draft.publish,
+    skills: draft.skills,
   }
 }

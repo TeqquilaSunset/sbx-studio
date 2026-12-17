@@ -73,6 +73,12 @@ export const navItems: NavItem[] = [
         path: '/environment/certificates',
         icon: ShieldCheck,
       },
+      {
+        id: 'env-skills',
+        labelKey: 'nav.skills',
+        path: '/environment/skills',
+        icon: Sparkles,
+      },
     ],
   },
   {
@@ -129,12 +135,6 @@ export const navItems: NavItem[] = [
         labelKey: 'nav.integrationsMcp',
         path: '/integrations/mcp',
         icon: Server,
-      },
-      {
-        id: 'int-skills',
-        labelKey: 'nav.integrationsSkills',
-        path: '/integrations/skills',
-        icon: Sparkles,
       },
       {
         id: 'int-volumes',

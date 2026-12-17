@@ -297,5 +297,14 @@
   "op.sandbox.cleanup": "Cleaning up stopped sandboxes",
   "step.create": "Creating",
   "step.remove": "Removing",
-  "step.cleanup": "Cleaning up"
+  "step.cleanup": "Cleaning up",
+  "op.skills.add": "Adding skills from repository {{repository}}",
+  "op.skills.import": "Importing skills from this computer",
+  "op.skills.update": "Updating skills: {{names}}",
+  "op.skills.remove": "Removing skill {{name}}",
+  "step.skills.add": "Adding skills",
+  "step.skills.import": "Importing skills",
+  "step.skills.update": "Updating skills",
+  "step.skills.remove": "Removing the skill",
+  "step.skills.verify": "Verifying the skills list"
 }

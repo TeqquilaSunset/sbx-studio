@@ -14,6 +14,7 @@
     "environmentKeys": "Keys",
     "environmentProviders": "Providers",
     "environmentCertificates": "Certificates",
+    "skills": "Skills",
     "distribution": "Distribution",
     "distributionTars": "Tars",
     "dist-builds": "Build history",

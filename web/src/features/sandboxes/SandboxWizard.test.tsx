@@ -395,6 +395,10 @@ describe('SandboxWizard — тело запроса и операция', () => 
     await user.click(screen.getByRole('button', { name: 'Добавить порт' }))
     await user.type(screen.getByLabelText('Порт песочницы 1'), '4096')
     await user.type(screen.getByLabelText('Порт хоста 1'), '14096')
+    await user.selectOptions(
+      screen.getByLabelText('Доступ к навыкам'),
+      'readwrite',
+    )
 
     await waitFor(() => expect(createButton()).toBeEnabled())
     await user.click(createButton())
@@ -409,6 +413,7 @@ describe('SandboxWizard — тело запроса и операция', () => 
         cpus: 2,
         memory: '1g',
         publish: ['127.0.0.1:14096:4096'],
+        skills: 'readwrite',
       }),
     )
     const body = create.mock.calls[0]?.[0]

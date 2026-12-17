@@ -171,6 +171,14 @@
       "label": "Mode",
       "hint": "Server and client, terminal with agent, or start only."
     },
+    "skills": {
+      "label": "Skills access",
+      "hint": "How the sandbox can access the shared skills store on the host.",
+      "default": "sbx default (read-only)",
+      "off": "Off",
+      "readonly": "Read-only",
+      "readwrite": "Read and write"
+    },
     "folders": {
       "primaryLabel": "Primary folder",
       "primaryHint": "Project folder on this machine; it is also the sandbox workspace.",

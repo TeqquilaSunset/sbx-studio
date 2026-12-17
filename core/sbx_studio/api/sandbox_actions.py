@@ -41,6 +41,7 @@ class SandboxCreateRequest(CamelModel):
     cpus: int | None = None
     memory: str | None = None
     publish: list[str] = Field(default_factory=list)
+    skills: Literal["off", "readonly", "readwrite"] | None = None
 
 
 class SandboxRemoveRequest(CamelModel):
@@ -114,6 +115,7 @@ def build_sandbox_actions_router(service: SandboxService) -> APIRouter:
                 cpus=request.cpus,
                 memory=request.memory,
                 publish=request.publish,
+                skills=request.skills,
             )
         )
 

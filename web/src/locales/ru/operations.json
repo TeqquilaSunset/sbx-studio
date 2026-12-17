@@ -297,5 +297,14 @@
   "op.sandbox.cleanup": "Очистка остановленных песочниц",
   "step.create": "Создание",
   "step.remove": "Удаление",
-  "step.cleanup": "Очистка"
+  "step.cleanup": "Очистка",
+  "op.skills.add": "Добавление навыков из репозитория {{repository}}",
+  "op.skills.import": "Импорт навыков с компьютера",
+  "op.skills.update": "Обновление навыков: {{names}}",
+  "op.skills.remove": "Удаление навыка {{name}}",
+  "step.skills.add": "Добавление навыков",
+  "step.skills.import": "Импорт навыков",
+  "step.skills.update": "Обновление навыков",
+  "step.skills.remove": "Удаление навыка",
+  "step.skills.verify": "Проверка списка навыков"
 }

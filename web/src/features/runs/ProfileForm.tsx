@@ -13,6 +13,7 @@ import type {
   OpenClient,
   Profile,
   SandboxMode,
+  SkillsMode,
 } from '@/shared/api/contracts'
 import { useLibraries } from '@/shared/api/queries'
 import { normalizeImageDocument } from '@/features/images/model'
@@ -468,6 +469,29 @@ export function ProfileForm({
               <option value="server">{t('modes.server')}</option>
               <option value="terminal">{t('modes.terminal')}</option>
               <option value="none">{t('modes.none')}</option>
+            </Select>
+          </Field>
+          <Field
+            label={t('form.skills.label')}
+            hint={t('form.skills.hint')}
+            className="max-w-xl"
+          >
+            <Select
+              value={form.skills ?? ''}
+              disabled={submitting}
+              onChange={(event) =>
+                patch({
+                  skills:
+                    event.target.value === ''
+                      ? null
+                      : (event.target.value as SkillsMode),
+                })
+              }
+            >
+              <option value="">{t('form.skills.default')}</option>
+              <option value="off">{t('form.skills.off')}</option>
+              <option value="readonly">{t('form.skills.readonly')}</option>
+              <option value="readwrite">{t('form.skills.readwrite')}</option>
             </Select>
           </Field>
         </section>

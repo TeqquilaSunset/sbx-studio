@@ -124,6 +124,7 @@ class StubClient:
         cpus: int | None = None,
         memory: str | None = None,
         publish: Sequence[str] = (),
+        skills: str | None = None,
         on_output: Any = None,
     ) -> SandboxInfo:
         self.create_calls.append(
@@ -136,6 +137,7 @@ class StubClient:
                 "cpus": cpus,
                 "memory": memory,
                 "publish": list(publish),
+                "skills": skills,
             }
         )
         if self.block_create:
@@ -297,6 +299,7 @@ async def test_create_success_hides_env_values_from_log(tmp_path: Path) -> None:
             "cpus": 2,
             "memory": "1g",
             "publish": ["127.0.0.1:14096:4096/tcp"],
+            "skills": None,
         }
     ]
     log = engine.logs.read_text(op.id)
@@ -651,3 +654,14 @@ async def test_create_free_port_proceeds(tmp_path: Path, monkeypatch: pytest.Mon
 
     assert done.status is OperationStatus.SUCCEEDED
     assert len(client.create_calls) == 1
+
+
+async def test_create_passes_skills_mode(tmp_path: Path) -> None:
+    client = StubClient()
+    service, engine, _ = _service(tmp_path, client)
+
+    op = service.submit_create("demo", template=None, skills="readonly")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert client.create_calls[0]["skills"] == "readonly"

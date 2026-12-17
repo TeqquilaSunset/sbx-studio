@@ -105,6 +105,7 @@ async def test_cold_launch_runs_all_steps_in_order(tmp_path: Path) -> None:
             ],
             cpus=2,
             memory="1g",
+            skills="readwrite",
         )
     )
 
@@ -156,6 +157,7 @@ async def test_cold_launch_runs_all_steps_in_order(tmp_path: Path) -> None:
         "127.0.0.1:14196:4096",
         "127.0.0.1:18080:8080",
     ]
+    assert created["skills"] == "readwrite"
     assert client.link_calls == [("opencode-sbx", "/c/work/project")]
     missing = [host for host in EXPECTED_HOSTS if host != "models.dev:443"]
     assert client.policy_allow_calls == [(missing, "opencode-sbx")]

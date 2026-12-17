@@ -577,6 +577,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                     cpus=profile.sandbox.resources.cpus,
                     memory=profile.sandbox.resources.memory,
                     publish=plan.publish_specs(profile, image),
+                    skills=profile.sandbox.skills,
                 )
             info = await call_cli(ctx, client, client.inspect, name)
         except SbxError:

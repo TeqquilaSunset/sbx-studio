@@ -299,5 +299,12 @@
   "pipeline.hint.build_first": "Build the image — the template appears after a successful build",
   "pipeline.override_invalid": "Invalid tool version override: {{version}}",
   "pipeline.template_missing": "The image template is missing — build the image first",
-  "sandbox.cleanup_failed": "Could not remove sandboxes: {{failed}} of {{total}}"
+  "sandbox.cleanup_failed": "Could not remove sandboxes: {{failed}} of {{total}}",
+  "skills.repository_invalid": "Repository address “{{repository}}” is invalid: use an https:// Git URL or owner/repository",
+  "skills.not_in_repository": "Skill “{{skill}}” was not found in the repository. Available skills: {{available}}",
+  "skills.confirmation_required": "Replacement needs confirmation: enable “Replace existing” and try again",
+  "skills.update_unsupported": "Skill “{{skill}}” was not installed from a repository and cannot be updated; add it from a repository again",
+  "skills.verify_failed": "The skills list does not confirm the command result — refresh the list and check the store",
+  "skills.not_found": "Skill “{{name}}” was not found in the store",
+  "skills.hint.force": "Enable “Replace existing” or pass --force: process standard input is not a terminal"
 }

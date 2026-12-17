@@ -21,6 +21,7 @@ import { createMockPipelineApi } from '../domains/pipeline'
 import { createMockProfilesApi } from '../domains/profiles'
 import { createMockProvidersApi } from '../domains/providers'
 import { createMockSecretsApi } from '../domains/secrets'
+import { createMockSkillsApi } from '../domains/skills'
 import type {
   EventConnectionState,
   EventsConnection,
@@ -1202,6 +1203,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...createMockEnvironmentApi({ noSbx }),
     // Домен ключей: запись secret-ls.json, действия в демо недоступны
     ...createMockSecretsApi({
+      noSbx,
+      interactive: editable,
+      runOperation: runMockOperation,
+    }),
+    // Домен навыков агентов: запись skills-ls.json, действия меняют список в памяти
+    ...createMockSkillsApi({
       noSbx,
       interactive: editable,
       runOperation: runMockOperation,

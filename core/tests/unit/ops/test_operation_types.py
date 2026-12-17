@@ -63,6 +63,9 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "state.restore",
         "mcp.auth",
         "skills.add",
+        "skills.import",
+        "skills.update",
+        "skills.remove",
         "library.check",
     }
     assert set(registry.names()) == expected
@@ -93,6 +96,10 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "secret.remove",
         "secret.set",
         "settings.apply",
+        "skills.add",
+        "skills.import",
+        "skills.remove",
+        "skills.update",
         "system.ssh_remove",
         "system.ssh_setup",
         "template.load",
