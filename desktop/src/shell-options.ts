@@ -1,0 +1,69 @@
+// Разбор аргументов оболочки, правило сворачивания в трей и меню трея.
+// Модуль без Electron: чистые функции, проверяются модульными тестами.
+
+export interface ShellLaunchOptions {
+  /** Идентификатор профиля из `--launch-profile=<id>` или `--launch-profile <id>`. */
+  launchProfile: string | null;
+  /** `--hidden`: окно при старте не показывается (автозапуск с системой). */
+  hidden: boolean;
+}
+
+export function parseShellArgs(argv: readonly string[]): ShellLaunchOptions {
+  let launchProfile: string | null = null;
+  let hidden = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--hidden') {
+      hidden = true;
+    } else if (arg === '--launch-profile') {
+      const value = argv[index + 1];
+      if (value !== undefined && value !== '' && !value.startsWith('--')) {
+        launchProfile = value;
+        index += 1;
+      }
+    } else if (arg.startsWith('--launch-profile=')) {
+      const value = arg.slice('--launch-profile='.length);
+      if (value !== '') {
+        launchProfile = value;
+      }
+    }
+  }
+  return { launchProfile, hidden };
+}
+
+export function shouldCloseToTray(
+  closeToTray: boolean,
+  trayAvailable: boolean,
+  quitting: boolean,
+): boolean {
+  return closeToTray && trayAvailable && !quitting;
+}
+
+export interface TrayProfile {
+  id: string;
+  title: string;
+}
+
+export type TrayMenuItem =
+  | { kind: 'open' }
+  | { kind: 'profile'; id: string; label: string }
+  | { kind: 'separator' }
+  | { kind: 'quit' };
+
+/** Пункты меню трея: открыть окно, список профилей, выход. */
+export function trayMenuItems(profiles: readonly TrayProfile[]): TrayMenuItem[] {
+  const items: TrayMenuItem[] = [{ kind: 'open' }];
+  if (profiles.length > 0) {
+    items.push({ kind: 'separator' });
+    for (const profile of profiles) {
+      const title = profile.title.trim();
+      items.push({
+        kind: 'profile',
+        id: profile.id,
+        label: title !== '' ? title : profile.id,
+      });
+    }
+  }
+  items.push({ kind: 'separator' }, { kind: 'quit' });
+  return items;
+}
