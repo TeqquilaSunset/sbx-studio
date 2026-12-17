@@ -220,3 +220,48 @@ async def test_terminal_error_fails_operation_with_code_and_hint(tmp_path: Path)
     assert done.error.technical == "could not open terminal window: x"
     assert _step(done, "open").status is StepStatus.FAILED
     assert all(step.id != "done" for step in done.steps)
+
+
+def test_service_opens_terminal_with_client_prefix_method(monkeypatch: Any, tmp_path: Path) -> None:
+    """``SbxClient.prefix`` — метод: служба вызывает его и передаёт команду, а не сам метод."""
+    executable = tmp_path / "sbx.exe"
+    executable.write_bytes(b"")
+
+    class Client:
+        def prefix(self) -> list[str]:
+            return [str(executable)]
+
+    service, _engine, _profiles, _store = make_service(tmp_path, None)
+    monkeypatch.setattr(service, "_client", Client())
+    opened: dict[str, Any] = {}
+
+    def fake_open(
+        prefix: Any, name: str, session: TerminalSession, *, cwd: Path | None = None
+    ) -> TerminalWindow:
+        opened.update(prefix=list(prefix), name=name, session=session, cwd=cwd)
+        return TerminalWindow(kind="console")
+
+    monkeypatch.setattr("sbx_studio.launch.service.open_sandbox_terminal", fake_open)
+    window = service.open_terminal("demo", "shell", cwd=tmp_path)
+    assert window is not None and window.kind == "console"
+    assert opened == {
+        "prefix": [str(executable)],
+        "name": "demo",
+        "session": "shell",
+        "cwd": tmp_path,
+    }
+
+
+def test_service_returns_none_without_real_cli(monkeypatch: Any, tmp_path: Path) -> None:
+    """Демо-режим: у подделки нет ``prefix`` — окно не открывается, ошибок нет."""
+    service, _engine, _profiles, _store = make_service(tmp_path, None)
+
+    class Fake:
+        pass
+
+    monkeypatch.setattr(service, "_client", Fake())
+    monkeypatch.setattr(
+        "sbx_studio.launch.service.open_sandbox_terminal",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not open")),
+    )
+    assert service.open_terminal("demo", "agent") is None

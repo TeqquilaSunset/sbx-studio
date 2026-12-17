@@ -892,7 +892,9 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
         session: TerminalSession = "opencode" if image.agent.kind == "opencode" else "agent"
         ctx.step("open", _title("open"), StepStatus.RUNNING)
         try:
-            window = await asyncio.to_thread(service.open_terminal, name, session)
+            primary = profile.sandbox.workspaces.primary
+            cwd = Path(primary) if primary else None
+            window = await asyncio.to_thread(service.open_terminal, name, session, cwd=cwd)
         except TerminalError as error:
             ctx.step("open", _title("open"), StepStatus.FAILED)
             raise CodeError(

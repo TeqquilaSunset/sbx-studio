@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
+from typing import ClassVar, cast
 
 import pytest
 
@@ -13,6 +13,7 @@ from sbx_studio.sandboxes import terminal as module
 from sbx_studio.sandboxes.terminal import (
     SandboxTerminal,
     TerminalSession,
+    client_prefix,
     connection_command,
     open_sandbox_terminal,
     open_terminal_for,
@@ -268,3 +269,20 @@ def test_open_terminal_for_inspect_error_passes_through(
         open_terminal_for(client, "demo", "agent")
     assert caught.value is error
     assert opened == []
+
+
+def test_client_prefix_accepts_method_attribute_and_absence() -> None:
+    class WithMethod:
+        def prefix(self) -> list[str]:
+            return ["sbx.exe"]
+
+    class WithAttribute:
+        prefix: ClassVar[list[str]] = ["sbx.exe"]
+
+    class Without:
+        pass
+
+    assert client_prefix(WithMethod()) == ["sbx.exe"]
+    assert client_prefix(WithAttribute()) == ["sbx.exe"]
+    assert client_prefix(Without()) is None
+    assert client_prefix(None) is None

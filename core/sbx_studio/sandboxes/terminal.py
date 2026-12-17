@@ -72,6 +72,17 @@ def terminal_cwd(info_workspace: str | None) -> Path | None:
     return path if path.is_dir() else None
 
 
+def client_prefix(client: object) -> Sequence[str] | None:
+    """Команда запуска ``sbx`` клиента адаптера; у подделки (демо-режим) — ``None``.
+
+    ``SbxClient.prefix`` — метод, заглушки тестов держат атрибут.
+    """
+    raw = getattr(client, "prefix", None)
+    if raw is None:
+        return None
+    return list(raw()) if callable(raw) else list(raw)
+
+
 def open_sandbox_terminal(
     prefix: Sequence[str],
     name: str,
@@ -114,8 +125,7 @@ def open_terminal_for(client: SbxApi, name: str, session: TerminalSession) -> Sa
     не открывается: ``system.demo``. Ошибки ``inspect`` и открытия окна идут выше как есть.
     """
     info = client.inspect(name)
-    raw_prefix = getattr(client, "prefix", None)
-    prefix: Sequence[str] | None = raw_prefix() if callable(raw_prefix) else raw_prefix
+    prefix = client_prefix(client)
     if prefix is None:
         raise CodeError(
             ErrorBody(
@@ -132,6 +142,7 @@ def open_terminal_for(client: SbxApi, name: str, session: TerminalSession) -> Sa
 __all__ = [
     "SandboxTerminal",
     "TerminalSession",
+    "client_prefix",
     "connection_command",
     "open_sandbox_terminal",
     "open_terminal_for",
