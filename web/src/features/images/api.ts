@@ -6,6 +6,11 @@ import type {
   Catalog,
   DocumentEnvelope,
   DocumentSummary,
+  ImageDuplicateBody,
+  ImageRenameBody,
+  ImageState,
+  SourceFile,
+  SourcePutRequest,
 } from '@/shared/api/contracts'
 
 import type { ImageDocument } from './model'
@@ -59,6 +64,42 @@ export function imageRenderResult(id: string) {
 /** Исходник файла библиотеки: images/<имя>.yaml, groups/<имя>.yaml (только чтение) */
 export function readFileSource(path: string) {
   return api.libraryFileSource(path)
+}
+
+/** Сохранить исходник файла: разбор, проверка и запись с baseHash (FR-LIB-07) */
+export function saveFileSource(body: SourcePutRequest): Promise<SourceFile> {
+  return api.saveFileSource(body)
+}
+
+/** Состояния образов: собран ли, расходится ли состав, ссылки и отчёт */
+export function listImageStates(): Promise<ImageState[]> {
+  return api.listImageStates()
+}
+
+/** Состояние одного образа; неизвестный — 404 render.image_not_found */
+export function readImageState(id: string): Promise<ImageState> {
+  return api.readImageState(id)
+}
+
+/** Дублировать образ с новым идентификатором */
+export function duplicateImage(
+  id: string,
+  body: ImageDuplicateBody,
+): Promise<DocumentEnvelope> {
+  return api.duplicateImage(id, body)
+}
+
+/** Переименовать образ: новый идентификатор файла */
+export function renameImage(
+  id: string,
+  body: ImageRenameBody,
+): Promise<DocumentEnvelope> {
+  return api.renameImage(id, body)
+}
+
+/** Удалить образ; при ссылках — 409 image.in_use */
+export function deleteImage(id: string): Promise<void> {
+  return api.deleteImage(id)
 }
 
 /** 404 от точек рендера — «недоступно в этой сборке», не сбой */

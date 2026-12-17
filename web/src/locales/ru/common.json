@@ -256,5 +256,10 @@
   "sandbox.files.not_found": "Папка «{{path}}» не найдена в песочнице.",
   "sandbox.files.permission_denied": "Нет доступа к папке «{{path}}».",
   "sandbox.files.not_dir": "«{{path}}» — не папка.",
-  "sandbox.agent_log.failed": "Не удалось прочитать журнал сервера агента."
+  "sandbox.agent_log.failed": "Не удалось прочитать журнал сервера агента.",
+  "image.hint.in_use": "Удалите ссылки на образ: профили, песочницы, тары и шаблоны — затем повторите удаление",
+  "pipeline.hint.build_first": "Соберите образ — шаблон появится после успешной сборки",
+  "pipeline.override_invalid": "Недопустимая подмена версии инструмента: {{version}}",
+  "pipeline.template_missing": "Шаблон образа не найден — сначала соберите образ",
+  "sandbox.cleanup_failed": "Не удалось удалить песочниц: {{failed}} из {{total}}"
 }

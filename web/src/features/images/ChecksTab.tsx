@@ -22,14 +22,21 @@ import {
   queryKeys,
   shareOperation,
 } from '@/shared/api'
-import type { ErrorBody, ErrorDetail, Operation } from '@/shared/api/contracts'
+import type {
+  BuildRequest,
+  ErrorBody,
+  ErrorDetail,
+  Operation,
+} from '@/shared/api/contracts'
 import { EmptyState, ErrorState } from '@/features/shell/states'
 import { useVerifiedVersion } from '@/features/shell/version-features'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { PreflightDialog } from '@/features/image-build/PreflightDialog'
 import {
+  buildKeys,
   useActiveBuild,
   useSubmitBuild,
+  useTrackedOperation,
 } from '@/features/image-build/use-build'
 import { issueText } from '@/features/network/issue-text'
 import { Button } from '@/shared/ui/button'
@@ -88,6 +95,67 @@ export function ChecksTab({
   const submitBuild = useSubmitBuild()
   const [preflightOpen, setPreflightOpen] = useState(false)
   const [buildError, setBuildError] = useState<ErrorBody | null>(null)
+
+  // ——— Повтор проверок без сборки: операция image.check ——————————————————
+
+  const [checkOpId, setCheckOpId] = useState<string | null>(null)
+  const [checkError, setCheckError] = useState<ErrorBody | null>(null)
+  const checkOp = useTrackedOperation(checkOpId)
+  const checkSubmit = useMutation({
+    mutationFn: () => api.checkImage(imageId),
+    onSuccess: (operation) => {
+      setCheckError(null)
+      setCheckOpId(operation.id)
+      applyOperation(queryClient, operation)
+    },
+    onError: (error) => {
+      setCheckError(
+        error instanceof ApiError
+          ? error.body
+          : {
+              code: 'api.unknown',
+              technical: String(error),
+              details: [],
+              hints: [],
+              output: '',
+            },
+      )
+    },
+  })
+  const checkRunning =
+    checkSubmit.isPending ||
+    (checkOpId !== null &&
+      (checkOp.isPending ||
+        (checkOp.data !== undefined && !isTerminal(checkOp.data.status))))
+  const checkFailure = useMemo(() => {
+    if (checkError !== null) return checkError
+    const op = checkOp.data
+    if (op === undefined || op.status !== 'failed') return null
+    return (
+      op.error ?? {
+        code: 'api.unknown',
+        technical: 'image check operation failed',
+        details: [],
+        hints: [],
+        output: '',
+      }
+    )
+  }, [checkError, checkOp.data])
+
+  useEffect(() => {
+    const op = checkOp.data
+    if (op === undefined || !isTerminal(op.status)) return
+    void queryClient.invalidateQueries({
+      queryKey: buildKeys.report(imageId),
+      exact: true,
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ['library', 'images', 'states'],
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ['library', 'images', 'list'],
+    })
+  }, [checkOp.data, imageId, queryClient])
 
   // ——— Проверка: операция image.validate ————————————————————————————————
 
@@ -211,30 +279,33 @@ export function ChecksTab({
 
   const result = validateResult
 
-  const startBuild = () => {
+  const startBuild = (options?: BuildRequest) => {
     setBuildError(null)
     if (activeBuild) {
       onOpenBuild?.(imageId, activeBuild.id)
       return
     }
-    submitBuild.mutate(imageId, {
-      onSuccess: (operation) => {
-        onOpenBuild?.(imageId, operation.id)
+    submitBuild.mutate(
+      { imageId, ...(options === undefined ? {} : { body: options }) },
+      {
+        onSuccess: (operation) => {
+          onOpenBuild?.(imageId, operation.id)
+        },
+        onError: (error) => {
+          setBuildError(
+            error instanceof ApiError
+              ? error.body
+              : {
+                  code: 'api.unknown',
+                  technical: String(error),
+                  details: [],
+                  hints: [],
+                  output: '',
+                },
+          )
+        },
       },
-      onError: (error) => {
-        setBuildError(
-          error instanceof ApiError
-            ? error.body
-            : {
-                code: 'api.unknown',
-                technical: String(error),
-                details: [],
-                hints: [],
-                output: '',
-              },
-        )
-      },
-    })
+    )
   }
 
   return (
@@ -280,9 +351,19 @@ export function ChecksTab({
             <Button
               variant="primary"
               loading={submitBuild.isPending}
-              onClick={startBuild}
+              onClick={() => startBuild()}
             >
               {t('build:actions.build')}
+            </Button>
+            <Button
+              variant="secondary"
+              loading={checkRunning}
+              onClick={() => {
+                setCheckError(null)
+                checkSubmit.mutate()
+              }}
+            >
+              {t('checks.repeat')}
             </Button>
           </>
         ) : null}
@@ -294,6 +375,25 @@ export function ChecksTab({
           error={buildError}
           namespaces={['images', 'network']}
         />
+      ) : null}
+      {checkRunning ? (
+        <p role="status" className="m-0 text-md text-fg-muted">
+          {t('checks.repeatRunning')}
+        </p>
+      ) : null}
+      {checkFailure ? (
+        <div className="flex flex-col items-start gap-2">
+          <ApiErrorCard
+            title={t('checks.repeatFailed')}
+            error={checkFailure}
+            namespaces={['images', 'network']}
+          />
+          {checkFailure.code === 'pipeline.template_missing' && !buildHidden ? (
+            <Button variant="primary" size="sm" onClick={() => startBuild()}>
+              {t('build:actions.build')}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
 
       {validateOpId !== null && !result ? (

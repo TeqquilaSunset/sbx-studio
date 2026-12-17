@@ -265,5 +265,13 @@
   "step.tls.sandbox": "Запрос из песочницы",
   "step.tls.chain": "Цепочка через прокси и напрямую",
   "step.tls.agent": "Запрос через агента",
-  "step.tls.verdict": "Итог проверки"
+  "step.tls.verdict": "Итог проверки",
+  "pipeline.override_invalid": "Недопустимая подмена версии инструмента: {{version}}",
+  "pipeline.template_missing": "Шаблон образа не найден — сначала соберите образ",
+  "pipeline.checks_script_missing": "В каталоге кита нет сценария проверок checks.sh — выполните рендер заново",
+  "op.image.check": "Проверка образа {{name}}",
+  "op.sandbox.cleanup": "Очистка остановленных песочниц",
+  "step.create": "Создание",
+  "step.remove": "Удаление",
+  "step.cleanup": "Очистка"
 }

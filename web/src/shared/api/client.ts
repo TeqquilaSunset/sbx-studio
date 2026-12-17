@@ -38,6 +38,9 @@ import type {
   DocumentEnvelope,
   DocumentSummary,
   FileNode,
+  ImageDuplicateBody,
+  ImageRenameBody,
+  ImageState,
   LibraryCreateRequest,
   LibraryOut,
   LogPage,
@@ -48,6 +51,7 @@ import type {
   Settings,
   SettingsPatch,
   SourceFile,
+  SourcePutRequest,
   SystemStatus,
   ValidateOut,
   WsClientMessage,
@@ -130,6 +134,8 @@ export interface SbxApi
   libraryFiles(): Promise<FileNode>
   /** Исходник файла библиотеки: groups/<имя>.yaml, images/<имя>.yaml */
   libraryFileSource(path: string): Promise<SourceFile>
+  /** Сохранить исходник файла (FR-LIB-07): разбор, проверка, запись с baseHash */
+  saveFileSource(body: SourcePutRequest): Promise<SourceFile>
   /** Синхронная проверка всех файлов библиотеки (FR-LIB-05) */
   validateLibrary(): Promise<ValidateOut>
   /** Браузер каталогов для выбора папки библиотеки */
@@ -174,12 +180,40 @@ export interface SbxApi
   submitImageRender(id: string): Promise<Operation>
   /** render.json последнего рендера; рендера не было — 404 render.not_rendered */
   readImageRender(id: string): Promise<RenderManifest>
+  /** Состояния образов: собран ли, расходится ли состав, ссылки и отчёт */
+  listImageStates(): Promise<ImageState[]>
+  /** Состояние образа; неизвестный — 404 render.image_not_found */
+  readImageState(id: string): Promise<ImageState>
+  /** Дублировать образ: копия документа без отчётов и кеша */
+  duplicateImage(
+    id: string,
+    body: ImageDuplicateBody,
+  ): Promise<DocumentEnvelope>
+  /** Переименовать образ: новый идентификатор файла и документа */
+  renameImage(id: string, body: ImageRenameBody): Promise<DocumentEnvelope>
+  /** Удалить образ; при ссылках — 409 image.in_use */
+  deleteImage(id: string): Promise<void>
 }
 
 // Cookie сессии отправляется с каждым запросом того же источника; для
 // методов, меняющих состояние, ядро требует заголовок `X-Sbx-Studio: 1`
 // (10.4.2, защита от межсайтовых запросов) — он идёт со всеми запросами.
 const REQUEST_INIT = { credentials: 'same-origin' } as const
+
+// Маршруты этапа 3 до регенерации схемы (10.38): вызов без типов схемы ядра.
+// После появления маршрутов в schemas/openapi.json (gen:api) обёртка уходит.
+interface RawCallResult {
+  data?: unknown
+  error?: unknown
+  response: Response
+}
+
+interface RawClient {
+  GET(path: string, init?: Record<string, unknown>): Promise<RawCallResult>
+  POST(path: string, init?: Record<string, unknown>): Promise<RawCallResult>
+  PUT(path: string, init?: Record<string, unknown>): Promise<RawCallResult>
+  DELETE(path: string, init?: Record<string, unknown>): Promise<RawCallResult>
+}
 
 // Документ формы: типы полей знает экран; схема ядра ждёт карту JsonValue
 type JsonMap = components['schemas']['DocumentPutRequest']['document']
@@ -344,6 +378,8 @@ export function createHttpApi(): SbxApi {
     }
     return data as T
   }
+
+  const raw = client as unknown as RawClient
 
   const login = createHttpLoginApi({ client, unwrap })
 
@@ -536,6 +572,15 @@ export function createHttpApi(): SbxApi {
       )
     },
 
+    async saveFileSource(body: SourcePutRequest) {
+      return unwrap<SourceFile>(() =>
+        raw.PUT('/api/v1/library/files/source', {
+          ...REQUEST_INIT,
+          body,
+        }),
+      )
+    },
+
     async validateLibrary() {
       return unwrap<ValidateOut>(() =>
         client.POST('/api/v1/library/validate', REQUEST_INIT),
@@ -639,6 +684,50 @@ export function createHttpApi(): SbxApi {
     async readImageRender(id: string) {
       return unwrap<RenderManifest>(() =>
         client.GET('/api/v1/images/{image_id}/render', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+        }),
+      )
+    },
+
+    async listImageStates() {
+      return unwrap<ImageState[]>(() =>
+        raw.GET('/api/v1/images/states', REQUEST_INIT),
+      )
+    },
+
+    async readImageState(id: string) {
+      return unwrap<ImageState>(() =>
+        raw.GET('/api/v1/images/{image_id}/state', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+        }),
+      )
+    },
+
+    async duplicateImage(id: string, body: ImageDuplicateBody) {
+      return unwrap<DocumentEnvelope>(() =>
+        raw.POST('/api/v1/images/{image_id}/duplicate', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+          body,
+        }),
+      )
+    },
+
+    async renameImage(id: string, body: ImageRenameBody) {
+      return unwrap<DocumentEnvelope>(() =>
+        raw.POST('/api/v1/images/{image_id}/rename', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+          body,
+        }),
+      )
+    },
+
+    async deleteImage(id: string) {
+      await unwrap<null>(() =>
+        raw.DELETE('/api/v1/images/{image_id}', {
           ...REQUEST_INIT,
           params: { path: { image_id: id } },
         }),

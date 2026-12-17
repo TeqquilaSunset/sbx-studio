@@ -265,5 +265,13 @@
   "step.tls.sandbox": "Request from the sandbox",
   "step.tls.chain": "Chain via proxy and direct",
   "step.tls.agent": "Request via the agent",
-  "step.tls.verdict": "Check result"
+  "step.tls.verdict": "Check result",
+  "pipeline.override_invalid": "Invalid tool version override: {{version}}",
+  "pipeline.template_missing": "The image template is missing — build the image first",
+  "pipeline.checks_script_missing": "The kit has no checks script checks.sh — render the image again",
+  "op.image.check": "Checking image {{name}}",
+  "op.sandbox.cleanup": "Cleaning up stopped sandboxes",
+  "step.create": "Creating",
+  "step.remove": "Removing",
+  "step.cleanup": "Cleaning up"
 }

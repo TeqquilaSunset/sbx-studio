@@ -6,8 +6,11 @@
 // Поведение повторяет контракты ядра: проверка и рендер образа — операции
 // (202 и объект), результат рендера — render.json с хешами.
 
+import { parseDocument } from 'yaml'
+
 import { ApiError } from '../client'
 import type {
+  BuildReport3,
   DocumentEnvelope,
   DocumentSummary,
   ErrorBody,
@@ -16,6 +19,7 @@ import type {
   OperationStep,
   RenderManifest,
   SourceFile,
+  SourcePutRequest,
   ValidateOut,
 } from '../contracts'
 
@@ -29,6 +33,7 @@ import {
   isValidEnvName,
   isValidImageId,
   isValidImageVersion,
+  normalizeImageDocument,
   normalizeImageDocumentForSave,
   toolEntryName,
   type ImageDocument,
@@ -39,12 +44,19 @@ interface MockDoc {
   document: NetworkGroupDocument | ImageDocument
   hash: string
   modifiedAt: string
+  /** Исходник, сохранённый правкой текста: комментарии и вид сохраняются */
+  content?: string
 }
 
 const groups = new Map<string, MockDoc>()
 const images = new Map<string, MockDoc>()
 /** Образы, для которых рендер уже выполнялся: иначе render.not_rendered */
 const rendered = new Set<string>()
+/** Состав образов на момент последней сборки: признаки расхождения (FR-IMG-17) */
+const buildSnapshots = new Map<
+  string,
+  { imageHash: string; groups: Record<string, string> }
+>()
 
 const nowIso = () => new Date().toISOString()
 
@@ -62,6 +74,7 @@ function seed(): void {
   groups.clear()
   images.clear()
   rendered.clear()
+  buildSnapshots.clear()
   const at = (minutes: number) =>
     new Date(Date.now() - minutes * 60_000).toISOString()
 
@@ -193,6 +206,7 @@ export function editExternalDocument(
   change(document)
   doc.hash = hashOf(document)
   doc.modifiedAt = nowIso()
+  delete doc.content
 }
 
 const summaryList = (store: Map<string, MockDoc>): DocumentSummary[] =>
@@ -592,10 +606,297 @@ export function mockFileSource(path: string): SourceFile {
   if (!doc) throw notFound(path)
   return {
     path,
-    content: documentToYaml(doc.document as unknown as Record<string, unknown>),
+    content:
+      doc.content ??
+      documentToYaml(doc.document as unknown as Record<string, unknown>),
     hash: doc.hash,
     modifiedAt: doc.modifiedAt,
   }
+}
+
+/** Номер строки ключа ошибки в исходнике (для формы правки текста) */
+function lineOfIssue(
+  content: string,
+  key: string | null | undefined,
+): number | null {
+  if (key == null || key === '') return null
+  const lines = content.split('\n')
+  for (const segment of key.split('.')) {
+    const clean = segment.replace(/\[\d+\]$/, '')
+    if (clean === '') continue
+    const index = lines.findIndex((line) =>
+      line.trimStart().startsWith(`${clean}:`),
+    )
+    if (index !== -1) return index + 1
+  }
+  return null
+}
+
+function imageNotFoundError(id: string): ApiError {
+  return new ApiError(404, {
+    code: 'render.image_not_found',
+    params: { name: id },
+    technical: `mock: image ${id} not found`,
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
+function imageNameInvalidError(name: string): ApiError {
+  return new ApiError(400, {
+    code: 'image.name_invalid',
+    params: { name },
+    technical: `mock: image name ${name} is invalid`,
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
+function imageAlreadyExistsError(name: string): ApiError {
+  return new ApiError(409, {
+    code: 'image.already_exists',
+    params: { name },
+    technical: `mock: image ${name} already exists`,
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
+/**
+ * Сохранение исходника файла библиотеки (FR-LIB-07): разбор YAML, проверка
+ * документа и запись с проверкой baseHash. Комментарии сохраняются как текст.
+ */
+export function mockSaveFileSource(body: SourcePutRequest): SourceFile {
+  const imageMatch = /^images\/([\w-]+)\.yaml$/.exec(body.path)
+  const groupMatch = /^groups\/([\w-]+)\.yaml$/.exec(body.path)
+  if (!imageMatch && !groupMatch) throw notFound(body.path)
+  const isImage = imageMatch !== null
+  const id = (imageMatch?.[1] ?? groupMatch?.[1]) as string
+  const store = isImage ? images : groups
+  const existing = store.get(id)
+  if (!existing) throw notFound(body.path)
+  if (body.baseHash != null && body.baseHash !== existing.hash) {
+    throw new ApiError(409, {
+      code: 'library.file_changed',
+      params: { file: body.path },
+      technical: 'mock: base hash mismatch',
+      details: [],
+      hints: [],
+      output: '',
+    })
+  }
+  const parsed = parseDocument(body.content)
+  if (parsed.errors.length > 0) {
+    const error = parsed.errors[0] as unknown as {
+      message: string
+      linePos?: Array<{ line: number; col: number }>
+    }
+    const position = error.linePos?.[0]
+    throw new ApiError(400, {
+      code: 'file.unreadable',
+      params: { file: body.path },
+      technical: error.message,
+      details: [
+        {
+          file: body.path,
+          code: 'yaml.syntax',
+          line: position?.line ?? null,
+          column: position?.col ?? null,
+          params: { message: error.message },
+        },
+      ],
+      hints: [],
+      output: '',
+    })
+  }
+  const raw = parsed.toJS() as unknown
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError(400, {
+      code: 'library.validation_failed',
+      params: { file: body.path },
+      technical: 'mock: document is not a mapping',
+      details: [
+        {
+          file: body.path,
+          key: 'schema',
+          code: 'schema.field_required',
+          params: { key: 'schema' },
+        },
+      ],
+      hints: [],
+      output: '',
+    })
+  }
+  const normalized = isImage
+    ? normalizeImageDocumentForSave(
+        normalizeImageDocument(raw as Record<string, unknown>),
+      )
+    : normalizeGroupDocument(raw as unknown as NetworkGroupDocument)
+  const issues = isImage
+    ? validateImageDoc(normalized as ImageDocument)
+    : validateGroupDoc(normalized as NetworkGroupDocument)
+  const errors = issues.filter((issue) => !isWarning(issue))
+  if (errors.length > 0) {
+    const details = errors.map((issue) => {
+      const line = lineOfIssue(body.content, issue.key)
+      return {
+        file: issue.file ?? body.path,
+        ...(issue.key != null ? { key: issue.key } : {}),
+        ...(line !== null ? { line } : {}),
+        code: issue.code,
+        ...(issue.params != null ? { params: issue.params } : {}),
+      }
+    })
+    throw new ApiError(400, {
+      code: 'library.validation_failed',
+      params: { file: body.path },
+      technical: 'mock: validation failed',
+      details,
+      hints: [],
+      output: '',
+    })
+  }
+  const doc: MockDoc = {
+    document: normalized,
+    hash: hashOf(normalized),
+    modifiedAt: nowIso(),
+    content: body.content,
+  }
+  store.set(id, doc)
+  return {
+    path: body.path,
+    content: body.content,
+    hash: doc.hash,
+    modifiedAt: doc.modifiedAt,
+  }
+}
+
+/** Копия образа с новым идентификатором (FR-IMG-16): без отчёта и сборки */
+export function mockDuplicateImage(
+  sourceId: string,
+  newId: string,
+  title?: string | null,
+): DocumentEnvelope {
+  const source = images.get(sourceId)
+  if (!source) throw imageNotFoundError(sourceId)
+  if (!isValidImageId(newId)) throw imageNameInvalidError(newId)
+  if (images.has(newId)) throw imageAlreadyExistsError(newId)
+  const copy = structuredClone(source.document) as ImageDocument
+  if (title !== undefined && title !== null && title.trim() !== '') {
+    copy.title = title.trim()
+  }
+  const normalized = normalizeImageDocumentForSave(copy)
+  const doc: MockDoc = {
+    document: normalized,
+    hash: hashOf(normalized),
+    modifiedAt: nowIso(),
+  }
+  images.set(newId, doc)
+  return envelope(doc)
+}
+
+/** Переименование образа (FR-IMG-16): файл переезжает, сборка сбрасывается */
+export function mockRenameImage(
+  oldId: string,
+  newId: string,
+): DocumentEnvelope {
+  const source = images.get(oldId)
+  if (!source) throw imageNotFoundError(oldId)
+  if (!isValidImageId(newId)) throw imageNameInvalidError(newId)
+  if (images.has(newId)) throw imageAlreadyExistsError(newId)
+  images.delete(oldId)
+  buildSnapshots.delete(oldId)
+  const doc: MockDoc = { ...source, modifiedAt: nowIso() }
+  images.set(newId, doc)
+  return envelope(doc)
+}
+
+/** Удаление образа из мира-заглушки; проверка ссылок — в mock-api */
+export function mockDeleteImage(id: string): void {
+  if (!images.has(id)) throw imageNotFoundError(id)
+  images.delete(id)
+  buildSnapshots.delete(id)
+}
+
+/** Сборка запомнила состав образа: с него считается расхождение (FR-IMG-17) */
+export function mockRecordBuild(imageId: string): void {
+  const doc = images.get(imageId)
+  if (!doc) return
+  const image = doc.document as ImageDocument
+  const groupHashes: Record<string, string> = {}
+  for (const groupId of image.network.groups) {
+    const group = groups.get(groupId)
+    if (group) groupHashes[groupId] = group.hash
+  }
+  buildSnapshots.set(imageId, { imageHash: doc.hash, groups: groupHashes })
+}
+
+/** Основа состояния образа без ссылок: из неё mock-api собирает ImageState */
+export interface MockImageStateBase {
+  id: string
+  version: string
+  built: boolean
+  outdated: boolean
+  changedInputs: string[]
+  lastBuiltAt: string | null
+  report: BuildReport3 | null
+}
+
+function imageStateBaseOf(
+  id: string,
+  report: BuildReport3 | null,
+): MockImageStateBase {
+  const doc = images.get(id)
+  if (!doc) throw imageNotFoundError(id)
+  const image = doc.document as ImageDocument
+  const snapshot = buildSnapshots.get(id)
+  const changedInputs: string[] = []
+  if (report !== null && snapshot !== undefined) {
+    if (snapshot.imageHash !== doc.hash) changedInputs.push('image')
+    const currentGroups: Record<string, string> = {}
+    for (const groupId of image.network.groups) {
+      const group = groups.get(groupId)
+      if (group) currentGroups[groupId] = group.hash
+    }
+    const names = new Set([
+      ...Object.keys(snapshot.groups),
+      ...Object.keys(currentGroups),
+    ])
+    for (const name of [...names].sort()) {
+      if (snapshot.groups[name] !== currentGroups[name]) {
+        changedInputs.push(`group:${name}`)
+      }
+    }
+  }
+  return {
+    id,
+    version: image.version,
+    built: report !== null,
+    outdated: changedInputs.length > 0,
+    changedInputs,
+    lastBuiltAt: report?.builtAt ?? null,
+    report,
+  }
+}
+
+/** Состояния всех образов мира-заглушки (без ссылок) */
+export function mockListImageStateBases(
+  reportOf: (id: string) => BuildReport3 | null,
+): MockImageStateBase[] {
+  return [...images.keys()]
+    .sort((left, right) => left.localeCompare(right))
+    .map((id) => imageStateBaseOf(id, reportOf(id)))
+}
+
+/** Состояние одного образа мира-заглушки (без ссылок); нет — 404 */
+export function mockReadImageStateBase(
+  id: string,
+  report: BuildReport3 | null,
+): MockImageStateBase {
+  return imageStateBaseOf(id, report)
 }
 
 // --- Операции проверки и рендера (как в ядре: 202 и объект операции) ---

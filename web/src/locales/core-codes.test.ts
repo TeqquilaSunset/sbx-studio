@@ -184,6 +184,13 @@ describe('коды ядра покрыты словарями интерфейс
       'sbx.',
       'demo.',
     ]
+    // Коды этапа 3 первой волны (пакет 3.9, контракт): ядро отдаёт операции
+    // image.check и sandbox.cleanup параллельной веткой. До её слияния
+    // словарь интерфейса уже содержит переводы этих кодов.
+    const pendingContractCodes = new Set([
+      'op.image.check',
+      'op.sandbox.cleanup',
+    ])
     const emitted = new Set([...codes.keys(), ...coreHintCodes().keys()])
     for (const lang of ['ru', 'en'] as const) {
       const dict = dictionary('operations', lang)
@@ -201,7 +208,7 @@ describe('коды ядра покрыты словарями интерфейс
         // поэтому ключи step.* проверке на «лишние» не поддаются
         if (key.startsWith('step.')) continue
         if (!codePrefixes.some((prefix) => key.startsWith(prefix))) continue
-        if (!emitted.has(key)) {
+        if (!emitted.has(key) && !pendingContractCodes.has(key)) {
           problems.push(`${lang}/operations.json: лишний код «${key}»`)
         }
       }

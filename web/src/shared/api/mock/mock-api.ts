@@ -34,6 +34,11 @@ import {
 } from '../domains/onboarding'
 import type {
   BrowseResult,
+  DocumentEnvelope,
+  ImageDuplicateBody,
+  ImageReferences,
+  ImageRenameBody,
+  ImageState,
   LibraryCreateRequest,
   LibraryOut,
   OnboardingState,
@@ -41,6 +46,8 @@ import type {
   SbxEvent,
   Settings,
   SettingsPatch,
+  SourceFile,
+  SourcePutRequest,
   SystemStatus,
   ValidateOut,
 } from '../contracts'
@@ -973,8 +980,25 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return cloneOp(operation)
   }
 
-  const pipelineMock = createMockPipelineApi({ createBuildOperation })
+  const pipelineMock = createMockPipelineApi({
+    createBuildOperation,
+    onBuilt: async (imageId) => {
+      const w = await world()
+      w.mockRecordBuild(imageId)
+    },
+  })
   const distMock = createMockDistributionApi()
+  const sandboxesMock = createMockSandboxesApi({
+    noSbx,
+    interactive: editable,
+    recordOperation: (operation) => {
+      store.set(operation.id, {
+        op: cloneOp(operation),
+        lines: [],
+        streaming: false,
+      })
+    },
+  })
   const launchCancels = new Map<string, () => void>()
   const profilesMock = createMockProfilesApi({
     interactive: editable,
@@ -1018,6 +1042,64 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     runOperation: runMockOperation,
   })
 
+  // Ссылки на образы для состояний и удаления: профили, песочницы, тары, шаблоны
+  const emptyReferences = (): ImageReferences => ({
+    profiles: [],
+    sandboxes: [],
+    tars: [],
+    templates: [],
+  })
+
+  const imageReferencesMap = async (): Promise<
+    Map<string, ImageReferences>
+  > => {
+    const map = new Map<string, ImageReferences>()
+    const ensure = (imageId: string): ImageReferences => {
+      let refs = map.get(imageId)
+      if (!refs) {
+        refs = emptyReferences()
+        map.set(imageId, refs)
+      }
+      return refs
+    }
+    const [templates, tars, profiles] = await Promise.all([
+      distMock.listTemplates().catch(() => []),
+      distMock.listTars().catch(() => []),
+      profilesMock.listProfiles().catch(() => []),
+    ])
+    for (const template of templates) {
+      for (const imageId of template.images) {
+        const refs = ensure(imageId)
+        if (!refs.templates.includes(template.reference)) {
+          refs.templates.push(template.reference)
+        }
+        for (const sandbox of template.sandboxes) {
+          if (!refs.sandboxes.includes(sandbox)) refs.sandboxes.push(sandbox)
+        }
+      }
+    }
+    for (const tar of tars) {
+      if (typeof tar.image === 'string' && tar.image !== '') {
+        ensure(tar.image).tars.push(tar.name)
+      }
+    }
+    for (const view of profiles) {
+      const imageId = view.profile.image
+      if (typeof imageId === 'string' && imageId !== '') {
+        ensure(imageId).profiles.push(view.profile.id)
+      }
+    }
+    return map
+  }
+
+  const withReferences = (
+    base: Awaited<ReturnType<WorldModule['mockReadImageStateBase']>>,
+    map: Map<string, ImageReferences>,
+  ): ImageState => ({
+    ...base,
+    references: map.get(base.id) ?? emptyReferences(),
+  })
+
   return {
     ...login,
     mode: 'mock',
@@ -1027,17 +1109,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
     // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти;
     // редактируемый сценарий e2e записывает операции в общее хранилище
-    ...createMockSandboxesApi({
-      noSbx,
-      interactive: editable,
-      recordOperation: (operation) => {
-        store.set(operation.id, {
-          op: cloneOp(operation),
-          lines: [],
-          streaming: false,
-        })
-      },
-    }),
+    ...sandboxesMock,
     // Домен «Мастер первого запуска»: состояние в настройках заглушки
     ...onboardingMock,
     // Домен конвейера сборки образа: сборка, отчёт, предпроверка
@@ -1274,6 +1346,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       return (await world()).mockFileSource(path)
     },
 
+    async saveFileSource(body: SourcePutRequest): Promise<SourceFile> {
+      return (await world()).mockSaveFileSource(body)
+    },
+
     async validateLibrary(): Promise<ValidateOut> {
       return (await world()).mockValidateLibrary()
     },
@@ -1353,6 +1429,60 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
     async readImageRender(id: string) {
       return (await world()).mockReadRender(id)
+    },
+
+    async listImageStates(): Promise<ImageState[]> {
+      const w = await world()
+      const refs = await imageReferencesMap()
+      return w
+        .mockListImageStateBases((id) => pipelineMock.peekReport(id))
+        .map((base) => withReferences(base, refs))
+    },
+
+    async readImageState(id: string): Promise<ImageState> {
+      const w = await world()
+      const refs = await imageReferencesMap()
+      const base = w.mockReadImageStateBase(id, pipelineMock.peekReport(id))
+      return withReferences(base, refs)
+    },
+
+    async duplicateImage(
+      id: string,
+      body: ImageDuplicateBody,
+    ): Promise<DocumentEnvelope> {
+      return (await world()).mockDuplicateImage(id, body.id, body.title)
+    },
+
+    async renameImage(
+      id: string,
+      body: ImageRenameBody,
+    ): Promise<DocumentEnvelope> {
+      return (await world()).mockRenameImage(id, body.id)
+    },
+
+    async deleteImage(id: string) {
+      const refs = (await imageReferencesMap()).get(id) ?? emptyReferences()
+      const referenced =
+        refs.profiles.length +
+          refs.sandboxes.length +
+          refs.tars.length +
+          refs.templates.length >
+        0
+      if (referenced) {
+        throw new ApiError(409, {
+          code: 'image.in_use',
+          params: {
+            name: id,
+            profiles: refs.profiles.join(', ') || '—',
+            sandboxes: refs.sandboxes.join(', ') || '—',
+          },
+          technical: `mock: image ${id} is referenced`,
+          details: [],
+          hints: ['image.hint.in_use'],
+          output: '',
+        })
+      }
+      ;(await world()).mockDeleteImage(id)
     },
 
     async listOperations(limit = 50) {

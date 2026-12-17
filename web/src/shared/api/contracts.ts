@@ -416,6 +416,93 @@ export interface RenderManifest {
   assets: RenderManifestAsset[]
 }
 
+// ——— Этап 3, первая волна: до регенерации схемы (10.38) ——————————————————
+// Типы контракта пакета 3.9: правка исходника, состояния образа, действия
+// с образом, параметры сборки и очистка песочниц. Поля — camelCase; имена
+// совпадают с контрактом ядра и не переименовываются.
+
+/** Тело PUT /library/files/source: текст файла и хеш версии, на которой основана правка */
+export interface SourcePutRequest {
+  path: string
+  content: string
+  baseHash?: string | null
+}
+
+/** Входы рендера образа в отчёте сборки: документ, группы, провайдер, сертификаты */
+export interface SourceInputs {
+  image: string
+  groups: Record<string, string>
+  provider: { name: string; sha256: string } | null
+  certificates: Record<string, string>
+}
+
+/** Ссылки на образ из библиотеки и песочниц: профили, песочницы, тары, шаблоны */
+export interface ImageReferences {
+  profiles: string[]
+  sandboxes: string[]
+  tars: string[]
+  templates: string[]
+}
+
+/** Состояние образа: собран ли, изменён ли после сборки, ссылки и отчёт */
+export interface ImageState {
+  id: string
+  version: string
+  built: boolean
+  outdated: boolean
+  changedInputs: string[]
+  lastBuiltAt: string | null
+  report: BuildReport3 | null
+  references: ImageReferences
+}
+
+/** Тело POST /images/{id}/duplicate: новый идентификатор и необязательный заголовок */
+export interface ImageDuplicateBody {
+  id: string
+  title?: string | null
+}
+
+/** Тело POST /images/{id}/rename: новый идентификатор */
+export interface ImageRenameBody {
+  id: string
+}
+
+/** Тело POST /images/{id}/build: создавать ли шаблон и временные подмены версий */
+export interface BuildRequest {
+  template?: boolean
+  toolOverrides?: Record<string, string>
+}
+
+/** Отчёт о сборке с полями этапа 3: подмены, пропуск шаблона и время проверок */
+export interface BuildReport3 extends BuildReport {
+  toolOverrides?: Record<string, string>
+  templateSkipped?: boolean
+  checkedAt?: string | null
+  checkedBy?: string | null
+  sourceInputs?: SourceInputs | null
+}
+
+/** Строка предпросмотра очистки остановленных песочниц */
+export interface CleanupItem {
+  name: string
+  agent: string
+  status: string
+  image: string
+  system: boolean
+  removable: boolean
+  reason: MessageCode | null
+}
+
+/** Предпросмотр очистки остановленных песочниц */
+export interface CleanupPreview {
+  items: CleanupItem[]
+}
+
+/** Тело POST /sandboxes/cleanup: имена выбранных песочниц */
+export interface SandboxCleanupBody {
+  names: string[]
+}
+
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 
 export type LogStream = 'stdout' | 'stderr' | 'core'

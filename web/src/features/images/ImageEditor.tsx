@@ -18,6 +18,7 @@ import type {
   SourceFile,
 } from '@/shared/api/contracts'
 import { DiffDialog } from '@/shared/ui/diff-dialog'
+import { Banner, BannerAction } from '@/shared/ui/banner'
 import { ErrorState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { Tabs } from '@/shared/ui/tabs'
@@ -30,6 +31,11 @@ import { useExternalChange } from '@/features/library/use-external-change'
 import { readImage, readFileSource, saveImage } from './api'
 import { ChecksTab } from './ChecksTab'
 import {
+  DeleteImageDialog,
+  DuplicateImageDialog,
+  RenameImageDialog,
+} from './ImageActions'
+import {
   AgentTab,
   EnvTab,
   GeneralTab,
@@ -37,6 +43,7 @@ import {
   ToolsTab,
 } from './ImageEditorTabs'
 import {
+  bumpImageVersion,
   emptyImageDocument,
   isValidEnvName,
   isValidImageVersion,
@@ -45,8 +52,10 @@ import {
   normalizeImageDocumentForSave,
   toolEntryName,
   type ImageDocument,
+  type ImageVersionPart,
 } from './model'
 import { SourcePanel } from './SourcePanel'
+import { useImageState } from './use-image-states'
 
 export interface ImageEditorProps {
   /** Имя файла образа (images/<имя>.yaml) */
@@ -56,6 +65,8 @@ export interface ImageEditorProps {
   onBack: () => void
   /** Открыть экран сборки с поданной (или активной) операцией */
   onOpenBuild?: (imageId: string, operationId: string) => void
+  /** Образ переименован: редактор открывает новый идентификатор */
+  onRenamed?: (newId: string) => void
 }
 
 const TABS = ['general', 'agent', 'tools', 'network', 'env', 'checks'] as const
@@ -124,6 +135,7 @@ export function ImageEditor({
   isNew = false,
   onBack,
   onOpenBuild,
+  onRenamed,
 }: ImageEditorProps) {
   const { t } = useTranslation('images')
   const query = useQuery({
@@ -189,6 +201,7 @@ export function ImageEditor({
       initialSource={query.data.source}
       onBack={onBack}
       onOpenBuild={onOpenBuild}
+      onRenamed={onRenamed}
     />
   )
 }
@@ -204,6 +217,7 @@ interface ImageFormProps {
   initialSource: SourceFile | null
   onBack: () => void
   onOpenBuild?: (imageId: string, operationId: string) => void
+  onRenamed?: (newId: string) => void
 }
 
 function ImageForm({
@@ -215,6 +229,7 @@ function ImageForm({
   initialSource,
   onBack,
   onOpenBuild,
+  onRenamed,
 }: ImageFormProps) {
   const { t, i18n } = useTranslation('images')
   const queryClient = useQueryClient()
@@ -233,6 +248,10 @@ function ImageForm({
   const [saveError, setSaveError] = useState<ErrorBody | null>(null)
   const [highlightLine, setHighlightLine] = useState<number | null>(null)
   const [diffOpen, setDiffOpen] = useState(false)
+  const [actionDialog, setActionDialog] = useState<
+    'duplicate' | 'rename' | 'delete' | null
+  >(null)
+  const imageState = useImageState(isNew ? undefined : id)
 
   const sourcePath = `images/${id}.yaml`
 
@@ -269,6 +288,30 @@ function ImageForm({
     setServerIssues(null)
     setWarnings([])
   }
+
+  // Исходник сохранён правкой текста: форма показывает сохранённые значения
+  const onSourceSaved = async (saved: SourceFile) => {
+    try {
+      const envelope = await readImage(id)
+      setDraft(normalizeImageDocument(envelope.document))
+      setBaseHash(envelope.hash)
+      setWarnings(envelope.warnings ?? [])
+      setBaseText(saved.content)
+      setDirty(false)
+      setServerIssues(null)
+      setSaveError(null)
+      markLoaded(envelope.hash)
+    } catch {
+      // Запросы уже инвалидированы правкой; форма обновится при следующем чтении
+    }
+  }
+
+  const bumpVersion = (part: ImageVersionPart) => {
+    const next = bumpImageVersion(draft.version, part)
+    if (next !== null) patch({ version: next })
+  }
+
+  const outdatedState = isNew ? null : imageState?.outdated ? imageState : null
 
   // Проверка при вводе (FR-IMG-05): форматы, дубликаты, недопустимые имена
   const clientErrors = useMemo(() => {
@@ -367,158 +410,274 @@ function ImageForm({
   }))
 
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!clientErrors.hasErrors && !saving) void save()
-      }}
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
-          <ArrowLeft aria-hidden />
-          {t('editor.back')}
-        </Button>
-        <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
-          {isNew ? t('editor.newTitle') : draft.title || id}
-        </h1>
-        <Button
-          type="submit"
-          variant="primary"
-          loading={saving}
-          disabled={clientErrors.hasErrors}
-        >
-          {t('editor.save')}
-        </Button>
-      </div>
-      <p className="sbx-mono sbx-muted m-0 text-base">{sourcePath}</p>
-
-      {external ? (
-        <ExternalChangeBanner
-          file={sourcePath}
-          onShowDiff={() => setDiffOpen(true)}
-          onReload={reload}
-          onKeepMine={keepMine}
-        />
-      ) : null}
-      {saveError ? (
-        <ApiErrorCard
-          title={t('editor.saveFailed')}
-          error={saveError}
-          namespaces={['images', 'network']}
-        />
-      ) : null}
-      {serverIssues?.rest ? (
-        <ApiErrorCard
-          title={t('editor.saveFailed')}
-          error={serverIssues.rest}
-          namespaces={['images', 'network']}
-        />
-      ) : null}
-      {warnings.length > 0 ? (
-        <div
-          role="status"
-          aria-label={t('editor.warningsTitle')}
-          className="flex flex-col gap-1 rounded-xs border border-warning bg-surface px-3 py-2"
-        >
-          <p className="m-0 text-sm font-medium text-warning">
-            {t('editor.warningsTitle')}
-          </p>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-            {warnings.map((issue, index) => (
-              <li
-                key={`${issue.code}:${issue.key ?? ''}:${index}`}
-                className="flex items-start gap-2"
+    <>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!clientErrors.hasErrors && !saving) void save()
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+            <ArrowLeft aria-hidden />
+            {t('editor.back')}
+          </Button>
+          <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
+            {isNew ? t('editor.newTitle') : draft.title || id}
+          </h1>
+          {!isNew ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() => setActionDialog('duplicate')}
               >
-                <TriangleAlert
-                  aria-hidden
-                  className="mt-0.5 size-4 flex-none text-warning"
-                />
-                <span>
-                  {issueText(i18n, { code: issue.code, params: issue.params }, [
-                    'images',
-                    'network',
-                    'common',
-                  ])}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {clientErrors.hasErrors ? (
-        <p role="status" className="m-0 text-md text-warning">
-          {t('editor.fixBeforeSave')}
-        </p>
-      ) : null}
-
-      <div className="flex flex-col items-stretch gap-4 2xl:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Tabs
-            items={tabItems}
-            value={tab}
-            onChange={(next) => setTab(next as TabId)}
-            ariaLabel={t('tabs.aria')}
+                {t('actions.duplicate.button')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() => setActionDialog('rename')}
+              >
+                {t('actions.rename.button')}
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                type="button"
+                onClick={() => setActionDialog('delete')}
+              >
+                {t('actions.delete.button')}
+              </Button>
+            </div>
+          ) : null}
+          <Button
+            type="submit"
+            variant="primary"
+            loading={saving}
+            disabled={clientErrors.hasErrors}
           >
-            {tab === 'general' ? (
-              <GeneralTab
-                draft={draft}
-                patch={patch}
-                errors={{
-                  title: clientErrors.titleError ?? fieldError('title'),
-                  version: clientErrors.versionError ?? fieldError('version'),
-                  provider: fieldError('provider'),
-                }}
-              />
-            ) : null}
-            {tab === 'agent' ? <AgentTab draft={draft} patch={patch} /> : null}
-            {tab === 'tools' ? <ToolsTab draft={draft} patch={patch} /> : null}
-            {tab === 'network' ? (
-              <NetworkTab
-                draft={draft}
-                patch={patch}
-                imageId={isNew ? undefined : id}
-                serverLines={{
-                  allow: serverIssues?.allow,
-                  deny: serverIssues?.deny,
-                  services: serverIssues?.services,
-                }}
-              />
-            ) : null}
-            {tab === 'env' ? (
-              <EnvTab
-                draft={draft}
-                patch={patch}
-                serverEnv={serverIssues?.env}
-              />
-            ) : null}
-            {tab === 'checks' ? (
-              <ChecksTab
-                imageId={id}
-                onGoToLine={(line) => setHighlightLine(line)}
-                onOpenBuild={onOpenBuild}
-              />
-            ) : null}
-          </Tabs>
+            {t('editor.save')}
+          </Button>
         </div>
-        <SourcePanel
-          path={sourcePath}
-          highlightLine={highlightLine}
-          title={t('source.title')}
-          className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3 2xl:w-[46%] 2xl:flex-none"
-        />
-      </div>
+        <p className="sbx-mono sbx-muted m-0 text-base">{sourcePath}</p>
 
-      <DiffDialog
-        open={diffOpen}
-        onClose={() => setDiffOpen(false)}
-        path={sourcePath}
-        baseText={baseText}
-        currentText={currentSource.data?.content ?? null}
-        loading={currentSource.isPending}
-        error={currentSource.isError}
-        onRetry={() => void currentSource.refetch()}
-      />
-    </form>
+        {external ? (
+          <ExternalChangeBanner
+            file={sourcePath}
+            onShowDiff={() => setDiffOpen(true)}
+            onReload={reload}
+            onKeepMine={keepMine}
+          />
+        ) : null}
+        {outdatedState ? (
+          <Banner
+            icon={TriangleAlert}
+            title={t('editor.outdatedTitle')}
+            description={
+              outdatedState.changedInputs.length > 0
+                ? t('editor.outdatedDescriptionInputs', {
+                    inputs: outdatedState.changedInputs.join(', '),
+                  })
+                : t('editor.outdatedDescription')
+            }
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label={t('editor.bumpGroup')}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <BannerAction
+                    disabled={bumpImageVersion(draft.version, 'patch') === null}
+                    onClick={() => bumpVersion('patch')}
+                  >
+                    {t('editor.bumpPatch')}
+                  </BannerAction>
+                  <BannerAction
+                    disabled={bumpImageVersion(draft.version, 'minor') === null}
+                    onClick={() => bumpVersion('minor')}
+                  >
+                    {t('editor.bumpMinor')}
+                  </BannerAction>
+                  <BannerAction
+                    disabled={bumpImageVersion(draft.version, 'major') === null}
+                    onClick={() => bumpVersion('major')}
+                  >
+                    {t('editor.bumpMajor')}
+                  </BannerAction>
+                </div>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => onOpenBuild?.(id, '')}
+                >
+                  {t('editor.outdatedBuild')}
+                </Button>
+              </div>
+            }
+          />
+        ) : null}
+        {saveError ? (
+          <ApiErrorCard
+            title={t('editor.saveFailed')}
+            error={saveError}
+            namespaces={['images', 'network']}
+          />
+        ) : null}
+        {serverIssues?.rest ? (
+          <ApiErrorCard
+            title={t('editor.saveFailed')}
+            error={serverIssues.rest}
+            namespaces={['images', 'network']}
+          />
+        ) : null}
+        {warnings.length > 0 ? (
+          <div
+            role="status"
+            aria-label={t('editor.warningsTitle')}
+            className="flex flex-col gap-1 rounded-xs border border-warning bg-surface px-3 py-2"
+          >
+            <p className="m-0 text-sm font-medium text-warning">
+              {t('editor.warningsTitle')}
+            </p>
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+              {warnings.map((issue, index) => (
+                <li
+                  key={`${issue.code}:${issue.key ?? ''}:${index}`}
+                  className="flex items-start gap-2"
+                >
+                  <TriangleAlert
+                    aria-hidden
+                    className="mt-0.5 size-4 flex-none text-warning"
+                  />
+                  <span>
+                    {issueText(
+                      i18n,
+                      { code: issue.code, params: issue.params },
+                      ['images', 'network', 'common'],
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {clientErrors.hasErrors ? (
+          <p role="status" className="m-0 text-md text-warning">
+            {t('editor.fixBeforeSave')}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col items-stretch gap-4 2xl:flex-row">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Tabs
+              items={tabItems}
+              value={tab}
+              onChange={(next) => setTab(next as TabId)}
+              ariaLabel={t('tabs.aria')}
+            >
+              {tab === 'general' ? (
+                <GeneralTab
+                  draft={draft}
+                  patch={patch}
+                  errors={{
+                    title: clientErrors.titleError ?? fieldError('title'),
+                    version: clientErrors.versionError ?? fieldError('version'),
+                    provider: fieldError('provider'),
+                  }}
+                />
+              ) : null}
+              {tab === 'agent' ? (
+                <AgentTab draft={draft} patch={patch} />
+              ) : null}
+              {tab === 'tools' ? (
+                <ToolsTab draft={draft} patch={patch} />
+              ) : null}
+              {tab === 'network' ? (
+                <NetworkTab
+                  draft={draft}
+                  patch={patch}
+                  imageId={isNew ? undefined : id}
+                  serverLines={{
+                    allow: serverIssues?.allow,
+                    deny: serverIssues?.deny,
+                    services: serverIssues?.services,
+                  }}
+                />
+              ) : null}
+              {tab === 'env' ? (
+                <EnvTab
+                  draft={draft}
+                  patch={patch}
+                  serverEnv={serverIssues?.env}
+                />
+              ) : null}
+              {tab === 'checks' ? (
+                <ChecksTab
+                  imageId={id}
+                  onGoToLine={(line) => setHighlightLine(line)}
+                  onOpenBuild={onOpenBuild}
+                />
+              ) : null}
+            </Tabs>
+          </div>
+          <SourcePanel
+            path={sourcePath}
+            highlightLine={highlightLine}
+            title={t('source.title')}
+            editable
+            onSaved={(saved) => void onSourceSaved(saved)}
+            className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3 2xl:w-[46%] 2xl:flex-none"
+          />
+        </div>
+
+        <DiffDialog
+          open={diffOpen}
+          onClose={() => setDiffOpen(false)}
+          path={sourcePath}
+          baseText={baseText}
+          currentText={currentSource.data?.content ?? null}
+          loading={currentSource.isPending}
+          error={currentSource.isError}
+          onRetry={() => void currentSource.refetch()}
+        />
+      </form>
+      {!isNew && actionDialog === 'duplicate' ? (
+        <DuplicateImageDialog
+          open
+          onClose={() => setActionDialog(null)}
+          imageId={id}
+          initialTitle={draft.title}
+        />
+      ) : null}
+      {!isNew && actionDialog === 'rename' ? (
+        <RenameImageDialog
+          open
+          onClose={() => setActionDialog(null)}
+          imageId={id}
+          onRenamed={(newId) => {
+            setActionDialog(null)
+            if (onRenamed) onRenamed(newId)
+            else onBack()
+          }}
+        />
+      ) : null}
+      {!isNew && actionDialog === 'delete' ? (
+        <DeleteImageDialog
+          open
+          onClose={() => setActionDialog(null)}
+          imageId={id}
+          state={imageState ?? undefined}
+          onDeleted={() => {
+            setActionDialog(null)
+            onBack()
+          }}
+        />
+      ) : null}
+    </>
   )
 }
