@@ -118,7 +118,7 @@ function Harness({ profile = PROFILE }: { profile?: Profile }) {
   )
 }
 
-function renderHarness() {
+function renderHarness(profile: Profile = PROFILE) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -127,7 +127,7 @@ function renderHarness() {
     <QueryClientProvider client={queryClient}>
       <BridgeContext.Provider value={bridge}>
         <LaunchProvider>
-          <Harness />
+          <Harness profile={profile} />
         </LaunchProvider>
       </BridgeContext.Provider>
     </QueryClientProvider>,
@@ -372,7 +372,7 @@ describe('LaunchPanel', () => {
         step('server', 'succeeded', { port: 4096 }),
         step('wait', 'succeeded', { seconds: 0.03 }),
         step('guard', 'succeeded', { protected: false, passwordSet: null }),
-        step('open', 'skipped', { client: 'terminal', pending: true }),
+        step('open', 'skipped', { client: 'terminal', reason: 'demo' }),
         step('done', 'succeeded', {
           address: 'http://127.0.0.1:4096',
           sandbox: 'demo-opencode',
@@ -397,9 +397,68 @@ describe('LaunchPanel', () => {
       ),
     ).toBeInTheDocument()
     expect(
-      within(dialog2).getByText(/Терминал ещё не открывается автоматически/),
+      within(dialog2).getByText('Терминал не открывается в демо-режиме'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog2).getByText(
+        'Терминал не открывается: в демо-режиме нет настоящего sbx.',
+      ),
     ).toBeInTheDocument()
     second.unmount()
+  })
+
+  it('шаг open с терминалом: сеанс, вид окна и итог открытого окна', async () => {
+    const user = userEvent.setup()
+    const succeeded = operation({
+      status: 'succeeded',
+      finishedAt: '2026-12-16T10:00:03.000Z',
+      cancellable: false,
+      steps: [
+        step('check', 'succeeded', { template: true, tar: false }),
+        step('template', 'skipped'),
+        step('sandbox', 'succeeded', { existing: true, state: 'running' }),
+        step('link', 'succeeded', { target: '/home/agent/ws' }),
+        step('rules', 'succeeded', { added: 4, total: 4 }),
+        step('password', 'skipped'),
+        step('server', 'skipped'),
+        step('wait', 'skipped'),
+        step('guard', 'skipped'),
+        step('open', 'succeeded', {
+          client: 'terminal',
+          kind: 'windows_terminal',
+          session: 'agent',
+        }),
+        step('done', 'succeeded', { sandbox: 'demo-opencode' }),
+      ],
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    const terminalProfile: Profile = {
+      ...PROFILE,
+      sandbox: {
+        ...PROFILE.sandbox,
+        mode: 'terminal',
+        clone: false,
+        ephemeral: false,
+      },
+    }
+    renderHarness(terminalProfile)
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(
+      within(dialog).getByText(
+        'Открыто окно терминала · сеанс агента · Windows Terminal',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Окно терминала открыто: сеанс агента'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(/Терминал не открывается/),
+    ).not.toBeInTheDocument()
   })
 
   it('переключатель «Журнал» открывает живой журнал операции', async () => {

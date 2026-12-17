@@ -8,26 +8,36 @@ import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
 import type {
+  AgentLog,
   Operation,
   PortCheck,
   PortMapping,
   SandboxCreateRequest,
+  SandboxDirEntry,
+  SandboxDirListing,
   SandboxInfo,
   SandboxPortRequest,
   SandboxRemoveRequest,
   SandboxSummary,
+  TerminalOpened,
+  TerminalSession,
 } from '../contracts'
 import type { paths } from '../schema'
 
 export type {
+  AgentLog,
   Operation,
   PortCheck,
   PortMapping,
   SandboxCreateRequest,
+  SandboxDirEntry,
+  SandboxDirListing,
   SandboxInfo,
   SandboxPortRequest,
   SandboxRemoveRequest,
   SandboxSummary,
+  TerminalOpened,
+  TerminalSession,
 } from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
@@ -54,6 +64,12 @@ export interface SandboxesApi {
   unpublishPort(name: string, hostPort: number): Promise<PortMapping[]>
   /** Проверить доступность `http://127.0.0.1:<hostPort>/` */
   checkPort(name: string, hostPort: number): Promise<PortCheck>
+  /** Открыть внешнее окно терминала с сеансом песочницы (FR-SBX-08); без окна — 503 terminal.failed */
+  openTerminal(name: string, session: TerminalSession): Promise<TerminalOpened>
+  /** Содержимое папки песочницы; остановленная — 409 sandbox.not_running */
+  listDir(name: string, path: string): Promise<SandboxDirListing>
+  /** Хвост журнала сервера агента OpenCode; файла нет — exists: false */
+  readAgentLog(name: string, limit: number): Promise<AgentLog>
 }
 
 export interface SandboxesHttpDeps {
@@ -153,6 +169,31 @@ export function createHttpSandboxesApi({
       return unwrap<PortCheck>(() =>
         client.GET('/api/v1/sandboxes/{name}/ports/{host_port}/check', {
           params: { path: { name, host_port: hostPort } },
+        }),
+      )
+    },
+
+    openTerminal(name, session) {
+      return unwrap<TerminalOpened>(() =>
+        client.POST('/api/v1/sandboxes/{name}/terminal', {
+          params: { path: { name } },
+          body: { session },
+        }),
+      )
+    },
+
+    listDir(name, path) {
+      return unwrap<SandboxDirListing>(() =>
+        client.GET('/api/v1/sandboxes/{name}/files', {
+          params: { path: { name }, query: { path } },
+        }),
+      )
+    },
+
+    readAgentLog(name, limit) {
+      return unwrap<AgentLog>(() =>
+        client.GET('/api/v1/sandboxes/{name}/agent-log', {
+          params: { path: { name }, query: { limit } },
         }),
       )
     },
@@ -334,6 +375,55 @@ function noSbxError(): ApiError {
   })
 }
 
+function mockNotRunningError(name: string): ApiError {
+  return new ApiError(409, {
+    code: 'sandbox.not_running',
+    params: { name },
+    technical: 'mock: sandbox is not running',
+    details: [],
+    hints: ['sandbox.hint.start_first'],
+    output: '',
+  })
+}
+
+function mockNotFoundError(path: string): ApiError {
+  return new ApiError(409, {
+    code: 'sandbox.files.not_found',
+    params: { path },
+    technical: 'mock: path not found',
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
+const MOCK_STAMP = 1797477065
+const MOCK_AGENT_LOG_PATH = '/home/agent/.local/share/opencode/log/opencode.log'
+const MOCK_AGENT_LOG: readonly string[] = [
+  '2026-12-17 10:12:01 INFO service listening on http://0.0.0.0:4096',
+  '2026-12-17 10:12:02 INFO provider configuration loaded',
+  '2026-12-17 10:12:04 INFO server ready',
+]
+const MOCK_LISTINGS: Readonly<Record<string, readonly SandboxDirEntry[]>> = {
+  '/': [
+    { name: 'bin', kind: 'link', target: 'usr/bin' },
+    { name: 'etc', kind: 'dir', modifiedAt: MOCK_STAMP },
+    { name: 'home', kind: 'dir', modifiedAt: MOCK_STAMP - 100 },
+    { name: 'tmp', kind: 'dir', modifiedAt: MOCK_STAMP },
+    { name: 'usr', kind: 'dir', modifiedAt: MOCK_STAMP - 200 },
+  ],
+  '/home/agent': [
+    { name: '.config', kind: 'dir', modifiedAt: MOCK_STAMP - 50 },
+    { name: 'workspace', kind: 'dir', modifiedAt: MOCK_STAMP - 60 },
+    { name: 'AGENTS.md', kind: 'file', size: 17567, modifiedAt: MOCK_STAMP },
+    { name: 'заметки.txt', kind: 'file', size: 6, modifiedAt: MOCK_STAMP + 1 },
+  ],
+  '/home/agent/workspace': [
+    { name: 'src', kind: 'dir', modifiedAt: MOCK_STAMP - 10 },
+    { name: 'README.md', kind: 'file', size: 1204, modifiedAt: MOCK_STAMP - 5 },
+  ],
+}
+
 function demoNoRecordError(): ApiError {
   return new ApiError(409, {
     code: 'sbx.demo_no_record',
@@ -445,6 +535,20 @@ export function createMockSandboxesApi(
   const ports: Record<string, PortMapping[]> = {}
   for (const [name, list] of Object.entries(MOCK_PORTS)) {
     ports[name] = list.map((port) => ({ ...port }))
+  }
+  const mockNotRunning = (name: string): boolean =>
+    infos.get(name)?.state !== 'running'
+  const mockListing = (name: string, path: string): SandboxDirListing => {
+    const entries = MOCK_LISTINGS[path]
+    if (entries === undefined) throw mockNotFoundError(path)
+    const parent =
+      path === '/' ? null : path.slice(0, path.lastIndexOf('/')) || '/'
+    return {
+      sandbox: name,
+      path,
+      parent,
+      entries: entries.map((entry) => ({ ...entry })),
+    }
   }
 
   const record = (operation: Operation): Operation => {
@@ -707,6 +811,35 @@ export function createMockSandboxesApi(
       return published
         ? { reachable: true, statusCode: 200, error: null }
         : { reachable: false, statusCode: null, error: 'ConnectError' }
+    },
+
+    async openTerminal(name, session) {
+      if (!interactive) return rejectUnavailable()
+      if (!infos.has(name)) throw mockNotFound(name)
+      const command =
+        session === 'agent'
+          ? `sbx run --name ${name}`
+          : session === 'shell'
+            ? `sbx exec -it ${name} bash`
+            : `sbx exec -it ${name} -- opencode`
+      return { sandbox: name, session, kind: 'windows_terminal', command }
+    },
+
+    async listDir(name, path) {
+      if (!infos.has(name)) throw mockNotFound(name)
+      if (mockNotRunning(name)) throw mockNotRunningError(name)
+      return mockListing(name, path)
+    },
+
+    async readAgentLog(name, limit) {
+      if (!infos.has(name)) throw mockNotFound(name)
+      if (mockNotRunning(name)) throw mockNotRunningError(name)
+      return {
+        sandbox: name,
+        path: MOCK_AGENT_LOG_PATH,
+        exists: true,
+        lines: MOCK_AGENT_LOG.slice(0, limit),
+      }
     },
   }
 }

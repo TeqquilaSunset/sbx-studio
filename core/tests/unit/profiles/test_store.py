@@ -6,9 +6,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from sbx_studio.profiles import store as store_module
-from sbx_studio.profiles.models import Profile, ProfileServer
+from sbx_studio.profiles.models import Profile, ProfileRequest, ProfileServer
 from sbx_studio.profiles.store import ProfileStore
 from sbx_studio.shared.problems import CodeError
 
@@ -205,6 +206,35 @@ def test_delete_removes_file(tmp_path: Path) -> None:
     assert store.delete("demo") is True
     assert store.get("demo") is None
     assert not path.exists()
+
+
+def test_open_client_terminal_reads_and_writes_camel_case(tmp_path: Path) -> None:
+    request = ProfileRequest.model_validate(
+        {"id": "demo", "image": "opencode", "launch": {"openClient": "terminal"}}
+    )
+    assert request.launch.open_client == "terminal"
+    dumped = request.model_dump(by_alias=True)
+    assert dumped["launch"]["openClient"] == "terminal"
+    assert "open_client" not in dumped["launch"]
+
+    store = ProfileStore(tmp_path)
+    store.create(
+        Profile.model_validate(
+            {"id": "demo", "image": "opencode", "launch": {"openClient": "terminal"}}
+        )
+    )
+    text = (tmp_path / "profiles" / "demo.yaml").read_text(encoding="utf-8")
+    assert "openClient: terminal" in text
+    loaded = store.get("demo")
+    assert loaded is not None
+    assert loaded.launch.open_client == "terminal"
+
+
+def test_open_client_unknown_value_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        ProfileRequest.model_validate(
+            {"id": "demo", "image": "opencode", "launch": {"openClient": "telnet"}}
+        )
 
 
 def test_password_is_written_only_for_file_credential_ref(tmp_path: Path) -> None:

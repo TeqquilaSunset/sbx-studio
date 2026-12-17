@@ -3,9 +3,10 @@
 // карточки и вкладками. Каждая вкладка грузит свои данные независимо при
 // открытии: «Обзор» читает карточку и шаблоны, «Порты» — публикации,
 // «Сеть» - правила песочницы, «Провайдер» - активный провайдер и смена
-// операцией без пересборки, «Переменные» и «Сертификаты» - свои вкладки.
-// Оставшиеся вкладки объясняют, что появится в следующей версии. Для
-// агента shell разделы сервера агента скрыты с пояснением (FR-AGT-02).
+// операцией без пересборки, «Переменные» и «Сертификаты» - свои вкладки,
+// «Файлы» - содержимое папки, «Журнал» - хвост журнала сервера агента,
+// «Состояние» - все сведения из inspect, «Терминал» - внешнее окно терминала.
+// Для агента shell разделы сервера агента скрыты с пояснением (FR-AGT-02).
 
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
@@ -31,7 +32,11 @@ import { Tabs } from '@/shared/ui/tabs'
 import { sandboxErrorBody } from './error-body'
 import { matchSandboxTemplate, memoryDisplay } from './model'
 import { SandboxActions } from './SandboxActions'
+import { SandboxFilesTab } from './SandboxFilesTab'
+import { SandboxJournalTab } from './SandboxJournalTab'
 import { SandboxPortsTab } from './SandboxPortsTab'
+import { SandboxStateTab } from './SandboxStateTab'
+import { SandboxTerminalTab } from './SandboxTerminalTab'
 import { useSandbox } from './use-sandboxes'
 
 type TabId =
@@ -45,8 +50,6 @@ type TabId =
   | 'journal'
   | 'state'
   | 'terminal'
-
-const FUTURE_TABS: readonly TabId[] = ['files', 'journal', 'state', 'terminal']
 
 const ALL_TABS: readonly TabId[] = [
   'overview',
@@ -228,18 +231,6 @@ function OverviewTab({ info }: { info: SandboxInfo }) {
         </Row>
       ) : null}
     </dl>
-  )
-}
-
-function FutureTab({ tab }: { tab: TabId }) {
-  const { t } = useTranslation('sandboxes')
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="m-0 font-medium">{t('card.future.title')}</p>
-      <p className="sbx-muted m-0 max-w-[65ch] text-md">
-        {t(`card.future.${tab}`)}
-      </p>
-    </div>
   )
 }
 
@@ -451,7 +442,16 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
             imageId={libraryImageId}
           />
         ) : null}
-        {FUTURE_TABS.includes(activeTab) ? <FutureTab tab={activeTab} /> : null}
+        {activeTab === 'files' ? (
+          <SandboxFilesTab name={name} info={data} />
+        ) : null}
+        {activeTab === 'journal' ? (
+          <SandboxJournalTab name={name} info={data} />
+        ) : null}
+        {activeTab === 'state' ? <SandboxStateTab info={data} /> : null}
+        {activeTab === 'terminal' ? (
+          <SandboxTerminalTab name={name} info={data} />
+        ) : null}
       </Tabs>
     </article>
   )

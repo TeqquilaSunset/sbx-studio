@@ -21,6 +21,8 @@ from pathlib import Path
 from sbx_studio.platform.processes import ProcessResult, ProcessRunner
 from sbx_studio.sbx.capability_table import (
     PROBES,
+    VERIFIED_MAX,
+    VERIFIED_MIN,
     CapabilityProbe,
     has_flag,
     is_verified,
@@ -41,6 +43,12 @@ HelpProbe = Callable[[Sequence[str]], ProcessResult]
 PROBE_TIMEOUT_S = 3.0
 #: Общий бюджет серии проб: после его исчерпания остальные возможности недоступны.
 PROBE_BUDGET_S = 20.0
+
+
+def _verified_range() -> str:
+    """Диапазон строкой — из границ таблицы, чтобы предупреждение не расходилось с ней."""
+    low, high = VERIFIED_MIN, VERIFIED_MAX
+    return f"{low[0]}.{low[1]}.{low[2]}-{high[0]}.{high[1]}.{high[2]}"
 
 
 def make_help_probe(runner: ProcessRunner, executable: Sequence[str]) -> HelpProbe:
@@ -124,7 +132,7 @@ class Capabilities:
             warnings.append(
                 Localized(
                     code="sbx.version_unverified",
-                    params={"version": client_version or "unknown", "verified": "0.55.2-0.56.0"},
+                    params={"version": client_version or "unknown", "verified": _verified_range()},
                 )
             )
             logger.warning("client version %s is outside the verified range", client_version)

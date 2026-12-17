@@ -9,7 +9,9 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { api, queryKeys } from '@/shared/api'
 import { BridgeContext } from '@/shared/api/bridge-context'
 import type {
+  AgentLog,
   PortMapping,
+  SandboxDirListing,
   SandboxInfo,
   SandboxSummary,
 } from '@/shared/api/domains/sandboxes'
@@ -106,5 +108,36 @@ export function useSandboxPorts(
       sandboxDetailLimiter.run(() => api.listSandboxPorts(name as string)),
     enabled: name !== undefined && name !== '',
     staleTime: 10_000,
+  })
+}
+
+/** Содержимое папки песочницы; `enabled` — только пока она работает (FR-SBX-06, «Файлы») */
+export function useSandboxDir(
+  name: string,
+  path: string,
+  enabled: boolean,
+): UseQueryResult<SandboxDirListing> {
+  return useQuery({
+    queryKey: queryKeys.sandboxDir(name, path),
+    queryFn: () => api.listDir(name, path),
+    enabled,
+    staleTime: 5_000,
+    // Ошибка пути или остановленной песочницы повторами не лечится — показать сразу.
+    retry: false,
+  })
+}
+
+/** Хвост журнала сервера агента; `enabled` — только пока песочница работает */
+export function useSandboxAgentLog(
+  name: string,
+  limit: number,
+  enabled: boolean,
+): UseQueryResult<AgentLog> {
+  return useQuery({
+    queryKey: queryKeys.sandboxAgentLog(name, limit),
+    queryFn: () => api.readAgentLog(name, limit),
+    enabled,
+    staleTime: 5_000,
+    retry: false,
   })
 }

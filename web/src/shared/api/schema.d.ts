@@ -716,6 +716,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{name}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Sandbox Terminal
+         * @description Открыть внешнее окно терминала с сеансом песочницы.
+         */
+        post: operations["open_sandbox_terminal_api_v1_sandboxes__name__terminal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sandbox Files
+         * @description Содержимое папки песочницы; первая строка ``find`` описывает сам путь.
+         */
+        get: operations["list_sandbox_files_api_v1_sandboxes__name__files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/agent-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Agent Log
+         * @description Хвост журнала сервера агента; пока файла нет — ``exists: false``.
+         */
+        get: operations["read_agent_log_api_v1_sandboxes__name__agent_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/certificates": {
         parameters: {
             query?: never;
@@ -1509,6 +1569,20 @@ export interface components {
             releases: components["schemas"]["ReleaseEntry"][];
         };
         /**
+         * AgentLog
+         * @description Хвост журнала сервера агента OpenCode.
+         */
+        AgentLog: {
+            /** Sandbox */
+            sandbox: string;
+            /** Path */
+            path: string;
+            /** Exists */
+            exists: boolean;
+            /** Lines */
+            lines?: string[];
+        };
+        /**
          * BrowseEntry
          * @description Запись каталога: папка или диск; `has_manifest` — папка является библиотекой.
          */
@@ -2288,7 +2362,7 @@ export interface components {
             steps: components["schemas"]["OnboardingStepView"][];
         };
         /** @enum {string} */
-        OpenClient: "browser" | "desktop_app" | "desktopApp" | "embedded" | "none";
+        OpenClient: "browser" | "desktop_app" | "desktopApp" | "embedded" | "terminal" | "none";
         /**
          * Operation
          * @description Объект операции: то, что интерфейс получает списком и по событиям.
@@ -2874,6 +2948,39 @@ export interface components {
             publish?: string[];
         };
         /**
+         * SandboxDirEntry
+         * @description Запись папки: имя, вид, размер, время изменения и цель ссылки.
+         */
+        SandboxDirEntry: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dir" | "file" | "link" | "other";
+            /** Size */
+            size?: number | null;
+            /** Modifiedat */
+            modifiedAt?: number | null;
+            /** Target */
+            target?: string | null;
+        };
+        /**
+         * SandboxDirListing
+         * @description Содержимое папки песочницы.
+         */
+        SandboxDirListing: {
+            /** Sandbox */
+            sandbox: string;
+            /** Path */
+            path: string;
+            /** Parent */
+            parent?: string | null;
+            /** Entries */
+            entries?: components["schemas"]["SandboxDirEntry"][];
+        };
+        /**
          * SandboxEnv
          * @description Фактические переменные песочницы (FR-ENV-05).
          */
@@ -3046,6 +3153,13 @@ export interface components {
             memory: string | null;
             /** Memorymib */
             memoryMib: number | null;
+        };
+        /**
+         * SandboxTerminalRequest
+         * @description Тело POST /sandboxes/{name}/terminal: какой сеанс открыть.
+         */
+        SandboxTerminalRequest: {
+            session?: components["schemas"]["TerminalSession"];
         };
         /**
          * SbxHealth
@@ -3397,6 +3511,22 @@ export interface components {
             /** Sandboxes */
             sandboxes: string[];
         };
+        /** @enum {string} */
+        TerminalKind: "windows_terminal" | "console";
+        /**
+         * TerminalOpened
+         * @description Итог: песочница, сеанс, вид окна и команда для показа и копирования.
+         */
+        TerminalOpened: {
+            /** Sandbox */
+            sandbox: string;
+            session: components["schemas"]["TerminalSession"];
+            kind: components["schemas"]["TerminalKind"];
+            /** Command */
+            command: string;
+        };
+        /** @enum {string} */
+        TerminalSession: "agent" | "shell" | "opencode";
         /**
          * TicketOut
          * @description Новый билет для повторного подключения (10.3.3).
@@ -4806,6 +4936,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_sandbox_terminal_api_v1_sandboxes__name__terminal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SandboxTerminalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminalOpened"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sandbox_files_api_v1_sandboxes__name__files_get: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxDirListing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_agent_log_api_v1_sandboxes__name__agent_log_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentLog"];
                 };
             };
             /** @description Validation Error */

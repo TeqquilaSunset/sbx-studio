@@ -218,7 +218,7 @@ instructions: |
 | `sandbox.ephemeral` | логическое | ложь | Удалить песочницу после сессии |
 | `provider` | строка | из образа | Провайдер этой песочницы |
 | `launch.buildIfMissing` | логическое | истина | Собрать образ, если нет ни шаблона, ни тара |
-| `launch.openClient` | `browser`, `desktopApp`, `embedded`, `none` | `browser` | Клиент |
+| `launch.openClient` | `browser`, `desktopApp`, `embedded`, `terminal`, `none` | `browser` | Клиент: браузер, внешний терминал (0.1), приложение рабочего стола и встроенная вкладка — 0.2, не открывать |
 | `launch.desktopApp` | `exe`, `args[]`, `env{}` | — | Шаблон запуска клиента с подстановками адреса, пароля и имени |
 | `launch.workspaceLink` | логическое | истина | Связь `/home/agent/ws` с основной папкой |
 | `server.port` | целое | из образа | Порт сервера агента |

@@ -1,0 +1,30 @@
+Сравнение справки sbx
+старая: captures\0.55.2  новая: captures\0.56.0
+
+Команд только в старой: нет
+Команд только в новой: нет
+Справок без изменений (по разобранным полям): 105
+Справок с изменениями: 6
+version --json: набор ключей СОВПАДАЕТ (old=['client', 'client.version', 'client.revision', 'client.build_id', 'server', 'server.state', 'server.version', 'server.revision', 'server.build_id', 'server.api_version'])
+
+== kit-add--help
+   описание: изменилось
+
+== mcp-add--help
+   флаги добавлены: ['--sandbox-identity-headers'] удалены: []
+   описание: изменилось
+
+== rm--help
+   описание: изменилось
+
+== sbx
+   подкоманды добавлены: ['schedule'] удалены: []
+   группы подкоманд изменились: old={'attach': 'Sandbox Commands:', 'cp': 'Sandbox Commands:', 'create': 'Sandbox Commands:', 'exec': 'Sandbox Commands:', 'inspect': 'Sandbox Commands:', 'ls': 'Sandbox Commands:', 'move': 'Sandbox Commands:', 'port': 'Sandbox Commands:', 'prune': 'Sandbox Commands:', 'rm': 'Sandbox Commands:', 'run': 'Sandbox Commands:', 'stop': 'Sandbox Commands:', 'ttl': 'Sandbox Commands:', 'daemon': 'Management Commands:', 'df': 'Management Commands:', 'diagnose': 'Management Commands:', 'mcp': 'Management Commands:', 'policy': 'Management Commands:', 'reset': 'Management Commands:', 'secret': 'Management Commands:', 'settings': 'Management Commands:', 'template': 'Management Commands:', 'tui': 'Management Commands:', 'volume': 'Management Commands:', 'env': 'Experimental Commands:', 'kit': 'Experimental Commands:', 'setup': 'Experimental Commands:', 'skills': 'Experimental Commands:', 'completion': 'Other Commands:', 'help': 'Other Commands:', 'login': 'Other Commands:', 'logout': 'Other Commands:', 'version': 'Other Commands:'} new={'attach': 'Sandbox Commands:', 'cp': 'Sandbox Commands:', 'create': 'Sandbox Commands:', 'exec': 'Sandbox Commands:', 'inspect': 'Sandbox Commands:', 'ls': 'Sandbox Commands:', 'move': 'Sandbox Commands:', 'port': 'Sandbox Commands:', 'prune': 'Sandbox Commands:', 'rm': 'Sandbox Commands:', 'run': 'Sandbox Commands:', 'stop': 'Sandbox Commands:', 'ttl': 'Sandbox Commands:', 'daemon': 'Management Commands:', 'df': 'Management Commands:', 'diagnose': 'Management Commands:', 'mcp': 'Management Commands:', 'policy': 'Management Commands:', 'reset': 'Management Commands:', 'schedule': 'Management Commands:', 'secret': 'Management Commands:', 'settings': 'Management Commands:', 'template': 'Management Commands:', 'tui': 'Management Commands:', 'volume': 'Management Commands:', 'env': 'Experimental Commands:', 'kit': 'Experimental Commands:', 'setup': 'Experimental Commands:', 'skills': 'Experimental Commands:', 'completion': 'Other Commands:', 'help': 'Other Commands:', 'login': 'Other Commands:', 'logout': 'Other Commands:', 'version': 'Other Commands:'}
+
+== volume-ls--help
+   флаги добавлены: ['--sandbox'] удалены: []
+
+== volume-rm--help
+   usage: old=['  sbx volume rm NAME [flags]'] new=['  sbx volume rm NAME [NAME...] [flags]']
+   описание: изменилось
+

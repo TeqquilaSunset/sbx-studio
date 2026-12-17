@@ -17,6 +17,7 @@ from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.platform.terminal import TerminalWindow
 from sbx_studio.profiles.models import (
     CredentialRef,
     OpenClient,
@@ -32,6 +33,7 @@ from sbx_studio.profiles.models import (
 )
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
+from sbx_studio.sandboxes.terminal import TerminalSession
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import (
     CustomSecretInfo,
@@ -508,6 +510,7 @@ def make_service(
     library: LibraryService | None = None,
     opener: Callable[[str], object] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    terminal_opener: Callable[[str, TerminalSession], TerminalWindow] | None = None,
 ) -> tuple[LaunchService, OperationEngine, ProfileService, ProfileStore]:
     engine = make_engine(tmp_path)
     store = ProfileStore(tmp_path / "data")
@@ -525,6 +528,7 @@ def make_service(
         library=library if library is not None else make_library(tmp_path),
         opener=opener if opener is not None else (lambda _url: True),
         transport=transport,
+        terminal_opener=terminal_opener,
     )
     return service, engine, profiles, store
 

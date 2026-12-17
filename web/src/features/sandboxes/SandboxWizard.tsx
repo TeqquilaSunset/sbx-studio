@@ -572,7 +572,9 @@ export function SandboxWizard() {
                       <Input
                         mono
                         autoComplete="off"
-                        placeholder={t('wizard.folders.pathPlaceholder')}
+                        placeholder={t(
+                          'wizard.folders.additionalPathPlaceholder',
+                        )}
                         value={row.path}
                         disabled={submitting}
                         onChange={(event) =>

@@ -43,6 +43,7 @@ from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
 from sbx_studio.platform.processes import OutputCallback
+from sbx_studio.platform.terminal import TerminalError
 from sbx_studio.render.ports import GroupSource, ProviderSource
 from sbx_studio.render.render import opencode_config
 from sbx_studio.sandboxes import ports as sandbox_ports
@@ -52,6 +53,7 @@ from sbx_studio.sandboxes.ports import (
     first_busy_port,
     port_busy_error,
 )
+from sbx_studio.sandboxes.terminal import TerminalSession
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import sandbox_name_problem
 from sbx_studio.sbx.models import PolicyRules
@@ -881,17 +883,48 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
     # --- open -------------------------------------------------------------
+    client_kind = str(profile.launch.open_client)
     if profile.sandbox.mode == "none":
         ctx.step("open", _title("open"), StepStatus.SKIPPED)
-    elif profile.sandbox.mode == "terminal":
-        ctx.step(
-            "open",
-            _title("open"),
-            StepStatus.SKIPPED,
-            detail={"client": "terminal", "pending": True},
-        )
+    elif profile.sandbox.mode == "terminal" or client_kind == "terminal":
+        # Образ с OpenCode открывает интерфейс агента; иначе — сеанс агента
+        # песочницы (для песочниц приложения с агентом shell это оболочка).
+        session: TerminalSession = "opencode" if image.agent.kind == "opencode" else "agent"
+        ctx.step("open", _title("open"), StepStatus.RUNNING)
+        try:
+            primary = profile.sandbox.workspaces.primary
+            cwd = Path(primary) if primary else None
+            window = await asyncio.to_thread(service.open_terminal, name, session, cwd=cwd)
+        except TerminalError as error:
+            ctx.step("open", _title("open"), StepStatus.FAILED)
+            raise CodeError(
+                ErrorBody(
+                    code="launch.terminal_failed",
+                    params={"name": name, "session": session},
+                    technical=error.technical,
+                    hints=["launch.hint.terminal_command"],
+                )
+            ) from error
+        if window is None:
+            await ctx.log(
+                "terminal is not opened: sandbox CLI is unavailable in this mode",
+                level=LogLevel.WARNING,
+            )
+            ctx.step(
+                "open",
+                _title("open"),
+                StepStatus.SKIPPED,
+                detail={"client": "terminal", "reason": "demo"},
+            )
+        else:
+            await ctx.log(f"terminal opened in a new window ({window.kind})")
+            ctx.step(
+                "open",
+                _title("open"),
+                StepStatus.SUCCEEDED,
+                detail={"client": "terminal", "kind": window.kind, "session": session},
+            )
     else:
-        client_kind = str(profile.launch.open_client)
         if client_kind == "browser":
             ctx.step("open", _title("open"), StepStatus.RUNNING)
             target_url = address or ""
@@ -918,13 +951,6 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                 _title("open"),
                 StepStatus.SKIPPED,
                 detail={"client": "none"},
-            )
-        elif client_kind == "terminal":
-            ctx.step(
-                "open",
-                _title("open"),
-                StepStatus.SKIPPED,
-                detail={"client": "terminal", "pending": True},
             )
         elif client_kind in ("desktop_app", "desktopApp", "embedded"):
             ctx.step(

@@ -12,6 +12,17 @@ from collections.abc import Mapping, Sequence
 
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
+from sbx_studio.sandboxes.files import (
+    AGENT_LOG_PATH,
+    DEFAULT_LOG_LINES,
+    MAX_LOG_LINES,
+    AgentLog,
+    SandboxDirListing,
+    listing_error,
+    normalize_sandbox_path,
+    parent_path,
+    parse_dir_listing,
+)
 from sbx_studio.sandboxes.operations import run_create, run_remove, run_start, run_stop
 from sbx_studio.sandboxes.ports import port_publish_spec, port_unpublish_spec
 from sbx_studio.sbx.client import SbxApi
@@ -156,6 +167,62 @@ class SandboxService:
             # Публикации с таким портом хоста нет — список остаётся прежним.
             return ports
         return client.unpublish_port(name, port_unpublish_spec(mapping))
+
+    # --- файлы и журнал агента (просмотр, синхронные вызовы CLI) --------------
+
+    def _require_running(self, name: str) -> None:
+        """Работающая песочница; иначе — ``sandbox.not_running`` с подсказкой запустить.
+
+        ``sbx exec`` над остановленной песочницей запускает её (справка 7.4), поэтому
+        остановленную службу не будит. Ошибки ``inspect`` идут выше как есть.
+        """
+        client = self.require_client()
+        info = client.inspect(name)
+        if info.state != "running":
+            raise CodeError(
+                ErrorBody(
+                    code="sandbox.not_running",
+                    params={"name": name, "state": info.state},
+                    hints=["sandbox.hint.start_first"],
+                )
+            )
+
+    def list_dir(self, name: str, path: str) -> SandboxDirListing:
+        """Содержимое папки песочницы; путь проверяется до вызова CLI."""
+        client = self.require_client()
+        self._require_running(name)
+        target = normalize_sandbox_path(path)
+        result = client.list_dir(name, target)
+        if result.exit_code == 0:
+            return SandboxDirListing(
+                sandbox=name,
+                path=target,
+                parent=parent_path(target),
+                entries=parse_dir_listing(target, result.stdout),
+            )
+        raise listing_error(target, result.stderr)
+
+    def agent_log(self, name: str, limit: int = DEFAULT_LOG_LINES) -> AgentLog:
+        """Хвост журнала сервера агента; пока файла нет — ``exists=False``."""
+        client = self.require_client()
+        limit = max(1, min(limit, MAX_LOG_LINES))
+        self._require_running(name)
+        result = client.read_file_tail(name, AGENT_LOG_PATH, limit)
+        if result.exit_code == 0:
+            return AgentLog(
+                sandbox=name,
+                path=AGENT_LOG_PATH,
+                exists=True,
+                lines=result.stdout.splitlines(),
+            )
+        if "No such file or directory" in result.stderr:
+            return AgentLog(sandbox=name, path=AGENT_LOG_PATH, exists=False, lines=[])
+        raise CodeError(
+            ErrorBody(
+                code="sandbox.agent_log.failed",
+                technical=result.stderr.strip(),
+            )
+        )
 
 
 __all__ = ["SandboxService"]

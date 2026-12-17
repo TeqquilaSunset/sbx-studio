@@ -60,7 +60,7 @@ describe('ProfileForm', () => {
     expect(mode).toHaveValue('server')
     expect(
       (mode as HTMLSelectElement).querySelector('option[value="terminal"]'),
-    ).toBeDisabled()
+    ).not.toBeDisabled()
 
     // Папка выбирается браузером каталогов
     await user.click(screen.getByRole('button', { name: 'Выбрать папку' }))
@@ -185,6 +185,45 @@ describe('ProfileForm', () => {
       image: 'opencode',
     })
     await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+  })
+
+  it('режим и клиент «Терминал с агентом» сохраняются в запросе', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const create = vi.spyOn(api, 'createProfile').mockResolvedValue(base)
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    await user.type(screen.getByLabelText('Идентификатор'), 'term-profile')
+    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+
+    const mode = screen.getByLabelText('Режим')
+    await user.selectOptions(mode, 'terminal')
+    expect(mode).toHaveValue('terminal')
+
+    const openClient = screen.getByLabelText('Открыть клиента')
+    expect(
+      (openClient as HTMLSelectElement).querySelector(
+        'option[value="terminal"]',
+      ),
+    ).not.toBeDisabled()
+    await user.selectOptions(openClient, 'terminal')
+    expect(openClient).toHaveValue('terminal')
+    expect(
+      screen.getByText(
+        'После готовности сервера открывается внешнее окно терминала с агентом.',
+      ),
+    ).toBeInTheDocument()
+
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    const request = create.mock.calls[0]?.[0] as ProfileRequest
+    expect(request).toMatchObject({
+      sandbox: { mode: 'terminal' },
+      launch: { openClient: 'terminal' },
+    })
   })
 
   it('без провайдеров выбор выключен с пояснением', async () => {

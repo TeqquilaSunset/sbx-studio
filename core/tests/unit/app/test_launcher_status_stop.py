@@ -46,6 +46,18 @@ def _wait_running(tmp_path: Path, timeout: float = 10.0) -> launcher.InstanceInf
     raise AssertionError("fake core did not become ready in time")
 
 
+def _wait_exited(pid: int, timeout: float = 10.0) -> None:
+    """Ждёт исчезновения процесса: после ответа на остановку ядро закрывает слушатель
+    и завершается ещё несколько миллисекунд — на медленном компьютере конвейера
+    процесс успевает быть живым сразу после ``launcher.stop``."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not launcher.is_process_alive(pid):
+            return
+        time.sleep(0.05)
+    raise AssertionError(f"process {pid} did not exit in time")
+
+
 def _kill(pid: int) -> None:
     """Убирает дерево процессов: трамплин venv порождает реальный Python потомком.
 
@@ -119,7 +131,7 @@ def test_stop_stops_running_instance(tmp_path: Path) -> None:
         assert result.running_before is True
         assert result.exit_requested is True
         assert result.stopped is True
-        assert not launcher.is_process_alive(process.pid)
+        _wait_exited(process.pid)
         # Повторная остановка: экземпляра больше нет, ошибки нет.
         again = launcher.stop(data_dir=tmp_path)
         assert again.running_before is False

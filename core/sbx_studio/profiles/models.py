@@ -24,7 +24,7 @@ PROFILE_ID_RE = re.compile(PROFILE_ID_PATTERN)
 
 type SandboxMode = Literal["server", "terminal", "none"]
 type SkillsMode = Literal["off", "readonly", "readwrite"]
-type OpenClient = Literal["browser", "desktop_app", "desktopApp", "embedded", "none"]
+type OpenClient = Literal["browser", "desktop_app", "desktopApp", "embedded", "terminal", "none"]
 type CredentialRef = Literal["keyring", "memory", "file"]
 type PasswordSource = Literal["keyring", "memory", "file"]
 

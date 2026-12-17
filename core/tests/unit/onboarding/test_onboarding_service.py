@@ -74,7 +74,7 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
         "path": None,
         "clientVersion": "v0.56.0",
         "verified": True,
-        "verifiedRange": "0.55.2-0.56.0",
+        "verifiedRange": "0.55.2-0.57.0",
     }
     assert by_id["install"].data is True
     assert by_id["login"].data == "authenticated"

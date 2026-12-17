@@ -1,0 +1,45 @@
+EXPERIMENTAL: this command may change or be removed in future releases.
+
+Description:
+  Print the SLSA provenance attestation attached to an OCI kit.
+
+  Provenance is attached by `sbx kit push` as an OCI referrer of the kit
+  manifest. It records the kit's content digests, the sandbox image its spec
+  declares, and the source git commit the kit was pushed from.
+
+  Provenance pushed without --sign is unsigned: it is printed but marked
+  UNSIGNED, because anyone with push access to the repository could have
+  written it. To verify a signed attestation, pass --key for a key-based
+  signature, or --certificate-identity (or --certificate-identity-regexp)
+  together with --certificate-oidc-issuer (or its regexp form) for a keyless
+  one; only attestations that verify and whose subject matches the kit's own
+  digest are reported as VERIFIED.
+
+Usage:
+  sbx kit provenance REFERENCE [flags]
+
+Examples:
+  # Show provenance (unsigned attestations are printed as-is)
+  sbx kit provenance ghcr.io/org/my-kit:1.0
+
+  # Verify a signed attestation before printing it
+  sbx kit provenance \
+    --certificate-identity user@example.com \
+    --certificate-oidc-issuer https://accounts.google.com \
+    ghcr.io/org/my-kit:1.0
+
+Flags:
+      --certificate-identity string             Exact keyless signer identity (certificate SAN)
+      --certificate-identity-regexp string      Keyless signer identity regexp (certificate SAN)
+      --certificate-oidc-issuer string          Exact keyless OIDC issuer
+      --certificate-oidc-issuer-regexp string   Keyless OIDC issuer regexp
+      --format string                           Output format: table, json or yaml
+  -h, --help                                    help for provenance
+      --insecure-ignore-tlog                    Do not require a Rekor transparency-log entry (for private keyless signatures)
+      --json                                    Output in JSON format
+      --key string                              Public key for key-based verification (PEM)
+
+Global Flags:
+      --cloud      Dispatch to Docker Cloud Sandboxes API instead of local sandboxd (supported by a growing set of verbs — run 'sbx --cloud --help' for the current list)
+  -D, --debug      Enable debug logging
+      --no-input   Never prompt; commands that need an answer fail with the command to run instead

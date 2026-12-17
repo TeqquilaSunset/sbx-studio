@@ -88,7 +88,7 @@ def test_health_model_and_check_ids(tmp_path: Path) -> None:
     assert body["cached"] is False
     assert body["sbx"]["found"] is True
     assert body["sbx"]["clientVersion"] == "v0.56.0"
-    assert body["sbx"]["verifiedRange"] == "0.55.2-0.56.0"
+    assert body["sbx"]["verifiedRange"] == "0.55.2-0.57.0"
     ids = [check["id"] for check in body["checks"]]
     assert len(ids) == 21
     assert ids[0] == "sbx-path" and ids[-1] == "stores"
