@@ -34,8 +34,15 @@ def test_missing_fields_mean_not_started_and_all_pending() -> None:
     assert state.started is False
     assert state.completed is False
     assert state.completed_at is None
-    assert [state.steps[step].status for step in ONBOARDING_STEPS] == ["pending"] * 7
+    assert [state.steps[step].status for step in ONBOARDING_STEPS] == ["pending"] * len(
+        ONBOARDING_STEPS
+    )
     assert next_step(state) == "sbx"
+
+
+def test_ssh_step_comes_after_login() -> None:
+    assert "ssh" in ONBOARDING_STEPS
+    assert ONBOARDING_STEPS.index("ssh") == ONBOARDING_STEPS.index("login") + 1
 
 
 def test_parse_tolerates_partial_and_foreign_values() -> None:
