@@ -25,6 +25,13 @@ from sbx_studio.profiles.models import (
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shell.shortcuts import (
+    ShortcutCreateBody,
+    ShortcutInfo,
+    ShortcutLocation,
+    ShortcutService,
+    profiles_title_lookup,
+)
 
 STATUS_BY_CODE: dict[str, int] = {
     "profile.already_exists": 409,
@@ -32,6 +39,9 @@ STATUS_BY_CODE: dict[str, int] = {
     "profile.id_invalid": 400,
     "profile.not_found": 404,
     "profile.password_missing": 404,
+    "shortcut.unsupported_platform": 409,
+    "shortcut.requires_desktop_app": 409,
+    "shortcut.create_failed": 409,
 }
 
 
@@ -71,8 +81,20 @@ def _profile_from_body(profile_id: str, request: ProfileRequest) -> Profile:
     return Profile.model_validate(data)
 
 
-def build_profiles_router(service: ProfileService) -> APIRouter:
+def build_profiles_router(
+    service: ProfileService,
+    shortcuts: ShortcutService | None = None,
+) -> APIRouter:
     """Роутер профилей; зависимости переданы готовыми - логики в api нет."""
+    shortcut_service = (
+        shortcuts
+        if shortcuts is not None
+        else ShortcutService(
+            desktop_executable=None,
+            desktop_args=[],
+            profile_title=profiles_title_lookup(service),
+        )
+    )
     router = APIRouter()
 
     @router.get("/profiles", response_model=list[ProfileView])
@@ -129,12 +151,28 @@ def build_profiles_router(service: ProfileService) -> APIRouter:
             call_service, lambda: service.replace_password(profile_id, value)
         )
 
+    @router.post("/profiles/{profile_id}/shortcut", status_code=201, response_model=ShortcutInfo)
+    async def create_profile_shortcut(profile_id: str, request: ShortcutCreateBody) -> ShortcutInfo:
+        return await asyncio.to_thread(
+            call_service,
+            lambda: shortcut_service.create(profile_id, request.location),
+        )
+
+    @router.delete("/profiles/{profile_id}/shortcut", status_code=204)
+    async def delete_profile_shortcut(profile_id: str, location: ShortcutLocation) -> None:
+        await asyncio.to_thread(call_service, lambda: shortcut_service.delete(profile_id, location))
+
+    @router.get("/profiles/{profile_id}/shortcuts", response_model=list[ShortcutInfo])
+    async def list_profile_shortcuts(profile_id: str) -> list[ShortcutInfo]:
+        return await asyncio.to_thread(call_service, lambda: shortcut_service.list(profile_id))
+
     return router
 
 
 __all__ = [
     "STATUS_BY_CODE",
     "PasswordReplaceBody",
+    "ShortcutCreateBody",
     "build_profiles_router",
     "call_service",
     "translate_error",
