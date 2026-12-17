@@ -26,7 +26,6 @@ REPEATABLE_TYPES = (
     "image.export",
     "template.load",
     "template.remove",
-    "sandbox.create",
     "sandbox.start",
     "sandbox.stop",
     "sandbox.remove",

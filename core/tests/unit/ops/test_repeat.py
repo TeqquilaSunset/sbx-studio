@@ -63,6 +63,18 @@ def test_operation_without_params_is_not_repeatable() -> None:
     assert body.hints == ["operation.hint.not_repeatable"]
 
 
+def test_sandbox_create_without_params_is_not_repeatable() -> None:
+    registry = RepeatRegistry()
+
+    with pytest.raises(CodeError) as raised:
+        registry.repeat(_operation("sandbox.create", params=None))
+
+    body = raised.value.body
+    assert body.code == "operation.not_repeatable"
+    assert body.params == {"type": "sandbox.create"}
+    assert body.hints == ["operation.hint.not_repeatable"]
+
+
 def test_unregistered_type_is_not_repeatable() -> None:
     registry = RepeatRegistry()
 

@@ -155,16 +155,7 @@ def test_sandbox_service_submits_params(tmp_path: Path) -> None:
         publish=("8080:80",),
     )
     assert engine.calls[-1]["type"] == "sandbox.create"
-    assert engine.calls[-1]["params"] == {
-        "name": "demo",
-        "template": "docker.io/library/demo:1.0",
-        "agent": "opencode",
-        "workspaces": ["/a", "/b"],
-        "env": {"K": "V"},
-        "cpus": 2,
-        "memory": "4g",
-        "publish": ["8080:80"],
-    }
+    assert engine.calls[-1]["params"] is None
 
     service.submit_start("demo")
     assert engine.calls[-1]["type"] == "sandbox.start"
