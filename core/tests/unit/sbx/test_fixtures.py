@@ -41,6 +41,11 @@ def test_repository_records_are_loadable() -> None:
     assert version.version == "v0.56.0"
     assert version.exit_code == 0
     assert "client" in version.stdout
+    # При двух базовых записях с одними аргументами берётся основная (короче имя).
+    skills = store.find(["skills", "ls", "--format", "json"])
+    assert skills is not None
+    assert skills.source.name == "skills-ls.json"
+    assert "pdf" in skills.stdout
 
 
 def test_load_record_reads_all_fields() -> None:

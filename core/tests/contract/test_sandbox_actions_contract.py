@@ -107,6 +107,7 @@ class StubClient:
         cpus: int | None = None,
         memory: str | None = None,
         publish: Sequence[str] = (),
+        skills: str | None = None,
         on_output: Any = None,
     ) -> SandboxInfo:
         self.create_calls.append(
@@ -119,6 +120,7 @@ class StubClient:
                 "cpus": cpus,
                 "memory": memory,
                 "publish": list(publish),
+                "skills": skills,
             }
         )
         if on_output is not None:
@@ -295,6 +297,7 @@ def test_create_returns_202_and_env_secret_not_in_log(tmp_path: Path) -> None:
                 "cpus": 2,
                 "memory": "1g",
                 "publish": ["127.0.0.1:14096:4096/tcp"],
+                "skills": None,
             }
         ]
         log = h.engine.logs.read_text(body["id"])
@@ -500,3 +503,25 @@ def test_publish_port_cli_error_is_error_body(tmp_path: Path) -> None:
         error = response.json()["error"]
         assert error["code"] == "sbx.command_failed"
         assert "already in use" in error["output"]
+
+
+def test_create_passes_skills_mode(tmp_path: Path) -> None:
+    with Harness(tmp_path) as h:
+        response = h.http.post(
+            f"{PREFIX}/sandboxes",
+            json={"name": "demo", "skills": "readwrite"},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert response.status_code == 202
+        done = wait_operation(h, response.json()["id"])
+        assert done.status.value == "succeeded"
+        assert h.stub is not None
+        assert h.stub.create_calls[-1]["skills"] == "readwrite"
+
+        invalid = h.http.post(
+            f"{PREFIX}/sandboxes",
+            json={"name": "other", "skills": "all"},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert invalid.status_code == 400
+        assert invalid.json()["error"]["code"] == "request.invalid"

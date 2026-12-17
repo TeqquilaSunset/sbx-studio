@@ -50,6 +50,7 @@ def test_create_args_order_and_repeated_flags() -> None:
         cpus=2,
         memory="1g",
         publish=["127.0.0.1:14096:4096/tcp", "127.0.0.1:8080:80/udp"],
+        skills="readwrite",
     )
 
     assert args == [
@@ -72,6 +73,8 @@ def test_create_args_order_and_repeated_flags() -> None:
         "127.0.0.1:14096:4096/tcp",
         "-p",
         "127.0.0.1:8080:80/udp",
+        "--skills",
+        "readwrite",
         "shell",
         "C:/work/one",
         "C:/work/two",
@@ -86,6 +89,14 @@ def test_create_args_without_template_has_no_pull_and_default_agent() -> None:
         "demo",
         "opencode",
         "C:/work",
+    ]
+    assert create_sandbox_args("demo", skills="off") == [
+        "create",
+        "--name",
+        "demo",
+        "--skills",
+        "off",
+        "shell",
     ]
 
 
