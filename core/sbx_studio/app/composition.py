@@ -61,6 +61,7 @@ from sbx_studio.app.render_ports import (
 from sbx_studio.app.sandboxes_part import build_sandboxes_part
 from sbx_studio.app.secrets_part import build_secrets_part
 from sbx_studio.app.state import AppState
+from sbx_studio.app.volumes_part import build_volumes_part
 from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.events.bus import EventBus
 from sbx_studio.events.polling import SubscriptionPoller
@@ -435,6 +436,9 @@ def compose(
     # Часть «Ключи» (пакет 2.7): список, запись и удаление пользовательских ключей.
     secrets = build_secrets_part(client, engine=engine)
 
+    # Часть «Тома» (пакет 3.7, FR-VOL-01…03): список, карточка и удаление.
+    volumes = build_volumes_part(client)
+
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
     network = build_network_part(
         client=client,
@@ -586,6 +590,7 @@ def compose(
             certificates.router,
             environment.router,
             secrets.router,
+            volumes.router,
             network.router,
             onboarding.router,
             pipeline.router,
@@ -723,6 +728,7 @@ def _versioned_routers(
     certificates: APIRouter,
     environment: APIRouter,
     secrets: APIRouter,
+    volumes: APIRouter,
     network: APIRouter,
     onboarding: APIRouter,
     pipeline: APIRouter,
@@ -756,6 +762,8 @@ def _versioned_routers(
     versioned.include_router(certificates, prefix=API_VERSION_PREFIX)
     versioned.include_router(environment, prefix=API_VERSION_PREFIX)
     versioned.include_router(secrets, prefix=API_VERSION_PREFIX)
+    # Часть «Тома»: список, карточка и удаление постоянных томов.
+    versioned.include_router(volumes, prefix=API_VERSION_PREFIX)
     versioned.include_router(network, prefix=API_VERSION_PREFIX)
     versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
 

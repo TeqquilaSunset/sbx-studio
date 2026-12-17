@@ -74,6 +74,12 @@ class _StubClient:
     def set_custom_secret(self, spec: Any, value: str, *, on_output: Any = None) -> list[Any]:
         raise NotImplementedError
 
+    def list_volumes(self, sandbox: str | None = None, *, on_output: Any = None) -> list[Any]:
+        raise NotImplementedError
+
+    def remove_volumes(self, names: Any, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
     def sandbox_env(self, sandbox: str, *, on_output: Any = None) -> list[tuple[str, str]]:
         raise NotImplementedError
 
