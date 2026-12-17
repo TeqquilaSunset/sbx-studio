@@ -7,9 +7,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import Sequence
+from pathlib import Path
+from typing import Any, cast
 
 from sbx_studio.platform.processes import (
     TIMEOUT_NORMAL_S,
@@ -80,6 +83,7 @@ def _is_daemon_unreachable(text: str) -> bool:
         "docker daemon is not running",
         "open //./pipe/docker_engine",
         "connection refused",
+        "cannot load builder",
     )
     return any(marker in lower for marker in markers)
 
@@ -93,6 +97,11 @@ def _is_missing_builder(text: str) -> bool:
         "unknown builder",
     )
     return any(marker in lower for marker in markers)
+
+
+def _is_history_not_found(text: str) -> bool:
+    lower = text.lower()
+    return "not found" in lower or "no such" in lower
 
 
 def _classify_failure(result: ProcessResult) -> str:
@@ -280,6 +289,122 @@ class BuilderManager:
                 code=code,
                 params=params,
                 technical=f"docker buildx rm failed: exit={result.exit_code}",
+            )
+        )
+
+    # --- история сборок (T-3.5.4, FR-IMG-18) --------------------------------
+
+    def history_ls(self) -> list[dict[str, Any]]:
+        """Список записей сборщика: по JSON-объекту в каждой строке вывода."""
+        result = self._history_run("ls", "--format", "json")
+        entries: list[dict[str, Any]] = []
+        for line in result.stdout.splitlines():
+            text = line.strip()
+            if not text:
+                continue
+            try:
+                item = json.loads(text)
+            except ValueError as error:
+                raise CodeError(
+                    ErrorBody(
+                        code="builder.inspect_failed",
+                        params={"reason": "parse"},
+                        technical=f"docker buildx history ls: malformed JSON line: {error}",
+                    )
+                ) from error
+            if not isinstance(item, dict):
+                raise CodeError(
+                    ErrorBody(
+                        code="builder.inspect_failed",
+                        params={"reason": "parse"},
+                        technical="docker buildx history ls: JSON line is not an object",
+                    )
+                )
+            entries.append(cast(dict[str, Any], item))
+        return entries
+
+    def history_inspect(self, ref: str) -> dict[str, Any]:
+        """Подробная запись сборщика по ссылке `ref`."""
+        result = self._history_run("inspect", "--format", "json", ref)
+        try:
+            payload = json.loads(result.stdout)
+        except ValueError as error:
+            raise CodeError(
+                ErrorBody(
+                    code="builder.inspect_failed",
+                    params={"reason": "parse"},
+                    technical=f"docker buildx history inspect: malformed JSON: {error}",
+                )
+            ) from error
+        if not isinstance(payload, dict):
+            raise CodeError(
+                ErrorBody(
+                    code="builder.inspect_failed",
+                    params={"reason": "parse"},
+                    technical="docker buildx history inspect: JSON is not an object",
+                )
+            )
+        return cast(dict[str, Any], payload)
+
+    def history_logs(self, ref: str) -> str:
+        """Журнал записи: Docker печатает его в stderr — объединяем оба потока."""
+        result = self._history_run("logs", ref)
+        return "\n".join(part for part in (result.stdout, result.stderr) if part)
+
+    def history_trace(self, ref: str) -> str:
+        """Трассировка OpenTelemetry записи в JSON."""
+        result = self._history_run("trace", ref)
+        return result.stdout
+
+    def history_export(self, ref: str, output: Path) -> None:
+        """Экспорт записи в файл `output`."""
+        self._history_run("export", "-o", str(output), ref)
+
+    def history_rm(self, ref: str) -> None:
+        """Удаление записи; несуществующая даёт причину `not_found` в ошибке."""
+        self._history_run("rm", ref)
+
+    def _history_run(self, command: str, *args: str) -> ProcessResult:
+        argv = [*self._executable, "buildx", "history", command, "--builder", self._name, *args]
+        try:
+            result = self._runner.run(argv, timeout=TIMEOUT_NORMAL_S)
+        except OSError as error:
+            logger.warning(
+                "docker buildx history %s failed to start: %s",
+                command,
+                type(error).__name__,
+            )
+            raise CodeError(
+                ErrorBody(
+                    code="builder.docker_missing",
+                    params={"reason": type(error).__name__},
+                    technical=(
+                        f"docker buildx history {command} failed to start: {type(error).__name__}"
+                    ),
+                )
+            ) from None
+        if _succeeded(result):
+            return result
+        text = _combined(result)
+        if result.timed_out or _is_daemon_unreachable(text):
+            params: Params = {"reason": "timeout"} if result.timed_out else {}
+            logger.warning("docker buildx history %s failed: builder is unavailable", command)
+            raise CodeError(
+                ErrorBody(
+                    code="builder.daemon_unreachable",
+                    params=params,
+                    technical=f"docker buildx history {command} failed: builder is unavailable",
+                )
+            )
+        params = {"exitCode": result.exit_code}
+        if _is_history_not_found(text):
+            params["reason"] = "not_found"
+        logger.warning("docker buildx history %s failed: exit=%s", command, result.exit_code)
+        raise CodeError(
+            ErrorBody(
+                code="builder.inspect_failed",
+                params=params,
+                technical=f"docker buildx history {command} failed: exit={result.exit_code}",
             )
         )
 

@@ -11,12 +11,33 @@ from __future__ import annotations
 import asyncio
 
 from fastapi import APIRouter
+from pydantic import Field
 
 from sbx_studio.api.errors import ApiError, not_found
+from sbx_studio.api.library import translate_error
 from sbx_studio.ops.models import Operation
 from sbx_studio.pipeline.models import BuildReport, PreflightReport
 from sbx_studio.pipeline.service import PipelineService
+from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError
+
+
+class BuildRequest(CamelModel):
+    """Необязательное тело POST /images/{id}/build: шаблон и подмены версий на сборку."""
+
+    template: bool = True
+    tool_overrides: dict[str, str] = Field(default_factory=dict)
+
+
+def _translate(error: CodeError) -> ApiError:
+    """Ошибка конвейера → ошибка API: нет клиента — 503, прочие — по таблице кодов."""
+    if error.body.code == "system.no_sbx":
+        return ApiError(
+            503,
+            "system.no_sbx",
+            technical=error.body.technical or "sbx client is unavailable",
+        )
+    return translate_error(error)
 
 
 def build_pipeline_router(service: PipelineService) -> APIRouter:
@@ -24,24 +45,23 @@ def build_pipeline_router(service: PipelineService) -> APIRouter:
     router = APIRouter()
 
     @router.post("/images/{image_id}/build", status_code=202, response_model=Operation)
-    async def build_image(image_id: str) -> Operation:
-        """Подать операцию `image.build` (конвейер сборки образа)."""
+    async def build_image(image_id: str, request: BuildRequest | None = None) -> Operation:
+        """Подать операцию `image.build` (с необязательными подменами и без шаблона)."""
+        options = request or BuildRequest()
         try:
-            return await service.submit_build(image_id)
+            return await service.submit_build(
+                image_id, template=options.template, tool_overrides=options.tool_overrides
+            )
         except CodeError as error:
-            if error.body.code == "system.no_sbx":
-                raise ApiError(
-                    503,
-                    "system.no_sbx",
-                    technical=error.body.technical or "sbx client is unavailable",
-                ) from error
-            if error.body.code == "render.image_not_found":
-                raise not_found(
-                    error.body.code,
-                    params=dict(error.body.params),
-                    technical=error.body.technical,
-                ) from error
-            raise
+            raise _translate(error) from error
+
+    @router.post("/images/{image_id}/check", status_code=202, response_model=Operation)
+    async def check_image(image_id: str) -> Operation:
+        """Подать операцию `image.check` — повтор проверок по сохранённому шаблону."""
+        try:
+            return await service.submit_check(image_id)
+        except CodeError as error:
+            raise _translate(error) from error
 
     @router.get("/images/{image_id}/report", response_model=BuildReport)
     async def read_report(image_id: str) -> BuildReport:
@@ -57,15 +77,9 @@ def build_pipeline_router(service: PipelineService) -> APIRouter:
         try:
             return await asyncio.to_thread(service.preflight, image_id)
         except CodeError as error:
-            if error.body.code == "render.image_not_found":
-                raise not_found(
-                    error.body.code,
-                    params=dict(error.body.params),
-                    technical=error.body.technical,
-                ) from error
-            raise
+            raise _translate(error) from error
 
     return router
 
 
-__all__ = ["build_pipeline_router"]
+__all__ = ["BuildRequest", "build_pipeline_router"]

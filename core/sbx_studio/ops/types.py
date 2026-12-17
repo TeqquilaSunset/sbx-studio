@@ -88,6 +88,7 @@ def default_registry() -> OperationTypeRegistry:
     add("image.render", queue_class="render", implemented=True)
     add("image.validate", implemented=True)
     add("image.build", queue_class="build", implemented=True)
+    add("image.check", queue_class="build", implemented=True)
     add("image.export", implemented=True)
     # Шаблоны: одна операция с шаблонами одновременно.
     add("template.load", queue_class="template", implemented=True)
@@ -97,6 +98,7 @@ def default_registry() -> OperationTypeRegistry:
     add("sandbox.start", queue_prefix="sandbox", implemented=True)
     add("sandbox.stop", queue_prefix="sandbox", implemented=True)
     add("sandbox.remove", queue_prefix="sandbox", implemented=True)
+    add("sandbox.cleanup", queue_prefix="sandbox", implemented=True)
     add("profile.launch", queue_prefix="sandbox", implemented=True)
     add("state.backup", queue_prefix="sandbox")
     add("state.restore", queue_prefix="sandbox")

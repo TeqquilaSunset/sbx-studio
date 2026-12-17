@@ -30,13 +30,20 @@ from sbx_studio.shared.problems import CodeError, Issue
 STATUS_BY_CODE: dict[str, int] = {
     "browse.access_denied": 403,
     "browse.not_found": 404,
+    "build.destination_invalid": 409,
+    "build.history_failed": 409,
+    "build.not_found": 404,
     "file.invalid": 400,
     "file.kind_invalid": 400,
     "file.not_found": 404,
     "file.not_text": 400,
     "file.unreadable": 400,
     "group.name_invalid": 400,
+    "image.already_exists": 409,
+    "image.delete_failed": 409,
+    "image.in_use": 409,
     "image.name_invalid": 400,
+    "image.rename_failed": 409,
     "library.already_attached": 409,
     "library.already_exists": 409,
     "library.file_changed": 409,
@@ -51,7 +58,9 @@ STATUS_BY_CODE: dict[str, int] = {
     "library.path_invalid": 400,
     "library.validation_failed": 400,
     "network.group_in_use": 409,
+    "pipeline.override_invalid": 400,
     "provider.name_invalid": 400,
+    "render.image_not_found": 404,
     "store.name_invalid": 400,
     "yaml.unsupported": 409,
 }
@@ -120,6 +129,14 @@ class ValidateOut(CamelModel):
     ok: bool
     issues: list[Issue]
     warnings: list[Issue] = Field(default_factory=list)
+
+
+class SourcePutRequest(CamelModel):
+    """Тело PUT исходника: путь файла, текст и хеш файла, на котором основана правка."""
+
+    path: str = Field(min_length=1)
+    content: str
+    base_hash: str | None = Field(default=None, alias="baseHash")
 
 
 class DocumentEnvelope(CamelModel):
@@ -225,6 +242,13 @@ def build_library_router(
 
         return await asyncio.to_thread(call_service, action)
 
+    @router.put("/library/files/source")
+    async def write_library_file_source(request: SourcePutRequest) -> SourceFile:
+        def action() -> SourceFile:
+            return service.current().write_source(request.path, request.content, request.base_hash)
+
+        return await asyncio.to_thread(call_service, action)
+
     @router.post(
         "/library/validate", response_model=ValidateOut, response_model_exclude_defaults=True
     )
@@ -262,6 +286,7 @@ __all__ = [
     "STATUS_BY_CODE",
     "DocumentEnvelope",
     "LibraryOut",
+    "SourcePutRequest",
     "ValidateOut",
     "build_library_router",
     "call_service",

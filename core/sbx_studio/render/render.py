@@ -15,7 +15,6 @@ docker/sandbox-kit-spec. Сборочная песочница сети не и�
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import re
@@ -39,6 +38,8 @@ from sbx_studio.catalogs.models import (
 )
 from sbx_studio.library.models import Image
 from sbx_studio.render.ports import AssetRef, CertificateSource, GroupSource, ProviderSource
+from sbx_studio.render.sources import hash_model as _hash_model
+from sbx_studio.render.sources import source_inputs
 from sbx_studio.render.versions import (
     asset_map,
     asset_ref,
@@ -49,6 +50,7 @@ from sbx_studio.render.versions import (
     substitute,
     substitution_context,
     validate_params,
+    version_param_name,
 )
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
@@ -301,17 +303,20 @@ def render_image(
     ]
     deny = _sorted_hosts(image.network.deny)
 
+    sources = source_inputs(
+        image=image, groups=groups, provider=provider, certificates=certificates
+    )
     inputs: dict[str, str] = {
-        "image": _hash_model(image),
+        "image": sources.image,
         "catalog": _hash_model(catalog),
         "arch": arch.value,
     }
-    for group in groups:
-        inputs[f"group.{group.name}"] = _hash_model(group.model)
-    if provider is not None:
-        inputs["provider"] = _hash_model(provider.model)
-    for certificate in certificates:
-        inputs[f"certificate.{certificate.name}"] = certificate.sha256
+    for group_name, group_hash in sources.groups.items():
+        inputs[f"group.{group_name}"] = group_hash
+    if sources.provider is not None:
+        inputs["provider"] = sources.provider["sha256"]
+    for certificate_name, certificate_hash in sources.certificates.items():
+        inputs[f"certificate.{certificate_name}"] = certificate_hash
 
     files: dict[str, str] = {
         KIT_DESCRIPTOR_NAME: _kit_yaml(name, image, layers, allow, deny),
@@ -456,6 +461,11 @@ def _tool_release(
                 technical=f"release {pinned} for {record.id} needs live release metadata",
             )
         )
+    if record.version_kind is VersionKind.RELEASE_TABLE:
+        param_name = version_param_name(record)
+        chosen = params.get(param_name) if param_name is not None else None
+        if isinstance(chosen, str):
+            return select_release(record.releases, chosen, what=f"tool {record.id}")
     return select_release(record.releases, None, what=f"tool {record.id}")
 
 
@@ -533,13 +543,6 @@ def _sorted_hosts(hosts: list[str]) -> list[str]:
 def _env_lines(env: dict[str, str]) -> list[str]:
     """Строки ENV; ключи сортированы (10.8, п.2)."""
     return [f'ENV {key}="{value}"' for key, value in sorted(env.items())]
-
-
-def _hash_model(model: Any) -> str:
-    """Хеш разобранной модели: канонический JSON без пробелов, ключи отсортированы."""
-    payload = model.model_dump(mode="json", by_alias=True)
-    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _yaml() -> YAML:

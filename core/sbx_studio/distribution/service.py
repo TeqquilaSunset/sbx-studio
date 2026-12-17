@@ -188,6 +188,43 @@ class DistributionService:
             )
         return views
 
+    def templates_using_image(self, name: str, version: str) -> list[str]:
+        """Ссылки шаблонов хранилища для образа `name:version`; без клиента — пусто."""
+        client = self._client
+        if client is None:
+            return []
+        try:
+            templates = client.list_all_templates()
+        except (SbxError, OSError):
+            return []
+        return sorted(
+            {
+                template_reference(template.repository, template.tag)
+                for template in templates
+                if template_uses_image(template, name, version)
+            }
+        )
+
+    def sandboxes_using_image(self, name: str, version: str) -> list[str]:
+        """Имена песочниц, созданных из шаблонов образа; без клиента — пусто."""
+        client = self._client
+        if client is None:
+            return []
+        try:
+            templates = client.list_all_templates()
+        except (SbxError, OSError):
+            return []
+        matching = [
+            template for template in templates if template_uses_image(template, name, version)
+        ]
+        if not matching:
+            return []
+        names: set[str] = set()
+        for sandbox_name, info in self._sandbox_infos(client):
+            if any(sandbox_uses_template(info, template) for template in matching):
+                names.add(info.name or sandbox_name)
+        return sorted(names)
+
     def tars(self) -> list[TarView]:
         """Тары в каталоге текущей библиотеки: размер, дата, сумма, паспорт, шаблон."""
         bound = self._library.current()

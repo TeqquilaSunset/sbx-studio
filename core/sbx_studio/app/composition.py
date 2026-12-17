@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -44,6 +44,7 @@ from sbx_studio.app.demo import (
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.environment_part import build_environment_part
+from sbx_studio.app.image_actions_part import build_image_actions_part
 from sbx_studio.app.launch_part import build_launch_part
 from sbx_studio.app.logging_settings import listen_logging_settings
 from sbx_studio.app.login_part import build_login_part
@@ -70,6 +71,7 @@ from sbx_studio.events.bus import EventBus
 from sbx_studio.events.polling import SubscriptionPoller
 from sbx_studio.events.ws import EventsHub
 from sbx_studio.launch.service import LaunchService
+from sbx_studio.library.image_actions import ImageActions
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.watcher import LibraryChange
@@ -84,6 +86,7 @@ from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
+from sbx_studio.render.sources import SourceInputs
 from sbx_studio.sandboxes.service import SandboxService
 from sbx_studio.sbx import SbxError
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
@@ -267,8 +270,20 @@ class RenderGateway:
     def validate_image(self, name: str) -> list[Issue]:
         return self._service().validate_image(name)
 
-    async def run_in_operation(self, ctx: OperationContext, name: str) -> None:
-        await self._service().run_in_operation(ctx, name)
+    def source_inputs(self, name: str) -> SourceInputs:
+        return self._service().source_inputs(name)
+
+    def validate_tool_overrides(self, name: str, overrides: Mapping[str, str]) -> None:
+        self._service().validate_tool_overrides(name, overrides)
+
+    async def run_in_operation(
+        self,
+        ctx: OperationContext,
+        name: str,
+        *,
+        tool_overrides: Mapping[str, str] | None = None,
+    ) -> None:
+        await self._service().run_in_operation(ctx, name, tool_overrides=tool_overrides)
 
 
 @dataclass
@@ -504,6 +519,15 @@ def compose(
         ),
     )
 
+    # Часть «Действия с образом» (T-3.9.2…5): состояние, дублирование, переименование, удаление.
+    image_actions = build_image_actions_part(
+        state,
+        library=library,
+        render=render,
+        pipeline=pipeline.service,
+        distribution=dist.service,
+    )
+
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     providers = build_providers_part(engine=engine, client=client, library=library)
 
@@ -641,6 +665,8 @@ def compose(
             profiles.router,
             launch.router,
             providers.router,
+            image_actions.router,
+            image_actions.actions,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -865,6 +891,8 @@ def _versioned_routers(
     profiles: APIRouter,
     launch: APIRouter,
     providers: APIRouter,
+    image_actions_router: APIRouter,
+    image_actions: ImageActions,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
@@ -883,7 +911,9 @@ def _versioned_routers(
         build_library_router(library, render.submit_library_check), prefix=API_VERSION_PREFIX
     )
     versioned.include_router(build_network_router(library), prefix=API_VERSION_PREFIX)
-    versioned.include_router(build_images_router(library), prefix=API_VERSION_PREFIX)
+    # Состояние образов — раньше `/images/{image_id}`, иначе `states` попадёт в параметр.
+    versioned.include_router(image_actions_router, prefix=API_VERSION_PREFIX)
+    versioned.include_router(build_images_router(library, image_actions), prefix=API_VERSION_PREFIX)
     # Гейтвей привязывает службу рендера к текущей библиотеке и повторяет
     # поверхность `RenderOperations` — её же реализует сама служба рендера.
     versioned.include_router(build_render_router(render), prefix=API_VERSION_PREFIX)

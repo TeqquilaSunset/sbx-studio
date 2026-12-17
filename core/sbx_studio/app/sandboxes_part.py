@@ -42,7 +42,7 @@ def build_sandboxes_part(
     """Собирает роутер песочниц и службу действий поверх адаптера ``sbx``."""
     service = SandboxService(client, engine, settings)
     router = APIRouter()
-    router.include_router(build_sandboxes_router(client))
+    router.include_router(build_sandboxes_router(client, service))
     router.include_router(build_sandbox_actions_router(service))
     router.include_router(build_sandbox_terminal_router(service))
     router.include_router(build_sandbox_files_router(service))
