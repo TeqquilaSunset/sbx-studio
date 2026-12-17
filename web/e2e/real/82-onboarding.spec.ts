@@ -18,6 +18,7 @@ const STRINGS = {
       sbx: 'Проверка sbx',
       install: 'Установка',
       login: 'Вход в Docker',
+      ssh: 'SSH-доступ к песочницам',
       policy: 'Сетевая политика',
       telemetry: 'Телеметрия',
       library: 'Библиотека образов',
@@ -35,6 +36,7 @@ const STRINGS = {
       sbx: 'sbx check',
       install: 'Installation',
       login: 'Docker sign-in',
+      ssh: 'SSH access to sandboxes',
       policy: 'Network policy',
       telemetry: 'Telemetry',
       library: 'Image library',
@@ -57,7 +59,7 @@ test('мастер первого запуска: шаги, пропуск, за
   const nav = page.getByRole('navigation', { name: strings.stepsLabel })
   await expect(nav).toBeVisible()
   const stepButtons = nav.locator('[data-step-id]')
-  await expect(stepButtons).toHaveCount(7)
+  await expect(stepButtons).toHaveCount(8)
   for (const [id, label] of Object.entries(strings.steps)) {
     await expect(nav.locator(`[data-step-id="${id}"]`)).toContainText(label)
   }

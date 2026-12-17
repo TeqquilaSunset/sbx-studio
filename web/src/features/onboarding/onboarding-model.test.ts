@@ -14,6 +14,7 @@ import {
   initialStepId,
   nextStepId,
   readSbxData,
+  readSshData,
   readTelemetryData,
 } from './model'
 import {
@@ -70,13 +71,15 @@ describe('порядок шагов и nextStep', () => {
       'sbx',
       'install',
       'login',
+      'ssh',
       'policy',
       'telemetry',
       'library',
       'image',
     ])
     expect(initialStepId(current)).toBe('login')
-    expect(nextStepId(current, 'login')).toBe('policy')
+    expect(nextStepId(current, 'login')).toBe('ssh')
+    expect(nextStepId(current, 'ssh')).toBe('policy')
     expect(nextStepId(current, 'image')).toBeNull()
   })
 
@@ -105,6 +108,10 @@ describe('порядок шагов и nextStep', () => {
       canAdvance({ id: 'login', status: 'pending', data: 'authenticated' }),
     ).toBe(true)
     expect(
+      canAdvance({ id: 'ssh', status: 'pending', data: { configured: false } }),
+    ).toBe(true)
+    expect(canAdvance({ id: 'ssh', status: 'pending', data: null })).toBe(true)
+    expect(
       canAdvance({
         id: 'policy',
         status: 'pending',
@@ -132,6 +139,9 @@ describe('порядок шагов и nextStep', () => {
       true,
     )
     expect(readTelemetryData({ disabled: false })).toEqual({ disabled: false })
+    expect(readSshData({ configured: true })).toEqual({ configured: true })
+    expect(readSshData({ configured: false })).toEqual({ configured: false })
+    expect(readSshData(null)).toEqual({ configured: null })
   })
 })
 
