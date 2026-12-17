@@ -9,9 +9,12 @@ import type { Client } from 'openapi-fetch'
 import { ApiError } from '../errors'
 import type {
   AgentLog,
+  CleanupItem,
+  CleanupPreview,
   Operation,
   PortCheck,
   PortMapping,
+  SandboxCleanupBody,
   SandboxCreateRequest,
   SandboxDirEntry,
   SandboxDirListing,
@@ -26,9 +29,12 @@ import type { paths } from '../schema'
 
 export type {
   AgentLog,
+  CleanupItem,
+  CleanupPreview,
   Operation,
   PortCheck,
   PortMapping,
+  SandboxCleanupBody,
   SandboxCreateRequest,
   SandboxDirEntry,
   SandboxDirListing,
@@ -70,6 +76,10 @@ export interface SandboxesApi {
   listDir(name: string, path: string): Promise<SandboxDirListing>
   /** Хвост журнала сервера агента OpenCode; файла нет — exists: false */
   readAgentLog(name: string, limit: number): Promise<AgentLog>
+  /** Предпросмотр очистки остановленных песочниц: защищённые и удаляемые */
+  cleanupPreview(): Promise<CleanupPreview>
+  /** Очистить выбранные остановленные песочницы операцией `sandbox.cleanup` */
+  submitCleanup(body: SandboxCleanupBody): Promise<Operation>
 }
 
 export interface SandboxesHttpDeps {
@@ -88,6 +98,18 @@ export function createHttpSandboxesApi({
   client,
   unwrap,
 }: SandboxesHttpDeps): SandboxesApi {
+  // Маршруты этапа 3 до регенерации схемы (10.38): вызов без типов схемы ядра
+  const raw = client as unknown as {
+    GET(
+      path: string,
+      init?: Record<string, unknown>,
+    ): Promise<{ data?: unknown; error?: unknown; response: Response }>
+    POST(
+      path: string,
+      init?: Record<string, unknown>,
+    ): Promise<{ data?: unknown; error?: unknown; response: Response }>
+  }
+
   return {
     listSandboxes() {
       return unwrap<SandboxSummary[]>(() => client.GET('/api/v1/sandboxes'))
@@ -195,6 +217,16 @@ export function createHttpSandboxesApi({
         client.GET('/api/v1/sandboxes/{name}/agent-log', {
           params: { path: { name }, query: { limit } },
         }),
+      )
+    },
+
+    cleanupPreview() {
+      return unwrap<CleanupPreview>(() => raw.GET('/api/v1/sandboxes/cleanup'))
+    },
+
+    submitCleanup(body) {
+      return unwrap<Operation>(() =>
+        raw.POST('/api/v1/sandboxes/cleanup', { body }),
       )
     },
   }
@@ -556,6 +588,71 @@ export function createMockSandboxesApi(
     return operation
   }
 
+  const isSystemName = (name: string, agent: string): boolean =>
+    name === 'sbx-kit-builder' || agent === 'sbx-kit-builder'
+
+  const cleanupItems = (): CleanupItem[] =>
+    summaries
+      .filter((item) => item.status === 'stopped')
+      .map((item) => {
+        const system = isSystemName(item.name, item.agent)
+        return {
+          name: item.name,
+          agent: item.agent,
+          status: item.status,
+          image: infos.get(item.name)?.image ?? '',
+          system,
+          removable: !system,
+          reason: null,
+        }
+      })
+
+  const makeCleanupOperation = (
+    removed: number,
+    failed: number,
+    total: number,
+  ): Operation => {
+    mockSandboxOperationSeq += 1
+    const at = new Date().toISOString()
+    const isFailed = failed > 0
+    const error: Operation['error'] = isFailed
+      ? {
+          code: 'sandbox.cleanup_failed',
+          params: { failed, total },
+          technical: `mock: ${failed} of ${total} sandboxes were not removed`,
+          details: [],
+          hints: [],
+          output: '',
+        }
+      : null
+    return {
+      id: `op-sandbox-mock-cleanup-${mockSandboxOperationSeq}`,
+      type: 'sandbox.cleanup',
+      status: isFailed ? 'failed' : 'succeeded',
+      title: { code: 'op.sandbox.cleanup', params: {} },
+      object: null,
+      queueClass: 'sandbox',
+      createdAt: at,
+      startedAt: at,
+      finishedAt: at,
+      steps: [
+        {
+          id: 'cleanup',
+          title: { code: 'step.cleanup', params: {} },
+          status: isFailed ? 'failed' : 'succeeded',
+          detail: { removed, failed },
+          startedAt: at,
+          finishedAt: at,
+        },
+      ],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error,
+    }
+  }
+
   return {
     async listSandboxes() {
       if (noSbx) throw noSbxError()
@@ -840,6 +937,36 @@ export function createMockSandboxesApi(
         exists: true,
         lines: MOCK_AGENT_LOG.slice(0, limit),
       }
+    },
+
+    async cleanupPreview() {
+      if (noSbx) throw noSbxError()
+      return { items: cleanupItems() }
+    },
+
+    async submitCleanup(body) {
+      if (noSbx) throw noSbxError()
+      if (!interactive) return rejectUnavailable()
+      const names = body.names ?? []
+      let removed = 0
+      let failed = 0
+      for (const name of names) {
+        const index = summaries.findIndex((item) => item.name === name)
+        const summary = index >= 0 ? summaries[index] : undefined
+        if (
+          !summary ||
+          summary.status !== 'stopped' ||
+          isSystemName(summary.name, summary.agent)
+        ) {
+          failed += 1
+          continue
+        }
+        summaries.splice(index, 1)
+        infos.delete(name)
+        delete ports[name]
+        removed += 1
+      }
+      return record(makeCleanupOperation(removed, failed, names.length))
     },
   }
 }

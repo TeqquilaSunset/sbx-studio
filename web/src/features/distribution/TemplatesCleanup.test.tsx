@@ -1,0 +1,227 @@
+// Тесты очистки неиспользуемых шаблонов в TemplatesSection (T-3.9.11,
+// FR-IMG-14): диалог со списком шаблонов без образов и песочниц, флажки,
+// подтверждение, последовательное удаление существующим removeTemplate и
+// результат списком; в демо-режиме действие скрыто.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { ApiError, api } from '@/shared/api'
+import type {
+  Operation,
+  SystemStatus,
+  TemplateView,
+} from '@/shared/api/contracts'
+import type { EnvironmentHealth } from '@/shared/api/domains/diagnostics'
+
+import { TemplatesSection } from './TemplatesSection'
+
+function status(demo = false): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.56.0',
+      serverVersion: 'v0.56.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+  }
+}
+
+function health(): EnvironmentHealth {
+  return {
+    checkedAt: '2026-12-16T10:00:00.000Z',
+    cached: false,
+    sbx: {
+      found: true,
+      path: 'C:/tools/sbx.exe',
+      clientVersion: 'v0.56.0',
+      daemonState: 'running',
+      daemonVersion: 'v0.56.0',
+      verified: true,
+      verifiedRange: '0.55.2-0.56.0',
+    },
+    checks: [],
+    summary: { ok: 0, warn: 0, fail: 0, unknown: 0, skipped: 0 },
+  }
+}
+
+function template(
+  reference: string,
+  images: string[],
+  sandboxes: string[],
+): TemplateView {
+  const [repository, tag] = reference.split(':')
+  return {
+    reference,
+    repository: repository ?? reference,
+    tag: tag ?? '',
+    digest: `sha256:${reference}`,
+    size: 100,
+    flavor: null,
+    createdAt: '2026-12-16T09:00:00.000Z',
+    images,
+    sandboxes,
+  }
+}
+
+function removeOperation(reference: string): Operation {
+  return {
+    id: 'op-remove-1',
+    type: 'template.remove',
+    status: 'succeeded',
+    title: { code: 'op.template.remove', params: { reference } },
+    object: reference,
+    queueClass: 'template',
+    createdAt: '2026-12-16T10:00:00.000Z',
+    startedAt: '2026-12-16T10:00:00.000Z',
+    finishedAt: '2026-12-16T10:00:01.000Z',
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
+
+function renderSection() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <TemplatesSection />
+      </QueryClientProvider>
+    ),
+  })
+  const routes = ['/', '/images', '/operations/$id', '/distribution/tars'].map(
+    (path) =>
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path,
+        component: () => null,
+      }),
+  )
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(<RouterProvider router={router} />)
+  return { client }
+}
+
+const TEMPLATES = [
+  template('docker.io/library/old:1.0', [], []),
+  template('docker.io/library/dotnet10:1.0', ['dotnet10'], ['dotnet10']),
+  template('docker.io/library/old2:1.0', [], []),
+]
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('TemplatesSection — очистка неиспользуемых шаблонов (T-3.9.11)', () => {
+  it('выбирает только шаблоны без образов и песочниц, удаляет последовательно и показывает результат', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health())
+    vi.spyOn(api, 'listTemplates').mockResolvedValue(TEMPLATES)
+    const remove = vi
+      .spyOn(api, 'removeTemplate')
+      .mockResolvedValueOnce(removeOperation('docker.io/library/old:1.0'))
+      .mockRejectedValueOnce(
+        new ApiError(409, {
+          code: 'template.in_use',
+          params: {
+            reference: 'docker.io/library/old2:1.0',
+            sandboxes: 'sbx-1',
+          },
+          technical: 'template in use',
+          details: [],
+          hints: [],
+          output: '',
+        }),
+      )
+    renderSection()
+
+    await screen.findByText('docker.io/library/dotnet10:1.0')
+    await user.click(
+      screen.getByRole('button', { name: 'Очистить неиспользуемые' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Очистка неиспользуемых шаблонов',
+    })
+    expect(
+      within(dialog).getByRole('checkbox', {
+        name: 'docker.io/library/old:1.0',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('checkbox', {
+        name: 'docker.io/library/old2:1.0',
+      }),
+    ).toBeInTheDocument()
+    // Шаблон с образом в списке очистки не показывается
+    expect(
+      within(dialog).queryByRole('checkbox', {
+        name: 'docker.io/library/dotnet10:1.0',
+      }),
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Выбрать все' }),
+    )
+    expect(within(dialog).getByText('Выбрано: 2')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Удалить неиспользуемые шаблоны (2)?',
+    })
+    await user.click(within(confirm).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() =>
+      expect(remove.mock.calls.map((call) => call[0])).toEqual([
+        'docker.io/library/old:1.0',
+        'docker.io/library/old2:1.0',
+      ]),
+    )
+    const results = await screen.findByTestId('templates-cleanup-results')
+    expect(
+      await within(results).findByText('Удалён: docker.io/library/old:1.0'),
+    ).toBeInTheDocument()
+    expect(
+      within(results).getByText(
+        'Не удалён: docker.io/library/old2:1.0 — Шаблон docker.io/library/old2:1.0 используется песочницами: sbx-1',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('в демо-режиме действие скрыто', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(true))
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health())
+    vi.spyOn(api, 'listTemplates').mockResolvedValue(TEMPLATES)
+    renderSection()
+
+    await screen.findByText('docker.io/library/dotnet10:1.0')
+    expect(
+      screen.queryByRole('button', { name: 'Очистить неиспользуемые' }),
+    ).not.toBeInTheDocument()
+  })
+})

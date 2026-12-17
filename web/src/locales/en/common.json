@@ -282,5 +282,10 @@
   "sandbox.files.not_found": "Folder “{{path}}” is not found in the sandbox.",
   "sandbox.files.permission_denied": "Access to folder “{{path}}” is denied.",
   "sandbox.files.not_dir": "“{{path}}” is not a folder.",
-  "sandbox.agent_log.failed": "Could not read the agent server log."
+  "sandbox.agent_log.failed": "Could not read the agent server log.",
+  "image.hint.in_use": "Remove references to the image — profiles, sandboxes, tarballs and templates — then retry deletion",
+  "pipeline.hint.build_first": "Build the image — the template appears after a successful build",
+  "pipeline.override_invalid": "Invalid tool version override: {{version}}",
+  "pipeline.template_missing": "The image template is missing — build the image first",
+  "sandbox.cleanup_failed": "Could not remove sandboxes: {{failed}} of {{total}}"
 }

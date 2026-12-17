@@ -134,7 +134,26 @@
     "deleteDescription": "The template will be removed from the sbx store; the tarball in the distribution folder stays.",
     "removing": "Removing template {{reference}}",
     "operationFailed": "Operation failed",
-    "openLog": "Open operation log"
+    "openLog": "Open operation log",
+    "cleanup": {
+      "open": "Clean up unused",
+      "title": "Clean up unused templates",
+      "description": "Templates with no library images or sandboxes. Select templates to remove from the sbx store.",
+      "empty": "No unused templates",
+      "emptyHint": "All templates are linked to images or sandboxes.",
+      "selectAll": "Select all",
+      "listLabel": "Unused templates",
+      "selected": "Selected: {{count}}",
+      "confirmButton": "Delete",
+      "confirmTitle": "Delete unused templates ({{count}})?",
+      "confirmDescription": "Selected templates will be removed: {{count}}. Tarballs in the distribution folder stay.",
+      "confirmConsequence": "The templates will disappear from the sbx store and cannot be restored.",
+      "confirmAction": "Delete",
+      "running": "Removing template {{reference}}…",
+      "resultsTitle": "Cleanup result",
+      "resultRemoved": "Removed: {{reference}}",
+      "resultFailed": "Not removed: {{reference}} — {{reason}}"
+    }
   },
   "builds": {
     "title": "Build history",

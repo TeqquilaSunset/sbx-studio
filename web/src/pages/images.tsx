@@ -61,6 +61,12 @@ export function ImagesPage() {
               search: { op: operationId },
             })
           }}
+          onRenamed={(newId) => {
+            setSelectedId(newId)
+            if (searchImage !== null) {
+              void navigate({ to: '/images', search: { image: newId } })
+            }
+          }}
         />
       </section>
     )

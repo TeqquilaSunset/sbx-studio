@@ -41,7 +41,10 @@
     "unknownTemplateHint": "Templates unavailable: sbx is missing or the daemon is not responding",
     "unknownTarHint": "Tarball list is unavailable",
     "unknownChecksHint": "Build report is unavailable",
-    "unknownSandboxesHint": "Sandboxes unknown: template list is unavailable"
+    "unknownSandboxesHint": "Sandboxes unknown: template list is unavailable",
+    "outdated": "Changed since build",
+    "outdatedHint": "The composition differs from the built image: {{inputs}}",
+    "outdatedHintEmpty": "The image composition changed since the last build"
   },
   "new": {
     "title": "New image",
@@ -62,9 +65,17 @@
     "checks": "Checks"
   },
   "source": {
-    "title": "Source (read-only)",
+    "title": "Source",
     "loading": "Loading source…",
-    "readOnly": "text editing arrives in version 0.2"
+    "readOnly": "read-only",
+    "editHint": "edits are saved to the file",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "editorLabel": "Source text",
+    "saveFailed": "Could not save the source",
+    "reload": "Reload",
+    "goToLine": "line {{line}}"
   },
   "editor": {
     "back": "Back to list",
@@ -143,7 +154,15 @@
     "toolVersionWhen": "Applied after saving and building the image.",
     "toolVersionCustomHint": "Arbitrary version pin instead of the selected release; applied after saving and building the image.",
     "catalogLoadFailed": "The tool catalog could not be loaded",
-    "toolParamWhen": "Applied after saving and building the image."
+    "toolParamWhen": "Applied after saving and building the image.",
+    "outdatedTitle": "Image changed since the build",
+    "outdatedDescription": "The image composition differs from the built one. Bump the version and build the image again.",
+    "outdatedDescriptionInputs": "The image changed since the build: {{inputs}}. Bump the version and build again.",
+    "bumpGroup": "Bump version",
+    "bumpPatch": "Patch",
+    "bumpMinor": "Minor",
+    "bumpMajor": "Major",
+    "outdatedBuild": "Build"
   },
   "checks": {
     "validate": "Validate",
@@ -155,7 +174,10 @@
     "noIssues": "No errors and no warnings",
     "running": "Validation is running: the operation is running in the core…",
     "validateFailed": "Validation could not start",
-    "render": "Render preview"
+    "render": "Render preview",
+    "repeat": "Re-run checks without building",
+    "repeatRunning": "Re-running checks: the operation is running in the core…",
+    "repeatFailed": "Could not re-run the checks"
   },
   "render": {
     "filesTitle": "Kit files",
@@ -174,6 +196,43 @@
     "unavailableHint": "The render endpoint ships with the image build package; the described files are produced at build time.",
     "failed": "Render preview failed"
   },
+  "actions": {
+    "idLabel": "Identifier",
+    "idHint": "Letters, digits and hyphens, 2–41 characters; becomes the file name images/<name>.yaml",
+    "idRequired": "Enter an identifier",
+    "idInvalid": "Identifier: 2–41 characters, letters, digits and hyphens",
+    "titleLabel": "Title",
+    "duplicate": {
+      "button": "Duplicate",
+      "title": "Duplicate image {{id}}?",
+      "description": "A copy of the document and network groups gets a new identifier; the build report and cache are not copied.",
+      "titleHint": "Shown in lists; can be changed in the editor.",
+      "confirm": "Duplicate",
+      "failed": "Could not duplicate the image"
+    },
+    "rename": {
+      "button": "Rename",
+      "title": "Rename image {{id}}?",
+      "note": "After renaming, build the image again: the template and report stay with the old name.",
+      "confirm": "Rename",
+      "failed": "Could not rename the image",
+      "same": "The new identifier matches the current one"
+    },
+    "delete": {
+      "button": "Delete",
+      "title": "Delete image {{id}}?",
+      "description": "Image {{id}} will be deleted from the library. This action cannot be undone.",
+      "consequence": "The image file and its description",
+      "nameLabel": "Type the image identifier {{id}} to confirm",
+      "confirm": "Delete",
+      "failed": "Could not delete the image",
+      "referencesTitle": "Referenced by",
+      "referencesProfiles": "Profiles: {{items}}",
+      "referencesSandboxes": "Sandboxes: {{items}}",
+      "referencesTars": "Tarballs: {{items}}",
+      "referencesTemplates": "Templates: {{items}}"
+    }
+  },
   "unknownCode": "Error {{code}}",
   "unknownHint": "Hint: {{code}}",
   "schema.field_required": "Field {{key}} is missing",
@@ -188,6 +247,11 @@
   "env.warning.sbx_managed": "“{{name}}” is managed by sbx itself — an image value may be overridden by the service value",
   "env.sandbox_stopped": "Sandbox “{{name}}” is stopped — its variables are not read so the sandbox is not started",
   "image.name_invalid": "Invalid image name: {{name}} — letters, digits and hyphens, 2–41 characters",
+  "image.already_exists": "Image “{{name}}” already exists in the library",
+  "image.in_use": "Image “{{name}}” is in use and cannot be deleted: profiles — {{profiles}}, sandboxes — {{sandboxes}}",
+  "image.rename_failed": "Could not rename the image",
+  "image.delete_failed": "Could not delete the image",
+  "tool.version_invalid": "Invalid tool version: {{version}}",
   "library.validation_failed": "Validation failed: {{file}}",
   "library.file_changed": "File {{file}} changed outside the app — reload the image and try again",
   "yaml.syntax": "YAML syntax error at line {{line}}: {{message}}",

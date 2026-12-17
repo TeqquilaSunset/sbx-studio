@@ -12,7 +12,11 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import type { SandboxSummary } from '@/shared/api/domains/sandboxes'
+import type { Operation } from '@/shared/api/contracts'
+import { useSystemStatus } from '@/shared/api/queries'
 import { useTemplates } from '@/features/distribution/use-distribution'
+import { StatusChip } from '@/features/operations/status'
+import { messageText } from '@/features/shell/message-text'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import {
   EmptyState,
@@ -37,11 +41,13 @@ import {
   TableRow,
 } from '@/shared/ui/table'
 
+import { CleanupDialog } from './CleanupDialog'
 import { sandboxErrorBody } from './error-body'
 import { matchSandboxTemplate, memoryDisplay } from './model'
 import { SandboxActions } from './SandboxActions'
 import { useListVirtualization } from './use-list-virtualization'
 import { useSandboxPorts, useSandboxes } from './use-sandboxes'
+import { useSandboxOperation } from './use-sandboxes-actions'
 
 // Одна и та же сетка колонок у заголовка и строк виртуального списка
 const GRID_TEMPLATE_COLUMNS =
@@ -275,14 +281,21 @@ function SandboxRow({
 }
 
 export function SandboxesList() {
-  const { t } = useTranslation('sandboxes')
+  const { t, i18n } = useTranslation('sandboxes')
   const navigate = useNavigate()
   const environment = useEnvironment()
   const sandboxes = useSandboxes()
+  const status = useSystemStatus()
+  const demo = status.data?.demo === true
 
   const [search, setSearch] = useState('')
   const [stateFilter, setStateFilter] = useState<StateFilter>('all')
   const [agentFilter, setAgentFilter] = useState('all')
+  const [cleanupOpen, setCleanupOpen] = useState(false)
+  const [cleanupOperation, setCleanupOperation] = useState<Operation | null>(
+    null,
+  )
+  const cleanupTracked = useSandboxOperation(cleanupOperation)
 
   const rows = useMemo(() => sandboxes.data ?? [], [sandboxes.data])
   const agents = useMemo(
@@ -405,7 +418,56 @@ export function SandboxesList() {
             ))}
           </Select>
         </Field>
+        {!demo ? (
+          <Button
+            variant="secondary"
+            className="ml-auto"
+            onClick={() => setCleanupOpen(true)}
+          >
+            {t('cleanup.open')}
+          </Button>
+        ) : null}
       </div>
+
+      {demo ? (
+        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
+          {t('cleanup.demoHint')}
+        </p>
+      ) : null}
+
+      {cleanupOperation ? (
+        <div
+          role="status"
+          data-testid="sandbox-cleanup-status"
+          className="flex flex-col gap-1 rounded-sm border border-border bg-surface-2 px-3 py-2 text-md"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/operations/$id"
+              params={{ id: cleanupOperation.id }}
+              className="underline underline-offset-2 hover:text-fg-muted"
+            >
+              {messageText(
+                i18n,
+                cleanupTracked.current?.title ?? cleanupOperation.title,
+              )}
+            </Link>
+            <StatusChip
+              status={cleanupTracked.current?.status ?? cleanupOperation.status}
+            />
+            <Link
+              to="/operations/$id"
+              params={{ id: cleanupOperation.id }}
+              className="text-sm underline underline-offset-2 hover:text-fg-muted"
+            >
+              {t('cleanup.openLog')}
+            </Link>
+          </div>
+          {cleanupTracked.error ? (
+            <ErrorCard error={cleanupTracked.error} />
+          ) : null}
+        </div>
+      ) : null}
 
       {filtered.length === 0 ? (
         <EmptyState
@@ -512,6 +574,16 @@ export function SandboxesList() {
           </Table>
         </div>
       )}
+
+      {cleanupOpen ? (
+        <CleanupDialog
+          open={cleanupOpen}
+          onClose={() => setCleanupOpen(false)}
+          onSubmitted={(operation) => {
+            setCleanupOperation(operation)
+          }}
+        />
+      ) : null}
     </section>
   )
 }

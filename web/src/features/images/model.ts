@@ -202,6 +202,23 @@ export function isValidImageVersion(version: string): boolean {
   return /^\d+\.\d+\.\d+$/.test(version)
 }
 
+export type ImageVersionPart = 'patch' | 'minor' | 'major'
+
+/** Следующая версия MAJOR.MINOR.PATCH; неверная версия — null (T-3.9.6) */
+export function bumpImageVersion(
+  version: string,
+  part: ImageVersionPart,
+): string | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim())
+  if (!match) return null
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  const patch = Number(match[3])
+  if (part === 'major') return `${major + 1}.0.0`
+  if (part === 'minor') return `${major}.${minor + 1}.0`
+  return `${major}.${minor}.${patch + 1}`
+}
+
 /** Имя переменной окружения (правило ядра ENV_NAME_PATTERN) */
 export function isValidEnvName(name: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
