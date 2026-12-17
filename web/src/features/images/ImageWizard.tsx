@@ -29,9 +29,12 @@ import {
   wizardImageDocument,
   type AgentKind,
   type ImageToolEntry,
+  type ImageVolumeDocument,
 } from './model'
 import { ToolsEditor } from './ToolsEditor'
 import { useCatalog } from './useCatalog'
+import { isVolumeIssueKey } from './volumes-model'
+import { VolumesBlock } from './VolumesTab'
 
 export interface ImageWizardProps {
   onClose: () => void
@@ -41,6 +44,7 @@ export interface ImageWizardProps {
 
 interface ServerIssues {
   fields: Map<string, ErrorDetail>
+  volumes: ErrorDetail[]
   rest: ErrorBody | null
 }
 
@@ -65,9 +69,14 @@ function fieldKeyOf(detailKey: string): string | null {
 
 function mapServerDetails(body: ErrorBody): ServerIssues {
   const fields = new Map<string, ErrorDetail>()
+  const volumes: ErrorDetail[] = []
   const rest: ErrorDetail[] = []
   for (const detail of body.details ?? []) {
     const key = detail.key ?? ''
+    if (isVolumeIssueKey(key)) {
+      volumes.push(detail)
+      continue
+    }
     const mapped = fieldKeyOf(key)
     if (mapped !== null) {
       fields.set(mapped, detail)
@@ -77,6 +86,7 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   }
   return {
     fields,
+    volumes,
     rest: rest.length > 0 ? { ...body, details: rest } : null,
   }
 }
@@ -98,6 +108,7 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
   const [agentRelease, setAgentRelease] = useState<string | null>(null)
   const [tools, setTools] = useState<ImageToolEntry[]>([])
   const [groups, setGroups] = useState<string[]>([])
+  const [volumes, setVolumes] = useState<ImageVolumeDocument[]>([])
   const [provider, setProvider] = useState('')
   const [autostart, setAutostart] = useState(true)
   const [port, setPort] = useState(4096)
@@ -215,6 +226,7 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
           provider,
           autostart,
           port,
+          volumes,
         }),
       )
       await saveImage(trimmedId, document)
@@ -230,6 +242,7 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
             fields: new Map([
               ['id', { code: error.body.code, params: error.body.params }],
             ]),
+            volumes: [],
             rest: null,
           })
         } else {
@@ -506,6 +519,19 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
               </p>
             ) : null}
           </fieldset>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <VolumesBlock
+            volumes={volumes}
+            onChange={(next) => {
+              setVolumes(next)
+              clearSavingErrors()
+            }}
+            serverIssues={serverIssues?.volumes}
+            heading={t('wizard.volumesTitle')}
+            hint={t('wizard.volumesHint')}
+          />
         </section>
 
         <section className="flex flex-col gap-3">

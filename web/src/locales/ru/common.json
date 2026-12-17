@@ -256,5 +256,14 @@
   "sandbox.files.not_found": "Папка «{{path}}» не найдена в песочнице.",
   "sandbox.files.permission_denied": "Нет доступа к папке «{{path}}».",
   "sandbox.files.not_dir": "«{{path}}» — не папка.",
-  "sandbox.agent_log.failed": "Не удалось прочитать журнал сервера агента."
+  "sandbox.agent_log.failed": "Не удалось прочитать журнал сервера агента.",
+  "volume.path_invalid": "Путь тома «{{value}}» недопустим: нужен абсолютный путь POSIX без «..» и не внутри /var/lib/docker",
+  "volume.duplicate": "Путь тома «{{value}}» указан дважды (первый раз — {{firstAt}})",
+  "volume.size_invalid": "Размер тома «{{value}}» недопустим: число с единицей — например 2g, 512mb, 1.5 GB",
+  "volume.mode_invalid": "Права тома «{{value}}» недопустимы: восьмеричное число из 3–4 цифр, например 0755",
+  "volume.inside_workspace": "Том «{{value}}» внутри /home/agent: он закрывает содержимое этой папки, пришедшее из образа",
+  "volume.not_found": "Том «{{name}}» не найден в списке sbx — обновите список",
+  "volume.in_use": "Том «{{name}}» принадлежит песочнице «{{sandbox}}» — удалите песочницу, и только после этого том",
+  "volume.remove_failed": "Том «{{name}}» остался в списке после удаления — повторите попытку",
+  "volume.hint.remove_sandbox": "Удалите песочницу (включая остановленную) в разделе «Песочницы», затем удалите том"
 }

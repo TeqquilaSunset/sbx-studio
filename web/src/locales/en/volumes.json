@@ -1,0 +1,68 @@
+{
+  "section": {
+    "title": "Volumes",
+    "subtitle": "Persistent sandbox volumes: data lives on the host and survives sandbox removal. A volume can be removed only after its sandbox is removed.",
+    "loading": "Loading volumes…",
+    "loadFailed": "Could not read the volume list",
+    "demo": "Demo mode: removing volumes is unavailable without a real sbx."
+  },
+  "list": {
+    "tableLabel": "Persistent volumes",
+    "empty": "No volumes yet",
+    "emptyHint": "Volumes appear for sandboxes whose image declares a persistent volume",
+    "openImages": "Open images",
+    "columnName": "Name",
+    "columnSandbox": "Sandbox",
+    "columnPath": "Path",
+    "columnSize": "Size",
+    "columnState": "State",
+    "columnActions": "Actions",
+    "mounted": "mounted",
+    "unmounted": "not mounted",
+    "inUse": "in use",
+    "notInUse": "not in use",
+    "sandboxRemoved": "sandbox removed",
+    "open": "Open",
+    "remove": "Remove",
+    "removeName": "Remove volume {{name}}"
+  },
+  "card": {
+    "title": "Volume details",
+    "name": "Name",
+    "sandbox": "Sandbox",
+    "path": "Path",
+    "size": "Size",
+    "mode": "Mode",
+    "mounted": "Mounted",
+    "inUse": "In use",
+    "sandboxExists": "Sandbox exists",
+    "sandboxExistsYes": "yes",
+    "sandboxExistsNo": "no (removed)",
+    "remove": "Remove volume"
+  },
+  "delete": {
+    "title": "Remove volume {{name}}?",
+    "titleGeneric": "Remove volume?",
+    "description": "The volume and all its data will be removed from the host. This cannot be undone.",
+    "consequence": "All data in the volume will be lost permanently — it cannot be recovered",
+    "nameLabel": "Type the volume name to confirm",
+    "confirm": "Remove permanently",
+    "failed": "Could not remove the volume",
+    "done": "Volume “{{name}}” removed"
+  },
+  "inUse": {
+    "title": "The volume cannot be removed while its sandbox exists",
+    "openSandbox": "Open sandbox “{{sandbox}}”"
+  },
+  "sandbox": {
+    "heading": "Volumes",
+    "loading": "Loading volumes…",
+    "loadFailed": "Could not read sandbox volumes",
+    "empty": "The sandbox has no persistent volumes",
+    "columnPath": "Path",
+    "columnSize": "Size",
+    "columnMounted": "State",
+    "mounted": "mounted",
+    "unmounted": "not mounted"
+  }
+}

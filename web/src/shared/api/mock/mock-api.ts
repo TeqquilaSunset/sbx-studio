@@ -20,6 +20,7 @@ import { createMockPipelineApi } from '../domains/pipeline'
 import { createMockProfilesApi } from '../domains/profiles'
 import { createMockProvidersApi } from '../domains/providers'
 import { createMockSecretsApi } from '../domains/secrets'
+import { createMockVolumesApi } from '../domains/volumes'
 import type {
   EventConnectionState,
   EventsConnection,
@@ -1058,6 +1059,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       interactive: editable,
       runOperation: runMockOperation,
     }),
+    // Домен томов: запись volume-ls.json, удаление в демо недоступно
+    ...createMockVolumesApi({ noSbx, interactive: editable }),
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({

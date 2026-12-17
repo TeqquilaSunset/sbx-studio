@@ -224,6 +224,11 @@ export type SecretSetInput = Omit<SecretSetRequest, 'value'>
 /** Тело POST /secrets/remove: чем найти удаляемый ключ */
 export type SecretRemoveRequest = components['schemas']['SecretRemoveRequest']
 
+// ——— Тома (FR-VOL-01…03) ————————————————————————————————————————
+
+/** Постоянный том песочницы (GET /volumes, GET /volumes/{name}) */
+export type VolumeView = components['schemas']['VolumeView']
+
 /** Одна подробность ошибки: где и что не так (алиас по смыслу раздела 10.9) */
 export type Issue = ErrorDetail
 

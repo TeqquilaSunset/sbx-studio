@@ -25,6 +25,8 @@ import { createHttpProvidersApi } from './domains/providers'
 import type { ProvidersApi } from './domains/providers'
 import { createHttpSecretsApi } from './domains/secrets'
 import type { SecretsApi } from './domains/secrets'
+import { createHttpVolumesApi } from './domains/volumes'
+import type { VolumesApi } from './domains/volumes'
 import {
   createHttpNetworkRulesApi,
   type NetworkRulesApi,
@@ -94,7 +96,8 @@ export interface SbxApi
     ProvidersApi,
     CertificatesApi,
     EnvironmentApi,
-    SecretsApi {
+    SecretsApi,
+    VolumesApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -377,6 +380,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpEnvironmentApi({ client, unwrap }),
     // Домен ключей: список, запись и удаление
     ...createHttpSecretsApi({ client, unwrap }),
+    // Домен томов: список, карточка и удаление
+    ...createHttpVolumesApi({ client, unwrap }),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),

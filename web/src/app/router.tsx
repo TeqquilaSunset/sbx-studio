@@ -33,6 +33,7 @@ import { RunsPage } from '@/pages/runs'
 import { SandboxDetailPage } from '@/pages/sandbox-detail'
 import { SandboxesPage } from '@/pages/sandboxes'
 import { SettingsPage } from '@/pages/settings'
+import { VolumesPage } from '@/pages/volumes'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 
@@ -41,7 +42,6 @@ const placeholderPaths = [
   '/distribution/stores',
   '/integrations/mcp',
   '/integrations/skills',
-  '/integrations/volumes',
   '/settings/sbx',
 ] as const
 
@@ -173,6 +173,13 @@ function buildRouteTree() {
     component: CertificatesPage,
   })
 
+  // Тома (SC-29, пакет 3.7): постоянные тома песочниц
+  const environmentVolumesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/volumes',
+    component: VolumesPage,
+  })
+
   // Песочницы (SC-05, SC-06, SC-07, пакет 2.5): список, карточка, мастер
   // Запуски (SC-02, SC-04, пакет 2.4): список профилей, создание и правка
   const runsRoute = createRoute({
@@ -273,6 +280,7 @@ function buildRouteTree() {
     environmentProviderNewRoute,
     environmentProviderEditRoute,
     environmentCertificatesRoute,
+    environmentVolumesRoute,
     sandboxesRoute,
     sandboxNewRoute,
     sandboxDetailRoute,

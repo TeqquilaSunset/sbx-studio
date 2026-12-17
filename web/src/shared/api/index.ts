@@ -120,6 +120,7 @@ export type {
   ToolEntry,
   ValidateOut,
   VersionKind,
+  VolumeView,
   WsClientMessage,
   WsServerMessage,
 } from './contracts'
@@ -161,6 +162,7 @@ export type { ProfilesApi } from './domains/profiles'
 export type { ProvidersApi } from './domains/providers'
 export type { SandboxesApi } from './domains/sandboxes'
 export type { SecretsApi } from './domains/secrets'
+export type { VolumesApi } from './domains/volumes'
 export {
   mergeOperation,
   mergeOperationLists,
