@@ -1,0 +1,2 @@
+SKILL   STORE
+pdf     <состояние sbx>\agent-skills

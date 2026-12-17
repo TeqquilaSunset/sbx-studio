@@ -1,0 +1,3 @@
+error: prompts are disabled by --no-input; run the command without it to confirm removal; use --force to skip confirmation
+  try: sbx skills rm --help
+exit: 1

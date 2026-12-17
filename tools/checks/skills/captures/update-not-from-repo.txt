@@ -1,0 +1,3 @@
+error: skill "nosuchskill" was not installed from a repository; install it from a repository
+  try: sbx skills add --help
+exit: 1
