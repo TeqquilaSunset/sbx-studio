@@ -266,6 +266,27 @@ def printenv_var_args(sandbox: str, env: str) -> list[str]:
     return ["exec", sandbox, "--", "printenv", env]
 
 
+def list_dir_args(sandbox: str, path: str) -> list[str]:
+    """Содержимое папки в песочнице: ``find -H`` с одной строкой на запись; первая — сам путь."""
+    return [
+        "exec",
+        sandbox,
+        "--",
+        "find",
+        "-H",
+        path,
+        "-maxdepth",
+        "1",
+        "-printf",
+        "%y\t%s\t%T@\t%l\t%f\n",
+    ]
+
+
+def agent_log_tail_args(sandbox: str, path: str, limit: int) -> list[str]:
+    """Хвост файла в песочнице: ``tail -n ПРЕДЕЛ ПУТЬ``."""
+    return ["exec", sandbox, "--", "tail", "-n", str(limit), path]
+
+
 # --- сертификаты песочницы (команды от root без оболочки, файл — stdin) -----
 
 
@@ -544,6 +565,12 @@ class SandboxesApi(Protocol):
     def sandbox_env(
         self, sandbox: str, *, on_output: OutputCallback | None = None
     ) -> list[tuple[str, str]]: ...
+    def list_dir(
+        self, sandbox: str, path: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult: ...
+    def read_file_tail(
+        self, sandbox: str, path: str, limit: int, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult: ...
 
 
 class SandboxesCommands:
@@ -901,6 +928,68 @@ class SandboxesCommands:
             raise sanitized from error
         return parse_env_lines(result.stdout)
 
+    def _run_unparsed(
+        self, args: Sequence[str], what: str, on_output: OutputCallback | None
+    ) -> SandboxCommandResult:
+        """Команда, чей ненулевой код разбирает служба; отмена и таймаут — ошибка."""
+        result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=stderr_only(on_output))
+        if result.cancelled or result.timed_out:
+            raise SbxError(
+                "sbx.cancelled" if result.cancelled else "sbx.timeout",
+                {"args": cast(JsonValue, list(args))},
+                f"{what}: command did not finish",
+            )
+        return SandboxCommandResult(
+            exit_code=result.exit_code, stdout=result.stdout, stderr=result.stderr
+        )
+
+    def list_dir(
+        self, sandbox: str, path: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        """Вывод ``find`` без разбора: ненулевой код — результат для службы."""
+        args = list_dir_args(sandbox, path)
+        return self._run_unparsed(args, "list sandbox directory", on_output)
+
+    def read_file_tail(
+        self, sandbox: str, path: str, limit: int, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        """Хвост файла без разбора: ненулевой код — результат для службы."""
+        args = agent_log_tail_args(sandbox, path, limit)
+        return self._run_unparsed(args, "read agent log", on_output)
+
+
+#: Встроенное дерево демо для ``list_dir``: пути, которых нет, — «не найдено».
+_DEMO_DIRS: dict[str, str] = {
+    "/": (
+        "d\t4096\t1797477065.0000000000\t\t\n"
+        "d\t4096\t1797477065.0000000000\t\thome\n"
+        "d\t4096\t1797477065.0000000000\t\tusr\n"
+    ),
+    "/home/agent": (
+        "d\t4096\t1797477065.0000000000\t\t\n"
+        "d\t4096\t1797477065.0000000000\t\t.local\n"
+        "d\t4096\t1797477065.0000000000\t\tworkspace\n"
+        "f\t1150\t1797477065.0000000000\t\tAGENTS.md\n"
+        "l\t13\t1797477066.0000000000\t/etc/hostname\tссылка\n"
+        "f\t42\t1797477070.0000000000\t\tплан работы.txt\n"
+    ),
+    "/home/agent/workspace": (
+        "d\t4096\t1797477065.0000000000\t\t\n"
+        "d\t4096\t1797477065.0000000000\t\tsrc\n"
+        "f\t512\t1797477068.0000000000\t\tREADME.md\n"
+        "f\t64\t1797477069.0000000000\t\tзаметка.txt\n"
+    ),
+    # Путь — файл: первая строка с типом ``f`` (служба ответит ``not_dir``).
+    "/home/agent/AGENTS.md": "f\t1150\t1797477065.0000000000\t\tAGENTS.md\n",
+}
+#: Журнал агента в демо (тот же путь, что ``AGENT_LOG_PATH`` в ``sandboxes.files``).
+_DEMO_AGENT_LOG_PATH = "/home/agent/.local/share/opencode/log/opencode.log"
+_DEMO_LOG_LINES = (
+    "2026-12-17 10:12:01 INFO service listening on http://0.0.0.0:4096",
+    "2026-12-17 10:12:02 INFO session created id=ses_demo",
+    "2026-12-17 10:12:03 INFO agent started model=corp/model-1",
+)
+
 
 class SandboxesFake:
     """Примесь подделки: записей для меняющих команд песочниц нет."""
@@ -1104,6 +1193,33 @@ class SandboxesFake:
         del on_output
         raise self._sandbox_no_record(sandbox_env_args(sandbox), "reading sandbox environment")
 
+    def list_dir(
+        self, sandbox: str, path: str, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        del sandbox, on_output
+        output = _DEMO_DIRS.get(path)
+        if output is not None:
+            return SandboxCommandResult(exit_code=0, stdout=output, stderr="")
+        return SandboxCommandResult(
+            exit_code=1,
+            stdout="",
+            stderr=f"find: '{path}': No such file or directory\n",
+        )
+
+    def read_file_tail(
+        self, sandbox: str, path: str, limit: int, *, on_output: OutputCallback | None = None
+    ) -> SandboxCommandResult:
+        del sandbox, on_output
+        if path == _DEMO_AGENT_LOG_PATH:
+            lines = _DEMO_LOG_LINES[: max(limit, 0)]
+            stdout = "".join(f"{line}\n" for line in lines)
+            return SandboxCommandResult(exit_code=0, stdout=stdout, stderr="")
+        return SandboxCommandResult(
+            exit_code=1,
+            stdout="",
+            stderr=f"tail: cannot open '{path}' for reading: No such file or directory\n",
+        )
+
     def _sandbox_no_record(self, args: list[str], what: str) -> SbxError:
         return SbxError(
             "sbx.demo_no_record",
@@ -1130,6 +1246,7 @@ __all__ = [
     "SandboxesApi",
     "SandboxesCommands",
     "SandboxesFake",
+    "agent_log_tail_args",
     "agent_models_args",
     "agent_server_port_args",
     "certificate_file_name",
@@ -1140,6 +1257,7 @@ __all__ = [
     "install_certificate_file_args",
     "link_workspace_args",
     "list_certificate_files_args",
+    "list_dir_args",
     "node_tls_check_args",
     "node_tls_check_script",
     "openssl_probe_args",

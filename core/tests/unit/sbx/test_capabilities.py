@@ -77,6 +77,12 @@ class _StubClient:
     def sandbox_env(self, sandbox: str, *, on_output: Any = None) -> list[tuple[str, str]]:
         raise NotImplementedError
 
+    def list_dir(self, sandbox: str, path: str, *, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
+    def read_file_tail(self, sandbox: str, path: str, limit: int, *, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
     def sandbox_curl(self, sandbox: str, url: str, *, on_output: Any = None) -> Any:
         raise NotImplementedError
 
