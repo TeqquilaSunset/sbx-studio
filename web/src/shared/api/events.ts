@@ -31,6 +31,10 @@ export const queryKeys = {
   sandboxes: ['sandboxes', 'list'] as const,
   sandbox: (name: string) => ['sandboxes', 'detail', name] as const,
   sandboxPorts: (name: string) => ['sandboxes', 'ports', name] as const,
+  sandboxDir: (name: string, path: string) =>
+    ['sandboxes', 'files', name, path] as const,
+  sandboxAgentLog: (name: string, limit: number) =>
+    ['sandboxes', 'agent-log', name, limit] as const,
   profiles: ['profiles', 'list'] as const,
   profile: (id: string) => ['profiles', 'detail', id] as const,
 }

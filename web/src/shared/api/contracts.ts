@@ -51,6 +51,21 @@ export type PortMapping = components['schemas']['PortMapping']
 /** Итог проверки доступности порта на хосте (GET .../ports/{hostPort}/check) */
 export type PortCheck = components['schemas']['PortCheck']
 
+/** Сеанс внешнего терминала песочницы: агент, оболочка или OpenCode */
+export type TerminalSession = components['schemas']['TerminalSession']
+
+/** Итог открытия внешнего окна терминала (POST /sandboxes/{name}/terminal) */
+export type TerminalOpened = components['schemas']['TerminalOpened']
+
+/** Запись папки песочницы (GET /sandboxes/{name}/files) */
+export type SandboxDirEntry = components['schemas']['SandboxDirEntry']
+
+/** Содержимое папки песочницы (GET /sandboxes/{name}/files) */
+export type SandboxDirListing = components['schemas']['SandboxDirListing']
+
+/** Хвост журнала сервера агента OpenCode (GET /sandboxes/{name}/agent-log) */
+export type AgentLog = components['schemas']['AgentLog']
+
 /** Тело POST /sandboxes: источник, имя, папки, ресурсы, переменные, порты */
 export type SandboxCreateRequest = components['schemas']['SandboxCreateRequest']
 

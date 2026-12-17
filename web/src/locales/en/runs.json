@@ -120,8 +120,7 @@
     },
     "mode": {
       "label": "Mode",
-      "hint": "Server and client, terminal with agent, or just run.",
-      "terminalDisabled": "Terminal will appear in the next version"
+      "hint": "Server and client, terminal with agent, or start only."
     },
     "folders": {
       "primaryLabel": "Primary folder",
@@ -188,7 +187,9 @@
       "workspaceLink": "Link the workspace folder",
       "workspaceLinkHint": "The /home/agent/ws link in the sandbox points to the primary project folder.",
       "clientDesktop": "OpenCode Desktop — will appear in the next version",
-      "clientEmbedded": "Embedded tab — will appear in the next version"
+      "clientEmbedded": "Embedded tab — will appear in the next version",
+      "terminal": "Terminal with agent",
+      "terminalHint": "Once the server is ready, an external terminal window opens with the agent."
     },
     "server": {
       "portLabel": "Server port",
@@ -305,11 +306,17 @@
       "guardSkipped": "Skipped: not server mode",
       "openBrowser": "Browser",
       "openNone": "Client is not opened",
-      "openTerminal": "Terminal will open as a separate task",
+      "openTerminal": "Terminal window opened",
       "openSkipped": "Skipped",
       "openUnsupported": "Client {{client}} is not supported",
       "doneAddress": "Address: {{address}}",
-      "doneNoAddress": "Sandbox {{sandbox}}"
-    }
+      "doneNoAddress": "Sandbox {{sandbox}}",
+      "openTerminalDemo": "The terminal does not open in demo mode"
+    },
+    "terminalOpened": "Terminal window opened: {{session}}",
+    "terminalDemo": "The terminal does not open: demo mode has no real sbx.",
+    "sessionAgent": "agent session",
+    "sessionShell": "shell",
+    "sessionOpencode": "OpenCode"
   }
 }

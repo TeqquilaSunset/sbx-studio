@@ -120,8 +120,7 @@
     },
     "mode": {
       "label": "Режим",
-      "hint": "Сервер и клиент, терминал с агентом или только запустить.",
-      "terminalDisabled": "Терминал появится в следующей версии"
+      "hint": "Сервер и клиент, терминал с агентом или только запустить."
     },
     "folders": {
       "primaryLabel": "Основная папка",
@@ -188,7 +187,9 @@
       "workspaceLink": "Связывать рабочую папку",
       "workspaceLinkHint": "Ссылка /home/agent/ws в песочнице указывает на основную папку проекта.",
       "clientDesktop": "OpenCode Desktop — появится в следующей версии",
-      "clientEmbedded": "Встроенная вкладка — появится в следующей версии"
+      "clientEmbedded": "Встроенная вкладка — появится в следующей версии",
+      "terminal": "Терминал с агентом",
+      "terminalHint": "После готовности сервера открывается внешнее окно терминала с агентом."
     },
     "server": {
       "portLabel": "Порт сервера",
@@ -305,11 +306,17 @@
       "guardSkipped": "Пропущено: не режим сервера",
       "openBrowser": "Браузер",
       "openNone": "Клиент не открывается",
-      "openTerminal": "Терминал откроется отдельной задачей",
+      "openTerminal": "Открыто окно терминала",
       "openSkipped": "Пропущено",
       "openUnsupported": "Клиент {{client}} не поддерживается",
       "doneAddress": "Адрес: {{address}}",
-      "doneNoAddress": "Песочница {{sandbox}}"
-    }
+      "doneNoAddress": "Песочница {{sandbox}}",
+      "openTerminalDemo": "Терминал не открывается в демо-режиме"
+    },
+    "terminalOpened": "Окно терминала открыто: {{session}}",
+    "terminalDemo": "Терминал не открывается: в демо-режиме нет настоящего sbx.",
+    "sessionAgent": "сеанс агента",
+    "sessionShell": "оболочка",
+    "sessionOpencode": "OpenCode"
   }
 }

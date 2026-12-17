@@ -88,7 +88,7 @@
   "sandbox.name_invalid": "Sandbox name “{{name}}” is invalid ({{reason}})",
   "sandbox.already_exists": "Sandbox “{{name}}” already exists",
   "sandbox.folder_not_found": "Workspace folder not found: {{path}}",
-  "sandbox.not_running": "The sandbox is not in the expected state (now: {{state}})",
+  "sandbox.not_running": "The sandbox is not running.",
   "sandbox.system_protected": "Sandbox “{{name}}” is a system sandbox: deletion is available only in advanced mode",
   "sandbox.name_mismatch": "The confirmation name does not match sandbox “{{name}}”",
   "sandbox.not_removed": "Sandbox “{{name}}” was not removed — it is still in the list",
@@ -245,5 +245,16 @@
   "provider.hint.add_key": "Save the key in the Keys section before creating the sandbox: the placeholder variable is included only at sandbox creation",
   "provider.hint.recreate_sandbox": "The key variable appears in a sandbox only when it is created — remove the sandbox and launch the profile again",
   "launch.hint.password_mismatch": "The profile password does not match the server password — change the profile password or restart the sandbox",
-  "provider.rules_incomplete": "Provider network rules were not fully granted: {{missing}} host(s) missing"
+  "provider.rules_incomplete": "Provider network rules were not fully granted: {{missing}} host(s) missing",
+  "terminal.failed": "Could not open the terminal window.",
+  "terminal.hint.command": "Open a terminal yourself and run the session command.",
+  "system.demo": "Demo mode: the action is unavailable without a real sbx.",
+  "launch.terminal_failed": "Could not open the terminal window with the agent.",
+  "launch.hint.terminal_command": "Open a terminal yourself and run the connection command from the launch panel.",
+  "sandbox.hint.start_first": "Start the sandbox: the app does not do this itself so that reading does not wake it.",
+  "sandbox.files.path_invalid": "Invalid path inside the sandbox ({{reason}}).",
+  "sandbox.files.not_found": "Folder “{{path}}” is not found in the sandbox.",
+  "sandbox.files.permission_denied": "Access to folder “{{path}}” is denied.",
+  "sandbox.files.not_dir": "“{{path}}” is not a folder.",
+  "sandbox.agent_log.failed": "Could not read the agent server log."
 }

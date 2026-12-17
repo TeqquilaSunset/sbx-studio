@@ -16,6 +16,8 @@ import {
   queryKeys,
   shareOperation,
   type Operation,
+  type TerminalOpened,
+  type TerminalSession,
 } from '@/shared/api'
 
 const OPERATION_POLL_MS = 400
@@ -57,6 +59,19 @@ export function useSandboxAction() {
     onSuccess: (operation) => {
       applyOperation(queryClient, operation)
     },
+  })
+}
+
+export interface OpenTerminalVariables {
+  name: string
+  session: TerminalSession
+}
+
+/** Открыть внешнее окно терминала с сеансом песочницы (FR-SBX-08, FR-CLI-05) */
+export function useOpenTerminal() {
+  return useMutation({
+    mutationFn: (variables: OpenTerminalVariables): Promise<TerminalOpened> =>
+      api.openTerminal(variables.name, variables.session),
   })
 }
 
