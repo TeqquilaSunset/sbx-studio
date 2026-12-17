@@ -32,6 +32,17 @@ def test_shell_session_command() -> None:
     ]
 
 
+def test_opencode_session_command() -> None:
+    assert terminal_command("sbx.exe", "demo", "opencode") == [
+        "sbx.exe",
+        "exec",
+        "-it",
+        "demo",
+        "--",
+        "opencode",
+    ]
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -48,9 +59,10 @@ def test_shell_session_command() -> None:
         "demo/..",
     ],
 )
-def test_invalid_name_rejected_before_command(name: str) -> None:
+@pytest.mark.parametrize("session", ["agent", "shell", "opencode"])
+def test_invalid_name_rejected_before_command(name: str, session: TerminalSession) -> None:
     with pytest.raises(CodeError) as caught:
-        terminal_command("sbx.exe", name, "agent")
+        terminal_command("sbx.exe", name, session)
     assert caught.value.body.code == "sandbox.name_invalid"
     assert caught.value.body.params["name"] == name
     assert caught.value.body.params["reason"]
@@ -59,6 +71,7 @@ def test_invalid_name_rejected_before_command(name: str) -> None:
 def test_connection_commands() -> None:
     assert connection_command("demo", "agent") == "sbx run --name demo"
     assert connection_command("demo", "shell") == "sbx exec -it demo bash"
+    assert connection_command("demo", "opencode") == "sbx exec -it demo -- opencode"
 
 
 def test_cwd_only_for_existing_folder(tmp_path: Path) -> None:
@@ -85,6 +98,7 @@ def test_missing_executable_reported(tmp_path: Path) -> None:
     [
         ("agent", ["sbx.exe", "run", "--name", "demo"]),
         ("shell", ["sbx.exe", "exec", "-it", "demo", "bash"]),
+        ("opencode", ["sbx.exe", "exec", "-it", "demo", "--", "opencode"]),
     ],
 )
 def test_opens_window_with_built_command(

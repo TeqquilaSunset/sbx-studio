@@ -1,10 +1,13 @@
 """Внешний терминал песочницы: команда сеанса и открытие окна (FR-SBX-08, FR-CLI-05).
 
 Сеанс ``agent`` — агент песочницы в новом окне (``sbx run --name``: поднимает
-остановленную песочницу и запускает агента из её описания); сеанс ``shell`` —
-оболочка внутри песочницы (``sbx exec -it ИМЯ bash``). Команда собирается из
-пути к ``sbx`` и имени, проверенного правилами CLI: пользовательский текст в
-неё не попадает, оболочка команд для запуска не используется.
+остановленную песочницу и запускает агента из её описания — для песочниц
+приложения с агентом ``shell`` это оболочка); ``opencode`` — интерфейс агента
+OpenCode в песочнице из образа с ним (``sbx exec -it ИМЯ -- opencode``);
+``shell`` — оболочка внутри песочницы (``sbx exec -it ИМЯ bash``). Команда
+собирается из пути к ``sbx`` и имени, проверенного правилами CLI:
+пользовательский текст в неё не попадает, оболочка команд для запуска не
+используется.
 """
 
 from __future__ import annotations
@@ -17,17 +20,20 @@ from sbx_studio.platform.terminal import TerminalError, TerminalWindow, open_ter
 from sbx_studio.sbx.commands.sandboxes import sandbox_name_problem
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
-type TerminalSession = Literal["agent", "shell"]
+type TerminalSession = Literal["agent", "shell", "opencode"]
 
-#: Журнал сервера агента OpenCode внутри песочницы (FR-SBX-06, вкладка «Журнал»).
-AGENT_LOG_PATH = "/home/agent/.local/share/opencode/log/opencode.log"
+#: Вызов сеанса в окне терминала по его виду; имя подставляется проверенное.
+_SESSION_COMMANDS: dict[str, tuple[str, ...]] = {
+    "agent": ("run", "--name", "{name}"),
+    "shell": ("exec", "-it", "{name}", "bash"),
+    "opencode": ("exec", "-it", "{name}", "--", "opencode"),
+}
 
 
-def terminal_command(executable: str, name: str, session: TerminalSession) -> list[str]:
-    """Аргументы окна терминала: путь к ``sbx`` и команда сеанса.
+def session_command(name: str, session: TerminalSession) -> list[str]:
+    """Аргументы ``sbx`` для сеанса; имя проверяется правилами CLI.
 
-    Имя проверяется правилами CLI; недопустимое — ``sandbox.name_invalid`` с
-    причиной — до какой-либо сборки команды.
+    Недопустимое имя — ``sandbox.name_invalid`` с причиной — до сборки команды.
     """
     problem = sandbox_name_problem(name)
     if problem is not None:
@@ -38,14 +44,17 @@ def terminal_command(executable: str, name: str, session: TerminalSession) -> li
                 technical=f"sandbox name {name!r} is invalid: {problem}",
             )
         )
-    if session == "agent":
-        return [executable, "run", "--name", name]
-    return [executable, "exec", "-it", name, "bash"]
+    return [part.format(name=name) for part in _SESSION_COMMANDS[session]]
+
+
+def terminal_command(executable: str, name: str, session: TerminalSession) -> list[str]:
+    """Аргументы окна терминала: путь к ``sbx`` и команда сеанса."""
+    return [executable, *session_command(name, session)]
 
 
 def connection_command(name: str, session: TerminalSession) -> str:
     """Команда сеанса для показа и копирования в интерфейсе (без пути к ``sbx``)."""
-    return f"sbx run --name {name}" if session == "agent" else f"sbx exec -it {name} bash"
+    return " ".join(["sbx", *session_command(name, session)])
 
 
 def terminal_cwd(info_workspace: str | None) -> Path | None:
@@ -82,10 +91,10 @@ def open_sandbox_terminal(
 
 
 __all__ = [
-    "AGENT_LOG_PATH",
     "TerminalSession",
     "connection_command",
     "open_sandbox_terminal",
+    "session_command",
     "terminal_command",
     "terminal_cwd",
 ]
