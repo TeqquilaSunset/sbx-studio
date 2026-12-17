@@ -163,7 +163,12 @@
       "agentStopped": "The sandbox is stopped — its log is not available.",
       "refresh": "Refresh",
       "lines": "Lines: {{count}}",
-      "note": "Tail of the OpenCode server log inside the sandbox — the last {{count}} lines."
+      "note": "Tail of the OpenCode server log inside the sandbox — the last {{count}} lines.",
+      "daemon": {
+        "title": "Daemon log",
+        "empty": "The daemon log has no lines about this sandbox.",
+        "loading": "Reading daemon log…"
+      }
     },
     "state": {
       "state": "State",
