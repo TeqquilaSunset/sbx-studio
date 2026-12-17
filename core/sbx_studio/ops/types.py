@@ -116,8 +116,8 @@ def default_registry() -> OperationTypeRegistry:
     add("cert.tls_check", implemented=True)
     add("cert.check")
     # Раздача и хранилища: одна передача на хранилище (11.10).
-    add("dist.publish")
-    add("dist.copy")
+    add("dist.publish", implemented=True)
+    add("dist.copy", implemented=True)
     add("dist.push")
     add("store.check", queue_prefix="store")
     add("store.publish", queue_prefix="store")

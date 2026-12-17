@@ -471,6 +471,7 @@ def compose(
         engine=engine,
         client=client,
         library=library,
+        kit_dir=render.kit_dir,
     )
 
     # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.

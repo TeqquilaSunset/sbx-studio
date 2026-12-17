@@ -108,10 +108,33 @@ class TarView(CamelModel):
     image: str | None
 
 
+class ReleaseStatus(CamelModel):
+    """Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2)."""
+
+    available: bool
+    logged_in: bool
+    account: str | None
+
+
+class KitZipView(CamelModel):
+    """Архив кита образа в папке раздачи (T-3.5.3, FR-DST-06)."""
+
+    name: str
+    path: str
+    size: int
+    sha256: str
+    created_at: UtcDateTime
+    image: str
+    version: str
+    files: list[str]
+
+
 __all__ = [
     "BuildAsset",
     "BuildReport",
+    "KitZipView",
     "PreflightReport",
+    "ReleaseStatus",
     "TarPassport",
     "TarView",
     "TemplateView",

@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import APIRouter
 
@@ -36,6 +38,7 @@ def build_distribution_part(
     engine: OperationEngine,
     client: SbxApi | None,
     library: LibraryService,
+    kit_dir: Callable[[str], Path] | None = None,
 ) -> DistributionPart:
     """Собирает службу шаблонов и таров и роутер; в демо настоящий CLI не запускается."""
     if state.demo and client is None:
@@ -48,6 +51,7 @@ def build_distribution_part(
         client=client,
         library=library,
         scrubber=state.scrubber,
+        kit_dir=kit_dir,
     )
     return DistributionPart(service=service, router=build_dist_router(service))
 

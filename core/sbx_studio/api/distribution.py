@@ -18,7 +18,7 @@ from sbx_studio.api.errors import ApiError, not_found
 from sbx_studio.api.library import translate_error
 from sbx_studio.distribution.service import DistributionService
 from sbx_studio.ops.models import Operation
-from sbx_studio.pipeline.models import TarView, TemplateView
+from sbx_studio.pipeline.models import KitZipView, ReleaseStatus, TarView, TemplateView
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError
 
@@ -35,6 +35,25 @@ class TemplateImportBody(CamelModel):
     path: str = Field(min_length=1)
 
 
+class TarCopyBody(CamelModel):
+    """Тело POST копирования тара: папка назначения и подтверждение облачной папки."""
+
+    destination: str = Field(min_length=1)
+    confirmed: bool = False
+
+
+class TarPublishBody(CamelModel):
+    """Тело POST публикации релиза GitHub: тары, репозиторий, тег и перезапись тега."""
+
+    names: list[str]
+    repository: str
+    tag: str
+    title: str = ""
+    notes: str = ""
+    replace: bool = False
+    confirmed_tag: str | None = None
+
+
 def _service_call[T](action: Callable[[], T]) -> T:
     try:
         return action()
@@ -44,6 +63,12 @@ def _service_call[T](action: Callable[[], T]) -> T:
                 503,
                 "system.no_sbx",
                 technical=error.body.technical or "sbx client is unavailable",
+            ) from error
+        if error.body.code == "render.image_not_found":
+            raise not_found(
+                error.body.code,
+                params=dict(error.body.params),
+                technical=error.body.technical,
             ) from error
         raise translate_error(error) from error
 
@@ -58,7 +83,7 @@ def _submit(action: Callable[[], Operation]) -> Operation:
                 "system.no_sbx",
                 technical=error.body.technical or "sbx client is unavailable",
             ) from error
-        if error.body.code == "render.image_not_found":
+        if error.body.code in ("render.image_not_found", "tar.not_found"):
             raise not_found(
                 error.body.code,
                 params=dict(error.body.params),
@@ -91,15 +116,49 @@ def build_dist_router(service: DistributionService) -> APIRouter:
         """Подать операцию импорта тара шаблона."""
         return _submit(lambda: service.submit_import(request.path))
 
+    @router.post("/tars/{name}/copy", status_code=202, response_model=Operation)
+    async def copy_tar(name: str, request: TarCopyBody) -> Operation:
+        """Подать операцию копирования тара в папку с проверкой суммы."""
+        return _submit(
+            lambda: service.submit_copy(name, request.destination, confirmed=request.confirmed)
+        )
+
+    @router.post("/tars/publish", status_code=202, response_model=Operation)
+    async def publish_tars(request: TarPublishBody) -> Operation:
+        """Подать операцию публикации релиза GitHub."""
+        return _submit(
+            lambda: service.submit_publish(
+                names=list(request.names),
+                repository=request.repository,
+                tag=request.tag,
+                title=request.title,
+                notes=request.notes,
+                replace=request.replace,
+                confirmed_tag=request.confirmed_tag,
+            )
+        )
+
     @router.get("/tars", response_model=list[TarView])
     async def list_tars() -> list[TarView]:
         """Список таров текущей библиотеки; без sbx тоже работает."""
         return await asyncio.to_thread(_service_call, service.tars)
 
+    @router.get("/release/status", response_model=ReleaseStatus)
+    async def release_status() -> ReleaseStatus:
+        """Наличие `gh` и вход в GitHub; сети не требует."""
+        return await asyncio.to_thread(_service_call, service.release_status)
+
+    @router.post("/images/{image_id}/kit/zip", response_model=KitZipView)
+    async def zip_kit(image_id: str) -> KitZipView:
+        """Упаковать каталог кита образа в zip в папке раздачи."""
+        return await asyncio.to_thread(_service_call, lambda: service.zip_kit(image_id))
+
     return router
 
 
 __all__ = [
+    "TarCopyBody",
+    "TarPublishBody",
     "TemplateImportBody",
     "TemplateRemoveBody",
     "build_dist_router",
