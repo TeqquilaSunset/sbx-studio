@@ -35,9 +35,6 @@ _REPOSITORY_SHORT_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 #: Имя навыка в пути удаления (FR-SKL-05).
 _SKILL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
-#: Подпись «все навыки» в заголовке операции обновления.
-_ALL_NAMES_LABEL = "все"
-
 
 class SkillView(CamelModel):
     """Строка списка навыков: только имя (``sbx skills ls`` не даёт источника)."""
@@ -184,14 +181,15 @@ class SkillsService:
 
         self.require_client()
         items = clean_names(names)
-        names_text = ", ".join(items) if items else _ALL_NAMES_LABEL
+        title = (
+            Localized(code="op.skills.update", params={"names": ", ".join(items)})
+            if items
+            else Localized(code="op.skills.update_all")
+        )
         return self._engine.submit(
             lambda ctx: run_update(ctx, self, items),
             type="skills.update",
-            title=Localized(
-                code="op.skills.update",
-                params={"names": names_text},
-            ),
+            title=title,
             object=None,
             cancellable=True,
         )

@@ -301,6 +301,7 @@
   "op.skills.add": "Добавление навыков из репозитория {{repository}}",
   "op.skills.import": "Импорт навыков с компьютера",
   "op.skills.update": "Обновление навыков: {{names}}",
+  "op.skills.update_all": "Обновление всех навыков",
   "op.skills.remove": "Удаление навыка {{name}}",
   "step.skills.add": "Добавление навыков",
   "step.skills.import": "Импорт навыков",

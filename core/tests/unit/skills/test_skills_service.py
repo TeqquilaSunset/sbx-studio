@@ -230,10 +230,13 @@ def test_submit_import_update_remove_validation(tmp_path: Path) -> None:
 
     updated = service.submit_update(["pdf", "docx"])
     assert updated.type == "skills.update"
+    assert updated.title.code == "op.skills.update"
     assert updated.title.params == {"names": "pdf, docx"}
 
     updated_all = service.submit_update([])
-    assert updated_all.title.params == {"names": "все"}
+    assert updated_all.type == "skills.update"
+    assert updated_all.title.code == "op.skills.update_all"
+    assert updated_all.title.params == {}
 
     removed = service.submit_remove("pdf")
     assert removed.type == "skills.remove"

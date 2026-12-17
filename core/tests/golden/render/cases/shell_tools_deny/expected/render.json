@@ -4,7 +4,7 @@
     "name": "shell_tools_deny"
   },
   "inputs": {
-    "image": "80006d43981d6b8330a0496546fba40eee82b2b1b180eac4a02cb4bff89609b8",
+    "image": "2c132781db79c908eda9cf5a30f485604e1b0f2bdf62a9f72f49ccb2850f30f0",
     "groups": {
       "npm": "5c239072cb4ea65021a615f29d56269ffab2980fe1af63972d990029a3e1f778",
       "pypi": "6123b2d9753b878df2a47c81bfda10436c93e04e7111ea58abaf5f627acb22ae"

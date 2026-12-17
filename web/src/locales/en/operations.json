@@ -301,6 +301,7 @@
   "op.skills.add": "Adding skills from repository {{repository}}",
   "op.skills.import": "Importing skills from this computer",
   "op.skills.update": "Updating skills: {{names}}",
+  "op.skills.update_all": "Updating all skills",
   "op.skills.remove": "Removing skill {{name}}",
   "step.skills.add": "Adding skills",
   "step.skills.import": "Importing skills",

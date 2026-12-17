@@ -13,7 +13,7 @@ from ruamel.yaml import YAML
 
 from sbx_studio.library.models import Image, NetworkGroup, Provider
 from sbx_studio.render.ports import CertificateSource, GroupSource, ProviderSource
-from sbx_studio.render.sources import source_inputs
+from sbx_studio.render.sources import hash_model, source_inputs
 
 _loader = YAML(typ="safe", pure=True)
 
@@ -72,3 +72,41 @@ def test_source_inputs_match_render_manifest(name: str) -> None:
     assert sources.groups == inputs["groups"]
     assert sources.provider == inputs["provider"]
     assert sources.certificates == inputs["certificates"]
+
+
+def test_hash_model_ignores_empty_volumes() -> None:
+    """Образ без томов: хеш равен хешу модели без поля volumes (FR-IMG-17)."""
+    image = Image.model_validate(
+        {
+            "schema": 1,
+            "title": "Без томов",
+            "version": "0.1.0",
+            "agent": {"kind": "opencode"},
+            "volumes": [],
+        }
+    )
+    payload = image.model_dump(mode="json", by_alias=True)
+    payload.pop("volumes")
+    expected = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
+            "utf-8"
+        )
+    ).hexdigest()
+
+    assert hash_model(image) == expected
+
+
+def test_hash_model_includes_non_empty_volumes() -> None:
+    """Образ с томом: состав меняется вместе с томом (FR-VOL-01)."""
+    data: dict[str, Any] = {
+        "schema": 1,
+        "title": "С томом",
+        "version": "0.1.0",
+        "agent": {"kind": "opencode"},
+    }
+    without = Image.model_validate(data)
+    with_volume = Image.model_validate(
+        {**data, "volumes": [{"path": "/home/agent/.local/share/opencode", "size": "2g"}]}
+    )
+
+    assert hash_model(with_volume) != hash_model(without)

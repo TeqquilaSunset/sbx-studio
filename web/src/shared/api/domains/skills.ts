@@ -372,12 +372,13 @@ export function createMockSkillsApi(
           : null
       return runOperation({
         type: 'skills.update',
-        title: {
-          code: 'op.skills.update',
-          params: {
-            names: requested.length > 0 ? requested.join(', ') : 'все',
-          },
-        },
+        title:
+          requested.length > 0
+            ? {
+                code: 'op.skills.update',
+                params: { names: requested.join(', ') },
+              }
+            : { code: 'op.skills.update_all', params: {} },
         object: null,
         steps: UPDATE_STEPS,
         ...(failure !== null

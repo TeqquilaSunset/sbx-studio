@@ -63,6 +63,7 @@ describe('createMockSkillsApi', () => {
 
     const updated = await api.updateSkills({ skills: ['docx'] })
     expect(updated.status).toBe('succeeded')
+    expect(updated.title.code).toBe('op.skills.update')
     expect(updated.title.params).toEqual({ names: 'docx' })
 
     const imported = await api.importSkills({ force: false })
@@ -81,6 +82,18 @@ describe('createMockSkillsApi', () => {
       'example-skill-a',
       'example-skill-b',
     ])
+  })
+
+  it('обновление всех навыков — код op.skills.update_all без параметров', async () => {
+    const api = createMockSkillsApi()
+    await api.addSkills({
+      repository: 'anthropics/skills',
+      skills: ['pdf'],
+      force: true,
+    })
+    const all = await api.updateSkills({ skills: [] })
+    expect(all.status).toBe('succeeded')
+    expect(all.title).toEqual({ code: 'op.skills.update_all', params: {} })
   })
 
   it('возвращает коды ошибок ядра в операциях и ответах', async () => {

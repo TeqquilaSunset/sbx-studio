@@ -226,13 +226,20 @@ def test_update_and_remove_routes(tmp_path: Path) -> None:
         assert named.status_code == 202
         body = named.json()
         assert body["type"] == "skills.update"
-        assert body["title"]["params"] == {"names": "pdf"}
+        assert body["title"] == {
+            "code": "op.skills.update",
+            "params": {"names": "pdf"},
+        }
         assert h.wait(body["id"]).status is OperationStatus.SUCCEEDED
         assert h.stub is not None and h.stub.update_calls == [{"names": ["pdf"]}]
 
         every = h.http.post(f"{PREFIX}/skills/update", json={})
         assert every.status_code == 202
-        assert every.json()["title"]["params"] == {"names": "все"}
+        assert every.json()["type"] == "skills.update"
+        assert every.json()["title"] == {
+            "code": "op.skills.update_all",
+            "params": {},
+        }
         assert h.wait(every.json()["id"]).status is OperationStatus.SUCCEEDED
         assert h.stub.update_calls[-1] == {"names": []}
 
