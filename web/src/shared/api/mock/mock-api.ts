@@ -701,47 +701,89 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   // --- Мастер первого запуска: состояние в настройках, операции в store ---
   let mockPolicyMode = 'deny-all'
   let mockTelemetryDisabled = true
+  let mockSshConfigured = true
   let mockOperationSeq = 0
 
   const createOnboardingOperation = (
-    type: 'policy.apply' | 'settings.apply',
+    type:
+      | 'policy.apply'
+      | 'settings.apply'
+      | 'system.ssh_setup'
+      | 'system.ssh_remove',
     key?: string,
   ): Operation => {
     mockOperationSeq += 1
     const startedAt = iso(new Date())
     const id = `op-onboarding-${mockOperationSeq}`
+    if (type === 'policy.apply') mockPolicyMode = 'deny-all'
+    if (type === 'settings.apply') mockTelemetryDisabled = true
+    if (type === 'system.ssh_setup') mockSshConfigured = true
+    if (type === 'system.ssh_remove') mockSshConfigured = false
+
     const isPolicy = type === 'policy.apply'
-    if (isPolicy) mockPolicyMode = 'deny-all'
-    else mockTelemetryDisabled = true
-    const stepId = isPolicy ? 'check' : 'set'
+    const isSettings = type === 'settings.apply'
+    const isSsh = !isPolicy && !isSettings
     const title = isPolicy
       ? { code: 'op.policy.apply', params: {} }
-      : { code: 'op.settings.apply', params: { key: key ?? '' } }
-    const stepTitle = isPolicy
-      ? { code: 'step.policy.check', params: {} }
-      : { code: 'step.settings.set', params: { key: key ?? '' } }
+      : isSettings
+        ? { code: 'op.settings.apply', params: { key: key ?? '' } }
+        : {
+            code:
+              type === 'system.ssh_setup'
+                ? 'op.system.ssh_setup'
+                : 'op.system.ssh_remove',
+            params: {},
+          }
+    const steps: OperationStep[] = isSsh
+      ? [
+          {
+            id: type === 'system.ssh_setup' ? 'setup' : 'remove',
+            title: {
+              code:
+                type === 'system.ssh_setup'
+                  ? 'step.system.setup'
+                  : 'step.system.remove',
+              params: {},
+            },
+            status: 'succeeded',
+            detail: {},
+            startedAt,
+            finishedAt: startedAt,
+          },
+          {
+            id: 'verify',
+            title: { code: 'step.system.verify', params: {} },
+            status: 'succeeded',
+            detail: { status: type === 'system.ssh_setup' ? 'ok' : 'warn' },
+            startedAt,
+            finishedAt: startedAt,
+          },
+        ]
+      : [
+          {
+            id: isPolicy ? 'check' : 'set',
+            title: isPolicy
+              ? { code: 'step.policy.check', params: {} }
+              : { code: 'step.settings.set', params: { key: key ?? '' } },
+            status: 'succeeded',
+            detail: isPolicy
+              ? { mode: 'deny-all' }
+              : { key: key ?? '', requiresRestart: false },
+            startedAt,
+            finishedAt: startedAt,
+          },
+        ]
     const operation: Operation = {
       id,
       type,
       status: 'succeeded',
       title,
-      object: isPolicy ? null : (key ?? null),
+      object: isSettings ? (key ?? null) : null,
       queueClass: isPolicy ? 'policy' : 'settings',
       createdAt: startedAt,
       startedAt,
       finishedAt: startedAt,
-      steps: [
-        {
-          id: stepId,
-          title: stepTitle,
-          status: 'succeeded',
-          detail: isPolicy
-            ? { mode: 'deny-all' }
-            : { key: key ?? '', requiresRestart: false },
-          startedAt,
-          finishedAt: startedAt,
-        },
-      ],
+      steps,
       progress: null,
       cancellable: false,
       logSize: 0,
@@ -750,7 +792,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     }
     const text = isPolicy
       ? 'global network policy is deny-all'
-      : `running sbx settings set ${key ?? ''} true`
+      : isSettings
+        ? `running sbx settings set ${key ?? ''} true`
+        : type === 'system.ssh_setup'
+          ? 'running sbx setup ssh'
+          : 'running sbx setup ssh remove'
     const lines = [makeLine(1, startedAt, text)]
     store.set(id, { op: operation, lines, streaming: false })
     return cloneOp(operation)
@@ -780,6 +826,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
           return true
         case 'login':
           return 'authenticated'
+        case 'ssh':
+          return { configured: mockSshConfigured }
         case 'policy':
           return mockPolicyMode
         case 'telemetry':

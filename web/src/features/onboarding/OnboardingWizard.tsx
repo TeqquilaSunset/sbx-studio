@@ -30,6 +30,7 @@ import {
   StepStatusIcon,
   TelemetryStep,
 } from './OnboardingSteps'
+import { SshStep } from './SshStep'
 import { useFinishOnboarding, useSetOnboardingStep } from './use-onboarding'
 
 export interface OnboardingWizardProps {
@@ -133,6 +134,8 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         return <InstallStep step={current} />
       case 'login':
         return <LoginStep step={current} isDemo={isDemo} onDone={markDone} />
+      case 'ssh':
+        return <SshStep step={current} onDone={markDone} />
       case 'policy':
         return <PolicyStep step={current} isDemo={isDemo} onDone={markDone} />
       case 'telemetry':

@@ -1,7 +1,7 @@
 // Хуки мастера первого запуска (SC-23): состояние шагов, живые факты,
-// стартовая библиотека и операции политики и телеметрии. Кеш серверного
-// состояния — TanStack Query; после изменений инвалидируются связанные
-// запросы «Доктора», библиотеки и операций.
+// стартовая библиотека и операции политики, телеметрии и SSH-доступа. Кеш
+// серверного состояния — TanStack Query; после изменений инвалидируются
+// связанные запросы «Доктора», библиотеки и операций.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
@@ -156,6 +156,24 @@ export function useDisableOnboardingTelemetry() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => api.disableOnboardingTelemetry(),
+    onSuccess: (operation) => rememberOperation(queryClient, operation),
+  })
+}
+
+/** Операция `system.ssh_setup`: настроить SSH-доступ к песочницам */
+export function useSetupOnboardingSsh() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.setupOnboardingSsh(),
+    onSuccess: (operation) => rememberOperation(queryClient, operation),
+  })
+}
+
+/** Операция `system.ssh_remove`: отменить настройку SSH-доступа */
+export function useRemoveOnboardingSsh() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.removeOnboardingSsh(),
     onSuccess: (operation) => rememberOperation(queryClient, operation),
   })
 }

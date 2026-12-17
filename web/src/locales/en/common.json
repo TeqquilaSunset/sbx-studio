@@ -84,6 +84,8 @@
   "internal.error": "Internal core error — see the log for details",
   "system.ui_missing": "The interface build is not installed into the core — reinstall the app",
   "system.no_sbx": "The sbx client is unavailable — the sandbox list could not be read",
+  "system.ssh_setup_failed": "SSH access was not configured: the Doctor check returned “{{status}}”",
+  "system.ssh_remove_failed": "SSH setup was not removed: the Doctor check is still OK (status “{{status}}”)",
   "sandbox.not_found": "Sandbox “{{name}}” is not found",
   "sandbox.name_invalid": "Sandbox name “{{name}}” is invalid ({{reason}})",
   "sandbox.already_exists": "Sandbox “{{name}}” already exists",
