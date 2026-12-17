@@ -86,6 +86,7 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     workspacesRoot: null,
     serverPort: 0,
     logging: { level: 'info', retentionDays: 30 },
+    shell: { autostart: false, closeToTray: true },
     hiddenHosts: [],
     advancedMode: false,
     demo: false,

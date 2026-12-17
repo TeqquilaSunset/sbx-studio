@@ -7,15 +7,23 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
-import type { ProfileView } from '@/shared/api/contracts'
+import type { ProfileView, ShortcutLocation } from '@/shared/api/contracts'
 import { profileErrorBody } from './error-body'
+import { hintText, messageText } from '@/features/shell/message-text'
 import { ErrorCard } from '@/features/shell/states'
 import { Button, buttonVariants } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
+import { Dialog } from '@/shared/ui/dialog'
+import { Notification } from '@/shared/ui/notification'
 import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
 
 import { useLaunch } from './launch-context'
-import { useDeleteProfile } from './use-profiles'
+import {
+  useCreateProfileShortcut,
+  useDeleteProfile,
+  useDeleteProfileShortcut,
+  useProfileShortcuts,
+} from './use-profiles'
 
 function sandboxStateLabel(
   view: ProfileView,
@@ -46,7 +54,8 @@ function foldersOf(view: ProfileView): string[] {
 }
 
 export function ProfileCard({ view }: { view: ProfileView }) {
-  const { t } = useTranslation('runs')
+  const { t, i18n } = useTranslation('runs')
+  const { t: tCommon } = useTranslation('common')
   const navigate = useNavigate()
   const controller = useLaunch()
   const remove = useDeleteProfile()
@@ -54,6 +63,15 @@ export function ProfileCard({ view }: { view: ProfileView }) {
   const [deleteError, setDeleteError] = useState<ReturnType<
     typeof profileErrorBody
   > | null>(null)
+  const [shortcutOpen, setShortcutOpen] = useState(false)
+  const [shortcutError, setShortcutError] = useState<{
+    title: string
+    description: string
+  } | null>(null)
+  const [shortcutNotice, setShortcutNotice] = useState<{
+    title: string
+    description: string
+  } | null>(null)
 
   const profile = view.profile
   const title = profile.title || profile.id
@@ -62,6 +80,70 @@ export function ProfileCard({ view }: { view: ProfileView }) {
   const version = profile.imageVersion?.trim()
   const sandboxName = profile.sandbox?.name || profile.image || profile.id
   const mode = profile.sandbox?.mode ?? 'server'
+
+  const shortcuts = useProfileShortcuts(profile.id, shortcutOpen)
+  const createShortcut = useCreateProfileShortcut()
+  const deleteShortcut = useDeleteProfileShortcut()
+
+  const locationLabel = (location: ShortcutLocation): string =>
+    t(location === 'desktop' ? 'shortcut.desktop' : 'shortcut.startMenu')
+
+  const shortcutErrorNotice = (
+    error: unknown,
+    fallbackTitle: string,
+  ): { title: string; description: string } => {
+    const body = profileErrorBody(error)
+    if (body.code === 'shortcut.requires_desktop_app') {
+      return {
+        title: messageText(i18n, { code: body.code, params: body.params }),
+        description: hintText(i18n, 'shortcut.hint.desktop_app'),
+      }
+    }
+    return {
+      title: fallbackTitle,
+      description: messageText(i18n, { code: body.code, params: body.params }),
+    }
+  }
+
+  const createShortcutAt = (location: ShortcutLocation) => {
+    setShortcutError(null)
+    createShortcut.mutate(
+      { profileId: profile.id, location },
+      {
+        onSuccess: (info) => {
+          setShortcutOpen(false)
+          setShortcutNotice({
+            title: t('shortcut.created'),
+            description: info.path,
+          })
+        },
+        onError: (error) => {
+          setShortcutError(shortcutErrorNotice(error, t('shortcut.failed')))
+        },
+      },
+    )
+  }
+
+  const deleteShortcutAt = (location: ShortcutLocation, path: string) => {
+    setShortcutError(null)
+    deleteShortcut.mutate(
+      { profileId: profile.id, location },
+      {
+        onSuccess: () => {
+          setShortcutOpen(false)
+          setShortcutNotice({
+            title: t('shortcut.deleted'),
+            description: path,
+          })
+        },
+        onError: (error) => {
+          setShortcutError(
+            shortcutErrorNotice(error, t('shortcut.deleteFailed')),
+          )
+        },
+      },
+    )
+  }
 
   const launch = () => {
     void controller.launch(profile)
@@ -78,6 +160,14 @@ export function ProfileCard({ view }: { view: ProfileView }) {
       },
     })
   }
+
+  const existingShortcuts = shortcuts.data ?? []
+  const missingShortcutLocations: ShortcutLocation[] = (
+    ['desktop', 'start_menu'] as const
+  ).filter(
+    (location) => !existingShortcuts.some((item) => item.location === location),
+  )
+  const shortcutBusy = createShortcut.isPending || deleteShortcut.isPending
 
   return (
     <article
@@ -188,6 +278,16 @@ export function ProfileCard({ view }: { view: ProfileView }) {
           {t('list.edit')}
         </Button>
         <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setShortcutError(null)
+            setShortcutOpen(true)
+          }}
+        >
+          {t('list.shortcut')}
+        </Button>
+        <Button
           variant="destructive"
           size="sm"
           onClick={() => {
@@ -198,6 +298,116 @@ export function ProfileCard({ view }: { view: ProfileView }) {
           {t('list.delete')}
         </Button>
       </div>
+
+      {shortcutNotice ? (
+        <Notification
+          tone="success"
+          title={shortcutNotice.title}
+          description={shortcutNotice.description}
+          onDismiss={() => {
+            setShortcutNotice(null)
+          }}
+        />
+      ) : null}
+
+      <Dialog
+        open={shortcutOpen}
+        onClose={() => {
+          setShortcutOpen(false)
+        }}
+        title={t('shortcut.title', { title })}
+        size="md"
+        footer={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setShortcutOpen(false)
+            }}
+          >
+            {tCommon('actions.close')}
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {shortcutError ? (
+            <Notification
+              tone="error"
+              title={shortcutError.title}
+              description={shortcutError.description}
+              onDismiss={() => {
+                setShortcutError(null)
+              }}
+            />
+          ) : null}
+          {shortcuts.isPending ? (
+            <p className="sbx-muted m-0 text-sm">{t('shortcut.loading')}</p>
+          ) : shortcuts.isError ? (
+            <div className="flex flex-col gap-2">
+              <p className="m-0 text-sm font-medium">
+                {t('shortcut.loadFailed')}
+              </p>
+              <ErrorCard error={profileErrorBody(shortcuts.error)} />
+            </div>
+          ) : (
+            <>
+              {existingShortcuts.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <p className="m-0 font-medium text-fg">
+                    {t('shortcut.existingTitle')}
+                  </p>
+                  <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                    {existingShortcuts.map((item) => (
+                      <li
+                        key={item.location}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                      >
+                        <span className="text-sm font-medium">
+                          {locationLabel(item.location)}
+                        </span>
+                        <span className="sbx-mono min-w-0 flex-1 text-sm break-all text-fg-muted">
+                          {item.path}
+                        </span>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={shortcutBusy}
+                          onClick={() => {
+                            deleteShortcutAt(item.location, item.path)
+                          }}
+                        >
+                          {t('shortcut.delete')}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {missingShortcutLocations.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <p className="m-0 font-medium text-fg">
+                    {t('shortcut.chooseTitle')}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {missingShortcutLocations.map((location) => (
+                      <Button
+                        key={location}
+                        variant="secondary"
+                        size="sm"
+                        disabled={shortcutBusy}
+                        onClick={() => {
+                          createShortcutAt(location)
+                        }}
+                      >
+                        {locationLabel(location)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+      </Dialog>
 
       <ConfirmDialog
         open={deleteOpen}

@@ -114,6 +114,7 @@ function seedSettings(): Settings {
     workspacesRoot: null,
     serverPort: 0,
     logging: { level: 'info', retentionDays: 14 },
+    shell: { autostart: false, closeToTray: true },
     hiddenHosts: [],
     advancedMode: false,
     demo: false,
@@ -125,6 +126,7 @@ const cloneSettings = (settings: Settings): Settings => ({
   ...settings,
   libraries: (settings.libraries ?? []).map((library) => ({ ...library })),
   logging: { ...settings.logging },
+  shell: { ...settings.shell },
   onboarding: { ...settings.onboarding },
 })
 
@@ -1097,6 +1099,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
           next.logging = {
             ...next.logging,
             ...(value as Settings['logging']),
+          }
+        } else if (key === 'shell') {
+          next.shell = {
+            ...next.shell,
+            ...(value as Settings['shell']),
           }
         } else if (key === 'onboarding') {
           next.onboarding = {

@@ -15,6 +15,9 @@ import type {
   Profile,
   ProfileRequest,
   ProfileView,
+  ShortcutCreateBody,
+  ShortcutInfo,
+  ShortcutLocation,
 } from '../contracts'
 import type { paths } from '../schema'
 
@@ -26,6 +29,9 @@ export type {
   ProfileRequest,
   ProfileView,
   SandboxState,
+  ShortcutCreateBody,
+  ShortcutInfo,
+  ShortcutLocation,
 } from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
@@ -54,6 +60,18 @@ export interface ProfilesApi {
   ): Promise<PasswordInfo>
   /** Запустить профиль: 202 и операция `profile.launch` */
   launchProfile(profileId: string): Promise<Operation>
+  /** Создать ярлык профиля на рабочем столе или в меню «Пуск» (201, путь файла) */
+  createProfileShortcut(
+    profileId: string,
+    location: ShortcutLocation,
+  ): Promise<ShortcutInfo>
+  /** Удалить ярлык профиля; отсутствующий файл — не ошибка (204) */
+  deleteProfileShortcut(
+    profileId: string,
+    location: ShortcutLocation,
+  ): Promise<void>
+  /** Существующие ярлыки профиля на рабочем столе и в меню «Пуск» */
+  listProfileShortcuts(profileId: string): Promise<ShortcutInfo[]>
 }
 
 export interface ProfilesHttpDeps {
@@ -150,6 +168,38 @@ export function createHttpProfilesApi({
     launchProfile(profileId) {
       return unwrap<Operation>(() =>
         client.POST('/api/v1/profiles/{profile_id}/launch', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
+        }),
+      )
+    },
+
+    createProfileShortcut(profileId, location) {
+      const body: ShortcutCreateBody = { location }
+      return unwrap<ShortcutInfo>(() =>
+        client.POST('/api/v1/profiles/{profile_id}/shortcut', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
+          body,
+        }),
+      )
+    },
+
+    async deleteProfileShortcut(profileId, location) {
+      await unwrap<null>(() =>
+        client.DELETE('/api/v1/profiles/{profile_id}/shortcut', {
+          ...REQUEST_INIT,
+          params: {
+            path: { profile_id: profileId },
+            query: { location },
+          },
+        }),
+      )
+    },
+
+    listProfileShortcuts(profileId) {
+      return unwrap<ShortcutInfo[]>(() =>
+        client.GET('/api/v1/profiles/{profile_id}/shortcuts', {
           ...REQUEST_INIT,
           params: { path: { profile_id: profileId } },
         }),
@@ -447,7 +497,29 @@ export function createMockProfilesApi(
     string,
     { state: string; agent: string; address: string | null }
   >()
+  const shortcuts = new Map<string, Map<ShortcutLocation, ShortcutInfo>>()
   let launchSeq = 0
+
+  const shortcutRoot = (location: ShortcutLocation): string =>
+    location === 'desktop'
+      ? 'C:/Users/demo/Desktop'
+      : 'C:/Users/demo/AppData/Roaming/Microsoft/Windows/Start Menu/Programs'
+
+  const shortcutFileName = (title: string): string => {
+    const cleaned =
+      [...title]
+        .map((ch) => {
+          const code = ch.charCodeAt(0)
+          return code < 32 || code === 127 || '<>:"/\\|?*'.includes(ch)
+            ? '_'
+            : ch
+        })
+        .join('')
+        .trim()
+        .replace(/[. ]+$/, '') || title
+    const base = `sbx-studio ${cleaned}`.slice(0, 116)
+    return `${base}.lnk`
+  }
 
   if (deps.seedDemoProfile !== false) {
     const initial = toStoredProfile(DEMO_PROFILE_REQUEST, now().toISOString())
@@ -729,6 +801,7 @@ export function createMockProfilesApi(
       requireProfile(profileId)
       profiles.delete(profileId)
       live.delete(profileId)
+      shortcuts.delete(profileId)
       passwords.keyring.delete(profileId)
       passwords.memory.delete(profileId)
       passwords.file.delete(profileId)
@@ -839,6 +912,37 @@ export function createMockProfilesApi(
       })
       void runInteractiveLaunch(profile, operation, cancelRef)
       return structuredClone(operation)
+    },
+
+    async createProfileShortcut(profileId, location) {
+      const profile = requireProfile(profileId)
+      const title = profile.title || profile.id
+      const info: ShortcutInfo = {
+        location,
+        path: `${shortcutRoot(location)}/${shortcutFileName(title)}`,
+      }
+      const entries =
+        shortcuts.get(profileId) ?? new Map<ShortcutLocation, ShortcutInfo>()
+      entries.set(location, info)
+      shortcuts.set(profileId, entries)
+      return { ...info }
+    },
+
+    async deleteProfileShortcut(profileId, location) {
+      requireProfile(profileId)
+      shortcuts.get(profileId)?.delete(location)
+    },
+
+    async listProfileShortcuts(profileId) {
+      requireProfile(profileId)
+      const entries = shortcuts.get(profileId)
+      if (entries === undefined) return []
+      const result: ShortcutInfo[] = []
+      for (const location of ['desktop', 'start_menu'] as const) {
+        const info = entries.get(location)
+        if (info !== undefined) result.push({ ...info })
+      }
+      return result
     },
   }
 }

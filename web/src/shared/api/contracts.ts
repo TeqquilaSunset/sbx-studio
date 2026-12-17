@@ -338,6 +338,15 @@ export type SkillsMode = components['schemas']['SkillsMode']
 /** Клиент, открываемый после запуска */
 export type OpenClient = components['schemas']['OpenClient']
 
+/** Место ярлыка профиля: рабочий стол или меню «Пуск» */
+export type ShortcutLocation = components['schemas']['ShortcutLocation']
+
+/** Ярлык профиля: место и путь файла */
+export type ShortcutInfo = components['schemas']['ShortcutInfo']
+
+/** Тело создания ярлыка профиля: место */
+export type ShortcutCreateBody = components['schemas']['ShortcutCreateBody']
+
 // ——— Сертификаты библиотеки и песочницы (T-2.7.14/15/17) ———————————————
 
 /** Данные одного сертификата цепочки: субъект, издатель, сроки, отпечаток, вид */
