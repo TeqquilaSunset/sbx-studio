@@ -17,7 +17,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from pydantic import JsonValue
 
@@ -118,6 +118,7 @@ def create_sandbox_args(
     cpus: int | None = None,
     memory: str | None = None,
     publish: Sequence[str] = (),
+    skills: Literal["off", "readonly", "readwrite"] | None = None,
 ) -> list[str]:
     """Аргументы ``sbx create``: флаги в фиксированном порядке, затем агент и папки."""
     args = ["create", "--name", name]
@@ -132,6 +133,8 @@ def create_sandbox_args(
         args += ["-m", memory]
     for spec in publish:
         args += ["-p", spec]
+    if skills is not None:
+        args += ["--skills", skills]
     args.append(agent)
     args.extend(workspaces)
     return args
@@ -458,6 +461,7 @@ class SandboxesApi(Protocol):
         cpus: int | None = None,
         memory: str | None = None,
         publish: Sequence[str] = (),
+        skills: Literal["off", "readonly", "readwrite"] | None = None,
         on_output: OutputCallback | None = None,
     ) -> SandboxInfo: ...
 
@@ -620,6 +624,7 @@ class SandboxesCommands:
         cpus: int | None = None,
         memory: str | None = None,
         publish: Sequence[str] = (),
+        skills: Literal["off", "readonly", "readwrite"] | None = None,
         on_output: OutputCallback | None = None,
     ) -> SandboxInfo:
         """Создаёт песочницу (таймаут ``CREATE_TIMEOUT_S``) и возвращает ``inspect``."""
@@ -632,6 +637,7 @@ class SandboxesCommands:
             cpus=cpus,
             memory=memory,
             publish=publish,
+            skills=skills,
         )
         result = self._run(args, timeout=CREATE_TIMEOUT_S, on_output=on_output)
         ensure_ok(result, args, "create sandbox")
@@ -1005,6 +1011,7 @@ class SandboxesFake:
         cpus: int | None = None,
         memory: str | None = None,
         publish: Sequence[str] = (),
+        skills: Literal["off", "readonly", "readwrite"] | None = None,
         on_output: OutputCallback | None = None,
     ) -> SandboxInfo:
         del on_output
@@ -1018,6 +1025,7 @@ class SandboxesFake:
                 cpus=cpus,
                 memory=memory,
                 publish=publish,
+                skills=skills,
             ),
             "creating sandbox",
         )

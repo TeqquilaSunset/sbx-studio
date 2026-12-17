@@ -33,6 +33,7 @@ from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
 from sbx_studio.sbx.commands.sandboxes import SandboxesApi, SandboxesCommands
 from sbx_studio.sbx.commands.secrets import SecretsApi, SecretsCommands
 from sbx_studio.sbx.commands.setup import SetupApi, SetupCommands
+from sbx_studio.sbx.commands.skills import SkillsApi, SkillsCommands
 from sbx_studio.sbx.models import (
     DiagnoseReport,
     KitBuilderStatus,
@@ -112,7 +113,16 @@ def kit_validate_args(path: str, *, offline: bool = False) -> list[str]:
     return args
 
 
-class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, SecretsApi, Protocol):
+class SbxApi(
+    DiagnosticsApi,
+    SetupApi,
+    PoliciesApi,
+    BuildApi,
+    SandboxesApi,
+    SecretsApi,
+    SkillsApi,
+    Protocol,
+):
     """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``.
 
     Команды ранних экранов объявлены здесь; команды диагностики добавлены
@@ -120,7 +130,8 @@ class SbxApi(DiagnosticsApi, SetupApi, PoliciesApi, BuildApi, SandboxesApi, Secr
     настройки окружения — примесью ``SetupApi`` (онбординг, FR-ONB-05/06),
     команды конвейера сборки — примесью ``BuildApi`` (T-2.3.3), команды
     песочниц — примесью ``SandboxesApi`` (T-2.5.3/5/7), команды ключей —
-    примесью ``SecretsApi`` (пакет 2.7, FR-SEC-01/02).
+    примесью ``SecretsApi`` (пакет 2.7, FR-SEC-01/02), команды навыков —
+    примесью ``SkillsApi`` (пакет 3.7, FR-SKL-01…05).
     """
 
     def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
@@ -164,6 +175,7 @@ class SbxClient(
     BuildCommands,
     SandboxesCommands,
     SecretsCommands,
+    SkillsCommands,
 ):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
 

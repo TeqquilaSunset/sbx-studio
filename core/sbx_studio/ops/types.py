@@ -127,7 +127,10 @@ def default_registry() -> OperationTypeRegistry:
     add("system.daemon.restart")
     add("system.reset")
     add("mcp.auth")
-    add("skills.add")
+    add("skills.add", implemented=True)
+    add("skills.import", implemented=True)
+    add("skills.update", implemented=True)
+    add("skills.remove", implemented=True)
     # Библиотека: проверка — одна на библиотеку.
     add("library.check", queue_prefix="library", implemented=True)
     return registry

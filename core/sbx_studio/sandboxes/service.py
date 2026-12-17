@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import Literal
 
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
@@ -75,6 +76,7 @@ class SandboxService:
         cpus: int | None = None,
         memory: str | None = None,
         publish: Sequence[str] = (),
+        skills: Literal["off", "readonly", "readwrite"] | None = None,
     ) -> Operation:
         """Подать операцию ``sandbox.create`` (без класса очереди: разные имена)."""
         self.require_client()
@@ -93,6 +95,7 @@ class SandboxService:
                 cpus=cpus,
                 memory=memory,
                 publish=specs,
+                skills=skills,
             ),
             type="sandbox.create",
             title=Localized(code="op.sandbox.create", params={"name": name}),

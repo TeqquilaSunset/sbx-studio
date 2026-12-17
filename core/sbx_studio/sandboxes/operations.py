@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import JsonValue
 
@@ -171,6 +171,7 @@ async def run_create(
     cpus: int | None,
     memory: str | None,
     publish: Sequence[str],
+    skills: Literal["off", "readonly", "readwrite"] | None = None,
 ) -> None:
     client = service.require_client()
     # Значения переменных окружения живут только в памяти операции и скрываются
@@ -275,6 +276,7 @@ async def run_create(
         options["memory"] = memory
     if publish:
         options["publish"] = list(publish)
+    options["skills"] = skills
     try:
         created = await call_cli(ctx, client, client.create_sandbox, name, **options)
     except SbxError:

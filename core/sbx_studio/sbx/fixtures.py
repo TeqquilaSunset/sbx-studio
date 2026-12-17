@@ -87,7 +87,12 @@ class RecordStore:
                 record = load_record(path)
                 variant = _variant_of(path.name)
                 if variant is None:
-                    self._by_args.setdefault(record.args, record)
+                    existing = self._by_args.get(record.args)
+                    # При двух базовых записях с одними аргументами (например
+                    # ``skills-ls.json`` и ``skills-ls-empty.json``) берётся
+                    # запись с более коротким именем — основная, без суффикса.
+                    if existing is None or len(path.name) < len(existing.source.name):
+                        self._by_args[record.args] = record
                 else:
                     self._variants.setdefault(record.args, {})[variant] = record
 

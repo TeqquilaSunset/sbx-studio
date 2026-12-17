@@ -2337,6 +2337,195 @@
         }
       }
     },
+    "/api/v1/skills": {
+      "get": {
+        "summary": "List Skills",
+        "operationId": "list_skills_api_v1_skills_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/import/preview": {
+      "post": {
+        "summary": "Preview Skills Import",
+        "operationId": "preview_skills_import_api_v1_skills_import_preview_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsImportPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/import": {
+      "post": {
+        "summary": "Import Skills",
+        "operationId": "import_skills_api_v1_skills_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillsImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/add": {
+      "post": {
+        "summary": "Add Skills",
+        "operationId": "add_skills_api_v1_skills_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillsAddBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/update": {
+      "post": {
+        "summary": "Update Skills",
+        "operationId": "update_skills_api_v1_skills_update_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillsUpdateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/{name}": {
+      "delete": {
+        "summary": "Remove Skill",
+        "operationId": "remove_skill_api_v1_skills__name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{image_id}/hosts": {
       "get": {
         "summary": "Read Image Hosts",
@@ -5173,6 +5362,46 @@
         "title": "ImagePutRequest",
         "description": "Тело PUT: документ формы и хеш файла, на котором основана правка."
       },
+      "ImportDirectory": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "found"
+        ],
+        "title": "ImportDirectory",
+        "description": "Каталог агента хоста в предпросмотре импорта: путь и найден ли он."
+      },
+      "ImportItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "source"
+        ],
+        "title": "ImportItem",
+        "description": "Навык, который будет импортирован, и каталог-источник."
+      },
       "Issue": {
         "properties": {
           "file": {
@@ -7151,6 +7380,22 @@
             },
             "type": "array",
             "title": "Publish"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "readonly",
+                  "readwrite"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
           }
         },
         "additionalProperties": false,
@@ -8365,6 +8610,90 @@
         "title": "SettingsPatch",
         "description": "Частичное обновление настроек; неизвестные поля отклоняются."
       },
+      "SkillView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SkillView",
+        "description": "Строка списка навыков: только имя (``sbx skills ls`` не даёт источника)."
+      },
+      "SkillsAddBody": {
+        "properties": {
+          "repository": {
+            "type": "string",
+            "title": "Repository"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "repository"
+        ],
+        "title": "SkillsAddBody",
+        "description": "Тело POST /skills/add: репозиторий, выбранные навыки и ``--force``."
+      },
+      "SkillsImportBody": {
+        "properties": {
+          "force": {
+            "type": "boolean",
+            "title": "Force"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SkillsImportBody",
+        "description": "Тело POST /skills/import: заменять ли существующие навыки (``--force``)."
+      },
+      "SkillsImportPreview": {
+        "properties": {
+          "directories": {
+            "items": {
+              "$ref": "#/components/schemas/ImportDirectory"
+            },
+            "type": "array",
+            "title": "Directories"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImportItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "directories",
+          "items",
+          "total"
+        ],
+        "title": "SkillsImportPreview",
+        "description": "Предпросмотр импорта: каталоги, навыки и итог ``Dry run`` (FR-SKL-03)."
+      },
       "SkillsMode": {
         "type": "string",
         "enum": [
@@ -8372,6 +8701,56 @@
           "readonly",
           "readwrite"
         ]
+      },
+      "SkillsUpdateBody": {
+        "properties": {
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SkillsUpdateBody",
+        "description": "Тело POST /skills/update: имена навыков; пусто — обновить все."
+      },
+      "SkillsView": {
+        "properties": {
+          "store": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillView"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "experimental": {
+            "type": "boolean",
+            "title": "Experimental",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store",
+          "skills"
+        ],
+        "title": "SkillsView",
+        "description": "Список установленных навыков и хранилище на хосте (FR-SKL-01)."
       },
       "SourceFile": {
         "properties": {
