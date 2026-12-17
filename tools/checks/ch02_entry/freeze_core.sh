@@ -4,11 +4,12 @@
 # --distpath/--workpath во временном каталоге.
 #
 # Запуск из корня РАБОЧЕГО ДЕРЕВА checks-entry:
-#   bash tools/checks/ch02_entry/freeze_core.sh <временный каталог>
+#   bash tools/checks/ch02_entry/freeze_core.sh <временный каталог> <главная выкладка>
+# Путь главной выкладки передаётся аргументом: в репозитории личных путей нет.
 set -euo pipefail
 
-MAIN_REPO="/c/Users/User/Documents/sbx-studio"
-WORK="${1:?usage: freeze_core.sh <временный каталог>}"
+WORK="${1:?usage: freeze_core.sh <временный каталог> <главная выкладка>}"
+MAIN_REPO="${2:?usage: freeze_core.sh <временный каталог> <главная выкладка>}"
 
 # 1. web/dist из главной выкладки (источник только читается)
 rm -rf "$WORK/web-dist"

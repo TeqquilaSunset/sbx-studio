@@ -45,11 +45,19 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="запустить ядро и напечатать строку готовности")
     serve.add_argument("--host", default="127.0.0.1", help="только 127.0.0.1 (NFR-SEC-01)")
     serve.add_argument("--port", type=int, default=0, help="0 — свободный порт")
-    # Один источник истины для --data-dir: у подпарсера default=SUPPRESS, чтобы
-    # он не затирал значение родительского парсера (дефект из ревью: serve
-    # молча уходил в каталог по умолчанию). Работают обе позиции аргумента.
+    # Один источник истины для --data-dir и --demo: у подпарсера default=SUPPRESS,
+    # чтобы он не затирал значение родительского парсера — подпарсер разбирает
+    # аргументы в своё пространство имён и переносит все свои значения в общее.
+    # Так было с --data-dir (дефект из ревью: serve молча уходил в каталог по
+    # умолчанию) и с --demo (17.12.2026: `--demo serve` запускал настоящий режим).
+    # Работают обе позиции каждого аргумента.
     serve.add_argument("--data-dir", default=argparse.SUPPRESS, help="каталог данных приложения")
-    serve.add_argument("--demo", action="store_true", help="демо-режим без настоящего sbx")
+    serve.add_argument(
+        "--demo",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="демо-режим без настоящего sbx",
+    )
     serve.add_argument("--dev-origin", default=None, help="источник разработки для Vite")
     serve.add_argument("--parent-pid", type=int, default=None, help="процесс-родитель для слежения")
     for name, help_text in (("status", "состояние работающего ядра"), ("stop", "остановить ядро")):

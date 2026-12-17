@@ -50,6 +50,29 @@ def test_serve_accepts_data_dir_after_subcommand(
     assert captured["config"].data_dir == tmp_path
 
 
+def test_serve_uses_parent_demo_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--demo serve` включает демо-режим, а не настоящий (дефект 17.12.2026).
+
+    Значение по умолчанию аргумента `--demo` в подпарсере затирало флаг
+    родительского парсера: `sbx-studio --demo serve` молча запускал настоящий
+    режим, хотя во встроенной справке флаг описан до подкоманды.
+    """
+    captured = _capture_serve(monkeypatch)
+    assert cli.main(["--demo", "--data-dir", str(tmp_path), "serve", "--port", "0"]) == 0
+    assert captured["config"].demo is True
+
+
+def test_serve_accepts_demo_after_subcommand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`serve --demo` работает как прежде; без флага — настоящий режим."""
+    captured = _capture_serve(monkeypatch)
+    assert cli.main(["serve", "--demo", "--data-dir", str(tmp_path), "--port", "0"]) == 0
+    assert captured["config"].demo is True
+    assert cli.main(["serve", "--data-dir", str(tmp_path), "--port", "0"]) == 0
+    assert captured["config"].demo is False
+
+
 def test_serve_busy_port_reports_failure_on_stderr(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
