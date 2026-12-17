@@ -18,8 +18,11 @@ from sbx_studio.profiles.models import (
     PasswordInfo,
     PasswordValue,
     Profile,
+    ProfileExport,
+    ProfileImportResult,
     ProfileRequest,
     ProfileView,
+    SbxenvExport,
     require_profile_id,
 )
 from sbx_studio.profiles.service import ProfileService
@@ -27,11 +30,14 @@ from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
 STATUS_BY_CODE: dict[str, int] = {
+    "library.no_current": 409,
     "profile.already_exists": 409,
+    "profile.export_invalid": 400,
     "profile.file_invalid": 400,
     "profile.id_invalid": 400,
     "profile.not_found": 404,
     "profile.password_missing": 404,
+    "render.image_not_found": 404,
 }
 
 
@@ -61,6 +67,20 @@ class PasswordReplaceBody(CamelModel):
     value: str | None = None
 
 
+class ProfileDuplicateBody(CamelModel):
+    """Тело дублирования профиля: новый идентификатор и необязательный заголовок."""
+
+    id: str = ""
+    title: str | None = None
+
+
+class ProfileImportBody(CamelModel):
+    """Тело импорта профиля: документ файла экспорта и необязательный новый id."""
+
+    document: ProfileExport
+    id: str | None = None
+
+
 def _profile_from_body(profile_id: str, request: ProfileRequest) -> Profile:
     data = request.model_dump(mode="json", by_alias=True)
     data["id"] = profile_id
@@ -82,6 +102,15 @@ def build_profiles_router(service: ProfileService) -> APIRouter:
     @router.post("/profiles", status_code=201, response_model=ProfileView)
     async def create_profile(request: ProfileRequest) -> ProfileView:
         return await asyncio.to_thread(call_service, lambda: service.create(request))
+
+    # Импорт объявлен раньше `/profiles/{profile_id}`: иначе POST /profiles/import
+    # попал бы в маршрут создания профиля с идентификатором «import».
+    @router.post("/profiles/import", status_code=201, response_model=ProfileImportResult)
+    async def import_profile(request: ProfileImportBody) -> ProfileImportResult:
+        return await asyncio.to_thread(
+            call_service,
+            lambda: service.import_document(request.document, new_id=request.id),
+        )
 
     @router.get("/profiles/{profile_id}", response_model=ProfileView)
     async def read_profile(profile_id: str) -> ProfileView:
@@ -112,6 +141,21 @@ def build_profiles_router(service: ProfileService) -> APIRouter:
 
         await asyncio.to_thread(call_service, action)
 
+    @router.post("/profiles/{profile_id}/duplicate", status_code=201, response_model=ProfileView)
+    async def duplicate_profile(profile_id: str, request: ProfileDuplicateBody) -> ProfileView:
+        return await asyncio.to_thread(
+            call_service,
+            lambda: service.duplicate(profile_id, request.id, request.title),
+        )
+
+    @router.post("/profiles/{profile_id}/sbxenv", response_model=SbxenvExport)
+    async def export_sbxenv(profile_id: str) -> SbxenvExport:
+        return await asyncio.to_thread(call_service, lambda: service.sbxenv(profile_id))
+
+    @router.get("/profiles/{profile_id}/export", response_model=ProfileExport)
+    async def export_profile(profile_id: str) -> ProfileExport:
+        return await asyncio.to_thread(call_service, lambda: service.export(profile_id))
+
     @router.post("/profiles/{profile_id}/password/ensure", response_model=PasswordInfo)
     async def ensure_password(profile_id: str) -> PasswordInfo:
         return await asyncio.to_thread(call_service, lambda: service.ensure_password(profile_id))
@@ -135,6 +179,8 @@ def build_profiles_router(service: ProfileService) -> APIRouter:
 __all__ = [
     "STATUS_BY_CODE",
     "PasswordReplaceBody",
+    "ProfileDuplicateBody",
+    "ProfileImportBody",
     "build_profiles_router",
     "call_service",
     "translate_error",

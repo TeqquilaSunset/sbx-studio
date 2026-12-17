@@ -447,6 +447,9 @@ def compose(
     # Часть «Каталог»: статический каталог агентов и инструментов движка.
     catalog = build_catalog_part()
 
+    # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
+    profiles = build_profiles_part(state, client=client, library=library)
+
     # Часть «Мастер первого запуска» (FR-ONB-01..08): состояние, живые факты
     # шагов из кеша «Доктора», операции политики и телеметрии.
     onboarding = build_onboarding_part(
@@ -455,6 +458,7 @@ def compose(
         library=library,
         client=client,
         engine=engine,
+        profiles=profiles.service,
     )
 
     # Часть «Конвейер сборки образа» (T-2.3.3): операция image.build, отчёт, предпроверка.
@@ -472,9 +476,6 @@ def compose(
         client=client,
         library=library,
     )
-
-    # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
-    profiles = build_profiles_part(state, client=client)
 
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     providers = build_providers_part(engine=engine, client=client, library=library)

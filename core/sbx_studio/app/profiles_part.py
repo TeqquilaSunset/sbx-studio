@@ -13,6 +13,7 @@ from fastapi import APIRouter
 
 from sbx_studio.api.profiles import build_profiles_router
 from sbx_studio.app.state import AppState
+from sbx_studio.library.service import LibraryService
 from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
@@ -31,17 +32,20 @@ def build_profiles_part(
     state: AppState,
     *,
     client: SbxApi | None,
+    library: LibraryService | None = None,
     credentials: CredentialStore | None = None,
 ) -> ProfilesPart:
     """Собирает службу профилей и роутер поверх общего клиента `sbx`.
 
     `credentials` — точка подмены для тестов; по умолчанию настоящее хранилище ОС.
+    `library` нужна экспорту в `sbxenv.yaml` и проверке образа при импорте.
     """
     service = ProfileService(
         store=ProfileStore(state.config.data_dir),
         settings=state.settings,
         client=client,
         credentials=(credentials if credentials is not None else KeyringCredentialStore()),
+        library=library,
     )
     return ProfilesPart(service=service, router=build_profiles_router(service))
 
