@@ -4,5 +4,5 @@
 клиент API GitHub и проверка `gh`; `service.py` собирает списки и подаёт
 операции `template.remove`, `image.export`, `template.load`, `dist.copy`,
 `dist.publish`, сообщает статус `gh` и упаковывает кит; `operations.py` — их
-обработчики.
+обработчики; `rename.py` — переименование таров образа вместе с суммой и паспортом.
 """

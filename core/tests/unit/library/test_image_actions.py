@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import shutil
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -83,10 +84,21 @@ def make_report(
     )
 
 
+type BatchReferences = Callable[
+    [Sequence[tuple[str, str]]],
+    dict[tuple[str, str], tuple[list[str], list[str]]],
+]
+
+
 class Harness:
     """ImageActions с подменяемыми ссылками, отчётом и адаптерами."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(
+        self,
+        tmp_path: Path,
+        *,
+        batch_references: BatchReferences | None = None,
+    ) -> None:
         self.library = make_library(tmp_path)
         self.root = self.library.current().root
         self.reports: dict[str, BuildReport] = {}
@@ -96,6 +108,9 @@ class Harness:
         self.dist_dir = self.root / ".studio" / "dist"
         self.profile_calls: list[tuple[str, str]] = []
         self.tar_calls: list[tuple[str, str]] = []
+        self.sandbox_calls: list[tuple[str, str]] = []
+        self.template_calls: list[tuple[str, str]] = []
+        self.batch_calls: list[list[tuple[str, str]]] = []
         self.tar_failure: Exception | None = None
         self.inputs_error: Exception | None = None
         self.actions = ImageActions(
@@ -103,17 +118,35 @@ class Harness:
             current_inputs=self._current_inputs,
             report_reader=lambda name: self.reports.get(name),
             profiles_using=lambda name: list(self.profiles),
-            sandboxes_using=lambda name, version: list(self.sandboxes),
-            templates_using=lambda name, version: list(self.templates),
+            sandboxes_using=self._sandboxes_using,
+            templates_using=self._templates_using,
             dist_dir=lambda: self.dist_dir,
             rename_profile_image=self.rename_profile_image,
             rename_tars=self.rename_tars,
+            batch_references=(self._batch_references if batch_references is not None else None),
         )
+        self._batch = batch_references
 
     def _current_inputs(self, name: str) -> SourceInputs:
         if self.inputs_error is not None:
             raise self.inputs_error
         return current_inputs(self.library, name)
+
+    def _sandboxes_using(self, name: str, version: str) -> list[str]:
+        self.sandbox_calls.append((name, version))
+        return list(self.sandboxes)
+
+    def _templates_using(self, name: str, version: str) -> list[str]:
+        self.template_calls.append((name, version))
+        return list(self.templates)
+
+    def _batch_references(
+        self, pairs: Sequence[tuple[str, str]]
+    ) -> dict[tuple[str, str], tuple[list[str], list[str]]]:
+        recorded = list(pairs)
+        self.batch_calls.append(recorded)
+        assert self._batch is not None
+        return self._batch(recorded)
 
     def rename_profile_image(self, old: str, new: str) -> int:
         self.profile_calls.append((old, new))
@@ -227,6 +260,48 @@ def test_state_references_and_states_list(harness: Harness) -> None:
 
     states = harness.actions.states()
     assert [item.id for item in states] == ["demo", "opencode"]
+
+
+def test_states_uses_batch_references_once_without_single_calls(tmp_path: Path) -> None:
+    def batch(
+        pairs: Sequence[tuple[str, str]],
+    ) -> dict[tuple[str, str], tuple[list[str], list[str]]]:
+        return {
+            pair: ([f"template-{pair[0]}"], [f"sandbox-{pair[0]}"])
+            for pair in pairs
+            if pair[0] == "demo"
+        }
+
+    harness = Harness(tmp_path, batch_references=batch)
+    harness.profiles = ["p1"]
+    harness.add_tar("demo-1.0.0.tar")
+
+    states = harness.actions.states()
+
+    assert harness.batch_calls == [[("demo", "1.0.0"), ("opencode", states[1].version)]]
+    assert harness.sandbox_calls == []
+    assert harness.template_calls == []
+    assert [item.id for item in states] == ["demo", "opencode"]
+    assert states[0].references.templates == ["template-demo"]
+    assert states[0].references.sandboxes == ["sandbox-demo"]
+    assert states[0].references.profiles == ["p1"]
+    assert states[0].references.tars == ["demo-1.0.0.tar"]
+    # Пары без результата пакетного снимка получают пустые списки.
+    assert states[1].references.templates == []
+    assert states[1].references.sandboxes == []
+
+
+def test_states_without_batch_calls_singles_per_image(harness: Harness) -> None:
+    harness.sandboxes = ["sbx-one"]
+    harness.templates = ["docker.io/library/demo:1.0.0"]
+
+    states = harness.actions.states()
+
+    assert len(states) == 2
+    assert len(harness.sandbox_calls) == 2
+    assert len(harness.template_calls) == 2
+    assert harness.sandbox_calls[0] == ("demo", "1.0.0")
+    assert harness.batch_calls == []
 
 
 def test_state_missing_image_is_not_found(harness: Harness) -> None:
