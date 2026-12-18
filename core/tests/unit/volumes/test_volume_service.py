@@ -8,6 +8,7 @@ from typing import Any, cast
 import pytest
 
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.commands.volumes import parse_volumes
 from sbx_studio.sbx.models import SandboxSummary, VolumeInfo
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.volumes.service import VolumeService, VolumeView
@@ -157,6 +158,50 @@ def test_remove_refuses_in_use_volume_without_sandbox() -> None:
     assert caught.value.body.code == "volume.in_use"
     assert caught.value.body.params == {"name": "v1", "sandbox": "gone"}
     assert client.remove_calls == []
+
+
+def test_remove_refuses_when_sandbox_exists_even_if_in_use_false() -> None:
+    client = StubClient(
+        [VolumeInfo(name="v1", sandbox_name="dotnet10", path="/d", in_use=False)],
+        ["dotnet10"],
+    )
+    with pytest.raises(CodeError) as caught:
+        _service(client).remove("v1")
+    body = caught.value.body
+    assert body.code == "volume.in_use"
+    assert body.params == {"name": "v1", "sandbox": "dotnet10"}
+    assert body.hints == ["volume.hint.remove_sandbox"]
+    assert client.remove_calls == []
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"name": "v1", "sandbox_name": "dotnet10", "path": "/d"},
+        {"name": "v1", "sandbox_name": "dotnet10", "path": "/d", "in_use": "false"},
+        {"name": "v1", "sandbox_name": "dotnet10", "path": "/d", "in_use": 0},
+        {"name": "v1", "path": "/d", "in_use": False},
+        {"name": "v1", "sandbox_name": "", "path": "/d", "in_use": False},
+    ],
+)
+def test_remove_refuses_when_in_use_missing_invalid_or_owner_unknown(
+    record: dict[str, object],
+) -> None:
+    volumes = parse_volumes([record])
+    client = StubClient(volumes, [])
+    with pytest.raises(CodeError) as caught:
+        _service(client).remove("v1")
+    assert caught.value.body.code == "volume.in_use"
+    assert client.remove_calls == []
+
+
+def test_remove_deletes_volume_of_removed_sandbox_not_in_use() -> None:
+    client = StubClient(
+        [VolumeInfo(name="v1", sandbox_name="gone", path="/d", in_use=False)],
+        ["dotnet10"],
+    )
+    _service(client).remove("v1")
+    assert client.remove_calls == [["v1"]]
 
 
 def test_remove_deletes_and_verifies_absence() -> None:

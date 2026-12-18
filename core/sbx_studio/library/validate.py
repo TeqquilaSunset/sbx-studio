@@ -60,6 +60,7 @@ VOLUME_MODE_PATTERN = re.compile(r"^[0-7]{3,4}$")
 DOCKER_DATA_DIR = "/var/lib/docker"
 
 # Рабочая папка агента: том внутри неё закрывает содержимое, пришедшее из образа.
+AGENT_HOME = "/home/agent"
 AGENT_HOME_PREFIX = "/home/agent/"
 
 KINDS: tuple[str, ...] = ("manifest", "group", "provider", "image", "store", "certificate")
@@ -424,17 +425,28 @@ def _normalize_volume_path(path: str) -> str:
 def volume_path_problem(path: str) -> str | None:
     """Причина непригодности пути тома или ``None``.
 
-    Путь обязан быть абсолютным POSIX, без ``..`` и не внутри каталога данных
-    Docker — там он конфликтует с ``dockerd@1`` (спецификация китов v3).
+    Путь обязан быть абсолютным POSIX, без ``..``, не корнем и не внутри
+    каталога данных Docker — там он конфликтует с ``dockerd@1`` (спецификация
+    китов v3).
     """
     if not path.startswith("/"):
         return "not_absolute"
     if any(part == ".." for part in path.split("/")):
         return "parent_reference"
     normalized = _normalize_volume_path(path)
+    if normalized == "/":
+        return "root"
     if normalized == DOCKER_DATA_DIR or normalized.startswith(DOCKER_DATA_DIR + "/"):
         return "docker_data_dir"
     return None
+
+
+def _volume_size_valid(size: str) -> bool:
+    """Размер тома: шаблон ``число+единица`` и значение больше нуля."""
+    if VOLUME_SIZE_PATTERN.fullmatch(size) is None:
+        return False
+    match = re.match(r"\d+(?:\.\d+)?", size)
+    return match is not None and float(match.group(0)) > 0
 
 
 def _image_volume_issues(file: str, node: CommentedMap) -> list[Issue]:
@@ -478,7 +490,7 @@ def _image_volume_issues(file: str, node: CommentedMap) -> list[Issue]:
             else:
                 seen[normalized] = index
         size = entry.get("size")
-        if isinstance(size, str) and VOLUME_SIZE_PATTERN.fullmatch(size) is None:
+        if isinstance(size, str) and not _volume_size_valid(size):
             line, column = _find_position(node, ["volumes", index, "size"])
             issues.append(
                 _issue(
@@ -518,7 +530,8 @@ def _image_volume_warnings(file: str, node: CommentedMap) -> list[Issue]:
         path = entry.get("path")
         if not isinstance(path, str) or volume_path_problem(path) is not None:
             continue
-        if _normalize_volume_path(path).startswith(AGENT_HOME_PREFIX):
+        normalized = _normalize_volume_path(path)
+        if normalized == AGENT_HOME or normalized.startswith(AGENT_HOME_PREFIX):
             line, column = _find_position(node, ["volumes", index, "path"])
             warnings.append(
                 _issue(

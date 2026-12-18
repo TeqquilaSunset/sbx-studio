@@ -79,16 +79,33 @@ def test_parse_volumes_accepts_numbers_strings_and_bools() -> None:
     assert items[1].size == "1g"
     assert items[1].mode == "0755"
     assert items[1].mounted is False
-    assert items[1].in_use is False
-    assert items[2] == VolumeInfo(name="v3")
+    # Не булево in_use трактуется как «используется» — защита перед удалением строгая.
+    assert items[1].in_use is True
+    assert items[2] == VolumeInfo(name="v3", in_use=True)
     assert items[3] == VolumeInfo()
+
+
+def test_parse_volumes_safe_defaults_for_missing_owner_and_in_use() -> None:
+    text = json.dumps(
+        [
+            {"name": "no-flag", "sandbox_name": "sbx", "path": "/a"},
+            {"name": "str-flag", "sandbox_name": "sbx", "path": "/b", "in_use": "false"},
+            {"name": "explicit-false", "sandbox_name": "sbx", "path": "/c", "in_use": False},
+            {"name": "no-owner", "path": "/d", "in_use": False},
+            {"name": "empty-owner", "sandbox_name": "", "path": "/e", "in_use": False},
+        ]
+    )
+    items = parse_volumes(text)
+    assert [item.in_use for item in items] == [True, True, False, True, True]
+    assert items[3].sandbox_name == ""
+    assert items[4].sandbox_name == ""
 
 
 def test_parse_volumes_accepts_payload_and_empty() -> None:
     assert parse_volumes([]) == []
     assert parse_volumes(None) == []
     payload = [{"name": "v", "sandbox_name": "s", "path": "/p", "mounted": True}]
-    expected = [VolumeInfo(name="v", sandbox_name="s", path="/p", mounted=True)]
+    expected = [VolumeInfo(name="v", sandbox_name="s", path="/p", mounted=True, in_use=True)]
     assert parse_volumes(payload) == expected
 
 
