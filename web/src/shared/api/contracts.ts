@@ -563,6 +563,42 @@ export type Alert = components['schemas']['Alert']
 /** Оповещения обзора: строки, непроверенные виды и момент расчёта */
 export type AlertsView = components['schemas']['AlertsView']
 
+// ——— Хранилища образов (FR-REG-01…04, 11.5.1) ————————————————————————
+
+/** Хранилище в списке: поля документа, хеш основы и состояние подключения */
+export type StoreSummary = components['schemas']['StoreSummary']
+
+/** Способ входа в хранилище; значение ключа не хранится */
+export type StoreAuth = components['schemas']['StoreAuth']
+
+/** Блок файлового хранилища: тип и репозиторий */
+export type StoreFile = components['schemas']['StoreFile']
+
+/** Вид хранилища: реестр OCI или файловое хранилище */
+export type StoreKind = StoreSummary['kind']
+
+/** Способ входа: по учётным данным или анонимно */
+export type StoreAuthMethod = StoreAuth['method']
+
+/** Тип файлового хранилища */
+export type StoreFileType = StoreFile['type']
+
+/** Тело PUT /stores/{id}: документ формы, хеш основы и необязательный ключ */
+export type StorePutRequest = components['schemas']['StorePutRequest']
+
+/** Документ хранилища `stores/<id>.yaml` (11.5.1) */
+export interface StoreDocument {
+  schema: 1
+  title: string
+  kind: StoreKind
+  endpoint: string
+  namespace: string
+  pathPrefix?: string
+  auth: StoreAuth
+  ca?: string
+  file?: StoreFile
+}
+
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 
 export type LogStream = 'stdout' | 'stderr' | 'core'

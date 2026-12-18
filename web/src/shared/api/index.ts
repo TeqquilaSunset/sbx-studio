@@ -146,6 +146,14 @@ export type {
   CustomSecretView,
   SkillView,
   SkillsView,
+  StoreAuth,
+  StoreAuthMethod,
+  StoreDocument,
+  StoreFile,
+  StoreFileType,
+  StoreKind,
+  StorePutRequest,
+  StoreSummary,
   ImportDirectory,
   ImportItem,
   SkillsImportPreview,
@@ -208,6 +216,7 @@ export type { ProvidersApi } from './domains/providers'
 export type { SandboxesApi } from './domains/sandboxes'
 export type { SecretsApi } from './domains/secrets'
 export type { SkillsApi } from './domains/skills'
+export type { StoresApi } from './domains/stores'
 export type { VolumesApi } from './domains/volumes'
 export {
   mergeOperation,

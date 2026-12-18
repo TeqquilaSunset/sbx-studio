@@ -23,6 +23,7 @@ import { createMockProfilesApi } from '../domains/profiles'
 import { createMockProvidersApi } from '../domains/providers'
 import { createMockSecretsApi } from '../domains/secrets'
 import { createMockSkillsApi } from '../domains/skills'
+import { createMockStoresApi } from '../domains/stores'
 import { createMockVolumesApi } from '../domains/volumes'
 import type {
   EventConnectionState,
@@ -1118,6 +1119,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     interactive: editable,
     runOperation: runMockOperation,
   })
+  const storesMock = createMockStoresApi({
+    interactive: editable,
+    runOperation: runMockOperation,
+  })
 
   // Ссылки на образы для состояний и удаления: профили, песочницы, тары, шаблоны
   const emptyReferences = (): ImageReferences => ({
@@ -1215,6 +1220,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       interactive: editable,
       runOperation: runMockOperation,
     }),
+    // Домен хранилищ образов: демо-хранилища, в демо правки недоступны
+    ...storesMock,
     // Домен томов: запись volume-ls.json, удаление в демо недоступно
     ...createMockVolumesApi({ noSbx, interactive: editable }),
     // Домен оповещений обзора: демо-строки в памяти
