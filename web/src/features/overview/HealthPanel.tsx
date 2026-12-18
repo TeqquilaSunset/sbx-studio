@@ -109,7 +109,7 @@ function CheckRow({
   const locale = useLocale()
   const params = displayParams(check, locale)
   const action = check.action
-  const target = action ? healthActionTarget(action.code) : null
+  const target = action ? healthActionTarget(action.code, action.params) : null
   const tone = STATUS_TONES[check.status]
   const labelKey = STATUS_LABEL_KEYS[check.status]
 
@@ -160,9 +160,11 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
   const runAction = (check: HealthCheck) => {
     const action = check.action
     if (!action) return
-    const target = healthActionTarget(action.code)
+    const target = healthActionTarget(action.code, action.params)
     if (target.kind === 'refresh') {
       refresh.mutate()
+    } else if (target.search) {
+      void navigate({ to: target.to, search: target.search })
     } else {
       void navigate({ to: target.to })
     }
