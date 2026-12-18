@@ -3,7 +3,7 @@
 // использования. Шаблон с песочницами удалить нельзя — кнопка недоступна с
 // пояснением; удаление свободного шаблона — подтверждение второго класса.
 
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +37,7 @@ import {
   useDistributionOperation,
   useRemoveTemplate,
   useTemplates,
+  waitForOperation,
 } from './use-distribution'
 
 interface ActiveRemove {
@@ -74,6 +75,7 @@ export function TemplatesSection() {
   const [cleanupSelected, setCleanupSelected] = useState<string[]>([])
   const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false)
   const [cleanupRunning, setCleanupRunning] = useState(false)
+  const cleanupRunningRef = useRef(false)
   const [cleanupCurrent, setCleanupCurrent] = useState<string | null>(null)
   const [cleanupResults, setCleanupResults] = useState<CleanupResult[] | null>(
     null,
@@ -102,34 +104,54 @@ export function TemplatesSection() {
 
   const startCleanup = async () => {
     const references = cleanupSelected.slice()
-    if (references.length === 0 || cleanupRunning) return
+    if (references.length === 0 || cleanupRunningRef.current) return
+    cleanupRunningRef.current = true
     setCleanupConfirmOpen(false)
     setCleanupRunning(true)
     setCleanupResults(null)
     const results: CleanupResult[] = []
-    for (const reference of references) {
-      setCleanupCurrent(reference)
-      try {
-        await removeTemplate.mutateAsync(reference)
-        results.push({ reference, ok: true, error: null })
-      } catch (cause) {
-        results.push({
-          reference,
-          ok: false,
-          error: distributionErrorBody(cause),
+    try {
+      for (const reference of references) {
+        setCleanupCurrent(reference)
+        try {
+          // Подача операции отвечает 202 асинхронной операцией: удаление
+          // засчитывается только по её терминальному статусу.
+          const submitted = await removeTemplate.mutateAsync(reference)
+          const finished = await waitForOperation(submitted)
+          if (finished.status === 'succeeded') {
+            results.push({ reference, ok: true, error: null })
+          } else {
+            results.push({
+              reference,
+              ok: false,
+              error:
+                finished.error ??
+                unknownOperationError(
+                  `template remove operation ${finished.id} finished with status ${finished.status}`,
+                ),
+            })
+          }
+        } catch (cause) {
+          results.push({
+            reference,
+            ok: false,
+            error: distributionErrorBody(cause),
+          })
+        }
+        setCleanupResults([...results])
+        await queryClient.invalidateQueries({
+          queryKey: distributionKeys.templates,
         })
       }
-      setCleanupResults([...results])
+    } finally {
+      cleanupRunningRef.current = false
+      setCleanupCurrent(null)
+      setCleanupRunning(false)
+      setCleanupSelected([])
       await queryClient.invalidateQueries({
         queryKey: distributionKeys.templates,
       })
     }
-    setCleanupCurrent(null)
-    setCleanupRunning(false)
-    setCleanupSelected([])
-    await queryClient.invalidateQueries({
-      queryKey: distributionKeys.templates,
-    })
   }
   const envKind =
     environment.kind === 'no_sbx' ||
@@ -171,6 +193,7 @@ export function TemplatesSection() {
         {!demo && rows.length > 0 ? (
           <Button
             variant="secondary"
+            disabled={cleanupRunning}
             onClick={() => {
               setCleanupSelected([])
               setCleanupResults(null)

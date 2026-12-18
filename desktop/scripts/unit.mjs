@@ -283,6 +283,15 @@ test('shouldCloseToTray учитывает настройку, трей и вы�
   assert.equal(shellOptions.shouldCloseToTray(true, true, true), false);
 });
 
+test('shouldKeepAppInTray: без сворачивания или без трея приложение без окна не живёт', () => {
+  // До правки: window-all-closed оставлял приложение в трее при наличии трея,
+  // даже когда «сворачивать в трей» выключено — окно закрыто, mainWindow битый.
+  assert.equal(shellOptions.shouldKeepAppInTray(true, true), true);
+  assert.equal(shellOptions.shouldKeepAppInTray(false, true), false);
+  assert.equal(shellOptions.shouldKeepAppInTray(true, false), false);
+  assert.equal(shellOptions.shouldKeepAppInTray(false, false), false);
+});
+
 test('trayMenuItems строит меню с профилями между открытием и выходом', () => {
   assert.deepEqual(shellOptions.trayMenuItems([]), [
     { kind: 'open' },

@@ -127,6 +127,9 @@ describe('DuplicateImageDialog (T-3.9.2)', () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ['profiles', 'list'],
     })
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['profiles', 'detail'],
+    })
   })
 
   it('ошибка image.already_exists показывается карточкой', async () => {
@@ -168,7 +171,7 @@ describe('RenameImageDialog (T-3.9.3)', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        'После переименования образ нужно собрать заново: шаблон и отчёт останутся у старого имени.',
+        'После переименования каталог сборки и отчёт переезжают к новому имени, тары переименовываются, ссылки профилей обновляются; шаблон остаётся у старого имени, поэтому образ нужно собрать заново.',
       ),
     ).toBeInTheDocument()
 
@@ -194,6 +197,9 @@ describe('RenameImageDialog (T-3.9.3)', () => {
     })
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ['profiles', 'list'],
+    })
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['profiles', 'detail'],
     })
   })
 
@@ -272,6 +278,9 @@ describe('DeleteImageDialog (T-3.9.4)', () => {
     })
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ['profiles', 'list'],
+    })
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['profiles', 'detail'],
     })
   })
 

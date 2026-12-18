@@ -81,11 +81,15 @@ function template(
   }
 }
 
-function removeOperation(reference: string): Operation {
+function removeOperation(
+  reference: string,
+  statusValue: Operation['status'] = 'succeeded',
+  error: Operation['error'] = null,
+): Operation {
   return {
     id: 'op-remove-1',
     type: 'template.remove',
-    status: 'succeeded',
+    status: statusValue,
     title: { code: 'op.template.remove', params: { reference } },
     object: reference,
     queueClass: 'template',
@@ -97,7 +101,7 @@ function removeOperation(reference: string): Operation {
     cancellable: false,
     logSize: 0,
     logLines: 0,
-    error: null,
+    error,
   }
 }
 
@@ -146,7 +150,9 @@ describe('TemplatesSection — очистка неиспользуемых ша�
     vi.spyOn(api, 'listTemplates').mockResolvedValue(TEMPLATES)
     const remove = vi
       .spyOn(api, 'removeTemplate')
-      .mockResolvedValueOnce(removeOperation('docker.io/library/old:1.0'))
+      .mockResolvedValueOnce(
+        removeOperation('docker.io/library/old:1.0', 'queued'),
+      )
       .mockRejectedValueOnce(
         new ApiError(409, {
           code: 'template.in_use',
@@ -160,6 +166,9 @@ describe('TemplatesSection — очистка неиспользуемых ша�
           output: '',
         }),
       )
+    vi.spyOn(api, 'getOperation').mockResolvedValue(
+      removeOperation('docker.io/library/old:1.0'),
+    )
     renderSection()
 
     await screen.findByText('docker.io/library/dotnet10:1.0')
@@ -202,15 +211,80 @@ describe('TemplatesSection — очистка неиспользуемых ша�
         'docker.io/library/old2:1.0',
       ]),
     )
-    const results = await screen.findByTestId('templates-cleanup-results')
+    const results = await screen.findByTestId(
+      'templates-cleanup-results',
+      {},
+      { timeout: 3000 },
+    )
     expect(
-      await within(results).findByText('Удалён: docker.io/library/old:1.0'),
+      await within(results).findByText(
+        'Удалён: docker.io/library/old:1.0',
+        {},
+        { timeout: 3000 },
+      ),
     ).toBeInTheDocument()
     expect(
       within(results).getByText(
         'Не удалён: docker.io/library/old2:1.0 — Шаблон docker.io/library/old2:1.0 используется песочницами: sbx-1',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('упавшая операция не считается удалением: итог «Не удалён» и причина из operation.error', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health())
+    vi.spyOn(api, 'listTemplates').mockResolvedValue(TEMPLATES)
+    vi.spyOn(api, 'removeTemplate').mockResolvedValue(
+      removeOperation('docker.io/library/old:1.0', 'queued'),
+    )
+    const getOperation = vi.spyOn(api, 'getOperation').mockResolvedValue(
+      removeOperation('docker.io/library/old:1.0', 'failed', {
+        code: 'template.in_use',
+        params: {
+          reference: 'docker.io/library/old:1.0',
+          sandboxes: 'sbx-1',
+        },
+        technical: 'template in use',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderSection()
+
+    await screen.findByText('docker.io/library/dotnet10:1.0')
+    await user.click(
+      screen.getByRole('button', { name: 'Очистить неиспользуемые' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Очистка неиспользуемых шаблонов',
+    })
+    await user.click(
+      within(dialog).getByRole('checkbox', {
+        name: 'docker.io/library/old:1.0',
+      }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Удалить неиспользуемые шаблоны (1)?',
+    })
+    await user.click(within(confirm).getByRole('button', { name: 'Удалить' }))
+
+    const results = await screen.findByTestId(
+      'templates-cleanup-results',
+      {},
+      { timeout: 3000 },
+    )
+    expect(
+      await within(results).findByText(
+        'Не удалён: docker.io/library/old:1.0 — Шаблон docker.io/library/old:1.0 используется песочницами: sbx-1',
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument()
+    expect(within(results).queryByText(/Удалён:/)).not.toBeInTheDocument()
+    expect(getOperation).toHaveBeenCalledWith('op-remove-1')
   })
 
   it('в демо-режиме действие скрыто', async () => {

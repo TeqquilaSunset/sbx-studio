@@ -14,7 +14,10 @@ import { useTranslation } from 'react-i18next'
 import { api, applyOperation, type Operation } from '@/shared/api'
 import type { ErrorBody, SkillsMode } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
-import { loadImageListInfo } from '@/features/images/image-list-info'
+import {
+  imageListInfoKey,
+  loadImageListInfo,
+} from '@/features/images/image-list-info'
 import { useTemplates } from '@/features/distribution/use-distribution'
 import { FolderPicker } from '@/features/onboarding/FolderPicker'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
@@ -111,7 +114,7 @@ export function SandboxWizard() {
   const sandboxes = useSandboxes()
   const templatesQuery = useTemplates(environment.kind === 'ok')
   const imagesQuery = useQuery({
-    queryKey: ['library', 'images', 'list'],
+    queryKey: imageListInfoKey,
     queryFn: loadImageListInfo,
     enabled: environment.kind === 'ok',
     staleTime: 5_000,

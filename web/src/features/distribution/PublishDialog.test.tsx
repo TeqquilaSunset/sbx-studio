@@ -305,6 +305,11 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
         name: 'Перезаписать релиз',
       }),
     ).toBeInTheDocument()
+    expect(
+      within(overwrite).getByText(
+        'Существующий релиз с тегом vdotnet10-1.0.0 будет удалён вместе со всеми его ресурсами, после чего создан новый релиз.',
+      ),
+    ).toBeInTheDocument()
     const confirmButton = within(overwrite).getByRole('button', {
       name: 'Перезаписать и опубликовать',
     })

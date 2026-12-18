@@ -53,6 +53,9 @@ export function CopyTarDialog({
   }
 
   const handleClose = () => {
+    // Пока запрос подачи операции в полёте, диалог не закрывается: иначе
+    // его результат или ошибка потеряются.
+    if (copyTar.isPending) return
     reset()
     onClose()
   }
