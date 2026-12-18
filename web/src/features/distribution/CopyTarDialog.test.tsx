@@ -258,6 +258,63 @@ describe('Копирование тара в папку (T-3.5.1)', () => {
     expect(await screen.findByText(/2\s*КБ из 4\s*КБ/)).toBeInTheDocument()
   })
 
+  it('во время отправки диалог не закрывается крестиком, «Отменой», оверлеем и Escape', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([TAR_FULL])
+    mockBrowse()
+    const copyOp = operation('op-copy-slow')
+    let finishCopy: ((op: Operation) => void) | null = null
+    const copyTar = vi.spyOn(api, 'copyTar').mockImplementation(
+      () =>
+        new Promise<Operation>((resolve) => {
+          finishCopy = resolve
+        }),
+    )
+    vi.spyOn(api, 'getOperation').mockResolvedValue(copyOp)
+    renderSection()
+
+    await openCopyDialog(user)
+    await chooseDistFolder(user)
+    const reopened = await screen.findByRole('dialog', {
+      name: 'Копирование тара в папку',
+    })
+    await user.click(
+      within(reopened).getByRole('button', { name: 'Копировать' }),
+    )
+    await waitFor(() =>
+      expect(copyTar).toHaveBeenCalledWith(TAR_NAME, {
+        destination: 'C:/dist',
+        confirmed: false,
+      }),
+    )
+
+    await user.keyboard('{Escape}')
+    await user.click(within(reopened).getByRole('button', { name: 'Закрыть' }))
+    await user.click(within(reopened).getByRole('button', { name: 'Отменить' }))
+    const overlay = reopened.previousElementSibling as HTMLElement | null
+    if (!overlay) throw new Error('no dialog overlay')
+    await user.click(overlay)
+    expect(
+      screen.getByRole('dialog', { name: 'Копирование тара в папку' }),
+    ).toBeInTheDocument()
+
+    // Ответ приходит — диалог закрывается штатно, операция в строке
+    if (finishCopy === null) throw new Error('copy promise unresolved')
+    const resolveCopy: (op: Operation) => void = finishCopy
+    resolveCopy(copyOp)
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Копирование тара в папку' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(
+      await screen.findByRole('link', {
+        name: `Копирую ${TAR_NAME} в папку`,
+      }),
+    ).toHaveAttribute('href', '/operations/op-copy-slow')
+  })
+
   it('прочая ошибка копирования — карточка с кодом ядра', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
