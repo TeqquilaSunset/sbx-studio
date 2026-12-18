@@ -53,5 +53,15 @@
     "module": "sbx_studio.distribution.github",
     "callable": "publish_release",
     "purpose": "release.publish"
+  },
+  {
+    "module": "sbx_studio.registry.oci",
+    "callable": "OciRegistryClient.__init__",
+    "purpose": "registry.transfer"
+  },
+  {
+    "module": "sbx_studio.registry.oci",
+    "callable": "OciRegistryClient._send_once",
+    "purpose": "registry.transfer"
   }
 ]
