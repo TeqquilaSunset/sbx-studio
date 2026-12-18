@@ -2184,6 +2184,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stores/{store_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Store
+         * @description Подать операцию проверки соединения по шагам.
+         */
+        post: operations["check_store_api_v1_stores__store_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{store_id}/publish-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Publish Preview
+         * @description Состав паспорта выпуска до подтверждения публикации.
+         */
+        get: operations["publish_preview_api_v1_stores__store_id__publish_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{store_id}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Store Catalog
+         * @description Каталог хранилища с отметками наличия и публикации.
+         */
+        get: operations["store_catalog_api_v1_stores__store_id__catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{store_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Store
+         * @description Подать операцию публикации образа в хранилище.
+         */
+        post: operations["publish_store_api_v1_stores__store_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{store_id}/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch Store
+         * @description Подать операцию импорта выпуска из хранилища.
+         */
+        post: operations["fetch_store_api_v1_stores__store_id__fetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Publications
+         * @description Записи о публикациях текущей библиотеки с отметкой устаревания.
+         */
+        get: operations["list_publications_api_v1_publications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts": {
         parameters: {
             query?: never;
@@ -2497,6 +2617,36 @@ export interface components {
             agents: components["schemas"]["AgentEntry"][];
             /** Tools */
             tools: components["schemas"]["ToolEntry"][];
+        };
+        /**
+         * CatalogItem
+         * @description Выпуск каталога хранилища с отметками наличия и публикации (FR-REG-05).
+         */
+        CatalogItem: {
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Title */
+            title?: string | null;
+            /** Size */
+            size?: number | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Digest */
+            digest?: string | null;
+            /** Reference */
+            reference: string;
+            /**
+             * Present
+             * @default false
+             */
+            present: boolean;
+            /**
+             * Published
+             * @default false
+             */
+            published: boolean;
         };
         /**
          * CertInfo
@@ -3919,6 +4069,35 @@ export interface components {
             certificates?: string[];
         };
         /**
+         * PublicationView
+         * @description Запись о публикации с названием хранилища и признаком устаревания (FR-REG-09).
+         */
+        PublicationView: {
+            /** Store */
+            store: string;
+            /** Storetitle */
+            storeTitle?: string | null;
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Title */
+            title?: string | null;
+            /** Reference */
+            reference: string;
+            /** Digest */
+            digest?: string | null;
+            /** Size */
+            size?: number | null;
+            /** Publishedat */
+            publishedAt: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+        };
+        /**
          * ReleaseEntry
          * @description Выпуск в списке выбора интерфейса.
          */
@@ -3932,6 +4111,53 @@ export interface components {
              * @default false
              */
             default: boolean;
+        };
+        /**
+         * ReleasePassport
+         * @description Паспорт выпуска в реестре (5.9.1); значений ключей в нём нет.
+         */
+        ReleasePassport: {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Agentkind
+             * @default
+             */
+            agentKind: string;
+            /** Agentrelease */
+            agentRelease?: string | null;
+            /** Serverport */
+            serverPort?: number | null;
+            /** Networkallow */
+            networkAllow?: string[];
+            /** Env */
+            env?: string[];
+            /** Provider */
+            provider?: string | null;
+            /** Certificates */
+            certificates?: string[];
+            /** Sbxversion */
+            sbxVersion?: string | null;
+            /** Libraryschema */
+            librarySchema?: number | null;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Size */
+            size?: number | null;
+            /** Sha256 */
+            sha256?: string | null;
         };
         /**
          * ReleaseStatus
@@ -4667,6 +4893,28 @@ export interface components {
             username?: string | null;
         };
         /**
+         * StoreCatalog
+         * @description Каталог хранилища: идентификатор хранилища, время чтения и выпуски.
+         */
+        StoreCatalog: {
+            /** Store */
+            store: string;
+            /** Checkedat */
+            checkedAt: string;
+            /** Items */
+            items?: components["schemas"]["CatalogItem"][];
+        };
+        /**
+         * StoreFetchBody
+         * @description Тело POST импорта выпуска: образ и версия.
+         */
+        StoreFetchBody: {
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+        };
+        /**
          * StoreFile
          * @description Файловое хранилище (5.9).
          */
@@ -4678,6 +4926,42 @@ export interface components {
             type: "nexus-raw" | "s3" | "webdav" | "http" | "github-release";
             /** Repository */
             repository: string;
+        };
+        /**
+         * StorePublishBody
+         * @description Тело POST публикации: образ, версия, перезапись тега и подтверждение.
+         */
+        StorePublishBody: {
+            /** Image */
+            image: string;
+            /** Version */
+            version?: string | null;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+            /** Confirmedtag */
+            confirmedTag?: string | null;
+        };
+        /**
+         * StorePublishPreview
+         * @description Предпросмотр публикации: что уйдёт в выпуске до подтверждения (FR-REG-12).
+         */
+        StorePublishPreview: {
+            /** Store */
+            store: string;
+            /** Storetitle */
+            storeTitle?: string | null;
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Title */
+            title: string;
+            /** Anonymous */
+            anonymous: boolean;
+            passport: components["schemas"]["ReleasePassport"];
         };
         /**
          * StorePutRequest
@@ -9305,6 +9589,204 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_store_api_v1_stores__store_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_preview_api_v1_stores__store_id__publish_preview_get: {
+        parameters: {
+            query: {
+                image: string;
+                version?: string | null;
+            };
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorePublishPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    store_catalog_api_v1_stores__store_id__catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_store_api_v1_stores__store_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorePublishBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fetch_store_api_v1_stores__store_id__fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreFetchBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_publications_api_v1_publications_get: {
+        parameters: {
+            query?: {
+                image?: string | null;
+                store?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationView"][];
+                };
             };
             /** @description Validation Error */
             422: {

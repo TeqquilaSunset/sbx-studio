@@ -18,10 +18,10 @@ import contextlib
 import os
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 from pydantic import JsonValue
@@ -43,7 +43,7 @@ from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody
-from sbx_studio.shared.text import Localized
+from sbx_studio.shared.text import Localized, Params
 
 if TYPE_CHECKING:
     from sbx_studio.distribution.service import DistributionService
@@ -255,6 +255,87 @@ async def run_remove(ctx: OperationContext, service: DistributionService, refere
 
 # --- экспорт тара ------------------------------------------------------------
 
+StepCallback = Callable[[str, StepStatus, Params | None], None]
+
+
+async def save_sandbox_to_tar(
+    ctx: OperationContext,
+    client: SbxApi,
+    *,
+    name: str,
+    version: str,
+    expected_reference: str,
+    tar_path: Path,
+    sandbox: str,
+    on_step: StepCallback | None = None,
+    after_save: Callable[[str], Awaitable[None]] | None = None,
+) -> str:
+    """Снимает тар с чистой песочницы: `create` → `stop` → `template save`.
+
+    Общая часть экспорта (`image.export`) и публикации (`store.publish`):
+    песочница создаётся из шаблона `expected_reference`, останавливается,
+    шаблон сохраняется в `tar_path`, а песочница удаляется в `finally`.
+    `on_step` получает идентификаторы шагов `create`, `stop`, `save` (если
+    вызывающему нужны шаги); `after_save` вызывается после сохранения тара
+    до уборки песочницы (экспорту нужен паспорт до удаления). При отмене
+    поднимается `CancelledError` после уборки песочницы. Возвращает ссылку
+    шаблона из вывода или ожидаемую.
+    """
+    cleanup_started = False
+
+    def emit(step_id: str, status: StepStatus, detail: Params | None = None) -> None:
+        if on_step is not None:
+            on_step(step_id, status, detail)
+
+    try:
+        await checkpoint(ctx)
+        emit("create", StepStatus.RUNNING)
+        cleanup_started = True
+        await ctx.log(f"creating clean sandbox {sandbox} from {expected_reference}")
+        try:
+            await call_cli(ctx, client, client.create_from_template, sandbox, expected_reference)
+        except SbxError:
+            emit("create", StepStatus.FAILED)
+            raise
+        emit("create", StepStatus.SUCCEEDED, cast(Params, {"sandbox": sandbox}))
+        await checkpoint(ctx)
+        emit("stop", StepStatus.RUNNING)
+        try:
+            await call_cli(ctx, client, client.stop_sandbox, sandbox)
+        except SbxError:
+            emit("stop", StepStatus.FAILED)
+            raise
+        emit("stop", StepStatus.SUCCEEDED)
+        await checkpoint(ctx)
+        emit("save", StepStatus.RUNNING)
+        try:
+            saved = await call_cli(
+                ctx,
+                client,
+                client.template_save,
+                sandbox,
+                f"{name}:{version}",
+                output=str(tar_path),
+            )
+        except SbxError:
+            emit("save", StepStatus.FAILED)
+            raise
+        reference = saved or expected_reference
+        emit("save", StepStatus.SUCCEEDED, cast(Params, {"tar": tar_path.name}))
+        if after_save is not None:
+            await after_save(reference)
+        return reference
+    finally:
+        if cleanup_started:
+            try:
+                await asyncio.to_thread(client.remove_sandbox, sandbox)
+            except Exception as error:
+                code = error.body.code if isinstance(error, SbxError) else type(error).__name__
+                await ctx.log(
+                    f"could not remove export sandbox {sandbox}: {code}",
+                    level=LogLevel.WARNING,
+                )
+
 
 async def run_export(ctx: OperationContext, service: DistributionService, name: str) -> None:
     client = service.require_client()
@@ -283,52 +364,11 @@ async def run_export(ctx: OperationContext, service: DistributionService, name: 
     await asyncio.to_thread(dist_dir.mkdir, parents=True, exist_ok=True)
     tar_path = dist_dir / f"{name}-{version}.tar"
     sandbox = export_sandbox_name(name, ctx.op_id)
-    cleanup_started = False
-    try:
-        await checkpoint(ctx)
-        ctx.step("create", _title(_DIST_STEPS["create"]), StepStatus.RUNNING)
-        cleanup_started = True
-        await ctx.log(f"creating clean sandbox {sandbox} from {expected_reference}")
-        try:
-            await call_cli(ctx, client, client.create_from_template, sandbox, expected_reference)
-        except SbxError:
-            ctx.step("create", _title(_DIST_STEPS["create"]), StepStatus.FAILED)
-            raise
-        ctx.step(
-            "create",
-            _title(_DIST_STEPS["create"]),
-            StepStatus.SUCCEEDED,
-            detail={"sandbox": sandbox},
-        )
-        await checkpoint(ctx)
-        ctx.step("stop", _title(_DIST_STEPS["stop"]), StepStatus.RUNNING)
-        try:
-            await call_cli(ctx, client, client.stop_sandbox, sandbox)
-        except SbxError:
-            ctx.step("stop", _title(_DIST_STEPS["stop"]), StepStatus.FAILED)
-            raise
-        ctx.step("stop", _title(_DIST_STEPS["stop"]), StepStatus.SUCCEEDED)
-        await checkpoint(ctx)
-        ctx.step("save", _title(_DIST_STEPS["save"]), StepStatus.RUNNING)
-        try:
-            saved = await call_cli(
-                ctx,
-                client,
-                client.template_save,
-                sandbox,
-                f"{name}:{version}",
-                output=str(tar_path),
-            )
-        except SbxError:
-            ctx.step("save", _title(_DIST_STEPS["save"]), StepStatus.FAILED)
-            raise
-        reference = saved or expected_reference
-        ctx.step(
-            "save",
-            _title(_DIST_STEPS["save"]),
-            StepStatus.SUCCEEDED,
-            detail={"tar": tar_path.name},
-        )
+
+    def on_step(step_id: str, status: StepStatus, detail: Params | None) -> None:
+        ctx.step(step_id, _title(_DIST_STEPS[step_id]), status, detail=detail)
+
+    async def write_passport(reference: str) -> None:
         await checkpoint(ctx)
         ctx.step("passport", _title(_DIST_STEPS["passport"]), StepStatus.RUNNING)
         hashing_started = time.monotonic()
@@ -336,7 +376,7 @@ async def run_export(ctx: OperationContext, service: DistributionService, name: 
         hashing_seconds = round(time.monotonic() - hashing_started, 1)
         await ctx.log(f"sha256 {digest[:12]}… in {hashing_seconds} s")
         size = await asyncio.to_thread(lambda: tar_path.stat().st_size)
-        sbx_version = await _sbx_version(ctx, service)
+        sbx_version = await read_sbx_version(ctx, client)
         passport = service.build_passport(
             image=image,
             name=name,
@@ -354,20 +394,22 @@ async def run_export(ctx: OperationContext, service: DistributionService, name: 
             StepStatus.SUCCEEDED,
             detail={"sha256": digest, "size": size},
         )
-    finally:
-        if cleanup_started:
-            try:
-                await asyncio.to_thread(client.remove_sandbox, sandbox)
-            except Exception as error:
-                code = error.body.code if isinstance(error, SbxError) else type(error).__name__
-                await ctx.log(
-                    f"could not remove export sandbox {sandbox}: {code}",
-                    level=LogLevel.WARNING,
-                )
+
+    await save_sandbox_to_tar(
+        ctx,
+        client,
+        name=name,
+        version=version,
+        expected_reference=expected_reference,
+        tar_path=tar_path,
+        sandbox=sandbox,
+        on_step=on_step,
+        after_save=write_passport,
+    )
 
 
-async def _sbx_version(ctx: OperationContext, service: DistributionService) -> str | None:
-    client = service.require_client()
+async def read_sbx_version(ctx: OperationContext, client: SbxApi) -> str | None:
+    """Версия клиента `sbx` для паспорта; ошибка CLI — предупреждение и `None`."""
     try:
         version = await call_cli(ctx, client, client.version)
     except SbxError as error:
@@ -903,12 +945,14 @@ __all__ = [
     "is_service_template",
     "load_template_tar",
     "qualify_repository",
+    "read_sbx_version",
     "run_copy",
     "run_export",
     "run_load",
     "run_publish",
     "run_remove",
     "sandbox_uses_template",
+    "save_sandbox_to_tar",
     "source_checksum",
     "template_reference",
     "template_uses_image",

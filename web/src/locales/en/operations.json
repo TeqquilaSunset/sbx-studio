@@ -85,7 +85,8 @@
     "library": "Library",
     "sandbox": "Sandbox",
     "policy": "Policy",
-    "settings": "Settings"
+    "settings": "Settings",
+    "store": "Store"
   },
   "op.cancelled": "Operation cancelled",
   "op.failed": "Operation failed: an internal core error",
@@ -307,5 +308,21 @@
   "step.skills.import": "Importing skills",
   "step.skills.update": "Updating skills",
   "step.skills.remove": "Removing the skill",
-  "step.skills.verify": "Verifying the skills list"
+  "step.skills.verify": "Verifying the skills list",
+  "op.store.check": "Checking store {{store}}",
+  "op.store.publish": "Publishing image {{image}}:{{version}} to store {{store}}",
+  "op.store.fetch": "Importing image {{image}}:{{version}} from store {{store}}",
+  "step.store.check.dns": "Checking the store host name",
+  "step.store.check.tls": "Checking store TLS",
+  "step.store.check.auth": "Checking store sign-in",
+  "step.store.check.catalog": "Reading the store catalog",
+  "step.store.publish.prepare": "Preparing the release tarball",
+  "step.store.publish.passport": "Release passport",
+  "step.store.publish.upload": "Uploading the release",
+  "step.store.publish.verify": "Verifying the digest after upload",
+  "step.store.publish.record": "Recording the publication",
+  "step.store.fetch.download": "Downloading the release",
+  "step.store.fetch.verify": "Verifying checksum and passport",
+  "step.store.fetch.load": "Loading the template into sbx",
+  "step.store.fetch.image": "Creating the library image"
 }

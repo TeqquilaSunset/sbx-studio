@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import copy
 import hashlib
 import json
 import logging
@@ -71,6 +72,7 @@ from sbx_studio.registry.oci_passport import (
     config_labels,
     passport_from_config,
     passport_from_labels,
+    passport_to_labels,
 )
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -300,6 +302,47 @@ def _append_query_param(url: str, name: str, value: str) -> str:
     return f"{url}{separator}{name}={quote(value, safe=':')}"
 
 
+def _config_with_passport(config_data: Mapping[str, Any], passport: ReleasePassport) -> bytes:
+    """Конфигурация образа с метками паспорта: свои метки перезаписываются, чужие остаются."""
+    merged = dict(config_labels(config_data))
+    merged.update(passport_to_labels(passport))
+    updated = copy.deepcopy(dict(config_data))
+    block = updated.get("config")
+    if isinstance(block, Mapping):
+        config_block = dict(cast(Mapping[str, Any], block))
+        config_block.pop("labels", None)
+        config_block["Labels"] = merged
+        updated["config"] = config_block
+    else:
+        updated.pop("labels", None)
+        updated["Labels"] = merged
+    return json.dumps(updated, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _manifest_with_passport(
+    layout: OciLayout, passport: ReleasePassport
+) -> tuple[bytes, str, dict[str, bytes]]:
+    """Новый манифест и конфигурация с подписями паспорта (11.5.2, 5.9.1).
+
+    Возвращает байты манифеста, его digest и байты новой конфигурации по
+    digest — старый config-блоб при публикации не отправляется.
+    """
+    config_bytes = _config_with_passport(layout.config_data, passport)
+    config_digest = digest_bytes(config_bytes)
+    manifest_data = copy.deepcopy(layout.manifest_data)
+    descriptor = manifest_data.get("config")
+    if not isinstance(descriptor, Mapping):
+        raise OciLayoutError("manifest config descriptor is invalid")
+    config_entry = dict(cast(Mapping[str, Any], descriptor))
+    config_entry["digest"] = config_digest
+    config_entry["size"] = len(config_bytes)
+    manifest_data["config"] = config_entry
+    manifest_bytes = json.dumps(manifest_data, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    return manifest_bytes, digest_bytes(manifest_bytes), {config_digest: config_bytes}
+
+
 class _ProgressReporter:
     """Прогресс байтов: callback не чаще ~10 раз в секунду плюс начальное и финальное."""
 
@@ -353,6 +396,7 @@ class OciRegistryClient:
         scrubber: SecretScrubber | None = None,
         page_size: int = _CATALOG_PAGE_SIZE,
         chunk_size: int = _CHUNK_SIZE,
+        ca_file: Path | None = None,
     ) -> None:
         raw = endpoint.strip()
         if not raw:
@@ -395,7 +439,7 @@ class OciRegistryClient:
         if client is not None:
             self._client = client
         else:
-            self._client = create_client(scrubber=self._scrubber)
+            self._client = create_client(scrubber=self._scrubber, ca_file=ca_file)
         self._endpoint_display = parts.netloc + self._endpoint_path + self._prefix
 
     def __repr__(self) -> str:
@@ -440,6 +484,10 @@ class OciRegistryClient:
 
     def _reference_url(self, repo: str, tag: str) -> str:
         return f"{self._reference_base}/{repo}:{tag}"
+
+    def reference_for(self, repository: str, tag: str) -> str:
+        """Ссылка выпуска для каталога: `<endpoint>/<pathPrefix?>/<repo>:<tag>`."""
+        return self._reference_url(repository, tag)
 
     def _resolve_location(self, location: str) -> str:
         if location.startswith(("http://", "https://")):
@@ -1406,17 +1454,24 @@ class OciRegistryClient:
         chunk_size: int,
         is_cancelled: Callable[[], bool] | None,
         on_progress: Callable[[int], None],
+        data: bytes | None = None,
     ) -> str:
-        try:
-            handle = layout.open_blob(descriptor.digest)
-        except OciLayoutError as error:
-            raise _layout_code_error(error) from error
+        handle: BinaryIO | None = None
+        if data is None:
+            try:
+                handle = layout.open_blob(descriptor.digest)
+            except OciLayoutError as error:
+                raise _layout_code_error(error) from error
         current_url = upload_url
         offset = 0
         try:
             while offset < descriptor.size:
                 _ensure_not_cancelled(is_cancelled)
-                chunk = await asyncio.to_thread(handle.read, chunk_size)
+                if data is not None:
+                    chunk = data[offset : offset + chunk_size]
+                else:
+                    assert handle is not None
+                    chunk = await asyncio.to_thread(handle.read, chunk_size)
                 if not chunk:
                     break
                 if offset + len(chunk) > descriptor.size:
@@ -1458,8 +1513,9 @@ class OciRegistryClient:
                     )
                 )
         finally:
-            with suppress(Exception):
-                handle.close()
+            if handle is not None:
+                with suppress(Exception):
+                    handle.close()
         return current_url
 
     async def publish(
@@ -1472,6 +1528,7 @@ class OciRegistryClient:
         progress: Callable[[int, int | None], None] | None = None,
         is_cancelled: Callable[[], bool] | None = None,
         chunk_size: int | None = None,
+        passport: ReleasePassport | None = None,
     ) -> PublishResult:
         """Публикует OCI-layout тар в `<namespace>/<image>:<version>`.
 
@@ -1482,6 +1539,10 @@ class OciRegistryClient:
         После `PUT` манифеста `Docker-Content-Digest` (если есть) сверяется с
         локальным digest. `progress(done, total)` — суммарно по байтам не чаще
         ~10 раз/с; `is_cancelled` между чанками поднимает `store.transfer_cancelled`.
+        `passport` (необязательно) добавляет подписи `io.sbx-studio.*` в
+        конфигурацию образа: метки сливаются с существующими, digest
+        конфигурации и манифеста пересчитываются, загружается новый
+        config-блоб, возвращаемый digest — digest нового манифеста.
         """
         repo = self._repo_for(image, namespace)
         tag = version.strip()
@@ -1499,7 +1560,18 @@ class OciRegistryClient:
             manifest_bytes = layout.manifest_bytes
             manifest_digest = layout.manifest_digest
             manifest_media_type = layout.manifest_media_type or OCI_MANIFEST_MEDIA_TYPE
-            unique = unique_blob_descriptors(layout.config, layout.layers)
+            config_overrides: dict[str, bytes] = {}
+            try:
+                if passport is not None:
+                    manifest_bytes, manifest_digest, config_overrides = _manifest_with_passport(
+                        layout, passport
+                    )
+                _manifest_data, config_descriptor, layer_descriptors = parse_image_manifest(
+                    manifest_bytes
+                )
+                unique = unique_blob_descriptors(config_descriptor, layer_descriptors)
+            except OciLayoutError as error:
+                raise _layout_code_error(error) from error
             manifest_size = len(manifest_bytes)
             total = manifest_size + sum(item.size for item in unique)
             reporter = _ProgressReporter(progress, total)
@@ -1524,7 +1596,19 @@ class OciRegistryClient:
                         operation="blob check",
                         failure_code="store.transfer_failed",
                     )
-                await self._verify_layout_blob(layout, descriptor, is_cancelled=is_cancelled)
+                override = config_overrides.get(descriptor.digest)
+                if override is None:
+                    await self._verify_layout_blob(layout, descriptor, is_cancelled=is_cancelled)
+                else:
+                    actual = digest_bytes(override)
+                    if actual != descriptor.digest or len(override) != descriptor.size:
+                        raise CodeError(
+                            ErrorBody(
+                                code="store.digest_mismatch",
+                                params={"expected": descriptor.digest, "actual": actual},
+                                technical=self._scrub("local config digest mismatch before upload"),
+                            )
+                        )
                 post = await self._request(
                     "POST",
                     f"{repo_url}/blobs/uploads/",
@@ -1559,6 +1643,7 @@ class OciRegistryClient:
                     chunk_size=blob_chunk,
                     is_cancelled=is_cancelled,
                     on_progress=report_chunk,
+                    data=override,
                 )
                 _ensure_not_cancelled(is_cancelled)
                 final_url = _append_query_param(final_location, "digest", descriptor.digest)

@@ -217,12 +217,28 @@ def _scrubbing_hooks(scrubber: SecretScrubber | None) -> SimpleNamespace:
     return SimpleNamespace(log_request=log_request, log_response=log_response)
 
 
+def trust_context(ca_file: Path | None = None) -> ssl.SSLContext:
+    """Контекст доверия: системное хранилище (truststore) и необязательный CA.
+
+    Дополнительный сертификат удостоверяющего центра (`ca_file` — PEM из
+    `certs/` библиотеки хранилища, FR-REG-10) добавляется поверх системного
+    доверия через `load_verify_locations`: на Windows truststore сначала
+    проверяет системное хранилище, затем пользовательские CA, на OpenSSL оба
+    набора лежат в одном хранилище контекста. Системное доверие не теряется.
+    """
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    if ca_file is not None:
+        context.load_verify_locations(cafile=str(ca_file))
+    return context
+
+
 def create_client(
     *,
     timeout: httpx.Timeout = DEFAULT_TIMEOUT,
     limits: httpx.Limits = DEFAULT_LIMITS,
     proxies: Mapping[str, str | None] | None = None,
     scrubber: SecretScrubber | None = None,
+    ca_file: Path | None = None,
 ) -> httpx.AsyncClient:
     """Фабрика для всех собственных запросов ядра (стек 4.4).
 
@@ -231,7 +247,9 @@ def create_client(
     исключений Windows); `proxies` подменяет их в тестах (ключ "no" — список
     обхода). Доверие — системное хранилище (truststore) с проверкой имени,
     поэтому корпоративная подмена TLS не ломает запросы (NFR-CMP-06).
-    `trust_env=False`: окружение уже учтено в getproxies().
+    `ca_file` — дополнительный PEM сертификата центра сертификации хранилища
+    (FR-REG-10) поверх системного доверия. `trust_env=False`: окружение уже
+    учтено в getproxies().
     """
     if proxies is None:
         proxies = dict(getproxies_all())
@@ -240,7 +258,7 @@ def create_client(
         no_value = proxies.get("no")
         bypass = None if no_value is None else partial(bypass_from_list, no_value=no_value)
     urls = proxy_urls(proxies)
-    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context = trust_context(ca_file)
     transport = ProxyRoutingTransport(urls, bypass, limits=limits, verify=context) if urls else None
     hooks = _scrubbing_hooks(scrubber)
     return httpx.AsyncClient(
@@ -531,4 +549,5 @@ __all__ = [
     "getproxies_all",
     "is_loopback",
     "proxy_urls",
+    "trust_context",
 ]

@@ -33,7 +33,11 @@ class StoreCheckStep(CamelModel):
 
 
 class FileStoreRelease(CamelModel):
-    """Выпуск файлового хранилища: запись каталога и описание релиза GitHub."""
+    """Выпуск файлового хранилища: запись каталога и описание релиза GitHub.
+
+    `reference` — ссылка на тар или релиз для каталога; в `index.json` не
+    пишется (при чтении каталога заполняется клиентом по раскладке хранилища).
+    """
 
     image: str
     version: str
@@ -42,6 +46,7 @@ class FileStoreRelease(CamelModel):
     created_at: UtcDateTime | None = None
     title: str | None = None
     digest: str | None = None
+    reference: str | None = None
 
 
 class FileStoreHead(CamelModel):

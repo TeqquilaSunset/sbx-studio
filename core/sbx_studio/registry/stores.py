@@ -24,7 +24,9 @@
 для входа по учётным данным — наличие ключа ``registry:<id>`` в хранилище ОС
 (``None``, если хранилище ОС недоступно или не задано). Порт
 ``credential_present`` по-прежнему подменяет эту проверку в тестах.
-Число публикаций пока 0 — состояние публикаций появляется в T-3.1.8.
+Число публикаций (`publicationCount`) берётся из ``PublicationStore`` текущей
+библиотеки; при удалении подключения записи публикаций этого хранилища
+удаляются (`remove_store(store_id, library_id)`).
 
 Коды ошибок: ``store.not_found``, ``store.name_invalid`` (из библиотеки),
 ``store.secret_invalid``, ``store.credential_failed``, ``library.file_changed``,
@@ -43,6 +45,7 @@ from sbx_studio.library.service import Library, LibraryDocument, LibraryService
 from sbx_studio.library.validate import validate_document
 from sbx_studio.library.yaml_io import new_map, to_plain
 from sbx_studio.platform.credentials import CredentialStore, registry_password_key
+from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.sbx.commands.secrets import RegistrySecretSpec, SecretsApi
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -79,12 +82,14 @@ class StoreService:
         credentials: CredentialStore | None = None,
         secrets_provider: Callable[[], SecretsApi | None] | None = None,
         scrubber: SecretScrubber | None = None,
+        publications: PublicationStore | None = None,
     ) -> None:
         self._library = library
         self._credential_present = credential_present
         self._credentials = credentials
         self._secrets_provider = secrets_provider
         self._scrubber = scrubber
+        self._publications = publications
 
     @property
     def library(self) -> LibraryService:
@@ -96,6 +101,11 @@ class StoreService:
     def list_stores(self) -> list[StoreSummary]:
         """Сводки хранилищ текущей библиотеки в порядке имён файлов."""
         bound = self.current_library()
+        publication_counts = (
+            self._publications.count_by_store(library_id=bound.id)
+            if self._publications is not None
+            else {}
+        )
         result: list[StoreSummary] = []
         for summary in bound.list_documents("store"):
             try:
@@ -115,7 +125,7 @@ class StoreService:
                     ca=model.ca,
                     file=model.file,
                     base_hash=document.hash,
-                    publication_count=0,
+                    publication_count=publication_counts.get(summary.id, 0),
                     credential_present=self._credential_state(summary.id, model),
                 )
             )
@@ -234,6 +244,8 @@ class StoreService:
             if isinstance(error, CodeError) and error.body.code == "file.not_found":
                 raise _store_not_found(name) from error
             raise
+        if self._publications is not None:
+            self._publications.remove_store(name, library_id=bound.id)
 
     # --- учётные данные ------------------------------------------------------
 

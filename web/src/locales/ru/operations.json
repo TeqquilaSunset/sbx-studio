@@ -85,7 +85,8 @@
     "library": "Библиотека",
     "sandbox": "Песочница",
     "policy": "Политика",
-    "settings": "Настройки"
+    "settings": "Настройки",
+    "store": "Хранилище"
   },
   "op.cancelled": "Операция отменена",
   "op.failed": "Операция не выполнена: сбой внутри ядра",
@@ -307,5 +308,21 @@
   "step.skills.import": "Импорт навыков",
   "step.skills.update": "Обновление навыков",
   "step.skills.remove": "Удаление навыка",
-  "step.skills.verify": "Проверка списка навыков"
+  "step.skills.verify": "Проверка списка навыков",
+  "op.store.check": "Проверка хранилища {{store}}",
+  "op.store.publish": "Публикация образа {{image}}:{{version}} в хранилище {{store}}",
+  "op.store.fetch": "Импорт образа {{image}}:{{version}} из хранилища {{store}}",
+  "step.store.check.dns": "Проверка имени хранилища",
+  "step.store.check.tls": "Проверка TLS хранилища",
+  "step.store.check.auth": "Проверка входа в хранилище",
+  "step.store.check.catalog": "Чтение каталога хранилища",
+  "step.store.publish.prepare": "Подготовка тара выпуска",
+  "step.store.publish.passport": "Паспорт выпуска",
+  "step.store.publish.upload": "Отправка выпуска",
+  "step.store.publish.verify": "Проверка digest после отправки",
+  "step.store.publish.record": "Запись о публикации",
+  "step.store.fetch.download": "Скачивание выпуска",
+  "step.store.fetch.verify": "Проверка суммы и паспорта",
+  "step.store.fetch.load": "Загрузка шаблона в sbx",
+  "step.store.fetch.image": "Создание образа в библиотеке"
 }

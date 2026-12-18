@@ -245,6 +245,49 @@ async def test_demo_second_startup_keeps_user_edits(demo_state: AppState) -> Non
         await second.shutdown()
 
 
+async def test_demo_store_operations_refuse_without_network(
+    demo_state: AppState,
+    no_network_and_processes: None,
+    make_client: Callable[..., TestClient],
+) -> None:
+    """Демо: операции и каталог хранилищ — 409 system.demo без HTTP-клиента и процессов."""
+    composition = compose(demo_state)
+    client = make_client(demo_state, extra_routers=composition.routers)
+    with client:
+        headers = {STATE_HEADER: STATE_HEADER_VALUE, BOOTSTRAP_HEADER: BOOTSTRAP}
+        ticket = client.post("/api/v1/auth/tickets", headers=headers).json()["ticket"]
+        assert (
+            client.post(
+                "/api/v1/auth/session",
+                json={"ticket": ticket},
+                headers={STATE_HEADER: STATE_HEADER_VALUE},
+            ).status_code
+            == 204
+        )
+        catalog = client.get("/api/v1/stores/corp/catalog")
+        assert catalog.status_code == 409
+        assert catalog.json()["error"]["code"] == "system.demo"
+        checked = client.post(
+            "/api/v1/stores/corp/check", headers={STATE_HEADER: STATE_HEADER_VALUE}
+        )
+        assert checked.status_code == 409
+        assert checked.json()["error"]["code"] == "system.demo"
+        published = client.post(
+            "/api/v1/stores/corp/publish",
+            json={"image": "demo-shell"},
+            headers={STATE_HEADER: STATE_HEADER_VALUE},
+        )
+        assert published.status_code == 409
+        assert published.json()["error"]["code"] == "system.demo"
+        fetched = client.post(
+            "/api/v1/stores/corp/fetch",
+            json={"image": "demo-shell", "version": "1.0.0"},
+            headers={STATE_HEADER: STATE_HEADER_VALUE},
+        )
+        assert fetched.status_code == 409
+        assert fetched.json()["error"]["code"] == "system.demo"
+
+
 async def _wait_event(subscription: Any, kind: str, *, timeout: float) -> Any:
     """Первое событие заданного вида из подписки; истечение срока — None."""
     loop = asyncio.get_running_loop()
