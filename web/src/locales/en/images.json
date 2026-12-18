@@ -228,7 +228,7 @@
     "rename": {
       "button": "Rename",
       "title": "Rename image {{id}}?",
-      "note": "After renaming, build the image again: the template and report stay with the old name.",
+      "note": "After renaming, the build directory and report move to the new name, tarballs are renamed, and profile references are updated; the template stays with the old name, so the image must be built again.",
       "confirm": "Rename",
       "failed": "Could not rename the image",
       "same": "The new identifier matches the current one"
