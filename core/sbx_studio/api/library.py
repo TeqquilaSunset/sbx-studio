@@ -61,8 +61,10 @@ STATUS_BY_CODE: dict[str, int] = {
     "pipeline.override_invalid": 400,
     "provider.name_invalid": 400,
     "render.image_not_found": 404,
+    "store.credential_failed": 409,
     "store.name_invalid": 400,
     "store.not_found": 404,
+    "store.secret_invalid": 400,
     "yaml.unsupported": 409,
 }
 

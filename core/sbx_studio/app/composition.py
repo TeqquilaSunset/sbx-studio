@@ -86,6 +86,7 @@ from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import ACTIVE_STATUSES, EventEnvelope, Operation, OperationStatus
 from sbx_studio.ops.repeat import RepeatRegistry
 from sbx_studio.pipeline.service import PipelineService
+from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
 from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
@@ -115,6 +116,25 @@ APPROVALS_POLL_INTERVAL_SEC = 5.0
 # Предел подобран так, чтобы пусковая команда (ожидание строки готовности 15 с)
 # успела увидеть результат даже на медленной машине.
 CAPABILITIES_TIMEOUT_SEC = 8.0
+
+
+class _UnavailableCredentialStore:
+    """Хранилище учётных данных-заглушка для демо-режима: keyring не трогает."""
+
+    def available(self) -> bool:
+        return False
+
+    def get(self, key: str) -> str | None:
+        del key
+        return None
+
+    def set(self, key: str, value: str) -> None:
+        del key, value
+        raise RuntimeError("credential store is unavailable in demo")
+
+    def delete(self, key: str) -> None:
+        del key
+        raise RuntimeError("credential store is unavailable in demo")
 
 
 class EventBridge:
@@ -348,17 +368,20 @@ def compose(
     *,
     sbx_api: SbxApi | None = None,
     network_ports: bool | None = None,
+    credentials: CredentialStore | None = None,
 ) -> Composition:
     """Собирает службы ядра; вызывается службой запуска после создания состояния.
 
     `sbx_api` — точка подмены для тестов (поддельный `sbx`); без неё настоящий
-    клиент создаётся здесь. В демо-режиме (10.12) настоящий CLI не запускается
-    вовсе: клиент — `FakeSbx` на записанных ответах (подмена `sbx_api` действует
-    и в демо), библиотека — копия `fixtures/demo-library` в каталоге данных,
-    загрузка ассетов — имитация `DemoAssetFetcher` (NFR-PKG-05: сети нет).
-    `network_ports` отключает сетевые порты рендера (загрузку ассетов и живые
-    метаданные) — герметичные тесты и окружения без сети; по умолчанию порты
-    есть всюду, кроме демо-режима.
+    клиент создаётся здесь. `credentials` — точка подмены хранилища учётных
+    данных ОС для тестов; по умолчанию настоящее хранилище (в демо-режиме
+    хранилище ОС не подключается, чтобы не трогать машину). В демо-режиме (10.12)
+    настоящий CLI не запускается вовсе: клиент — `FakeSbx` на записанных ответах
+    (подмена `sbx_api` действует и в демо), библиотека — копия
+    `fixtures/demo-library` в каталоге данных, загрузка ассетов — имитация
+    `DemoAssetFetcher` (NFR-PKG-05: сети нет). `network_ports` отключает сетевые
+    порты рендера (загрузку ассетов и живые метаданные) — герметичные тесты и
+    окружения без сети; по умолчанию порты есть всюду, кроме демо-режима.
     """
     bus = EventBus()
     bridge = EventBridge(bus)
@@ -554,8 +577,20 @@ def compose(
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     providers = build_providers_part(engine=engine, client=client, library=library)
 
-    # Часть «Хранилища образов» (T-3.1.1): список, документ, создание/правка, удаление.
-    stores = build_stores_part(library)
+    # Часть «Хранилища образов» (T-3.1.1, T-3.1.2): список, документ, ключи
+    # реестра и удаление. В демо-режиме клиента sbx и хранилища ОС нет: запись
+    # без ключа и удаление работают, к реальному keyring обращений нет.
+    stores_credentials: CredentialStore = (
+        credentials
+        if credentials is not None
+        else (_UnavailableCredentialStore() if state.demo else KeyringCredentialStore())
+    )
+    stores = build_stores_part(
+        library,
+        credentials=stores_credentials,
+        secrets_provider=(lambda: None) if state.demo else (lambda: client),
+        scrubber=state.scrubber,
+    )
 
     # Часть «Оповещения обзора» (T-3.6.13, FR-DASH-04): состояние образов, профили,
     # ключи провайдеров, сертификаты, сборочные песочницы — одним маршрутом.

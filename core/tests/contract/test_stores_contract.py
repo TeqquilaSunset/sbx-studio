@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from unit.profiles.fakes import FakeCredentials
 
 from sbx_studio.api.app import create_app
 from sbx_studio.api.security import (
@@ -26,6 +27,8 @@ from sbx_studio.app.composition import compose
 from sbx_studio.app.config import AppConfig
 from sbx_studio.app.state import AppState
 from sbx_studio.library.service import LibraryService
+from sbx_studio.platform.credentials import registry_password_key
+from sbx_studio.sbx.commands.secrets import RegistrySecretSpec
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
 from sbx_studio.shared.models import utcnow
@@ -39,6 +42,27 @@ PORT = 8123
 PREFIX = "/api/v1"
 STATE_HEADER_ONLY = {STATE_HEADER: STATE_HEADER_VALUE}
 BOOTSTRAP_HEADERS = {STATE_HEADER: STATE_HEADER_VALUE, BOOTSTRAP_HEADER: BOOTSTRAP}
+MARKER = "registry-secret-MARKER-contract-1234567890"
+HOST = "nexus.corp.local:8443"
+
+
+class _SecretFakeSbx(FakeSbx):
+    """Подделка sbx, принимающая команды ключей реестра (их нет в записях)."""
+
+    def __init__(self, records: RecordStore) -> None:
+        super().__init__(records)
+        self.registry_sets: list[tuple[RegistrySecretSpec, str]] = []
+        self.registry_removed: list[str] = []
+
+    def set_registry_secret(
+        self, spec: RegistrySecretSpec, value: str, *, on_output: Any = None
+    ) -> None:
+        del on_output
+        self.registry_sets.append((spec, value))
+
+    def remove_registry_secret(self, registry: str, *, on_output: Any = None) -> None:
+        del on_output
+        self.registry_removed.append(registry)
 
 
 class Harness:
@@ -46,6 +70,8 @@ class Harness:
 
     def __init__(self, tmp_path: Path) -> None:
         self.data_dir = tmp_path / "data"
+        self.credentials = FakeCredentials()
+        self.sbx = _SecretFakeSbx(RecordStore(FIXTURES))
         scrubber = SecretScrubber()
         settings = SettingsStore(self.data_dir / "settings.json")
         self.state = AppState(
@@ -64,8 +90,9 @@ class Harness:
         self.root = self.library.current().root
         self.composition = compose(
             self.state,
-            sbx_api=FakeSbx(RecordStore(FIXTURES)),
+            sbx_api=self.sbx,
             network_ports=False,
+            credentials=self.credentials.as_store(),
         )
         self._client = TestClient(
             create_app(self.state, extra_routers=self.composition.routers),
@@ -187,7 +214,7 @@ def test_stores_crud_and_errors(harness: Harness) -> None:
     assert summary["file"] is None
     assert summary["baseHash"] == envelope["hash"]
     assert summary["publicationCount"] == 0
-    assert summary["credentialPresent"] is None
+    assert summary["credentialPresent"] is False
 
     detail = h.http.get(f"{PREFIX}/stores/corp")
     assert detail.status_code == 200
@@ -296,3 +323,109 @@ def test_certificate_used_by_store_is_protected(harness: Harness) -> None:
         == 204
     )
     assert not (h.root / "certs" / "corp-ca.pem").exists()
+
+
+def test_put_store_secret_is_not_echoed_and_delete_cleans(harness: Harness) -> None:
+    h = harness
+    created = h.http.put(
+        f"{PREFIX}/stores/corp",
+        json={"document": _oci_document(), "secret": MARKER},
+        headers=STATE_HEADER_ONLY,
+    )
+    assert created.status_code == 200
+    assert MARKER not in created.text
+    envelope = created.json()
+    assert "secret" not in envelope
+    assert "secret" not in envelope["document"]
+    assert h.credentials.data[registry_password_key("corp")] == MARKER
+    assert h.sbx.registry_sets == [
+        (
+            RegistrySecretSpec(registry=HOST, username="sbx-deploy", force=False),
+            MARKER,
+        )
+    ]
+
+    listed = h.http.get(f"{PREFIX}/stores")
+    assert listed.status_code == 200
+    assert MARKER not in listed.text
+    summary = listed.json()[0]
+    assert summary["credentialPresent"] is True
+
+    # Правка без нового ключа сохраняет ключ и не повторяет секрет в истории.
+    updated_document = dict(envelope["document"])
+    updated_document["title"] = "Corp Nexus Updated"
+    updated = h.http.put(
+        f"{PREFIX}/stores/corp",
+        json={"document": updated_document, "baseHash": envelope["hash"]},
+        headers=STATE_HEADER_ONLY,
+    )
+    assert updated.status_code == 200
+    assert MARKER not in updated.text
+    assert h.credentials.data[registry_password_key("corp")] == MARKER
+
+    for path in h.root.rglob("*"):
+        if path.is_file():
+            assert MARKER not in path.read_text(encoding="utf-8", errors="replace"), path
+    for path in h.data_dir.rglob("*"):
+        if path.is_file():
+            assert MARKER not in path.read_text(encoding="utf-8", errors="replace"), path
+
+    deleted = h.http.delete(f"{PREFIX}/stores/corp", headers=STATE_HEADER_ONLY)
+    assert deleted.status_code == 204
+    assert h.sbx.registry_removed == [HOST]
+    assert registry_password_key("corp") not in h.credentials.data
+    assert not (h.root / "stores" / "corp.yaml").exists()
+    assert h.http.get(f"{PREFIX}/stores/corp").status_code == 404
+
+
+def test_put_anonymous_removes_stored_secret(harness: Harness) -> None:
+    h = harness
+    created = h.http.put(
+        f"{PREFIX}/stores/corp",
+        json={"document": _oci_document(), "secret": MARKER},
+        headers=STATE_HEADER_ONLY,
+    )
+    assert created.status_code == 200
+    envelope = created.json()
+
+    anonymous = h.http.put(
+        f"{PREFIX}/stores/corp",
+        json={
+            "document": _oci_document(auth={"method": "anonymous"}),
+            "baseHash": envelope["hash"],
+        },
+        headers=STATE_HEADER_ONLY,
+    )
+    assert anonymous.status_code == 200
+    assert anonymous.json()["document"]["auth"]["method"] == "anonymous"
+    assert registry_password_key("corp") not in h.credentials.data
+    listed = h.http.get(f"{PREFIX}/stores").json()[0]
+    assert listed["credentialPresent"] is False
+
+
+def test_put_store_rejects_invalid_secret(harness: Harness) -> None:
+    h = harness
+    empty = h.http.put(
+        f"{PREFIX}/stores/corp",
+        json={"document": _oci_document(), "secret": ""},
+        headers=STATE_HEADER_ONLY,
+    )
+    assert empty.status_code == 400
+    assert MARKER not in empty.text
+    error = empty.json()["error"]
+    assert error["code"] == "store.secret_invalid"
+    assert not (h.root / "stores" / "corp.yaml").exists()
+    assert h.credentials.data == {}
+
+    anonymous = h.http.put(
+        f"{PREFIX}/stores/corp",
+        json={
+            "document": _oci_document(auth={"method": "anonymous"}),
+            "secret": MARKER,
+        },
+        headers=STATE_HEADER_ONLY,
+    )
+    assert anonymous.status_code == 400
+    assert anonymous.json()["error"]["code"] == "store.secret_invalid"
+    assert MARKER not in anonymous.text
+    assert not (h.root / "stores" / "corp.yaml").exists()

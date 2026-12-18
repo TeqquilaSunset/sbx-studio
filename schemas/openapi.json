@@ -11519,6 +11519,17 @@
               }
             ],
             "title": "Basehash"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
           }
         },
         "additionalProperties": false,
@@ -11527,7 +11538,7 @@
           "document"
         ],
         "title": "StorePutRequest",
-        "description": "Тело PUT: документ формы и хеш файла, на котором основана правка."
+        "description": "Тело PUT: документ формы, хеш основы и необязательное значение ключа.\n\n``secret`` — только значение ключа реестра (FR-REG-02, FR-SEC-09); в\nдокумент, ответы и журналы оно не попадает и передаётся службе аргументом."
       },
       "StoreSummary": {
         "properties": {
