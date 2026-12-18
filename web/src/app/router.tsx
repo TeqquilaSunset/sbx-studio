@@ -35,6 +35,7 @@ import { SandboxDetailPage } from '@/pages/sandbox-detail'
 import { SandboxesPage } from '@/pages/sandboxes'
 import { SettingsPage } from '@/pages/settings'
 import { SkillsPage } from '@/pages/skills'
+import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
 import { ThemeProvider } from '@/shared/lib/theme-context'
@@ -134,6 +135,13 @@ function buildRouteTree() {
     getParentRoute: () => rootRoute,
     path: '/distribution/stores',
     component: StoresPage,
+  })
+
+  // Каталог хранилища (SC-32, T-3.1.12, FR-REG-05/07/12)
+  const distributionStoreCatalogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/distribution/stores/$storeId',
+    component: StoreCatalogRoute,
   })
 
   // Окружение (SC-15, SC-16, SC-25, пакет 2.7): переменные, ключи, сертификаты
@@ -291,6 +299,7 @@ function buildRouteTree() {
     distributionRoute,
     distributionBuildsRoute,
     distributionStoresRoute,
+    distributionStoreCatalogRoute,
     imageBuildRoute,
     runsRoute,
     runNewRoute,

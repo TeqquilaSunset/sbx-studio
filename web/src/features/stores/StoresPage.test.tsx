@@ -103,6 +103,11 @@ function renderPage() {
         path: '/operations/$id',
         component: () => null,
       }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/distribution/stores/$storeId',
+        component: () => null,
+      }),
     ]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
@@ -160,6 +165,9 @@ describe('StoresPage — список', () => {
     expect(within(nexus).getByText('Учётные данные заданы')).toBeInTheDocument()
     expect(nexus).toHaveTextContent('Выпусков')
     expect(nexus).toHaveTextContent('3')
+    expect(
+      within(nexus).getByRole('link', { name: 'Каталог' }),
+    ).toHaveAttribute('href', '/distribution/stores/corp-nexus')
     expect(
       within(nexus).getByRole('button', { name: 'Проверить' }),
     ).toBeInTheDocument()
