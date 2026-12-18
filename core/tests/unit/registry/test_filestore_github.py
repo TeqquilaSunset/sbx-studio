@@ -404,7 +404,7 @@ async def test_github_missing_release_and_invalid_manifest(tmp_path: Path) -> No
     try:
         with pytest.raises(CodeError) as missing:
             await client.fetch(IMAGE, VERSION, tmp_path / TAR_NAME)
-        assert missing.value.body.code == "store.not_found"
+        assert missing.value.body.code == "store.release_not_found"
         assert await client.list_releases() == []
 
         state.add_release(

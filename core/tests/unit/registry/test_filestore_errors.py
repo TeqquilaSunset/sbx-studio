@@ -239,7 +239,7 @@ async def test_transfer_status_and_network_errors(tmp_path: Path) -> None:
 
     for handler, expected in [
         (fetch_manifest_401, "store.unauthorized"),
-        (fetch_tar_404, "store.not_found"),
+        (fetch_tar_404, "store.release_not_found"),
         (fetch_timeout, "store.unreachable"),
     ]:
         http = mock_http(handler)

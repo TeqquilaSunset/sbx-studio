@@ -137,7 +137,7 @@
   "store.catalog_failed": "The store catalog cannot be read or is damaged",
   "store.transfer_failed": "The transfer with the store failed: see the operation log for details",
   "store.digest_mismatch": "The sha256 checksum does not match: the file is damaged or changed",
-  "store.not_found": "The release was not found in the store",
+  "store.release_not_found": "The release was not found in the store",
   "store.tag_exists": "A release with this tag already exists in the store",
   "store.checksum_missing": "The release has no sha256 checksum: integrity cannot be verified",
   "store.manifest_invalid": "The release manifest is invalid or does not match the file",

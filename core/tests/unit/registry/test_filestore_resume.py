@@ -287,7 +287,7 @@ async def test_fetch_missing_release_is_not_found(tmp_path: Path) -> None:
             await client.fetch(IMAGE, VERSION, destination)
     finally:
         await http.aclose()
-    assert error_info.value.body.code == "store.not_found"
+    assert error_info.value.body.code == "store.release_not_found"
     assert not destination.exists()
 
 
