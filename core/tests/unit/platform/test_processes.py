@@ -226,6 +226,25 @@ def test_arguments_with_secret_are_hidden_in_events() -> None:
     assert any(MASK in " ".join(event.args) for event in events)
 
 
+def test_raw_stdout_skips_scrubbing_only_for_stdout() -> None:
+    """raw_stdout=True: stdout без сокрытия, stderr и наблюдатель — по-прежнему скрыты."""
+    secret_like = "gho_" + "a" * 36
+    script = f"import sys;print({secret_like!r});print('err {secret_like}', file=sys.stderr)"
+    seen: list[tuple[str, str]] = []
+    collect: Callable[[str, str], None] = lambda stream, text: seen.append((stream, text))  # noqa: E731
+    runner = ProcessRunner(scrubber=SecretScrubber())
+
+    masked = runner.run(_script(script))
+    assert masked.stdout == "gho-***"
+    assert masked.stderr == "err gho-***"
+
+    raw = runner.run(_script(script), on_output=collect, raw_stdout=True)
+    assert raw.stdout == secret_like
+    assert raw.stderr == "err gho-***"
+    # Сырой stdout наблюдателю не отдаётся: он пишет в журнал.
+    assert seen == [("stderr", "err gho-***")]
+
+
 def test_journal_records_args_after_scrubbing(caplog: pytest.LogCaptureFixture) -> None:
     """NFR-OBS-03: журнал ядра пишет аргументы каждого вызова после сокрытия."""
     args = [sys.executable, "-c", "print('ok')", f"--token={MARKER}"]

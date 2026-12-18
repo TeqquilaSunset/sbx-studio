@@ -159,6 +159,80 @@ def test_list_records_parses_inspect_and_detects_image(tmp_path: Path) -> None:
     assert service.list_records(limit=0) == []
 
 
+def test_list_records_normalizes_prefixed_refs_from_live_builder() -> None:
+    """Живой `history ls` отдаёт `ref` вида `sbx-studio/sbx-studio0/<id>`."""
+    builder = FakeBuilder()
+    builder.ls_entries = [
+        {"ref": f"sbx-studio/sbx-studio0/{REF_A}", "name": "kit/kit.yaml"},
+        {"ref": f" sbx-studio/sbx-studio0/{REF_B} ", "name": "kit/kit.yaml"},
+        {"ref": "sbx-studio/sbx-studio0/BAD-REF", "name": "kit/kit.yaml"},
+    ]
+    builder.inspects = {
+        REF_A: inspect_payload(REF_A),
+        REF_B: inspect_payload(REF_B),
+    }
+    service = make_service(builder)
+
+    records = service.list_records()
+
+    assert [record.ref for record in records] == [REF_A, REF_B]
+    assert {call for call in builder.calls if call[0] == "inspect"} == {
+        ("inspect", REF_A),
+        ("inspect", REF_B),
+    }
+    # Подробная запись по голому id работает; префикс по-прежнему не принимается.
+    assert service.record(REF_A).ref == REF_A
+    with pytest.raises(CodeError) as caught:
+        service.record(f"sbx-studio/sbx-studio0/{REF_A}")
+    assert caught.value.body.code == "build.not_found"
+
+
+def test_list_records_uses_list_entry_when_inspect_of_one_fails() -> None:
+    builder = FakeBuilder()
+    builder.ls_entries = [
+        {
+            "ref": f"sbx-studio/sbx-studio0/{REF_A}",
+            "name": "kit/kit.yaml",
+            "status": "Completed",
+            "created_at": "2026-12-15T10:00:00Z",
+            "completed_at": "2026-12-15T10:00:14.7Z",
+            "duration": 14_700_000_000,
+            "completed_steps": 17,
+            "total_steps": 17,
+            "cached_steps": 5,
+        },
+        {"ref": f"sbx-studio/sbx-studio0/{REF_B}"},
+    ]
+    # REF_A в inspects нет: сборщик отвечает builder.inspect_failed/not_found.
+    builder.inspects = {REF_B: inspect_payload(REF_B)}
+    service = make_service(builder)
+
+    records = service.list_records()
+
+    assert [record.ref for record in records] == [REF_A, REF_B]
+    fallback = records[0]
+    assert fallback.name == "kit/kit.yaml"
+    assert fallback.status == "completed"
+    assert fallback.started_at == "2026-12-15T10:00:00Z"
+    assert fallback.completed_at == "2026-12-15T10:00:14.7Z"
+    assert fallback.duration_sec == 14.7
+    assert (fallback.steps_completed, fallback.steps_total, fallback.steps_cached) == (17, 17, 5)
+    assert records[1].image == "demo"
+
+
+def test_list_records_does_not_hide_builder_infrastructure_errors() -> None:
+    builder = FakeBuilder()
+    builder.ls_entries = [{"ref": REF_A}]
+    builder.errors["inspect"] = CodeError(
+        ErrorBody(code="builder.daemon_unreachable", params={"reason": "timeout"})
+    )
+    service = make_service(builder)
+
+    with pytest.raises(CodeError) as caught:
+        service.list_records()
+    assert caught.value.body.code == "builder.daemon_unreachable"
+
+
 def test_record_detail_parses_platform_materials_and_masks_context() -> None:
     builder = FakeBuilder()
     builder.inspects = {REF_A: inspect_payload(REF_A)}
@@ -282,6 +356,12 @@ def test_export_checks_destination_and_creates_file(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as caught:
         service.export(REF_A, str(missing))
     assert caught.value.body.code == "build.destination_invalid"
+    assert builder.calls == []
+
+    with pytest.raises(CodeError) as caught:
+        service.export(REF_A, "relative/folder")
+    assert caught.value.body.code == "build.destination_invalid"
+    assert caught.value.body.params == {"path": "relative/folder"}
     assert builder.calls == []
 
     output = service.export(REF_A, str(tmp_path))

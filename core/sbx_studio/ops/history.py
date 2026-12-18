@@ -19,6 +19,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from pydantic import JsonValue
+
 from sbx_studio.ops.models import (
     ACTIVE_STATUSES,
     Operation,
@@ -27,7 +29,8 @@ from sbx_studio.ops.models import (
 from sbx_studio.platform.paths import long_path
 from sbx_studio.shared.models import format_utc, utcnow
 from sbx_studio.shared.problems import ErrorBody
-from sbx_studio.shared.text import Localized
+from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shared.text import Localized, Params
 from sbx_studio.store.atomic import atomic_write_bytes
 
 RESTART_ERROR_CODE = "op.restarted"  # причина «ядро перезапущено»
@@ -50,6 +53,7 @@ class OperationHistory:
         clock: Callable[[], datetime] = utcnow,
         retention_days: int = DEFAULT_RETENTION_DAYS,
         cleanup_interval: float = DEFAULT_CLEANUP_INTERVAL,
+        scrubber: SecretScrubber | None = None,
     ) -> None:
         self._dir = data_dir / "history"
         self._file = self._dir / "operations.jsonl"
@@ -57,6 +61,7 @@ class OperationHistory:
         self._clock = clock
         self._retention_days = retention_days
         self._cleanup_interval = cleanup_interval
+        self._scrubber = scrubber
         self._timer: asyncio.Task[None] | None = None
         # Дописывание идёт из двигателя (в том числе из потоков финализации),
         # очистка — из задачи с таймером: общий замок убирает гонку записи и перезаписи.
@@ -234,7 +239,7 @@ class OperationHistory:
             "errorCode": error.code if error else None,
             "errorParams": error.params if error else {},
             "object": operation.object,
-            "params": operation.params,
+            "params": self._scrub_params(operation.params),
             "queueClass": operation.queue_class,
             "logPath": f"logs/operations/{operation.id}.log",
             # Размер журнала на момент записи: восстановленная операция показывает
@@ -242,6 +247,25 @@ class OperationHistory:
             "logLines": operation.log_lines,
             "logSize": operation.log_size,
         }
+
+    def _scrub_params(self, params: Params | None) -> Params | None:
+        """Прогоняет параметры операции через фильтр сокрытия (NFR-OBS-03).
+
+        ``None`` остаётся ``None``; вид и JSON-совместимость параметров сохраняются.
+        """
+        if params is None or self._scrubber is None:
+            return params
+        return {key: self._scrub_value(value) for key, value in params.items()}
+
+    def _scrub_value(self, value: JsonValue) -> JsonValue:
+        assert self._scrubber is not None
+        if isinstance(value, str):
+            return self._scrubber.hide(value)
+        if isinstance(value, list):
+            return [self._scrub_value(item) for item in value]
+        if isinstance(value, dict):
+            return {key: self._scrub_value(item) for key, item in value.items()}
+        return value
 
     def _to_operation(self, record: dict[str, Any]) -> Operation:
         error: ErrorBody | None = None

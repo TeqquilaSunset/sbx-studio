@@ -23,7 +23,6 @@ from pydantic import JsonValue
 
 from sbx_studio.distribution import github
 from sbx_studio.distribution.operations import (
-    check_copy_conflict,
     check_synced_destination,
     image_template_reference,
     is_service_template,
@@ -325,10 +324,13 @@ class DistributionService:
         )
 
     def submit_copy(self, name: str, destination: str, *, confirmed: bool = False) -> Operation:
-        """Подать операцию `dist.copy`: тар, сумма и паспорт в папку назначения."""
-        tar_path = self.require_tar(name)
-        destination_dir = validate_copy_destination(destination, self.dist_dir())
-        check_copy_conflict(tar_path, destination_dir)
+        """Подать операцию `dist.copy`: тар, сумма и паспорт в папку назначения.
+
+        Проверка конфликта сумм (хеширование файла назначения) — в шаге `check`
+        операции: при подаче она бы блокировала цикл событий.
+        """
+        self.require_tar(name)
+        validate_copy_destination(destination, self.dist_dir())
         check_synced_destination(destination, confirmed=confirmed)
         return self._engine.submit(
             lambda ctx: run_copy(ctx, self, name, destination, confirmed),
@@ -386,14 +388,14 @@ class DistributionService:
             type="dist.publish",
             title=Localized(code="op.dist.publish", params={"repository": repository, "tag": tag}),
             object=", ".join(selected),
+            # Замена релиза и подтверждение тега в историю не пишутся: повтор
+            # публикации не повторяет удаление существующего релиза.
             params={
                 "names": cast(list[JsonValue], selected),
                 "repository": repository,
                 "tag": tag,
                 "title": title,
                 "notes": notes,
-                "replace": replace,
-                "confirmed_tag": confirmed_tag,
             },
         )
 

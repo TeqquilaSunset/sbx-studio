@@ -6,14 +6,18 @@
 (`…/images/<образ>/kit`), скрывает домашний каталог пользователя и секреты
 в журнале, трассировке и `Context`. В демо-режиме отдаются три записи-заглушки.
 
+Ссылка записи `ref` из списка (`sbx-studio/sbx-studio0/<id>`) нормализуется до
+последнего сегмента: команды сборщика принимают только голый `<id>`.
+
 Коды ошибок: `build.not_found` (неверная или не найденная ссылка),
 `build.history_failed` (прочий сбой разбора), `build.destination_invalid`
-(папки экспорта нет), ошибки сборщика `builder.*` — как есть.
+(папка экспорта не абсолютна или её нет), ошибки сборщика `builder.*` — как есть.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -27,13 +31,15 @@ from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Params
 
-#: Ссылка записи сборщика: внутренний идентификатор `ref_…` без префикса.
+#: Ссылка записи сборщика: голый идентификатор без префикса `sbx-studio/…/`.
 BUILD_REF_PATTERN = r"^[a-z0-9]{20,32}$"
 _REF_RE = re.compile(BUILD_REF_PATTERN)
 _CONTEXT_IMAGE_RE = re.compile(r"(?:^|[\\/])images[\\/]([^\\/]+)[\\/]kit(?:[\\/]|$)")
 
 #: Сколько записей списка разбирается параллельно (inspect каждой).
 LIST_WORKERS = 4
+
+_logger = logging.getLogger(__name__)
 
 type BuildStatus = Literal["completed", "error", "canceled"]
 
@@ -218,6 +224,14 @@ class BuildHistoryService:
         """Экспорт записи в `<папка>/<ref>.ddbuild`; папка должна существовать."""
         self._validate_ref(ref)
         folder = Path(destination)
+        if not folder.is_absolute():
+            raise CodeError(
+                ErrorBody(
+                    code="build.destination_invalid",
+                    params={"path": destination},
+                    technical=f"export destination folder is not absolute: {destination}",
+                )
+            )
         if not folder.is_dir():
             raise CodeError(
                 ErrorBody(
@@ -281,7 +295,33 @@ class BuildHistoryService:
     def _inspect_record(
         self, builder: BuilderManager, ref: str, entry: dict[str, Any]
     ) -> BuildRecord:
-        data = self._builder_call(ref, lambda: builder.history_inspect(ref))
+        try:
+            data = self._builder_call(ref, lambda: builder.history_inspect(ref))
+        except CodeError as error:
+            # Инфраструктурный сбой сборщика не маскируем частичными данными списка.
+            if error.body.code.startswith("builder."):
+                raise
+            _logger.warning(
+                "build history: inspect failed for %s (%s); using list entry",
+                ref,
+                error.body.code,
+            )
+            try:
+                detail = self._parse_detail(ref, {}, entry)
+            except Exception:
+                raise error from None
+            return BuildRecord.model_validate(_base_fields(detail))
+        except Exception as error:
+            _logger.warning(
+                "build history: inspect failed for %s (%s); using list entry",
+                ref,
+                type(error).__name__,
+            )
+            try:
+                detail = self._parse_detail(ref, {}, entry)
+            except Exception:
+                raise error from None
+            return BuildRecord.model_validate(_base_fields(detail))
         detail = self._parse_detail(ref, data, entry)
         return BuildRecord.model_validate(_base_fields(detail))
 
@@ -311,7 +351,11 @@ class BuildHistoryService:
             if _get(data, "Duration") is not None
             else _get(source, "duration")
         )
-        record_ref = _text_or_none(_get(data, "Ref")) or _text_or_none(_get(source, "ref")) or ref
+        record_ref = (
+            _normalize_ref(_get(data, "Ref", "ref"))
+            or _normalize_ref(_get(source, "ref", "Ref"))
+            or ref
+        )
         name = _text_or_none(_get(data, "Name")) or _text_or_none(_get(source, "name")) or ""
         platform = _platform_list(_get(data, "Platform"))
         materials = _materials(_get(data, "Materials"), self._clean)
@@ -390,8 +434,22 @@ def _demo_detail(ref: str) -> BuildRecordDetail:
     raise _not_found(ref)
 
 
+def _normalize_ref(value: object) -> str | None:
+    """Голый идентификатор записи: последний сегмент `ref` после `/`.
+
+    `docker buildx history ls` отдаёт `ref` вида `sbx-studio/sbx-studio0/<id>`
+    (пример живой строки: ``{"ref": "sbx-studio/sbx-studio0/abc…", "status": "Completed"}``),
+    а `inspect`, `logs`, `trace`, `export` и `rm` принимают только `<id>` — с префиксом
+    сборщик отвечает `ERROR: no record found for ref ...`.
+    """
+    if not isinstance(value, str):
+        return None
+    segment = value.strip().rsplit("/", 1)[-1].strip()
+    return segment if _REF_RE.fullmatch(segment) is not None else None
+
+
 def _entry_ref(entry: dict[str, Any]) -> str | None:
-    return _text_or_none(_get(entry, "ref", "Ref"))
+    return _normalize_ref(_get(entry, "ref", "Ref"))
 
 
 def _get(data: dict[str, Any], *keys: str) -> object:

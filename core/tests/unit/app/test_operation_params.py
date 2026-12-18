@@ -177,14 +177,13 @@ def test_distribution_service_submits_params(tmp_path: Path) -> None:
         confirmed_tag="v1.0.0",
     )
     assert engine.calls[-1]["type"] == "dist.publish"
+    # Замена релиза в историю не пишется: повтор публикации её не повторяет.
     assert engine.calls[-1]["params"] == {
         "names": [tar.name],
         "repository": "owner/repo",
         "tag": "v1.0.0",
         "title": "Demo",
         "notes": "Notes",
-        "replace": True,
-        "confirmed_tag": "v1.0.0",
     }
 
 
