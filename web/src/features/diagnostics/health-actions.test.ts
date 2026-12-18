@@ -8,22 +8,28 @@ import { healthActionTarget, type HealthActionTarget } from './health-actions'
 
 const EXPECTED: Record<string, HealthActionTarget> = {
   'health.action.recheck': { kind: 'refresh' },
-  'health.action.open_onboarding': { kind: 'navigate', to: '/settings' },
-  'health.action.start_daemon': { kind: 'navigate', to: '/settings' },
-  'health.action.login': { kind: 'navigate', to: '/' },
-  'health.action.enable_virtualization': { kind: 'navigate', to: '/settings' },
+  'health.action.open_onboarding': { kind: 'navigate', to: '/onboarding' },
+  'health.action.start_daemon': { kind: 'navigate', to: '/diagnostics' },
+  'health.action.login': { kind: 'navigate', to: '/login' },
+  'health.action.enable_virtualization': {
+    kind: 'navigate',
+    to: '/onboarding',
+  },
   'health.action.set_policy': { kind: 'navigate', to: '/network' },
-  'health.action.disable_telemetry': { kind: 'navigate', to: '/settings' },
+  'health.action.disable_telemetry': { kind: 'navigate', to: '/onboarding' },
   'health.action.setup_ssh': { kind: 'navigate', to: '/onboarding' },
   'health.action.bootstrap_builder': { kind: 'navigate', to: '/images' },
-  'health.action.open_sbx_settings': { kind: 'navigate', to: '/settings' },
+  'health.action.open_sbx_settings': { kind: 'navigate', to: '/settings/sbx' },
   'health.action.open_library': { kind: 'navigate', to: '/settings' },
   'health.action.open_image': { kind: 'navigate', to: '/images' },
-  'health.action.free_space': { kind: 'navigate', to: '/' },
-  'health.action.open_sandboxes': { kind: 'navigate', to: '/' },
+  'health.action.free_space': { kind: 'navigate', to: '/diagnostics' },
+  'health.action.open_sandboxes': { kind: 'navigate', to: '/sandboxes' },
   'health.action.open_approvals': { kind: 'navigate', to: '/network' },
-  'health.action.open_certificates': { kind: 'navigate', to: '/settings' },
-  'health.action.open_stores': { kind: 'navigate', to: '/settings' },
+  'health.action.open_certificates': {
+    kind: 'navigate',
+    to: '/environment/certificates',
+  },
+  'health.action.open_stores': { kind: 'navigate', to: '/distribution/stores' },
 }
 
 describe('healthActionTarget (SC-18, таблица 6.6)', () => {
@@ -31,6 +37,16 @@ describe('healthActionTarget (SC-18, таблица 6.6)', () => {
     for (const [code, target] of Object.entries(EXPECTED)) {
       expect(healthActionTarget(code), code).toEqual(target)
     }
+  })
+
+  it('«Открыть описание» передаёт образ из параметров действия', () => {
+    expect(
+      healthActionTarget('health.action.open_image', { image: 'tooling' }),
+    ).toEqual({ kind: 'navigate', to: '/images', search: { image: 'tooling' } })
+    expect(healthActionTarget('health.action.open_image', {})).toEqual({
+      kind: 'navigate',
+      to: '/images',
+    })
   })
 
   it('неизвестный код безопасно запускает повторную проверку', () => {

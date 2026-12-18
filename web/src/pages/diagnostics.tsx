@@ -82,7 +82,7 @@ function CheckRow({
       : undefined
 
   const action = check.action
-  const target = action ? healthActionTarget(action.code) : null
+  const target = action ? healthActionTarget(action.code, action.params) : null
 
   return (
     <li
@@ -130,6 +130,8 @@ function CheckRow({
             if (target.kind === 'refresh') {
               // «Проверить снова» — обновление состояния окружения
               onRecheck()
+            } else if (target.search) {
+              void navigate({ to: target.to, search: target.search })
             } else {
               void navigate({ to: target.to })
             }
