@@ -1,0 +1,1395 @@
+"""Операции хранилищ и служба каталога/публикаций (T-3.1.7, T-3.1.8).
+
+Модуль связывает клиенты хранилищ (`registry.oci`, `registry.files`) с
+двигателем операций и библиотекой:
+
+- `RegistryOperations` подаёт операции `store.check`, `store.publish`,
+  `store.fetch`, читает каталог хранилища (`catalog`) и список публикаций
+  текущей библиотеки (`publications`);
+- проверка соединения идёт по шагам клиента (`dns`, `tls`, `auth`, `catalog`);
+  ожидаемые сетевые сбои не поднимают исключение — шаг получает статус и
+  объяснение кодом, операция при этом завершается `succeeded` (FR-REG-04);
+- публикация готовит тар выпуска общей функцией экспорта
+  (`distribution.operations.save_sandbox_to_tar`), собирает паспорт
+  (`registry.release`), отправляет его клиентом (OCI — подписями конфигурации,
+  файловое хранилище — `manifest.json`), сверяет digest после отправки и
+  пишет запись о публикации;
+- импорт скачивает выпуск во временный файл в `<data_dir>/registry/tmp`,
+  проверяет паспорт, сумму/размер, загружает шаблон через `sbx template load`
+  и создаёт недостающий образ библиотеки по паспорту.
+
+Учётные данные: пароль реестра читается из хранилища ОС при подаче/выполнении
+операции, передаётся клиенту аргументом и регистрируется в фильтре сокрытия
+(`ctx.secret` на время операции, локально — на время запроса каталога). В
+параметры операции и историю пароль не попадает; `params=None` у операций
+хранилищ — повтор публикации/импорта не заводится (перезапись тега — действие
+третьего класса опасности, подтверждение проверяется при подаче).
+Библиотека фиксируется при подаче операции и используется в обработчике: смена
+текущей библиотеки во время операции не меняет её цель; запись публикации
+относится к зафиксированной библиотеке. Если библиотеку или хранилище удалили
+до выполнения — кодированная ошибка.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import os
+import re
+import shutil
+import time
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Any, cast
+from uuid import uuid4
+
+from pydantic import Field, ValidationError
+
+from sbx_studio.distribution.operations import (
+    export_sandbox_name,
+    image_template_reference,
+    load_template_tar,
+    read_sbx_version,
+    save_sandbox_to_tar,
+    verify_template_loaded,
+)
+from sbx_studio.distribution.passport import file_sha256
+from sbx_studio.launch.operations import template_for_image_present
+from sbx_studio.library.models import (
+    IMAGE_NAME_PATTERN,
+    IMAGE_VERSION_PATTERN,
+    Image,
+    LibraryManifest,
+    Store,
+)
+from sbx_studio.library.service import Library, LibraryService
+from sbx_studio.ops.engine import OperationContext, OperationEngine
+from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.pipeline.runtime import call_cli, checkpoint
+from sbx_studio.platform.credentials import CredentialStore, registry_password_key
+from sbx_studio.registry.files_models import (
+    FileStoreFetchResult,
+    FileStoreRelease,
+    StoreCheckStep,
+)
+from sbx_studio.registry.oci import FetchResult, ReleaseInfo, StepResult
+from sbx_studio.registry.oci_layout import OciLayout, OciLayoutError, unique_blob_descriptors
+from sbx_studio.registry.oci_passport import ReleasePassport, passport_from_config
+from sbx_studio.registry.publications import (
+    Publication,
+    PublicationStore,
+    source_hash_for_image,
+)
+from sbx_studio.registry.release import (
+    ensure_image_from_passport,
+    manifest_json_for_passport,
+    release_passport_for_image,
+)
+from sbx_studio.registry.runtime import (
+    build_store_client,
+    file_release_reference,
+    oci_reference_url,
+    scrub_error,
+    store_ca_file,
+)
+from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.models import TemplateImage
+from sbx_studio.sbx.parsers import SbxError
+from sbx_studio.shared.models import (
+    CamelModel,
+    DownloadProgress,
+    UtcDateTime,
+    format_utc,
+    utcnow,
+)
+from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shared.text import Localized, Params
+
+_logger = logging.getLogger(__name__)
+
+StoreClientFactory = Callable[[Store, str | None, Path | None], Any]
+
+_CHECK_STEP_NAMES: tuple[str, ...] = ("dns", "tls", "auth", "catalog")
+_CHECK_STEP_TITLES: dict[str, str] = {
+    "dns": "step.store.check.dns",
+    "tls": "step.store.check.tls",
+    "auth": "step.store.check.auth",
+    "catalog": "step.store.check.catalog",
+}
+_PUBLISH_STEPS: dict[str, str] = {
+    "prepare": "step.store.publish.prepare",
+    "passport": "step.store.publish.passport",
+    "upload": "step.store.publish.upload",
+    "verify": "step.store.publish.verify",
+    "record": "step.store.publish.record",
+}
+_FETCH_STEPS: dict[str, str] = {
+    "download": "step.store.fetch.download",
+    "verify": "step.store.fetch.verify",
+    "load": "step.store.fetch.load",
+    "image": "step.store.fetch.image",
+}
+_CHECK_STATUS: dict[str, StepStatus] = {
+    "ok": StepStatus.SUCCEEDED,
+    "skipped": StepStatus.SKIPPED,
+    "requires_auth": StepStatus.FAILED,
+    "failed": StepStatus.FAILED,
+}
+
+
+class CatalogItem(CamelModel):
+    """Выпуск каталога хранилища с отметками наличия и публикации (FR-REG-05)."""
+
+    image: str
+    version: str
+    title: str | None = None
+    size: int | None = None
+    created_at: str | None = None
+    digest: str | None = None
+    reference: str
+    present: bool = False
+    published: bool = False
+
+
+class StoreCatalog(CamelModel):
+    """Каталог хранилища: идентификатор хранилища, время чтения и выпуски."""
+
+    store: str
+    checked_at: UtcDateTime
+    items: list[CatalogItem] = Field(default_factory=list)
+
+
+class PublicationView(CamelModel):
+    """Запись о публикации с названием хранилища и признаком устаревания (FR-REG-09)."""
+
+    store: str
+    store_title: str | None = None
+    image: str
+    version: str
+    title: str | None = None
+    reference: str
+    digest: str | None = None
+    size: int | None = None
+    published_at: UtcDateTime
+    stale: bool = False
+
+
+class StorePublishPreview(CamelModel):
+    """Предпросмотр публикации: что уйдёт в выпуске до подтверждения (FR-REG-12)."""
+
+    store: str
+    store_title: str | None = None
+    image: str
+    version: str
+    title: str
+    anonymous: bool
+    passport: ReleasePassport
+
+
+class _CheckStep:
+    """Шаг проверки соединения, приведённый к общему виду OCI и файлового клиента."""
+
+    __slots__ = ("code", "error", "hint", "name", "params", "status")
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        status: str,
+        code: str,
+        params: Params,
+        hint: str | None,
+        error: str | None,
+    ) -> None:
+        self.name = name
+        self.status = status
+        self.code = code
+        self.params = params
+        self.hint = hint
+        self.error = error
+
+
+class RegistryOperations:
+    """Операции хранилищ, каталог, публикации и проверка соединения."""
+
+    def __init__(
+        self,
+        engine: OperationEngine,
+        library: LibraryService,
+        stores: Any,
+        publications: PublicationStore,
+        credentials: CredentialStore | None = None,
+        client_provider: Callable[[], SbxApi | None] | None = None,
+        scrubber: SecretScrubber | None = None,
+        *,
+        demo: bool = False,
+        data_dir: Path | None = None,
+        store_client_factory: StoreClientFactory | None = None,
+    ) -> None:
+        self._engine = engine
+        self._library = library
+        self._stores = stores
+        self._publications = publications
+        self._credentials = credentials
+        self._client_provider = client_provider
+        self._scrubber = scrubber if scrubber is not None else SecretScrubber()
+        self._demo = demo
+        self._data_dir = data_dir
+        self._store_client_factory = store_client_factory
+
+    @property
+    def engine(self) -> OperationEngine:
+        return self._engine
+
+    @property
+    def library(self) -> LibraryService:
+        return self._library
+
+    @property
+    def publications_store(self) -> PublicationStore:
+        return self._publications
+
+    # --- подача операций -----------------------------------------------------
+
+    def submit_check(self, store_id: str) -> Operation:
+        """Подать операцию `store.check` (класс очереди `store:<id>`)."""
+        self._ensure_not_demo("check")
+        bound = self._library.current()
+        model = self._read_store(bound, store_id)
+        return self._engine.submit(
+            lambda ctx: run_check(ctx, self, bound.id, store_id),
+            type="store.check",
+            title=Localized(code="op.store.check", params={"store": model.title}),
+            object=store_id,
+            params=None,
+        )
+
+    async def submit_publish(
+        self,
+        store_id: str,
+        image: str,
+        version: str | None = None,
+        *,
+        replace: bool = False,
+        confirmed_tag: str | None = None,
+    ) -> Operation:
+        """Подать операцию `store.publish`: проверки до создания операции.
+
+        Версия по умолчанию — из документа образа. Перезапись существующего
+        тега требует `replace=True` и `confirmed_tag`, равного версии; иначе
+        ошибка `store.replace_unconfirmed`. При `replace=False` наличие тега
+        проверяется в хранилище (сеть): есть — `store.tag_exists`, недоступно —
+        кодированная ошибка клиента.
+        """
+        self._ensure_not_demo("publish")
+        bound = self._library.current()
+        model = self._read_store(bound, store_id)
+        target = _require_image(bound, image)
+        resolved_version = version if version is not None else target.version
+        if re.fullmatch(IMAGE_VERSION_PATTERN, resolved_version) is None:
+            raise _version_invalid(resolved_version)
+        if replace and confirmed_tag != resolved_version:
+            raise CodeError(
+                ErrorBody(
+                    code="store.replace_unconfirmed",
+                    params={"image": image, "version": resolved_version},
+                    hints=["store.hint.replace_unconfirmed"],
+                    technical=(
+                        "replacing an existing tag requires confirmedTag equal to the version"
+                    ),
+                )
+            )
+        self._require_sbx()
+        if not replace:
+            exists = await self._release_exists_in_store(
+                bound, store_id, model, image, resolved_version
+            )
+            if exists:
+                raise _tag_exists(image, resolved_version)
+        return self._engine.submit(
+            lambda ctx: run_publish(
+                ctx, self, bound.id, store_id, image, resolved_version, replace
+            ),
+            type="store.publish",
+            title=Localized(
+                code="op.store.publish",
+                params={"store": model.title, "image": image, "version": resolved_version},
+            ),
+            object=store_id,
+            params=None,
+        )
+
+    async def submit_fetch(self, store_id: str, image: str, version: str) -> Operation:
+        """Подать операцию `store.fetch`: проверка имён и отсутствия шаблона."""
+        self._ensure_not_demo("fetch")
+        bound = self._library.current()
+        model = self._read_store(bound, store_id)
+        if re.fullmatch(IMAGE_NAME_PATTERN, image) is None:
+            raise _image_invalid(image)
+        if re.fullmatch(IMAGE_VERSION_PATTERN, version) is None:
+            raise _version_invalid(version)
+        sbx = self._require_sbx()
+        try:
+            templates = await asyncio.to_thread(sbx.list_all_templates)
+        except CodeError as error:
+            raise scrub_error(error, self._scrubber) from error
+        if template_for_image_present(templates, image, version):
+            raise CodeError(
+                ErrorBody(
+                    code="store.already_present",
+                    params={"image": image, "version": version},
+                    technical=f"template for {image}:{version} is already present on this machine",
+                )
+            )
+        return self._engine.submit(
+            lambda ctx: run_fetch(ctx, self, bound.id, store_id, image, version),
+            type="store.fetch",
+            title=Localized(
+                code="op.store.fetch",
+                params={"store": model.title, "image": image, "version": version},
+            ),
+            object=store_id,
+            params=None,
+        )
+
+    # --- каталог и публикации ------------------------------------------------
+
+    async def publish_preview(
+        self, store_id: str, image: str, version: str | None = None
+    ) -> StorePublishPreview:
+        """Состав паспорта выпуска до подтверждения публикации (FR-REG-12).
+
+        Тар не готовится: `size`/`sha256` паспорта — `null`; `anonymous` —
+        признак хранилища без входа (предупреждение с подтверждением).
+        """
+        bound = self._library.current()
+        model = self._read_store(bound, store_id)
+        target = await asyncio.to_thread(_require_image, bound, image)
+        resolved_version = version if version is not None else target.version
+        if re.fullmatch(IMAGE_VERSION_PATTERN, resolved_version) is None:
+            raise _version_invalid(resolved_version)
+        manifest = cast(LibraryManifest, bound.manifest().model)
+        passport = await asyncio.to_thread(
+            release_passport_for_image,
+            bound,
+            image,
+            version=resolved_version,
+            library_schema=int(manifest.schema_version),
+        )
+        return StorePublishPreview(
+            store=store_id,
+            store_title=model.title,
+            image=image,
+            version=resolved_version,
+            title=target.title,
+            anonymous=model.auth.method == "anonymous",
+            passport=passport,
+        )
+
+    async def catalog(self, store_id: str) -> StoreCatalog:
+        """Каталог хранилища с отметками наличия шаблона и записи о публикации."""
+        self._ensure_not_demo("catalog")
+        bound = self._library.current()
+        model = self._read_store(bound, store_id)
+        password = self._password_for(store_id, model)
+        ca_file = store_ca_file(bound, model)
+        async with self._opened(model, password, ca_file) as client:
+            releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
+        templates = await self._local_templates()
+        records = await asyncio.to_thread(self._publications.list_records, None, store_id, bound.id)
+        published_keys = {(record.image, record.version) for record in records}
+        items = _catalog_items(model, releases, templates, published_keys)
+        return StoreCatalog(store=store_id, checked_at=utcnow(), items=items)
+
+    async def publications(
+        self, image: str | None = None, store: str | None = None
+    ) -> list[PublicationView]:
+        """Записи о публикациях текущей библиотеки с отметкой устаревания.
+
+        Устаревшей считается публикация, у которой хеш описания образа
+        разошёлся с текущим, а также публикация образа, которого в библиотеке
+        уже нет (подтвердить актуальность нельзя). Новые — первыми.
+        """
+        bound = self._library.current()
+        await asyncio.to_thread(bound.check_external_changes)
+        records = await asyncio.to_thread(self._publications.list_records, image, store, bound.id)
+        titles = await asyncio.to_thread(_store_titles, bound, {record.store for record in records})
+        hashes: dict[str, str | None] = {}
+        views: list[PublicationView] = []
+        for record in records:
+            if record.image not in hashes:
+                hashes[record.image] = await asyncio.to_thread(
+                    _current_source_hash, bound, record.image
+                )
+            current_hash = hashes[record.image]
+            stale = current_hash is None or record.source_hash != current_hash
+            views.append(
+                PublicationView(
+                    store=record.store,
+                    store_title=titles.get(record.store),
+                    image=record.image,
+                    version=record.version,
+                    title=record.title,
+                    reference=record.reference,
+                    digest=record.digest,
+                    size=record.size,
+                    published_at=record.published_at,
+                    stale=stale,
+                )
+            )
+        views.sort(
+            key=lambda item: (item.published_at, item.image, item.version, item.store),
+            reverse=True,
+        )
+        return views
+
+    # --- общие части обработчиков --------------------------------------------
+
+    def _ensure_not_demo(self, action: str) -> None:
+        if self._demo:
+            raise CodeError(
+                ErrorBody(
+                    code="system.demo",
+                    params={"action": action},
+                    technical=f"store action {action} is unavailable in demo mode",
+                )
+            )
+
+    def _require_sbx(self) -> SbxApi:
+        provider = self._client_provider
+        client: SbxApi | None = None
+        if provider is not None:
+            try:
+                client = provider()
+            except Exception as error:
+                _logger.warning("sbx client provider failed: %s", type(error).__name__)
+        if client is None:
+            raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+        return client
+
+    def _sbx(self) -> SbxApi | None:
+        provider = self._client_provider
+        if provider is None:
+            return None
+        try:
+            return provider()
+        except Exception as error:
+            _logger.warning("sbx client provider failed: %s", type(error).__name__)
+            return None
+
+    async def _local_templates(self) -> list[TemplateImage]:
+        sbx = self._sbx()
+        if sbx is None:
+            return []
+        try:
+            return await asyncio.to_thread(sbx.list_all_templates)
+        except (SbxError, OSError) as error:
+            _logger.warning("store catalog: cannot list local templates: %s", type(error).__name__)
+            return []
+
+    def _read_store(self, bound: Library, store_id: str) -> Store:
+        try:
+            document = bound.read_document("store", store_id)
+        except CodeError as error:
+            if error.body.code == "file.not_found":
+                raise _store_not_found(store_id) from error
+            raise
+        return cast(Store, document.model)
+
+    def _password_for(self, store_id: str, store: Store) -> str | None:
+        if store.auth.method == "anonymous":
+            return None
+        cs = self._credentials
+        if cs is None:
+            raise _credential_failed("os", None)
+        try:
+            if not cs.available():
+                raise _credential_failed("os", None)
+            return cs.get(registry_password_key(store_id))
+        except CodeError:
+            raise
+        except Exception as error:
+            raise _credential_failed("os", error) from error
+
+    def _make_client(self, store: Store, password: str | None, ca_file: Path | None) -> Any:
+        if self._store_client_factory is not None:
+            return self._store_client_factory(store, password, ca_file)
+        return build_store_client(
+            store, password=password, ca_file=ca_file, scrubber=self._scrubber
+        )
+
+    @staticmethod
+    async def _close(client: Any) -> None:
+        with contextlib.suppress(Exception):
+            await client.aclose()
+
+    @asynccontextmanager
+    async def _opened(
+        self, store: Store, password: str | None, ca_file: Path | None
+    ) -> AsyncIterator[Any]:
+        """Клиент на время запроса вне операции: пароль в фильтре и закрытие."""
+        registered = bool(password and self._scrubber.register(password))
+        client: Any = None
+        try:
+            try:
+                client = self._make_client(store, password, ca_file)
+                yield client
+            except CodeError as error:
+                raise scrub_error(error, self._scrubber) from error
+        finally:
+            if client is not None:
+                await self._close(client)
+            if registered and password:
+                self._scrubber.forget(password)
+
+    @asynccontextmanager
+    async def _client_ctx(
+        self, ctx: OperationContext, bound: Library, store: Store, store_id: str
+    ) -> AsyncIterator[Any]:
+        """Клиент для обработчика: пароль через `ctx.secret`, закрытие в `finally`."""
+        password = self._password_for(store_id, store)
+        if password:
+            ctx.secret(password)
+        ca_file = store_ca_file(bound, store)
+        client: Any = None
+        try:
+            client = self._make_client(store, password, ca_file)
+            yield client
+        finally:
+            if client is not None:
+                await self._close(client)
+
+    async def _release_exists(self, client: Any, store: Store, image: str, version: str) -> bool:
+        if store.kind == "oci":
+            return bool(await client.tag_exists(image, version))
+        head = await client.head(image, version)  # outbound: registry.transfer
+        return bool(head.exists)
+
+    async def _release_exists_in_store(
+        self,
+        bound: Library,
+        store_id: str,
+        store: Store,
+        image: str,
+        version: str,
+    ) -> bool:
+        password = self._password_for(store_id, store)
+        ca_file = store_ca_file(bound, store)
+        async with self._opened(store, password, ca_file) as client:
+            return await self._release_exists(client, store, image, version)
+
+    def _fetch_dir(self, op_id: str) -> Path:
+        data_dir = (
+            self._data_dir if self._data_dir is not None else self._publications.directory.parent
+        )
+        safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", op_id)
+        return data_dir / "registry" / "tmp" / safe_id
+
+    @staticmethod
+    def _oci_progress(ctx: OperationContext) -> Callable[[int, int | None], None]:
+        started = time.monotonic()
+
+        def report(done: int, total: int | None) -> None:
+            elapsed = time.monotonic() - started
+            rate = done / elapsed if elapsed > 0 else 0.0
+            ctx.progress(done, total, unit="bytes", rate=rate)
+
+        return report
+
+    @staticmethod
+    def _file_progress(ctx: OperationContext) -> Callable[[DownloadProgress], None]:
+        def report(progress: DownloadProgress) -> None:
+            ctx.progress(progress.done, progress.total, unit="bytes", rate=progress.rate)
+
+        return report
+
+
+# --- обработчики операций ----------------------------------------------------
+
+
+async def run_check(
+    ctx: OperationContext, service: RegistryOperations, library_id: str, store_id: str
+) -> None:
+    """Проверка соединения по шагам; сетевые сбои — в шагах, не исключением."""
+    bound = service._library.get(library_id)
+    model = service._read_store(bound, store_id)
+    async with service._client_ctx(ctx, bound, model, store_id) as client:
+        for name in _CHECK_STEP_NAMES:
+            ctx.step(name, _title(_CHECK_STEP_TITLES[name]), StepStatus.PENDING)
+        await ctx.log(f"checking store {store_id}")
+        if model.kind == "oci":
+            raw_oci = await client.check_steps()
+            outcomes = _from_oci_steps(cast(Sequence[StepResult], raw_oci))
+        else:
+            raw_file = await client.check_steps()
+            outcomes = _from_file_steps(cast(Sequence[StoreCheckStep], raw_file))
+        by_name = {outcome.name: outcome for outcome in outcomes}
+        for name in _CHECK_STEP_NAMES:
+            title = _title(_CHECK_STEP_TITLES[name])
+            outcome = by_name.get(name) or _CheckStep(
+                name=name,
+                status="failed",
+                code="store.step.skipped",
+                params={},
+                hint=None,
+                error=None,
+            )
+            ctx.step(name, title, StepStatus.RUNNING)
+            status = _CHECK_STATUS.get(outcome.status, StepStatus.FAILED)
+            ctx.step(name, title, status, detail=_check_detail(outcome))
+            if outcome.error:
+                await ctx.log(
+                    f"check step {name}: {outcome.code} {outcome.error}", level=LogLevel.WARNING
+                )
+            elif outcome.status != "ok":
+                await ctx.log(
+                    f"check step {name}: {outcome.status} {outcome.code}",
+                    level=LogLevel.WARNING,
+                )
+
+
+async def run_publish(
+    ctx: OperationContext,
+    service: RegistryOperations,
+    library_id: str,
+    store_id: str,
+    image: str,
+    version: str,
+    replace: bool,
+) -> None:
+    """Публикация выпуска: тар → паспорт → отправка → сверка digest → запись."""
+    bound = service._library.get(library_id)
+    model = service._read_store(bound, store_id)
+    image_model = _require_image(bound, image)
+    sbx = service._require_sbx()
+    dist_dir = bound.root / ".studio" / "dist"
+    tar_path = dist_dir / f"{image}-{version}.tar"
+    tar_preexisted = await asyncio.to_thread(tar_path.is_file)
+    work_temp: Path | None = None
+    size = 0
+    digest = ""
+    succeeded = False
+    try:
+        async with service._client_ctx(ctx, bound, model, store_id) as client:
+            ctx.step("prepare", _title(_PUBLISH_STEPS["prepare"]), StepStatus.RUNNING)
+            try:
+                template_ref = image_template_reference(image, version)
+                templates = await call_cli(ctx, sbx, sbx.list_all_templates)
+                if not template_for_image_present(templates, image, version):
+                    await ctx.log(
+                        f"template {template_ref} is not in the sbx store; "
+                        f"build image {image} first",
+                        level=LogLevel.ERROR,
+                    )
+                    ctx.step("prepare", _title(_PUBLISH_STEPS["prepare"]), StepStatus.FAILED)
+                    raise CodeError(
+                        ErrorBody(
+                            code="template.not_found",
+                            params={"reference": template_ref, "name": image},
+                            hints=["template.hint.build_first"],
+                            technical=f"template {template_ref} is not in the sbx store",
+                        )
+                    )
+                await asyncio.to_thread(dist_dir.mkdir, parents=True, exist_ok=True)
+                temp_tar = dist_dir / f"{image}-{version}.{uuid4().hex[:8]}.tmp.tar"
+                work_temp = temp_tar
+                sandbox = export_sandbox_name(image, ctx.op_id)
+                await save_sandbox_to_tar(
+                    ctx,
+                    sbx,
+                    name=image,
+                    version=version,
+                    expected_reference=template_ref,
+                    tar_path=temp_tar,
+                    sandbox=sandbox,
+                )
+                await checkpoint(ctx)
+                hashing_started = time.monotonic()
+                digest = await asyncio.to_thread(file_sha256, temp_tar)
+                hashing_seconds = round(time.monotonic() - hashing_started, 1)
+                try:
+                    size = await asyncio.to_thread(lambda: temp_tar.stat().st_size)
+                    await asyncio.to_thread(os.replace, temp_tar, tar_path)
+                except OSError as error:
+                    raise CodeError(
+                        ErrorBody(
+                            code="store.transfer_failed",
+                            params={"operation": "prepare"},
+                            technical=f"cannot store release tar: {type(error).__name__}",
+                        )
+                    ) from error
+                work_temp = None
+                await ctx.log(f"sha256 {digest[:12]}… in {hashing_seconds} s ({size} bytes)")
+                ctx.step(
+                    "prepare",
+                    _title(_PUBLISH_STEPS["prepare"]),
+                    StepStatus.SUCCEEDED,
+                    detail={"tar": tar_path.name, "size": size, "sha256": digest},
+                )
+            except asyncio.CancelledError:
+                raise
+            except CodeError as error:
+                if _is_cancel_error(error, ctx):
+                    raise
+                ctx.step("prepare", _title(_PUBLISH_STEPS["prepare"]), StepStatus.FAILED)
+                raise
+            except OSError as error:
+                ctx.step("prepare", _title(_PUBLISH_STEPS["prepare"]), StepStatus.FAILED)
+                raise CodeError(
+                    ErrorBody(
+                        code="store.transfer_failed",
+                        params={"operation": "prepare"},
+                        technical=f"release tar preparation failed: {type(error).__name__}",
+                    )
+                ) from error
+
+            ctx.step("passport", _title(_PUBLISH_STEPS["passport"]), StepStatus.RUNNING)
+            try:
+                manifest = cast(LibraryManifest, bound.manifest().model)
+                sbx_version = await read_sbx_version(ctx, sbx)
+                passport = await asyncio.to_thread(
+                    release_passport_for_image,
+                    bound,
+                    image,
+                    version=version,
+                    sbx_version=sbx_version,
+                    library_schema=int(manifest.schema_version),
+                    size=size,
+                    sha256=digest,
+                )
+            except CodeError:
+                ctx.step("passport", _title(_PUBLISH_STEPS["passport"]), StepStatus.FAILED)
+                raise
+            ctx.step(
+                "passport",
+                _title(_PUBLISH_STEPS["passport"]),
+                StepStatus.SUCCEEDED,
+                detail={
+                    "image": passport.image,
+                    "version": passport.version,
+                    "size": size,
+                    "sha256": digest,
+                },
+            )
+
+            ctx.step("upload", _title(_PUBLISH_STEPS["upload"]), StepStatus.RUNNING)
+            try:
+                if not replace:
+                    exists = await service._release_exists(client, model, image, version)
+                    if exists:
+                        raise _tag_exists(image, version)
+                if model.kind == "oci":
+                    oci_result = await client.publish(
+                        tar_path,
+                        image,
+                        version,
+                        progress=service._oci_progress(ctx),
+                        is_cancelled=ctx.cancel.is_set,
+                        passport=passport,
+                    )
+                    reference = str(oci_result.url)
+                    digest_value = str(oci_result.digest)
+                    size_value = int(oci_result.size)
+                else:
+                    file_result = await client.publish(
+                        image,
+                        version,
+                        tar_path,
+                        manifest_json_for_passport(passport),
+                        progress=service._file_progress(ctx),
+                        is_cancelled=ctx.cancel.is_set,
+                        overwrite=replace,
+                    )
+                    reference = str(file_result.url)
+                    digest_value = str(file_result.sha256)
+                    size_value = int(file_result.size)
+            except asyncio.CancelledError:
+                raise
+            except CodeError as error:
+                if _is_cancel_error(error, ctx):
+                    raise
+                ctx.step("upload", _title(_PUBLISH_STEPS["upload"]), StepStatus.FAILED)
+                raise
+            ctx.step(
+                "upload",
+                _title(_PUBLISH_STEPS["upload"]),
+                StepStatus.SUCCEEDED,
+                detail={"reference": reference, "digest": digest_value, "size": size_value},
+            )
+            await ctx.log(f"uploaded {image}:{version} to store {store_id}: {reference}")
+
+            ctx.step("verify", _title(_PUBLISH_STEPS["verify"]), StepStatus.RUNNING)
+            try:
+                await _verify_published(client, model, image, version, digest_value, size_value)
+            except asyncio.CancelledError:
+                raise
+            except CodeError:
+                ctx.step("verify", _title(_PUBLISH_STEPS["verify"]), StepStatus.FAILED)
+                raise
+            ctx.step(
+                "verify",
+                _title(_PUBLISH_STEPS["verify"]),
+                StepStatus.SUCCEEDED,
+                detail={"digest": digest_value, "size": size_value},
+            )
+
+            ctx.step("record", _title(_PUBLISH_STEPS["record"]), StepStatus.RUNNING)
+            publication = Publication(
+                library=library_id,
+                store=store_id,
+                image=image,
+                version=version,
+                title=image_model.title,
+                reference=reference,
+                digest=digest_value,
+                size=size_value,
+                published_at=utcnow(),
+                source_hash=source_hash_for_image(image_model),
+            )
+            try:
+                await asyncio.to_thread(service._publications.record, publication)
+            except OSError as error:
+                ctx.step("record", _title(_PUBLISH_STEPS["record"]), StepStatus.FAILED)
+                raise CodeError(
+                    ErrorBody(
+                        code="store.transfer_failed",
+                        params={"operation": "record"},
+                        technical=f"publication record failed: {type(error).__name__}",
+                    )
+                ) from error
+            ctx.step(
+                "record",
+                _title(_PUBLISH_STEPS["record"]),
+                StepStatus.SUCCEEDED,
+                detail={"reference": reference, "digest": digest_value},
+            )
+            await ctx.log(f"published {image}:{version} to store {store_id}: {reference}")
+            succeeded = True
+    finally:
+        if work_temp is not None:
+            with contextlib.suppress(OSError):
+                await asyncio.to_thread(work_temp.unlink, missing_ok=True)
+        if not succeeded and not tar_preexisted:
+            with contextlib.suppress(OSError):
+                await asyncio.to_thread(tar_path.unlink, missing_ok=True)
+
+
+async def run_fetch(
+    ctx: OperationContext,
+    service: RegistryOperations,
+    library_id: str,
+    store_id: str,
+    image: str,
+    version: str,
+) -> None:
+    """Импорт выпуска: скачивание → проверка → шаблон → образ библиотеки."""
+    bound = service._library.get(library_id)
+    model = service._read_store(bound, store_id)
+    sbx = service._require_sbx()
+    workdir = service._fetch_dir(ctx.op_id)
+    try:
+        await asyncio.to_thread(workdir.mkdir, parents=True, exist_ok=True)
+    except OSError as error:
+        raise CodeError(
+            ErrorBody(
+                code="store.transfer_failed",
+                params={"operation": "fetch"},
+                technical=f"cannot create temporary directory: {type(error).__name__}",
+            )
+        ) from error
+    temp_tar = workdir / f"{image}-{version}.tar"
+    try:
+        async with service._client_ctx(ctx, bound, model, store_id) as client:
+            ctx.step("download", _title(_FETCH_STEPS["download"]), StepStatus.RUNNING)
+            try:
+                fetched: Any
+                if model.kind == "oci":
+                    fetched = await client.fetch(
+                        image,
+                        version,
+                        temp_tar,
+                        progress=service._oci_progress(ctx),
+                        is_cancelled=ctx.cancel.is_set,
+                    )
+                else:
+                    fetched = await client.fetch(
+                        image,
+                        version,
+                        temp_tar,
+                        progress=service._file_progress(ctx),
+                        is_cancelled=ctx.cancel.is_set,
+                    )
+            except asyncio.CancelledError:
+                raise
+            except CodeError as error:
+                if _is_cancel_error(error, ctx):
+                    raise
+                ctx.step("download", _title(_FETCH_STEPS["download"]), StepStatus.FAILED)
+                raise
+            download_size = _fetched_bytes(fetched)
+            ctx.step(
+                "download",
+                _title(_FETCH_STEPS["download"]),
+                StepStatus.SUCCEEDED,
+                detail={"size": download_size},
+            )
+            await ctx.log(
+                f"downloaded {image}:{version} from store {store_id} ({download_size} bytes)"
+            )
+
+            ctx.step("verify", _title(_FETCH_STEPS["verify"]), StepStatus.RUNNING)
+            try:
+                if model.kind == "oci":
+                    passport = await asyncio.to_thread(
+                        _verify_oci_fetch, temp_tar, image, version, cast(FetchResult, fetched)
+                    )
+                else:
+                    passport = await asyncio.to_thread(
+                        _verify_file_fetch,
+                        temp_tar,
+                        image,
+                        version,
+                        cast(FileStoreFetchResult, fetched),
+                    )
+            except CodeError:
+                ctx.step("verify", _title(_FETCH_STEPS["verify"]), StepStatus.FAILED)
+                raise
+            ctx.step(
+                "verify",
+                _title(_FETCH_STEPS["verify"]),
+                StepStatus.SUCCEEDED,
+                detail={
+                    "image": passport.image,
+                    "version": passport.version,
+                    "title": passport.title,
+                },
+            )
+
+            ctx.step("load", _title(_FETCH_STEPS["load"]), StepStatus.RUNNING)
+            template_ref = image_template_reference(image, version)
+            try:
+                await load_template_tar(ctx, sbx, str(temp_tar))
+                await verify_template_loaded(ctx, sbx, template_ref)
+            except asyncio.CancelledError:
+                raise
+            except CodeError as error:
+                if _is_cancel_error(error, ctx):
+                    raise
+                await ctx.log(f"template load failed: {error.body.code}", level=LogLevel.ERROR)
+                ctx.step("load", _title(_FETCH_STEPS["load"]), StepStatus.FAILED)
+                raise CodeError(
+                    ErrorBody(
+                        code="store.template_load_failed",
+                        params={"image": image, "version": version},
+                        technical=f"template load failed: {error.body.code}",
+                    )
+                ) from error
+            ctx.step(
+                "load",
+                _title(_FETCH_STEPS["load"]),
+                StepStatus.SUCCEEDED,
+                detail={"template": template_ref},
+            )
+            await ctx.log(f"template {template_ref} loaded")
+
+            ctx.step("image", _title(_FETCH_STEPS["image"]), StepStatus.RUNNING)
+            try:
+                image_id, created = await asyncio.to_thread(_ensure_image, bound, passport)
+            except CodeError:
+                ctx.step("image", _title(_FETCH_STEPS["image"]), StepStatus.FAILED)
+                raise
+            ctx.step(
+                "image",
+                _title(_FETCH_STEPS["image"]),
+                StepStatus.SUCCEEDED,
+                detail={"image": image_id, "created": created},
+            )
+            await ctx.log(
+                f"image {image_id} {'created' if created else 'already exists'} in library"
+            )
+    finally:
+        await asyncio.to_thread(shutil.rmtree, workdir, ignore_errors=True)
+
+
+# --- проверка публикации и импорта ------------------------------------------
+
+
+async def _verify_published(
+    client: Any,
+    store: Store,
+    image: str,
+    version: str,
+    digest: str,
+    size: int,
+) -> None:
+    """Сверяет выпуск в хранилище после отправки: digest (и размер для файлов)."""
+    if store.kind == "oci":
+        actual = await client.get_manifest_digest(image, version)
+        if actual is None:
+            raise CodeError(
+                ErrorBody(
+                    code="store.transfer_failed",
+                    params={"operation": "verify"},
+                    technical="manifest is missing after publish",
+                )
+            )
+        if str(actual).strip().lower() != digest.strip().lower():
+            raise _digest_mismatch(digest, str(actual), "manifest digest mismatch after publish")
+        return
+    head = await client.head(image, version)  # outbound: registry.transfer
+    if not head.exists:
+        raise CodeError(
+            ErrorBody(
+                code="store.transfer_failed",
+                params={"operation": "verify"},
+                technical="release tar is missing after publish",
+            )
+        )
+    if head.size is not None and int(head.size) != size:
+        raise _digest_mismatch(str(size), str(head.size), "release size mismatch after publish")
+    if not head.sha256:
+        raise CodeError(
+            ErrorBody(
+                code="store.checksum_missing",
+                params={"image": image, "version": version},
+                technical="release checksum is missing after publish",
+            )
+        )
+    if str(head.sha256).strip().lower() != digest.strip().lower():
+        raise _digest_mismatch(digest, str(head.sha256), "release checksum mismatch after publish")
+
+
+def _verify_oci_fetch(
+    tar_path: Path, image: str, version: str, fetched: FetchResult
+) -> ReleasePassport:
+    passport = fetched.passport
+    if passport is None:
+        raise _passport_invalid(image, version, "passport labels are missing")
+    if passport.image != image or passport.version != version:
+        raise _passport_invalid(image, version, "passport image or version does not match")
+    try:
+        layout = OciLayout(tar_path)
+    except OciLayoutError as error:
+        raise _layout_error(error) from error
+    try:
+        if layout.manifest_digest != fetched.digest:
+            raise _digest_mismatch(
+                fetched.digest, layout.manifest_digest, "manifest digest mismatch"
+            )
+        try:
+            layout_passport = passport_from_config(layout.config_data)
+        except ValueError:
+            layout_passport = None
+        if layout_passport != passport:
+            raise _passport_invalid(
+                image, version, "passport in layout does not match the registry labels"
+            )
+        total = len(layout.manifest_bytes) + sum(
+            item.size for item in unique_blob_descriptors(layout.config, layout.layers)
+        )
+        if total != fetched.size:
+            raise _digest_mismatch(str(fetched.size), str(total), "layout content size mismatch")
+        try:
+            tar_size = tar_path.stat().st_size
+        except OSError as error:
+            raise CodeError(
+                ErrorBody(
+                    code="store.transfer_failed",
+                    params={"operation": "verify"},
+                    technical=f"cannot stat fetched tar: {type(error).__name__}",
+                )
+            ) from error
+        if tar_size != fetched.tar_size:
+            raise _digest_mismatch(str(fetched.tar_size), str(tar_size), "layout tar size mismatch")
+    except OciLayoutError as error:
+        raise _layout_error(error) from error
+    finally:
+        layout.close()
+    return passport
+
+
+def _verify_file_fetch(
+    tar_path: Path, image: str, version: str, fetched: FileStoreFetchResult
+) -> ReleasePassport:
+    if not fetched.manifest:
+        raise _passport_invalid(image, version, "release manifest is missing")
+    try:
+        passport = ReleasePassport.model_validate(fetched.manifest)
+    except (ValidationError, ValueError, TypeError) as error:
+        raise _passport_invalid(image, version, "release passport is invalid") from error
+    if passport.image != image or passport.version != version:
+        raise _passport_invalid(image, version, "passport image or version does not match")
+    if (
+        passport.sha256 is not None
+        and passport.sha256.strip().lower() != fetched.sha256.strip().lower()
+    ):
+        raise _digest_mismatch(
+            passport.sha256, fetched.sha256, "passport sha256 does not match downloaded tar"
+        )
+    if passport.size is not None and passport.size != fetched.size:
+        raise _digest_mismatch(
+            str(passport.size), str(fetched.size), "passport size does not match downloaded tar"
+        )
+    try:
+        tar_size = tar_path.stat().st_size
+    except OSError as error:
+        raise CodeError(
+            ErrorBody(
+                code="store.transfer_failed",
+                params={"operation": "verify"},
+                technical=f"cannot stat fetched tar: {type(error).__name__}",
+            )
+        ) from error
+    if tar_size != fetched.size:
+        raise _digest_mismatch(str(fetched.size), str(tar_size), "downloaded tar size mismatch")
+    return passport
+
+
+def _ensure_image(bound: Library, passport: ReleasePassport) -> tuple[str, bool]:
+    return ensure_image_from_passport(bound, passport)
+
+
+def _catalog_items(
+    store: Store,
+    releases: Sequence[Any],
+    templates: Sequence[TemplateImage],
+    published_keys: set[tuple[str, str]],
+) -> list[CatalogItem]:
+    items: list[CatalogItem] = []
+    if store.kind == "oci":
+        oci_releases = cast(Sequence[ReleaseInfo], releases)
+        for oci_release in oci_releases:
+            image, version = oci_release.image, oci_release.version
+            items.append(
+                CatalogItem(
+                    image=image,
+                    version=version,
+                    title=oci_release.title or None,
+                    size=oci_release.size,
+                    created_at=oci_release.created_at,
+                    digest=oci_release.digest,
+                    reference=oci_reference_url(store, oci_release.repository, oci_release.tag),
+                    present=template_for_image_present(templates, image, version),
+                    published=(image, version) in published_keys,
+                )
+            )
+    else:
+        file_releases = cast(Sequence[FileStoreRelease], releases)
+        for file_release in file_releases:
+            image, version = file_release.image, file_release.version
+            reference = file_release.reference or file_release_reference(store, image, version)
+            items.append(
+                CatalogItem(
+                    image=image,
+                    version=version,
+                    title=file_release.title,
+                    size=file_release.size,
+                    created_at=_format_created(file_release.created_at),
+                    digest=file_release.digest or file_release.sha256,
+                    reference=reference,
+                    present=template_for_image_present(templates, image, version),
+                    published=(image, version) in published_keys,
+                )
+            )
+    items.sort(key=lambda item: (item.image, item.version, item.reference))
+    return items
+
+
+def _format_created(value: datetime | None) -> str | None:
+    return format_utc(value) if value is not None else None
+
+
+def _store_titles(bound: Library, store_ids: set[str]) -> dict[str, str | None]:
+    titles: dict[str, str | None] = {}
+    for store_id in sorted(store_ids):
+        try:
+            document = bound.read_document("store", store_id, check_changes=False)
+        except (CodeError, OSError):
+            titles[store_id] = None
+            continue
+        titles[store_id] = cast(Store, document.model).title
+    return titles
+
+
+def _current_source_hash(bound: Library, image: str) -> str | None:
+    try:
+        document = bound.read_document("image", image, check_changes=False)
+    except (CodeError, OSError):
+        return None
+    return source_hash_for_image(cast(Image, document.model))
+
+
+def _from_oci_steps(steps: Sequence[StepResult]) -> list[_CheckStep]:
+    return [
+        _CheckStep(
+            name=step.name,
+            status=step.status.value,
+            code=step.code,
+            params=dict(step.params),
+            hint=step.hint,
+            error=step.error,
+        )
+        for step in steps
+    ]
+
+
+def _from_file_steps(steps: Sequence[StoreCheckStep]) -> list[_CheckStep]:
+    return [
+        _CheckStep(
+            name=step.code,
+            status=step.status,
+            code=step.explanation.code,
+            params=dict(step.explanation.params),
+            hint=step.hint,
+            error=None,
+        )
+        for step in steps
+    ]
+
+
+def _check_detail(step: _CheckStep) -> Params:
+    detail: Params = {"status": step.status, "code": step.code}
+    if step.params:
+        detail["params"] = step.params
+    if step.hint is not None:
+        detail["hint"] = step.hint
+    return detail
+
+
+def _fetched_bytes(fetched: Any) -> int:
+    value = getattr(fetched, "tar_size", None)
+    if isinstance(value, int):
+        return value
+    size = getattr(fetched, "size", 0)
+    return int(size) if isinstance(size, int) else 0
+
+
+def _require_image(bound: Library, image: str) -> Image:
+    if re.fullmatch(IMAGE_NAME_PATTERN, image) is None:
+        raise _image_not_found(image)
+    try:
+        document = bound.read_document("image", image)
+    except (CodeError, OSError) as error:
+        raise _image_not_found(image) from error
+    return cast(Image, document.model)
+
+
+def _title(code: str) -> Localized:
+    return Localized(code=code)
+
+
+def _is_cancel_error(error: CodeError, ctx: OperationContext) -> bool:
+    return ctx.cancel.is_set() or error.body.code == "store.transfer_cancelled"
+
+
+def _store_not_found(store_id: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.not_found",
+            params={"value": store_id},
+            technical=f"store {store_id} not found in library",
+        )
+    )
+
+
+def _image_not_found(image: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="render.image_not_found",
+            params={"name": image},
+            technical=f"image {image} not found",
+        )
+    )
+
+
+def _image_invalid(image: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="image.name_invalid",
+            params={"name": image},
+            technical=f"image name {image!r} is invalid",
+        )
+    )
+
+
+def _version_invalid(version: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.version_invalid",
+            params={"version": version},
+            technical=f"release version {version!r} is invalid",
+        )
+    )
+
+
+def _tag_exists(image: str, version: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.tag_exists",
+            params={"image": image, "version": version},
+            hints=["store.hint.tag_exists"],
+            technical=f"tag {image}:{version} already exists in the store",
+        )
+    )
+
+
+def _passport_invalid(image: str, version: str, technical: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.passport_invalid",
+            params={"image": image, "version": version},
+            technical=technical,
+        )
+    )
+
+
+def _digest_mismatch(expected: str, actual: str, technical: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.digest_mismatch",
+            params={"expected": expected, "actual": actual},
+            technical=technical,
+        )
+    )
+
+
+def _layout_error(error: OciLayoutError) -> CodeError:
+    params: Params = {}
+    if error.expected is not None:
+        params["expected"] = error.expected
+    if error.actual is not None:
+        params["actual"] = error.actual
+    return CodeError(ErrorBody(code=error.code, params=params, technical=error.reason))
+
+
+def _credential_failed(target: str, error: BaseException | None) -> CodeError:
+    if isinstance(error, CodeError):
+        reason = error.body.code
+    elif error is not None:
+        reason = type(error).__name__
+    else:
+        reason = "unavailable"
+    return CodeError(
+        ErrorBody(
+            code="store.credential_failed",
+            params={},
+            technical=f"store credential {target} failed: {reason}",
+            hints=["store.hint.credential_failed"],
+        )
+    )
+
+
+__all__ = [
+    "CatalogItem",
+    "PublicationView",
+    "RegistryOperations",
+    "StoreCatalog",
+    "StorePublishPreview",
+    "run_check",
+    "run_fetch",
+    "run_publish",
+]

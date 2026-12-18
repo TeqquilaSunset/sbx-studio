@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import logging
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -20,8 +21,14 @@ from sbx_studio.registry.oci import (
 from sbx_studio.registry.oci_layout import (
     OCI_MANIFEST_MEDIA_TYPE,
     OciLayout,
+    digest_bytes,
+    parse_image_manifest,
 )
-from sbx_studio.registry.oci_passport import ReleasePassport, passport_to_labels
+from sbx_studio.registry.oci_passport import (
+    ReleasePassport,
+    config_labels,
+    passport_to_labels,
+)
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 
@@ -333,6 +340,80 @@ async def test_publish_basic_prefix_chunks_progress_and_manifest(tmp_path: Path)
     dones = [done for done, _ in progress]
     assert dones == sorted(dones)
     assert len(progress) <= 20  # троттлинг ~10 раз/с
+
+
+async def test_publish_with_passport_merges_labels_and_recomputes_digests(
+    tmp_path: Path,
+) -> None:
+    """Паспорт публикуется подписями конфигурации: метки сливаются, digest пересчитан."""
+    registry = FakeRegistry(prefix=PREFIX)
+    image = make_image(
+        labels={
+            "org.opencontainers.image.title": "demo",
+            "io.sbx-studio.image": "old",
+            "io.sbx-studio.custom": "keep",
+        },
+        layers=[b"layer-one"],
+    )
+    tar_path = build_image_tar(tmp_path / "demo-1.0.0.tar", image)
+    passport = ReleasePassport(
+        schema=1,
+        image="demo",
+        version="1.0.0",
+        title="Demo",
+        agent_kind="opencode",
+        agent_release="1.2.3",
+        server_port=8080,
+        network_allow=["example.test"],
+        env=["PATH"],
+        provider="openai",
+        certificates=["corp-ca"],
+        sbx_version="0.56.0",
+        library_schema=1,
+        created_at="2026-12-18T10:00:00.000Z",
+        size=1200,
+        sha256="b" * 64,
+    )
+    client = make_client(registry, path_prefix=PREFIX, chunk_size=8)
+    progress: list[tuple[int, int | None]] = []
+
+    result = await client.publish(
+        tar_path,
+        "demo",
+        "1.0.0",
+        passport=passport,
+        progress=lambda done, total: progress.append((done, total)),
+    )
+
+    stored_manifest, media_type = registry.manifests[("sbx/demo", "1.0.0")]
+    assert media_type == OCI_MANIFEST_MEDIA_TYPE
+    assert digest_bytes(stored_manifest) == result.digest
+    manifest_data, config_desc, _layers = parse_image_manifest(stored_manifest)
+    assert manifest_data["config"]["digest"] == config_desc.digest
+    config_blob = registry.blobs[config_desc.digest]
+    assert digest_bytes(config_blob) == config_desc.digest
+    labels = config_labels(json.loads(config_blob))
+    assert labels["org.opencontainers.image.title"] == "demo"
+    assert labels["io.sbx-studio.custom"] == "keep"
+    assert labels["io.sbx-studio.image"] == "demo"
+    assert labels["io.sbx-studio.version"] == "1.0.0"
+    assert labels["io.sbx-studio.server.port"] == "8080"
+    assert labels["io.sbx-studio.network.allow"] == '["example.test"]'
+    assert labels["io.sbx-studio.size"] == "1200"
+    # Старый config-блоб не загружается; загружены новый config и слой.
+    assert image.config_digest not in registry.blobs
+    assert image.layer_digests[0] in registry.blobs
+    assert result.uploaded_blobs == 2
+    assert result.skipped_blobs == 0
+    expected_total = len(stored_manifest) + len(config_blob) + len(image.layers[0])
+    assert result.size == expected_total
+    assert progress[0] == (0, expected_total)
+    assert progress[-1] == (expected_total, expected_total)
+    assert result.url == "127.0.0.1:8083/repository/sbx-templates/sbx/demo:1.0.0"
+
+    fetched = await client.fetch("demo", "1.0.0", tmp_path / "fetched.tar")
+    assert fetched.passport == passport
+    assert fetched.digest == result.digest
 
 
 async def test_publish_skips_existing_blobs_by_head(tmp_path: Path) -> None:

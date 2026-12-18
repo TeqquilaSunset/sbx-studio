@@ -130,6 +130,8 @@ async def test_composition_repeaters_call_service_methods_with_same_arguments() 
     )
     assert isinstance(registry, RepeatRegistry)
     assert registry.has("sandbox.create") is False
+    assert registry.has("store.publish") is False
+    assert registry.has("store.fetch") is False
 
     cases: list[tuple[str, dict[str, Any], str | None, str | None]] = [
         ("image.render", {"name": "demo"}, None, None),

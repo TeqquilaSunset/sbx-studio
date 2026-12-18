@@ -176,6 +176,21 @@ def _build_base_url(endpoint: str, repository: str, file_type: FileStoreType) ->
     return endpoint
 
 
+def release_reference(store: Store, image: str, version: str) -> str:
+    """Ссылка выпуска файлового хранилища по раскладке клиента (для каталога)."""
+    if store.kind != "file" or store.file is None:
+        raise ValueError("file store is required")
+    endpoint = store.endpoint.strip().rstrip("/")
+    if store.file.type == "github-release":
+        repository = _validate_github_repository(store.file.repository)
+        tag = f"{store.namespace.strip('/')}/{image}-{version}"
+        return f"https://github.com/{repository}/releases/tag/{quote(tag, safe='/')}"
+    base = _build_base_url(endpoint, store.file.repository, store.file.type)
+    namespace = _quote_path(store.namespace)
+    tar_name = _quote_segment(f"{image}-{version}.tar")
+    return f"{base}/{namespace}/{_quote_segment(image)}/{_quote_segment(version)}/{tar_name}"
+
+
 def _parse_datetime(value: Any) -> datetime | None:
     """Дата ISO 8601 со смещением (или `Z`) → UTC; иное значение — None."""
     if isinstance(value, datetime):
@@ -406,6 +421,7 @@ class FileStoreClient:
         username: str | None = None,
         client: httpx.AsyncClient | None = None,
         scrubber: SecretScrubber | None = None,
+        ca_file: Path | None = None,
     ) -> None:
         if store.kind != "file" or store.file is None:
             raise ValueError("FileStoreClient requires a store with kind=file and file block")
@@ -469,7 +485,7 @@ class FileStoreClient:
         self._external_scrubber = scrubber
         self._owns_client = client is None
         if client is None:
-            self._client = create_client(scrubber=scrubber or self._redactor)
+            self._client = create_client(scrubber=scrubber or self._redactor, ca_file=ca_file)
         else:
             self._client = client
 
@@ -904,7 +920,10 @@ class FileStoreClient:
         if self._file_type == "github-release":
             entries = await self._list_github_releases()
         else:
-            entries = await self._read_index()
+            entries = [
+                item.model_copy(update={"reference": self._tar_url(item.image, item.version)})
+                for item in await self._read_index()
+            ]
         return sorted(entries, key=lambda item: (item.image, item.version))
 
     # ——— наличие выпуска ————————————————————————————————————————————
@@ -1686,6 +1705,8 @@ class FileStoreClient:
         if created_at is None:
             created_at = _parse_datetime(release.get("published_at") or release.get("created_at"))
         digest = _safe_manifest_text(manifest, "digest") if manifest else None
+        html_url = release.get("html_url")
+        reference = html_url if isinstance(html_url, str) and html_url else None
         return FileStoreRelease(
             image=image,
             version=version,
@@ -1694,6 +1715,7 @@ class FileStoreClient:
             created_at=created_at,
             title=title,
             digest=digest,
+            reference=reference,
         )
 
     async def _list_github_releases(self) -> list[FileStoreRelease]:
@@ -2052,4 +2074,5 @@ __all__ = [
     "FileStoreRelease",
     "FileStoreType",
     "StoreCheckStep",
+    "release_reference",
 ]

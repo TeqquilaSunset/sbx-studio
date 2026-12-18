@@ -89,6 +89,7 @@ from sbx_studio.pipeline.service import PipelineService
 from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
 from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
+from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.render.operations import RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
 from sbx_studio.render.sources import SourceInputs
@@ -587,9 +588,14 @@ def compose(
     )
     stores = build_stores_part(
         library,
+        engine=engine,
+        data_dir=state.config.data_dir,
+        publications=PublicationStore(state.config.data_dir),
         credentials=stores_credentials,
         secrets_provider=(lambda: None) if state.demo else (lambda: client),
+        client_provider=(lambda: None) if state.demo else (lambda: client),
         scrubber=state.scrubber,
+        demo=state.demo,
     )
 
     # Часть «Оповещения обзора» (T-3.6.13, FR-DASH-04): состояние образов, профили,

@@ -15,9 +15,11 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.platform.credentials import registry_password_key
+from sbx_studio.registry.publications import Publication, PublicationStore
 from sbx_studio.registry.stores import StoreService, StoreSummary
 from sbx_studio.sbx.commands.secrets import RegistrySecretSpec, SecretsApi
 from sbx_studio.sbx.parsers import SbxError
+from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.store.settings import SettingsStore
@@ -323,6 +325,50 @@ def test_store_survives_external_certificate_removal(tmp_path: Path) -> None:
     assert [(issue.code, issue.key, issue.params) for issue in store_issues] == [
         ("certificate.not_found", "ca", {"value": "corp-ca"})
     ]
+
+
+def test_publication_count_and_delete_removes_store_records(tmp_path: Path) -> None:
+    """publicationCount считается по текущей библиотеке; удаление чистит записи."""
+    data_dir = tmp_path / "data"
+    publications = PublicationStore(data_dir)
+    service, library = _setup(tmp_path, publications=publications)
+    service.write_store("corp", oci_document(auth={"method": "anonymous"}), None)
+    service.write_store("tars", file_document(), None)
+    bound = library.current()
+    now = utcnow()
+    for store, version, lib in (
+        ("corp", "0.1.0", bound.id),
+        ("corp", "0.2.0", bound.id),
+        ("tars", "1.0.0", bound.id),
+        ("corp", "0.3.0", "lib-other"),
+    ):
+        publications.record(
+            Publication(
+                library=lib,
+                store=store,
+                image="opencode",
+                version=version,
+                title="OpenCode",
+                reference=f"nexus.corp.local:8443/sbx/opencode:{version}",
+                digest="sha256:" + "a" * 64,
+                size=10,
+                published_at=now,
+                source_hash="b" * 64,
+            )
+        )
+
+    counts = {item.id: item.publication_count for item in service.list_stores()}
+    assert counts == {"corp": 2, "tars": 1}
+
+    service.delete_store("corp")
+
+    remaining = service.list_stores()
+    assert [(item.id, item.publication_count) for item in remaining] == [("tars", 1)]
+    assert [
+        (item.store, item.version) for item in publications.list_records(library_id=bound.id)
+    ] == [("tars", "1.0.0")]
+    other = publications.list_records(library_id="lib-other")
+    assert [(item.store, item.version) for item in other] == [("corp", "0.3.0")]
 
 
 # --- учётные данные хранилищ (T-3.1.2, FR-REG-02, FR-SEC-09) ----------------
