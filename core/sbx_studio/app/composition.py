@@ -66,6 +66,7 @@ from sbx_studio.app.sandboxes_part import build_sandboxes_part
 from sbx_studio.app.secrets_part import build_secrets_part
 from sbx_studio.app.skills_part import build_skills_part
 from sbx_studio.app.state import AppState
+from sbx_studio.app.stores_part import build_stores_part
 from sbx_studio.app.volumes_part import build_volumes_part
 from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.certificates.service import CertificateService
@@ -553,6 +554,9 @@ def compose(
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     providers = build_providers_part(engine=engine, client=client, library=library)
 
+    # Часть «Хранилища образов» (T-3.1.1): список, документ, создание/правка, удаление.
+    stores = build_stores_part(library)
+
     # Часть «Оповещения обзора» (T-3.6.13, FR-DASH-04): состояние образов, профили,
     # ключи провайдеров, сертификаты, сборочные песочницы — одним маршрутом.
     alerts = build_alerts_part(
@@ -701,6 +705,7 @@ def compose(
             profiles.router,
             launch.router,
             providers.router,
+            stores.router,
             image_actions.router,
             image_actions.actions,
             alerts.router,
@@ -971,13 +976,14 @@ def _versioned_routers(
     profiles: APIRouter,
     launch: APIRouter,
     providers: APIRouter,
+    stores: APIRouter,
     image_actions_router: APIRouter,
     image_actions: ImageActions,
     alerts: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
-    профили, запуск профиля, провайдеры и оповещения обзора.
+    профили, запуск профиля, провайдеры, хранилища образов и оповещения обзора.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -1024,6 +1030,8 @@ def _versioned_routers(
     versioned.include_router(launch, prefix=API_VERSION_PREFIX)
     # Часть «Провайдеры»: список, активный провайдер песочницы, переключение.
     versioned.include_router(providers, prefix=API_VERSION_PREFIX)
+    # Часть «Хранилища образов»: список, документ, создание/правка и удаление.
+    versioned.include_router(stores, prefix=API_VERSION_PREFIX)
     # Часть «Оповещения обзора»: сводка для блока «Требует внимания».
     versioned.include_router(alerts, prefix=API_VERSION_PREFIX)
     return [versioned]
