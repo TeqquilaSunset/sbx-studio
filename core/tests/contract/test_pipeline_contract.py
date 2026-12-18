@@ -275,7 +275,12 @@ def test_check_route_contract(tmp_path: Path) -> None:
     with Harness(tmp_path) as h:
         build = h.http.post(f"{PREFIX}/images/demo/build", headers=STATE_HEADER_ONLY)
         assert build.status_code == 202
+        build_id = build.json()["id"]
         wait_report(h.http, "demo")
+        # Ждём завершения сборки: иначе проверка встанет в очередь класса `build`
+        # и в её шагах появится пояснение ожидания `queued` (FR-OPS-06).
+        build_final = wait_operation(h.http, build_id)
+        assert build_final["status"] == "succeeded"
         h.client_stub.create_from_template_calls.clear()
         h.client_stub.remove_calls.clear()
 
