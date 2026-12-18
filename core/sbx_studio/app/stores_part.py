@@ -23,6 +23,7 @@ from sbx_studio.api.stores import build_stores_router
 from sbx_studio.library.models import Store
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.pipeline.ports import BuilderPort
 from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
 from sbx_studio.registry.launches import LaunchRecordStore
 from sbx_studio.registry.operations import RegistryOperations, StoreClientFactory
@@ -56,6 +57,8 @@ def build_stores_part(
     scrubber: SecretScrubber | None = None,
     demo: bool = False,
     store_client_factory: StoreClientFactory | None = None,
+    kit_dir: Callable[[str], Path] | None = None,
+    builder: BuilderPort | None = None,
 ) -> StoresPart:
     """Собирает службу хранилищ, операции и роутер поверх библиотеки.
 
@@ -65,7 +68,8 @@ def build_stores_part(
     работа без ``sbx``) для учётных данных хранилищ; ``client_provider`` — для
     операций и каталога (шаблоны). ``publications`` — состояние публикаций;
     без него создаётся на ``data_dir/registry``. ``scrubber`` скрывает
-    значение ключа в журналах и ошибках.
+    значение ключа в журналах и ошибках. ``kit_dir`` и ``builder`` — публикация
+    кита v3 в OCI-хранилище (T-3.1.10): каталог кита и сборщик buildx.
     """
     resolved_publications = publications
     if resolved_publications is None and data_dir is not None:
@@ -92,6 +96,8 @@ def build_stores_part(
             demo=demo,
             data_dir=data_dir,
             store_client_factory=store_client_factory,
+            kit_dir=kit_dir,
+            builder=builder,
         )
     return StoresPart(
         service=service,

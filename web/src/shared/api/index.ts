@@ -73,6 +73,7 @@ export type {
   EventKind,
   FileNode,
   Issue,
+  KitPublishBody,
   KitZipView,
   LibraryCreateRequest,
   LibraryOut,

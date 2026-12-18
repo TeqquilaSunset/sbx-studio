@@ -345,6 +345,9 @@ export type ReleaseStatus = components['schemas']['ReleaseStatus']
 /** Архив кита текущего рендера в папке раздачи (POST /images/{id}/kit/zip, T-3.5.3) */
 export type KitZipView = components['schemas']['KitZipView']
 
+/** Тело POST публикации кита v3 в OCI-хранилище (POST /images/{id}/kit/publish, T-3.1.10) */
+export type KitPublishBody = components['schemas']['KitPublishBody']
+
 /** Строка истории сборок китов (GET /builds, T-3.5.4/3.5.5) */
 export type BuildRecord = components['schemas']['BuildRecord']
 

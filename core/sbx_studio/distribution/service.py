@@ -3,9 +3,10 @@
 Список шаблонов читается из хранилища `sbx` и сопоставляется образам текущей
 библиотеки и песочницам; список таров — из `<библиотека>/.studio/dist/` без
 обязательного клиента `sbx`. Операции `template.remove`, `image.export`,
-`template.load`, `dist.copy` и `dist.publish`, статус `gh` и упаковка кита в zip
-живут здесь; обработчики — в `operations.py`, клиент GitHub — в `github.py`,
-паспорт и сумма — в `passport.py`.
+`template.load`, `dist.copy` и `dist.publish`, статус `gh`, упаковка кита в zip
+и подача публикации кита v3 (`dist.push`, через службу хранилищ) живут здесь;
+обработчики — в `operations.py`, клиент GitHub — в `github.py`, паспорт и
+сумма — в `passport.py`.
 """
 
 from __future__ import annotations
@@ -13,10 +14,10 @@ from __future__ import annotations
 import os
 import re
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 from uuid import uuid4
 
 from pydantic import JsonValue
@@ -80,6 +81,19 @@ TAG_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
 KIT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 
+class KitPublisher(Protocol):
+    """Подача операции публикации кита v3 в OCI-хранилище (T-3.1.10)."""
+
+    def __call__(
+        self,
+        image_id: str,
+        store_id: str,
+        *,
+        replace: bool = False,
+        confirmed_tag: str | None = None,
+    ) -> Awaitable[Operation]: ...
+
+
 class DistributionService:
     """Служба шаблонов и таров: списки, удаление, экспорт, импорт."""
 
@@ -92,6 +106,7 @@ class DistributionService:
         *,
         kit_dir: Callable[[str], Path] | None = None,
         runner: ProcessRunner | None = None,
+        publish_kit: KitPublisher | None = None,
     ) -> None:
         self._engine = engine
         self._client = client
@@ -99,6 +114,7 @@ class DistributionService:
         self._scrubber = scrubber
         self._kit_dir = kit_dir
         self._runner = runner if runner is not None else ProcessRunner(scrubber=scrubber)
+        self._publish_kit = publish_kit
 
     @property
     def engine(self) -> OperationEngine:
@@ -461,7 +477,31 @@ class DistributionService:
     def import_template(self, path: str) -> Operation:
         return self.submit_import(path)
 
-    # --- упаковка кита --------------------------------------------------------
+    # --- упаковка и публикация кита -------------------------------------------
+
+    async def submit_publish_kit(
+        self,
+        image_id: str,
+        store_id: str,
+        *,
+        replace: bool = False,
+        confirmed_tag: str | None = None,
+    ) -> Operation:
+        """Подать операцию `dist.push`: публикация кита v3 в OCI-хранилище (T-3.1.10).
+
+        Валидация и обработчик — в службе хранилищ (`RegistryOperations`); корень
+        композиции передаёт её как `publish_kit`. Без неё публикация не собрана.
+        """
+        publisher = self._publish_kit
+        if publisher is None:
+            raise CodeError(
+                ErrorBody(
+                    code="builder.docker_missing",
+                    hints=["builder.hint.install_docker"],
+                    technical="kit publisher is not configured",
+                )
+            )
+        return await publisher(image_id, store_id, replace=replace, confirmed_tag=confirmed_tag)
 
     def zip_kit(self, image_id: str) -> KitZipView:
         """Упаковать каталог кита образа в zip рядом с файлом суммы (T-3.5.3)."""

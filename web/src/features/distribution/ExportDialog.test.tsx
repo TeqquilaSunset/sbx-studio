@@ -20,10 +20,13 @@ import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
 import type {
   KitZipView,
+  Operation,
+  StoreSummary,
   SystemStatus,
   TemplateView,
 } from '@/shared/api/contracts'
 
+import { ExportDialog } from './ExportDialog'
 import { TarsSection } from './TarsSection'
 
 function status(demo: boolean): SystemStatus {
@@ -81,12 +84,46 @@ function renderSection() {
     path: '/operations/$id',
     component: () => null,
   })
+  const storesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/distribution/stores',
+    component: () => null,
+  })
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       imagesRoute,
       imageBuildRoute,
       operationRoute,
+      storesRoute,
     ]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(<RouterProvider router={router} />)
+}
+
+function renderStandaloneDialog() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <ExportDialog open onClose={() => {}} onStarted={() => {}} />
+      </QueryClientProvider>
+    ),
+  })
+  const operationRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/operations/$id',
+    component: () => null,
+  })
+  const storesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/distribution/stores',
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([operationRoute, storesRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   render(<RouterProvider router={router} />)
@@ -206,5 +243,365 @@ describe('Упаковка кита в zip (T-3.5.3)', () => {
       name: 'Перейти к сборке',
     })
     expect(goToBuild).toHaveAttribute('href', '/images/dotnet10/build')
+  })
+})
+
+const STORE_OCI: StoreSummary = {
+  id: 'corp-nexus',
+  title: 'Корпоративный Nexus',
+  kind: 'oci',
+  endpoint: 'nexus.corp.local:8443',
+  namespace: 'sbx',
+  pathPrefix: '/repository/sbx-templates',
+  auth: { method: 'credentials', username: 'sbx-deploy' },
+  baseHash: 'h-nexus',
+  ca: 'corp-root-ca',
+  file: null,
+  publicationCount: 3,
+  credentialPresent: true,
+}
+
+const STORE_FILE: StoreSummary = {
+  id: 'backup-tars',
+  title: 'Резервные тары',
+  kind: 'file',
+  endpoint: 'https://nexus.corp.local',
+  namespace: 'sbx',
+  pathPrefix: null,
+  auth: { method: 'anonymous' },
+  baseHash: 'h-backup',
+  ca: null,
+  file: { type: 'nexus-raw', repository: 'sbx-images' },
+  publicationCount: 6,
+  credentialPresent: false,
+}
+
+const PUBLISH_RESULT = {
+  reference: 'nexus.corp.local:8443/sbx/dotnet10-kit:1.0.0',
+  digest: `sha256:${'d'.repeat(64)}`,
+  size: 1024 * 1024,
+}
+
+function publishOperation(
+  id: string,
+  statusValue: Operation['status'],
+  overrides: Partial<Operation> = {},
+): Operation {
+  return {
+    id,
+    type: 'dist.push',
+    status: statusValue,
+    title: {
+      code: 'op.dist.push',
+      params: {
+        store: 'Корпоративный Nexus',
+        image: 'dotnet10',
+        version: '1.0.0',
+      },
+    },
+    object: 'corp-nexus',
+    queueClass: 'store:corp-nexus',
+    createdAt: '2026-12-16T10:00:00.000Z',
+    startedAt: '2026-12-16T10:00:00.000Z',
+    finishedAt: null,
+    steps: [],
+    progress: null,
+    cancellable: true,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+    ...overrides,
+  }
+}
+
+function mockPublishDialogBase(stores: StoreSummary[] = [STORE_OCI]) {
+  vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+  vi.spyOn(api, 'listTars').mockResolvedValue([])
+  vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE])
+  vi.spyOn(api, 'listImages').mockResolvedValue([
+    {
+      id: 'dotnet10',
+      title: '.NET 10',
+      hash: 'h1',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    },
+  ])
+  vi.spyOn(api, 'listStores').mockResolvedValue(stores)
+}
+
+async function chooseOciStore(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: HTMLElement,
+) {
+  const store = await within(dialog).findByRole('radio', {
+    name: /Корпоративный Nexus/,
+  })
+  await user.click(store)
+}
+
+async function confirmPublish(user: ReturnType<typeof userEvent.setup>) {
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Опубликовать кит в хранилище?',
+  })
+  await user.click(within(dialog).getByRole('button', { name: 'Опубликовать' }))
+}
+
+describe('Публикация кита в хранилище (T-3.1.10)', () => {
+  it('выбор OCI-хранилища, подтверждение, прогресс и отмена', async () => {
+    const user = userEvent.setup()
+    mockPublishDialogBase([STORE_OCI, STORE_FILE])
+    const running = publishOperation('op-kit', 'running', {
+      steps: [
+        {
+          id: 'builder',
+          title: { code: 'step.dist.push.builder' },
+          status: 'succeeded',
+        },
+        {
+          id: 'build',
+          title: { code: 'step.dist.push.build' },
+          status: 'running',
+        },
+      ],
+      progress: { done: 2048, total: 4096, unit: 'bytes', rate: 1024 },
+    })
+    const publishKit = vi.spyOn(api, 'publishKit').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const cancel = vi.spyOn(api, 'cancelOperation').mockResolvedValue({
+      ...running,
+      status: 'cancelling',
+      cancellable: false,
+    })
+    renderSection()
+
+    const dialog = await openExportDialog(user)
+    expect(
+      await within(dialog).findByText('Публикация кита в хранилище'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Кит v3: Docker Buildx → OCI-образ `<образ>-kit:<версия>`',
+      ),
+    ).toBeInTheDocument()
+    const storeRadio = await within(dialog).findByRole('radio', {
+      name: /Корпоративный Nexus/,
+    })
+    expect(
+      within(dialog).queryByRole('radio', { name: /Резервные тары/ }),
+    ).not.toBeInTheDocument()
+    const publishButton = within(dialog).getByRole('button', {
+      name: 'Опубликовать кит…',
+    })
+    expect(publishButton).toBeDisabled()
+    await user.click(storeRadio)
+    expect(publishButton).toBeEnabled()
+    await user.click(publishButton)
+
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Опубликовать кит в хранилище?',
+    })
+    expect(
+      within(confirm).getByText(
+        /Кит образа «dotnet10» будет собран через Docker Buildx и отправлен в хранилище «Корпоративный Nexus»/,
+      ),
+    ).toBeInTheDocument()
+    await confirmPublish(user)
+
+    await waitFor(() =>
+      expect(publishKit).toHaveBeenCalledWith('dotnet10', {
+        store: 'corp-nexus',
+        replace: false,
+      }),
+    )
+    const progressBlock = await within(dialog).findByTestId(
+      'kit-publish-progress',
+    )
+    expect(
+      within(progressBlock).getByText(
+        'Сборка образа кита через Buildx в OCI-layout',
+      ),
+    ).toBeInTheDocument()
+    expect(within(progressBlock).getByRole('progressbar')).toBeInTheDocument()
+    expect(
+      within(progressBlock).getByText(/2.*КБ из 4.*КБ · 1.*КБ\/с/),
+    ).toBeInTheDocument()
+    const cancelButton = within(progressBlock).getByRole('button', {
+      name: 'Отменить публикацию',
+    })
+    await user.click(cancelButton)
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith('op-kit'))
+  })
+
+  it('store.tag_exists — перезапись с подтверждением версии и итог операции', async () => {
+    const user = userEvent.setup()
+    mockPublishDialogBase()
+    const done = publishOperation('op-kit-done', 'succeeded', {
+      cancellable: false,
+      steps: [
+        {
+          id: 'builder',
+          title: { code: 'step.dist.push.builder' },
+          status: 'succeeded',
+        },
+        {
+          id: 'build',
+          title: { code: 'step.dist.push.build' },
+          status: 'succeeded',
+        },
+        {
+          id: 'push',
+          title: { code: 'step.dist.push.push' },
+          status: 'succeeded',
+          detail: PUBLISH_RESULT,
+        },
+        {
+          id: 'verify',
+          title: { code: 'step.dist.push.verify' },
+          status: 'succeeded',
+          detail: PUBLISH_RESULT,
+        },
+      ],
+    })
+    const publishKit = vi
+      .spyOn(api, 'publishKit')
+      .mockRejectedValueOnce(
+        new ApiError(409, {
+          code: 'store.tag_exists',
+          params: { image: 'dotnet10-kit', version: '1.0.0' },
+          technical: 'tag exists',
+          details: [],
+          hints: ['store.hint.tag_exists'],
+          output: '',
+        }),
+      )
+      .mockResolvedValueOnce(done)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(done)
+    renderSection()
+
+    const dialog = await openExportDialog(user)
+    await chooseOciStore(user, dialog)
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Опубликовать кит…' }),
+    )
+    await confirmPublish(user)
+
+    expect(
+      await within(dialog).findByText('Перезаписать тег кита'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Образ с тегом 1.0.0 уже есть в хранилище. Чтобы перезаписать его, введите версию ещё раз.',
+      ),
+    ).toBeInTheDocument()
+    const overwrite = within(dialog).getByRole('button', {
+      name: 'Перезаписать и опубликовать',
+    })
+    expect(overwrite).toBeDisabled()
+    await user.type(
+      within(dialog).getByLabelText('Версия для подтверждения'),
+      '1.0.0',
+    )
+    expect(overwrite).toBeEnabled()
+    await user.click(overwrite)
+
+    await waitFor(() =>
+      expect(publishKit).toHaveBeenLastCalledWith('dotnet10', {
+        store: 'corp-nexus',
+        replace: true,
+        confirmedTag: '1.0.0',
+      }),
+    )
+    const progressBlock = await within(dialog).findByTestId(
+      'kit-publish-progress',
+    )
+    expect(
+      await within(progressBlock).findByText('Кит опубликован: dotnet10-kit'),
+    ).toBeInTheDocument()
+    expect(
+      within(progressBlock).getByText(PUBLISH_RESULT.reference),
+    ).toBeInTheDocument()
+    expect(
+      within(progressBlock).getByText(PUBLISH_RESULT.digest),
+    ).toBeInTheDocument()
+    expect(within(progressBlock).getByText(/Размер:/)).toBeInTheDocument()
+    expect(
+      within(progressBlock).getByRole('link', { name: 'Открыть операцию' }),
+    ).toHaveAttribute('href', '/operations/op-kit-done')
+  })
+
+  it('нет OCI-хранилищ — подсказка со ссылкой на экран хранилищ', async () => {
+    const user = userEvent.setup()
+    mockPublishDialogBase([STORE_FILE])
+    renderSection()
+
+    const dialog = await openExportDialog(user)
+    expect(
+      await within(dialog).findByText('Нет подключённых OCI-хранилищ.'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('link', { name: 'Открыть хранилища' }),
+    ).toHaveAttribute('href', '/distribution/stores')
+    expect(
+      within(dialog).getByRole('button', { name: 'Опубликовать кит…' }),
+    ).toBeDisabled()
+  })
+
+  it('ошибка сборщика — карточка с переводом и подсказкой', async () => {
+    const user = userEvent.setup()
+    mockPublishDialogBase()
+    vi.spyOn(api, 'publishKit').mockRejectedValue(
+      new ApiError(503, {
+        code: 'builder.docker_missing',
+        params: {},
+        technical: 'builder is not configured',
+        details: [],
+        hints: ['builder.hint.install_docker'],
+        output: '',
+      }),
+    )
+    renderSection()
+
+    const dialog = await openExportDialog(user)
+    await chooseOciStore(user, dialog)
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Опубликовать кит…' }),
+    )
+    await confirmPublish(user)
+
+    expect(
+      await within(dialog).findByText('Опубликовать кит не удалось'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Команда docker не найдена: сборщик китов недоступен.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Установите Docker Desktop с Buildx и повторите публикацию кита',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('в демо-режиме публикация кита недоступна с пояснением', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(true))
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE])
+    vi.spyOn(api, 'listImages').mockResolvedValue([
+      {
+        id: 'dotnet10',
+        title: '.NET 10',
+        hash: 'h1',
+        modifiedAt: '2026-12-16T10:00:00.000Z',
+      },
+    ])
+    vi.spyOn(api, 'listStores').mockResolvedValue([STORE_OCI])
+    renderStandaloneDialog()
+
+    expect(
+      await screen.findByText('Демо-режим: публикация кита недоступна.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Опубликовать кит…' }),
+    ).not.toBeInTheDocument()
   })
 })

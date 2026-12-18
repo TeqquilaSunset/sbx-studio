@@ -8,19 +8,14 @@ import { useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import type {
-  Operation,
-  OperationProgress,
-  TarView,
-} from '@/shared/api/contracts'
+import type { Operation, TarView } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
-import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
+import { formatDate, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { CopyableRow } from '@/shared/ui/copyable-row'
-import { Progress } from '@/shared/ui/progress'
 import { StatusBadge } from '@/shared/ui/status-badge'
 import {
   Table,
@@ -34,6 +29,7 @@ import {
 import { CopyTarDialog } from './CopyTarDialog'
 import { ExportDialog } from './ExportDialog'
 import { ImportDialog } from './ImportDialog'
+import { OperationProgressView } from './OperationProgressView'
 import { PublishDialog, type PublishDraft } from './PublishDialog'
 import { unknownOperationError } from './error-body'
 import { useDistributionOperation, useTars } from './use-distribution'
@@ -60,58 +56,6 @@ function shortChecksum(sha256: string): string {
 function formatDateSafe(iso: string, lang: string): string {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? iso : formatDate(date, { lang })
-}
-
-function OperationProgressView({ progress }: { progress: OperationProgress }) {
-  const { t, i18n } = useTranslation('distribution')
-  const lang = i18n.language
-  const done = progress.done ?? 0
-  const total = progress.total ?? null
-  const hasTotal = total !== null && total > 0
-  const rate = progress.rate ?? null
-  let label: string
-  if (progress.unit === 'bytes') {
-    const doneText = formatSize(done, { lang })
-    const totalText =
-      hasTotal && total !== null ? formatSize(total, { lang }) : '—'
-    if (rate === 0) {
-      label = t('tars.progressStalled', { done: doneText, total: totalText })
-    } else if (rate !== null) {
-      label = t('tars.progressBytesRate', {
-        done: doneText,
-        total: totalText,
-        rate: formatSize(rate, { lang }),
-      })
-    } else {
-      label = t('tars.progressBytes', { done: doneText, total: totalText })
-    }
-  } else {
-    const doneText = formatNumber(done, { lang })
-    const totalText = total !== null ? formatNumber(total, { lang }) : '—'
-    const unit = progress.unit ?? ''
-    if (rate !== null) {
-      label = t('tars.progressUnitsRate', {
-        done: doneText,
-        total: totalText,
-        unit,
-        rate: formatNumber(rate, { lang, maximumFractionDigits: 1 }),
-      })
-    } else {
-      label = t('tars.progressUnits', {
-        done: doneText,
-        total: totalText,
-        unit,
-      })
-    }
-  }
-  return (
-    <Progress
-      value={hasTotal && total !== null ? Math.min(done, total) : undefined}
-      max={hasTotal && total !== null ? total : 100}
-      label={label}
-      ariaLabel={t('tars.progressAria')}
-    />
-  )
 }
 
 function TarRow({

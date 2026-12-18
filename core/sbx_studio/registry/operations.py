@@ -1,11 +1,12 @@
-"""Операции хранилищ и служба каталога/публикаций (T-3.1.7, T-3.1.8).
+"""Операции хранилищ и служба каталога/публикаций (T-3.1.7, T-3.1.8, T-3.1.10).
 
 Модуль связывает клиенты хранилищ (`registry.oci`, `registry.files`) с
 двигателем операций и библиотекой:
 
 - `RegistryOperations` подаёт операции `store.check`, `store.publish`,
-  `store.fetch`, читает каталог хранилища (`catalog`) и список публикаций
-  текущей библиотеки (`publications`);
+  `store.fetch` и `dist.push` (публикация кита v3 через Buildx и OCI-клиент),
+  читает каталог хранилища (`catalog`) и список публикаций текущей библиотеки
+  (`publications`);
 - проверка соединения идёт по шагам клиента (`dns`, `tls`, `auth`, `catalog`);
   ожидаемые сетевые сбои не поднимают исключение — шаг получает статус и
   объяснение кодом, операция при этом завершается `succeeded` (FR-REG-04);
@@ -14,6 +15,10 @@
   (`registry.release`), отправляет его клиентом (OCI — подписями конфигурации,
   файловое хранилище — `manifest.json`), сверяет digest после отправки и
   пишет запись о публикации;
+- публикация кита собирает каталог кита в OCI-layout тар через Buildx
+  (`BuilderManager.build_kit_oci`, CH-25), отправляет его OCI-клиентом как
+  образ `<образ>-kit:<версия>` и сверяет digest; паспорт и запись о публикации
+  для кита не создаются (каталог пропускает образы без паспорта);
 - импорт скачивает выпуск во временный файл в `<data_dir>/registry/tmp`,
   проверяет паспорт, сумму/размер, загружает шаблон через `sbx template load`
   и создаёт недостающий образ библиотеки по паспорту.
@@ -42,6 +47,7 @@ import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
@@ -68,7 +74,8 @@ from sbx_studio.library.models import (
 from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
-from sbx_studio.pipeline.runtime import call_cli, checkpoint
+from sbx_studio.pipeline.ports import BuilderPort
+from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
 from sbx_studio.platform.credentials import CredentialStore, registry_password_key
 from sbx_studio.registry.files_models import (
     FileStoreFetchResult,
@@ -133,6 +140,22 @@ _FETCH_STEPS: dict[str, str] = {
     "load": "step.store.fetch.load",
     "image": "step.store.fetch.image",
 }
+#: Шаги публикации кита v3 в OCI-хранилище (T-3.1.10, CH-25).
+_PUSH_STEPS: dict[str, str] = {
+    "builder": "step.dist.push.builder",
+    "build": "step.dist.push.build",
+    "push": "step.dist.push.push",
+    "verify": "step.dist.push.verify",
+}
+#: Подсказки к ошибкам сборщика buildx в публикации кита.
+_BUILDER_HINTS: dict[str, str] = {
+    "builder.daemon_unreachable": "builder.hint.start_docker",
+    "builder.bootstrap_failed": "builder.hint.start_docker",
+    "builder.create_failed": "builder.hint.start_docker",
+    "builder.docker_missing": "builder.hint.install_docker",
+}
+#: Описатель каталога кита: без него рендер образа не выполнялся.
+_KIT_DESCRIPTOR_NAME = "kit.yaml"
 _CHECK_STATUS: dict[str, StepStatus] = {
     "ok": StepStatus.SUCCEEDED,
     "skipped": StepStatus.SKIPPED,
@@ -229,6 +252,8 @@ class RegistryOperations:
         demo: bool = False,
         data_dir: Path | None = None,
         store_client_factory: StoreClientFactory | None = None,
+        kit_dir: Callable[[str], Path] | None = None,
+        builder: BuilderPort | None = None,
     ) -> None:
         self._engine = engine
         self._library = library
@@ -240,6 +265,8 @@ class RegistryOperations:
         self._demo = demo
         self._data_dir = data_dir
         self._store_client_factory = store_client_factory
+        self._kit_dir = kit_dir
+        self._builder = builder
 
     @property
     def engine(self) -> OperationEngine:
@@ -318,6 +345,69 @@ class RegistryOperations:
             title=Localized(
                 code="op.store.publish",
                 params={"store": model.title, "image": image, "version": resolved_version},
+            ),
+            object=store_id,
+            params=None,
+        )
+
+    async def submit_publish_kit(
+        self,
+        image_id: str,
+        store_id: str,
+        *,
+        replace: bool = False,
+        confirmed_tag: str | None = None,
+    ) -> Operation:
+        """Подать операцию `dist.push`: сборка кита v3 через Buildx и отправка в OCI-хранилище.
+
+        Проверки до постановки: хранилище есть и имеет вид `oci`; образ библиотеки
+        существует и отрендерен (каталог кита с `kit.yaml`); перезапись тега
+        подтверждена версией; сборщик настроен; при `replace=False` тег
+        `<образ>-kit:<версия>` проверяется в хранилище (сеть): есть —
+        `store.tag_exists`. Очередь — `store:<id>`, параметры повтора не пишутся.
+        """
+        self._ensure_not_demo("publish")
+        bound = self._library.current()
+        model = self._read_store(bound, store_id)
+        if model.kind != "oci":
+            raise _kind_unsupported(model.kind)
+        target = _require_image(bound, image_id)
+        version = target.version
+        if re.fullmatch(IMAGE_VERSION_PATTERN, version) is None:
+            raise _version_invalid(version)
+        kit_image = _kit_image(image_id)
+        kit = self._kit_dir_for(bound, image_id)
+        if not (kit / _KIT_DESCRIPTOR_NAME).is_file():
+            raise _not_rendered(image_id)
+        if replace and confirmed_tag != version:
+            raise CodeError(
+                ErrorBody(
+                    code="store.replace_unconfirmed",
+                    params={"image": kit_image, "version": version},
+                    hints=["store.hint.replace_unconfirmed"],
+                    technical=(
+                        "replacing an existing tag requires confirmedTag equal to the version"
+                    ),
+                )
+            )
+        if self._builder is None:
+            raise CodeError(
+                ErrorBody(
+                    code="builder.docker_missing",
+                    hints=["builder.hint.install_docker"],
+                    technical="builder is not configured",
+                )
+            )
+        if not replace:
+            exists = await self._release_exists_in_store(bound, store_id, model, kit_image, version)
+            if exists:
+                raise _tag_exists(kit_image, version)
+        return self._engine.submit(
+            lambda ctx: run_publish_kit(ctx, self, bound.id, store_id, image_id, version, replace),
+            type="dist.push",
+            title=Localized(
+                code="op.dist.push",
+                params={"store": model.title, "image": image_id, "version": version},
             ),
             object=store_id,
             params=None,
@@ -588,6 +678,16 @@ class RegistryOperations:
         )
         safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", op_id)
         return data_dir / "registry" / "tmp" / safe_id
+
+    def _push_dir(self, op_id: str) -> Path:
+        """Временный каталог публикации кита — тот же корень, что у импорта."""
+        return self._fetch_dir(op_id)
+
+    def _kit_dir_for(self, bound: Library, image_id: str) -> Path:
+        """Каталог кита образа: через шлюз рендера или в `.studio` библиотеки."""
+        if self._kit_dir is not None:
+            return self._kit_dir(image_id)
+        return bound.root / ".studio" / "images" / image_id / "kit"
 
     @staticmethod
     def _oci_progress(ctx: OperationContext) -> Callable[[int, int | None], None]:
@@ -876,6 +976,202 @@ async def run_publish(
         if not succeeded and not tar_preexisted:
             with contextlib.suppress(OSError):
                 await asyncio.to_thread(tar_path.unlink, missing_ok=True)
+
+
+async def run_publish_kit(
+    ctx: OperationContext,
+    service: RegistryOperations,
+    library_id: str,
+    store_id: str,
+    image_id: str,
+    version: str,
+    replace: bool,
+) -> None:
+    """Публикация кита v3: сборка OCI-layout образа Buildx → отправка → сверка digest.
+
+    Кит — образ `<образ>-kit:<версия>`; паспорт и запись о публикации не создаются
+    (каталог хранилища пропускает образы без паспорта). Временный OCI-layout тар
+    лежит в `<data_dir>/registry/tmp/<операция>` и удаляется всегда.
+    """
+    bound = service._library.get(library_id)
+    model = service._read_store(bound, store_id)
+    if model.kind != "oci":
+        raise _kind_unsupported(model.kind)
+    _require_image(bound, image_id)
+    kit_dir = service._kit_dir_for(bound, image_id)
+    if not (kit_dir / _KIT_DESCRIPTOR_NAME).is_file():
+        raise _not_rendered(image_id)
+    builder = service._builder
+    if builder is None:
+        raise CodeError(
+            ErrorBody(code="builder.docker_missing", technical="builder is not configured")
+        )
+    kit_image = _kit_image(image_id)
+    tag = f"{kit_image}:{version}"
+    workdir = service._push_dir(ctx.op_id)
+    try:
+        await asyncio.to_thread(workdir.mkdir, parents=True, exist_ok=True)
+    except OSError as error:
+        raise CodeError(
+            ErrorBody(
+                code="store.transfer_failed",
+                params={"operation": "push"},
+                technical=f"cannot create temporary directory: {type(error).__name__}",
+            )
+        ) from error
+    oci_tar = workdir / f"{kit_image}-{version}.oci.tar"
+    bridge = LogBridge(ctx, asyncio.get_running_loop())
+    try:
+        async with service._client_ctx(ctx, bound, model, store_id) as client:
+            ctx.step("builder", _title(_PUSH_STEPS["builder"]), StepStatus.RUNNING)
+            try:
+                state = await asyncio.to_thread(partial(builder.ensure, on_output=bridge.emit))
+            except asyncio.CancelledError:
+                raise
+            except CodeError as error:
+                if _is_cancel_error(error, ctx):
+                    raise
+                ctx.step("builder", _title(_PUSH_STEPS["builder"]), StepStatus.FAILED)
+                raise _with_builder_hint(error) from error
+            if state.error is not None or not state.running:
+                code = state.error.code if state.error is not None else "builder.bootstrap_failed"
+                params: Params = (
+                    dict(state.error.params)
+                    if state.error is not None
+                    else {"exitCode": None, "reason": "not_running"}
+                )
+                ctx.step("builder", _title(_PUSH_STEPS["builder"]), StepStatus.FAILED)
+                state_error = CodeError(
+                    ErrorBody(
+                        code=code,
+                        params=params,
+                        technical=f"builder {state.name} is not running",
+                    )
+                )
+                raise _with_builder_hint(state_error) from state_error
+            ctx.step(
+                "builder",
+                _title(_PUSH_STEPS["builder"]),
+                StepStatus.SUCCEEDED,
+                detail={"builder": state.name, "driver": state.driver},
+            )
+            await checkpoint(ctx)
+
+            ctx.step("build", _title(_PUSH_STEPS["build"]), StepStatus.RUNNING)
+            build_started = time.monotonic()
+            try:
+                await ctx.log(f"building kit image {tag} from rendered kit")
+                await asyncio.to_thread(
+                    partial(
+                        builder.build_kit_oci,
+                        kit_dir,
+                        tag,
+                        oci_tar,
+                        on_output=bridge.emit,
+                        is_cancelled=ctx.cancel.is_set,
+                    )
+                )
+            except asyncio.CancelledError:
+                raise
+            except CodeError as error:
+                if _is_cancel_error(error, ctx):
+                    raise
+                ctx.step("build", _title(_PUSH_STEPS["build"]), StepStatus.FAILED)
+                raise _with_builder_hint(error) from error
+            build_seconds = round(time.monotonic() - build_started, 1)
+            try:
+                tar_size = await asyncio.to_thread(lambda: oci_tar.stat().st_size)
+            except OSError as error:
+                ctx.step("build", _title(_PUSH_STEPS["build"]), StepStatus.FAILED)
+                raise CodeError(
+                    ErrorBody(
+                        code="store.transfer_failed",
+                        params={"operation": "build"},
+                        technical=f"cannot stat kit OCI tar: {type(error).__name__}",
+                    )
+                ) from error
+            ctx.step(
+                "build",
+                _title(_PUSH_STEPS["build"]),
+                StepStatus.SUCCEEDED,
+                detail={"tag": tag, "size": tar_size, "seconds": build_seconds},
+            )
+            await ctx.log(f"built kit image {tag} in {build_seconds} s ({tar_size} bytes)")
+            await checkpoint(ctx)
+
+            ctx.step("push", _title(_PUSH_STEPS["push"]), StepStatus.RUNNING)
+            try:
+                if not replace:
+                    exists = await service._release_exists(client, model, kit_image, version)
+                    if exists:
+                        raise _tag_exists(kit_image, version)
+                oci_result = await client.publish(
+                    oci_tar,
+                    kit_image,
+                    version,
+                    progress=service._oci_progress(ctx),
+                    is_cancelled=ctx.cancel.is_set,
+                )
+                reference = str(oci_result.url)
+                digest_value = str(oci_result.digest)
+                size_value = int(oci_result.size)
+            except asyncio.CancelledError:
+                raise
+            except CodeError as error:
+                if _is_cancel_error(error, ctx):
+                    raise
+                ctx.step("push", _title(_PUSH_STEPS["push"]), StepStatus.FAILED)
+                raise
+            result_detail: Params = {
+                "reference": reference,
+                "digest": digest_value,
+                "size": size_value,
+            }
+            ctx.step(
+                "push",
+                _title(_PUSH_STEPS["push"]),
+                StepStatus.SUCCEEDED,
+                detail=result_detail,
+            )
+            await ctx.log(
+                f"uploaded kit image {kit_image}:{version} to store {store_id}: {reference}"
+            )
+
+            ctx.step("verify", _title(_PUSH_STEPS["verify"]), StepStatus.RUNNING)
+            try:
+                actual = await client.get_manifest_digest(kit_image, version)
+                if actual is None:
+                    raise CodeError(
+                        ErrorBody(
+                            code="store.transfer_failed",
+                            params={"operation": "verify"},
+                            technical="kit manifest is missing after publish",
+                        )
+                    )
+                if str(actual).strip().lower() != digest_value.strip().lower():
+                    raise _digest_mismatch(
+                        digest_value, str(actual), "kit manifest digest mismatch after publish"
+                    )
+            except asyncio.CancelledError:
+                raise
+            except CodeError as error:
+                if _is_cancel_error(error, ctx):
+                    raise
+                ctx.step("verify", _title(_PUSH_STEPS["verify"]), StepStatus.FAILED)
+                raise
+            ctx.step(
+                "verify",
+                _title(_PUSH_STEPS["verify"]),
+                StepStatus.SUCCEEDED,
+                detail=result_detail,
+            )
+            await ctx.log(
+                f"published kit image {kit_image}:{version} to store {store_id}: {reference}"
+            )
+    finally:
+        await close_quietly(bridge)
+        with contextlib.suppress(asyncio.CancelledError, OSError):
+            await asyncio.to_thread(shutil.rmtree, workdir, ignore_errors=True)
 
 
 async def run_fetch(
@@ -1286,6 +1582,52 @@ def _is_cancel_error(error: CodeError, ctx: OperationContext) -> bool:
     return ctx.cancel.is_set() or error.body.code == "store.transfer_cancelled"
 
 
+def _with_builder_hint(error: CodeError) -> CodeError:
+    """Добавляет подсказку к ошибке сборщика buildx, если её ещё нет."""
+    if error.body.hints:
+        return error
+    hint = _BUILDER_HINTS.get(error.body.code)
+    if hint is None:
+        return error
+    body = error.body
+    return CodeError(
+        ErrorBody(
+            code=body.code,
+            params=dict(body.params),
+            technical=body.technical,
+            details=list(body.details),
+            hints=[hint],
+            output=body.output,
+        )
+    )
+
+
+def _kit_image(image_id: str) -> str:
+    """Имя образа кита в хранилище: `<образ>-kit` (CH-25)."""
+    return f"{image_id}-kit"
+
+
+def _not_rendered(image_id: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="render.not_rendered",
+            params={"name": image_id},
+            hints=["render.hint.render_first"],
+            technical=f"kit descriptor is missing for image {image_id}",
+        )
+    )
+
+
+def _kind_unsupported(kind: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.kind_unsupported",
+            params={"kind": kind},
+            technical=f"kit publication is supported only for OCI stores, got kind={kind}",
+        )
+    )
+
+
 def _store_not_found(store_id: str) -> CodeError:
     return CodeError(
         ErrorBody(
@@ -1392,4 +1734,5 @@ __all__ = [
     "run_check",
     "run_fetch",
     "run_publish",
+    "run_publish_kit",
 ]
