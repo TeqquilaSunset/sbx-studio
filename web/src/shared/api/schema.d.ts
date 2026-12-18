@@ -4681,7 +4681,10 @@ export interface components {
         };
         /**
          * StorePutRequest
-         * @description Тело PUT: документ формы и хеш файла, на котором основана правка.
+         * @description Тело PUT: документ формы, хеш основы и необязательное значение ключа.
+         *
+         *     ``secret`` — только значение ключа реестра (FR-REG-02, FR-SEC-09); в
+         *     документ, ответы и журналы оно не попадает и передаётся службе аргументом.
          */
         StorePutRequest: {
             /** Document */
@@ -4690,6 +4693,8 @@ export interface components {
             };
             /** Basehash */
             baseHash?: string | null;
+            /** Secret */
+            secret?: string | null;
         };
         /**
          * StoreSummary

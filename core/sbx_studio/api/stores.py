@@ -19,10 +19,15 @@ from sbx_studio.shared.models import CamelModel
 
 
 class StorePutRequest(CamelModel):
-    """Тело PUT: документ формы и хеш файла, на котором основана правка."""
+    """Тело PUT: документ формы, хеш основы и необязательное значение ключа.
+
+    ``secret`` — только значение ключа реестра (FR-REG-02, FR-SEC-09); в
+    документ, ответы и журналы оно не попадает и передаётся службе аргументом.
+    """
 
     document: dict[str, JsonValue]
     base_hash: str | None = Field(default=None, alias="baseHash")
+    secret: str | None = None
 
 
 def build_stores_router(service: StoreService) -> APIRouter:
@@ -51,7 +56,9 @@ def build_stores_router(service: StoreService) -> APIRouter:
     )
     async def write_store(store_id: str, request: StorePutRequest) -> DocumentEnvelope:
         def action() -> DocumentEnvelope:
-            saved = service.write_store(store_id, request.document, request.base_hash)
+            saved = service.write_store(
+                store_id, request.document, request.base_hash, secret=request.secret
+            )
             return envelope_of(saved)
 
         return await asyncio.to_thread(call_service, action)
