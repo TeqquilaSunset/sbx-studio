@@ -364,7 +364,9 @@ def compose(
     logging_settings = state.settings.data.logging
     logs = OperationLogs(state.config.data_dir)
     history = OperationHistory(
-        state.config.data_dir, retention_days=logging_settings.retention_days
+        state.config.data_dir,
+        retention_days=logging_settings.retention_days,
+        scrubber=state.scrubber,
     )
     engine = OperationEngine(
         bus,
@@ -819,11 +821,6 @@ def _param_bool(params: Params, key: str) -> bool:
     return params.get(key) is True
 
 
-def _param_optional_text(params: Params, key: str) -> str | None:
-    value = params.get(key)
-    return value if isinstance(value, str) else None
-
-
 def _param_text_list(params: Params, key: str) -> list[str]:
     value = params.get(key)
     if not isinstance(value, list):
@@ -886,14 +883,16 @@ def _build_repeat_registry(
         )
 
     def repeat_publish(params: Params) -> Operation:
+        # Повтор публикации не повторяет замену релиза: при существующем теге
+        # получится release.tag_exists; замена — только явной формой с подтверждением.
         return distribution.submit_publish(
             names=_param_text_list(params, "names"),
             repository=_param_text(params, "repository"),
             tag=_param_text(params, "tag"),
             title=_param_text(params, "title"),
             notes=_param_text(params, "notes"),
-            replace=_param_bool(params, "replace"),
-            confirmed_tag=_param_optional_text(params, "confirmed_tag"),
+            replace=False,
+            confirmed_tag=None,
         )
 
     def repeat_start(params: Params) -> Operation:

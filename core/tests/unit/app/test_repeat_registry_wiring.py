@@ -55,6 +55,48 @@ async def _resolve(result: Any) -> Operation:
     return cast(Operation, result)
 
 
+async def test_repeat_publish_ignores_stored_replace_and_confirmation() -> None:
+    calls = Calls()
+    distribution = SimpleNamespace(submit_publish=calls.sync("distribution.submit_publish"))
+    empty = SimpleNamespace()
+    registry = _build_repeat_registry(
+        render=cast(Any, empty),
+        pipeline=cast(Any, empty),
+        distribution=cast(Any, distribution),
+        sandboxes=cast(Any, empty),
+        launch=cast(Any, empty),
+        certificates=cast(Any, empty),
+    )
+    # Запись старого формата могла хранить replace и confirmed_tag — повтор их не применяет.
+    legacy = {
+        "names": ["demo-1.0.0.tar"],
+        "repository": "owner/repo",
+        "tag": "v1.0.0",
+        "title": "",
+        "notes": "",
+        "replace": True,
+        "confirmed_tag": "v1.0.0",
+    }
+    result = await _resolve(registry.repeat(_operation("dist.publish", legacy)))
+
+    assert result.type == "image.render"
+    assert calls.items == [
+        (
+            "distribution.submit_publish",
+            (),
+            {
+                "names": ["demo-1.0.0.tar"],
+                "repository": "owner/repo",
+                "tag": "v1.0.0",
+                "title": "",
+                "notes": "",
+                "replace": False,
+                "confirmed_tag": None,
+            },
+        )
+    ]
+
+
 async def test_composition_repeaters_call_service_methods_with_same_arguments() -> None:
     calls = Calls()
     render = SimpleNamespace(
@@ -115,8 +157,6 @@ async def test_composition_repeaters_call_service_methods_with_same_arguments() 
                 "tag": "v1.0.0",
                 "title": "Demo",
                 "notes": "Notes",
-                "replace": True,
-                "confirmed_tag": "v1.0.0",
             },
             None,
             None,
@@ -156,8 +196,8 @@ async def test_composition_repeaters_call_service_methods_with_same_arguments() 
                 "tag": "v1.0.0",
                 "title": "Demo",
                 "notes": "Notes",
-                "replace": True,
-                "confirmed_tag": "v1.0.0",
+                "replace": False,
+                "confirmed_tag": None,
             },
         ),
         ("sandboxes.submit_start", ("demo",), {}),
