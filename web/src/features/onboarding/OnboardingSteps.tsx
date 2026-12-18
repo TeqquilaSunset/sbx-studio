@@ -19,7 +19,10 @@ import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { issueText } from '@/features/network/issue-text'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { LoginTerminal } from '@/features/login/LoginTerminal'
-import { loadImageListInfo } from '@/features/images/image-list-info'
+import {
+  imageListInfoKey,
+  loadImageListInfo,
+} from '@/features/images/image-list-info'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { CopyableRow } from '@/shared/ui/copyable-row'
@@ -748,7 +751,7 @@ export function ImageStep({
   const { t } = useTranslation('onboarding')
   const data = readImageData(step.data)
   const images = useQuery({
-    queryKey: ['library', 'images', 'list'],
+    queryKey: imageListInfoKey,
     queryFn: loadImageListInfo,
     enabled: data.count > 0,
   })

@@ -24,6 +24,13 @@ export interface ImageChecks {
   builtAt: string
 }
 
+/**
+ * Ключ списка с дочитанными полями (ImageListInfo). Отдельный от
+ * `['library', 'images', 'list']`, под которым лежит `DocumentSummary[]`:
+ * инвалидация по префиксу `['library', 'images', 'list']` затрагивает оба.
+ */
+export const imageListInfoKey = ['library', 'images', 'list', 'info'] as const
+
 /** Строка списка: сводка + поля документа, шаблон, тар, проверки, песочницы */
 export interface ImageListInfo {
   id: string
