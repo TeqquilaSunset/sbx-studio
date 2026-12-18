@@ -71,10 +71,11 @@ class FakeSbx:
         sandbox: str,
         reference: str,
         *,
+        template_pull: str = "never",
         env_extra: dict[str, str] | None = None,
         on_output: Any = None,
     ) -> None:
-        del env_extra, on_output
+        del template_pull, env_extra, on_output
         self.events.append(f"create:{sandbox}:{reference}")
 
     def stop_sandbox(self, name: str, *, on_output: Any = None) -> None:

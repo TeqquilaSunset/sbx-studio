@@ -18,18 +18,30 @@ from sbx_studio.distribution.passport import checksum_path_for, file_sha256, wri
 from sbx_studio.launch import operations as launch_ops
 from sbx_studio.launch.plan import DEFAULT_NO_PROXY
 from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.platform.credentials import registry_password_key
 from sbx_studio.profiles.models import ProfilePort, ProfileWorkspace
+from sbx_studio.registry.launches import LaunchRecordStore
+from sbx_studio.registry.publications import Publication, PublicationStore
+from sbx_studio.registry.resolution import (
+    DefaultRegistryReleaseResolver,
+    RegistryReleaseState,
+)
 from sbx_studio.sandboxes import ports as sandbox_ports
 from sbx_studio.sandboxes.ports import PortCheck
 from sbx_studio.sbx.models import PortMapping
+from sbx_studio.sbx.parsers import SbxError
+from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import CodeError
+from unit.profiles.fakes import FakeCredentials
 
 from .fakes import (
+    FakeRegistryReleases,
     LaunchClient,
     make_library,
     make_profile,
     make_service,
     mock_transport,
+    registry_resolution,
     template,
 )
 
@@ -1240,3 +1252,320 @@ async def test_provider_key_check_of_stopped_sandbox_happens_after_start(
     assert client.start_calls == ["opencode-sbx"]
     assert client.events.index("start_sandbox") < client.events.index("sandbox_has_env")
     assert client.wake_calls == []
+
+
+async def test_registry_release_launches_with_registry_template_and_pull_always(
+    tmp_path: Path,
+) -> None:
+    client = LaunchClient()
+    client.templates = []
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    resolver = FakeRegistryReleases(registry_resolution())
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        transport=mock_transport(api=401),
+        registry_releases=resolver,
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert [step.id for step in done.steps] == STEP_IDS
+    assert _step(done, "check").detail == {"template": False, "tar": False}
+    template_step = _step(done, "template")
+    assert template_step.title.code == "step.launch.template_registry"
+    assert template_step.title.params == {"reference": "opencode:0.1.0", "store": "Corp Nexus"}
+    assert template_step.status is StepStatus.SUCCEEDED
+    assert template_step.detail == {
+        "templateSource": "registry",
+        "store": "corp",
+        "storeTitle": "Corp Nexus",
+        "reference": "nexus.corp.local:8443/sbx/opencode:0.1.0",
+        "digest": "sha256:abc",
+        "cache": False,
+        "registryAvailable": True,
+    }
+    assert resolver.calls == [(service.library.current().id, "opencode", "0.1.0")]
+    assert len(client.create_calls) == 1
+    created = client.create_calls[0]
+    assert created["template"] == "nexus.corp.local:8443/sbx/opencode:0.1.0"
+    assert created["template_pull"] == "always"
+    assert _step(done, "done").detail == {
+        "address": "http://127.0.0.1:4096",
+        "sandbox": "opencode-sbx",
+        "protected": True,
+        "templateSource": "registry",
+        "store": "corp",
+        "cache": False,
+        "registryAvailable": True,
+    }
+    log = engine.logs.read_text(op.id)
+    assert "checking connected OCI stores" in log
+    assert "pulling template opencode:0.1.0 from store corp" in log
+    assert "creating sandbox opencode-sbx from registry template" in log
+
+
+async def test_registry_release_digest_mismatch_fails_check(tmp_path: Path) -> None:
+    client = LaunchClient()
+    client.templates = []
+    resolver = FakeRegistryReleases(
+        registry_resolution(
+            RegistryReleaseState.MISMATCH,
+            expected_digest="sha256:old",
+            actual_digest="sha256:new",
+            digest="sha256:new",
+        )
+    )
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        transport=mock_transport(),
+        registry_releases=resolver,
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.release_changed"
+    assert done.error.params == {
+        "image": "opencode",
+        "version": "0.1.0",
+        "store": "corp",
+        "expected": "sha256:old",
+        "actual": "sha256:new",
+    }
+    assert done.error.hints == ["launch.hint.release_changed"]
+    assert _step(done, "check").status is StepStatus.FAILED
+    assert client.create_calls == []
+    log = engine.logs.read_text(op.id)
+    assert "changed" in log
+    assert "sha256:old" in log
+
+
+async def test_registry_unreachable_runs_from_cache_and_marks_launch(tmp_path: Path) -> None:
+    client = LaunchClient()
+    client.templates = []
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    resolver = FakeRegistryReleases(
+        registry_resolution(
+            RegistryReleaseState.CACHE,
+            actual_digest=None,
+            reason="store.unreachable",
+        )
+    )
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        transport=mock_transport(api=401),
+        registry_releases=resolver,
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    template_step = _step(done, "template")
+    assert template_step.title.code == "step.launch.template_registry"
+    assert template_step.detail == {
+        "templateSource": "registry",
+        "store": "corp",
+        "storeTitle": "Corp Nexus",
+        "reference": "nexus.corp.local:8443/sbx/opencode:0.1.0",
+        "digest": "sha256:abc",
+        "cache": True,
+        "registryAvailable": False,
+        "reason": "store.unreachable",
+    }
+    assert client.create_calls[0]["template"] == "nexus.corp.local:8443/sbx/opencode:0.1.0"
+    assert client.create_calls[0]["template_pull"] == "always"
+    done_detail = _step(done, "done").detail
+    assert done_detail["templateSource"] == "registry"
+    assert done_detail["cache"] is True
+    assert done_detail["registryAvailable"] is False
+    log = engine.logs.read_text(op.id)
+    assert "registry store corp is unavailable (store.unreachable)" in log
+    assert "using cached template if present" in log
+
+
+async def test_registry_pull_failure_wraps_cli_error(tmp_path: Path) -> None:
+    client = LaunchClient()
+    client.templates = []
+    client.create_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["create"], "exitCode": 1},
+        "create sandbox: sbx exited with code 1",
+        raw='error: pull failed for image "nexus.corp.local:8443/sbx/opencode:0.1.0"\n',
+        exit_code=1,
+    )
+    resolver = FakeRegistryReleases(
+        registry_resolution(
+            RegistryReleaseState.CACHE,
+            actual_digest=None,
+            reason="store.unreachable",
+        )
+    )
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        transport=mock_transport(),
+        registry_releases=resolver,
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.registry_unavailable"
+    assert done.error.params == {"image": "opencode", "version": "0.1.0", "store": "corp"}
+    assert done.error.hints[0] == "launch.hint.check_registry"
+    assert "cli.registry_pull_failed.action" in done.error.hints
+    assert any(issue.code == "cli.registry_pull_failed.cause" for issue in done.error.details)
+    sandbox_step = _step(done, "sandbox")
+    assert sandbox_step.status is StepStatus.FAILED
+    assert sandbox_step.detail["templateSource"] == "registry"
+    assert _step(done, "template").status is StepStatus.SUCCEEDED
+
+
+async def test_registry_resolver_returning_none_keeps_template_missing(tmp_path: Path) -> None:
+    client = LaunchClient()
+    client.templates = []
+    resolver = FakeRegistryReleases(None)
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        transport=mock_transport(),
+        registry_releases=resolver,
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.template_missing"
+    assert done.error.params == {
+        "image": "opencode",
+        "version": "0.1.0",
+        "reference": "docker.io/library/opencode:0.1.0",
+    }
+    assert _step(done, "check").detail == {"template": False, "tar": False}
+    assert resolver.calls == [(service.library.current().id, "opencode", "0.1.0")]
+    assert client.create_calls == []
+    log = engine.logs.read_text(op.id)
+    assert "no registry release opencode:0.1.0 found" in log
+
+
+class _DigestClient:
+    """Клиент хранилища для проверки разрешения: digest и закрытие."""
+
+    def __init__(self, digest: str = "sha256:abc") -> None:
+        self.digest = digest
+        self.closed = False
+
+    async def get_manifest_digest(
+        self, image: str, version: str, *, namespace: str | None = None
+    ) -> str | None:
+        del image, version, namespace
+        return self.digest
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+class _ClientFactory:
+    def __init__(self) -> None:
+        self.passwords: list[str | None] = []
+
+    def __call__(self, store: Any, password: str | None, ca_file: Any) -> _DigestClient:
+        del store, ca_file
+        self.passwords.append(password)
+        return _DigestClient()
+
+
+async def test_registry_password_marker_never_leaks(tmp_path: Path) -> None:
+    work_marker = MARKER
+    client = LaunchClient()
+    client.templates = []
+    library = make_library(tmp_path)
+    bound = library.current()
+    bound.write_document(
+        "store",
+        "corp",
+        {
+            "schema": 1,
+            "title": "Corp Nexus",
+            "kind": "oci",
+            "endpoint": "nexus.corp.local:8443",
+            "namespace": "sbx",
+            "auth": {"method": "credentials", "username": "deploy"},
+        },
+        None,
+    )
+    data_dir = tmp_path / "data"
+    publications = PublicationStore(data_dir)
+    publications.record(
+        Publication(
+            library=bound.id,
+            store="corp",
+            image="opencode",
+            version="0.1.0",
+            title="OpenCode",
+            reference="nexus.corp.local:8443/sbx/opencode:0.1.0",
+            digest="sha256:abc",
+            size=1,
+            published_at=utcnow(),
+            source_hash="source",
+        )
+    )
+    credentials = FakeCredentials()
+    credentials.data[registry_password_key("corp")] = work_marker
+    factory = _ClientFactory()
+    resolver = DefaultRegistryReleaseResolver(
+        publications=publications,
+        launches=LaunchRecordStore(data_dir),
+        credentials=credentials.as_store(),
+        client_factory=factory,
+    )
+    raw = (
+        f'error: pull failed for image "nexus.corp.local:8443/sbx/opencode:0.1.0"\n{work_marker}\n'
+    )
+    client.create_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["create"], "exitCode": 1},
+        "create sandbox: sbx exited with code 1",
+        raw=raw,
+        exit_code=1,
+    )
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=library,
+        transport=mock_transport(),
+        registry_releases=resolver,
+    )
+    store.create(make_profile(name="opencode-sbx", primary=None))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.registry_unavailable"
+    assert factory.passwords == [work_marker]
+    assert ("get", registry_password_key("corp")) in credentials.calls
+    assert work_marker not in engine.logs.read_text(op.id)
+    assert work_marker not in done.model_dump_json(by_alias=True)
+    for path in (tmp_path / "ops").rglob("*"):
+        if path.is_file():
+            assert work_marker not in path.read_text(encoding="utf-8", errors="replace")
+    assert engine.scrubber.contains_registered(work_marker) is False

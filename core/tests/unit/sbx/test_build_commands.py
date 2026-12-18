@@ -73,6 +73,18 @@ def test_arg_builders_are_stable() -> None:
         "never",
         "shell",
     ]
+    assert create_from_template_args(
+        "sbx-export", "nexus.corp.local:8443/sbx/demo:1.0.0", template_pull="always"
+    ) == [
+        "create",
+        "--name",
+        "sbx-export",
+        "--template",
+        "nexus.corp.local:8443/sbx/demo:1.0.0",
+        "--pull",
+        "always",
+        "shell",
+    ]
     assert template_remove_args("docker.io/library/demo:1.0.0") == [
         "template",
         "rm",

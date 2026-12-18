@@ -24,6 +24,7 @@ from sbx_studio.library.models import Store
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
+from sbx_studio.registry.launches import LaunchRecordStore
 from sbx_studio.registry.operations import RegistryOperations, StoreClientFactory
 from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.registry.stores import StoreService
@@ -47,6 +48,7 @@ def build_stores_part(
     engine: OperationEngine | None = None,
     data_dir: Path | None = None,
     publications: PublicationStore | None = None,
+    launches: LaunchRecordStore | None = None,
     credential_present: Callable[[Store], bool | None] | None = None,
     credentials: CredentialStore | None = None,
     secrets_provider: Callable[[], SecretsApi | None] | None = None,
@@ -75,6 +77,7 @@ def build_stores_part(
         secrets_provider=secrets_provider,
         scrubber=scrubber,
         publications=resolved_publications,
+        launches=launches,
     )
     operations: RegistryOperations | None = None
     if engine is not None and resolved_publications is not None:

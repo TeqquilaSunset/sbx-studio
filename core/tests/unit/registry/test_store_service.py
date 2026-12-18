@@ -15,6 +15,7 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.platform.credentials import registry_password_key
+from sbx_studio.registry.launches import LaunchRecord, LaunchRecordStore
 from sbx_studio.registry.publications import Publication, PublicationStore
 from sbx_studio.registry.stores import StoreService, StoreSummary
 from sbx_studio.sbx.commands.secrets import RegistrySecretSpec, SecretsApi
@@ -331,7 +332,8 @@ def test_publication_count_and_delete_removes_store_records(tmp_path: Path) -> N
     """publicationCount считается по текущей библиотеке; удаление чистит записи."""
     data_dir = tmp_path / "data"
     publications = PublicationStore(data_dir)
-    service, library = _setup(tmp_path, publications=publications)
+    launches = LaunchRecordStore(data_dir)
+    service, library = _setup(tmp_path, publications=publications, launches=launches)
     service.write_store("corp", oci_document(auth={"method": "anonymous"}), None)
     service.write_store("tars", file_document(), None)
     bound = library.current()
@@ -356,6 +358,17 @@ def test_publication_count_and_delete_removes_store_records(tmp_path: Path) -> N
                 source_hash="b" * 64,
             )
         )
+        if store == "corp":
+            launches.record(
+                LaunchRecord(
+                    library=lib,
+                    store=store,
+                    image="opencode",
+                    version=version,
+                    reference=f"nexus.corp.local:8443/sbx/opencode:{version}",
+                    digest="sha256:" + "a" * 64,
+                )
+            )
 
     counts = {item.id: item.publication_count for item in service.list_stores()}
     assert counts == {"corp": 2, "tars": 1}
@@ -369,6 +382,10 @@ def test_publication_count_and_delete_removes_store_records(tmp_path: Path) -> N
     ] == [("tars", "1.0.0")]
     other = publications.list_records(library_id="lib-other")
     assert [(item.store, item.version) for item in other] == [("corp", "0.3.0")]
+    assert launches.list_records(library_id=bound.id) == []
+    assert [
+        (item.store, item.version) for item in launches.list_records(library_id="lib-other")
+    ] == [("corp", "0.3.0")]
 
 
 # --- учётные данные хранилищ (T-3.1.2, FR-REG-02, FR-SEC-09) ----------------

@@ -274,10 +274,11 @@ class StubClient:
         sandbox: str,
         reference: str,
         *,
+        template_pull: str = "never",
         env_extra: dict[str, str] | None = None,
         on_output: OutputCallback | None = None,
     ) -> None:
-        del env_extra, on_output
+        del template_pull, env_extra, on_output
         self.create_from_template_calls.append((sandbox, reference))
         self.events.append("create_from_template")
         if self.create_from_template_error is not None:

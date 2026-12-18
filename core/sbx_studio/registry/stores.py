@@ -45,6 +45,7 @@ from sbx_studio.library.service import Library, LibraryDocument, LibraryService
 from sbx_studio.library.validate import validate_document
 from sbx_studio.library.yaml_io import new_map, to_plain
 from sbx_studio.platform.credentials import CredentialStore, registry_password_key
+from sbx_studio.registry.launches import LaunchRecordStore
 from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.sbx.commands.secrets import RegistrySecretSpec, SecretsApi
 from sbx_studio.shared.models import CamelModel
@@ -83,6 +84,7 @@ class StoreService:
         secrets_provider: Callable[[], SecretsApi | None] | None = None,
         scrubber: SecretScrubber | None = None,
         publications: PublicationStore | None = None,
+        launches: LaunchRecordStore | None = None,
     ) -> None:
         self._library = library
         self._credential_present = credential_present
@@ -90,6 +92,7 @@ class StoreService:
         self._secrets_provider = secrets_provider
         self._scrubber = scrubber
         self._publications = publications
+        self._launches = launches
 
     @property
     def library(self) -> LibraryService:
@@ -246,6 +249,8 @@ class StoreService:
             raise
         if self._publications is not None:
             self._publications.remove_store(name, library_id=bound.id)
+        if self._launches is not None:
+            self._launches.remove_store(name, library_id=bound.id)
 
     # --- учётные данные ------------------------------------------------------
 

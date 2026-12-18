@@ -34,6 +34,10 @@ from sbx_studio.profiles.models import (
 )
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
+from sbx_studio.registry.resolution import (
+    RegistryReleaseResolution,
+    RegistryReleaseState,
+)
 from sbx_studio.sandboxes.terminal import TerminalSession
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import (
@@ -332,6 +336,7 @@ class LaunchClient:
         name: str,
         *,
         template: str | None,
+        template_pull: str = "never",
         agent: str = "shell",
         workspaces: Sequence[str] = (),
         env: Mapping[str, str] | None = None,
@@ -345,6 +350,7 @@ class LaunchClient:
             {
                 "name": name,
                 "template": template,
+                "template_pull": template_pull,
                 "agent": agent,
                 "workspaces": list(workspaces),
                 "env": dict(env or {}),
@@ -459,6 +465,63 @@ class LaunchClient:
         return 0
 
 
+class FakeRegistryReleases:
+    """Порт поиска реестрового выпуска: заранее заданный исход и запись вызовов."""
+
+    def __init__(
+        self,
+        resolution: RegistryReleaseResolution | None = None,
+        *,
+        error: Exception | None = None,
+    ) -> None:
+        self.resolution = resolution
+        self.error = error
+        self.calls: list[tuple[str, str, str]] = []
+
+    async def resolve(
+        self,
+        library: Any,
+        image: str,
+        version: str,
+        *,
+        register_secret: Callable[[str], None] | None = None,
+    ) -> RegistryReleaseResolution | None:
+        del register_secret
+        self.calls.append((library.id, image, version))
+        if self.error is not None:
+            raise self.error
+        return self.resolution
+
+
+def registry_resolution(
+    state: RegistryReleaseState = RegistryReleaseState.READY,
+    *,
+    store: str = "corp",
+    store_title: str = "Corp Nexus",
+    image: str = "opencode",
+    version: str = "0.1.0",
+    reference: str = "nexus.corp.local:8443/sbx/opencode:0.1.0",
+    digest: str | None = "sha256:abc",
+    expected_digest: str | None = "sha256:abc",
+    actual_digest: str | None = "sha256:abc",
+    source: Any = "publication",
+    reason: str | None = None,
+) -> RegistryReleaseResolution:
+    return RegistryReleaseResolution(
+        state=state,
+        store=store,
+        store_title=store_title,
+        image=image,
+        version=version,
+        reference=reference,
+        digest=digest,
+        expected_digest=expected_digest,
+        actual_digest=actual_digest,
+        source=source,
+        reason=reason,
+    )
+
+
 def make_profile(
     profile_id: str = "demo",
     *,
@@ -516,6 +579,7 @@ def make_service(
     opener: Callable[[str], object] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     terminal_opener: Callable[[str, TerminalSession], TerminalWindow] | None = None,
+    registry_releases: Any = None,
 ) -> tuple[LaunchService, OperationEngine, ProfileService, ProfileStore]:
     engine = make_engine(tmp_path)
     store = ProfileStore(tmp_path / "data")
@@ -534,6 +598,7 @@ def make_service(
         opener=opener if opener is not None else (lambda _url: True),
         transport=transport,
         terminal_opener=terminal_opener,
+        registry_releases=registry_releases,
     )
     return service, engine, profiles, store
 
