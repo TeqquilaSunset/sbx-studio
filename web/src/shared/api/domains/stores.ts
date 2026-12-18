@@ -781,7 +781,7 @@ function checkSpec(store: StoreSummary): MockOperationSpec {
   ]
   return {
     type: 'store.check',
-    title: { code: 'op.store.check', params: {} },
+    title: { code: 'op.store.check', params: { store: store.title } },
     object: store.id,
     queueClass: `store:${store.id}`,
     steps,
@@ -866,7 +866,10 @@ function fetchSpec(
   ].map((id) => ({ id, title: `step.store.fetch.${id}` }))
   return {
     type: 'store.fetch',
-    title: { code: 'op.store.fetch', params: { image, version } },
+    title: {
+      code: 'op.store.fetch',
+      params: { store: store.title, image, version },
+    },
     object: `${image}:${version}`,
     queueClass: `store:${store.id}`,
     steps,
@@ -892,7 +895,10 @@ function publishSpec(
   ].map((id) => ({ id, title: `step.store.publish.${id}` }))
   return {
     type: 'store.publish',
-    title: { code: 'op.store.publish', params: { image, version } },
+    title: {
+      code: 'op.store.publish',
+      params: { store: store.title, image, version },
+    },
     object: `${image}:${version}`,
     queueClass: `store:${store.id}`,
     steps,
