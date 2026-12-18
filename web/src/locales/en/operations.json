@@ -246,6 +246,7 @@
   "op.profile.launch": "Launching profile “{{title}}”",
   "step.launch.check": "Checking the profile",
   "step.launch.template": "Importing the template from the tarball",
+  "step.launch.template_registry": "Pulling template {{reference}} from store {{store}}",
   "step.launch.sandbox": "Sandbox",
   "step.launch.link": "Linking the workspace",
   "step.launch.rules": "Network rules",
