@@ -161,6 +161,8 @@
 
 **Экспортированный тар шаблона** (`sbx template save --output`) — образ в формате OCI layout: `oci-layout`, `index.json`, `manifest.json`, `blobs/`.
 
+**Сборка кита v3 в OCI-layout тар (`docker buildx build`)** — подтверждено CH-25: `docker buildx build --builder <имя> <каталог кита> -f kit.yaml -t <тег> --output type=oci,dest=<тар>` на сборщике с драйвером `docker-container`. Приложение не передаёт `--push`: собранный образ отправляет собственный клиент OCI Distribution (`registry/oci.py`). **Реестровый выпуск** — песочница создаётся командой `sbx create --name ИМЯ --template <полная ссылка> --pull always shell`: для ссылки реестра приложение передаёт `--pull always`, для локального шаблона — `--pull never`.
+
 **Сборка кита (`sbx create --name ИМЯ <каталог кита>`, текст)** — строки хода: `KITS … building…` в первую секунду; `built (5m27s)` с тегом кита `sbx-kit-src:kit-<хеш>`; при сборке из кеша — `✓ assembled kit image ready (cached)`; последняя строка — `Created sandbox ИМЯ`. Готовый кит попадает в `template ls --format json` двумя записями с одним digest: `docker.io/library/sbx-kit-src` с тегом `kit-<хеш>` и `docker.io/library/sandbox-kit-assembled` с тегом `<хеш>`; тот же digest возвращает `image_digest` в `sbx inspect`. При сборке из кеша новых записей в списке не появляется.
 
 **Сценарий проверок образа (`checks.sh` в корне каталога кита)** — по строке на проверку: `check-result <идентификатор> <pass|fail|skip> <деталь>`; итоговой строки нет, код выхода всегда 0, в том числе при `fail`.
@@ -183,8 +185,8 @@
 | Нативные дополнительные папки с путём внутри песочницы и `ro` | Работают: `C:/папка:/home/agent/extra`, `C:/папка:/home/agent/ref:ro`; запись в `ro` отклоняется |
 | Переменные, заданные при создании, видны в `sbx exec` | Да |
 | Разовая переменная команды | Флаги ставятся до имени песочницы: `sbx exec -e К=З ИМЯ -- …` |
-| Загрузка шаблона из реестра | `sbx` сам загружает шаблон при создании песочницы: `sbx run --template <полная ссылка>`, `--pull always\|missing\|never`; для приватных реестров нужны ключи `sbx secret set --registry`. Подробно — `11-registries.md`, раздел 11.2 |
-| Публикация китов | `sbx kit push`, `pull`, `pack` — только киты v1 и v2; киты v3 — через Docker Buildx |
+| Загрузка шаблона из реестра | `sbx` сам загружает шаблон при создании песочницы: `sbx run --template <полная ссылка>`, `--pull always\|missing\|never`; для приватных реестров нужны ключи `sbx secret set --registry`. Приложение создаёт песочницу реестрового выпуска `sbx create --name ИМЯ --template <ссылка> --pull always shell` и само проверяет доступность и digest (`11-registries.md`, 11.6 R-4). Подробно — `11-registries.md`, раздел 11.2 |
+| Публикация китов | `sbx kit push`, `pull`, `pack` — только киты v1 и v2; киты v3 — через Docker Buildx: `docker buildx build --builder <имя> <каталог кита> -f kit.yaml -t <тег> --output type=oci,dest=<тар>` (CH-25), отправка — собственным OCI-клиентом |
 | Файл `/etc/sandbox-persistent.sh` | Подключается через `BASH_ENV`: любая оболочка bash через `sbx exec` выполняет хук автостарта |
 | Кик сервера без исключения прокси для адреса привязки | Около 120 с ожидания, затем сообщение о занятом порту, хотя сервер работает; поток отсечённых обращений `0.0.0.0:4096` — 9611 за 5 минут |
 | Тот же кик с `NO_PROXY` и `no_proxy`, включающими `0.0.0.0` | 5,5 с от старта кика до ответа 200 на хосте; новых отсечённых нет. Повтор 15.12.2026 (CH-08, шаблон `dotnet10-kit:1.0.0`, три новых песочницы): сервер поднимает хук `/etc/sandbox-persistent.sh` при первом `bash -lc`, ответ 200 — через 0,55–0,78 с, новых отсечённых нет |
