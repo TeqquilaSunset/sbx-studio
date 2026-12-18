@@ -7,10 +7,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -32,6 +34,10 @@ BUILDER_NAME = "sbx-studio"
 BUILDER_DRIVER = "docker-container"
 #: Первая загрузка образа BuildKit (~250 МБ) может идти долго.
 BOOTSTRAP_TIMEOUT_S = 15 * 60.0
+#: Сборка OCI-layout образа кита v3 через Buildx может идти долго (CH-25).
+KIT_BUILD_TIMEOUT_S = 60 * 60.0
+#: Как часто поток-наблюдатель проверяет отмену сборки кита.
+BUILD_CANCEL_POLL_S = 0.2
 #: Фрагмент вывода в параметрах ошибки — не длиннее этого числа символов.
 MAX_OUTPUT_FRAGMENT = 200
 
@@ -251,6 +257,128 @@ class BuilderManager:
             error=None,
         )
 
+    def build_kit_oci(
+        self,
+        kit_dir: Path,
+        tag: str,
+        dest: Path,
+        *,
+        on_output: OutputCallback | None = None,
+        timeout: float | None = KIT_BUILD_TIMEOUT_S,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> Path:
+        """Собирает каталог кита v3 в OCI-layout тар через собственный сборщик (CH-25).
+
+        Команда: ``docker buildx build --builder <имя> <kit_dir> -f kit.yaml -t <tag>
+        --output type=oci,dest=<dest>``. Перед сборкой сборщик поднимается через
+        ``ensure``; ``is_cancelled`` завершает дерево процесса сборки. Успех — код 0
+        и непустой файл ``dest``; при ошибке, таймауте или отмене файл вывода
+        удаляется. Ошибки — кодами ``builder.*`` без локальных путей и секретов.
+        """
+        state = self.ensure(on_output=on_output)
+        if state.error is not None or not state.running:
+            code = state.error.code if state.error is not None else "builder.bootstrap_failed"
+            params: Params = (
+                dict(state.error.params)
+                if state.error is not None
+                else {"exitCode": None, "reason": "not_running"}
+            )
+            logger.warning("builder %s is not running for kit build", state.name)
+            raise CodeError(
+                ErrorBody(
+                    code=code,
+                    params=params,
+                    technical=f"builder {state.name} is not running",
+                )
+            )
+        if is_cancelled is not None and is_cancelled():
+            raise _build_cancelled()
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.unlink(missing_ok=True)
+        except OSError as error:
+            logger.warning("kit OCI output path is not prepared: %s", type(error).__name__)
+            raise CodeError(
+                ErrorBody(
+                    code="builder.build_failed",
+                    params={"exitCode": None, "reason": "output"},
+                    technical=f"cannot prepare kit OCI output: {type(error).__name__}",
+                )
+            ) from None
+
+        argv = [
+            *self._executable,
+            "buildx",
+            "build",
+            "--builder",
+            self._name,
+            str(kit_dir),
+            "-f",
+            "kit.yaml",
+            "-t",
+            tag,
+            "--output",
+            f"type=oci,dest={dest}",
+        ]
+        succeeded = False
+        try:
+            try:
+                handle = self._runner.start(argv, timeout=timeout, on_output=on_output)
+            except OSError as error:
+                logger.warning("docker buildx build failed to start: %s", type(error).__name__)
+                raise CodeError(
+                    ErrorBody(
+                        code="builder.docker_missing",
+                        params={"reason": type(error).__name__},
+                        technical=f"docker buildx build failed to start: {type(error).__name__}",
+                    )
+                ) from None
+            stop = threading.Event()
+            watcher: threading.Thread | None = None
+            if is_cancelled is not None:
+
+                def watch() -> None:
+                    while True:
+                        if is_cancelled():
+                            handle.cancel()
+                            return
+                        if stop.wait(BUILD_CANCEL_POLL_S):
+                            return
+
+                watcher = threading.Thread(target=watch, daemon=True)
+                watcher.start()
+            try:
+                result = handle.wait()
+            finally:
+                stop.set()
+                if watcher is not None:
+                    watcher.join(timeout=1.0)
+            if not _succeeded(result):
+                raise self._build_error(result)
+            try:
+                size = dest.stat().st_size if dest.is_file() else 0
+            except OSError:
+                size = 0
+            if size <= 0:
+                params = {"exitCode": result.exit_code, "reason": "missing_output"}
+                fragment = self._fragment(result)
+                if fragment:
+                    params["output"] = fragment
+                logger.warning("docker buildx build produced no kit OCI output")
+                raise CodeError(
+                    ErrorBody(
+                        code="builder.build_failed",
+                        params=params,
+                        technical="docker buildx build produced no kit OCI output",
+                    )
+                )
+            succeeded = True
+            return dest
+        finally:
+            if not succeeded:
+                with contextlib.suppress(OSError):
+                    dest.unlink(missing_ok=True)
+
     def remove(self) -> None:
         """Удаляет сборщик; отсутствие сборщика ошибкой не считается."""
         try:
@@ -445,6 +573,38 @@ class BuilderManager:
         logger.warning("docker buildx inspect failed unexpectedly: exit=%s", result.exit_code)
         return self._unavailable("builder.inspect_failed", {"exitCode": result.exit_code})
 
+    def _build_error(self, result: ProcessResult) -> CodeError:
+        """Ошибка сборки кита: таймаут/отмена — build_failed, канал — daemon_unreachable."""
+        text = _combined(result)
+        params: Params = {"exitCode": result.exit_code}
+        if result.timed_out:
+            code = "builder.build_failed"
+            params["reason"] = "timeout"
+        elif result.cancelled:
+            code = "builder.build_failed"
+            params["reason"] = "cancelled"
+        elif _is_daemon_unreachable(text):
+            code = "builder.daemon_unreachable"
+        else:
+            code = "builder.build_failed"
+            params["reason"] = _classify_failure(result)
+        fragment = self._fragment(result)
+        if fragment:
+            params["output"] = fragment
+        logger.warning(
+            "docker buildx build failed: exit=%s timedOut=%s cancelled=%s",
+            result.exit_code,
+            result.timed_out,
+            result.cancelled,
+        )
+        return CodeError(
+            ErrorBody(
+                code=code,
+                params=params,
+                technical=f"docker buildx build failed: exit={result.exit_code}",
+            )
+        )
+
     def _failure(self, code: str, result: ProcessResult) -> Localized:
         params: Params = {"exitCode": result.exit_code}
         if result.timed_out:
@@ -471,10 +631,22 @@ class BuilderManager:
         return text
 
 
+def _build_cancelled() -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="builder.build_failed",
+            params={"exitCode": None, "reason": "cancelled"},
+            technical="docker buildx build is cancelled before start",
+        )
+    )
+
+
 __all__ = [
     "BOOTSTRAP_TIMEOUT_S",
     "BUILDER_DRIVER",
     "BUILDER_NAME",
+    "BUILD_CANCEL_POLL_S",
+    "KIT_BUILD_TIMEOUT_S",
     "MAX_OUTPUT_FRAGMENT",
     "BuilderManager",
     "BuilderState",
