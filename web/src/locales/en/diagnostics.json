@@ -134,6 +134,12 @@
   "health.action.open_sandboxes": "Open sandboxes",
   "health.action.open_approvals": "Open",
   "health.action.open_certificates": "Open certificates",
+  "health.detail.stores_ok": "Stores are connected: {{count}}",
+  "health.detail.stores_none": "No image stores are connected",
+  "health.detail.stores_credentials_missing": "Credentials are missing: {{stores}}",
+  "health.detail.stores_credentials_unknown": "Store credentials state is unknown ({{count}})",
+  "health.detail.stores_failed": "Could not read the store list",
+  "health.problem.stores_credentials": "Stores have no credentials: {{stores}} — open the stores and save the key",
   "health.action.open_stores": "Open stores",
   "daemonLog": {
     "title": "Daemon log",

@@ -42,7 +42,7 @@ from sbx_studio.app.demo import (
     demo_sbx_api,
     ensure_demo_library,
 )
-from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
+from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of, store_health
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.environment_part import build_environment_part
 from sbx_studio.app.image_actions_part import build_image_actions_part
@@ -495,6 +495,7 @@ def compose(
         publish=bridge.publish,
         approvals=lambda: [],
         sandboxes_busy=sandbox_ops_busy,
+        stores=lambda: store_health(stores.service.list_stores()),
     )
 
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).

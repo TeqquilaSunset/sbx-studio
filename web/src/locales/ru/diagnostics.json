@@ -134,6 +134,12 @@
   "health.action.open_sandboxes": "Открыть песочницы",
   "health.action.open_approvals": "Открыть",
   "health.action.open_certificates": "Открыть сертификаты",
+  "health.detail.stores_ok": "Хранилища подключены: {{count}}",
+  "health.detail.stores_none": "Хранилища образов не подключены",
+  "health.detail.stores_credentials_missing": "Не заданы учётные данные: {{stores}}",
+  "health.detail.stores_credentials_unknown": "Состояние учётных данных хранилищ неизвестно ({{count}})",
+  "health.detail.stores_failed": "Не удалось прочитать список хранилищ",
+  "health.problem.stores_credentials": "У хранилищ не заданы учётные данные: {{stores}} — откройте хранилища и сохраните ключ",
   "health.action.open_stores": "Открыть хранилища",
   "daemonLog": {
     "title": "Журнал демона",
