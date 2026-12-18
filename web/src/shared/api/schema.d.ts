@@ -2148,6 +2148,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Stores */
+        get: operations["list_stores_api_v1_stores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{store_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Store */
+        get: operations["read_store_api_v1_stores__store_id__get"];
+        /** Write Store */
+        put: operations["write_store_api_v1_stores__store_id__put"];
+        post?: never;
+        /** Delete Store */
+        delete: operations["delete_store_api_v1_stores__store_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts": {
         parameters: {
             query?: never;
@@ -4617,6 +4653,78 @@ export interface components {
          * @enum {string}
          */
         StepStatus: "pending" | "running" | "succeeded" | "failed" | "skipped";
+        /**
+         * StoreAuth
+         * @description Способ входа в хранилище; значение ключа не хранится (5.9).
+         */
+        StoreAuth: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "credentials" | "anonymous";
+            /** Username */
+            username?: string | null;
+        };
+        /**
+         * StoreFile
+         * @description Файловое хранилище (5.9).
+         */
+        StoreFile: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "nexus-raw" | "s3" | "webdav" | "http" | "github-release";
+            /** Repository */
+            repository: string;
+        };
+        /**
+         * StorePutRequest
+         * @description Тело PUT: документ формы и хеш файла, на котором основана правка.
+         */
+        StorePutRequest: {
+            /** Document */
+            document: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Basehash */
+            baseHash?: string | null;
+        };
+        /**
+         * StoreSummary
+         * @description Хранилище в списке: поля документа, хеш основы и состояние подключения.
+         */
+        StoreSummary: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "oci" | "file";
+            /** Endpoint */
+            endpoint: string;
+            /** Namespace */
+            namespace: string;
+            auth: components["schemas"]["StoreAuth"];
+            /** Basehash */
+            baseHash: string;
+            /** Pathprefix */
+            pathPrefix?: string | null;
+            /** Ca */
+            ca?: string | null;
+            file?: components["schemas"]["StoreFile"] | null;
+            /**
+             * Publicationcount
+             * @default 0
+             */
+            publicationCount: number;
+            /** Credentialpresent */
+            credentialPresent?: boolean | null;
+        };
         /**
          * SystemStatus
          * @description Состояние ядра для каркаса интерфейса (FR-APP-04).
@@ -9077,6 +9185,121 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Operation"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stores_api_v1_stores_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreSummary"][];
+                };
+            };
+        };
+    };
+    read_store_api_v1_stores__store_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_store_api_v1_stores__store_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorePutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_store_api_v1_stores__store_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
