@@ -6,15 +6,17 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import httpx
 import pytest
 
+from sbx_studio.app.composition import _build_repeat_registry
 from sbx_studio.distribution import github as github_module
 from sbx_studio.distribution.service import DistributionService
 from sbx_studio.ops.engine import OperationContext
-from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.ops.models import Operation, OperationStatus, StepStatus
 from sbx_studio.platform.processes import ProcessResult, ProcessRunner
 from sbx_studio.shared.problems import CodeError
 
@@ -52,10 +54,12 @@ class FakeRunner:
         self.token_out = token_out
         self.token_err = token_err
         self.calls: list[list[str]] = []
+        self.call_kwargs: list[dict[str, object]] = []
 
-    def run(self, args: Sequence[str], **_kwargs: object) -> ProcessResult:
+    def run(self, args: Sequence[str], **kwargs: object) -> ProcessResult:
         command = list(args)
         self.calls.append(command)
+        self.call_kwargs.append(dict(kwargs))
         if command == ["gh", "auth", "status"]:
             return ProcessResult(
                 exit_code=self.status_exit,
@@ -109,9 +113,13 @@ class ReleaseApi:
         *,
         existing: dict[str, Any] | None = None,
         upload_size_delta: int = 0,
+        upload_status: int = 201,
+        upload_body: str = "upload failed",
         cancel_hook: Callable[[int, str], None] | None = None,
         create_status: int = 201,
         create_body: str = "",
+        publish_status: int = 200,
+        publish_body: str = "publish failed",
         verify_size_delta: int = 0,
         verify_draft: bool = False,
     ) -> None:
@@ -123,8 +131,12 @@ class ReleaseApi:
         self.deleted: list[str] = []
         self.cancel_hook = cancel_hook
         self.upload_size_delta = upload_size_delta
+        self.upload_status = upload_status
+        self.upload_body = upload_body
         self.create_status = create_status
         self.create_body = create_body
+        self.publish_status = publish_status
+        self.publish_body = publish_body
         self.verify_size_delta = verify_size_delta
         self.verify_draft = verify_draft
         self._next_id = 100
@@ -148,6 +160,8 @@ class ReleaseApi:
                 if self.cancel_hook is not None:
                     self.cancel_hook(index, name)
             data = b"".join(chunks)
+            if not 200 <= self.upload_status < 300:
+                return httpx.Response(self.upload_status, text=self.upload_body)
             self.uploads[name] = data
             asset_release_id = path.rsplit("/", 2)[-2]
             asset = {"name": name, "size": len(data) + self.upload_size_delta}
@@ -182,7 +196,8 @@ class ReleaseApi:
                 "name": str(body.get("name", "")),
                 "body": str(body.get("body", "")),
                 "draft": bool(body.get("draft", False)),
-                "html_url": f"https://github.com/owner/repo/releases/tag/{tag}",
+                # Ссылка черновика у GitHub — `untagged-…`, после публикации — `tag/…`.
+                "html_url": f"https://github.com/owner/repo/releases/untagged-{new_id}",
             }
             self.releases[tag] = release
             self.by_id[str(new_id)] = release
@@ -193,8 +208,14 @@ class ReleaseApi:
             release = self.by_id.get(release_id)
             if release is None:
                 return httpx.Response(404, json={"message": "Not Found"})
+            if not 200 <= self.publish_status < 300:
+                return httpx.Response(self.publish_status, text=self.publish_body)
             body = json.loads(data.decode("utf-8") or "{}")
             release["draft"] = bool(body.get("draft", release.get("draft", False)))
+            if not release["draft"]:
+                release["html_url"] = (
+                    f"https://github.com/owner/repo/releases/tag/{release['tag_name']}"
+                )
             return httpx.Response(200, json=release)
         if method == "DELETE" and "/releases/" in path:
             release_id = path.rsplit("/", 1)[1]
@@ -202,7 +223,9 @@ class ReleaseApi:
             if release is None:
                 return httpx.Response(404, json={"message": "Not Found"})
             self.deleted.append(release_id)
-            self.releases.pop(str(release.get("tag_name")), None)
+            tag = str(release.get("tag_name"))
+            if str(self.releases.get(tag, {}).get("id")) == release_id:
+                self.releases.pop(tag, None)
             self.assets.pop(release_id, None)
             return httpx.Response(204)
         raise AssertionError(f"unexpected GitHub API call: {method} {path}")
@@ -399,21 +422,23 @@ async def test_publish_existing_tag_without_replace_fails(
     assert_token_scrubbed(service, operation.id, tmp_path)
 
 
-async def test_publish_existing_tag_with_replace_deletes_old_release(
+def existing_release() -> dict[str, Any]:
+    return {
+        "id": 7,
+        "tag_name": "v1.0.0",
+        "name": "Old",
+        "body": "",
+        "draft": False,
+        "html_url": "https://github.com/owner/repo/releases/tag/v1.0.0",
+    }
+
+
+async def test_publish_existing_tag_with_replace_creates_draft_uploads_then_deletes_old(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     service = make_publish_service(tmp_path, FakeRunner())
     tar = write_tar(service)
-    api = ReleaseApi(
-        existing={
-            "id": 7,
-            "tag_name": "v1.0.0",
-            "name": "Old",
-            "body": "",
-            "draft": False,
-            "html_url": "https://github.com/owner/repo/releases/tag/v1.0.0",
-        }
-    )
+    api = ReleaseApi(existing=existing_release())
     install_http(monkeypatch, api)
 
     operation = service.submit_publish(
@@ -426,18 +451,152 @@ async def test_publish_existing_tag_with_replace_deletes_old_release(
     final = await service.engine.wait_terminal(operation.id)
 
     assert final.status is OperationStatus.SUCCEEDED, final.error
+    assert final.params == {
+        "names": [tar.name],
+        "repository": "owner/repo",
+        "tag": "v1.0.0",
+        "title": "",
+        "notes": "",
+    }
+    assert "replace" not in final.params and "confirmed_tag" not in final.params
     assert api.deleted == ["7"]
     methods = [(request.method, request.url.path) for request in api.requests]
-    delete_index = next(index for index, item in enumerate(methods) if item[0] == "DELETE")
     create_index = next(
         index
         for index, item in enumerate(methods)
         if item[0] == "POST" and item[1].endswith("/releases")
     )
-    assert delete_index < create_index
+    upload_index = next(
+        index
+        for index, item in enumerate(methods)
+        if item[0] == "POST" and item[1].endswith("/assets")
+    )
+    delete_index = next(index for index, item in enumerate(methods) if item[0] == "DELETE")
+    patch_index = next(index for index, item in enumerate(methods) if item[0] == "PATCH")
+    assert create_index < upload_index < delete_index < patch_index
     assert methods[delete_index] == ("DELETE", "/repos/owner/repo/releases/7")
+    # Ссылка берётся из ответа публикации, а не из черновика (`untagged-…`).
+    verify_step = next(step for step in final.steps if step.id == "verify")
+    assert verify_step.detail == {
+        "htmlUrl": "https://github.com/owner/repo/releases/tag/v1.0.0",
+        "assets": 1,
+    }
     log = service.engine.logs.read_text(operation.id)
     assert "deleted existing release 7 for tag v1.0.0" in log
+    assert "untagged-" not in log
+    assert_token_scrubbed(service, operation.id, tmp_path)
+
+
+async def test_publish_replace_upload_failure_keeps_old_release_and_deletes_draft(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = make_publish_service(tmp_path, FakeRunner())
+    tar = write_tar(service)
+    api = ReleaseApi(existing=existing_release(), upload_status=500, upload_body="upload boom")
+    install_http(monkeypatch, api)
+
+    operation = service.submit_publish(
+        names=[tar.name],
+        repository="owner/repo",
+        tag="v1.0.0",
+        replace=True,
+        confirmed_tag="v1.0.0",
+    )
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "release.request_failed"
+    assert final.error.params == {"operation": "upload_asset", "status": 500}
+    # Старый релиз на месте, черновик удалён.
+    assert "7" in api.by_id
+    assert api.deleted == ["100"]
+    assert not any(request.method == "PATCH" for request in api.requests)
+    log = service.engine.logs.read_text(operation.id)
+    assert "deleted existing release 7" not in log
+    assert_token_scrubbed(service, operation.id, tmp_path)
+
+
+async def test_publish_replace_publish_failure_after_delete_keeps_draft(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = make_publish_service(tmp_path, FakeRunner())
+    tar = write_tar(service)
+    api = ReleaseApi(existing=existing_release(), publish_status=500, publish_body="publish boom")
+    install_http(monkeypatch, api)
+
+    operation = service.submit_publish(
+        names=[tar.name],
+        repository="owner/repo",
+        tag="v1.0.0",
+        replace=True,
+        confirmed_tag="v1.0.0",
+    )
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "release.request_failed"
+    assert final.error.params == {"operation": "publish_release", "status": 500}
+    # Старый релиз удалён, черновик с загруженными ресурсами оставлен.
+    assert api.deleted == ["7"]
+    assert "7" not in api.by_id
+    assert "100" in api.by_id
+    assert api.assets["100"]
+    delete_requests = [request for request in api.requests if request.method == "DELETE"]
+    assert [request.url.path for request in delete_requests] == ["/repos/owner/repo/releases/7"]
+    log = service.engine.logs.read_text(operation.id)
+    assert "deleted existing release 7 for tag v1.0.0" in log
+    assert "draft release 100 with uploaded assets was left" in log
+    assert_token_scrubbed(service, operation.id, tmp_path)
+
+
+async def test_repeat_publish_does_not_repeat_replace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = make_publish_service(tmp_path, FakeRunner())
+    tar = write_tar(service)
+    api = ReleaseApi(existing=existing_release())
+    install_http(monkeypatch, api)
+
+    operation = service.submit_publish(
+        names=[tar.name],
+        repository="owner/repo",
+        tag="v1.0.0",
+        title="Release",
+        notes="Notes",
+        replace=True,
+        confirmed_tag="v1.0.0",
+    )
+    final = await service.engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.SUCCEEDED, final.error
+    assert api.deleted == ["7"]
+
+    registry = _build_repeat_registry(
+        render=cast(Any, SimpleNamespace()),
+        pipeline=cast(Any, SimpleNamespace()),
+        distribution=service,
+        sandboxes=cast(Any, SimpleNamespace()),
+        launch=cast(Any, SimpleNamespace()),
+        certificates=cast(Any, SimpleNamespace()),
+    )
+    repeated = cast(Operation, registry.repeat(final))
+    assert repeated.type == "dist.publish"
+    assert repeated.params == final.params
+    repeat_final = await service.engine.wait_terminal(repeated.id)
+
+    assert repeat_final.status is OperationStatus.FAILED
+    assert repeat_final.error is not None
+    assert repeat_final.error.code == "release.tag_exists"
+    # Повтор не удаляет уже опубликованный после замены релиз.
+    assert api.deleted == ["7"]
+    assert "100" in api.by_id
+    new_deletes = [
+        request
+        for request in api.requests
+        if request.method == "DELETE" and request.url.path.endswith("/100")
+    ]
+    assert new_deletes == []
     assert_token_scrubbed(service, operation.id, tmp_path)
 
 
@@ -701,10 +860,12 @@ def test_gh_helpers_parse_status_and_token() -> None:
     assert "line two" in tail
     assert github_module.parse_account(tail) == "tester"
     assert runner.calls == [["gh", "auth", "status"]]
+    assert runner.call_kwargs[0].get("raw_stdout", False) is False
 
     token_runner = FakeRunner(token_out="gho_abc123\n")
     assert github_module.gh_token(cast(ProcessRunner, token_runner)) == "gho_abc123"
     assert token_runner.calls == [["gh", "auth", "token"]]
+    assert token_runner.call_kwargs[0]["raw_stdout"] is True
 
     failed = FakeRunner(status_exit=1, status_out="", status_err="no login\n")
     ok_failed, tail_failed = github_module.gh_logged_in(cast(ProcessRunner, failed))
@@ -715,6 +876,23 @@ def test_gh_helpers_parse_status_and_token() -> None:
     with pytest.raises(CodeError) as error:
         github_module.gh_token(cast(ProcessRunner, no_token))
     assert error.value.body.code == "release.gh_not_logged_in"
+
+
+def test_gh_token_error_technical_has_no_raw_stdout() -> None:
+    leaked = "gho_" + "b" * 36
+    runner = FakeRunner(token_exit=1, token_out=leaked + "\n", token_err="not logged in\n")
+    with pytest.raises(CodeError) as error:
+        github_module.gh_token(cast(ProcessRunner, runner))
+    assert error.value.body.code == "release.gh_not_logged_in"
+    assert error.value.body.technical == "not logged in"
+    assert leaked not in (error.value.body.technical or "")
+    assert runner.call_kwargs[0]["raw_stdout"] is True
+
+    silent = FakeRunner(token_exit=1, token_out=leaked + "\n", token_err="")
+    with pytest.raises(CodeError) as error:
+        github_module.gh_token(cast(ProcessRunner, silent))
+    assert error.value.body.code == "release.gh_not_logged_in"
+    assert leaked not in (error.value.body.technical or "")
 
 
 def test_release_status_reports_gh_availability_and_account(

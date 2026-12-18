@@ -239,16 +239,25 @@ def test_copy_tar_must_be_file_in_dist(tmp_path: Path) -> None:
 
 async def test_copy_destination_exists_with_other_checksum(tmp_path: Path) -> None:
     service = make_copy_service(tmp_path)
-    tar, _checksum, _passport = write_release(service)
+    tar, checksum, passport = write_release(service)
+    assert checksum is not None and passport is not None
     destination = tmp_path / "out"
     destination.mkdir()
     existing = destination / tar.name
     existing.write_bytes(b"other-release")
 
-    with pytest.raises(CodeError) as error:
-        service.submit_copy(tar.name, str(destination))
-    assert error.value.body.code == "tar.destination_exists"
-    assert error.value.body.params == {"path": str(existing)}
+    # Конфликт сумм проверяется в операции (шаг check), а не при подаче.
+    operation = service.submit_copy(tar.name, str(destination))
+    final = await service.engine.wait_terminal(operation.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "tar.destination_exists"
+    assert final.error.params == {"path": str(existing)}
+    check_step = next(step for step in final.steps if step.id == "check")
+    assert check_step.status is StepStatus.FAILED
+    # Файл назначения не перезаписан, побочные файлы не скопированы.
+    assert existing.read_bytes() == b"other-release"
+    assert sorted(path.name for path in destination.iterdir()) == [tar.name]
 
     existing.write_bytes(tar.read_bytes())
     operation = service.submit_copy(tar.name, str(destination))
