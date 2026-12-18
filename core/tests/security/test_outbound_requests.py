@@ -51,7 +51,22 @@ PY_PATTERNS = (
     "requests.",
     "aiohttp.",
     "http.get(",
+    "http.post(",
+    "http.put(",
+    "http.patch(",
+    "http.delete(",
+    "http.head(",
+    "http.options(",
+    "http.request(",
+    "http.stream(",
     "client.get(",
+    "client.post(",
+    "client.put(",
+    "client.patch(",
+    "client.delete(",
+    "client.head(",
+    "client.options(",
+    "client.request(",
     "client.stream(",
     "opener.open(",
 )
@@ -263,6 +278,26 @@ def _format_unexpected(items: list[Occurrence]) -> str:
         for item in items
     ]
     return "\n".join(lines)
+
+
+def test_python_patterns_cover_http_verbs_on_client_and_http() -> None:
+    for name in ("client", "http"):
+        for verb in (
+            "get",
+            "post",
+            "put",
+            "patch",
+            "delete",
+            "head",
+            "options",
+            "request",
+            "stream",
+        ):
+            line = f"    await {name}.{verb}(url)"
+            assert _py_hits(line), line
+    # Декораторы роутеров не считаются исходящим запросом.
+    assert _py_hits('    @router.post("/tars/publish")') == ()
+    assert _py_hits('    @router.delete("/builds/{ref}")') == ()
 
 
 def test_core_sources_have_no_unlisted_outbound_constructs() -> None:
