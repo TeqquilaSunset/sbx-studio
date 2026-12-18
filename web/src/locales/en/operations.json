@@ -307,5 +307,10 @@
   "step.skills.import": "Importing skills",
   "step.skills.update": "Updating skills",
   "step.skills.remove": "Removing the skill",
-  "step.skills.verify": "Verifying the skills list"
+  "step.skills.verify": "Verifying the skills list",
+  "op.store.check": "Checking the store connection",
+  "step.store.check.dns": "Checking the store host name",
+  "step.store.check.tls": "Checking the store TLS",
+  "step.store.check.auth": "Checking store authorization",
+  "step.store.check.catalog": "Checking the store catalog"
 }

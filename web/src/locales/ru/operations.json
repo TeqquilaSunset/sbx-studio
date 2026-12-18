@@ -307,5 +307,10 @@
   "step.skills.import": "Импорт навыков",
   "step.skills.update": "Обновление навыков",
   "step.skills.remove": "Удаление навыка",
-  "step.skills.verify": "Проверка списка навыков"
+  "step.skills.verify": "Проверка списка навыков",
+  "op.store.check": "Проверка соединения с хранилищем",
+  "step.store.check.dns": "Проверка имени хранилища",
+  "step.store.check.tls": "Проверка TLS хранилища",
+  "step.store.check.auth": "Проверка авторизации в хранилище",
+  "step.store.check.catalog": "Проверка каталога хранилища"
 }

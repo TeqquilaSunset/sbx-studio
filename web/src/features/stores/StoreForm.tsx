@@ -1,0 +1,715 @@
+// Диалог добавления и правки хранилища (SC-31, T-3.1.11, FR-REG-01…03/10):
+// идентификатор (только при создании), название, вид, адрес, пространство имён,
+// pathPrefix, способ входа с маскированным ключом, сертификат из certs/ и блок
+// файлового хранилища. Ключ передаётся только при заполненном поле; при правке
+// поле пустое — «новый ключ» заменяет сохранённый. Ошибки library.validation_failed
+// подсвечиваются у полей и карточкой; library.file_changed — баннер с
+// перечитыванием; store.secret_invalid / store.credential_failed — карточкой.
+
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { FileWarning } from 'lucide-react'
+
+import { api } from '@/shared/api'
+import type {
+  DocumentEnvelope,
+  ErrorBody,
+  ErrorDetail,
+  StoreAuthMethod,
+  StoreFileType,
+  StoreKind,
+  StoreSummary,
+} from '@/shared/api/contracts'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { issueText } from '@/features/network/issue-text'
+import { LoadingState } from '@/features/shell/states'
+import { Banner } from '@/shared/ui/banner'
+import { Button } from '@/shared/ui/button'
+import { Dialog } from '@/shared/ui/dialog'
+import { Field } from '@/shared/ui/field'
+import { Input } from '@/shared/ui/input'
+import { Select } from '@/shared/ui/select'
+
+import { storesErrorBody } from './error-body'
+import {
+  STORE_FILE_TYPES,
+  buildStoreDocument,
+  emptyStoreForm,
+  isValidStoreId,
+  storeFormFromDocument,
+  type StoreFormState,
+} from './model'
+import { storeKeys } from './use-stores'
+
+const ISSUE_NAMESPACES = ['stores', 'network', 'common']
+
+export interface StoreFormDialogProps {
+  /** Редактируемое хранилище; null — создание нового */
+  store: StoreSummary | null
+  onClose: () => void
+  /** Сохранено: родитель закрывает диалог и показывает уведомление */
+  onSaved: (saved: { id: string; title: string }) => void
+}
+
+export function StoreFormDialog({
+  store,
+  onClose,
+  onSaved,
+}: StoreFormDialogProps) {
+  if (store === null) {
+    return (
+      <StoreFormContent
+        isNew
+        initial={emptyStoreForm()}
+        onClose={onClose}
+        onSaved={onSaved}
+      />
+    )
+  }
+  return (
+    <StoreEditLoader
+      key={store.id}
+      store={store}
+      onClose={onClose}
+      onSaved={onSaved}
+    />
+  )
+}
+
+function StoreEditLoader({
+  store,
+  onClose,
+  onSaved,
+}: {
+  store: StoreSummary
+  onClose: () => void
+  onSaved: (saved: { id: string; title: string }) => void
+}) {
+  const { t } = useTranslation(['stores', 'common'])
+  const query = useQuery({
+    queryKey: storeKeys.document(store.id),
+    queryFn: () => api.getStore(store.id),
+  })
+  const title = t('editor.editTitle', { title: store.title || store.id })
+
+  if (query.isPending) {
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title={title}
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={onClose}>
+            {t('common:actions.close')}
+          </Button>
+        }
+      >
+        <LoadingState label={t('editor.loading')} />
+      </Dialog>
+    )
+  }
+
+  if (query.isError) {
+    const error = storesErrorBody(query.error)
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title={title}
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={onClose}>
+            {t('common:actions.close')}
+          </Button>
+        }
+      >
+        <div className="flex flex-col items-start gap-2">
+          <ApiErrorCard
+            title={t('editor.loadFailed')}
+            error={error}
+            namespaces={ISSUE_NAMESPACES}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void query.refetch()}
+          >
+            {t('common:actions.retry')}
+          </Button>
+        </div>
+      </Dialog>
+    )
+  }
+
+  const envelope = query.data
+  return (
+    <StoreFormContent
+      key={`${store.id}:${envelope.hash}`}
+      isNew={false}
+      storeId={store.id}
+      titleFallback={store.title || store.id}
+      initial={storeFormFromDocument(store.id, envelope.document)}
+      initialHash={envelope.hash}
+      onClose={onClose}
+      onSaved={onSaved}
+    />
+  )
+}
+
+interface StoreFormContentProps {
+  isNew: boolean
+  storeId?: string
+  titleFallback?: string
+  initial: StoreFormState
+  initialHash?: string
+  onClose: () => void
+  onSaved: (saved: { id: string; title: string }) => void
+}
+
+function StoreFormContent({
+  isNew,
+  storeId = '',
+  titleFallback = '',
+  initial,
+  initialHash,
+  onClose,
+  onSaved,
+}: StoreFormContentProps) {
+  const { t, i18n } = useTranslation(['stores', 'common'])
+  const queryClient = useQueryClient()
+
+  const [form, setForm] = useState<StoreFormState>(initial)
+  const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<ErrorBody | null>(null)
+  const [fieldIssues, setFieldIssues] = useState<Map<string, ErrorDetail>>(
+    new Map(),
+  )
+  const [fileChanged, setFileChanged] = useState(false)
+  const [reloading, setReloading] = useState(false)
+  const [reloadError, setReloadError] = useState<ErrorBody | null>(null)
+  const [idTaken, setIdTaken] = useState(false)
+
+  const certificatesQuery = useQuery({
+    queryKey: ['certificates', 'list'],
+    queryFn: () => api.listCertificates(),
+    staleTime: 5_000,
+  })
+
+  const touch = () => {
+    setSaveError(null)
+    setFieldIssues(new Map())
+    setReloadError(null)
+  }
+
+  const patch = (changes: Partial<StoreFormState>) => {
+    touch()
+    if (changes.id !== undefined) setIdTaken(false)
+    setForm((previous) => ({ ...previous, ...changes }))
+  }
+
+  const fieldError = (key: string): string | undefined => {
+    const detail = fieldIssues.get(key)
+    return detail ? issueText(i18n, detail, ISSUE_NAMESPACES) : undefined
+  }
+
+  const idTrimmed = form.id.trim()
+  const idClientError = !isNew
+    ? undefined
+    : idTrimmed === ''
+      ? t('editor.idRequired')
+      : !isValidStoreId(idTrimmed)
+        ? t('editor.idInvalid')
+        : idTaken
+          ? t('editor.idTaken', { id: idTrimmed })
+          : undefined
+  const titleClientError =
+    form.title.trim() === ''
+      ? t('editor.titleRequired')
+      : form.title.trim().length > 120
+        ? t('editor.titleTooLong')
+        : undefined
+  const endpointClientError =
+    form.endpoint.trim() === '' ? t('editor.endpointRequired') : undefined
+  const namespaceClientError =
+    form.namespace.trim() === '' ? t('editor.namespaceRequired') : undefined
+  const repositoryClientError =
+    form.kind === 'file' && form.repository.trim() === ''
+      ? t('editor.repositoryRequired')
+      : undefined
+
+  const idError = idClientError ?? (isNew ? fieldError('id') : undefined)
+  const titleError = titleClientError ?? fieldError('title')
+  const endpointError = endpointClientError ?? fieldError('endpoint')
+  const namespaceError = namespaceClientError ?? fieldError('namespace')
+  const repositoryError = repositoryClientError ?? fieldError('file.repository')
+
+  const hasClientErrors = Boolean(
+    idClientError ??
+    titleClientError ??
+    endpointClientError ??
+    namespaceClientError ??
+    repositoryClientError,
+  )
+  const canSubmit = !saving && !reloading && !hasClientErrors
+
+  const knownCertificates = (
+    certificatesQuery.data?.map((certificate) => certificate.name) ?? []
+  ).slice()
+  const caOptions = [
+    ...new Set([
+      ...knownCertificates.sort((left, right) => left.localeCompare(right)),
+      ...(form.ca !== '' && !knownCertificates.includes(form.ca)
+        ? [form.ca]
+        : []),
+    ]),
+  ]
+
+  const handleClose = () => {
+    // Пока сохранение в полёте, диалог не закрывается: ответ не потеряется
+    if (saving || reloading) return
+    onClose()
+  }
+
+  const reload = async () => {
+    if (isNew || storeId === '' || reloading) return
+    setReloading(true)
+    setReloadError(null)
+    try {
+      const envelope: DocumentEnvelope = await api.getStore(storeId)
+      setForm(storeFormFromDocument(storeId, envelope.document))
+      setBaseHash(envelope.hash)
+      setFileChanged(false)
+      setSaveError(null)
+      setFieldIssues(new Map())
+      setIdTaken(false)
+      queryClient.setQueryData(storeKeys.document(storeId), envelope)
+    } catch (error) {
+      setReloadError(storesErrorBody(error))
+    } finally {
+      setReloading(false)
+    }
+  }
+
+  const submit = async () => {
+    if (saving || hasClientErrors) return
+    const finalId = isNew ? idTrimmed : storeId
+    const document = buildStoreDocument(form)
+    const secretValue = form.authMethod === 'credentials' ? form.secret : ''
+    setSaving(true)
+    setSaveError(null)
+    setFieldIssues(new Map())
+    setFileChanged(false)
+    setIdTaken(false)
+    setReloadError(null)
+    try {
+      if (isNew) {
+        const existing = await api.listStores().catch(() => null)
+        if (existing?.some((item) => item.id === finalId)) {
+          setIdTaken(true)
+          setSaving(false)
+          return
+        }
+      }
+      let saved: DocumentEnvelope
+      if (isNew) {
+        saved =
+          secretValue !== ''
+            ? await api.saveStore(finalId, document, undefined, secretValue)
+            : await api.saveStore(finalId, document)
+      } else {
+        saved =
+          secretValue !== ''
+            ? await api.saveStore(finalId, document, baseHash, secretValue)
+            : await api.saveStore(finalId, document, baseHash)
+      }
+      setBaseHash(saved.hash)
+      await queryClient.invalidateQueries({ queryKey: storeKeys.list })
+      await queryClient.invalidateQueries({
+        queryKey: storeKeys.document(finalId),
+      })
+      await queryClient.invalidateQueries({ queryKey: ['library'] })
+      const savedRecord = saved.document as Record<string, unknown>
+      const savedTitle =
+        typeof savedRecord.title === 'string' && savedRecord.title !== ''
+          ? savedRecord.title
+          : document.title
+      onSaved({ id: finalId, title: savedTitle })
+    } catch (error) {
+      const body = storesErrorBody(error)
+      if (body.code === 'library.validation_failed') {
+        const mapped = new Map<string, ErrorDetail>()
+        for (const detail of body.details ?? []) {
+          if (detail.key != null && detail.key !== '') {
+            mapped.set(detail.key, detail)
+          }
+        }
+        setFieldIssues(mapped)
+        setSaveError(body)
+      } else if (body.code === 'library.file_changed') {
+        if (isNew) {
+          setIdTaken(true)
+        } else {
+          setFileChanged(true)
+        }
+      } else {
+        setSaveError(body)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const dialogTitle = isNew
+    ? t('editor.newTitle')
+    : t('editor.editTitle', {
+        title: form.title || titleFallback || storeId,
+      })
+
+  return (
+    <Dialog
+      open
+      onClose={handleClose}
+      title={dialogTitle}
+      size="md"
+      footer={
+        <>
+          <Button variant="secondary" disabled={saving} onClick={handleClose}>
+            {t('editor.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            form="store-form"
+            variant="primary"
+            disabled={!canSubmit}
+            loading={saving}
+          >
+            {t('editor.save')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="store-form"
+        className="flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        {fileChanged ? (
+          <Banner
+            icon={FileWarning}
+            title={t('editor.fileChangedTitle')}
+            description={t('editor.fileChangedText', { id: storeId })}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={reloading}
+                disabled={reloading}
+                onClick={() => void reload()}
+              >
+                {t('editor.reload')}
+              </Button>
+            }
+          />
+        ) : null}
+
+        {reloadError ? (
+          <ApiErrorCard
+            title={t('editor.reloadFailed')}
+            error={reloadError}
+            namespaces={ISSUE_NAMESPACES}
+          />
+        ) : null}
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">
+            {t('editor.section.main')}
+          </h2>
+          <Field
+            label={t('editor.idLabel')}
+            hint={
+              isNew
+                ? t('editor.idHint')
+                : `${t('editor.idReadonlyHint')} ${t('editor.filePath', { id: storeId })}`
+            }
+            error={idError}
+          >
+            <Input
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              value={isNew ? form.id : storeId}
+              disabled={!isNew || saving}
+              aria-invalid={idError ? true : undefined}
+              onChange={(event) => patch({ id: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('editor.titleLabel')}
+            hint={t('editor.titleHint')}
+            error={titleError}
+          >
+            <Input
+              autoComplete="off"
+              maxLength={120}
+              value={form.title}
+              disabled={saving}
+              aria-invalid={titleError ? true : undefined}
+              onChange={(event) => patch({ title: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('editor.kindLabel')}
+            hint={t('editor.kindHint')}
+            error={fieldError('kind')}
+          >
+            <Select
+              value={form.kind}
+              disabled={saving}
+              onChange={(event) =>
+                patch({ kind: event.target.value as StoreKind })
+              }
+            >
+              <option value="oci">{t('kinds.oci')}</option>
+              <option value="file">{t('kinds.file')}</option>
+            </Select>
+          </Field>
+          <Field
+            label={t('editor.endpointLabel')}
+            hint={
+              form.kind === 'file'
+                ? t('editor.endpointHintFile')
+                : t('editor.endpointHintOci')
+            }
+            error={endpointError}
+          >
+            <Input
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={
+                form.kind === 'file'
+                  ? 'https://nexus.corp.local'
+                  : 'nexus.corp.local:8443'
+              }
+              value={form.endpoint}
+              disabled={saving}
+              aria-invalid={endpointError ? true : undefined}
+              onChange={(event) => patch({ endpoint: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('editor.namespaceLabel')}
+            hint={
+              form.kind === 'file'
+                ? t('editor.namespaceHintFile')
+                : t('editor.namespaceHintOci')
+            }
+            error={namespaceError}
+          >
+            <Input
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="sbx"
+              value={form.namespace}
+              disabled={saving}
+              aria-invalid={namespaceError ? true : undefined}
+              onChange={(event) => patch({ namespace: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={t('editor.pathPrefixLabel')}
+            hint={t('editor.pathPrefixHint')}
+            error={fieldError('pathPrefix')}
+          >
+            <Input
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="/repository/sbx-templates"
+              value={form.pathPrefix}
+              disabled={saving}
+              aria-invalid={fieldError('pathPrefix') ? true : undefined}
+              onChange={(event) => patch({ pathPrefix: event.target.value })}
+            />
+          </Field>
+        </section>
+
+        {form.kind === 'file' ? (
+          <section className="flex flex-col gap-3">
+            <h2 className="m-0 text-lg font-medium">
+              {t('editor.fileSection')}
+            </h2>
+            <Field
+              label={t('editor.fileTypeLabel')}
+              hint={t('editor.fileTypeHint')}
+              error={fieldError('file.type')}
+            >
+              <Select
+                value={form.fileType}
+                disabled={saving}
+                onChange={(event) =>
+                  patch({ fileType: event.target.value as StoreFileType })
+                }
+              >
+                {STORE_FILE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {t(`kinds.fileType.${type}`)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              label={t('editor.repositoryLabel')}
+              hint={t('editor.repositoryHint')}
+              error={repositoryError}
+            >
+              <Input
+                mono
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="sbx-images"
+                value={form.repository}
+                disabled={saving}
+                aria-invalid={repositoryError ? true : undefined}
+                onChange={(event) => patch({ repository: event.target.value })}
+              />
+            </Field>
+          </section>
+        ) : null}
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">{t('editor.authSection')}</h2>
+          <Field
+            label={t('editor.authMethodLabel')}
+            hint={t('editor.authMethodHint')}
+            error={fieldError('auth.method')}
+          >
+            <Select
+              value={form.authMethod}
+              disabled={saving}
+              onChange={(event) => {
+                const method = event.target.value as StoreAuthMethod
+                patch({
+                  authMethod: method,
+                  username: method === 'anonymous' ? '' : form.username,
+                  secret: method === 'anonymous' ? '' : form.secret,
+                })
+              }}
+            >
+              <option value="credentials">
+                {t('editor.authMethods.credentials')}
+              </option>
+              <option value="anonymous">
+                {t('editor.authMethods.anonymous')}
+              </option>
+            </Select>
+          </Field>
+          {form.authMethod === 'credentials' ? (
+            <>
+              <Field
+                label={t('editor.usernameLabel')}
+                hint={t('editor.usernameHint')}
+                error={fieldError('auth.username')}
+              >
+                <Input
+                  mono
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={form.username}
+                  disabled={saving}
+                  onChange={(event) => patch({ username: event.target.value })}
+                />
+              </Field>
+              <Field
+                label={
+                  isNew ? t('editor.secretLabel') : t('editor.secretNewLabel')
+                }
+                hint={
+                  isNew ? t('editor.secretHint') : t('editor.secretEditHint')
+                }
+                error={fieldError('secret')}
+              >
+                <Input
+                  type="password"
+                  mono
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  value={form.secret}
+                  disabled={saving}
+                  onChange={(event) => patch({ secret: event.target.value })}
+                />
+              </Field>
+            </>
+          ) : (
+            <p role="note" className="sbx-muted m-0 max-w-[70ch] text-sm">
+              {t('editor.secretAnonymousNote')}
+            </p>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-medium">{t('editor.caSection')}</h2>
+          <Field
+            label={t('editor.caLabel')}
+            hint={
+              certificatesQuery.isPending
+                ? t('editor.caLoading')
+                : certificatesQuery.isError
+                  ? `${t('editor.caLoadFailed')} ${t('editor.caHint')}`
+                  : t('editor.caHint')
+            }
+            error={fieldError('ca')}
+          >
+            {certificatesQuery.isError ? (
+              <Input
+                mono
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="corp-root-ca"
+                value={form.ca}
+                disabled={saving}
+                onChange={(event) => patch({ ca: event.target.value })}
+              />
+            ) : (
+              <Select
+                value={form.ca}
+                disabled={saving || certificatesQuery.isPending}
+                onChange={(event) => patch({ ca: event.target.value })}
+              >
+                <option value="">{t('editor.caNone')}</option>
+                {caOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {knownCertificates.includes(name)
+                      ? name
+                      : t('editor.caMissing', { name })}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </section>
+
+        {saveError ? (
+          <ApiErrorCard
+            title={t('editor.saveFailed')}
+            error={saveError}
+            namespaces={ISSUE_NAMESPACES}
+          />
+        ) : null}
+
+        {hasClientErrors && !saving ? (
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('editor.fixBeforeSave')}
+          </p>
+        ) : null}
+      </form>
+    </Dialog>
+  )
+}
