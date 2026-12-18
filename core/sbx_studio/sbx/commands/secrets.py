@@ -1,14 +1,16 @@
-"""Команды ключей: список, создание и обновление пользовательского ключа (FR-SEC-01/02).
+"""Команды ключей: список, пользовательский ключ и учётные данные реестра (FR-SEC-01/02, FR-REG-02).
 
 Примесь настоящего клиента (``SecretsCommands``) работает через ``_run`` и
 ``_run_and_parse_json`` хоста (``SbxClient``); примесь подделки (``SecretsFake``)
 отвечает из записей ``secret ls`` и честно отказывает в меняющих командах
 (``sbx.demo_no_record``). Значение ключа передаётся только стандартным вводом
-(``--value-stdin``) и никогда не попадает в аргументы процесса (NFR-SEC-07).
+(``--value-stdin``, ``--password-stdin``) и никогда не попадает в аргументы
+процесса (NFR-SEC-07).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
@@ -34,6 +36,55 @@ class CustomSecretSpec:
     headers: tuple[str, ...] = ()
     sandbox: str | None = None
     placeholder: str | None = None
+
+
+@dataclass(frozen=True)
+class RegistrySecretSpec:
+    """Параметры учётных данных реестра без значения (значение — только stdin)."""
+
+    registry: str
+    username: str | None = None
+    force: bool = False
+
+
+_REGISTRY_HOST_RE = re.compile(r"([A-Za-z0-9_.-]+)(?::([0-9]{1,5}))?")
+
+
+def validate_registry_host(registry: str) -> str:
+    """Проверяет ``host[:port]`` до сборки аргументов команд реестра.
+
+    Допустим непустой хост из латинских букв, цифр, точек, дефисов и
+    подчёркиваний и порт 1..65535. Пробелы, управляющие символы и слэши
+    запрещены. Возвращает значение без изменений; ошибка — ``store.endpoint_invalid``.
+    """
+    match = _REGISTRY_HOST_RE.fullmatch(registry)
+    if match is not None:
+        port = match.group(2)
+        if port is None or 1 <= int(port) <= 65535:
+            return registry
+    raise SbxError(
+        "store.endpoint_invalid",
+        {"value": registry},
+        f"invalid registry host: {registry!r}",
+    )
+
+
+def set_registry_secret_args(spec: RegistrySecretSpec) -> list[str]:
+    """Аргументы ``secret set --registry``; ``--password-stdin`` всегда последним."""
+    registry = validate_registry_host(spec.registry)
+    args = ["secret", "set", "--registry", registry]
+    if spec.username:
+        args += ["--username", spec.username]
+    if spec.force:
+        args.append("--force")
+    args.append("--password-stdin")
+    return args
+
+
+def remove_registry_secret_args(registry: str) -> list[str]:
+    """Аргументы удаления учётных данных реестра без интерактива (``--force``)."""
+    host = validate_registry_host(registry)
+    return ["secret", "rm", "--registry", host, "--force"]
 
 
 def list_secrets_args(sandbox: str | None) -> list[str]:
@@ -107,6 +158,21 @@ class SecretsApi(Protocol):
         on_output: OutputCallback | None = None,
     ) -> list[CustomSecretInfo]: ...
 
+    def set_registry_secret(
+        self,
+        spec: RegistrySecretSpec,
+        value: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None: ...
+
+    def remove_registry_secret(
+        self,
+        registry: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None: ...
+
 
 class SecretsCommands:
     """Примесь настоящего клиента: команды ключей на ``_run`` хоста."""
@@ -159,6 +225,38 @@ class SecretsCommands:
         listing = self.list_secrets(spec.sandbox, on_output=on_output)
         return select_custom_secrets(listing.custom_secrets, spec.sandbox)
 
+    def set_registry_secret(
+        self,
+        spec: RegistrySecretSpec,
+        value: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        """Записывает учётные данные реестра; значение — только через stdin.
+
+        Успех определяется кодом выхода: формат записи реестра в ``secret ls --json``
+        не подтверждён, поэтому список не сверяется.
+        """
+        args = set_registry_secret_args(spec)
+        result = self._run(
+            args,
+            stdin=value.encode("utf-8"),
+            timeout=TIMEOUT_NORMAL_S,
+            on_output=on_output,
+        )
+        ensure_ok(result, args, "secret set --registry")
+
+    def remove_registry_secret(
+        self,
+        registry: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        """Удаляет учётные данные реестра без интерактива (``--force``)."""
+        args = remove_registry_secret_args(registry)
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "secret rm --registry")
+
 
 class SecretsFake:
     """Примесь подделки: список из записей, меняющие команды недоступны."""
@@ -199,6 +297,27 @@ class SecretsFake:
         del value, on_output
         raise self._secrets_no_record(set_custom_secret_args(spec), "setting custom secret")
 
+    def set_registry_secret(
+        self,
+        spec: RegistrySecretSpec,
+        value: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        del value, on_output
+        raise self._secrets_no_record(set_registry_secret_args(spec), "setting registry secret")
+
+    def remove_registry_secret(
+        self,
+        registry: str,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        del on_output
+        raise self._secrets_no_record(
+            remove_registry_secret_args(registry), "removing registry secret"
+        )
+
     def _secrets_no_record(self, args: list[str], what: str) -> SbxError:
         return SbxError(
             "sbx.demo_no_record",
@@ -209,13 +328,17 @@ class SecretsFake:
 
 __all__ = [
     "CustomSecretSpec",
+    "RegistrySecretSpec",
     "SecretsApi",
     "SecretsCommands",
     "SecretsFake",
     "filter_secrets_for_sandbox",
     "list_secrets_args",
+    "remove_registry_secret_args",
     "remove_secret_args",
     "scope_matches",
     "select_custom_secrets",
     "set_custom_secret_args",
+    "set_registry_secret_args",
+    "validate_registry_host",
 ]

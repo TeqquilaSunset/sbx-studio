@@ -74,6 +74,12 @@ class _StubClient:
     def set_custom_secret(self, spec: Any, value: str, *, on_output: Any = None) -> list[Any]:
         raise NotImplementedError
 
+    def set_registry_secret(self, spec: Any, value: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def remove_registry_secret(self, registry: str, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
     def list_skills(self, *args: Any, **kwargs: Any) -> Any:
         raise NotImplementedError
 

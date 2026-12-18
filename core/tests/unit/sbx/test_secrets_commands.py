@@ -13,10 +13,14 @@ from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, ProcessResult
 from sbx_studio.sbx.client import SbxClient
 from sbx_studio.sbx.commands.secrets import (
     CustomSecretSpec,
+    RegistrySecretSpec,
     SecretsCommands,
     list_secrets_args,
+    remove_registry_secret_args,
     remove_secret_args,
     set_custom_secret_args,
+    set_registry_secret_args,
+    validate_registry_host,
 )
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
@@ -39,11 +43,110 @@ def _spec(**overrides: Any) -> CustomSecretSpec:
     return CustomSecretSpec(**values)
 
 
+def _registry_spec(**overrides: Any) -> RegistrySecretSpec:
+    values: dict[str, Any] = {
+        "registry": "registry.example.com:5000",
+        "username": "deploy",
+        "force": True,
+    }
+    values.update(overrides)
+    return RegistrySecretSpec(**values)
+
+
 def test_list_and_remove_args() -> None:
     assert list_secrets_args(None) == ["secret", "ls", "--json"]
     assert list_secrets_args("demo") == ["secret", "ls", "--sandbox", "demo", "--json"]
     assert remove_secret_args() == ["secret", "rm"]
     assert remove_secret_args("demo") == ["secret", "rm", "--sandbox", "demo"]
+
+
+def test_registry_secret_args_flags_and_password_stdin_last() -> None:
+    args = set_registry_secret_args(_registry_spec())
+
+    assert args == [
+        "secret",
+        "set",
+        "--registry",
+        "registry.example.com:5000",
+        "--username",
+        "deploy",
+        "--force",
+        "--password-stdin",
+    ]
+    assert args[-1] == "--password-stdin"
+    assert "--token" not in args
+    assert "--oauth" not in args
+    assert set_registry_secret_args(RegistrySecretSpec(registry="ghcr.io")) == [
+        "secret",
+        "set",
+        "--registry",
+        "ghcr.io",
+        "--password-stdin",
+    ]
+    assert remove_registry_secret_args("ghcr.io") == [
+        "secret",
+        "rm",
+        "--registry",
+        "ghcr.io",
+        "--force",
+    ]
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["ghcr.io", "localhost", "localhost:5000", "127.0.0.1:8083", "registry.local:65535"],
+)
+def test_registry_host_validation_accepts_valid_hosts(host: str) -> None:
+    assert validate_registry_host(host) == host
+    assert set_registry_secret_args(RegistrySecretSpec(registry=host)) == [
+        "secret",
+        "set",
+        "--registry",
+        host,
+        "--password-stdin",
+    ]
+    assert remove_registry_secret_args(host) == ["secret", "rm", "--registry", host, "--force"]
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "",
+        " ",
+        "ghcr.io ",
+        " ghcr.io",
+        "bad host",
+        "https://ghcr.io",
+        "ghcr.io/path",
+        "ghcr.io\\path",
+        "ghcr.io\n",
+        "ghcr.io\t",
+        ":5000",
+        "ghcr.io:",
+        "ghcr.io:0",
+        "ghcr.io:65536",
+        "ghcr.io:99999",
+        "ghcr.io:abc",
+        "ghcr.io:-1",
+        "ghcr.io:123456",
+        "ghcr.io:5000:6000",
+    ],
+)
+def test_registry_host_validation_rejects_bad_values(host: str) -> None:
+    with pytest.raises(SbxError) as caught:
+        validate_registry_host(host)
+    assert caught.value.body.code == "store.endpoint_invalid"
+    assert caught.value.body.params == {"value": host}
+
+    with pytest.raises(SbxError) as set_error:
+        set_registry_secret_args(RegistrySecretSpec(registry=host))
+    assert set_error.value.body.code == "store.endpoint_invalid"
+    assert set_error.value.body.params == {"value": host}
+
+    with pytest.raises(SbxError) as remove_error:
+        remove_registry_secret_args(host)
+    assert remove_error.value.body.code == "store.endpoint_invalid"
+    assert remove_error.value.body.params == {"value": host}
 
 
 def test_set_custom_args_flags_and_value_stdin_last() -> None:
@@ -181,6 +284,69 @@ def test_set_custom_secret_keeps_command_error() -> None:
     assert caught.value.exit_code == 1
 
 
+def test_set_registry_secret_passes_value_only_via_stdin() -> None:
+    host = Host(_listing())
+    host.set_registry_secret(_registry_spec(), MARKER)
+
+    assert len(host.run_calls) == 1
+    args, stdin, timeout = host.run_calls[0]
+    assert args == set_registry_secret_args(_registry_spec())
+    assert stdin == MARKER.encode("utf-8")
+    assert timeout == TIMEOUT_NORMAL_S
+    assert MARKER not in " ".join(args)
+    assert host.json_calls == []
+
+
+def test_set_registry_secret_error_keeps_code_and_no_value() -> None:
+    class FailingHost(Host):
+        def _run(self, *args: Any, **kwargs: Any) -> ProcessResult:
+            del args, kwargs
+            return ProcessResult(exit_code=1, stdout="", stderr="error: denied", duration_ms=1)
+
+    with pytest.raises(SbxError) as caught:
+        FailingHost(_listing()).set_registry_secret(_registry_spec(), MARKER)
+    body = caught.value.body
+    assert body.code == "sbx.command_failed"
+    assert caught.value.exit_code == 1
+    assert MARKER not in body.technical
+    assert MARKER not in str(body.params)
+    assert body.params["args"] == set_registry_secret_args(_registry_spec())
+
+
+def test_registry_secret_validates_host_before_run() -> None:
+    host = Host(_listing())
+    with pytest.raises(SbxError) as caught:
+        host.set_registry_secret(RegistrySecretSpec(registry="https://ghcr.io"), MARKER)
+    assert caught.value.body.code == "store.endpoint_invalid"
+    assert host.run_calls == []
+    assert host.json_calls == []
+
+    with pytest.raises(SbxError) as removed:
+        host.remove_registry_secret("ghcr.io/path")
+    assert removed.value.body.code == "store.endpoint_invalid"
+    assert host.run_calls == []
+
+
+def test_remove_registry_secret_uses_force_and_reports_failure() -> None:
+    host = Host(_listing())
+    host.remove_registry_secret("ghcr.io")
+    assert host.run_calls == [
+        (["secret", "rm", "--registry", "ghcr.io", "--force"], None, TIMEOUT_NORMAL_S)
+    ]
+    assert host.json_calls == []
+
+    class FailingHost(Host):
+        def _run(self, *args: Any, **kwargs: Any) -> ProcessResult:
+            del args, kwargs
+            return ProcessResult(exit_code=2, stdout="", stderr="error: denied", duration_ms=1)
+
+    with pytest.raises(SbxError) as caught:
+        FailingHost(_listing()).remove_registry_secret("ghcr.io")
+    assert caught.value.body.code == "sbx.command_failed"
+    assert caught.value.exit_code == 2
+    assert "ghcr.io" not in caught.value.body.technical
+
+
 def test_fake_lists_secrets_from_record_and_filters_by_sandbox() -> None:
     fake = FakeSbx(RecordStore(FIXTURES))
 
@@ -226,8 +392,38 @@ def test_fake_changing_command_has_no_record_and_no_value() -> None:
     assert args[-1] == "--value-stdin"
 
 
+def test_fake_registry_commands_have_no_record_and_no_value() -> None:
+    fake = FakeSbx(RecordStore(FIXTURES))
+
+    with pytest.raises(SbxError) as caught:
+        fake.set_registry_secret(_registry_spec(), MARKER)
+
+    assert caught.value.body.code == "sbx.demo_no_record"
+    args = caught.value.body.params["args"]
+    assert isinstance(args, list)
+    assert args == set_registry_secret_args(_registry_spec())
+    assert MARKER not in " ".join(str(item) for item in args)
+    assert MARKER not in caught.value.body.technical
+
+    with pytest.raises(SbxError) as removed:
+        fake.remove_registry_secret("ghcr.io")
+    assert removed.value.body.code == "sbx.demo_no_record"
+    assert removed.value.body.params["args"] == [
+        "secret",
+        "rm",
+        "--registry",
+        "ghcr.io",
+        "--force",
+    ]
+
+
 def test_client_mixin_exposes_protocol_methods() -> None:
-    for name in ("list_secrets", "set_custom_secret"):
+    for name in (
+        "list_secrets",
+        "set_custom_secret",
+        "set_registry_secret",
+        "remove_registry_secret",
+    ):
         assert hasattr(SecretsCommands, name)
         assert hasattr(SbxClient, name)
         assert hasattr(FakeSbx, name)
