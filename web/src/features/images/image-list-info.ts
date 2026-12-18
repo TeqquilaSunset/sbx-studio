@@ -7,7 +7,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, api } from '@/shared/api'
-import type { BuildReport, TarView, TemplateView } from '@/shared/api/contracts'
+import type {
+  BuildReport,
+  PublicationView,
+  TarView,
+  TemplateView,
+} from '@/shared/api/contracts'
 
 import { listImages, readImage } from './api'
 import {
@@ -31,6 +36,13 @@ export interface ImageChecks {
  */
 export const imageListInfoKey = ['library', 'images', 'list', 'info'] as const
 
+/** Состояние публикаций образа: сколько публикаций и устарела ли какая-то */
+export interface ImagePublicationInfo {
+  count: number
+  stale: boolean
+  stores: string[]
+}
+
 /** Строка списка: сводка + поля документа, шаблон, тар, проверки, песочницы */
 export interface ImageListInfo {
   id: string
@@ -39,6 +51,8 @@ export interface ImageListInfo {
   agent: string
   tools: string[]
   modifiedAt: string
+  /** Публикации образа в хранилищах; null — не опубликован */
+  publication: ImagePublicationInfo | null
   /** Ссылка шаблона образа; null — шаблона нет */
   template: string | null
   /** Хранилище шаблонов недоступно — показывать «неизвестно» */
@@ -122,9 +136,10 @@ function templateForImage(
  */
 export async function loadImageListInfo(): Promise<ImageListInfo[]> {
   const summaries = await listImages()
-  const [templates, tars, rows] = await Promise.all([
+  const [templates, tars, publications, rows] = await Promise.all([
     loadSource(() => api.listTemplates(), [] as TemplateView[]),
     loadSource(() => api.listTars(), [] as TarView[]),
+    loadSource(() => api.publications(), [] as PublicationView[]),
     Promise.all(
       summaries.map(async (summary) => {
         const [document, checks] = await Promise.all([
@@ -169,6 +184,21 @@ export async function loadImageListInfo(): Promise<ImageListInfo[]> {
     const tar = tars.known
       ? (tars.value.find((item) => item.image === summary.id) ?? null)
       : null
+    const imagePublications = publications.known
+      ? publications.value.filter((item) => item.image === summary.id)
+      : []
+    const publication =
+      imagePublications.length > 0
+        ? {
+            count: imagePublications.length,
+            stale: imagePublications.some((item) => item.stale),
+            stores: [
+              ...new Set(
+                imagePublications.map((item) => item.storeTitle ?? item.store),
+              ),
+            ],
+          }
+        : null
     return {
       id: summary.id,
       title: document.title,
@@ -176,6 +206,7 @@ export async function loadImageListInfo(): Promise<ImageListInfo[]> {
       agent: document.agent,
       tools: document.tools,
       modifiedAt: document.modifiedAt,
+      publication,
       template: template?.reference ?? null,
       templateKnown: templates.known,
       tar: tar?.name ?? null,

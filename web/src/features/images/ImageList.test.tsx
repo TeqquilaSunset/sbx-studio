@@ -22,6 +22,7 @@ import type {
   BuildReport,
   DocumentEnvelope,
   DocumentSummary,
+  PublicationView,
   SystemStatus,
   TarView,
   TemplateView,
@@ -137,6 +138,7 @@ function mockRows() {
   })
   vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE_DOTNET])
   vi.spyOn(api, 'listTars').mockResolvedValue([TAR_DOTNET])
+  vi.spyOn(api, 'publications').mockResolvedValue([])
   vi.spyOn(api, 'imageReport').mockImplementation(async (id) => {
     if (id === 'dotnet10') return report(8, 1)
     if (id === 'opencode') return report(3, 0)
@@ -534,5 +536,54 @@ describe('ImageList — состояние образа и действия (T-3
     expect(
       await screen.findByRole('dialog', { name: 'Удалить образ dotnet10?' }),
     ).toBeInTheDocument()
+  })
+
+  it('показывает отметку публикации и устаревшей публикации', async () => {
+    mockRows()
+    const publications: PublicationView[] = [
+      {
+        store: 'corp-nexus',
+        storeTitle: 'Корпоративный Nexus',
+        image: 'dotnet10',
+        version: '1.0.0',
+        title: '.NET 10 SDK',
+        reference: 'nexus.corp.local:8443/sbx/dotnet10:1.0.0',
+        digest: null,
+        size: null,
+        publishedAt: '2026-12-13T08:07:42.000Z',
+        stale: false,
+      },
+      {
+        store: 'backup-tars',
+        storeTitle: 'Резервные тары',
+        image: 'opencode',
+        version: '0.1.0',
+        title: 'OpenCode',
+        reference: 'https://nexus.corp.local/sbx-images/sbx/opencode/0.1.0.tar',
+        digest: null,
+        size: null,
+        publishedAt: '2026-12-11T09:58:04.000Z',
+        stale: true,
+      },
+    ]
+    vi.spyOn(api, 'publications').mockResolvedValue(publications)
+    renderList()
+
+    await screen.findByText('.NET 10 SDK')
+    const published = within(row('dotnet10')).getByText('Опубликован')
+    expect(published).toBeInTheDocument()
+    expect(published.closest('[title]')).toHaveAttribute(
+      'title',
+      'Опубликован в хранилищах: Корпоративный Nexus',
+    )
+    const stale = within(row('opencode')).getByText('Публикация устарела')
+    expect(stale).toBeInTheDocument()
+    expect(stale.closest('[title]')).toHaveAttribute(
+      'title',
+      'Опубликованная версия устарела после изменения образа (Резервные тары)',
+    )
+    expect(
+      within(row('legacy')).queryByText('Опубликован'),
+    ).not.toBeInTheDocument()
   })
 })
