@@ -115,7 +115,7 @@
   "health.detail.certificates_bad": "not valid: {{files}}",
   "health.problem.certificates_bad": "Certificates expired or do not parse: {{files}}",
   "health.detail.sandbox_certificates_skipped": "arrives with the certificates screen",
-  "health.detail.stores_skipped": "arrives in version 0.2",
+  "health.detail.stores_skipped": "Store checks are unavailable",
   "diagnose.unavailable": "The diagnose report is unavailable: sbx was not found",
   "daemon_logs.unavailable": "The daemon log is unavailable: sbx was not found",
   "health.action.recheck": "Check again",

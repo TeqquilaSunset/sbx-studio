@@ -115,7 +115,7 @@
   "health.detail.certificates_bad": "не годны: {{files}}",
   "health.problem.certificates_bad": "Сертификаты истекли или не разбираются: {{files}}",
   "health.detail.sandbox_certificates_skipped": "появится вместе с экраном сертификатов",
-  "health.detail.stores_skipped": "появится в версии 0.2",
+  "health.detail.stores_skipped": "Проверка хранилищ недоступна",
   "diagnose.unavailable": "Отчёт diagnose недоступен: sbx не найден",
   "daemon_logs.unavailable": "Журнал демона недоступен: sbx не найден",
   "health.action.recheck": "Проверить снова",
