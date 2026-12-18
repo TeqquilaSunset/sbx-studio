@@ -89,7 +89,9 @@ from sbx_studio.pipeline.service import PipelineService
 from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
 from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
+from sbx_studio.registry.launches import LaunchRecordStore
 from sbx_studio.registry.publications import PublicationStore
+from sbx_studio.registry.resolution import DefaultRegistryReleaseResolver
 from sbx_studio.render.operations import RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
 from sbx_studio.render.sources import SourceInputs
@@ -586,11 +588,14 @@ def compose(
         if credentials is not None
         else (_UnavailableCredentialStore() if state.demo else KeyringCredentialStore())
     )
+    publications = PublicationStore(state.config.data_dir)
+    launches = LaunchRecordStore(state.config.data_dir)
     stores = build_stores_part(
         library,
         engine=engine,
         data_dir=state.config.data_dir,
-        publications=PublicationStore(state.config.data_dir),
+        publications=publications,
+        launches=launches,
         credentials=stores_credentials,
         secrets_provider=(lambda: None) if state.demo else (lambda: client),
         client_provider=(lambda: None) if state.demo else (lambda: client),
@@ -610,13 +615,25 @@ def compose(
         busy=sandbox_ops_busy,
     )
 
-    # Часть «Запуск профиля» (пакет 2.4): операция profile.launch.
+    # Часть «Запуск профиля» (пакет 2.4): операция profile.launch. В демо-режиме
+    # реестровых хранилищ нет: порт поиска выпуска не передаётся (T-3.1.9).
+    registry_releases = (
+        None
+        if state.demo
+        else DefaultRegistryReleaseResolver(
+            publications=publications,
+            launches=launches,
+            credentials=stores_credentials,
+            scrubber=state.scrubber,
+        )
+    )
     launch = build_launch_part(
         state,
         profiles=profiles.service,
         engine=engine,
         client=client,
         library=library,
+        registry_releases=registry_releases,
     )
 
     # Повтор операции: каждый повторщик вызывает тот же метод службы (FR-OPS-05).

@@ -23,7 +23,7 @@ from pydantic import JsonValue
 
 from sbx_studio.platform.processes import TIMEOUT_FAST_S, TIMEOUT_NORMAL_S, OutputCallback
 from sbx_studio.sbx.commands._results import ensure_ok, stderr_only
-from sbx_studio.sbx.commands.build import CREATE_TIMEOUT_S
+from sbx_studio.sbx.commands.build import CREATE_TIMEOUT_S, TemplatePullPolicy
 from sbx_studio.sbx.models import PortMapping, SandboxInfo
 from sbx_studio.sbx.parsers import SbxError, parse_ports
 
@@ -112,6 +112,7 @@ def create_sandbox_args(
     name: str,
     *,
     template: str | None = None,
+    template_pull: TemplatePullPolicy = "never",
     agent: str = "shell",
     workspaces: Sequence[str] = (),
     env: Mapping[str, str] | None = None,
@@ -123,7 +124,7 @@ def create_sandbox_args(
     """Аргументы ``sbx create``: флаги в фиксированном порядке, затем агент и папки."""
     args = ["create", "--name", name]
     if template is not None:
-        args += ["--template", template, "--pull", "never"]
+        args += ["--template", template, "--pull", template_pull]
     if env:
         for key in sorted(env):
             args += ["-e", f"{key}={env[key]}"]
@@ -455,6 +456,7 @@ class SandboxesApi(Protocol):
         name: str,
         *,
         template: str | None,
+        template_pull: TemplatePullPolicy = "never",
         agent: str = "shell",
         workspaces: Sequence[str] = (),
         env: Mapping[str, str] | None = None,
@@ -618,6 +620,7 @@ class SandboxesCommands:
         name: str,
         *,
         template: str | None,
+        template_pull: TemplatePullPolicy = "never",
         agent: str = "shell",
         workspaces: Sequence[str] = (),
         env: Mapping[str, str] | None = None,
@@ -631,6 +634,7 @@ class SandboxesCommands:
         args = create_sandbox_args(
             name,
             template=template,
+            template_pull=template_pull,
             agent=agent,
             workspaces=workspaces,
             env=env,
@@ -1005,6 +1009,7 @@ class SandboxesFake:
         name: str,
         *,
         template: str | None,
+        template_pull: TemplatePullPolicy = "never",
         agent: str = "shell",
         workspaces: Sequence[str] = (),
         env: Mapping[str, str] | None = None,
@@ -1019,6 +1024,7 @@ class SandboxesFake:
             create_sandbox_args(
                 name,
                 template=template,
+                template_pull=template_pull,
                 agent=agent,
                 workspaces=workspaces,
                 env=env,

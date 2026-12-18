@@ -83,6 +83,14 @@ export function launchStepDetail(
       return null
     }
     case 'template': {
+      if (textOf(detail.templateSource) === 'registry') {
+        const store = textOf(detail.storeTitle) ?? textOf(detail.store) ?? ''
+        if (boolOf(detail.cache) === true) {
+          return t('launch.details.templateRegistryCache', { store })
+        }
+        const reference = textOf(detail.reference) ?? ''
+        return t('launch.details.templateRegistry', { reference, store })
+      }
       if (step.status === 'skipped') return t('launch.details.templateSkipped')
       if (step.status === 'succeeded') return t('launch.details.templateOk')
       if (step.status === 'failed') {

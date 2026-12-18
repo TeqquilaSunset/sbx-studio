@@ -81,6 +81,30 @@ def test_create_args_order_and_repeated_flags() -> None:
     ]
 
 
+def test_create_args_pull_policy_for_registry_template() -> None:
+    args = create_sandbox_args(
+        "demo",
+        template="nexus.corp.local:8443/sbx/demo:1.0.0",
+        template_pull="always",
+    )
+    assert args[:8] == [
+        "create",
+        "--name",
+        "demo",
+        "--template",
+        "nexus.corp.local:8443/sbx/demo:1.0.0",
+        "--pull",
+        "always",
+        "shell",
+    ]
+    never = create_sandbox_args(
+        "demo",
+        template="nexus.corp.local:8443/sbx/demo:1.0.0",
+        template_pull="never",
+    )
+    assert never[never.index("--pull") : never.index("--pull") + 2] == ["--pull", "never"]
+
+
 def test_create_args_without_template_has_no_pull_and_default_agent() -> None:
     assert create_sandbox_args("demo") == ["create", "--name", "demo", "shell"]
     assert create_sandbox_args("demo", agent="opencode", workspaces=["C:/work"]) == [

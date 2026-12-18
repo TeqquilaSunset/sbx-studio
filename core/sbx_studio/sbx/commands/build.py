@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 import threading
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from pydantic import JsonValue
 
@@ -43,6 +43,8 @@ BUILD_POLL_SEC = 0.2
 CHECKS_TIMEOUT_S = 600.0
 #: Таймаут создания чистой песочницы из шаблона: холодное создание может занять минуты.
 CREATE_TIMEOUT_S = 600.0
+#: Политика ``--pull`` при создании песочницы из шаблона (``sbx create --pull``).
+TemplatePullPolicy = Literal["always", "missing", "never"]
 
 #: Сколько длится имитация сборки в демо-режиме.
 DEMO_BUILD_SEC = 6.0
@@ -106,9 +108,15 @@ def template_load_args(tar: str) -> list[str]:
     return ["template", "load", tar]
 
 
-def create_from_template_args(sandbox: str, reference: str) -> list[str]:
-    """Чистая песочница из шаблона: ``create --name … --template … --pull never shell``."""
-    return ["create", "--name", sandbox, "--template", reference, "--pull", "never", "shell"]
+def create_from_template_args(
+    sandbox: str, reference: str, *, template_pull: TemplatePullPolicy = "never"
+) -> list[str]:
+    """Чистая песочница из шаблона: ``create --name … --template … --pull <политика> shell``.
+
+    По умолчанию ``--pull never``: локальный шаблон уже в хранилище ``sbx``;
+    для ссылки на реестр вызывающий передаёт ``always`` (T-3.1.9).
+    """
+    return ["create", "--name", sandbox, "--template", reference, "--pull", template_pull, "shell"]
 
 
 def template_remove_args(reference: str) -> list[str]:
@@ -213,6 +221,7 @@ class BuildApi(Protocol):
         sandbox: str,
         reference: str,
         *,
+        template_pull: TemplatePullPolicy = "never",
         env_extra: dict[str, str] | None = None,
         on_output: OutputCallback | None = None,
     ) -> None: ...
@@ -372,11 +381,12 @@ class BuildCommands:
         sandbox: str,
         reference: str,
         *,
+        template_pull: TemplatePullPolicy = "never",
         env_extra: dict[str, str] | None = None,
         on_output: OutputCallback | None = None,
     ) -> None:
-        """Создаёт чистую песочницу из шаблона без вытягивания образа из реестра."""
-        args = create_from_template_args(sandbox, reference)
+        """Создаёт чистую песочницу из шаблона с заданной политикой ``--pull``."""
+        args = create_from_template_args(sandbox, reference, template_pull=template_pull)
         merged_env = {**(self._env_extra or {}), **(env_extra or {})}
         try:
             handle = self._runner.start(
@@ -512,12 +522,14 @@ class BuildFake:
         sandbox: str,
         reference: str,
         *,
+        template_pull: TemplatePullPolicy = "never",
         env_extra: dict[str, str] | None = None,
         on_output: OutputCallback | None = None,
     ) -> None:
         del env_extra, on_output
         raise self._demo_no_change(
-            create_from_template_args(sandbox, reference), "creating sandbox from template"
+            create_from_template_args(sandbox, reference, template_pull=template_pull),
+            "creating sandbox from template",
         )
 
     def template_remove(self, reference: str, *, on_output: OutputCallback | None = None) -> None:
@@ -540,6 +552,7 @@ __all__ = [
     "BuildFake",
     "BuildOutcome",
     "CheckResult",
+    "TemplatePullPolicy",
     "build_kit_args",
     "create_from_template_args",
     "kit_tag_from_output",

@@ -249,6 +249,7 @@ class _StubClient:
         sandbox: str,
         reference: str,
         *,
+        template_pull: str = "never",
         env_extra: dict[str, str] | None = None,
         on_output: Any = None,
     ) -> None:
@@ -262,6 +263,7 @@ class _StubClient:
         name: str,
         *,
         template: str | None,
+        template_pull: str = "never",
         agent: str = "shell",
         workspaces: Any = (),
         env: Any = None,

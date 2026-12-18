@@ -514,4 +514,70 @@ describe('LaunchPanel', () => {
     ).toBeInTheDocument()
     await waitFor(() => expect(logPage).toHaveBeenCalled())
   })
+
+  it('шаг реестрового шаблона и пометка запуска из кеша при недоступном реестре', async () => {
+    const user = userEvent.setup()
+    const templateStep: OperationStep = {
+      ...step('template', 'succeeded', {
+        templateSource: 'registry',
+        store: 'corp',
+        storeTitle: 'Corp Nexus',
+        reference: 'nexus.corp.local:8443/sbx/opencode:0.1.0',
+        digest: 'sha256:abc',
+        cache: true,
+        registryAvailable: false,
+        reason: 'store.unreachable',
+      }),
+      title: {
+        code: 'step.launch.template_registry',
+        params: { reference: 'opencode:0.1.0', store: 'Corp Nexus' },
+      },
+    }
+    const succeeded = operation({
+      status: 'succeeded',
+      finishedAt: '2026-12-16T10:00:03.000Z',
+      cancellable: false,
+      steps: STEP_IDS.map((id) => {
+        if (id === 'template') return templateStep
+        return step(
+          id,
+          'succeeded',
+          id === 'done'
+            ? {
+                address: 'http://127.0.0.1:4096',
+                sandbox: 'demo-opencode',
+                protected: true,
+                templateSource: 'registry',
+                store: 'corp',
+                cache: true,
+                registryAvailable: false,
+              }
+            : undefined,
+        )
+      }),
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'showPassword').mockResolvedValue({
+      value: 'secret-value',
+      source: 'keyring',
+    })
+    renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(
+      within(dialog).getByText(
+        'Тяну шаблон opencode:0.1.0 из хранилища Corp Nexus',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Из кеша: реестр Corp Nexus недоступен'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByTestId('launch-cache-warning'),
+    ).toHaveTextContent('Запущено из кеша — реестр недоступен')
+  })
 })

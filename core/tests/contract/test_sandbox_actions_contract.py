@@ -101,6 +101,7 @@ class StubClient:
         name: str,
         *,
         template: str | None,
+        template_pull: str = "never",
         agent: str = "shell",
         workspaces: Sequence[str] = (),
         env: Mapping[str, str] | None = None,
@@ -114,6 +115,7 @@ class StubClient:
             {
                 "name": name,
                 "template": template,
+                "template_pull": template_pull,
                 "agent": agent,
                 "workspaces": list(workspaces),
                 "env": dict(env or {}),
