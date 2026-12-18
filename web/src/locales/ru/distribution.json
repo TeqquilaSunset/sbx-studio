@@ -85,6 +85,7 @@
     "publishOverwrite": "Перезаписать релиз",
     "publishReplaceTitle": "Перезаписать релиз",
     "publishReplaceDescription": "Релиз с тегом {{tag}} уже существует. Чтобы перезаписать его, введите тег ещё раз.",
+    "publishReplaceDelete": "Существующий релиз с тегом {{tag}} будет удалён вместе со всеми его ресурсами, после чего создан новый релиз.",
     "publishReplaceLabel": "Тег для подтверждения",
     "publishReplaceHint": "Введите {{tag}}, чтобы перезаписать релиз.",
     "publishReplaceConfirm": "Перезаписать и опубликовать",

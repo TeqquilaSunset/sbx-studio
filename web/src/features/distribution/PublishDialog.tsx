@@ -288,6 +288,9 @@ export function PublishDialog({
                 <p className="sbx-muted m-0 text-md">
                   {t('tars.publishReplaceDescription', { tag: replaceTag })}
                 </p>
+                <p className="m-0 text-md font-medium">
+                  {t('tars.publishReplaceDelete', { tag: replaceTag })}
+                </p>
                 <Field
                   label={t('tars.publishReplaceLabel')}
                   hint={t('tars.publishReplaceHint', { tag: replaceTag })}
