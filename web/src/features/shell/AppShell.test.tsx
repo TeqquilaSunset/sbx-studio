@@ -167,6 +167,19 @@ describe('AppShell (каркас)', () => {
     ).toBeInTheDocument()
   })
 
+  it('маршрут каталога хранилища открывает экран SC-32', async () => {
+    renderShell('/distribution/stores/corp-nexus')
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Каталог: Корпоративный Nexus',
+        level: 1,
+      }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText('.NET 10 SDK + OpenCode'),
+    ).toBeInTheDocument()
+  })
+
   it('без sbx: полоса ограниченного режима видна на любом экране, навигация на месте', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue({

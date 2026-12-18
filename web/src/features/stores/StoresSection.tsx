@@ -4,6 +4,7 @@
 // В демо-режиме меняющие действия скрыты с пояснением, список показывается.
 
 import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
@@ -120,6 +121,15 @@ function StoreCard({
         </dd>
       </dl>
       <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" asChild>
+          <Link
+            to="/distribution/stores/$storeId"
+            params={{ storeId: store.id }}
+            title={t('list.catalogAria', { title })}
+          >
+            {t('list.catalog')}
+          </Link>
+        </Button>
         <Button
           variant="secondary"
           size="sm"

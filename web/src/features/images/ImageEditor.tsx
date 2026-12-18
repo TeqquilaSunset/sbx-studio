@@ -27,6 +27,9 @@ import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { issueText } from '@/features/network/issue-text'
 import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
 import { useExternalChange } from '@/features/library/use-external-change'
+import { PublicationsBlock } from '@/features/stores/PublicationsBlock'
+import { PublishToStoreDialog } from '@/features/stores/PublishToStoreDialog'
+import { publicationKeys } from '@/features/stores/use-stores'
 
 import { readImage, readFileSource, saveImage } from './api'
 import { ChecksTab } from './ChecksTab'
@@ -270,6 +273,7 @@ function ImageForm({
   const [actionDialog, setActionDialog] = useState<
     'duplicate' | 'rename' | 'delete' | null
   >(null)
+  const [publishOpen, setPublishOpen] = useState(false)
   const imageState = useImageState(isNew ? undefined : id)
 
   const sourcePath = `images/${id}.yaml`
@@ -320,6 +324,7 @@ function ImageForm({
       setServerIssues(null)
       setSaveError(null)
       markLoaded(envelope.hash)
+      void queryClient.invalidateQueries({ queryKey: publicationKeys.all })
     } catch {
       // Запросы уже инвалидированы правкой; форма обновится при следующем чтении
     }
@@ -397,6 +402,7 @@ function ImageForm({
         queryKey: ['library', 'images', id, 'validate'],
       })
       await queryClient.invalidateQueries({ queryKey: ['library'] })
+      await queryClient.invalidateQueries({ queryKey: publicationKeys.all })
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.body.code === 'library.validation_failed') {
@@ -450,6 +456,14 @@ function ImageForm({
           </h1>
           {!isNew ? (
             <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() => setPublishOpen(true)}
+              >
+                {t('actions.publishToStore.button')}
+              </Button>
               <Button
                 variant="secondary"
                 size="sm"
@@ -593,6 +607,7 @@ function ImageForm({
             {t('editor.fixBeforeSave')}
           </p>
         ) : null}
+        {!isNew ? <PublicationsBlock imageId={id} /> : null}
 
         <div className="flex flex-col items-stretch gap-4 2xl:flex-row">
           <div className="flex min-w-0 flex-1 flex-col">
@@ -705,6 +720,14 @@ function ImageForm({
             setActionDialog(null)
             onBack()
           }}
+        />
+      ) : null}
+      {!isNew && publishOpen ? (
+        <PublishToStoreDialog
+          open
+          imageId={id}
+          imageTitle={draft.title}
+          onClose={() => setPublishOpen(false)}
         />
       ) : null}
     </>

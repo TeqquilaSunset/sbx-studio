@@ -44,7 +44,11 @@
     "unknownSandboxesHint": "Sandboxes unknown: template list is unavailable",
     "outdated": "Changed since build",
     "outdatedHint": "The composition differs from the built image: {{inputs}}",
-    "outdatedHintEmpty": "The image composition changed since the last build"
+    "outdatedHintEmpty": "The image composition changed since the last build",
+    "publicationPublished": "Published",
+    "publicationStale": "Publication outdated",
+    "publicationPublishedHint": "Published in stores: {{stores}}",
+    "publicationStaleHint": "The published version is outdated after the image changed ({{stores}})"
   },
   "new": {
     "title": "New image",
@@ -217,6 +221,9 @@
     "idRequired": "Enter an identifier",
     "idInvalid": "Identifier: 2–41 characters, letters, digits and hyphens",
     "titleLabel": "Title",
+    "publishToStore": {
+      "button": "Publish to store…"
+    },
     "duplicate": {
       "button": "Duplicate",
       "title": "Duplicate image {{id}}?",
