@@ -5276,6 +5276,144 @@
         }
       }
     },
+    "/api/v1/stores": {
+      "get": {
+        "summary": "List Stores",
+        "operationId": "list_stores_api_v1_stores_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StoreSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Stores Api V1 Stores Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{store_id}": {
+      "get": {
+        "summary": "Read Store",
+        "operationId": "read_store_api_v1_stores__store_id__get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Write Store",
+        "operationId": "write_store_api_v1_stores__store_id__put",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorePutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Store",
+        "operationId": "delete_store_api_v1_stores__store_id__delete",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/alerts": {
       "get": {
         "summary": "Read Alerts",
@@ -11304,6 +11442,188 @@
           "skipped"
         ],
         "title": "StepStatus"
+      },
+      "StoreAuth": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "credentials",
+              "anonymous"
+            ],
+            "title": "Method"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method"
+        ],
+        "title": "StoreAuth",
+        "description": "Способ входа в хранилище; значение ключа не хранится (5.9)."
+      },
+      "StoreFile": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "nexus-raw",
+              "s3",
+              "webdav",
+              "http",
+              "github-release"
+            ],
+            "title": "Type"
+          },
+          "repository": {
+            "type": "string",
+            "title": "Repository"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "repository"
+        ],
+        "title": "StoreFile",
+        "description": "Файловое хранилище (5.9)."
+      },
+      "StorePutRequest": {
+        "properties": {
+          "document": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Document"
+          },
+          "baseHash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basehash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "title": "StorePutRequest",
+        "description": "Тело PUT: документ формы и хеш файла, на котором основана правка."
+      },
+      "StoreSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "oci",
+              "file"
+            ],
+            "title": "Kind"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "namespace": {
+            "type": "string",
+            "title": "Namespace"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/StoreAuth"
+          },
+          "baseHash": {
+            "type": "string",
+            "title": "Basehash"
+          },
+          "pathPrefix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pathprefix"
+          },
+          "ca": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ca"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreFile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publicationCount": {
+            "type": "integer",
+            "title": "Publicationcount",
+            "default": 0
+          },
+          "credentialPresent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credentialpresent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "endpoint",
+          "namespace",
+          "auth",
+          "baseHash"
+        ],
+        "title": "StoreSummary",
+        "description": "Хранилище в списке: поля документа, хеш основы и состояние подключения."
       },
       "SystemStatus": {
         "properties": {
