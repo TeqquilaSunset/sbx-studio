@@ -48,5 +48,19 @@
   "warningTitle": "Предупреждение ядра",
   "operations": "Последние операции",
   "operationsEmpty": "Операций пока нет",
-  "operationsEmptyHint": "Сборки, запуски и загрузки появятся здесь"
+  "operationsEmptyHint": "Сборки, запуски и загрузки появятся здесь",
+  "alerts": {
+    "title": "Требует внимания",
+    "titleCount": "Требует внимания ({{count}})",
+    "error": "Не удалось прочитать оповещения",
+    "unchecked": "Не проверено: {{kinds}} — источник недоступен (нет входа в Docker или команды sbx не отвечают)",
+    "kind": {
+      "profile_without_artifact": "профили без шаблона и тара",
+      "image_outdated": "образы после сборки",
+      "provider_key_missing": "ключи провайдеров",
+      "certificate_expiring": "сертификаты",
+      "certificate_expired": "сертификаты",
+      "build_sandbox_left": "сборочные песочницы"
+    }
+  }
 }

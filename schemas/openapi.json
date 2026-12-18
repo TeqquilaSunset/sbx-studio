@@ -424,6 +424,63 @@
         }
       }
     },
+    "/api/v1/operations/{op_id}/repeat": {
+      "post": {
+        "summary": "Repeat Operation",
+        "description": "Повтор операции с теми же параметрами (FR-OPS-05).\n\nОперации без параметров и типы вне реестра — 409 `operation.not_repeatable`;\nудаление песочницы без подтверждения имени — 409 `operation.repeat_confirm_required`.",
+        "operationId": "repeat_operation_api_v1_operations__op_id__repeat_post",
+        "parameters": [
+          {
+            "name": "op_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Op Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RepeatBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/libraries": {
       "get": {
         "summary": "List Libraries",
@@ -613,6 +670,42 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceFile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Write Library File Source",
+        "operationId": "write_library_file_source_api_v1_library_files_source_put",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourcePutRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -858,6 +951,69 @@
         }
       }
     },
+    "/api/v1/images/states": {
+      "get": {
+        "summary": "List Image States",
+        "description": "Состояние всех образов текущей библиотеки.",
+        "operationId": "list_image_states_api_v1_images_states_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImageState"
+                  },
+                  "type": "array",
+                  "title": "Response List Image States Api V1 Images States Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/state": {
+      "get": {
+        "summary": "Read Image State",
+        "description": "Состояние образа: сборка, расхождение состава и ссылки.",
+        "operationId": "read_image_state_api_v1_images__image_id__state_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images": {
       "get": {
         "summary": "List Images",
@@ -938,6 +1094,134 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ImagePutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Image",
+        "operationId": "delete_image_api_v1_images__image_id__delete",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/duplicate": {
+      "post": {
+        "summary": "Duplicate Image",
+        "operationId": "duplicate_image_api_v1_images__image_id__duplicate_post",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageDuplicateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/rename": {
+      "post": {
+        "summary": "Rename Image",
+        "operationId": "rename_image_api_v1_images__image_id__rename_post",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageRenameBody"
               }
             }
           }
@@ -1167,6 +1451,62 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DaemonLogTail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/cleanup": {
+      "get": {
+        "summary": "Cleanup Preview",
+        "description": "Остановленные песочницы для очистки; системная защищена.",
+        "operationId": "cleanup_preview_api_v1_sandboxes_cleanup_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupPreview"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Submit Cleanup",
+        "description": "Подать операцию `sandbox.cleanup` для выбранных песочниц.",
+        "operationId": "submit_cleanup_api_v1_sandboxes_cleanup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxCleanupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
                 }
               }
             }
@@ -2337,6 +2677,314 @@
         }
       }
     },
+    "/api/v1/skills": {
+      "get": {
+        "summary": "List Skills",
+        "operationId": "list_skills_api_v1_skills_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/import/preview": {
+      "post": {
+        "summary": "Preview Skills Import",
+        "operationId": "preview_skills_import_api_v1_skills_import_preview_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsImportPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/import": {
+      "post": {
+        "summary": "Import Skills",
+        "operationId": "import_skills_api_v1_skills_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillsImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/add": {
+      "post": {
+        "summary": "Add Skills",
+        "operationId": "add_skills_api_v1_skills_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillsAddBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/update": {
+      "post": {
+        "summary": "Update Skills",
+        "operationId": "update_skills_api_v1_skills_update_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillsUpdateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/skills/{name}": {
+      "delete": {
+        "summary": "Remove Skill",
+        "operationId": "remove_skill_api_v1_skills__name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/volumes": {
+      "get": {
+        "summary": "List Volumes",
+        "operationId": "list_volumes_api_v1_volumes_get",
+        "parameters": [
+          {
+            "name": "sandbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sandbox"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VolumeView"
+                  },
+                  "title": "Response List Volumes Api V1 Volumes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/volumes/{name}": {
+      "get": {
+        "summary": "Read Volume",
+        "operationId": "read_volume_api_v1_volumes__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolumeView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Volume",
+        "operationId": "delete_volume_api_v1_volumes__name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{image_id}/hosts": {
       "get": {
         "summary": "Read Image Hosts",
@@ -3033,11 +3681,104 @@
         }
       }
     },
+    "/api/v1/onboarding/ssh": {
+      "post": {
+        "summary": "Setup Onboarding Ssh",
+        "operationId": "setup_onboarding_ssh_api_v1_onboarding_ssh_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/ssh/remove": {
+      "post": {
+        "summary": "Remove Onboarding Ssh",
+        "operationId": "remove_onboarding_ssh_api_v1_onboarding_ssh_remove_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/images/{image_id}/build": {
       "post": {
         "summary": "Build Image",
-        "description": "Подать операцию `image.build` (конвейер сборки образа).",
+        "description": "Подать операцию `image.build` (с необязательными подменами и без шаблона).",
         "operationId": "build_image_api_v1_images__image_id__build_post",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BuildRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/check": {
+      "post": {
+        "summary": "Check Image",
+        "description": "Подать операцию `image.check` — повтор проверок по сохранённому шаблону.",
+        "operationId": "check_image_api_v1_images__image_id__check_post",
         "parameters": [
           {
             "name": "image_id",
@@ -3136,6 +3877,236 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PreflightReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds": {
+      "get": {
+        "summary": "List Builds",
+        "description": "Список записей сборщика (не больше `limit`).",
+        "operationId": "list_builds_api_v1_builds_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{ref}": {
+      "get": {
+        "summary": "Read Build",
+        "description": "Подробная запись сборки.",
+        "operationId": "read_build_api_v1_builds__ref__get",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ref"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildRecordDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Build",
+        "description": "Удаление записи сборщика.",
+        "operationId": "delete_build_api_v1_builds__ref__delete",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ref"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{ref}/log": {
+      "get": {
+        "summary": "Read Build Log",
+        "description": "Журнал записи как текст `text/plain; charset=utf-8`.",
+        "operationId": "read_build_log_api_v1_builds__ref__log_get",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ref"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{ref}/trace": {
+      "get": {
+        "summary": "Read Build Trace",
+        "description": "Трассировка OpenTelemetry записи как `application/json`.",
+        "operationId": "read_build_trace_api_v1_builds__ref__trace_get",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ref"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builds/{ref}/export": {
+      "post": {
+        "summary": "Export Build",
+        "description": "Экспорт записи в файл `<папка>/<ref>.ddbuild`.",
+        "operationId": "export_build_api_v1_builds__ref__export_post",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ref"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildExportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildExportOut"
                 }
               }
             }
@@ -3294,6 +4265,95 @@
         }
       }
     },
+    "/api/v1/tars/{name}/copy": {
+      "post": {
+        "summary": "Copy Tar",
+        "description": "Подать операцию копирования тара в папку с проверкой суммы.",
+        "operationId": "copy_tar_api_v1_tars__name__copy_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TarCopyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tars/publish": {
+      "post": {
+        "summary": "Publish Tars",
+        "description": "Подать операцию публикации релиза GitHub.",
+        "operationId": "publish_tars_api_v1_tars_publish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TarPublishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tars": {
       "get": {
         "summary": "List Tars",
@@ -3310,6 +4370,65 @@
                   },
                   "type": "array",
                   "title": "Response List Tars Api V1 Tars Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/release/status": {
+      "get": {
+        "summary": "Release Status",
+        "description": "Наличие `gh` и вход в GitHub; сети не требует.",
+        "operationId": "release_status_api_v1_release_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/kit/zip": {
+      "post": {
+        "summary": "Zip Kit",
+        "description": "Упаковать каталог кита образа в zip в папке раздачи.",
+        "operationId": "zip_kit_api_v1_images__image_id__kit_zip_post",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KitZipView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3345,7 +4464,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProfileRequest"
+                "$ref": "#/components/schemas/ProfileRequest-Input"
               }
             }
           },
@@ -3358,6 +4477,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/import": {
+      "post": {
+        "summary": "Import Profile",
+        "operationId": "import_profile_api_v1_profiles_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileImportResult"
                 }
               }
             }
@@ -3432,7 +4589,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProfileRequest"
+                "$ref": "#/components/schemas/ProfileRequest-Input"
               }
             }
           }
@@ -3477,6 +4634,133 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/duplicate": {
+      "post": {
+        "summary": "Duplicate Profile",
+        "operationId": "duplicate_profile_api_v1_profiles__profile_id__duplicate_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileDuplicateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/sbxenv": {
+      "post": {
+        "summary": "Export Sbxenv",
+        "operationId": "export_sbxenv_api_v1_profiles__profile_id__sbxenv_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SbxenvExport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/export": {
+      "get": {
+        "summary": "Export Profile",
+        "operationId": "export_profile_api_v1_profiles__profile_id__export_get",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileExport-Output"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -3606,6 +4890,141 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PasswordInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/shortcut": {
+      "post": {
+        "summary": "Create Profile Shortcut",
+        "operationId": "create_profile_shortcut_api_v1_profiles__profile_id__shortcut_post",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShortcutCreateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortcutInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Profile Shortcut",
+        "operationId": "delete_profile_shortcut_api_v1_profiles__profile_id__shortcut_delete",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "desktop",
+                "start_menu"
+              ],
+              "type": "string",
+              "title": "Location"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{profile_id}/shortcuts": {
+      "get": {
+        "summary": "List Profile Shortcuts",
+        "operationId": "list_profile_shortcuts_api_v1_profiles__profile_id__shortcuts_get",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShortcutInfo"
+                  },
+                  "title": "Response List Profile Shortcuts Api V1 Profiles  Profile Id  Shortcuts Get"
                 }
               }
             }
@@ -3856,6 +5275,24 @@
           }
         }
       }
+    },
+    "/api/v1/alerts": {
+      "get": {
+        "summary": "Read Alerts",
+        "operationId": "read_alerts_api_v1_alerts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertsView"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3939,6 +5376,100 @@
         ],
         "title": "AgentLog",
         "description": "Хвост журнала сервера агента OpenCode."
+      },
+      "Alert": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AlertKind"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/AlertSeverity"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Localized"
+          },
+          "action": {
+            "$ref": "#/components/schemas/AlertAction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "severity",
+          "message",
+          "action"
+        ],
+        "title": "Alert",
+        "description": "Одно оповещение обзора (FR-DASH-04): вид, важность, текст кодом и действие."
+      },
+      "AlertAction": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "params": {
+            "$ref": "#/components/schemas/Params"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "params"
+        ],
+        "title": "AlertAction",
+        "description": "Куда ведёт оповещение: стабильный код и параметры; маршрут знает интерфейс."
+      },
+      "AlertKind": {
+        "type": "string",
+        "enum": [
+          "profile_without_artifact",
+          "image_outdated",
+          "provider_key_missing",
+          "certificate_expiring",
+          "certificate_expired",
+          "build_sandbox_left"
+        ]
+      },
+      "AlertSeverity": {
+        "type": "string",
+        "enum": [
+          "warn",
+          "fail"
+        ]
+      },
+      "AlertsView": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "unchecked": {
+            "items": {
+              "$ref": "#/components/schemas/AlertKind"
+            },
+            "type": "array",
+            "title": "Unchecked"
+          },
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "unchecked",
+          "checkedAt"
+        ],
+        "title": "AlertsView",
+        "description": "Оповещения обзора: строки, непроверенные виды и момент расчёта."
       },
       "BrowseEntry": {
         "properties": {
@@ -4048,6 +5579,294 @@
         "title": "BuildAsset",
         "description": "Ассет кита в предпроверке: цель, хеш, размер и наличие в кэше хоста."
       },
+      "BuildAttachment": {
+        "properties": {
+          "digest": {
+            "type": "string",
+            "title": "Digest"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "digest",
+          "type"
+        ],
+        "title": "BuildAttachment",
+        "description": "Вложение записи сборки: digest и тип."
+      },
+      "BuildExportBody": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Destination"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "destination"
+        ],
+        "title": "BuildExportBody",
+        "description": "Тело POST /builds/{ref}/export: папка назначения."
+      },
+      "BuildExportOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "BuildExportOut",
+        "description": "Итог экспорта записи: путь созданного файла `.ddbuild`."
+      },
+      "BuildList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BuildRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BuildList",
+        "description": "Ответ списка истории сборок."
+      },
+      "BuildMaterial": {
+        "properties": {
+          "uri": {
+            "type": "string",
+            "title": "Uri"
+          },
+          "digests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Digests"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uri",
+          "digests"
+        ],
+        "title": "BuildMaterial",
+        "description": "Материал сборки: адрес источника и его digest."
+      },
+      "BuildRecord": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BuildStatus"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completedat"
+          },
+          "durationSec": {
+            "type": "number",
+            "title": "Durationsec"
+          },
+          "stepsCompleted": {
+            "type": "integer",
+            "title": "Stepscompleted"
+          },
+          "stepsTotal": {
+            "type": "integer",
+            "title": "Stepstotal"
+          },
+          "stepsCached": {
+            "type": "integer",
+            "title": "Stepscached"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ref",
+          "image",
+          "name",
+          "status",
+          "startedAt",
+          "completedAt",
+          "durationSec",
+          "stepsCompleted",
+          "stepsTotal",
+          "stepsCached"
+        ],
+        "title": "BuildRecord",
+        "description": "Запись сборки в списке истории."
+      },
+      "BuildRecordDetail": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BuildStatus"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completedat"
+          },
+          "durationSec": {
+            "type": "number",
+            "title": "Durationsec"
+          },
+          "stepsCompleted": {
+            "type": "integer",
+            "title": "Stepscompleted"
+          },
+          "stepsTotal": {
+            "type": "integer",
+            "title": "Stepstotal"
+          },
+          "stepsCached": {
+            "type": "integer",
+            "title": "Stepscached"
+          },
+          "platform": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Platform"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/BuildMaterial"
+            },
+            "type": "array",
+            "title": "Materials"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/BuildAttachment"
+            },
+            "type": "array",
+            "title": "Attachments"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ref",
+          "image",
+          "name",
+          "status",
+          "startedAt",
+          "completedAt",
+          "durationSec",
+          "stepsCompleted",
+          "stepsTotal",
+          "stepsCached",
+          "platform",
+          "materials",
+          "attachments",
+          "context"
+        ],
+        "title": "BuildRecordDetail",
+        "description": "Подробная запись сборки: платформа, материалы, вложения и каталог."
+      },
       "BuildReport": {
         "properties": {
           "image": {
@@ -4114,6 +5933,50 @@
           "sandbox": {
             "type": "string",
             "title": "Sandbox"
+          },
+          "sourceInputs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceInputs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "toolOverrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Tooloverrides"
+          },
+          "templateSkipped": {
+            "type": "boolean",
+            "title": "Templateskipped",
+            "default": false
+          },
+          "checkedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedat"
+          },
+          "checkedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedby"
           }
         },
         "additionalProperties": false,
@@ -4133,7 +5996,35 @@
           "sandbox"
         ],
         "title": "BuildReport",
-        "description": "Отчёт о сборке образа: `<библиотека>/.studio/images/<образ>/report.json`."
+        "description": "Отчёт о сборке образа: `<библиотека>/.studio/images/<образ>/report.json`.\n\nПоля со значениями по умолчанию появились в версии 0.2: старые отчёты\nбез них читаются (FR-IMG-17, FR-IMG-15, FR-IMG-12)."
+      },
+      "BuildRequest": {
+        "properties": {
+          "template": {
+            "type": "boolean",
+            "title": "Template",
+            "default": true
+          },
+          "toolOverrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Tooloverrides"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BuildRequest",
+        "description": "Необязательное тело POST /images/{id}/build: шаблон и подмены версий на сборку."
+      },
+      "BuildStatus": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "error",
+          "canceled"
+        ]
       },
       "Catalog": {
         "properties": {
@@ -4452,6 +6343,74 @@
         "type": "object",
         "title": "CheckResult",
         "description": "Строка ``check-result <id> <pass|fail|skip> <detail>`` сценария проверок."
+      },
+      "CleanupItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "system": {
+            "type": "boolean",
+            "title": "System"
+          },
+          "removable": {
+            "type": "boolean",
+            "title": "Removable"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Localized"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "agent",
+          "status",
+          "image",
+          "system",
+          "removable"
+        ],
+        "title": "CleanupItem",
+        "description": "Остановленная песочница в предпросмотре очистки (T-3.9.10, FR-SBX-12)."
+      },
+      "CleanupPreview": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CleanupPreview",
+        "description": "Предпросмотр очистки: остановленные песочницы и признак защиты."
       },
       "CredentialRef": {
         "type": "string",
@@ -5144,6 +7103,32 @@
         "title": "HostMount",
         "description": "Хостовая папка песочницы из ``sbx inspect``."
       },
+      "ImageDuplicateBody": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ImageDuplicateBody",
+        "description": "Тело POST /images/{id}/duplicate: имя копии и необязательное название."
+      },
       "ImagePutRequest": {
         "properties": {
           "document": {
@@ -5172,6 +7157,168 @@
         ],
         "title": "ImagePutRequest",
         "description": "Тело PUT: документ формы и хеш файла, на котором основана правка."
+      },
+      "ImageReferences": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Profiles"
+          },
+          "sandboxes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sandboxes"
+          },
+          "tars": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tars"
+          },
+          "templates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Templates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profiles",
+          "sandboxes",
+          "tars",
+          "templates"
+        ],
+        "title": "ImageReferences",
+        "description": "Кто ссылается на образ: профили, песочницы, тары и шаблоны."
+      },
+      "ImageRenameBody": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ImageRenameBody",
+        "description": "Тело POST /images/{id}/rename: новое имя образа."
+      },
+      "ImageState": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "built": {
+            "type": "boolean",
+            "title": "Built"
+          },
+          "outdated": {
+            "type": "boolean",
+            "title": "Outdated"
+          },
+          "changedInputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changedinputs"
+          },
+          "lastBuiltAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastbuiltat"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "references": {
+            "$ref": "#/components/schemas/ImageReferences"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "built",
+          "outdated",
+          "changedInputs",
+          "lastBuiltAt",
+          "report",
+          "references"
+        ],
+        "title": "ImageState",
+        "description": "Состояние образа: сборка, расхождение состава и ссылки (FR-IMG-17)."
+      },
+      "ImportDirectory": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "found"
+        ],
+        "title": "ImportDirectory",
+        "description": "Каталог агента хоста в предпросмотре импорта: путь и найден ли он."
+      },
+      "ImportItem": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "source"
+        ],
+        "title": "ImportItem",
+        "description": "Навык, который будет импортирован, и каталог-источник."
       },
       "Issue": {
         "properties": {
@@ -5247,6 +7394,59 @@
         "description": "Одна подробность ошибки: где и что не так.\n\nПользовательский текст интерфейс собирает по `code` и `params`; `hint` —\nкод подсказки из того же словаря. Свободный текст в подробности не пишется:\nпояснение разработчику принадлежит `technical` тела ошибки."
       },
       "JsonValue": {},
+      "KitZipView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "size",
+          "sha256",
+          "createdAt",
+          "image",
+          "version",
+          "files"
+        ],
+        "title": "KitZipView",
+        "description": "Архив кита образа в папке раздачи (T-3.5.3, FR-DST-06)."
+      },
       "LibraryCreateRequest": {
         "properties": {
           "path": {
@@ -5441,11 +7641,19 @@
             "minimum": 1.0,
             "title": "Retentiondays",
             "default": 30
+          },
+          "maxOperations": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 10.0,
+            "title": "Maxoperations",
+            "default": 200
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "LoggingSettings"
+        "title": "LoggingSettings",
+        "description": "Настройки журнала: уровень, срок хранения записей и журналов, число операций.\n\nСрок хранения истории и число терминальных операций в памяти берутся отсюда\nпри старте и применяются при смене настроек (NFR-OBS-02, FR-OPS-07, FR-APP-05)."
       },
       "LoginInputBody": {
         "properties": {
@@ -5755,6 +7963,16 @@
               }
             ],
             "title": "Object"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Params"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "queueClass": {
             "anyOf": [
@@ -6286,6 +8504,157 @@
         "title": "ProfileDesktopApp",
         "description": "Шаблон запуска клиента OpenCode Desktop."
       },
+      "ProfileDuplicateBody": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileDuplicateBody",
+        "description": "Тело дублирования профиля: новый идентификатор и необязательный заголовок."
+      },
+      "ProfileExport-Input": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schema",
+            "default": 1
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Exportedat"
+          },
+          "appVersion": {
+            "type": "string",
+            "title": "Appversion"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileLibraryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRequest-Input"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exportedAt",
+          "appVersion",
+          "profile"
+        ],
+        "title": "ProfileExport",
+        "description": "Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).\n\nПароль сервера в файл не входит: `ProfileServer.password` исключён из\nсериализации; при импорте значение поля не принимается."
+      },
+      "ProfileExport-Output": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schema",
+            "default": 1
+          },
+          "exportedAt": {
+            "type": "string",
+            "title": "Exportedat"
+          },
+          "appVersion": {
+            "type": "string",
+            "title": "Appversion"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileLibraryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileRequest-Output"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exportedAt",
+          "appVersion",
+          "profile"
+        ],
+        "title": "ProfileExport",
+        "description": "Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).\n\nПароль сервера в файл не входит: `ProfileServer.password` исключён из\nсериализации; при импорте значение поля не принимается."
+      },
+      "ProfileImportBody": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/ProfileExport-Input"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "title": "ProfileImportBody",
+        "description": "Тело импорта профиля: документ файла экспорта и необязательный новый id."
+      },
+      "ProfileImportResult": {
+        "properties": {
+          "view": {
+            "$ref": "#/components/schemas/ProfileView"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Localized"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "view"
+        ],
+        "title": "ProfileImportResult",
+        "description": "Итог импорта профиля из файла: профиль с живыми фактами и предупреждения."
+      },
       "ProfileLaunch": {
         "properties": {
           "buildIfMissing": {
@@ -6318,6 +8687,26 @@
         "title": "ProfileLaunch",
         "description": "Действия после запуска песочницы."
       },
+      "ProfileLibraryRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ProfileLibraryRef",
+        "description": "Ссылка на библиотеку в файле экспорта профиля: идентификатор и имя."
+      },
       "ProfilePort": {
         "properties": {
           "sandbox": {
@@ -6342,7 +8731,7 @@
         "title": "ProfilePort",
         "description": "Публикация порта песочницы на `127.0.0.1`."
       },
-      "ProfileRequest": {
+      "ProfileRequest-Input": {
         "properties": {
           "schema": {
             "type": "integer",
@@ -6406,6 +8795,82 @@
           },
           "server": {
             "$ref": "#/components/schemas/ProfileServer-Input"
+          },
+          "autostart": {
+            "type": "boolean",
+            "title": "Autostart",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileRequest",
+        "description": "Тело POST/PUT: поля профиля без служебных `createdAt`/`updatedAt`.\n\nИдентификатор проверяет служба: пустой даёт `profile.id_invalid` с\nпричиной `required`, неверный формат — тот же код с параметром `id`."
+      },
+      "ProfileRequest-Output": {
+        "properties": {
+          "schema": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Schema",
+            "default": 1
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "default": ""
+          },
+          "imageVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageversion"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/ProfileSandbox"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "launch": {
+            "$ref": "#/components/schemas/ProfileLaunch"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ProfileServer-Output"
           },
           "autostart": {
             "type": "boolean",
@@ -6929,6 +9394,57 @@
         "title": "ReleaseEntry",
         "description": "Выпуск в списке выбора интерфейса."
       },
+      "ReleaseStatus": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "loggedIn": {
+            "type": "boolean",
+            "title": "Loggedin"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "loggedIn",
+          "account"
+        ],
+        "title": "ReleaseStatus",
+        "description": "Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2)."
+      },
+      "RepeatBody": {
+        "properties": {
+          "confirmName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmname"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RepeatBody",
+        "description": "Тело повтора операции: подтверждение имени для удаления песочницы."
+      },
       "RuleCreateRequest": {
         "properties": {
           "decision": {
@@ -7088,6 +9604,26 @@
         "title": "SandboxCertificates",
         "description": "Сертификаты песочницы: добавленные образом и вручную."
       },
+      "SandboxCleanupBody": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Names"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "names"
+        ],
+        "title": "SandboxCleanupBody",
+        "description": "Тело POST /sandboxes/cleanup: выбранные имена песочниц (1…500)."
+      },
       "SandboxCreateRequest": {
         "properties": {
           "name": {
@@ -7151,6 +9687,22 @@
             },
             "type": "array",
             "title": "Publish"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "readonly",
+                  "readwrite"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
           }
         },
         "additionalProperties": false,
@@ -7901,6 +10453,28 @@
         "title": "SbxInfo",
         "description": "Сведения о `sbx` для статуса; заполняет провайдер пакета sbx."
       },
+      "SbxenvExport": {
+        "properties": {
+          "yaml": {
+            "type": "string",
+            "title": "Yaml"
+          },
+          "limitations": {
+            "items": {
+              "$ref": "#/components/schemas/Localized"
+            },
+            "type": "array",
+            "title": "Limitations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "yaml"
+        ],
+        "title": "SbxenvExport",
+        "description": "Итог экспорта профиля в `sbxenv.yaml`: текст файла и перечень ограничений."
+      },
       "SecretRemoveRequest": {
         "properties": {
           "env": {
@@ -8167,7 +10741,15 @@
             "$ref": "#/components/schemas/LoggingSettings",
             "default": {
               "level": "info",
-              "retentionDays": 30
+              "retentionDays": 30,
+              "maxOperations": 200
+            }
+          },
+          "shell": {
+            "$ref": "#/components/schemas/ShellSettings",
+            "default": {
+              "autostart": false,
+              "closeToTray": true
             }
           },
           "hiddenHosts": {
@@ -8309,6 +10891,16 @@
               }
             ]
           },
+          "shell": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShellSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hiddenHosts": {
             "anyOf": [
               {
@@ -8365,6 +10957,148 @@
         "title": "SettingsPatch",
         "description": "Частичное обновление настроек; неизвестные поля отклоняются."
       },
+      "ShellSettings": {
+        "properties": {
+          "autostart": {
+            "type": "boolean",
+            "title": "Autostart",
+            "default": false
+          },
+          "closeToTray": {
+            "type": "boolean",
+            "title": "Closetotray",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ShellSettings",
+        "description": "Настройки оболочки для рабочего стола (FR-PRF-10): автозапуск и сворачивание в трей."
+      },
+      "ShortcutCreateBody": {
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/ShortcutLocation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location"
+        ],
+        "title": "ShortcutCreateBody",
+        "description": "Тело создания ярлыка: место."
+      },
+      "ShortcutInfo": {
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/ShortcutLocation"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location",
+          "path"
+        ],
+        "title": "ShortcutInfo",
+        "description": "Ярлык профиля: место и путь файла."
+      },
+      "ShortcutLocation": {
+        "type": "string",
+        "enum": [
+          "desktop",
+          "start_menu"
+        ]
+      },
+      "SkillView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SkillView",
+        "description": "Строка списка навыков: только имя (``sbx skills ls`` не даёт источника)."
+      },
+      "SkillsAddBody": {
+        "properties": {
+          "repository": {
+            "type": "string",
+            "title": "Repository"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "repository"
+        ],
+        "title": "SkillsAddBody",
+        "description": "Тело POST /skills/add: репозиторий, выбранные навыки и ``--force``."
+      },
+      "SkillsImportBody": {
+        "properties": {
+          "force": {
+            "type": "boolean",
+            "title": "Force"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SkillsImportBody",
+        "description": "Тело POST /skills/import: заменять ли существующие навыки (``--force``)."
+      },
+      "SkillsImportPreview": {
+        "properties": {
+          "directories": {
+            "items": {
+              "$ref": "#/components/schemas/ImportDirectory"
+            },
+            "type": "array",
+            "title": "Directories"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImportItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "directories",
+          "items",
+          "total"
+        ],
+        "title": "SkillsImportPreview",
+        "description": "Предпросмотр импорта: каталоги, навыки и итог ``Dry run`` (FR-SKL-03)."
+      },
       "SkillsMode": {
         "type": "string",
         "enum": [
@@ -8372,6 +11106,56 @@
           "readonly",
           "readwrite"
         ]
+      },
+      "SkillsUpdateBody": {
+        "properties": {
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SkillsUpdateBody",
+        "description": "Тело POST /skills/update: имена навыков; пусто — обновить все."
+      },
+      "SkillsView": {
+        "properties": {
+          "store": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillView"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "experimental": {
+            "type": "boolean",
+            "title": "Experimental",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store",
+          "skills"
+        ],
+        "title": "SkillsView",
+        "description": "Список установленных навыков и хранилище на хосте (FR-SKL-01)."
       },
       "SourceFile": {
         "properties": {
@@ -8402,6 +11186,84 @@
         ],
         "title": "SourceFile",
         "description": "Исходник файла: только чтение (правка текста — FR-LIB-07, версия 0.2)."
+      },
+      "SourceInputs": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "groups": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Groups"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "certificates": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Certificates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "image",
+          "groups",
+          "provider",
+          "certificates"
+        ],
+        "title": "SourceInputs",
+        "description": "Хеши состава образа: документ, группы, провайдер и сертификаты."
+      },
+      "SourcePutRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "baseHash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basehash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "SourcePutRequest",
+        "description": "Тело PUT исходника: путь файла, текст и хеш файла, на котором основана правка."
       },
       "StepState": {
         "properties": {
@@ -8508,6 +11370,27 @@
         ],
         "title": "SystemStatus",
         "description": "Состояние ядра для каркаса интерфейса (FR-APP-04)."
+      },
+      "TarCopyBody": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Destination"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "destination"
+        ],
+        "title": "TarCopyBody",
+        "description": "Тело POST копирования тара: папка назначения и подтверждение облачной папки."
       },
       "TarPassport": {
         "properties": {
@@ -8645,6 +11528,60 @@
         ],
         "title": "TarPassport",
         "description": "Паспорт выпуска тара (5.9.1); значений ключей в нём нет."
+      },
+      "TarPublishBody": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          },
+          "repository": {
+            "type": "string",
+            "title": "Repository"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "default": ""
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
+          },
+          "confirmedTag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmedtag"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "names",
+          "repository",
+          "tag"
+        ],
+        "title": "TarPublishBody",
+        "description": "Тело POST публикации релиза GitHub: тары, репозиторий, тег и перезапись тега."
       },
       "TarView": {
         "properties": {
@@ -9064,6 +12001,68 @@
         ],
         "title": "VersionKind",
         "description": "Вид версии: откуда интерфейс берёт список и выбирает выпуск.\n\n- `none` — версии нет вовсе (агент shell);\n- `fixed` — версия закреплена в каталоге (python, node);\n- `release-table` — таблица выпусков из каталога (агент opencode);\n- `metadata` — живой список из метаданных поставщика, произвольное\n  закрепление разрешено (dotnet; исходные запросы — пункт 4.13.1)."
+      },
+      "VolumeView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "mounted": {
+            "type": "boolean",
+            "title": "Mounted",
+            "default": false
+          },
+          "inUse": {
+            "type": "boolean",
+            "title": "Inuse",
+            "default": false
+          },
+          "sandboxExists": {
+            "type": "boolean",
+            "title": "Sandboxexists",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "sandbox",
+          "path"
+        ],
+        "title": "VolumeView",
+        "description": "Постоянный том в форме API (FR-VOL-01/02)."
       },
       "WorkspaceMount": {
         "properties": {

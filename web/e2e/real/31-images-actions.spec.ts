@@ -1,0 +1,131 @@
+import { expect, test } from '@playwright/test'
+
+// Образы версии 0.2 на настоящем ядре в демо-режиме (T-3.9.1, T-3.9.2,
+// T-3.9.4, T-3.9.5): состояние образа в API, правка исходника сохраняется
+// и обновляет форму, диалог дублирования создаёт образ, удаление убирает его.
+
+import { baseUrl, demo, lang, skipWithoutCore } from './helpers'
+
+// Режим-заглушка собирает весь каталог e2e: без ядра сценарий пропускается
+skipWithoutCore(test)
+
+const TEXT = {
+  ru: {
+    images: 'Образы',
+    open: 'Открыть',
+    sourceTitle: 'Исходник',
+    edit: 'Изменить',
+    sourceSave: 'Сохранить',
+    sourceLabel: 'Текст исходника',
+    titleLabel: 'Название',
+    duplicate: 'Дублировать',
+    duplicateTitle: 'Дублировать образ demo-shell?',
+    idLabel: 'Идентификатор',
+    titleField: 'Заголовок',
+    cancel: 'Отменить',
+    remove: 'Удалить',
+    removeTitle: 'Удалить образ e2e-copy?',
+    nameLabel: 'Введите идентификатор образа e2e-copy для подтверждения',
+    copyId: 'e2e-copy',
+    copyTitle: 'E2E копия',
+    backToList: 'К списку',
+  },
+  en: {
+    images: 'Images',
+    open: 'Open',
+    sourceTitle: 'Source',
+    edit: 'Edit',
+    sourceSave: 'Save',
+    sourceLabel: 'Source text',
+    titleLabel: 'Title',
+    duplicate: 'Duplicate',
+    duplicateTitle: 'Duplicate image demo-shell?',
+    idLabel: 'Identifier',
+    titleField: 'Title',
+    cancel: 'Cancel',
+    remove: 'Delete',
+    removeTitle: 'Delete image e2e-copy?',
+    nameLabel: 'Type the image identifier e2e-copy to confirm',
+    copyId: 'e2e-copy',
+    copyTitle: 'E2E copy',
+    backToList: 'Back to list',
+  },
+} as const
+
+test('состояние образа, правка исходника и диалог дублирования', async ({
+  page,
+}) => {
+  const text = TEXT[lang()]
+  await page.goto('/images')
+  await expect(
+    page.getByRole('heading', { name: text.images, level: 1 }),
+  ).toBeVisible()
+
+  // Состояния образов в API: демо-образ есть, поля контракта на месте
+  const response = await page.request.get(`${baseUrl()}/api/v1/images/states`)
+  expect(response.ok()).toBeTruthy()
+  const states = (await response.json()) as Array<{
+    id: string
+    built: boolean
+    outdated: boolean
+    changedInputs: string[]
+    references: {
+      profiles: string[]
+      sandboxes: string[]
+      tars: string[]
+      templates: string[]
+    }
+  }>
+  const shellState = states.find((item) => item.id === demo.shell)
+  expect(shellState).toBeDefined()
+  expect(Array.isArray(shellState?.changedInputs)).toBe(true)
+  expect(Array.isArray(shellState?.references.templates)).toBe(true)
+
+  // Правка исходника: форма показывает сохранённое значение
+  await page
+    .getByRole('row', { name: new RegExp(demo.shell) })
+    .getByRole('button', { name: text.open })
+    .click()
+  const panel = page.getByRole('complementary', { name: text.sourceTitle })
+  await panel.getByRole('button', { name: text.edit }).click()
+  const textarea = panel.getByLabel(text.sourceLabel)
+  const original = await textarea.inputValue()
+  const newTitle = `${text.copyTitle} (source)`
+  await textarea.fill(original.replace(/^title:.*$/m, `title: ${newTitle}`))
+  await panel.getByRole('button', { name: text.sourceSave }).click()
+  await expect(page.getByLabel(text.titleLabel)).toHaveValue(newTitle)
+
+  // Возврат к списку и дублирование образа
+  await page.getByRole('button', { name: text.backToList }).click()
+  await page
+    .getByRole('row', { name: new RegExp(demo.shell) })
+    .getByRole('button', { name: text.duplicate })
+    .click()
+  const dialog = page.getByRole('dialog')
+  await expect(
+    dialog.getByRole('heading', { name: text.duplicateTitle }),
+  ).toBeVisible()
+  await dialog.getByLabel(text.idLabel).fill(text.copyId)
+  await dialog.getByLabel(text.titleField).fill(text.copyTitle)
+  await dialog.getByRole('button', { name: text.duplicate }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(
+    page.getByRole('row', { name: new RegExp(text.copyId) }),
+  ).toBeVisible()
+
+  // Удаление копии: ввод идентификатора и исчезновение строки
+  await page
+    .getByRole('row', { name: new RegExp(text.copyId) })
+    .getByRole('button', { name: text.remove })
+    .click()
+  const deleteDialog = page.getByRole('dialog')
+  await expect(
+    deleteDialog.getByRole('heading', { name: text.removeTitle }),
+  ).toBeVisible()
+  await deleteDialog.getByLabel(text.nameLabel).fill(text.copyId)
+  await deleteDialog.getByRole('button', { name: text.remove }).click()
+  await expect(deleteDialog).toHaveCount(0)
+  await expect(
+    page.getByRole('row', { name: new RegExp(text.copyId) }),
+  ).toHaveCount(0)
+})

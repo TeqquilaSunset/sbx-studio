@@ -85,6 +85,25 @@ function coreCodes(): Map<string, string[]> {
   return codes
 }
 
+/**
+ * Коды заголовков операций из реестра типов (`ops/types.py`): тип операции
+ * даёт код `op.<тип>`, который интерфейс переводит в словаре operations.
+ * Обработчики других пакетов могут ещё не успеть сослаться на него
+ * литералом `Localized(code=...)` — реестр уже объявляет такой заголовок.
+ */
+function registeredOperationCodes(): string[] {
+  const file = resolve(CORE_DIR, 'ops', 'types.py')
+  const text = readFileSync(file, 'utf8')
+  const codes: string[] = []
+  for (const match of text.matchAll(
+    /\badd\(\s*"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)"/g,
+  )) {
+    const name = match[1]
+    if (name !== undefined) codes.push(`op.${name}`)
+  }
+  return codes
+}
+
 /** Пространство словаря по префиксу кода; common — запасной слой для всех */
 function namespaceOf(code: string): string {
   const prefix = code.slice(0, code.indexOf('.'))
@@ -184,7 +203,11 @@ describe('коды ядра покрыты словарями интерфейс
       'sbx.',
       'demo.',
     ]
-    const emitted = new Set([...codes.keys(), ...coreHintCodes().keys()])
+    const emitted = new Set([
+      ...codes.keys(),
+      ...coreHintCodes().keys(),
+      ...registeredOperationCodes(),
+    ])
     for (const lang of ['ru', 'en'] as const) {
       const dict = dictionary('operations', lang)
       const keys: string[] = []

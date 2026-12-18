@@ -17,6 +17,7 @@ import { VariablesPage } from '@/features/environment/VariablesPage'
 import { DaemonLogPage } from '@/pages/daemon-log'
 import { DiagnosticsPage } from '@/pages/diagnostics'
 import { DistributionPage } from '@/pages/distribution'
+import { DistributionBuildsPage } from '@/pages/distribution-builds'
 import { GalleryPage } from '@/pages/gallery'
 import { ImageBuildPage } from '@/pages/image-build'
 import { ImagesPage } from '@/pages/images'
@@ -33,6 +34,8 @@ import { RunsPage } from '@/pages/runs'
 import { SandboxDetailPage } from '@/pages/sandbox-detail'
 import { SandboxesPage } from '@/pages/sandboxes'
 import { SettingsPage } from '@/pages/settings'
+import { SkillsPage } from '@/pages/skills'
+import { VolumesPage } from '@/pages/volumes'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 
@@ -40,8 +43,6 @@ import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 const placeholderPaths = [
   '/distribution/stores',
   '/integrations/mcp',
-  '/integrations/skills',
-  '/integrations/volumes',
   '/settings/sbx',
 ] as const
 
@@ -124,6 +125,13 @@ function buildRouteTree() {
     component: DistributionPage,
   })
 
+  // История сборок (SC-30, T-3.5.5): записи, журналы и трассировки
+  const distributionBuildsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/distribution/builds',
+    component: DistributionBuildsPage,
+  })
+
   // Окружение (SC-15, SC-16, SC-25, пакет 2.7): переменные, ключи, сертификаты
   const environmentVariablesRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -171,6 +179,20 @@ function buildRouteTree() {
     getParentRoute: () => rootRoute,
     path: '/environment/certificates',
     component: CertificatesPage,
+  })
+
+  // Навыки агентов (SC-28, T-3.7.2, FR-SKL-01…05)
+  const environmentSkillsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/skills',
+    component: SkillsPage,
+  })
+
+  // Тома (SC-29, пакет 3.7): постоянные тома песочниц
+  const environmentVolumesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/environment/volumes',
+    component: VolumesPage,
   })
 
   // Песочницы (SC-05, SC-06, SC-07, пакет 2.5): список, карточка, мастер
@@ -263,6 +285,7 @@ function buildRouteTree() {
     networkRoute,
     imagesRoute,
     distributionRoute,
+    distributionBuildsRoute,
     imageBuildRoute,
     runsRoute,
     runNewRoute,
@@ -273,6 +296,8 @@ function buildRouteTree() {
     environmentProviderNewRoute,
     environmentProviderEditRoute,
     environmentCertificatesRoute,
+    environmentSkillsRoute,
+    environmentVolumesRoute,
     sandboxesRoute,
     sandboxNewRoute,
     sandboxDetailRoute,

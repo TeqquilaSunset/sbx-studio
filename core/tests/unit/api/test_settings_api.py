@@ -42,9 +42,58 @@ def test_get_settings_defaults_in_camel_case(client: TestClient) -> None:
     assert body["currentLibrary"] is None
     assert body["workspacesRoot"] is None
     assert body["serverPort"] == 0
-    assert body["logging"] == {"level": "info", "retentionDays": 30}
+    assert body["shell"] == {"autostart": False, "closeToTray": True}
+    assert body["logging"] == {"level": "info", "retentionDays": 30, "maxOperations": 200}
     assert body["advancedMode"] is False
     assert body["demo"] is False
+
+
+def test_patch_shell_updates_and_persists(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    client = make_client(state)
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+
+    response = client.patch(
+        "/api/v1/settings",
+        json={"shell": {"autostart": True, "closeToTray": False}},
+        headers=PATCH_HEADERS,
+    )
+    assert response.status_code == 200
+    assert response.json()["shell"] == {"autostart": True, "closeToTray": False}
+    raw = json.loads(state.settings.path.read_text(encoding="utf-8"))
+    assert raw["shell"] == {"autostart": True, "closeToTray": False}
+    # Остальные настройки не тронуты.
+    assert response.json()["theme"] == "system"
+
+    # Частичное тело оболочки дополняется значением по умолчанию.
+    partial = client.patch(
+        "/api/v1/settings",
+        json={"shell": {"autostart": False}},
+        headers=PATCH_HEADERS,
+    )
+    assert partial.status_code == 200
+    assert partial.json()["shell"] == {"autostart": False, "closeToTray": True}
+
+
+def test_patch_shell_rejects_invalid_shape(client: TestClient) -> None:
+    unknown_field = client.patch(
+        "/api/v1/settings",
+        json={"shell": {"autostart": True, "extra": 1}},
+        headers=PATCH_HEADERS,
+    )
+    assert unknown_field.status_code == 400
+    assert unknown_field.json()["error"]["code"] == "request.invalid"
+
+    wrong_type = client.patch(
+        "/api/v1/settings",
+        json={"shell": {"autostart": "maybe"}},
+        headers=PATCH_HEADERS,
+    )
+    assert wrong_type.status_code == 400
+    assert wrong_type.json()["error"]["code"] == "request.invalid"
 
 
 def test_patch_updates_single_field(client: TestClient) -> None:

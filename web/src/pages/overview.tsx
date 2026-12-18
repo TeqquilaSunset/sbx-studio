@@ -1,7 +1,8 @@
-// Обзор (SC-01, T-2.1.14/17/18, FR-DASH-01/03/05/06): панель здоровья
-// окружения, таблица песочниц с живым обновлением и последние операции.
-// Кнопка «Обновить» инвалидирует запросы обзора без сетевой пробы окружения
-// (GET /system/health); изменения также приходят событиями op.updated и
+// Обзор (SC-01, T-2.1.14/17/18, FR-DASH-01/03/04/05/06): панель здоровья
+// окружения, блок «Требует внимания» с оповещениями (FR-DASH-04), таблица
+// песочниц с живым обновлением и последние операции. Кнопка «Обновить»
+// инвалидирует запросы обзора без сетевой пробы окружения (GET /system/health),
+// а также оповещения; изменения также приходят событиями op.updated и
 // sandbox.updated.
 
 import { useId } from 'react'
@@ -14,6 +15,8 @@ import { queryKeys } from '@/shared/api'
 import { useOperations } from '@/shared/api/queries'
 import { Button } from '@/shared/ui/button'
 import { OperationListItem } from '@/features/operations/OperationListItem'
+import { AlertsSection } from '@/features/overview/AlertsSection'
+import { alertsKey } from '@/features/overview/use-alerts'
 import { HealthPanel } from '@/features/overview/HealthPanel'
 import { RunsOverviewSection } from '@/features/runs/RunsOverviewSection'
 import { SandboxesSection } from '@/features/sandboxes/SandboxesSection'
@@ -29,11 +32,12 @@ export function OverviewPage() {
   const opsTitleId = useId()
 
   // Кнопка: немедленное перечитывание окружения (без сетевой пробы),
-  // песочниц и операций; иначе данные приходят по событиям
+  // оповещений, песочниц и операций; иначе данные приходят по событиям
   const refresh = () => {
     void queryClient.invalidateQueries({
       queryKey: ['diagnostics', 'health'],
     })
+    void queryClient.invalidateQueries({ queryKey: alertsKey })
     void queryClient.invalidateQueries({ queryKey: ['sandboxes'] })
     void queryClient.invalidateQueries({ queryKey: queryKeys.operations })
   }
@@ -59,6 +63,8 @@ export function OverviewPage() {
       </div>
 
       <HealthPanel />
+
+      <AlertsSection />
 
       <RunsOverviewSection />
 

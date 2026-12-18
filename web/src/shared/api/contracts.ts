@@ -81,6 +81,32 @@ export type WorkspaceMount = components['schemas']['WorkspaceMount']
 /** Хостовая папка песочницы */
 export type HostMount = components['schemas']['HostMount']
 
+// ——— Навыки агентов (T-3.7.1/2, FR-SKL-01…05) ——————————————————————
+
+/** Строка списка навыков: только имя */
+export type SkillView = components['schemas']['SkillView']
+
+/** Список установленных навыков и хранилище на хосте (GET /skills) */
+export type SkillsView = components['schemas']['SkillsView']
+
+/** Каталог агента хоста в предпросмотре импорта: путь и признак наличия */
+export type ImportDirectory = components['schemas']['ImportDirectory']
+
+/** Навык для импорта и каталог-источник */
+export type ImportItem = components['schemas']['ImportItem']
+
+/** Предпросмотр импорта навыков (POST /skills/import/preview) */
+export type SkillsImportPreview = components['schemas']['SkillsImportPreview']
+
+/** Тело POST /skills/import: заменять ли существующие навыки */
+export type SkillsImportBody = components['schemas']['SkillsImportBody']
+
+/** Тело POST /skills/add: репозиторий, выбранные навыки и признак замены */
+export type SkillsAddBody = components['schemas']['SkillsAddBody']
+
+/** Тело POST /skills/update: имена навыков; пусто — все */
+export type SkillsUpdateBody = components['schemas']['SkillsUpdateBody']
+
 // ——— Сеть: хосты образа, правила песочницы, журнал, политика (FR-NET) ——
 
 /** Хост разрешённой сети образа и его источник (GET /images/{id}/hosts) */
@@ -224,6 +250,11 @@ export type SecretSetInput = Omit<SecretSetRequest, 'value'>
 /** Тело POST /secrets/remove: чем найти удаляемый ключ */
 export type SecretRemoveRequest = components['schemas']['SecretRemoveRequest']
 
+// ——— Тома (FR-VOL-01…03) ————————————————————————————————————————
+
+/** Постоянный том песочницы (GET /volumes, GET /volumes/{name}) */
+export type VolumeView = components['schemas']['VolumeView']
+
 /** Одна подробность ошибки: где и что не так (алиас по смыслу раздела 10.9) */
 export type Issue = ErrorDetail
 
@@ -300,13 +331,63 @@ export type TemplateRemoveBody = components['schemas']['TemplateRemoveBody']
 /** Тело POST импорта тара: абсолютный путь к файлу */
 export type TemplateImportBody = components['schemas']['TemplateImportBody']
 
+// Этап 3, первая волна: до регенерации схемы (10.39, 10.40)
+
+/** Тело POST копирования тара в папку (T-3.5.1): папка и подтверждение синхронизируемой папки */
+export type TarCopyBody = components['schemas']['TarCopyBody']
+
+/** Тело POST публикации таров в GitHub Release (T-3.5.2) */
+export type TarPublishBody = components['schemas']['TarPublishBody']
+
+/** Состояние GitHub CLI для публикации релиза (GET /release/status) */
+export type ReleaseStatus = components['schemas']['ReleaseStatus']
+
+/** Архив кита текущего рендера в папке раздачи (POST /images/{id}/kit/zip, T-3.5.3) */
+export type KitZipView = components['schemas']['KitZipView']
+
+/** Строка истории сборок китов (GET /builds, T-3.5.4/3.5.5) */
+export type BuildRecord = components['schemas']['BuildRecord']
+
+/** Материал сборки: источник и его digest */
+export type BuildMaterial = components['schemas']['BuildMaterial']
+
+/** Вложение записи сборки: digest и тип содержимого */
+export type BuildAttachment = components['schemas']['BuildAttachment']
+
+/** Подробности записи истории сборок (GET /builds/{ref}) */
+export type BuildRecordDetail = components['schemas']['BuildRecordDetail']
+
+/** Тело POST экспорта записи сборки в папку */
+export type BuildExportBody = components['schemas']['BuildExportBody']
+
+/** Итог экспорта записи сборки: путь сохранённого файла */
+export type BuildExportResult = components['schemas']['BuildExportOut']
+
 // ——— Профили запуска (T-2.4, FR-PRF-01, FR-PRF-06) ——————————————————
 
 /** Профиль запуска `profiles/<id>.yaml` (5.3); значения по умолчанию из таблицы */
 export type Profile = components['schemas']['Profile']
 
 /** Тело POST/PUT: поля профиля без служебных createdAt и updatedAt */
-export type ProfileRequest = components['schemas']['ProfileRequest']
+export type ProfileRequest = components['schemas']['ProfileRequest-Input']
+
+/** Тело POST /profiles/{id}/duplicate: новый идентификатор и заголовок */
+export type ProfileDuplicateBody = components['schemas']['ProfileDuplicateBody']
+
+/** Ссылка на библиотеку в файле экспорта профиля */
+export type ProfileLibraryRef = components['schemas']['ProfileLibraryRef']
+
+/** Файл экспорта профиля (FR-PRF-12): без пароля сервера */
+export type ProfileExport = components['schemas']['ProfileExport-Output']
+
+/** Тело POST /profiles/import: документ файла и необязательный новый id */
+export type ProfileImportBody = components['schemas']['ProfileImportBody']
+
+/** Итог импорта профиля: профиль с живыми фактами и предупреждения */
+export type ProfileImportResult = components['schemas']['ProfileImportResult']
+
+/** Итог экспорта в sbxenv.yaml: текст файла и перечень ограничений */
+export type SbxenvExport = components['schemas']['SbxenvExport']
 
 /** Живое состояние песочницы профиля из `sbx ls` */
 export type SandboxState = components['schemas']['SandboxState']
@@ -337,6 +418,15 @@ export type SkillsMode = components['schemas']['SkillsMode']
 
 /** Клиент, открываемый после запуска */
 export type OpenClient = components['schemas']['OpenClient']
+
+/** Место ярлыка профиля: рабочий стол или меню «Пуск» */
+export type ShortcutLocation = components['schemas']['ShortcutLocation']
+
+/** Ярлык профиля: место и путь файла */
+export type ShortcutInfo = components['schemas']['ShortcutInfo']
+
+/** Тело создания ярлыка профиля: место */
+export type ShortcutCreateBody = components['schemas']['ShortcutCreateBody']
 
 // ——— Сертификаты библиотеки и песочницы (T-2.7.14/15/17) ———————————————
 
@@ -415,6 +505,63 @@ export interface RenderManifest {
   outputs: Record<string, string>
   assets: RenderManifestAsset[]
 }
+
+// ——— Этап 3, первая волна: до регенерации схемы (10.38) ——————————————————
+// Типы контракта пакета 3.9: правка исходника, состояния образа, действия
+// с образом, параметры сборки и очистка песочниц. Поля — camelCase; имена
+// совпадают с контрактом ядра и не переименовываются.
+
+/** Тело PUT /library/files/source: текст файла и хеш версии, на которой основана правка */
+export type SourcePutRequest = components['schemas']['SourcePutRequest']
+
+/** Входы рендера образа в отчёте сборки: документ, группы, провайдер, сертификаты */
+export type SourceInputs = components['schemas']['SourceInputs']
+
+/** Ссылки на образ из библиотеки и песочниц: профили, песочницы, тары, шаблоны */
+export type ImageReferences = components['schemas']['ImageReferences']
+
+/** Состояние образа: собран ли, изменён ли после сборки, ссылки и отчёт */
+export type ImageState = components['schemas']['ImageState']
+
+/** Тело POST /images/{id}/duplicate: новый идентификатор и необязательный заголовок */
+export type ImageDuplicateBody = components['schemas']['ImageDuplicateBody']
+
+/** Тело POST /images/{id}/rename: новый идентификатор */
+export type ImageRenameBody = components['schemas']['ImageRenameBody']
+
+/** Тело POST /images/{id}/build: создавать ли шаблон и временные подмены версий */
+export type BuildRequest = components['schemas']['BuildRequest']
+
+/** Отчёт о сборке с полями этапа 3: подмены, пропуск шаблона и время проверок */
+// Отчёт сборки с полями этапа 3: после регенерации схемы совпадает с сгенерированным
+// типом; псевдоним оставлен местам, которые использовали его до регенерации.
+export type BuildReport3 = BuildReport
+
+/** Строка предпросмотра очистки остановленных песочниц */
+export type CleanupItem = components['schemas']['CleanupItem']
+
+/** Предпросмотр очистки остановленных песочниц */
+export type CleanupPreview = components['schemas']['CleanupPreview']
+
+/** Тело POST /sandboxes/cleanup: имена выбранных песочниц */
+export type SandboxCleanupBody = components['schemas']['SandboxCleanupBody']
+
+// ——— Оповещения обзора (FR-DASH-04, T-3.6.13) ————————————————————————
+
+/** Вид оповещения обзора */
+export type AlertKind = components['schemas']['AlertKind']
+
+/** Важность оповещения: предупреждение или сбой */
+export type AlertSeverity = components['schemas']['AlertSeverity']
+
+/** Действие оповещения: стабильный код и параметры; маршрут знает интерфейс */
+export type AlertAction = components['schemas']['AlertAction']
+
+/** Одно оповещение обзора: вид, важность, текст кодом и действие */
+export type Alert = components['schemas']['Alert']
+
+/** Оповещения обзора: строки, непроверенные виды и момент расчёта */
+export type AlertsView = components['schemas']['AlertsView']
 
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 

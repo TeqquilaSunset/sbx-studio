@@ -8,13 +8,22 @@ import type { Client } from 'openapi-fetch'
 import { ApiError } from '../errors'
 import type {
   LogLine,
+  MessageCode,
   Operation,
   OperationStep,
   PasswordInfo,
   PasswordValue,
   Profile,
+  ProfileDuplicateBody,
+  ProfileExport,
+  ProfileImportBody,
+  ProfileImportResult,
   ProfileRequest,
   ProfileView,
+  SbxenvExport,
+  ShortcutCreateBody,
+  ShortcutInfo,
+  ShortcutLocation,
 } from '../contracts'
 import type { paths } from '../schema'
 
@@ -23,9 +32,18 @@ export type {
   PasswordSource,
   PasswordValue,
   Profile,
+  ProfileDuplicateBody,
+  ProfileExport,
+  ProfileImportBody,
+  ProfileImportResult,
+  ProfileLibraryRef,
   ProfileRequest,
   ProfileView,
   SandboxState,
+  SbxenvExport,
+  ShortcutCreateBody,
+  ShortcutInfo,
+  ShortcutLocation,
 } from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
@@ -54,6 +72,29 @@ export interface ProfilesApi {
   ): Promise<PasswordInfo>
   /** Запустить профиль: 202 и операция `profile.launch` */
   launchProfile(profileId: string): Promise<Operation>
+  /** Создать ярлык профиля на рабочем столе или в меню «Пуск» (201, путь файла) */
+  createProfileShortcut(
+    profileId: string,
+    location: ShortcutLocation,
+  ): Promise<ShortcutInfo>
+  /** Удалить ярлык профиля; отсутствующий файл — не ошибка (204) */
+  deleteProfileShortcut(
+    profileId: string,
+    location: ShortcutLocation,
+  ): Promise<void>
+  /** Существующие ярлыки профиля на рабочем столе и в меню «Пуск» */
+  listProfileShortcuts(profileId: string): Promise<ShortcutInfo[]>
+  /** Экспорт профиля в `sbxenv.yaml`: текст файла и перечень ограничений */
+  profileSbxenv(profileId: string): Promise<SbxenvExport>
+  /** Дублировать профиль: новый идентификатор, без песочницы и пароля */
+  duplicateProfile(
+    profileId: string,
+    body: ProfileDuplicateBody,
+  ): Promise<ProfileView>
+  /** Файл экспорта профиля без пароля сервера */
+  exportProfile(profileId: string): Promise<ProfileExport>
+  /** Импорт профиля из файла экспорта; возвращает предупреждения */
+  importProfile(body: ProfileImportBody): Promise<ProfileImportResult>
 }
 
 export interface ProfilesHttpDeps {
@@ -155,6 +196,75 @@ export function createHttpProfilesApi({
         }),
       )
     },
+
+    createProfileShortcut(profileId, location) {
+      const body: ShortcutCreateBody = { location }
+      return unwrap<ShortcutInfo>(() =>
+        client.POST('/api/v1/profiles/{profile_id}/shortcut', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
+          body,
+        }),
+      )
+    },
+
+    async deleteProfileShortcut(profileId, location) {
+      await unwrap<null>(() =>
+        client.DELETE('/api/v1/profiles/{profile_id}/shortcut', {
+          ...REQUEST_INIT,
+          params: {
+            path: { profile_id: profileId },
+            query: { location },
+          },
+        }),
+      )
+    },
+
+    listProfileShortcuts(profileId) {
+      return unwrap<ShortcutInfo[]>(() =>
+        client.GET('/api/v1/profiles/{profile_id}/shortcuts', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
+        }),
+      )
+    },
+
+    profileSbxenv(profileId) {
+      return unwrap<SbxenvExport>(() =>
+        client.POST('/api/v1/profiles/{profile_id}/sbxenv', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
+        }),
+      )
+    },
+
+    duplicateProfile(profileId, body) {
+      return unwrap<ProfileView>(() =>
+        client.POST('/api/v1/profiles/{profile_id}/duplicate', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
+          body,
+        }),
+      )
+    },
+
+    exportProfile(profileId) {
+      return unwrap<ProfileExport>(() =>
+        client.GET('/api/v1/profiles/{profile_id}/export', {
+          ...REQUEST_INIT,
+          params: { path: { profile_id: profileId } },
+        }),
+      )
+    },
+
+    importProfile(body) {
+      return unwrap<ProfileImportResult>(() =>
+        client.POST('/api/v1/profiles/import', {
+          ...REQUEST_INIT,
+          body,
+        }),
+      )
+    },
   }
 }
 
@@ -215,6 +325,12 @@ export interface MockProfilesDeps {
   appendLog?: (operationId: string, line: LogLine) => void
   /** Регистрация отмены операции: заглушка отменит её своим обработчиком */
   registerCancel?: (operationId: string, cancel: () => void) => void
+  /** Название библиотеки по id; null — библиотека не подключена на этой машине */
+  libraryName?: (id: string) => string | null
+  /** Есть ли образ в библиотеке (предупреждение импорта) */
+  imageExists?: (image: string) => Promise<boolean> | boolean
+  /** Изменилось число профилей (живой факт шага мастера в заглушке) */
+  onProfilesChanged?: (count: number) => void
 }
 
 function generatePassword(): string {
@@ -239,6 +355,172 @@ function mockError(
     hints: [],
     output: '',
   })
+}
+
+function mockExportInvalid(key: string, schema: number): ApiError {
+  return new ApiError(400, {
+    code: 'profile.export_invalid',
+    params: {},
+    technical: 'mock: profile export document is invalid',
+    details: [
+      {
+        key,
+        code: 'profile.export.schema',
+        params: { schema },
+      },
+    ],
+    hints: [],
+    output: '',
+  })
+}
+
+const DEFAULT_NO_PROXY =
+  'localhost,127.0.0.1,::1,gateway.docker.internal,0.0.0.0'
+
+function yamlScalar(value: string): string {
+  if (
+    value === '' ||
+    /[#\n\r'"&*!|>%@{},`]|:\s|^\s|\s$/.test(value) ||
+    /^(true|false|null|~|-?\d+(\.\d+)?)$/i.test(value)
+  ) {
+    return JSON.stringify(value)
+  }
+  return value
+}
+
+function profileRequestOf(profile: Profile): ProfileExport['profile'] {
+  const sandbox = profile.sandbox
+  const launch = profile.launch
+  const desktopApp = launch?.desktopApp
+  return {
+    schema: profile.schema ?? 1,
+    id: profile.id,
+    title: profile.title,
+    library: profile.library ?? null,
+    image: profile.image,
+    imageVersion: profile.imageVersion ?? null,
+    sandbox: sandbox
+      ? {
+          name: sandbox.name ?? null,
+          mode: sandbox.mode,
+          workspaces: {
+            primary: sandbox.workspaces?.primary ?? null,
+            additional: (sandbox.workspaces?.additional ?? []).map((item) => ({
+              ...item,
+            })),
+          },
+          resources: {
+            cpus: sandbox.resources?.cpus ?? null,
+            memory: sandbox.resources?.memory ?? null,
+          },
+          env: { ...(sandbox.env ?? {}) },
+          ports: (sandbox.ports ?? []).map((item) => ({ ...item })),
+          skills: sandbox.skills ?? null,
+          clone: sandbox.clone ?? false,
+          ephemeral: sandbox.ephemeral ?? false,
+        }
+      : undefined,
+    provider: profile.provider ?? null,
+    launch: launch
+      ? {
+          buildIfMissing: launch.buildIfMissing ?? true,
+          openClient: launch.openClient ?? 'browser',
+          desktopApp: desktopApp
+            ? {
+                exe: desktopApp.exe,
+                args: [...(desktopApp.args ?? [])],
+                env: { ...(desktopApp.env ?? {}) },
+              }
+            : null,
+          workspaceLink: launch.workspaceLink ?? true,
+        }
+      : undefined,
+    server: {
+      port: profile.server?.port ?? null,
+      credentialRef: profile.server?.credentialRef ?? 'keyring',
+    },
+    autostart: profile.autostart ?? false,
+  }
+}
+
+function mockAgentOf(image: string): 'opencode' | 'shell' {
+  return image === 'demo-shell' || image === 'legacy' ? 'shell' : 'opencode'
+}
+
+function mockSbxenv(profile: Profile): SbxenvExport {
+  const agent = mockAgentOf(profile.image)
+  const mode = profile.sandbox?.mode ?? 'server'
+  const name = profile.sandbox?.name || profile.image || profile.id
+  const serverPort = profile.server?.port ?? 4096
+  const ports = [...(profile.sandbox?.ports ?? [])]
+  if (!ports.some((item) => item.sandbox === serverPort)) {
+    ports.push({ sandbox: serverPort, host: serverPort })
+  }
+  const env: Record<string, string> = { ...(profile.sandbox?.env ?? {}) }
+  const noProxy = env['NO_PROXY'] || env['no_proxy'] || DEFAULT_NO_PROXY
+  if (env['NO_PROXY'] === undefined) env['NO_PROXY'] = noProxy
+  if (env['no_proxy'] === undefined) env['no_proxy'] = noProxy
+  const version = profile.imageVersion?.trim() || '0.1.0'
+  const lines = [
+    "schemaVersion: '1'",
+    `name: ${yamlScalar(name)}`,
+    `agent: ${agent}`,
+  ]
+  const workspaces = profile.sandbox?.workspaces
+  if (workspaces?.primary) {
+    lines.push(`workspace: ${yamlScalar(workspaces.primary)}`)
+  }
+  const additional = workspaces?.additional ?? []
+  if (additional.length > 0) {
+    lines.push('additionalWorkspaces:')
+    for (const item of additional) {
+      lines.push(`  - path: ${yamlScalar(item.path)}`)
+      if (item.target) lines.push(`    target: ${yamlScalar(item.target)}`)
+      if (item.readOnly) lines.push('    readOnly: true')
+    }
+  }
+  lines.push('env:')
+  for (const [key, value] of Object.entries(env)) {
+    lines.push(`  ${key}: ${yamlScalar(value)}`)
+  }
+  lines.push(
+    'sandboxOptions:',
+    `  template: ${yamlScalar(`docker.io/library/${profile.image}:${version}`)}`,
+    '  pullPolicy: never',
+  )
+  const resources = profile.sandbox?.resources
+  if (resources?.cpus != null) lines.push(`  cpus: ${resources.cpus}`)
+  if (resources?.memory) lines.push(`  memory: ${yamlScalar(resources.memory)}`)
+  if (ports.length > 0) {
+    lines.push('ports:')
+    for (const item of ports) {
+      lines.push(`  - sandbox: ${item.sandbox}`)
+      lines.push(`    host: ${item.host}`)
+    }
+  }
+  const limitations: MessageCode[] = []
+  if (profile.provider) {
+    limitations.push({ code: 'profile.sbxenv.limit.provider', params: {} })
+  }
+  if (agent === 'opencode' && mode !== 'none') {
+    limitations.push({ code: 'profile.sbxenv.limit.password', params: {} })
+  }
+  limitations.push({ code: 'profile.sbxenv.limit.network_rules', params: {} })
+  if (profile.launch?.buildIfMissing !== false) {
+    limitations.push({ code: 'profile.sbxenv.limit.build', params: {} })
+  }
+  const openClient = profile.launch?.openClient ?? 'browser'
+  const workspaceLink = profile.launch?.workspaceLink ?? true
+  if (
+    (mode !== 'none' && openClient !== 'none') ||
+    mode === 'terminal' ||
+    profile.launch?.desktopApp ||
+    (workspaceLink && Boolean(workspaces?.primary))
+  ) {
+    limitations.push({ code: 'profile.sbxenv.limit.launch', params: {} })
+  }
+  limitations.push({ code: 'profile.sbxenv.limit.ports', params: {} })
+  return { yaml: `${lines.join('\n')}\n`, limitations }
 }
 
 function toStoredProfile(
@@ -447,7 +729,29 @@ export function createMockProfilesApi(
     string,
     { state: string; agent: string; address: string | null }
   >()
+  const shortcuts = new Map<string, Map<ShortcutLocation, ShortcutInfo>>()
   let launchSeq = 0
+
+  const shortcutRoot = (location: ShortcutLocation): string =>
+    location === 'desktop'
+      ? 'C:/Users/demo/Desktop'
+      : 'C:/Users/demo/AppData/Roaming/Microsoft/Windows/Start Menu/Programs'
+
+  const shortcutFileName = (title: string): string => {
+    const cleaned =
+      [...title]
+        .map((ch) => {
+          const code = ch.charCodeAt(0)
+          return code < 32 || code === 127 || '<>:"/\\|?*'.includes(ch)
+            ? '_'
+            : ch
+        })
+        .join('')
+        .trim()
+        .replace(/[. ]+$/, '') || title
+    const base = `sbx-studio ${cleaned}`.slice(0, 116)
+    return `${base}.lnk`
+  }
 
   if (deps.seedDemoProfile !== false) {
     const initial = toStoredProfile(DEMO_PROFILE_REQUEST, now().toISOString())
@@ -475,6 +779,18 @@ export function createMockProfilesApi(
           }
         : null,
       address: liveState?.address ?? null,
+    }
+  }
+
+  const validateNewId = (profileId: string): void => {
+    if (profileId === '') {
+      throw mockError(400, 'profile.id_invalid', {
+        id: '',
+        reason: 'required',
+      })
+    }
+    if (!PROFILE_ID_RE.test(profileId)) {
+      throw mockError(400, 'profile.id_invalid', { id: profileId })
     }
   }
 
@@ -701,6 +1017,7 @@ export function createMockProfilesApi(
       ) {
         passwords.file.set(profileId, request.server.password)
       }
+      deps.onProfilesChanged?.(profiles.size)
       return viewOf(stored)
     },
 
@@ -729,9 +1046,11 @@ export function createMockProfilesApi(
       requireProfile(profileId)
       profiles.delete(profileId)
       live.delete(profileId)
+      shortcuts.delete(profileId)
       passwords.keyring.delete(profileId)
       passwords.memory.delete(profileId)
       passwords.file.delete(profileId)
+      deps.onProfilesChanged?.(profiles.size)
     },
 
     async ensurePassword(profileId) {
@@ -839,6 +1158,156 @@ export function createMockProfilesApi(
       })
       void runInteractiveLaunch(profile, operation, cancelRef)
       return structuredClone(operation)
+    },
+
+    async createProfileShortcut(profileId, location) {
+      const profile = requireProfile(profileId)
+      const title = profile.title || profile.id
+      const info: ShortcutInfo = {
+        location,
+        path: `${shortcutRoot(location)}/${shortcutFileName(title)}`,
+      }
+      const entries =
+        shortcuts.get(profileId) ?? new Map<ShortcutLocation, ShortcutInfo>()
+      entries.set(location, info)
+      shortcuts.set(profileId, entries)
+      return { ...info }
+    },
+
+    async deleteProfileShortcut(profileId, location) {
+      requireProfile(profileId)
+      shortcuts.get(profileId)?.delete(location)
+    },
+
+    async listProfileShortcuts(profileId) {
+      requireProfile(profileId)
+      const entries = shortcuts.get(profileId)
+      if (entries === undefined) return []
+      const result: ShortcutInfo[] = []
+      for (const location of ['desktop', 'start_menu'] as const) {
+        const info = entries.get(location)
+        if (info !== undefined) result.push({ ...info })
+      }
+      return result
+    },
+
+    async profileSbxenv(profileId) {
+      return mockSbxenv(requireProfile(profileId))
+    },
+
+    async duplicateProfile(profileId, body) {
+      const source = requireProfile(profileId)
+      const newId = body.id ?? ''
+      validateNewId(newId)
+      if (profiles.has(newId)) {
+        throw mockError(409, 'profile.already_exists', { id: newId })
+      }
+      const base = profileRequestOf(source)
+      const request: ProfileRequest = {
+        ...base,
+        id: newId,
+        title: body.title || source.title,
+        sandbox: base.sandbox ? { ...base.sandbox, name: null } : undefined,
+        server: {
+          port: base.server?.port ?? null,
+          credentialRef: base.server?.credentialRef ?? 'keyring',
+        },
+      }
+      const stored = toStoredProfile(request, now().toISOString())
+      profiles.set(newId, stored)
+      deps.onProfilesChanged?.(profiles.size)
+      return viewOf(stored)
+    },
+
+    async exportProfile(profileId) {
+      const profile = requireProfile(profileId)
+      let library: ProfileExport['library'] = null
+      if (profile.library) {
+        const name = deps.libraryName
+          ? deps.libraryName(profile.library)
+          : profile.library
+        library = name === null ? null : { id: profile.library, name }
+      }
+      return {
+        schema: 1,
+        exportedAt: now().toISOString(),
+        appVersion: '0.1.0.dev0',
+        library,
+        profile: profileRequestOf(profile),
+      }
+    },
+
+    async importProfile(body) {
+      const document = body.document
+      if (document.schema !== 1) {
+        throw mockExportInvalid('schema', document.schema)
+      }
+      const profileSchema = document.profile.schema ?? 1
+      if (profileSchema !== 1) {
+        throw mockExportInvalid('profile.schema', profileSchema)
+      }
+      const targetId =
+        body.id !== undefined && body.id !== null
+          ? body.id
+          : (document.profile.id ?? '')
+      validateNewId(targetId)
+      if (profiles.has(targetId)) {
+        throw mockError(409, 'profile.already_exists', { id: targetId })
+      }
+      const warnings: MessageCode[] = []
+      let library: string | null = null
+      let libraryMissing = false
+      if (document.library) {
+        const name = deps.libraryName
+          ? deps.libraryName(document.library.id)
+          : document.library.name
+        if (name === null) {
+          libraryMissing = true
+          warnings.push({
+            code: 'profile.import.library_missing',
+            params: { name: document.library.name },
+          })
+        } else {
+          library = document.library.id
+        }
+      } else if (document.profile.library) {
+        const name = deps.libraryName
+          ? deps.libraryName(document.profile.library)
+          : document.profile.library
+        if (name === null) {
+          libraryMissing = true
+          warnings.push({
+            code: 'profile.import.library_missing',
+            params: { name: document.profile.library },
+          })
+        } else {
+          library = document.profile.library
+        }
+      }
+      const imageName = document.profile.image ?? ''
+      if (imageName !== '' && deps.imageExists) {
+        const exists = await deps.imageExists(imageName)
+        if (!exists) {
+          warnings.push({
+            code: 'profile.import.image_missing',
+            params: { name: imageName },
+          })
+        }
+      }
+      const request: ProfileRequest = {
+        ...document.profile,
+        id: targetId,
+        library,
+        server: {
+          port: document.profile.server?.port ?? null,
+          credentialRef: document.profile.server?.credentialRef ?? 'keyring',
+        },
+      }
+      const stored = toStoredProfile(request, now().toISOString())
+      if (libraryMissing) stored.library = null
+      profiles.set(targetId, stored)
+      deps.onProfilesChanged?.(profiles.size)
+      return { view: viewOf(stored), warnings }
     },
   }
 }

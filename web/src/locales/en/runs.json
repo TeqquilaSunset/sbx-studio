@@ -10,7 +10,12 @@
     "create": "Create profile",
     "openClient": "Open client",
     "edit": "Edit",
+    "duplicate": "Duplicate",
+    "exportSbxenv": "Export to sbxenv.yaml",
+    "exportProfile": "Export profile",
+    "import": "Import profile",
     "delete": "Delete",
+    "shortcut": "Shortcut",
     "launch": "Launch",
     "launching": "Launching…",
     "stop": "Stop",
@@ -42,6 +47,50 @@
     "consequencePassword": "The stored server password of this profile",
     "keepsSandbox": "Sandbox “{{name}}” is not deleted",
     "confirm": "Delete"
+  },
+  "shortcut": {
+    "title": "Shortcut for profile “{{title}}”",
+    "loading": "Reading profile shortcuts…",
+    "loadFailed": "Profile shortcuts could not be read",
+    "existingTitle": "Existing shortcuts",
+    "chooseTitle": "Where to create the shortcut",
+    "desktop": "On the desktop",
+    "startMenu": "In the Start menu",
+    "delete": "Delete shortcut",
+    "created": "Shortcut created",
+    "deleted": "Shortcut deleted",
+    "failed": "Shortcut was not created",
+    "deleteFailed": "Shortcut was not deleted"
+  },
+  "duplicate": {
+    "title": "Duplicate profile “{{title}}”?",
+    "description": "A copy of the profile settings will be created with a new identifier. The sandbox and server password are not copied.",
+    "idLabel": "New identifier",
+    "idHint": "Lowercase Latin letters, digits and hyphens, 2–63 characters.",
+    "idRequired": "Enter the copy identifier",
+    "titleLabel": "Title",
+    "titleHint": "Empty keeps the previous profile title.",
+    "confirm": "Duplicate",
+    "cancel": "Cancel",
+    "failed": "Profile was not copied"
+  },
+  "sbxenv": {
+    "title": "Export to sbxenv.yaml",
+    "description": "sbx environment file: agent, template, workspace folders, variables, resources and ports.",
+    "limitationsTitle": "What the file does not transfer",
+    "noLimitations": "No limitations",
+    "download": "Download file",
+    "loading": "Building sbxenv.yaml…",
+    "failed": "Could not build sbxenv.yaml"
+  },
+  "exportProfile": {
+    "failed": "Could not export the profile"
+  },
+  "import": {
+    "fileLabel": "Profile file",
+    "invalidFile": "The file does not contain valid profile JSON",
+    "failed": "Profile was not imported",
+    "warningsTitle": "Profile imported with warnings"
   },
   "overview": {
     "title": "Launches",
@@ -121,6 +170,14 @@
     "mode": {
       "label": "Mode",
       "hint": "Server and client, terminal with agent, or start only."
+    },
+    "skills": {
+      "label": "Skills access",
+      "hint": "How the sandbox can access the shared skills store on the host.",
+      "default": "sbx default (read-only)",
+      "off": "Off",
+      "readonly": "Read-only",
+      "readwrite": "Read and write"
     },
     "folders": {
       "primaryLabel": "Primary folder",

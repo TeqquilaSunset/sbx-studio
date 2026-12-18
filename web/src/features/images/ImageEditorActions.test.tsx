@@ -1,0 +1,181 @@
+// Тесты редактора образа версии 0.2 (T-3.9.5/6/2/4): баннер расхождения
+// с повышением версии и переходом к сборке, действия дублирования,
+// переименования и удаления из шапки редактора.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { api } from '@/shared/api'
+import type { DocumentEnvelope, ImageState } from '@/shared/api/contracts'
+import { resetMockLibrary } from '@/shared/api/mock/world'
+
+import { ImageEditor } from './ImageEditor'
+
+function state(patch: Partial<ImageState> = {}): ImageState {
+  return {
+    id: 'dotnet10',
+    version: '1.0.0',
+    built: true,
+    outdated: false,
+    changedInputs: [],
+    lastBuiltAt: '2026-12-16T10:00:00.000Z',
+    report: null,
+    references: { profiles: [], sandboxes: [], tars: [], templates: [] },
+    ...patch,
+  }
+}
+
+function envelope(id: string): DocumentEnvelope {
+  return {
+    document: { schema: 1, title: id, version: '1.0.0' },
+    hash: 'hash-1',
+    modifiedAt: '2026-12-16T10:00:00.000Z',
+  }
+}
+
+function renderEditor(
+  props: {
+    onBack?: () => void
+    onOpenBuild?: (imageId: string, operationId: string) => void
+    onRenamed?: (newId: string) => void
+  } = {},
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  render(
+    <QueryClientProvider client={client}>
+      <ImageEditor
+        id="dotnet10"
+        onBack={props.onBack ?? (() => {})}
+        {...props}
+      />
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  resetMockLibrary()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('ImageEditor — расхождение с прежней сборкой (T-3.9.5/6)', () => {
+  it('баннер предлагает повысить версию кнопками «Патч», «Минор», «Мажор» и ведёт к сборке', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      state({ outdated: true, changedInputs: ['image', 'group:nuget'] }),
+    ])
+    const onOpenBuild = vi.fn()
+    renderEditor({ onOpenBuild })
+    await screen.findByLabelText('Название')
+
+    const bannerTitle = await screen.findByText('Образ изменён после сборки')
+    const banner = bannerTitle.closest('section') as HTMLElement
+    expect(banner).not.toBeNull()
+    expect(
+      within(banner).getByText(
+        /Состав образа изменён после сборки: image, group:nuget/,
+      ),
+    ).toBeInTheDocument()
+
+    const version = screen.getByLabelText('Версия')
+    expect(version).toHaveValue('1.0.0')
+    await user.click(within(banner).getByRole('button', { name: 'Минор' }))
+    expect(version).toHaveValue('1.1.0')
+    await user.click(within(banner).getByRole('button', { name: 'Патч' }))
+    expect(version).toHaveValue('1.1.1')
+    await user.click(within(banner).getByRole('button', { name: 'Мажор' }))
+    expect(version).toHaveValue('2.0.0')
+
+    await user.click(within(banner).getByRole('button', { name: 'Собрать' }))
+    expect(onOpenBuild).toHaveBeenCalledWith('dotnet10', '')
+  })
+
+  it('без расхождения баннера нет', async () => {
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    renderEditor()
+    await screen.findByLabelText('Название')
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Образ изменён после сборки'),
+      ).not.toBeInTheDocument(),
+    )
+    // Список состояний уже прочитан: баннер не появится
+    expect(api.listImageStates).toHaveBeenCalled()
+  })
+})
+
+describe('ImageEditor — действия с образом (T-3.9.2…4)', () => {
+  it('«Дублировать» открывает диалог с идентификатором и заголовком', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([])
+    renderEditor()
+    await screen.findByLabelText('Название')
+
+    await user.click(screen.getByRole('button', { name: 'Дублировать' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Дублировать образ dotnet10?',
+    })
+    expect(within(dialog).getByLabelText('Идентификатор')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Заголовок')).toHaveValue(
+      '.NET 10 SDK + OpenCode',
+    )
+  })
+
+  it('«Переименовать» после успеха открывает новый идентификатор', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([])
+    const rename = vi
+      .spyOn(api, 'renameImage')
+      .mockResolvedValue(envelope('dotnet11'))
+    const onRenamed = vi.fn()
+    renderEditor({ onRenamed })
+    await screen.findByLabelText('Название')
+
+    await user.click(screen.getByRole('button', { name: 'Переименовать' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Переименовать образ dotnet10?',
+    })
+    await user.type(within(dialog).getByLabelText('Идентификатор'), 'dotnet11')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Переименовать' }),
+    )
+
+    await waitFor(() =>
+      expect(rename).toHaveBeenCalledWith('dotnet10', { id: 'dotnet11' }),
+    )
+    expect(onRenamed).toHaveBeenCalledWith('dotnet11')
+  })
+
+  it('«Удалить» после подтверждения идентификатором возвращает к списку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([])
+    vi.spyOn(api, 'readImageState').mockResolvedValue(state())
+    const remove = vi.spyOn(api, 'deleteImage').mockResolvedValue(undefined)
+    const onBack = vi.fn()
+    renderEditor({ onBack })
+    await screen.findByLabelText('Название')
+
+    await user.click(screen.getByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить образ dotnet10?',
+    })
+    await user.type(
+      within(dialog).getByLabelText(
+        'Введите идентификатор образа dotnet10 для подтверждения',
+      ),
+      'dotnet10',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('dotnet10'))
+    expect(onBack).toHaveBeenCalledOnce()
+  })
+})

@@ -181,6 +181,24 @@ class OperationHistory:
         moment = now or self._clock()
         return moment - timedelta(days=self._retention_days)
 
+    def configure(self, retention_days: int) -> None:
+        """Меняет срок хранения и сразу запускает очистку в отдельном потоке (FR-OPS-07)."""
+        self._retention_days = retention_days
+        threading.Thread(
+            target=self._cleanup_after_configure,
+            name="sbx-history-configure",
+            daemon=True,
+        ).start()
+
+    def _cleanup_after_configure(self) -> None:
+        try:
+            purged = self.cleanup()
+        except Exception:
+            _logger.exception("history: cleanup after retention change failed")
+            return
+        if purged:
+            _logger.info("history: purged %d operations after retention change", purged)
+
     async def start(self) -> None:
         """Очистка при запуске и раз в сутки; интервал и часы инъецируются для тестов.
 
@@ -216,6 +234,7 @@ class OperationHistory:
             "errorCode": error.code if error else None,
             "errorParams": error.params if error else {},
             "object": operation.object,
+            "params": operation.params,
             "queueClass": operation.queue_class,
             "logPath": f"logs/operations/{operation.id}.log",
             # Размер журнала на момент записи: восстановленная операция показывает
@@ -232,6 +251,7 @@ class OperationHistory:
                 params=record.get("errorParams") or {},
             )
         title = record.get("title") or {}
+        params = record.get("params")
         return Operation(
             id=record["id"],
             type=record["type"],
@@ -240,6 +260,7 @@ class OperationHistory:
                 code=str(title.get("code", "op.title.unknown")), params=title.get("params") or {}
             ),
             object=record.get("object"),
+            params=params if isinstance(params, dict) else None,
             queue_class=record.get("queueClass"),
             created_at=_parse_stamp(record.get("createdAt")) or self._clock(),
             started_at=_parse_stamp(record.get("startedAt")),

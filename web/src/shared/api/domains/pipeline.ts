@@ -6,7 +6,8 @@ import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
 import type {
-  BuildReport,
+  BuildReport3,
+  BuildRequest,
   Operation,
   OperationStep,
   PreflightReport,
@@ -16,16 +17,20 @@ import type { paths } from '../schema'
 export type {
   BuildAsset,
   BuildReport,
+  BuildReport3,
+  BuildRequest,
   CheckResult,
   PreflightReport,
 } from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
 export interface PipelineApi {
-  /** Запустить сборку образа: 202 и операция `image.build` */
-  buildImage(imageId: string): Promise<Operation>
+  /** Запустить сборку образа: 202 и операция `image.build`; тело — параметры сборки */
+  buildImage(imageId: string, body?: BuildRequest): Promise<Operation>
+  /** Повторить проверки образа без сборки: 202 и операция `image.check` */
+  checkImage(imageId: string): Promise<Operation>
   /** Отчёт о последней сборке; файла нет — null */
-  imageReport(imageId: string): Promise<BuildReport | null>
+  imageReport(imageId: string): Promise<BuildReport3 | null>
   /** Предпроверка перед сборкой: ассеты, кэш, файлы кита и проверка образа */
   preflightImage(imageId: string): Promise<PreflightReport>
 }
@@ -48,10 +53,28 @@ export function createHttpPipelineApi({
   client,
   unwrap,
 }: PipelineHttpDeps): PipelineApi {
+  // Маршруты этапа 3 до регенерации схемы (10.38): вызов без типов схемы ядра
+  const raw = client as unknown as {
+    POST(
+      path: string,
+      init?: Record<string, unknown>,
+    ): Promise<{ data?: unknown; error?: unknown; response: Response }>
+  }
+
   return {
-    buildImage(imageId) {
+    buildImage(imageId, body) {
       return unwrap<Operation>(() =>
-        client.POST('/api/v1/images/{image_id}/build', {
+        raw.POST('/api/v1/images/{image_id}/build', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: imageId } },
+          ...(body === undefined ? {} : { body }),
+        }),
+      )
+    },
+
+    checkImage(imageId) {
+      return unwrap<Operation>(() =>
+        raw.POST('/api/v1/images/{image_id}/check', {
           ...REQUEST_INIT,
           params: { path: { image_id: imageId } },
         }),
@@ -60,7 +83,7 @@ export function createHttpPipelineApi({
 
     async imageReport(imageId) {
       try {
-        return await unwrap<BuildReport>(() =>
+        return await unwrap<BuildReport3>(() =>
           client.GET('/api/v1/images/{image_id}/report', {
             ...REQUEST_INIT,
             params: { path: { image_id: imageId } },
@@ -129,8 +152,16 @@ const MOCK_SKIPPED = MOCK_BUILD_CHECKS.filter(
 export interface MockPipelineDeps {
   /** Создать операцию сборки в существующем хранилище операций заглушки */
   createBuildOperation?: (imageId: string) => Operation
+  /** Сборка записала отчёт: мир-заглушка запоминает состав для признака расхождения */
+  onBuilt?: (imageId: string, report: BuildReport3) => void | Promise<void>
   /** Часы заглушки (тесты могут подменить) */
   now?: () => Date
+}
+
+/** Заглушка конвейера даёт тестам и миру-заглушке отчёт только собранных образов */
+export interface MockPipelineApi extends PipelineApi {
+  /** Отчёт, записанный сборкой; null — образ ещё не собирали */
+  peekReport(imageId: string): BuildReport3 | null
 }
 
 function demoBuildStep(
@@ -270,41 +301,112 @@ function demoBuildOperation(imageId: string, now: Date): Operation {
 /** Заглушка домена: готовая сборка, отчёт с проверками и предпроверка */
 export function createMockPipelineApi(
   deps: MockPipelineDeps = {},
-): PipelineApi {
+): MockPipelineApi {
   const now = deps.now ?? (() => new Date())
-  const reports = new Map<string, BuildReport>()
+  const reports = new Map<string, BuildReport3>()
 
   const makeReport = (
     imageId: string,
     operationId = 'op-build-demo',
     builtAt = now(),
-  ): BuildReport => ({
+    body?: BuildRequest,
+  ): BuildReport3 => ({
     image: imageId,
     version: '1.0.0',
     builtAt: builtAt.toISOString(),
     operationId,
     durationSec: 6.0,
     kitTag: 'kit-demo0000demo',
-    template: `docker.io/library/${imageId}:1.0.0`,
+    template:
+      body?.template === false ? null : `docker.io/library/${imageId}:1.0.0`,
     checks: MOCK_BUILD_CHECKS.map((item) => ({ ...item })),
     passed: MOCK_PASSED,
     failed: MOCK_FAILED,
     skipped: MOCK_SKIPPED,
     sandbox: `sbxstudio-build-${imageId.toLowerCase()}-demo00`,
+    toolOverrides: { ...(body?.toolOverrides ?? {}) },
+    templateSkipped: body?.template === false,
+    checkedAt: null,
+    checkedBy: null,
+    sourceInputs: null,
   })
 
+  const demoCheckOperation = (imageId: string): Operation => {
+    const at = now().toISOString()
+    return {
+      id: `op-check-demo-${imageId}`,
+      type: 'image.check',
+      status: 'succeeded',
+      title: { code: 'op.image.check', params: { name: imageId } },
+      object: imageId,
+      queueClass: 'build',
+      createdAt: at,
+      startedAt: at,
+      finishedAt: at,
+      steps: [
+        {
+          id: 'check',
+          title: { code: 'step.check', params: {} },
+          status: 'succeeded',
+          detail: {
+            passed: MOCK_PASSED,
+            failed: MOCK_FAILED,
+            skipped: MOCK_SKIPPED,
+          },
+          startedAt: at,
+          finishedAt: at,
+        },
+      ],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    }
+  }
+
   return {
-    async buildImage(imageId) {
+    async buildImage(imageId, body) {
       const operation = deps.createBuildOperation
         ? deps.createBuildOperation(imageId)
         : demoBuildOperation(imageId, now())
-      reports.set(imageId, makeReport(imageId, operation.id, now()))
+      if (body?.template === false && operation.steps) {
+        operation.steps = operation.steps.map((step) =>
+          step.id === 'template'
+            ? { ...step, status: 'skipped', detail: { skipped: true } }
+            : step,
+        )
+      }
+      const report = makeReport(imageId, operation.id, now(), body)
+      reports.set(imageId, report)
+      await deps.onBuilt?.(imageId, report)
+      return structuredClone(operation)
+    },
+
+    async checkImage(imageId) {
+      const operation = demoCheckOperation(imageId)
+      const base =
+        reports.get(imageId) ?? makeReport(imageId, 'op-build-demo', now())
+      reports.set(imageId, {
+        ...base,
+        checks: MOCK_BUILD_CHECKS.map((item) => ({ ...item })),
+        passed: MOCK_PASSED,
+        failed: MOCK_FAILED,
+        skipped: MOCK_SKIPPED,
+        checkedAt: now().toISOString(),
+        checkedBy: operation.id,
+      })
       return structuredClone(operation)
     },
 
     async imageReport(imageId) {
       const report = reports.get(imageId) ?? makeReport(imageId)
       return structuredClone(report)
+    },
+
+    peekReport(imageId) {
+      const report = reports.get(imageId)
+      return report === undefined ? null : structuredClone(report)
     },
 
     async preflightImage(imageId) {

@@ -1,8 +1,9 @@
-"""Маршруты мастера первого запуска (FR-ONB-01..08, SC-23).
+"""Маршруты мастера первого запуска (FR-ONB-01..08, FR-ONB-10, SC-23).
 
 Бизнес-логики нет: состояние и живые факты отдаёт служба онбординга,
-операции подаются через неё же. Неизвестный шаг — 404, ошибки библиотеки
-переводятся по таблице статусов пакета библиотеки.
+операции подаются через неё же. Неизвестный шаг — 404, без клиента ``sbx``
+операции SSH отвечают 503 ``system.no_sbx``, ошибки библиотеки переводятся по
+таблице статусов пакета библиотеки.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import Field
 
-from sbx_studio.api.errors import not_found
+from sbx_studio.api.errors import ApiError, not_found
 from sbx_studio.api.library import translate_error
 from sbx_studio.onboarding.service import OnboardingService, OnboardingView
 from sbx_studio.ops.models import Operation
@@ -47,6 +48,12 @@ def _translate(error: CodeError) -> Exception:
             error.body.code,
             params=dict(error.body.params),
             technical=error.body.technical,
+        )
+    if error.body.code == "system.no_sbx":
+        return ApiError(
+            503,
+            error.body.code,
+            technical=error.body.technical or "sbx client is unavailable",
         )
     return translate_error(error)
 
@@ -90,6 +97,20 @@ def build_onboarding_router(service: OnboardingService) -> APIRouter:
     @router.post("/onboarding/telemetry", status_code=202, response_model=Operation)
     async def disable_onboarding_telemetry() -> Operation:
         return await service.submit_telemetry_disable()
+
+    @router.post("/onboarding/ssh", status_code=202, response_model=Operation)
+    async def setup_onboarding_ssh() -> Operation:
+        try:
+            return await service.submit_ssh_setup()
+        except CodeError as error:
+            raise _translate(error) from error
+
+    @router.post("/onboarding/ssh/remove", status_code=202, response_model=Operation)
+    async def remove_onboarding_ssh() -> Operation:
+        try:
+            return await service.submit_ssh_remove()
+        except CodeError as error:
+            raise _translate(error) from error
 
     return router
 

@@ -88,6 +88,50 @@
       "title": "ImageServer",
       "type": "object"
     },
+    "ImageVolume": {
+      "additionalProperties": false,
+      "description": "Постоянный том образа (5.2.5): путь внутри песочницы, размер, права, tmpfs.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode"
+        },
+        "tmpfs": {
+          "default": false,
+          "title": "Tmpfs",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "ImageVolume",
+      "type": "object"
+    },
     "SchemaVersion": {
       "const": 1,
       "type": "integer"
@@ -172,6 +216,13 @@
       ],
       "default": null,
       "title": "Instructions"
+    },
+    "volumes": {
+      "items": {
+        "$ref": "#/$defs/ImageVolume"
+      },
+      "title": "Volumes",
+      "type": "array"
     }
   },
   "required": [

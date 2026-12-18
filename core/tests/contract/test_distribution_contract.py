@@ -6,9 +6,16 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
-from unit.distribution.fakes import StubClient, make_engine, make_library, template
+from unit.distribution.fakes import (
+    StubClient,
+    add_image,
+    make_engine,
+    make_library,
+    template,
+)
 
 from sbx_studio.api.app import create_app
 from sbx_studio.api.security import (
@@ -21,6 +28,7 @@ from sbx_studio.app.auth import AuthService
 from sbx_studio.app.config import AppConfig
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.state import AppState
+from sbx_studio.distribution import github as github_module
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
@@ -251,3 +259,215 @@ def test_client_dependent_routes_are_503_without_sbx(tmp_path: Path) -> None:
         )
         assert imported.status_code == 503
         assert imported.json()["error"]["code"] == "system.no_sbx"
+
+
+def test_copy_route_works_without_sbx_and_validates_destination(tmp_path: Path) -> None:
+    with Harness(tmp_path, client=None) as h:
+        dist = h.library.current().root / ".studio" / "dist"
+        dist.mkdir(parents=True, exist_ok=True)
+        tar = dist / "demo-1.0.0.tar"
+        tar.write_bytes(b"tar-data")
+        out = tmp_path / "out"
+        out.mkdir()
+
+        response = h.http.post(
+            f"{PREFIX}/tars/{tar.name}/copy",
+            json={"destination": str(out)},
+            headers=STATE_HEADER_ONLY,
+        )
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["type"] == "dist.copy"
+        assert body["object"] == tar.name
+        assert body["title"] == {"code": "op.dist.copy", "params": {"name": tar.name}}
+        assert wait_operation(h, body["id"]).status.value == "succeeded"
+        assert (out / tar.name).read_bytes() == b"tar-data"
+
+        missing = h.http.post(
+            f"{PREFIX}/tars/ghost.tar/copy",
+            json={"destination": str(out)},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "tar.not_found"
+
+        invalid = h.http.post(
+            f"{PREFIX}/tars/{tar.name}/copy",
+            json={"destination": "relative"},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert invalid.status_code == 409
+        error = invalid.json()["error"]
+        assert error["code"] == "tar.destination_invalid"
+        assert error["params"]["reason"] == "not_absolute"
+
+        empty = h.http.post(
+            f"{PREFIX}/tars/{tar.name}/copy",
+            json={"destination": ""},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert empty.status_code == 400
+        assert empty.json()["error"]["code"] == "request.invalid"
+
+
+def test_copy_route_synced_folder_requires_confirmation(tmp_path: Path) -> None:
+    with Harness(tmp_path, client=None) as h:
+        dist = h.library.current().root / ".studio" / "dist"
+        dist.mkdir(parents=True, exist_ok=True)
+        tar = dist / "demo-1.0.0.tar"
+        tar.write_bytes(b"tar-data")
+        destination = tmp_path / "OneDrive" / "release"
+        destination.mkdir(parents=True)
+
+        unconfirmed = h.http.post(
+            f"{PREFIX}/tars/{tar.name}/copy",
+            json={"destination": str(destination)},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert unconfirmed.status_code == 409
+        error = unconfirmed.json()["error"]
+        assert error["code"] == "tar.destination_synced"
+        assert error["params"] == {"path": str(destination), "kind": "onedrive"}
+        assert error["hints"] == ["tar.hint.synced_folder"]
+
+        confirmed = h.http.post(
+            f"{PREFIX}/tars/{tar.name}/copy",
+            json={"destination": str(destination), "confirmed": True},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert confirmed.status_code == 202
+        assert wait_operation(h, confirmed.json()["id"]).status.value == "succeeded"
+        assert (destination / tar.name).read_bytes() == b"tar-data"
+
+
+def test_publish_route_validation_and_operation_without_sbx(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(github_module, "find_gh", lambda: None)
+    with Harness(tmp_path, client=None) as h:
+        dist = h.library.current().root / ".studio" / "dist"
+        dist.mkdir(parents=True, exist_ok=True)
+        tar = dist / "demo-1.0.0.tar"
+        tar.write_bytes(b"tar-data")
+
+        missing = h.http.post(
+            f"{PREFIX}/tars/publish",
+            json={"names": ["ghost.tar"], "repository": "owner/repo", "tag": "v1.0.0"},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "tar.not_found"
+
+        bad_repo = h.http.post(
+            f"{PREFIX}/tars/publish",
+            json={"names": [tar.name], "repository": "bad", "tag": "v1.0.0"},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert bad_repo.status_code == 409
+        assert bad_repo.json()["error"]["code"] == "release.repository_invalid"
+
+        unconfirmed = h.http.post(
+            f"{PREFIX}/tars/publish",
+            json={
+                "names": [tar.name],
+                "repository": "owner/repo",
+                "tag": "v1.0.0",
+                "replace": True,
+            },
+            headers=STATE_HEADER_ONLY,
+        )
+        assert unconfirmed.status_code == 409
+        assert unconfirmed.json()["error"]["code"] == "release.replace_unconfirmed"
+
+        invalid = h.http.post(
+            f"{PREFIX}/tars/publish",
+            json={},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert invalid.status_code == 400
+        assert invalid.json()["error"]["code"] == "request.invalid"
+
+        accepted = h.http.post(
+            f"{PREFIX}/tars/publish",
+            json={
+                "names": [tar.name],
+                "repository": "owner/repo",
+                "tag": "v1.0.0",
+                "title": "Release",
+                "notes": "Notes",
+            },
+            headers=STATE_HEADER_ONLY,
+        )
+        assert accepted.status_code == 202
+        body = accepted.json()
+        assert body["type"] == "dist.publish"
+        assert body["object"] == tar.name
+        assert body["title"] == {
+            "code": "op.dist.publish",
+            "params": {"repository": "owner/repo", "tag": "v1.0.0"},
+        }
+        finished = wait_operation(h, body["id"])
+        assert finished.status.value == "failed"
+        assert finished.error is not None
+        assert finished.error.code == "release.gh_missing"
+
+
+def test_release_status_route_reports_gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with Harness(tmp_path, client=None) as h:
+        monkeypatch.setattr(github_module, "find_gh", lambda: None)
+        missing = h.http.get(f"{PREFIX}/release/status")
+        assert missing.status_code == 200
+        assert missing.json() == {"available": False, "loggedIn": False, "account": None}
+
+        monkeypatch.setattr(github_module, "find_gh", lambda: "gh")
+        monkeypatch.setattr(
+            github_module,
+            "gh_logged_in",
+            lambda runner: (True, "Logged in to github.com account tester (keyring)\n"),
+        )
+        ready = h.http.get(f"{PREFIX}/release/status")
+        assert ready.status_code == 200
+        assert ready.json() == {"available": True, "loggedIn": True, "account": "tester"}
+
+
+def test_kit_zip_route_packages_current_render(tmp_path: Path) -> None:
+    with Harness(tmp_path, client=None) as h:
+        add_image(h.library, "demo", "1.0.0")
+        add_image(h.library, "empty", "1.0.0")
+        kit = h.library.current().root / ".studio" / "images" / "demo" / "kit"
+        (kit / "assets" / "certs").mkdir(parents=True, exist_ok=True)
+        (kit / "assets" / "tools").mkdir(parents=True, exist_ok=True)
+        (kit / "kit.yaml").write_bytes(b"name: demo\n")
+        (kit / "assets" / "certs" / "ca.pem").write_bytes(b"cert\n")
+        (kit / "assets" / "tools" / "tool.bin").write_bytes(b"tool\n")
+
+        response = h.http.post(f"{PREFIX}/images/demo/kit/zip", headers=STATE_HEADER_ONLY)
+
+        assert response.status_code == 200
+        body = response.json()
+        assert set(body) == {
+            "name",
+            "path",
+            "size",
+            "sha256",
+            "createdAt",
+            "image",
+            "version",
+            "files",
+        }
+        assert body["name"] == "demo-1.0.0-kit.zip"
+        assert body["image"] == "demo"
+        assert body["version"] == "1.0.0"
+        assert body["files"] == ["assets/certs/ca.pem", "kit.yaml"]
+        assert Path(body["path"]).is_file()
+
+        not_rendered = h.http.post(f"{PREFIX}/images/empty/kit/zip", headers=STATE_HEADER_ONLY)
+        assert not_rendered.status_code == 409
+        error = not_rendered.json()["error"]
+        assert error["code"] == "render.not_rendered"
+        assert error["hints"] == ["render.hint.render_first"]
+
+        missing = h.http.post(f"{PREFIX}/images/ghost/kit/zip", headers=STATE_HEADER_ONLY)
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "render.image_not_found"

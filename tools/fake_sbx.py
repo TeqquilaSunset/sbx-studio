@@ -61,6 +61,7 @@ class FakeRecords:
 
     def __init__(self, directory: Path) -> None:
         self.base: dict[tuple[str, ...], dict] = {}
+        self._sources: dict[tuple[str, ...], str] = {}
         self.variants: dict[tuple[str, ...], dict[str, dict]] = {}
         if not directory.is_dir():
             return
@@ -74,7 +75,11 @@ class FakeRecords:
                 continue
             variant = _variant_of(path.name)
             if variant is None:
-                self.base.setdefault(tuple(args), document)
+                key = tuple(args)
+                existing = self.base.get(key)
+                if existing is None or len(path.name) < len(self._sources.get(key, "")):
+                    self.base[key] = document
+                    self._sources[key] = path.name
             else:
                 self.variants.setdefault(tuple(args), {})[variant] = document
 

@@ -1,14 +1,17 @@
-"""Часть композиции «Шаблоны и тары» (T-2.3.6..10): служба и роутер.
+"""Часть композиции «Шаблоны и тары» (T-2.3.6..10, T-3.5.1..3): служба и роутер.
 
 Собирает `DistributionService` и его маршруты; зависимости (двигатель операций,
-клиент sbx, служба библиотеки) переданы готовыми. В демо-режиме клиент —
-`FakeSbx` на записанных ответах; без клиента маршруты, которым нужен `sbx`,
-отвечают 503, а список таров читается из библиотеки.
+клиент sbx, служба библиотеки, каталог кита шлюза рендера) переданы готовыми.
+В демо-режиме клиент — `FakeSbx` на записанных ответах; без клиента маршруты,
+которым нужен `sbx`, отвечают 503, а список таров, копирование, публикация,
+статус `gh` и zip кита работают без него.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import APIRouter
 
@@ -36,6 +39,7 @@ def build_distribution_part(
     engine: OperationEngine,
     client: SbxApi | None,
     library: LibraryService,
+    kit_dir: Callable[[str], Path] | None = None,
 ) -> DistributionPart:
     """Собирает службу шаблонов и таров и роутер; в демо настоящий CLI не запускается."""
     if state.demo and client is None:
@@ -48,6 +52,7 @@ def build_distribution_part(
         client=client,
         library=library,
         scrubber=state.scrubber,
+        kit_dir=kit_dir,
     )
     return DistributionPart(service=service, router=build_dist_router(service))
 

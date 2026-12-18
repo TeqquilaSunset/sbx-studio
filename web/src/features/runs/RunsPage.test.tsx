@@ -10,8 +10,15 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
-import type { ProfileView } from '@/shared/api/contracts'
+import type {
+  ProfileExport,
+  ProfileImportResult,
+  ProfileView,
+} from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
+
+const downloadText = vi.hoisted(() => vi.fn())
+vi.mock('@/shared/lib/download-text', () => ({ downloadText }))
 
 function renderRuns() {
   const history = createMemoryHistory({ initialEntries: ['/runs'] })
@@ -24,6 +31,7 @@ afterEach(async () => {
   await i18n.changeLanguage('ru')
   resetMockSettings()
   vi.restoreAllMocks()
+  downloadText.mockReset()
 })
 
 describe('RunsPage', () => {
@@ -111,5 +119,195 @@ describe('RunsPage', () => {
     expect(
       within(card).getByRole('link', { name: 'Открыть клиента' }),
     ).toHaveAttribute('target', '_blank')
+  })
+
+  it('карточка: дублирование, экспорт в sbxenv.yaml и экспорт профиля', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const duplicate = vi.spyOn(api, 'duplicateProfile').mockResolvedValue({
+      ...base,
+      profile: { ...base.profile, id: 'copy', title: 'Копия' },
+    })
+    const sbxenv = vi.spyOn(api, 'profileSbxenv').mockResolvedValue({
+      yaml: "schemaVersion: '1'\nname: demo-opencode\n",
+      limitations: [
+        { code: 'profile.sbxenv.limit.password', params: {} },
+        { code: 'profile.sbxenv.limit.ports', params: {} },
+      ],
+    })
+    const exported: ProfileExport = {
+      schema: 1,
+      exportedAt: '2026-12-17T10:00:00.000Z',
+      appVersion: '0.1.0.dev0',
+      library: null,
+      profile: base.profile,
+    }
+    const exportProfile = vi
+      .spyOn(api, 'exportProfile')
+      .mockResolvedValue(exported)
+    renderRuns()
+
+    const card = await screen.findByTestId('profile-card')
+    expect(
+      within(card).getByRole('button', { name: 'Дублировать' }),
+    ).toBeInTheDocument()
+    expect(
+      within(card).getByRole('button', { name: 'Экспорт в sbxenv.yaml' }),
+    ).toBeInTheDocument()
+    expect(
+      within(card).getByRole('button', { name: 'Экспорт профиля' }),
+    ).toBeInTheDocument()
+
+    await user.click(within(card).getByRole('button', { name: 'Дублировать' }))
+    const duplicateDialog = await screen.findByRole('dialog', {
+      name: 'Дублировать профиль «OpenCode»?',
+    })
+    const confirm = within(duplicateDialog).getByRole('button', {
+      name: 'Дублировать',
+    })
+    expect(confirm).toBeDisabled()
+    await user.type(
+      within(duplicateDialog).getByLabelText('Новый идентификатор'),
+      'copy',
+    )
+    await user.type(within(duplicateDialog).getByLabelText('Название'), 'Копия')
+    await user.click(confirm)
+    await waitFor(() =>
+      expect(duplicate).toHaveBeenCalledWith('demo-opencode', {
+        id: 'copy',
+        title: 'Копия',
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', {
+          name: 'Дублировать профиль «OpenCode»?',
+        }),
+      ).not.toBeInTheDocument(),
+    )
+
+    await user.click(
+      within(card).getByRole('button', { name: 'Экспорт в sbxenv.yaml' }),
+    )
+    const sbxenvDialog = await screen.findByRole('dialog', {
+      name: 'Экспорт в sbxenv.yaml',
+    })
+    expect(
+      await within(sbxenvDialog).findByText('Что файл не передаёт'),
+    ).toBeInTheDocument()
+    expect(
+      within(sbxenvDialog).getByText(
+        'Пароль сервера и защита паролем не передаются в sbxenv.yaml',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(sbxenvDialog).getByText(
+        'Проверка занятости портов на хосте не передаётся в sbxenv.yaml',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(sbxenvDialog).getByRole('button', { name: 'Скачать файл' }),
+    )
+    expect(downloadText).toHaveBeenCalledWith(
+      'sbxenv.yaml',
+      "schemaVersion: '1'\nname: demo-opencode\n",
+      'application/yaml',
+    )
+    await user.click(
+      within(sbxenvDialog).getByRole('button', { name: 'Отмена' }),
+    )
+    expect(sbxenv).toHaveBeenCalledWith('demo-opencode')
+
+    await user.click(
+      within(card).getByRole('button', { name: 'Экспорт профиля' }),
+    )
+    await waitFor(() =>
+      expect(exportProfile).toHaveBeenCalledWith('demo-opencode'),
+    )
+    await waitFor(() =>
+      expect(downloadText).toHaveBeenCalledWith(
+        'demo-opencode.sbxprofile.json',
+        expect.stringContaining('"schema": 1'),
+        'application/json',
+      ),
+    )
+  })
+
+  it('импорт профиля из файла: предупреждения и переход на профиль', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const document = {
+      schema: 1,
+      exportedAt: '2026-12-17T10:00:00.000Z',
+      appVersion: '0.1.0.dev0',
+      library: null,
+      profile: { ...base.profile, id: 'imported' },
+    }
+    const result: ProfileImportResult = {
+      view: {
+        ...base,
+        profile: { ...base.profile, id: 'imported', title: 'Импорт' },
+      },
+      warnings: [
+        {
+          code: 'profile.import.library_missing',
+          params: { name: 'Чужая библиотека' },
+        },
+      ],
+    }
+    const importProfile = vi
+      .spyOn(api, 'importProfile')
+      .mockResolvedValue(result)
+    vi.spyOn(api, 'readProfile').mockResolvedValue(result.view)
+    vi.spyOn(api, 'listProfiles').mockResolvedValue([result.view])
+    const router = renderRuns()
+
+    const input = await screen.findByLabelText('Файл профиля')
+    const file = new File(
+      [JSON.stringify(document)],
+      'imported.sbxprofile.json',
+      {
+        type: 'application/json',
+      },
+    )
+    Object.defineProperty(file, 'text', {
+      value: async () => JSON.stringify(document),
+    })
+    await user.upload(input as HTMLInputElement, file)
+
+    await waitFor(() =>
+      expect(importProfile).toHaveBeenCalledWith({ document }),
+    )
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/runs/imported'),
+    )
+    expect(
+      await screen.findByText('Профиль импортирован с предупреждениями'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Библиотека «Чужая библиотека» из файла не подключена на этой машине — профиль будет использовать текущую библиотеку',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('импорт профиля: битый JSON показывает ошибку и не отправляется', async () => {
+    const user = userEvent.setup()
+    const importProfile = vi.spyOn(api, 'importProfile')
+    renderRuns()
+
+    const input = await screen.findByLabelText('Файл профиля')
+    const file = new File(['not json'], 'broken.sbxprofile.json', {
+      type: 'application/json',
+    })
+    Object.defineProperty(file, 'text', {
+      value: async () => 'not json',
+    })
+    await user.upload(input as HTMLInputElement, file)
+
+    expect(
+      await screen.findByText('Файл не содержит корректный JSON профиля'),
+    ).toBeInTheDocument()
+    expect(importProfile).not.toHaveBeenCalled()
   })
 })

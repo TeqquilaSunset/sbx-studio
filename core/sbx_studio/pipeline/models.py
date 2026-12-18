@@ -9,13 +9,20 @@ from __future__ import annotations
 
 import warnings
 
+from pydantic import Field
+
+from sbx_studio.render.sources import SourceInputs
 from sbx_studio.sbx.commands.build import CheckResult
 from sbx_studio.shared.models import CamelModel, UtcDateTime
 from sbx_studio.shared.problems import Issue
 
 
 class BuildReport(CamelModel):
-    """Отчёт о сборке образа: `<библиотека>/.studio/images/<образ>/report.json`."""
+    """Отчёт о сборке образа: `<библиотека>/.studio/images/<образ>/report.json`.
+
+    Поля со значениями по умолчанию появились в версии 0.2: старые отчёты
+    без них читаются (FR-IMG-17, FR-IMG-15, FR-IMG-12).
+    """
 
     image: str
     version: str
@@ -29,6 +36,11 @@ class BuildReport(CamelModel):
     failed: int
     skipped: int
     sandbox: str
+    source_inputs: SourceInputs | None = None
+    tool_overrides: dict[str, str] = Field(default_factory=dict)
+    template_skipped: bool = False
+    checked_at: UtcDateTime | None = None
+    checked_by: str | None = None
 
 
 class BuildAsset(CamelModel):
@@ -108,10 +120,33 @@ class TarView(CamelModel):
     image: str | None
 
 
+class ReleaseStatus(CamelModel):
+    """Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2)."""
+
+    available: bool
+    logged_in: bool
+    account: str | None
+
+
+class KitZipView(CamelModel):
+    """Архив кита образа в папке раздачи (T-3.5.3, FR-DST-06)."""
+
+    name: str
+    path: str
+    size: int
+    sha256: str
+    created_at: UtcDateTime
+    image: str
+    version: str
+    files: list[str]
+
+
 __all__ = [
     "BuildAsset",
     "BuildReport",
+    "KitZipView",
     "PreflightReport",
+    "ReleaseStatus",
     "TarPassport",
     "TarView",
     "TemplateView",

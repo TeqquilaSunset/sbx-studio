@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+from datetime import UTC, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -12,9 +14,12 @@ from sbx_studio.app.logging_setup import (
     LOG_BACKUP_COUNT,
     LOG_MAX_BYTES,
     ScrubbingFilter,
+    cleanup_rotated,
+    log_level,
     setup_app_logging,
 )
 from sbx_studio.shared.scrubber import MASK, SecretScrubber
+from sbx_studio.store.settings import LoggingSettings, Settings, SettingsStore
 
 
 def test_rotation_limits_are_ten_files_of_five_mb() -> None:
@@ -144,6 +149,47 @@ def test_rotation_produces_rolled_files(tmp_path: Path) -> None:
     rolled = sorted(tmp_path.glob("app.log.*"))
     assert rolled, "rotation did not produce rolled files"
     assert (tmp_path / "app.log").exists()
+
+
+def test_log_level_reads_settings(tmp_path: Path) -> None:
+    """Уровень корневого журнала берётся из настроек журнала (FR-APP-05)."""
+    store = SettingsStore(tmp_path / "settings.json")
+    assert log_level(store) == logging.INFO
+    levels: tuple[tuple[str, int], ...] = (
+        ("debug", logging.DEBUG),
+        ("warning", logging.WARNING),
+        ("error", logging.ERROR),
+    )
+    for value, expected in levels:
+
+        def mutate(settings: Settings, level: str = value) -> None:
+            settings.logging = LoggingSettings.model_validate({"level": level})
+
+        store.update(mutate)
+        assert log_level(store) == expected
+
+
+def test_cleanup_rotated_removes_only_old_rolled_files(tmp_path: Path) -> None:
+    """cleanup_rotated удаляет старые app.log.N; свежие и активный файл остаются (FR-APP-05)."""
+    log_file = tmp_path / "logs" / "app.log"
+    log_file.parent.mkdir(parents=True)
+    now = datetime(2026, 12, 17, 12, 0, 0, tzinfo=UTC)
+    old = now - timedelta(days=10)
+    fresh = now - timedelta(days=1)
+    files = {"app.log": fresh, "app.log.1": old, "app.log.2": fresh, "app.log.old": old}
+    for name, moment in files.items():
+        path = log_file.parent / name
+        path.write_text(name, encoding="utf-8")
+        os.utime(path, (moment.timestamp(), moment.timestamp()))
+
+    removed = cleanup_rotated(log_file, 5, now=now)
+
+    assert removed == 1
+    assert not (log_file.parent / "app.log.1").exists()
+    assert (log_file.parent / "app.log").exists()
+    assert (log_file.parent / "app.log.2").exists()
+    assert (log_file.parent / "app.log.old").exists()
+    assert cleanup_rotated(tmp_path / "missing" / "app.log", 5, now=now) == 0
 
 
 @pytest.fixture(autouse=True)

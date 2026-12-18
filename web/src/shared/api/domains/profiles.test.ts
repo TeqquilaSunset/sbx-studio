@@ -8,6 +8,8 @@ import { ApiError } from '../errors'
 import type {
   ErrorBody,
   Operation,
+  ProfileExport,
+  ProfileImportBody,
   ProfileRequest,
   ProfileView,
 } from '../contracts'
@@ -343,6 +345,206 @@ describe('createMockProfilesApi', () => {
       },
     )
   })
+
+  it('экспортирует профиль в sbxenv.yaml с ограничениями и без пароля', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+    const exported = await profiles.profileSbxenv('demo-opencode')
+
+    expect(exported.yaml).toContain("schemaVersion: '1'")
+    expect(exported.yaml).toContain('name: demo-opencode')
+    expect(exported.yaml).toContain('agent: opencode')
+    expect(exported.yaml).toContain('workspace: C:/work/demo')
+    expect(exported.yaml).toContain(
+      'template: docker.io/library/opencode:0.1.0',
+    )
+    expect(exported.yaml).toContain('pullPolicy: never')
+    expect(exported.yaml).toContain('NO_PROXY:')
+    expect(exported.yaml).toContain('sandbox: 4096')
+    expect(exported.yaml.toLowerCase()).not.toContain('password')
+    expect(exported.yaml.toLowerCase()).not.toContain('network')
+    const codes = (exported.limitations ?? []).map((item) => item.code)
+    expect(codes).toContain('profile.sbxenv.limit.password')
+    expect(codes).toContain('profile.sbxenv.limit.build')
+    expect(codes).toContain('profile.sbxenv.limit.ports')
+    expect(codes).not.toContain('profile.sbxenv.limit.provider')
+
+    await expect(profiles.profileSbxenv('missing')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.not_found')
+        return true
+      },
+    )
+  })
+
+  it('дублирует профиль с новым id, без песочницы и пароля', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+    await profiles.createProfile(
+      request({
+        id: 'source',
+        title: 'Исходный',
+        sandbox: {
+          ...BASE_REQUEST.sandbox,
+          name: 'old-sandbox',
+          mode: 'terminal',
+          workspaces: { primary: 'C:/work/source', additional: [] },
+          resources: { cpus: 2, memory: '2g' },
+          env: { A: '1' },
+          ports: [],
+          skills: null,
+          clone: false,
+          ephemeral: false,
+        },
+        server: { port: 4096, credentialRef: 'file' },
+      }),
+    )
+    await profiles.replacePassword('source', 'secret-password')
+
+    const copy = await profiles.duplicateProfile('source', {
+      id: 'copy',
+      title: 'Копия',
+    })
+
+    expect(copy.profile.id).toBe('copy')
+    expect(copy.profile.title).toBe('Копия')
+    expect(copy.profile.sandbox?.name).toBe('opencode')
+    expect(copy.profile.sandbox?.mode).toBe('terminal')
+    expect(copy.profile.sandbox?.env).toEqual({ A: '1' })
+    expect(copy.sandbox).toBeNull()
+    await expect(profiles.showPassword('copy')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.password_missing')
+        return true
+      },
+    )
+
+    const kept = await profiles.duplicateProfile('source', { id: 'copy2' })
+    expect(kept.profile.title).toBe('Исходный')
+
+    await expect(
+      profiles.duplicateProfile('source', { id: 'copy' }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 409, 'profile.already_exists')
+      return true
+    })
+    await expect(
+      profiles.duplicateProfile('source', { id: '' }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 400, 'profile.id_invalid')
+      expect((error as ApiError).body.params?.reason).toBe('required')
+      return true
+    })
+    await expect(
+      profiles.duplicateProfile('missing', { id: 'copy3' }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 404, 'profile.not_found')
+      return true
+    })
+  })
+
+  it('экспортирует профиль файлом без пароля и импортирует с предупреждениями', async () => {
+    const profiles = createMockProfilesApi({
+      now: () => NOW,
+      libraryName: (id) => (id === 'lib-1a2b3c4d' ? 'Демо-библиотека' : null),
+      imageExists: (image) => image === 'opencode',
+    })
+    await profiles.replacePassword('demo-opencode', 'secret-password')
+
+    const document = await profiles.exportProfile('demo-opencode')
+
+    expect(document.schema).toBe(1)
+    expect(document.exportedAt).toBe(NOW.toISOString())
+    expect(document.library).toEqual({
+      id: 'lib-1a2b3c4d',
+      name: 'Демо-библиотека',
+    })
+    expect(document.profile.id).toBe('demo-opencode')
+    expect(JSON.stringify(document)).not.toContain('secret-password')
+    expect(JSON.stringify(document)).not.toContain('password')
+
+    const imported = await profiles.importProfile({
+      document,
+      id: 'imported',
+    })
+    expect(imported.warnings).toEqual([])
+    expect(imported.view.profile.id).toBe('imported')
+    expect(imported.view.profile.title).toBe('OpenCode')
+    expect(imported.view.profile.library).toBe('lib-1a2b3c4d')
+    await expect(profiles.showPassword('imported')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.password_missing')
+        return true
+      },
+    )
+
+    await expect(
+      profiles.importProfile({ document, id: 'imported' }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 409, 'profile.already_exists')
+      return true
+    })
+
+    const foreignDocument: ProfileExport = {
+      ...document,
+      library: { id: 'lib-deadbeef', name: 'Чужая библиотека' },
+      profile: {
+        ...document.profile,
+        id: 'foreign',
+        image: 'no-such-image',
+      },
+    }
+    const warned = await profiles.importProfile({
+      document: foreignDocument,
+    })
+    expect((warned.warnings ?? []).map((item) => item.code)).toEqual([
+      'profile.import.library_missing',
+      'profile.import.image_missing',
+    ])
+    expect(warned.warnings?.[0]?.params).toEqual({
+      name: 'Чужая библиотека',
+    })
+    expect(warned.warnings?.[1]?.params).toEqual({ name: 'no-such-image' })
+    expect(warned.view.profile.id).toBe('foreign')
+    expect(warned.view.profile.library).toBeNull()
+
+    const badSchema = { ...document, schema: 2 }
+    await expect(
+      profiles.importProfile({ document: badSchema }),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 400, 'profile.export_invalid')
+      const body = (error as ApiError).body
+      expect(body.details?.[0]?.code).toBe('profile.export.schema')
+      expect(body.details?.[0]?.key).toBe('schema')
+      return true
+    })
+  })
+
+  it('при импорте игнорирует пароль из файла', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+    const document = await profiles.exportProfile('demo-opencode')
+    const withPassword = {
+      ...document,
+      profile: {
+        ...document.profile,
+        id: 'with-password',
+        server: {
+          port: 4096,
+          credentialRef: 'file' as const,
+          password: 'secret-from-file',
+        },
+      },
+    }
+    const body = { document: withPassword } as ProfileImportBody
+
+    const result = await profiles.importProfile(body)
+
+    expect(result.view.profile.id).toBe('with-password')
+    await expect(profiles.showPassword('with-password')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.password_missing')
+        return true
+      },
+    )
+  })
 })
 
 interface CallResult {
@@ -419,6 +621,20 @@ describe('createHttpProfilesApi', () => {
     await profiles.replacePassword('demo', 'secret')
     await profiles.replacePassword('demo')
     await profiles.launchProfile('demo')
+    await profiles.profileSbxenv('demo')
+    await profiles.duplicateProfile('demo', { id: 'copy', title: 'Копия' })
+    await profiles.exportProfile('demo')
+    const importBody: ProfileImportBody = {
+      document: {
+        schema: 1,
+        exportedAt: NOW.toISOString(),
+        appVersion: '0.1.0',
+        library: null,
+        profile: body,
+      },
+      id: 'imported',
+    }
+    await profiles.importProfile(importBody)
 
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       'GET /api/v1/profiles',
@@ -431,6 +647,10 @@ describe('createHttpProfilesApi', () => {
       'POST /api/v1/profiles/{profile_id}/password',
       'POST /api/v1/profiles/{profile_id}/password',
       'POST /api/v1/profiles/{profile_id}/launch',
+      'POST /api/v1/profiles/{profile_id}/sbxenv',
+      'POST /api/v1/profiles/{profile_id}/duplicate',
+      'GET /api/v1/profiles/{profile_id}/export',
+      'POST /api/v1/profiles/import',
     ])
     expect(
       calls
@@ -443,6 +663,8 @@ describe('createHttpProfilesApi', () => {
     expect(calls[3]?.init?.body).toEqual(body)
     expect(calls[7]?.init?.body).toEqual({ value: 'secret' })
     expect(calls[8]?.init?.body).toEqual({})
+    expect(calls[11]?.init?.body).toEqual({ id: 'copy', title: 'Копия' })
+    expect(calls[13]?.init?.body).toEqual(importBody)
   })
 
   it('передаёт ошибку ядра как ApiError', async () => {
@@ -463,5 +685,80 @@ describe('createHttpProfilesApi', () => {
         return true
       },
     )
+  })
+
+  it('ходит к ярлыкам профиля: создание, удаление и список', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const profiles = createHttpProfilesApi({ client, unwrap })
+
+    await profiles.createProfileShortcut('demo', 'desktop')
+    await profiles.deleteProfileShortcut('demo', 'start_menu')
+    await profiles.listProfileShortcuts('demo')
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'POST /api/v1/profiles/{profile_id}/shortcut',
+      'DELETE /api/v1/profiles/{profile_id}/shortcut',
+      'GET /api/v1/profiles/{profile_id}/shortcuts',
+    ])
+    expect(calls[0]?.init?.params).toEqual({ path: { profile_id: 'demo' } })
+    expect(calls[0]?.init?.body).toEqual({ location: 'desktop' })
+    expect(calls[1]?.init?.params).toEqual({
+      path: { profile_id: 'demo' },
+      query: { location: 'start_menu' },
+    })
+    expect(calls[2]?.init?.params).toEqual({ path: { profile_id: 'demo' } })
+  })
+})
+
+describe('ярлыки профилей', () => {
+  it('заглушка создаёт, перечисляет и удаляет ярлыки в памяти', async () => {
+    const profiles = createMockProfilesApi({ now: () => NOW })
+
+    expect(await profiles.listProfileShortcuts('demo-opencode')).toEqual([])
+
+    const desktop = await profiles.createProfileShortcut(
+      'demo-opencode',
+      'desktop',
+    )
+    expect(desktop.location).toBe('desktop')
+    expect(desktop.path).toContain('Desktop/sbx-studio OpenCode.lnk')
+    const startMenu = await profiles.createProfileShortcut(
+      'demo-opencode',
+      'start_menu',
+    )
+    expect(startMenu.location).toBe('start_menu')
+    expect(startMenu.path).toContain('Start Menu/Programs/sbx-studio')
+    expect(await profiles.listProfileShortcuts('demo-opencode')).toEqual([
+      desktop,
+      startMenu,
+    ])
+
+    await profiles.deleteProfileShortcut('demo-opencode', 'desktop')
+    expect(await profiles.listProfileShortcuts('demo-opencode')).toEqual([
+      startMenu,
+    ])
+    // Повторное удаление отсутствующего ярлыка — не ошибка.
+    await expect(
+      profiles.deleteProfileShortcut('demo-opencode', 'desktop'),
+    ).resolves.toBeUndefined()
+
+    await expect(profiles.listProfileShortcuts('missing')).rejects.toSatisfy(
+      (error: unknown) => {
+        expectApiError(error, 404, 'profile.not_found')
+        return true
+      },
+    )
+    await expect(
+      profiles.createProfileShortcut('missing', 'desktop'),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 404, 'profile.not_found')
+      return true
+    })
+    await expect(
+      profiles.deleteProfileShortcut('missing', 'desktop'),
+    ).rejects.toSatisfy((error: unknown) => {
+      expectApiError(error, 404, 'profile.not_found')
+      return true
+    })
   })
 })

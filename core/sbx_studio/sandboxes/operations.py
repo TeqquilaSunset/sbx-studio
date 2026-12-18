@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import JsonValue
 
@@ -171,6 +171,7 @@ async def run_create(
     cpus: int | None,
     memory: str | None,
     publish: Sequence[str],
+    skills: Literal["off", "readonly", "readwrite"] | None = None,
 ) -> None:
     client = service.require_client()
     # Значения переменных окружения живут только в памяти операции и скрываются
@@ -275,6 +276,7 @@ async def run_create(
         options["memory"] = memory
     if publish:
         options["publish"] = list(publish)
+    options["skills"] = skills
     try:
         created = await call_cli(ctx, client, client.create_sandbox, name, **options)
     except SbxError:
@@ -365,6 +367,41 @@ async def run_stop(
 # --- удаление ----------------------------------------------------------------
 
 
+async def _remove_sandbox_steps(
+    ctx: OperationContext,
+    client: SbxApi,
+    name: str,
+    *,
+    remove_step: str = "remove",
+    verify_step: str = "verify",
+) -> None:
+    """Общая часть удаления: ``sbx rm --force`` и сверка отсутствия в списке."""
+    await checkpoint(ctx)
+    ctx.step(remove_step, _step_title("remove"), StepStatus.RUNNING)
+    await ctx.log(f"removing sandbox {name}")
+    try:
+        await call_cli(ctx, client, client.remove_sandbox, name)
+    except SbxError:
+        ctx.step(remove_step, _step_title("remove"), StepStatus.FAILED)
+        raise
+    ctx.step(remove_step, _step_title("remove"), StepStatus.SUCCEEDED)
+
+    await checkpoint(ctx)
+    ctx.step(verify_step, _step_title("verify"), StepStatus.RUNNING)
+    remaining = await call_cli(ctx, client, client.list_sandboxes)
+    if any(summary.name == name for summary in remaining):
+        await ctx.log(f"sandbox {name} is still present after removal", level=LogLevel.ERROR)
+        ctx.step(verify_step, _step_title("verify"), StepStatus.FAILED, detail={"removed": False})
+        raise CodeError(
+            ErrorBody(
+                code="sandbox.not_removed",
+                params={"name": name},
+                technical=f"sandbox {name} is still present after removal",
+            )
+        )
+    ctx.step(verify_step, _step_title("verify"), StepStatus.SUCCEEDED, detail={"removed": True})
+
+
 async def run_remove(
     ctx: OperationContext,
     service: SandboxService,
@@ -429,36 +466,106 @@ async def run_remove(
     }
     ctx.step("check", _step_title("check"), StepStatus.SUCCEEDED, detail=detail)
 
-    await checkpoint(ctx)
-    ctx.step("remove", _step_title("remove"), StepStatus.RUNNING)
-    await ctx.log(f"removing sandbox {name}")
-    try:
-        await call_cli(ctx, client, client.remove_sandbox, name)
-    except SbxError:
-        ctx.step("remove", _step_title("remove"), StepStatus.FAILED)
-        raise
-    ctx.step("remove", _step_title("remove"), StepStatus.SUCCEEDED)
+    await _remove_sandbox_steps(ctx, client, name)
 
-    await checkpoint(ctx)
-    ctx.step("verify", _step_title("verify"), StepStatus.RUNNING)
-    remaining = await call_cli(ctx, client, client.list_sandboxes)
-    if any(summary.name == name for summary in remaining):
-        await ctx.log(f"sandbox {name} is still present after removal", level=LogLevel.ERROR)
-        ctx.step("verify", _step_title("verify"), StepStatus.FAILED, detail={"removed": False})
+
+async def run_cleanup(ctx: OperationContext, service: SandboxService, names: Sequence[str]) -> None:
+    """Очистка остановленных песочниц по очереди: работающая и системная — пропуск."""
+    client = service.require_client()
+    total = len(names)
+    failed = 0
+    removed = 0
+    skipped = 0
+    for index, name in enumerate(names, start=1):
+        await checkpoint(ctx)
+        check_step = f"{name}:check"
+        ctx.step(check_step, _step_title("check"), StepStatus.RUNNING)
+        try:
+            info = await call_cli(ctx, client, client.inspect, name)
+        except SbxError as error:
+            if _is_not_found(error):
+                ctx.step(
+                    check_step,
+                    _step_title("check"),
+                    StepStatus.SKIPPED,
+                    detail={"reason": "not_found"},
+                )
+                await ctx.log(f"sandbox {name} is not found; skipped")
+                skipped += 1
+                ctx.progress(done=index, total=total)
+                continue
+            ctx.step(
+                check_step,
+                _step_title("check"),
+                StepStatus.FAILED,
+                detail={"reason": error.body.code},
+            )
+            await ctx.log(
+                f"could not inspect sandbox {name}: {error.body.code}",
+                level=LogLevel.ERROR,
+            )
+            failed += 1
+            ctx.progress(done=index, total=total)
+            continue
+        if name == SYSTEM_SANDBOX_NAME or info.agent == SYSTEM_SANDBOX_AGENT:
+            ctx.step(
+                check_step,
+                _step_title("check"),
+                StepStatus.SKIPPED,
+                detail={"reason": "system"},
+            )
+            await ctx.log(f"sandbox {name} is a system sandbox; skipped")
+            skipped += 1
+            ctx.progress(done=index, total=total)
+            continue
+        if info.state != "stopped":
+            reason = "running" if info.state == "running" else info.state
+            ctx.step(
+                check_step,
+                _step_title("check"),
+                StepStatus.SKIPPED,
+                detail={"reason": reason},
+            )
+            await ctx.log(f"sandbox {name} is {info.state}; skipped")
+            skipped += 1
+            ctx.progress(done=index, total=total)
+            continue
+        ctx.step(
+            check_step, _step_title("check"), StepStatus.SUCCEEDED, detail={"state": info.state}
+        )
+        try:
+            await _remove_sandbox_steps(
+                ctx,
+                client,
+                name,
+                remove_step=f"{name}:remove",
+                verify_step=f"{name}:verify",
+            )
+        except Exception as error:
+            code = error.body.code if isinstance(error, CodeError) else type(error).__name__
+            await ctx.log(f"could not remove sandbox {name}: {code}", level=LogLevel.ERROR)
+            failed += 1
+        else:
+            removed += 1
+        ctx.progress(done=index, total=total)
+    await ctx.log(
+        f"cleanup finished: removed={removed}, skipped={skipped}, failed={failed}, total={total}"
+    )
+    if failed:
         raise CodeError(
             ErrorBody(
-                code="sandbox.not_removed",
-                params={"name": name},
-                technical=f"sandbox {name} is still present after removal",
+                code="sandbox.cleanup_failed",
+                params={"failed": failed, "total": total},
+                technical=f"{failed} of {total} sandbox cleanups failed",
             )
         )
-    ctx.step("verify", _step_title("verify"), StepStatus.SUCCEEDED, detail={"removed": True})
 
 
 __all__ = [
     "NOT_FOUND_DETAIL",
     "SYSTEM_SANDBOX_AGENT",
     "SYSTEM_SANDBOX_NAME",
+    "run_cleanup",
     "run_create",
     "run_remove",
     "run_start",

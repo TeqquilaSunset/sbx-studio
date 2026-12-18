@@ -101,6 +101,13 @@ class ProfileServer(CamelModel):
     password: str | None = Field(default=None, exclude=True, repr=False)
 
 
+class ProfileLibraryRef(CamelModel):
+    """Ссылка на библиотеку в файле экспорта профиля: идентификатор и имя."""
+
+    id: str
+    name: str
+
+
 # Поле schema перекрывает устаревший метод BaseModel.schema: предупреждение Pydantic подавляется.
 with warnings.catch_warnings():
     warnings.filterwarnings("ignore", message='Field name "schema"')
@@ -156,6 +163,38 @@ class ProfileView(CamelModel):
     address: str | None = None
 
 
+# Поле schema перекрывает устаревший метод BaseModel.schema: предупреждение Pydantic подавляется.
+with warnings.catch_warnings():
+    warnings.filterwarnings("ignore", message='Field name "schema"')
+
+    class ProfileExport(CamelModel):
+        """Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).
+
+        Пароль сервера в файл не входит: `ProfileServer.password` исключён из
+        сериализации; при импорте значение поля не принимается.
+        """
+
+        schema: int = Field(default=1, ge=1)  # type: ignore[assignment]
+        exported_at: UtcDateTime
+        app_version: str
+        library: ProfileLibraryRef | None = None
+        profile: ProfileRequest
+
+
+class ProfileImportResult(CamelModel):
+    """Итог импорта профиля из файла: профиль с живыми фактами и предупреждения."""
+
+    view: ProfileView
+    warnings: list[Localized] = Field(default_factory=list)
+
+
+class SbxenvExport(CamelModel):
+    """Итог экспорта профиля в `sbxenv.yaml`: текст файла и перечень ограничений."""
+
+    yaml: str
+    limitations: list[Localized] = Field(default_factory=list)
+
+
 class PasswordInfo(CamelModel):
     """Итог генерации или замены пароля сервера (без значения)."""
 
@@ -201,7 +240,10 @@ __all__ = [
     "PasswordValue",
     "Profile",
     "ProfileDesktopApp",
+    "ProfileExport",
+    "ProfileImportResult",
     "ProfileLaunch",
+    "ProfileLibraryRef",
     "ProfilePort",
     "ProfileRequest",
     "ProfileResources",
@@ -212,6 +254,7 @@ __all__ = [
     "ProfileWorkspaces",
     "SandboxMode",
     "SandboxState",
+    "SbxenvExport",
     "SkillsMode",
     "require_profile_id",
     "validate_profile_id",

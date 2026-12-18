@@ -1,12 +1,14 @@
-// Экран «Запуски» (SC-02, T-2.4.3, FR-PRF-01, FR-PRF-13): список профилей
-// запуска карточками, создание профиля, запуск панелью прогресса.
+// Экран «Запуски» (SC-02, T-2.4.3, FR-PRF-01, FR-PRF-12, FR-PRF-13): список
+// профилей запуска карточками, создание и импорт профиля, запуск панелью прогресса.
 
+import { useRef, useState, type ChangeEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import type { ErrorBody, ProfileImportBody } from '@/shared/api/contracts'
 import { profileErrorBody } from '@/features/runs/error-body'
 import { ProfileCard } from '@/features/runs/ProfileCard'
-import { useProfiles } from '@/features/runs/use-profiles'
+import { useImportProfile, useProfiles } from '@/features/runs/use-profiles'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 
@@ -14,7 +16,45 @@ export function RunsPage() {
   const { t } = useTranslation('runs')
   const navigate = useNavigate()
   const profiles = useProfiles()
+  const importProfile = useImportProfile()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [importError, setImportError] = useState<ErrorBody | string | null>(
+    null,
+  )
   const rows = profiles.data ?? []
+
+  const onImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    setImportError(null)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(await file.text())
+    } catch {
+      setImportError(t('import.invalidFile'))
+      return
+    }
+    importProfile.mutate(
+      { document: parsed as ProfileImportBody['document'] },
+      {
+        onSuccess: (result) => {
+          void navigate({
+            to: '/runs/$id',
+            params: { id: result.view.profile.id },
+            state: (previous) => ({
+              ...previous,
+              importWarnings: result.warnings,
+            }),
+          })
+        },
+        onError: (error) => {
+          setImportError(profileErrorBody(error))
+        },
+      },
+    )
+  }
 
   return (
     <section aria-label={t('title')} className="flex flex-col gap-4">
@@ -22,6 +62,25 @@ export function RunsPage() {
         <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
           {t('title')}
         </h1>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".json,.sbxprofile.json,application/json"
+          aria-label={t('import.fileLabel')}
+          className="sr-only"
+          onChange={(event) => {
+            void onImportFile(event)
+          }}
+        />
+        <Button
+          variant="secondary"
+          loading={importProfile.isPending}
+          onClick={() => {
+            inputRef.current?.click()
+          }}
+        >
+          {t('list.import')}
+        </Button>
         <Button
           variant="primary"
           onClick={() => {
@@ -32,6 +91,22 @@ export function RunsPage() {
         </Button>
       </div>
       <p className="sbx-muted m-0 max-w-[70ch] text-md">{t('subtitle')}</p>
+
+      {importError ? (
+        typeof importError === 'string' ? (
+          <p
+            role="alert"
+            className="m-0 rounded-sm border border-danger bg-surface px-4 py-2 text-sm text-danger"
+          >
+            {importError}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-sm font-medium">{t('import.failed')}</p>
+            <ErrorCard error={importError} />
+          </div>
+        )
+      ) : null}
 
       {profiles.isPending ? (
         <LoadingState label={t('list.loading')} />

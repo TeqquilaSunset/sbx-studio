@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import Literal
 
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
@@ -23,13 +24,41 @@ from sbx_studio.sandboxes.files import (
     parent_path,
     parse_dir_listing,
 )
-from sbx_studio.sandboxes.operations import run_create, run_remove, run_start, run_stop
+from sbx_studio.sandboxes.operations import (
+    SYSTEM_SANDBOX_AGENT,
+    SYSTEM_SANDBOX_NAME,
+    run_cleanup,
+    run_create,
+    run_remove,
+    run_start,
+    run_stop,
+)
 from sbx_studio.sandboxes.ports import port_publish_spec, port_unpublish_spec
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import PortMapping
+from sbx_studio.sbx.parsers import SbxError
+from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
 from sbx_studio.store.settings import SettingsStore
+
+
+class CleanupItem(CamelModel):
+    """Остановленная песочница в предпросмотре очистки (T-3.9.10, FR-SBX-12)."""
+
+    name: str
+    agent: str
+    status: str
+    image: str
+    system: bool
+    removable: bool
+    reason: Localized | None = None
+
+
+class CleanupPreview(CamelModel):
+    """Предпросмотр очистки: остановленные песочницы и признак защиты."""
+
+    items: list[CleanupItem]
 
 
 class SandboxService:
@@ -75,6 +104,7 @@ class SandboxService:
         cpus: int | None = None,
         memory: str | None = None,
         publish: Sequence[str] = (),
+        skills: Literal["off", "readonly", "readwrite"] | None = None,
     ) -> Operation:
         """Подать операцию ``sandbox.create`` (без класса очереди: разные имена)."""
         self.require_client()
@@ -93,6 +123,7 @@ class SandboxService:
                 cpus=cpus,
                 memory=memory,
                 publish=specs,
+                skills=skills,
             ),
             type="sandbox.create",
             title=Localized(code="op.sandbox.create", params={"name": name}),
@@ -107,6 +138,7 @@ class SandboxService:
             type="sandbox.start",
             title=Localized(code="op.sandbox.start", params={"name": name}),
             object=name,
+            params={"name": name},
         )
 
     def submit_stop(self, name: str, *, restart: bool = False) -> Operation:
@@ -121,6 +153,7 @@ class SandboxService:
             type="sandbox.stop",
             title=title,
             object=name,
+            params={"name": name, "restart": restart},
         )
 
     def submit_restart(self, name: str) -> Operation:
@@ -141,6 +174,55 @@ class SandboxService:
             type="sandbox.remove",
             title=Localized(code="op.sandbox.remove", params={"name": name}),
             object=name,
+            params={"name": name, "force": force},
+        )
+
+    def cleanup_preview(self) -> CleanupPreview:
+        """Остановленные песочницы с признаком «можно удалить» (системная защищена)."""
+        client = self.require_client()
+        items: list[CleanupItem] = []
+        for summary in client.list_sandboxes():
+            if summary.status != "stopped":
+                continue
+            image = ""
+            agent = summary.agent
+            try:
+                info = client.inspect(summary.name)
+            except SbxError:
+                info = None
+            if info is not None:
+                image = info.image
+                agent = info.agent or agent
+            system = summary.name == SYSTEM_SANDBOX_NAME or agent == SYSTEM_SANDBOX_AGENT
+            items.append(
+                CleanupItem(
+                    name=summary.name,
+                    agent=agent,
+                    status=summary.status,
+                    image=image,
+                    system=system,
+                    removable=not system,
+                    reason=(
+                        Localized(
+                            code="sandbox.system_protected",
+                            params={"name": summary.name},
+                        )
+                        if system
+                        else None
+                    ),
+                )
+            )
+        return CleanupPreview(items=items)
+
+    def submit_cleanup(self, names: Sequence[str]) -> Operation:
+        """Подать операцию ``sandbox.cleanup``: удаление выбранных остановленных песочниц."""
+        self.require_client()
+        batch = list(names)
+        return self._engine.submit(
+            lambda ctx: run_cleanup(ctx, self, batch),
+            type="sandbox.cleanup",
+            title=Localized(code="op.sandbox.cleanup", params={"count": len(batch)}),
+            object=None,
         )
 
     # --- порты (синхронные вызовы CLI, маршрут уводит их в поток) -------------
@@ -225,4 +307,4 @@ class SandboxService:
         )
 
 
-__all__ = ["SandboxService"]
+__all__ = ["CleanupItem", "CleanupPreview", "SandboxService"]

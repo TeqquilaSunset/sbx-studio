@@ -143,6 +143,11 @@ agent:
 | `server.autostart` | логическое | нет | Запускать сервер агента при старте (по умолчанию истина) |
 | `server.port` | целое | нет | Порт сервера агента (по умолчанию 4096) |
 | `instructions` | блок текста | нет | Дополнение к инструкциям агента |
+| `volumes` | список | нет | Постоянные тома образа (см. ниже); рендерятся capability `volume@1` |
+| `volumes[].path` | строка | да | Абсолютный путь POSIX внутри песочницы; без `..` и не под `/var/lib/docker` |
+| `volumes[].size` | строка | нет | Предел ёмкости: число с единицей (`2g`, `512mb`, `1.5 GB`); без значения — по умолчанию sbx (512 МиБ) |
+| `volumes[].mode` | строка | нет | Права восьмеричным числом из 3–4 цифр (`0755`, `755`) |
+| `volumes[].tmpfs` | логическое | нет | Том в оперативной памяти: содержимое пропадает при остановке (по умолчанию ложь) |
 
 ```yaml
 schema: 1
@@ -167,6 +172,10 @@ server:
   port: 4096
 instructions: |
   Before reporting a task done, run `dotnet build` and the tests.
+volumes:
+  - path: /home/agent/.local/share/opencode
+    size: 2g
+    mode: "0755"
 ```
 
 Имя образа — имя файла: буквы, цифры, дефисы, длина 2–41.
@@ -213,7 +222,7 @@ instructions: |
 | `sandbox.resources.cpus`, `.memory` | целое, строка | по умолчанию `sbx` | Ресурсы песочницы |
 | `sandbox.env` | отображение | пусто | Переменные песочницы |
 | `sandbox.ports[]` | `sandbox`, `host` | пусто | Публикация портов на `127.0.0.1` |
-| `sandbox.skills` | `off`, `readonly`, `readwrite` | по умолчанию `sbx` | Доступ к хранилищу навыков |
+| `sandbox.skills` | `off`, `readonly`, `readwrite` | по умолчанию `sbx` | Доступ к хранилищу навыков: передаётся в `sbx create --skills <режим>`; `null` — режим по умолчанию `sbx` (`readonly`) |
 | `sandbox.clone` | логическое | ложь | Режим клона Git (версия «потом», D-26) |
 | `sandbox.ephemeral` | логическое | ложь | Удалить песочницу после сессии |
 | `provider` | строка | из образа | Провайдер этой песочницы |
@@ -258,15 +267,15 @@ instructions: |
 
 | Поле профиля | Поле `sbxenv.yaml` |
 |---|---|
-| `sandbox.name` | `name` |
-| `sandbox.mode` = `terminal` → `agent` | `agent` |
-| `sandbox.workspaces.primary` | `workspace` |
-| `sandbox.workspaces.additional[]` | `additionalWorkspaces[]` с `path`, `target`, `readOnly` |
-| `sandbox.env` | `env` |
-| Шаблон, ресурсы | `sandboxOptions`: `template`, `cpus`, `memory`, `pullPolicy` |
-| `sandbox.ports[]` | `ports[]` |
+| `sandbox.name`, иначе `image`, иначе `id` | `name` |
+| `image.agent.kind` образа библиотеки (`opencode` или `shell`) | `agent` |
+| `sandbox.workspaces.primary` (если задана) | `workspace` |
+| `sandbox.workspaces.additional[]` | `additionalWorkspaces[]` с `path`, `target`, `readOnly` (пустые `target` и `readOnly: false` не пишутся) |
+| `sandbox.env` плюс исключения прокси `NO_PROXY`, `no_proxy` (значения профиля сохраняются, отсутствующие дополняются как при запуске) | `env` |
+| `profile.image` и `imageVersion` (или `image.version`), `sandbox.resources.cpus`, `.memory` | `sandboxOptions`: `template` (`docker.io/library/<образ>:<версия>`), `cpus` и `memory` (если заданы), `pullPolicy: never` |
+| `sandbox.ports[]` и порт сервера агента (`server.port` профиля или `server.port` образа), как при запуске | `ports[]` с `sandbox` и `host` (порт на хосте) |
 
-Не выносятся: провайдер и его конфигурация, пароль сервера, правила сети, сборка при отсутствии шаблона, действия после запуска. Ограничения показываются при экспорте.
+Не выносятся: провайдер и его конфигурация, пароль сервера и защита, правила сети, сборка при отсутствии шаблона, действия после запуска (открытие клиента, связывание папки), проверка занятости портов. Ограничения показываются при экспорте; пароля и правил сети в файле нет.
 
 ## 5.8 Резервные копии состояния песочницы
 

@@ -16,25 +16,36 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 import string
 import threading
+from typing import cast
 
+from sbx_studio import __version__
+from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
+from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.platform.credentials import CredentialStore, server_password_key
 from sbx_studio.profiles.models import (
     PasswordInfo,
     PasswordSource,
     PasswordValue,
     Profile,
+    ProfileExport,
+    ProfileImportResult,
+    ProfileLibraryRef,
     ProfileRequest,
     ProfileView,
     SandboxState,
+    SbxenvExport,
     require_profile_id,
 )
+from sbx_studio.profiles.sbxenv import build_sbxenv, sbxenv_limitations, sbxenv_yaml
 from sbx_studio.profiles.store import ProfileStore
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import PortMapping, SandboxSummary
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.models import utcnow
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.text import Localized, Params
 from sbx_studio.store.settings import SettingsStore
 
@@ -58,15 +69,21 @@ class ProfileService:
         settings: SettingsStore,
         client: SbxApi | None = None,
         credentials: CredentialStore | None = None,
+        library: LibraryService | None = None,
     ) -> None:
         self._store = store
         self._settings = settings
         self._client = client
         self._credentials = credentials
+        self._library = library
         self._memory_passwords: dict[str, str] = {}
         self._lock = threading.RLock()
 
     # --- чтение и запись профилей --------------------------------------------
+
+    def count(self) -> int:
+        """Число профилей в хранилище (живой факт шага мастера)."""
+        return len(self._store.list())
 
     def views(self) -> list[ProfileView]:
         """Все профили с живыми фактами; ошибка CLI оставляет факты пустыми."""
@@ -121,6 +138,118 @@ class ProfileService:
             self._delete_keyring(key, profile_id)
             self._memory_passwords.pop(key, None)
             return self._store.delete(profile_id)
+
+    # --- дублирование, экспорт и импорт ---------------------------------------
+
+    def duplicate(self, profile_id: str, new_id: str, title: str | None = None) -> ProfileView:
+        """Копия профиля с новым идентификатором (FR-PRF-12).
+
+        Имя песочницы не копируется — остаётся значением по умолчанию (имя
+        образа). Пароль сервера не копируется: генерируется при первом запуске.
+        """
+        with self._lock:
+            source = self._require_profile(profile_id)
+            require_profile_id(new_id)
+            data = source.model_dump(
+                mode="json", by_alias=True, exclude={"created_at", "updated_at"}
+            )
+            data["id"] = new_id
+            data["title"] = title if title else source.title
+            sandbox_data = dict(data.get("sandbox") or {})
+            sandbox_data["name"] = None
+            data["sandbox"] = sandbox_data
+            server_data = dict(data.get("server") or {})
+            server_data.pop("password", None)
+            data["server"] = server_data
+            prepared = self._prepare_profile(ProfileRequest.model_validate(data))
+            saved = self._store.create(prepared)
+        return self._view_of(saved, self._live_sandboxes())
+
+    def export(self, profile_id: str) -> ProfileExport:
+        """Файл экспорта профиля без пароля сервера (FR-PRF-12)."""
+        with self._lock:
+            profile = self._require_profile(profile_id)
+        return ProfileExport(
+            exported_at=utcnow(),
+            app_version=__version__,
+            library=self._library_ref(profile),
+            profile=_request_of(profile),
+        )
+
+    def import_document(
+        self, document: ProfileExport, *, new_id: str | None = None
+    ) -> ProfileImportResult:
+        """Импорт профиля из файла экспорта; пароль из файла не принимается."""
+        issues: list[Issue] = []
+        if document.schema != 1:
+            issues.append(
+                Issue(
+                    key="schema",
+                    code="profile.export.schema",
+                    params={"schema": document.schema},
+                )
+            )
+        if document.profile.schema != 1:
+            issues.append(
+                Issue(
+                    key="profile.schema",
+                    code="profile.export.schema",
+                    params={"schema": document.profile.schema},
+                )
+            )
+        if issues:
+            raise _export_invalid(issues)
+        warnings: list[Localized] = []
+        data = document.profile.model_dump(mode="json", by_alias=True)
+        server_data = dict(data.get("server") or {})
+        server_data.pop("password", None)
+        data["server"] = server_data
+        data["id"] = new_id if new_id is not None else document.profile.id
+        installed = {item.id for item in self._settings.data.libraries}
+        data["library"] = None
+        library_missing = False
+        if document.library is not None:
+            if document.library.id in installed:
+                data["library"] = document.library.id
+            else:
+                library_missing = True
+                warnings.append(_library_missing(document.library.name))
+        elif document.profile.library:
+            if document.profile.library in installed:
+                data["library"] = document.profile.library
+            else:
+                library_missing = True
+                warnings.append(_library_missing(document.profile.library))
+        image_name = data.get("image") or ""
+        raw_library = data.get("library")
+        library_id = raw_library if isinstance(raw_library, str) else None
+        check_library = None if library_missing else library_id
+        if image_name and _image_present(self._library, check_library, image_name) is False:
+            warnings.append(
+                Localized(code="profile.import.image_missing", params={"name": image_name})
+            )
+        request = ProfileRequest.model_validate(data)
+        with self._lock:
+            prepared = self._prepare_profile(request)
+            # Неизвестная библиотека из файла не сохраняется: поле остаётся
+            # пустым (при запуске действует текущая библиотека).
+            if library_missing:
+                prepared = prepared.model_copy(update={"library": None})
+            saved = self._store.create(prepared)
+        return ProfileImportResult(
+            view=self._view_of(saved, self._live_sandboxes()),
+            warnings=warnings,
+        )
+
+    def sbxenv(self, profile_id: str) -> SbxenvExport:
+        """Экспорт профиля в `sbxenv.yaml` и перечень ограничений (FR-PRF-11)."""
+        profile = self._require_profile(profile_id)
+        image = self._resolve_image(profile)
+        document = build_sbxenv(profile, image)
+        return SbxenvExport(
+            yaml=sbxenv_yaml(document),
+            limitations=sbxenv_limitations(profile, image),
+        )
 
     # --- пароль сервера -------------------------------------------------------
 
@@ -239,6 +368,30 @@ class ProfileService:
             address = _server_address(ports, profile.server.port)
         return ProfileView(profile=profile, sandbox=state, address=address)
 
+    def _library_ref(self, profile: Profile) -> ProfileLibraryRef | None:
+        if not profile.library:
+            return None
+        for item in self._settings.data.libraries:
+            if item.id == profile.library:
+                return ProfileLibraryRef(id=item.id, name=item.name)
+        return None
+
+    def _resolve_image(self, profile: Profile) -> Image:
+        """Образ профиля из его библиотеки или текущей — как при запуске."""
+        library = self._library
+        if library is None:
+            raise _error("library.no_current", {})
+        if not profile.library:
+            bound = library.current()
+        else:
+            try:
+                bound = library.get(profile.library)
+            except CodeError as error:
+                if error.body.code != "library.not_found":
+                    raise
+                bound = library.current()
+        return _image_in_library(bound, profile.image)
+
     def _password_key(self, profile: Profile) -> str:
         sandbox_name = profile.sandbox.name or profile.image or profile.id
         return server_password_key(sandbox_name)
@@ -324,6 +477,69 @@ class ProfileService:
                 profile_id,
                 type(error).__name__,
             )
+
+
+def _request_of(profile: Profile) -> ProfileRequest:
+    """Поля профиля без служебных отметок времени и без пароля сервера."""
+    request = ProfileRequest.model_validate(
+        profile.model_dump(mode="json", by_alias=True, exclude={"created_at", "updated_at"})
+    )
+    server = request.server.model_copy(update={"password": None})
+    return request.model_copy(update={"server": server})
+
+
+def _image_in_library(bound: Library, name: str) -> Image:
+    """Описание образа библиотеки; неизвестный — `render.image_not_found`."""
+    if re.fullmatch(IMAGE_NAME_PATTERN, name) is None:
+        raise _image_not_found(name)
+    try:
+        document = bound.read_document("image", name)
+    except (CodeError, FileNotFoundError, OSError) as error:
+        raise _image_not_found(name) from error
+    return cast(Image, document.model)
+
+
+def _image_present(
+    library: LibraryService | None, library_id: str | None, name: str
+) -> bool | None:
+    """Есть ли образ в библиотеке; `None` — проверить нельзя (библиотеки нет)."""
+    if library is None:
+        return None
+    try:
+        bound = library.get(library_id) if library_id else library.current()
+    except CodeError as error:
+        if error.body.code in ("library.not_found", "library.no_current"):
+            return None
+        raise
+    try:
+        _image_in_library(bound, name)
+    except CodeError:
+        return False
+    return True
+
+
+def _library_missing(name: str) -> Localized:
+    return Localized(code="profile.import.library_missing", params={"name": name})
+
+
+def _export_invalid(details: list[Issue]) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="profile.export_invalid",
+            details=details,
+            technical="profile export document is invalid",
+        )
+    )
+
+
+def _image_not_found(name: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="render.image_not_found",
+            params={"name": name},
+            technical=f"image {name} not found",
+        )
+    )
 
 
 def _server_address(ports: list[PortMapping], port: int) -> str | None:

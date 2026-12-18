@@ -54,6 +54,7 @@
   },
   "result": {
     "done": "Done: template {{template}}",
+    "doneNoTemplate": "Done: template was not created",
     "toImage": "Back to image",
     "createProfile": "Create launch profile",
     "downloadLog": "Download log",
@@ -72,7 +73,11 @@
     "title": "Last build",
     "builtAt": "Built: {{date}}",
     "duration": "Duration: {{duration}}",
-    "template": "Template: {{template}}"
+    "template": "Template: {{template}}",
+    "templateSkipped": "Template was not created",
+    "overridesTitle": "Temporary version overrides",
+    "overrideItem": "{{tool}} → {{version}}",
+    "checkedAt": "Last checks: {{date}}"
   },
   "actions": {
     "preflight": "Check before build",
@@ -108,6 +113,14 @@
     "problemsTitle": "Problems",
     "checksMissing": "No checks script — render the image again",
     "problemsBlock": "There are problems — fix them before building",
-    "notReady": "Build is unavailable: the image is not ready"
+    "notReady": "Build is unavailable: the image is not ready",
+    "optionsTitle": "Build options",
+    "createTemplate": "Create template",
+    "createTemplateHint": "Skip saving the template to the sbx store — useful for a trial build.",
+    "overridesTitle": "Temporary tool version overrides",
+    "overridesHint": "Applies to this build only; the image document is not changed.",
+    "overrideLabel": "{{tool}} version",
+    "overrideHint": "Override the {{name}} version for one build.",
+    "overrideDefault": "As in the image"
   }
 }

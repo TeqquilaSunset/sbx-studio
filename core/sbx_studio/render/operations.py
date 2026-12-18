@@ -14,13 +14,14 @@ import hashlib
 import re
 import shutil
 import time
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import JsonValue
 
-from sbx_studio.catalogs.models import AssetArch, Catalog, Release, ToolRecord
+from sbx_studio.catalogs.models import AssetArch, Catalog, Release, ToolRecord, VersionKind
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
 from sbx_studio.render.ports import (
@@ -37,12 +38,16 @@ from sbx_studio.render.ports import (
     ProviderSource,
 )
 from sbx_studio.render.render import RenderResult, certificate_target, render_image
+from sbx_studio.render.sources import SourceInputs
+from sbx_studio.render.sources import source_inputs as build_source_inputs
 from sbx_studio.render.validate import validate_kit
 from sbx_studio.render.versions import (
+    apply_tool_overrides,
     metadata_url,
     parse_dotnet_metadata,
     pinned_tool_version,
     validate_params,
+    version_param_name,
 )
 from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
 from sbx_studio.shared.models import DownloadProgress
@@ -133,9 +138,75 @@ class RenderService:
         file = f"images/{name}.yaml"
         return [issue for issue in self._library.validate_issues() if issue.file == file]
 
-    async def run_in_operation(self, ctx: OperationContext, name: str) -> None:
-        """Рендер внутри чужой операции (конвейер сборки): шаги те же, что у image.render."""
-        await _run_render(ctx, self, name)
+    async def run_in_operation(
+        self,
+        ctx: OperationContext,
+        name: str,
+        *,
+        tool_overrides: Mapping[str, str] | None = None,
+    ) -> None:
+        """Рендер внутри чужой операции; подмены версий действуют только на кит."""
+        await _run_render(ctx, self, name, tool_overrides=tool_overrides)
+
+    def source_inputs(self, name: str) -> SourceInputs:
+        """Текущие хеши состава образа по документу библиотеки (FR-IMG-17)."""
+        inputs = self.resolve_inputs(name)
+        return build_source_inputs(
+            image=inputs.image,
+            groups=inputs.groups,
+            provider=inputs.provider,
+            certificates=inputs.certificates,
+        )
+
+    def validate_tool_overrides(self, name: str, overrides: Mapping[str, str]) -> None:
+        """Проверка подмен версий инструментов при подаче сборки (T-3.9.7)."""
+        if not overrides:
+            return
+        image = self.ensure_image(name)
+        entries: dict[str, dict[str, JsonValue] | None] = {}
+        for entry in image.tools:
+            tool_name, options = _tool_entry(entry)
+            if tool_name:
+                entries[tool_name] = options
+        for tool, version in overrides.items():
+            record = self._catalog.tools.get(tool)
+            valid = record is not None and tool in entries
+            if valid:
+                assert record is not None  # для проверки типов; valid уже это гарантирует
+                valid = record.version_kind in (
+                    VersionKind.METADATA,
+                    VersionKind.RELEASE_TABLE,
+                )
+            if valid:
+                assert record is not None
+                param_name = version_param_name(record)
+                if param_name is None:
+                    valid = False
+                else:
+                    params: dict[str, JsonValue] = {
+                        **record.default_params,
+                        **(entries[tool] or {}),
+                        param_name: version,
+                    }
+                    try:
+                        validate_params(record, params)
+                    except CodeError:
+                        valid = False
+            if not valid:
+                raise CodeError(
+                    ErrorBody(
+                        code="pipeline.override_invalid",
+                        params={"name": name, "tool": tool},
+                        details=[
+                            Issue(
+                                key=f"toolOverrides.{tool}",
+                                code="tool.version_invalid",
+                                params={"version": version},
+                            )
+                        ],
+                        technical=f"tool override for {tool} is invalid for image {name}",
+                    )
+                )
 
     @property
     def verify_assets(self) -> bool:
@@ -151,6 +222,7 @@ class RenderService:
             title=Localized(code="op.image.render", params={"name": name}),
             object=name,
             cancellable=True,
+            params={"name": name},
         )
 
     async def submit_validate(self, name: str) -> Operation:
@@ -162,6 +234,7 @@ class RenderService:
             title=Localized(code="op.image.validate", params={"name": name}),
             object=name,
             cancellable=True,
+            params={"name": name},
         )
 
     async def submit_library_check(self) -> Operation:
@@ -171,6 +244,7 @@ class RenderService:
             type="library.check",
             title=Localized(code="op.library.check"),
             cancellable=True,
+            params={},
         )
 
     def ensure_image(self, name: str) -> Image:
@@ -298,11 +372,22 @@ async def _checkpoint(ctx: OperationContext) -> None:
         raise asyncio.CancelledError
 
 
-async def _run_render(ctx: OperationContext, service: RenderService, name: str) -> None:
+async def _run_render(
+    ctx: OperationContext,
+    service: RenderService,
+    name: str,
+    *,
+    tool_overrides: Mapping[str, str] | None = None,
+) -> None:
     await _checkpoint(ctx)
     ctx.step("load", _step_title("load"), StepStatus.RUNNING)
     # Чтение YAML библиотеки и хеширование — в потоке: цикл событий не замирает (10.3.1).
     inputs = await asyncio.to_thread(service.resolve_inputs, name)
+    if tool_overrides:
+        inputs = replace(
+            inputs,
+            image=apply_tool_overrides(inputs.image, tool_overrides, catalog=service._catalog),
+        )
     await ctx.log(
         f"image {name} v{inputs.image.version}: agent={inputs.image.agent.kind},"
         f" tools={list(inputs.image.tools)},"

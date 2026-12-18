@@ -9,17 +9,21 @@
 // вырезается и `yaml` в чанки не попадает.
 
 import { createMockDiagnosticsApi } from './diagnostics'
+import { createMockAlertsApi } from '../domains/alerts'
 import { createMockCertificatesApi } from '../domains/certificates'
 import { createMockNetworkRulesApi } from '../domains/network-rules'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
+import { createMockBuildsApi } from '../domains/builds'
 import { createMockDistributionApi } from '../domains/distribution'
 import { createMockEnvironmentApi } from '../domains/environment'
 import { createMockPipelineApi } from '../domains/pipeline'
 import { createMockProfilesApi } from '../domains/profiles'
 import { createMockProvidersApi } from '../domains/providers'
 import { createMockSecretsApi } from '../domains/secrets'
+import { createMockSkillsApi } from '../domains/skills'
+import { createMockVolumesApi } from '../domains/volumes'
 import type {
   EventConnectionState,
   EventsConnection,
@@ -34,6 +38,11 @@ import {
 } from '../domains/onboarding'
 import type {
   BrowseResult,
+  DocumentEnvelope,
+  ImageDuplicateBody,
+  ImageReferences,
+  ImageRenameBody,
+  ImageState,
   LibraryCreateRequest,
   LibraryOut,
   OnboardingState,
@@ -41,6 +50,8 @@ import type {
   SbxEvent,
   Settings,
   SettingsPatch,
+  SourceFile,
+  SourcePutRequest,
   SystemStatus,
   ValidateOut,
 } from '../contracts'
@@ -113,7 +124,8 @@ function seedSettings(): Settings {
     currentLibrary: 'lib-1a2b3c4d',
     workspacesRoot: null,
     serverPort: 0,
-    logging: { level: 'info', retentionDays: 14 },
+    shell: { autostart: false, closeToTray: true },
+    logging: { level: 'info', retentionDays: 14, maxOperations: 200 },
     hiddenHosts: [],
     advancedMode: false,
     demo: false,
@@ -125,6 +137,7 @@ const cloneSettings = (settings: Settings): Settings => ({
   ...settings,
   libraries: (settings.libraries ?? []).map((library) => ({ ...library })),
   logging: { ...settings.logging },
+  shell: { ...settings.shell },
   onboarding: { ...settings.onboarding },
 })
 
@@ -248,6 +261,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
     status: 'succeeded',
     title: { code: 'op.image.render', params: { name: 'nginx-base:1.0' } },
     object: 'nginx-base:1.0',
+    params: { name: 'nginx-base:1.0' },
     queueClass: 'build',
     createdAt: minutesAgo(125),
     startedAt: okStarted,
@@ -277,6 +291,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
     status: 'failed',
     title: { code: 'op.image.validate', params: { name: 'alpine-tools:0.3' } },
     object: 'alpine-tools:0.3',
+    params: { name: 'alpine-tools:0.3' },
     queueClass: 'build',
     createdAt: minutesAgo(66),
     startedAt: failStarted,
@@ -318,6 +333,7 @@ function seedEntries(now: number): Map<string, MockEntry> {
     status: 'running',
     title: { code: 'op.library.check' },
     object: null,
+    params: {},
     queueClass: 'library',
     createdAt: minutesAgo(4),
     startedAt: longStarted,
@@ -406,6 +422,7 @@ export class MockEventsConnection implements EventsConnection {
 
 const cloneOp = (op: Operation): Operation => ({
   ...op,
+  params: op.params == null ? op.params : structuredClone(op.params),
   steps: (op.steps ?? []).map((step) => ({ ...step })),
   progress: op.progress ? { ...op.progress } : null,
 })
@@ -701,47 +718,89 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   // --- Мастер первого запуска: состояние в настройках, операции в store ---
   let mockPolicyMode = 'deny-all'
   let mockTelemetryDisabled = true
+  let mockSshConfigured = true
   let mockOperationSeq = 0
 
   const createOnboardingOperation = (
-    type: 'policy.apply' | 'settings.apply',
+    type:
+      | 'policy.apply'
+      | 'settings.apply'
+      | 'system.ssh_setup'
+      | 'system.ssh_remove',
     key?: string,
   ): Operation => {
     mockOperationSeq += 1
     const startedAt = iso(new Date())
     const id = `op-onboarding-${mockOperationSeq}`
+    if (type === 'policy.apply') mockPolicyMode = 'deny-all'
+    if (type === 'settings.apply') mockTelemetryDisabled = true
+    if (type === 'system.ssh_setup') mockSshConfigured = true
+    if (type === 'system.ssh_remove') mockSshConfigured = false
+
     const isPolicy = type === 'policy.apply'
-    if (isPolicy) mockPolicyMode = 'deny-all'
-    else mockTelemetryDisabled = true
-    const stepId = isPolicy ? 'check' : 'set'
+    const isSettings = type === 'settings.apply'
+    const isSsh = !isPolicy && !isSettings
     const title = isPolicy
       ? { code: 'op.policy.apply', params: {} }
-      : { code: 'op.settings.apply', params: { key: key ?? '' } }
-    const stepTitle = isPolicy
-      ? { code: 'step.policy.check', params: {} }
-      : { code: 'step.settings.set', params: { key: key ?? '' } }
+      : isSettings
+        ? { code: 'op.settings.apply', params: { key: key ?? '' } }
+        : {
+            code:
+              type === 'system.ssh_setup'
+                ? 'op.system.ssh_setup'
+                : 'op.system.ssh_remove',
+            params: {},
+          }
+    const steps: OperationStep[] = isSsh
+      ? [
+          {
+            id: type === 'system.ssh_setup' ? 'setup' : 'remove',
+            title: {
+              code:
+                type === 'system.ssh_setup'
+                  ? 'step.system.setup'
+                  : 'step.system.remove',
+              params: {},
+            },
+            status: 'succeeded',
+            detail: {},
+            startedAt,
+            finishedAt: startedAt,
+          },
+          {
+            id: 'verify',
+            title: { code: 'step.system.verify', params: {} },
+            status: 'succeeded',
+            detail: { status: type === 'system.ssh_setup' ? 'ok' : 'warn' },
+            startedAt,
+            finishedAt: startedAt,
+          },
+        ]
+      : [
+          {
+            id: isPolicy ? 'check' : 'set',
+            title: isPolicy
+              ? { code: 'step.policy.check', params: {} }
+              : { code: 'step.settings.set', params: { key: key ?? '' } },
+            status: 'succeeded',
+            detail: isPolicy
+              ? { mode: 'deny-all' }
+              : { key: key ?? '', requiresRestart: false },
+            startedAt,
+            finishedAt: startedAt,
+          },
+        ]
     const operation: Operation = {
       id,
       type,
       status: 'succeeded',
       title,
-      object: isPolicy ? null : (key ?? null),
+      object: isSettings ? (key ?? null) : null,
       queueClass: isPolicy ? 'policy' : 'settings',
       createdAt: startedAt,
       startedAt,
       finishedAt: startedAt,
-      steps: [
-        {
-          id: stepId,
-          title: stepTitle,
-          status: 'succeeded',
-          detail: isPolicy
-            ? { mode: 'deny-all' }
-            : { key: key ?? '', requiresRestart: false },
-          startedAt,
-          finishedAt: startedAt,
-        },
-      ],
+      steps,
       progress: null,
       cancellable: false,
       logSize: 0,
@@ -750,12 +809,17 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     }
     const text = isPolicy
       ? 'global network policy is deny-all'
-      : `running sbx settings set ${key ?? ''} true`
+      : isSettings
+        ? `running sbx settings set ${key ?? ''} true`
+        : type === 'system.ssh_setup'
+          ? 'running sbx setup ssh'
+          : 'running sbx setup ssh remove'
     const lines = [makeLine(1, startedAt, text)]
     store.set(id, { op: operation, lines, streaming: false })
     return cloneOp(operation)
   }
 
+  let mockProfileCount = editable ? 0 : 1
   const onboardingMock = createMockOnboardingApi({
     getState: () =>
       (settingsStore.onboarding ??
@@ -780,6 +844,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
           return true
         case 'login':
           return 'authenticated'
+        case 'ssh':
+          return { configured: mockSshConfigured }
         case 'policy':
           return mockPolicyMode
         case 'telemetry':
@@ -790,6 +856,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
             : { connected: false, id: null, name: null }
         case 'image':
           return { count: current ? 3 : 0 }
+        case 'profile':
+          return {
+            profiles: mockProfileCount,
+            images: current ? 3 : 0,
+          }
       }
     },
     createOperation: createOnboardingOperation,
@@ -839,6 +910,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   })
 
   let mockBuildSeq = 0
+  let mockRepeatSeq = 0
   const createBuildOperation = (imageId: string): Operation => {
     mockBuildSeq += 1
     const startedAt = iso(new Date())
@@ -884,6 +956,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       status: 'succeeded',
       title: { code: 'op.image.build', params: { name: imageId } },
       object: imageId,
+      params: { name: imageId },
       queueClass: 'build',
       createdAt: startedAt,
       startedAt,
@@ -973,13 +1046,41 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return cloneOp(operation)
   }
 
-  const pipelineMock = createMockPipelineApi({ createBuildOperation })
+  const pipelineMock = createMockPipelineApi({
+    createBuildOperation,
+    onBuilt: async (imageId) => {
+      const w = await world()
+      w.mockRecordBuild(imageId)
+    },
+  })
+  const buildsMock = createMockBuildsApi()
   const distMock = createMockDistributionApi()
+  const sandboxesMock = createMockSandboxesApi({
+    noSbx,
+    interactive: editable,
+    recordOperation: (operation) => {
+      store.set(operation.id, {
+        op: cloneOp(operation),
+        lines: [],
+        streaming: false,
+      })
+    },
+  })
   const launchCancels = new Map<string, () => void>()
   const profilesMock = createMockProfilesApi({
     interactive: editable,
     noSbx,
     seedDemoProfile: !editable,
+    libraryName: (id) =>
+      (settingsStore.libraries ?? []).find((library) => library.id === id)
+        ?.name ?? null,
+    imageExists: async (image) => {
+      const list = await (await world()).mockListImages()
+      return list.some((item) => item.id === image)
+    },
+    onProfilesChanged: (count) => {
+      mockProfileCount = count
+    },
     recordOperation: (operation, lines) => {
       store.set(operation.id, {
         op: cloneOp(operation),
@@ -1018,6 +1119,64 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     runOperation: runMockOperation,
   })
 
+  // Ссылки на образы для состояний и удаления: профили, песочницы, тары, шаблоны
+  const emptyReferences = (): ImageReferences => ({
+    profiles: [],
+    sandboxes: [],
+    tars: [],
+    templates: [],
+  })
+
+  const imageReferencesMap = async (): Promise<
+    Map<string, ImageReferences>
+  > => {
+    const map = new Map<string, ImageReferences>()
+    const ensure = (imageId: string): ImageReferences => {
+      let refs = map.get(imageId)
+      if (!refs) {
+        refs = emptyReferences()
+        map.set(imageId, refs)
+      }
+      return refs
+    }
+    const [templates, tars, profiles] = await Promise.all([
+      distMock.listTemplates().catch(() => []),
+      distMock.listTars().catch(() => []),
+      profilesMock.listProfiles().catch(() => []),
+    ])
+    for (const template of templates) {
+      for (const imageId of template.images) {
+        const refs = ensure(imageId)
+        if (!refs.templates.includes(template.reference)) {
+          refs.templates.push(template.reference)
+        }
+        for (const sandbox of template.sandboxes) {
+          if (!refs.sandboxes.includes(sandbox)) refs.sandboxes.push(sandbox)
+        }
+      }
+    }
+    for (const tar of tars) {
+      if (typeof tar.image === 'string' && tar.image !== '') {
+        ensure(tar.image).tars.push(tar.name)
+      }
+    }
+    for (const view of profiles) {
+      const imageId = view.profile.image
+      if (typeof imageId === 'string' && imageId !== '') {
+        ensure(imageId).profiles.push(view.profile.id)
+      }
+    }
+    return map
+  }
+
+  const withReferences = (
+    base: Awaited<ReturnType<WorldModule['mockReadImageStateBase']>>,
+    map: Map<string, ImageReferences>,
+  ): ImageState => ({
+    ...base,
+    references: map.get(base.id) ?? emptyReferences(),
+  })
+
   return {
     ...login,
     mode: 'mock',
@@ -1027,21 +1186,13 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
     // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти;
     // редактируемый сценарий e2e записывает операции в общее хранилище
-    ...createMockSandboxesApi({
-      noSbx,
-      interactive: editable,
-      recordOperation: (operation) => {
-        store.set(operation.id, {
-          op: cloneOp(operation),
-          lines: [],
-          streaming: false,
-        })
-      },
-    }),
+    ...sandboxesMock,
     // Домен «Мастер первого запуска»: состояние в настройках заглушки
     ...onboardingMock,
     // Домен конвейера сборки образа: сборка, отчёт, предпроверка
     ...pipelineMock,
+    // Домен истории сборок китов: демо-записи в памяти
+    ...buildsMock,
     // Домен шаблонов и таров: записи template-ls.json, действия в демо недоступны
     ...distMock,
     // Домен профилей запуска: профили и пароли в памяти; обычный режим — с демо-профилем
@@ -1058,6 +1209,16 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       interactive: editable,
       runOperation: runMockOperation,
     }),
+    // Домен навыков агентов: запись skills-ls.json, действия меняют список в памяти
+    ...createMockSkillsApi({
+      noSbx,
+      interactive: editable,
+      runOperation: runMockOperation,
+    }),
+    // Домен томов: запись volume-ls.json, удаление в демо недоступно
+    ...createMockVolumesApi({ noSbx, interactive: editable }),
+    // Домен оповещений обзора: демо-строки в памяти
+    ...createMockAlertsApi(),
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({
@@ -1097,6 +1258,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
           next.logging = {
             ...next.logging,
             ...(value as Settings['logging']),
+          }
+        } else if (key === 'shell') {
+          next.shell = {
+            ...next.shell,
+            ...(value as Settings['shell']),
           }
         } else if (key === 'onboarding') {
           next.onboarding = {
@@ -1274,6 +1440,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       return (await world()).mockFileSource(path)
     },
 
+    async saveFileSource(body: SourcePutRequest): Promise<SourceFile> {
+      return (await world()).mockSaveFileSource(body)
+    },
+
     async validateLibrary(): Promise<ValidateOut> {
       return (await world()).mockValidateLibrary()
     },
@@ -1355,6 +1525,60 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       return (await world()).mockReadRender(id)
     },
 
+    async listImageStates(): Promise<ImageState[]> {
+      const w = await world()
+      const refs = await imageReferencesMap()
+      return w
+        .mockListImageStateBases((id) => pipelineMock.peekReport(id))
+        .map((base) => withReferences(base, refs))
+    },
+
+    async readImageState(id: string): Promise<ImageState> {
+      const w = await world()
+      const refs = await imageReferencesMap()
+      const base = w.mockReadImageStateBase(id, pipelineMock.peekReport(id))
+      return withReferences(base, refs)
+    },
+
+    async duplicateImage(
+      id: string,
+      body: ImageDuplicateBody,
+    ): Promise<DocumentEnvelope> {
+      return (await world()).mockDuplicateImage(id, body.id, body.title)
+    },
+
+    async renameImage(
+      id: string,
+      body: ImageRenameBody,
+    ): Promise<DocumentEnvelope> {
+      return (await world()).mockRenameImage(id, body.id)
+    },
+
+    async deleteImage(id: string) {
+      const refs = (await imageReferencesMap()).get(id) ?? emptyReferences()
+      const referenced =
+        refs.profiles.length +
+          refs.sandboxes.length +
+          refs.tars.length +
+          refs.templates.length >
+        0
+      if (referenced) {
+        throw new ApiError(409, {
+          code: 'image.in_use',
+          params: {
+            name: id,
+            profiles: refs.profiles.join(', ') || '—',
+            sandboxes: refs.sandboxes.join(', ') || '—',
+          },
+          technical: `mock: image ${id} is referenced`,
+          details: [],
+          hints: ['image.hint.in_use'],
+          output: '',
+        })
+      }
+      ;(await world()).mockDeleteImage(id)
+    },
+
     async listOperations(limit = 50) {
       const all = [...store.values()].map((entry) => cloneOp(entry.op))
       all.sort((a, b) => {
@@ -1398,6 +1622,76 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         })
       }, CANCEL_GRACE_MS)
       return cloneOp(entry.op)
+    },
+
+    async repeatOperation(id, confirmName) {
+      const entry = store.get(id)
+      if (!entry) {
+        throw new ApiError(404, {
+          code: 'operation.not_found',
+          params: { id },
+          technical: `mock: unknown operation ${id}`,
+          details: [],
+          hints: [],
+          output: '',
+        })
+      }
+      const previous = entry.op
+      if (previous.params == null) {
+        throw new ApiError(409, {
+          code: 'operation.not_repeatable',
+          params: { type: previous.type },
+          technical: 'mock: operation is not repeatable',
+          details: [],
+          hints: ['operation.hint.not_repeatable'],
+          output: '',
+        })
+      }
+      if (
+        previous.type === 'sandbox.remove' &&
+        (confirmName ?? null) !== (previous.object ?? null)
+      ) {
+        throw new ApiError(409, {
+          code: 'operation.repeat_confirm_required',
+          params: { name: previous.object ?? '' },
+          technical: 'mock: confirmation name is required',
+          details: [],
+          hints: [],
+          output: '',
+        })
+      }
+      mockRepeatSeq += 1
+      const now = new Date().toISOString()
+      const repeated: Operation = {
+        ...cloneOp(previous),
+        id: `op-repeat-${mockRepeatSeq}`,
+        status: 'succeeded',
+        createdAt: now,
+        startedAt: now,
+        finishedAt: now,
+        steps: (previous.steps ?? []).map((step) => ({
+          ...step,
+          title: { ...step.title },
+          detail: { ...(step.detail ?? {}) },
+          status: 'succeeded',
+          startedAt: now,
+          finishedAt: now,
+        })),
+        progress: null,
+        cancellable: false,
+        logSize: 0,
+        logLines: 0,
+        error: null,
+      }
+      store.set(repeated.id, {
+        op: cloneOp(repeated),
+        lines: [],
+        streaming: false,
+      })
+      connection?.emit('op.updated', repeated.id, {
+        operation: cloneOp(repeated),
+      })
+      return cloneOp(repeated)
     },
 
     async logPage(id, from, limit = 1000) {

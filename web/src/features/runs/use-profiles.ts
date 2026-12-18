@@ -14,8 +14,13 @@ import { api, queryKeys, type FileNode } from '@/shared/api'
 import { BridgeContext } from '@/shared/api/bridge-context'
 import type {
   Profile,
+  ProfileDuplicateBody,
+  ProfileImportBody,
+  ProfileImportResult,
   ProfileRequest,
   ProfileView,
+  ShortcutInfo,
+  ShortcutLocation,
 } from '@/shared/api/contracts'
 
 /** Список профилей; событие `sandbox.updated` перечитывает живые факты */
@@ -87,6 +92,38 @@ export function useDeleteProfile() {
   })
 }
 
+/** Дублирование профиля: новый идентификатор и необязательный заголовок */
+export function useDuplicateProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { profileId: string; body: ProfileDuplicateBody }) =>
+      api.duplicateProfile(vars.profileId, vars.body),
+    onSuccess: (view) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+      if (view.profile.id) {
+        queryClient.setQueryData(queryKeys.profile(view.profile.id), view)
+      }
+    },
+  })
+}
+
+/** Импорт профиля из файла экспорта; возвращает предупреждения */
+export function useImportProfile() {
+  const queryClient = useQueryClient()
+  return useMutation<ProfileImportResult, Error, ProfileImportBody>({
+    mutationFn: (body) => api.importProfile(body),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles })
+      if (result.view.profile.id) {
+        queryClient.setQueryData(
+          queryKeys.profile(result.view.profile.id),
+          result.view,
+        )
+      }
+    },
+  })
+}
+
 /** Имена провайдеров из дерева файлов текущей библиотеки */
 export function providerNamesFromTree(tree: FileNode): string[] {
   const providersDir = (tree.children ?? []).find(
@@ -114,6 +151,50 @@ export function useProviders(): UseQueryResult<string[]> {
       }
     },
     staleTime: 30_000,
+  })
+}
+
+/** Ключ кеша ярлыков профиля */
+export const profileShortcutsKey = (profileId: string) =>
+  ['profiles', 'shortcuts', profileId] as const
+
+/** Ярлыки профиля: запрос идёт при открытом действии «Ярлык» */
+export function useProfileShortcuts(
+  profileId: string,
+  enabled: boolean,
+): UseQueryResult<ShortcutInfo[]> {
+  return useQuery({
+    queryKey: profileShortcutsKey(profileId),
+    queryFn: () => api.listProfileShortcuts(profileId),
+    enabled,
+  })
+}
+
+/** Создание ярлыка профиля на рабочем столе или в меню «Пуск» */
+export function useCreateProfileShortcut() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { profileId: string; location: ShortcutLocation }) =>
+      api.createProfileShortcut(vars.profileId, vars.location),
+    onSuccess: (_info, vars) => {
+      void queryClient.invalidateQueries({
+        queryKey: profileShortcutsKey(vars.profileId),
+      })
+    },
+  })
+}
+
+/** Удаление ярлыка профиля */
+export function useDeleteProfileShortcut() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { profileId: string; location: ShortcutLocation }) =>
+      api.deleteProfileShortcut(vars.profileId, vars.location),
+    onSuccess: (_data, vars) => {
+      void queryClient.invalidateQueries({
+        queryKey: profileShortcutsKey(vars.profileId),
+      })
+    },
   })
 }
 

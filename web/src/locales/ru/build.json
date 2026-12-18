@@ -54,6 +54,7 @@
   },
   "result": {
     "done": "Готово: шаблон {{template}}",
+    "doneNoTemplate": "Готово: шаблон не создавался",
     "toImage": "К образу",
     "createProfile": "Создать профиль запуска",
     "downloadLog": "Скачать журнал",
@@ -72,7 +73,11 @@
     "title": "Последняя сборка",
     "builtAt": "Собрано: {{date}}",
     "duration": "Длительность: {{duration}}",
-    "template": "Шаблон: {{template}}"
+    "template": "Шаблон: {{template}}",
+    "templateSkipped": "Шаблон не создавался",
+    "overridesTitle": "Временные подмены версий",
+    "overrideItem": "{{tool}} → {{version}}",
+    "checkedAt": "Последние проверки: {{date}}"
   },
   "actions": {
     "preflight": "Проверить перед сборкой",
@@ -108,6 +113,14 @@
     "problemsTitle": "Замечания",
     "checksMissing": "Нет сценария проверок — выполните рендер заново",
     "problemsBlock": "Есть замечания — исправьте их перед сборкой",
-    "notReady": "Сборка недоступна: образ не готов"
+    "notReady": "Сборка недоступна: образ не готов",
+    "optionsTitle": "Параметры сборки",
+    "createTemplate": "Создать шаблон",
+    "createTemplateHint": "Снять шаг сохранения шаблона в хранилище sbx — пригодится для пробной сборки.",
+    "overridesTitle": "Временная подмена версий инструментов",
+    "overridesHint": "Действует только на эту сборку; документ образа не меняется.",
+    "overrideLabel": "Версия инструмента {{tool}}",
+    "overrideHint": "Подмена версии {{name}} на одну сборку.",
+    "overrideDefault": "Как в образе"
   }
 }

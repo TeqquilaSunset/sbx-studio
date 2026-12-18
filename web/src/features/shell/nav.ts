@@ -7,6 +7,7 @@ import {
   Cloud,
   Database,
   HardDrive,
+  History,
   KeyRound,
   LayoutDashboard,
   Network,
@@ -72,6 +73,18 @@ export const navItems: NavItem[] = [
         path: '/environment/certificates',
         icon: ShieldCheck,
       },
+      {
+        id: 'env-skills',
+        labelKey: 'nav.skills',
+        path: '/environment/skills',
+        icon: Sparkles,
+      },
+      {
+        id: 'env-volumes',
+        labelKey: 'nav.volumes',
+        path: '/environment/volumes',
+        icon: HardDrive,
+      },
     ],
   },
   {
@@ -84,6 +97,12 @@ export const navItems: NavItem[] = [
         labelKey: 'nav.distributionTars',
         path: '/distribution/tars',
         icon: Archive,
+      },
+      {
+        id: 'dist-builds',
+        labelKey: 'nav.dist-builds',
+        path: '/distribution/builds',
+        icon: History,
       },
       {
         id: 'dist-stores',
@@ -122,18 +141,6 @@ export const navItems: NavItem[] = [
         labelKey: 'nav.integrationsMcp',
         path: '/integrations/mcp',
         icon: Server,
-      },
-      {
-        id: 'int-skills',
-        labelKey: 'nav.integrationsSkills',
-        path: '/integrations/skills',
-        icon: Sparkles,
-      },
-      {
-        id: 'int-volumes',
-        labelKey: 'nav.integrationsVolumes',
-        path: '/integrations/volumes',
-        icon: HardDrive,
       },
     ],
   },

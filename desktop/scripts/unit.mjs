@@ -1,11 +1,14 @@
 // Модульные тесты логики оболочки без Electron: ядро оболочки
-// (desktop/src/core.ts) и правило навигации (desktop/src/navigation.ts).
+// (desktop/src/core.ts), правило навигации (desktop/src/navigation.ts),
+// аргументы и меню трея (desktop/src/shell-options.ts) и сеанс главного
+// процесса с ядром (desktop/src/core-session.ts).
 // Сборка в отдельные CJS-файлы esbuild'ом, запуск через node:test.
 // Запуск: pnpm test
 import { build } from 'esbuild';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -13,7 +16,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const outDir = mkdtempSync(path.join(os.tmpdir(), 'sbx-core-test-'));
 
 await build({
-  entryPoints: { core: 'src/core.ts', navigation: 'src/navigation.ts' },
+  entryPoints: {
+    core: 'src/core.ts',
+    navigation: 'src/navigation.ts',
+    'shell-options': 'src/shell-options.ts',
+    'core-session': 'src/core-session.ts',
+  },
   outdir: outDir,
   outExtension: { '.js': '.cjs' },
   bundle: true,
@@ -25,6 +33,8 @@ await build({
 
 const core = await import(pathToFileURL(path.join(outDir, 'core.cjs')).href);
 const navigation = await import(pathToFileURL(path.join(outDir, 'navigation.cjs')).href);
+const shellOptions = await import(pathToFileURL(path.join(outDir, 'shell-options.cjs')).href);
+const coreSession = await import(pathToFileURL(path.join(outDir, 'core-session.cjs')).href);
 
 test('splitCommandLine разбирает команду с кавычками', () => {
   assert.deepEqual(core.splitCommandLine('python -I "C:/Program Files/x.py" serve'), [
@@ -236,6 +246,314 @@ test('isExternalUrl различает сетевые и локальные ад
   assert.equal(navigation.isExternalUrl('http://127.0.0.1:52341/'), true);
   assert.equal(navigation.isExternalUrl('file:///C:/app/out/restarting.html'), false);
   assert.equal(navigation.isExternalUrl('about:blank'), false);
+});
+
+test('parseShellArgs разбирает --launch-profile и --hidden', () => {
+  assert.deepEqual(shellOptions.parseShellArgs(['app.exe']), {
+    launchProfile: null,
+    hidden: false,
+  });
+  assert.deepEqual(
+    shellOptions.parseShellArgs(['app.exe', '--launch-profile=demo', '--hidden']),
+    { launchProfile: 'demo', hidden: true },
+  );
+  assert.deepEqual(
+    shellOptions.parseShellArgs(['app.exe', '--launch-profile', 'demo']),
+    { launchProfile: 'demo', hidden: false },
+  );
+  assert.deepEqual(
+    shellOptions.parseShellArgs(['app.exe', '--launch-profile', 'first', '--launch-profile=second']),
+    { launchProfile: 'second', hidden: false },
+  );
+  // Пустое значение и следующий флаг вместо идентификатора не принимаются.
+  assert.deepEqual(shellOptions.parseShellArgs(['app.exe', '--launch-profile=']), {
+    launchProfile: null,
+    hidden: false,
+  });
+  assert.deepEqual(
+    shellOptions.parseShellArgs(['app.exe', '--launch-profile', '--hidden']),
+    { launchProfile: null, hidden: true },
+  );
+});
+
+test('shouldCloseToTray учитывает настройку, трей и выход', () => {
+  assert.equal(shellOptions.shouldCloseToTray(true, true, false), true);
+  assert.equal(shellOptions.shouldCloseToTray(false, true, false), false);
+  assert.equal(shellOptions.shouldCloseToTray(true, false, false), false);
+  assert.equal(shellOptions.shouldCloseToTray(true, true, true), false);
+});
+
+test('trayMenuItems строит меню с профилями между открытием и выходом', () => {
+  assert.deepEqual(shellOptions.trayMenuItems([]), [
+    { kind: 'open' },
+    { kind: 'separator' },
+    { kind: 'quit' },
+  ]);
+  assert.deepEqual(
+    shellOptions.trayMenuItems([
+      { id: 'demo', title: 'Demo profile' },
+      { id: 'other', title: '' },
+    ]),
+    [
+      { kind: 'open' },
+      { kind: 'separator' },
+      { kind: 'profile', id: 'demo', label: 'Demo profile' },
+      { kind: 'profile', id: 'other', label: 'other' },
+      { kind: 'separator' },
+      { kind: 'quit' },
+    ],
+  );
+});
+
+// Поддельное ядро на петле: выдача билета по пропуску, обмен на cookie,
+// проверка сеанса и заголовка X-Sbx-Studio на остальных маршрутах.
+function startFakeCore() {
+  const state = {
+    bootstrap: 'bootstrap-token',
+    ticketSeq: 0,
+    validTicket: null,
+    cookieSeq: 0,
+    validCookie: null,
+    ticketsIssued: 0,
+    exchanges: 0,
+    forceForbidden: false,
+    requests: [],
+  };
+
+  function sendJson(res, status, payload, headers = {}) {
+    const text = JSON.stringify(payload);
+    res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
+    res.end(text);
+  }
+
+  function handle(req, res, text) {
+    const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+    state.requests.push({
+      method: req.method,
+      path: pathname,
+      headers: req.headers,
+      body: text,
+    });
+    if (pathname === '/api/v1/auth/tickets' && req.method === 'POST') {
+      if (req.headers['x-sbx-studio-bootstrap'] !== state.bootstrap) {
+        sendJson(res, 401, { error: { code: 'auth.bootstrap_invalid' } });
+        return;
+      }
+      state.ticketSeq += 1;
+      state.ticketsIssued += 1;
+      state.validTicket = `ticket-${state.ticketSeq}`;
+      sendJson(res, 200, { ticket: state.validTicket, ticketTtlSec: 60 });
+      return;
+    }
+    if (pathname === '/api/v1/auth/session' && req.method === 'POST') {
+      let body;
+      try {
+        body = JSON.parse(text || '{}');
+      } catch {
+        body = {};
+      }
+      if (state.validTicket === null || body.ticket !== state.validTicket) {
+        sendJson(res, 401, { error: { code: 'auth.ticket_invalid' } });
+        return;
+      }
+      state.validTicket = null;
+      state.cookieSeq += 1;
+      state.exchanges += 1;
+      state.validCookie = `sbx_studio_session=session-${state.cookieSeq}`;
+      res.writeHead(204, {
+        'Set-Cookie': `${state.validCookie}; HttpOnly; Path=/; SameSite=Strict`,
+      });
+      res.end();
+      return;
+    }
+    if (
+      req.headers['x-sbx-studio'] !== '1' ||
+      state.validCookie === null ||
+      req.headers['cookie'] !== state.validCookie
+    ) {
+      sendJson(res, 401, { error: { code: 'auth.required' } });
+      return;
+    }
+    if (state.forceForbidden) {
+      state.forceForbidden = false;
+      sendJson(res, 403, { error: { code: 'auth.state_header_required' } });
+      return;
+    }
+    if (pathname === '/api/v1/profiles' && req.method === 'GET') {
+      sendJson(res, 200, [
+        { profile: { id: 'demo', title: 'Demo' }, sandbox: null, address: null },
+        { profile: { id: 'other', title: '' }, sandbox: null, address: null },
+      ]);
+      return;
+    }
+    if (pathname === '/api/v1/profiles/demo/launch' && req.method === 'POST') {
+      sendJson(res, 202, { id: 'op-1', type: 'profile.launch', status: 'running' });
+      return;
+    }
+    if (pathname === '/api/v1/profiles/missing/launch' && req.method === 'POST') {
+      sendJson(res, 404, { error: { code: 'profile.not_found', params: { id: 'missing' } } });
+      return;
+    }
+    if (pathname === '/api/v1/operations/op-1' && req.method === 'GET') {
+      sendJson(res, 200, {
+        id: 'op-1',
+        status: state.launchStatus || 'running',
+        error:
+          state.launchStatus === 'failed'
+            ? { code: 'launch.failed', params: {}, technical: '', details: [], hints: [], output: '' }
+            : null,
+      });
+      return;
+    }
+    if (pathname === '/api/v1/settings' && req.method === 'GET') {
+      sendJson(res, 200, { version: 1, shell: { autostart: true, closeToTray: false } });
+      return;
+    }
+    sendJson(res, 404, { error: { code: 'request.not_found' } });
+  }
+
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      handle(req, res, Buffer.concat(chunks).toString('utf8'));
+    });
+  });
+
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      resolve({ server, state, port: server.address().port });
+    });
+  });
+}
+
+async function withFakeCore(run) {
+  const fake = await startFakeCore();
+  try {
+    await run(fake);
+  } finally {
+    await new Promise((resolve) => {
+      fake.server.close(resolve);
+      fake.server.closeAllConnections();
+    });
+  }
+}
+
+test('core-session: билет и cookie один раз, запросы с заголовком X-Sbx-Studio', async () => {
+  await withFakeCore(async ({ state, port }) => {
+    const session = coreSession.createCoreSession({ port, bootstrapToken: 'bootstrap-token' });
+
+    const profiles = await session.listProfiles();
+    assert.deepEqual(profiles, [
+      { id: 'demo', title: 'Demo' },
+      { id: 'other', title: 'other' },
+    ]);
+    assert.equal(state.ticketsIssued, 1);
+    assert.equal(state.exchanges, 1);
+
+    const ticketRequest = state.requests.find((r) => r.path === '/api/v1/auth/tickets');
+    assert.equal(ticketRequest.headers['x-sbx-studio-bootstrap'], 'bootstrap-token');
+    const profileRequest = state.requests.find(
+      (r) => r.path === '/api/v1/profiles' && r.method === 'GET',
+    );
+    assert.equal(profileRequest.headers['x-sbx-studio'], '1');
+    assert.equal(profileRequest.headers['cookie'], 'sbx_studio_session=session-1');
+
+    // Повторный запрос не берёт новый билет.
+    await session.listProfiles();
+    assert.equal(state.ticketsIssued, 1);
+    assert.equal(state.exchanges, 1);
+  });
+});
+
+test('core-session: одновременные запросы получают один билет', async () => {
+  await withFakeCore(async ({ state, port }) => {
+    const session = coreSession.createCoreSession({ port, bootstrapToken: 'bootstrap-token' });
+    const [profiles, settings] = await Promise.all([
+      session.listProfiles(),
+      session.readShellSettings(),
+    ]);
+    assert.equal(profiles.length, 2);
+    assert.deepEqual(settings, { autostart: true, closeToTray: false });
+    assert.equal(state.ticketsIssued, 1);
+    assert.equal(state.exchanges, 1);
+  });
+});
+
+test('core-session: 401 обновляет билет и повторяет запрос', async () => {
+  await withFakeCore(async ({ state, port }) => {
+    const session = coreSession.createCoreSession({ port, bootstrapToken: 'bootstrap-token' });
+    await session.listProfiles();
+    assert.equal(state.ticketsIssued, 1);
+
+    // Сервер забыл cookie — старый сеанс отвечает 401.
+    state.validCookie = 'sbx_studio_session=expired';
+    const profiles = await session.listProfiles();
+    assert.equal(profiles[0].id, 'demo');
+    assert.equal(state.ticketsIssued, 2);
+    assert.equal(state.exchanges, 2);
+    const retried = state.requests
+      .filter((r) => r.path === '/api/v1/profiles' && r.method === 'GET')
+      .at(-1);
+    assert.equal(retried.headers['cookie'], 'sbx_studio_session=session-2');
+  });
+});
+
+test('core-session: 403 тоже обновляет билет и повторяет запрос', async () => {
+  await withFakeCore(async ({ state, port }) => {
+    const session = coreSession.createCoreSession({ port, bootstrapToken: 'bootstrap-token' });
+    await session.listProfiles();
+    state.forceForbidden = true;
+    const profiles = await session.listProfiles();
+    assert.equal(profiles.length, 2);
+    assert.equal(state.ticketsIssued, 2);
+    assert.equal(state.exchanges, 2);
+  });
+});
+
+test('core-session: запуск профиля, операция, ошибка с кодом и настройки', async () => {
+  await withFakeCore(async ({ state, port }) => {
+    const session = coreSession.createCoreSession({ port, bootstrapToken: 'bootstrap-token' });
+
+    assert.equal(await session.launchProfile('demo'), 'op-1');
+    assert.deepEqual(await session.operation('op-1'), { status: 'running', error: null });
+    state.launchStatus = 'failed';
+    const failed = await session.operation('op-1');
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.error.code, 'launch.failed');
+
+    await assert.rejects(
+      () => session.launchProfile('missing'),
+      (error) => {
+        assert.ok(error instanceof coreSession.CoreRequestError);
+        assert.equal(error.status, 404);
+        assert.equal(error.code, 'profile.not_found');
+        return true;
+      },
+    );
+
+    const settings = await session.readShellSettings();
+    assert.deepEqual(settings, { autostart: true, closeToTray: false });
+
+    const response = await session.request('GET', '/api/v1/profiles');
+    assert.equal(response.status, 200);
+    assert.ok(Array.isArray(response.json));
+    assert.ok(response.headers['content-type'].includes('application/json'));
+  });
+});
+
+test('core-session: ошибка выдачи билета приходит кодом', async () => {
+  await withFakeCore(async ({ port }) => {
+    const session = coreSession.createCoreSession({ port, bootstrapToken: 'wrong-token' });
+    await assert.rejects(
+      () => session.listProfiles(),
+      (error) => {
+        assert.ok(error instanceof coreSession.CoreRequestError);
+        assert.equal(error.code, 'auth.bootstrap_invalid');
+        return true;
+      },
+    );
+  });
 });
 
 process.on('exit', () => {

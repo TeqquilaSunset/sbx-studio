@@ -32,6 +32,9 @@ from sbx_studio.sbx.commands.policies import PoliciesFake
 from sbx_studio.sbx.commands.sandboxes import SandboxesFake
 from sbx_studio.sbx.commands.secrets import SecretsFake
 from sbx_studio.sbx.commands.setup import SetupFake
+from sbx_studio.sbx.commands.skills import SkillsFake
+from sbx_studio.sbx.commands.ssh import SshFake
+from sbx_studio.sbx.commands.volumes import VolumesFake
 from sbx_studio.sbx.fixtures import RecordStore, SbxRecord
 from sbx_studio.sbx.models import (
     DiagnoseReport,
@@ -69,15 +72,29 @@ STREAM_MARKER_PREFIX = "stream"
 STREAM_DEFAULT_LINES = 10
 
 
-class FakeSbx(SetupFake, DiagnosticsFake, PoliciesFake, BuildFake, SandboxesFake, SecretsFake):
+class FakeSbx(
+    SetupFake,
+    SshFake,
+    DiagnosticsFake,
+    PoliciesFake,
+    BuildFake,
+    SandboxesFake,
+    SecretsFake,
+    SkillsFake,
+    VolumesFake,
+):
     """Отвечает как CLI из записей; конструктор повторяет настройки записи.
 
     Команды диагностики добавлены примесью ``DiagnosticsFake`` (T-2.1.10),
     команды настройки окружения — примесью ``SetupFake`` (записей нет —
-    ``sbx.demo_no_record``), команды сборки — примесью ``BuildFake``
-    (имитация сборки, проверок и шаблона), команды песочниц — примесью
-    ``SandboxesFake`` (записей нет — ``sbx.demo_no_record``), команды
-    ключей — примесью ``SecretsFake`` (список из записей).
+    ``sbx.demo_no_record``), команды SSH-доступа — примесью ``SshFake``
+    (состояние «настроено» в памяти, файлы не меняются), команды сборки —
+    примесью ``BuildFake`` (имитация сборки, проверок и шаблона), команды
+    песочниц — примесью ``SandboxesFake`` (записей нет — ``sbx.demo_no_record``),
+    команды ключей — примесью ``SecretsFake`` (список из записей), команды
+    навыков — примесью ``SkillsFake`` (список из записи ``skills-ls.json``),
+    команды томов — примесью ``VolumesFake`` (список из записи
+    ``volume-ls.json``).
     """
 
     def __init__(
@@ -199,7 +216,9 @@ class FakeSbx(SetupFake, DiagnosticsFake, PoliciesFake, BuildFake, SandboxesFake
         args = diagnose_args()
         record = self._emulate_call(args)
         self._stream(record, on_output)
-        return parse_diagnose(self._from_record(record, what="diagnose"))
+        report = parse_diagnose(self._from_record(record, what="diagnose"))
+        # Состояние SSH в памяти подделки видно в проверке ssh-client-config.
+        return self.ssh_diagnose_report(report)
 
     def list_ports(
         self, name: str, *, on_output: OutputCallback | None = None

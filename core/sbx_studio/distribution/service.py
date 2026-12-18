@@ -1,32 +1,46 @@
-"""Служба шаблонов и таров (T-2.3.6..10): списки и подача операций.
+"""Служба шаблонов и таров (T-2.3.6..10, T-3.5.1..3): списки и подача операций.
 
 Список шаблонов читается из хранилища `sbx` и сопоставляется образам текущей
 библиотеки и песочницам; список таров — из `<библиотека>/.studio/dist/` без
-обязательного клиента `sbx`. Операции `template.remove`, `image.export` и
-`template.load` подаются в двигатель; обработчики — в `operations.py`, паспорт
-и сумма — в `passport.py`.
+обязательного клиента `sbx`. Операции `template.remove`, `image.export`,
+`template.load`, `dist.copy` и `dist.publish`, статус `gh` и упаковка кита в zip
+живут здесь; обработчики — в `operations.py`, клиент GitHub — в `github.py`,
+паспорт и сумма — в `passport.py`.
 """
 
 from __future__ import annotations
 
+import os
 import re
+import zipfile
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
+from uuid import uuid4
 
+from pydantic import JsonValue
+
+from sbx_studio.distribution import github
 from sbx_studio.distribution.operations import (
+    check_copy_conflict,
+    check_synced_destination,
     image_template_reference,
     is_service_template,
+    run_copy,
     run_export,
     run_load,
+    run_publish,
     run_remove,
     sandbox_uses_template,
     template_reference,
     template_uses_image,
+    validate_copy_destination,
 )
 from sbx_studio.distribution.passport import (
     PASSPORT_SCHEMA,
     checksum_path_for,
+    file_sha256,
     parse_tar_name,
     passport_path_for,
     read_checksum,
@@ -39,7 +53,14 @@ from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.network.hosts import effective_hosts
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
-from sbx_studio.pipeline.models import TarPassport, TarView, TemplateView
+from sbx_studio.pipeline.models import (
+    KitZipView,
+    ReleaseStatus,
+    TarPassport,
+    TarView,
+    TemplateView,
+)
+from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.ports import GroupSource, ProviderSource
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo
@@ -51,6 +72,14 @@ from sbx_studio.shared.text import Localized
 
 #: Каталог таров внутри `.studio` библиотеки (5.2.6).
 DIST_DIRNAME = "dist"
+#: Имя описателя кита: без него рендер образа не выполнялся.
+KIT_DESCRIPTOR_NAME = "kit.yaml"
+#: Предел числа таров в одном релизе GitHub и шаблоны его адреса и тега.
+MAX_PUBLISH_TARS = 20
+REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+TAG_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
+#: Фиксированное время файлов в zip кита — воспроизводимый архив (T-3.5.3).
+KIT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 
 class DistributionService:
@@ -62,11 +91,16 @@ class DistributionService:
         client: SbxApi | None,
         library: LibraryService,
         scrubber: SecretScrubber,
+        *,
+        kit_dir: Callable[[str], Path] | None = None,
+        runner: ProcessRunner | None = None,
     ) -> None:
         self._engine = engine
         self._client = client
         self._library = library
         self._scrubber = scrubber
+        self._kit_dir = kit_dir
+        self._runner = runner if runner is not None else ProcessRunner(scrubber=scrubber)
 
     @property
     def engine(self) -> OperationEngine:
@@ -80,6 +114,14 @@ class DistributionService:
     def library(self) -> LibraryService:
         return self._library
 
+    @property
+    def scrubber(self) -> SecretScrubber:
+        return self._scrubber
+
+    @property
+    def runner(self) -> ProcessRunner:
+        return self._runner
+
     def require_client(self) -> SbxApi:
         if self._client is None:
             raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
@@ -88,6 +130,21 @@ class DistributionService:
     def dist_dir(self) -> Path:
         """Каталог таров текущей библиотеки: `<библиотека>/.studio/dist/`."""
         return self._library.current().root / ".studio" / DIST_DIRNAME
+
+    def kit_dir(self, name: str) -> Path:
+        """Каталог кита образа: через переданный шлюз рендера или в `.studio` библиотеки."""
+        if self._kit_dir is not None:
+            return self._kit_dir(name)
+        return self._library.current().root / ".studio" / "images" / name / "kit"
+
+    def require_tar(self, name: str) -> Path:
+        """Тар каталога раздачи по имени файла; иначе tar.not_found (params path)."""
+        if Path(name).name != name or "/" in name or "\\" in name or not name.endswith(".tar"):
+            raise _tar_not_found(name)
+        tar_path = self.dist_dir() / name
+        if not tar_path.is_file():
+            raise _tar_not_found(name)
+        return tar_path
 
     def ensure_image(self, name: str) -> Image:
         """Описание образа текущей библиотеки; неизвестный — render.image_not_found."""
@@ -132,6 +189,43 @@ class DistributionService:
                 )
             )
         return views
+
+    def templates_using_image(self, name: str, version: str) -> list[str]:
+        """Ссылки шаблонов хранилища для образа `name:version`; без клиента — пусто."""
+        client = self._client
+        if client is None:
+            return []
+        try:
+            templates = client.list_all_templates()
+        except (SbxError, OSError):
+            return []
+        return sorted(
+            {
+                template_reference(template.repository, template.tag)
+                for template in templates
+                if template_uses_image(template, name, version)
+            }
+        )
+
+    def sandboxes_using_image(self, name: str, version: str) -> list[str]:
+        """Имена песочниц, созданных из шаблонов образа; без клиента — пусто."""
+        client = self._client
+        if client is None:
+            return []
+        try:
+            templates = client.list_all_templates()
+        except (SbxError, OSError):
+            return []
+        matching = [
+            template for template in templates if template_uses_image(template, name, version)
+        ]
+        if not matching:
+            return []
+        names: set[str] = set()
+        for sandbox_name, info in self._sandbox_infos(client):
+            if any(sandbox_uses_template(info, template) for template in matching):
+                names.add(info.name or sandbox_name)
+        return sorted(names)
 
     def tars(self) -> list[TarView]:
         """Тары в каталоге текущей библиотеки: размер, дата, сумма, паспорт, шаблон."""
@@ -203,6 +297,7 @@ class DistributionService:
             type="template.remove",
             title=Localized(code="op.template.remove", params={"reference": reference}),
             object=reference,
+            params={"reference": reference},
         )
 
     def submit_export(self, image_id: str) -> Operation:
@@ -214,6 +309,7 @@ class DistributionService:
             type="image.export",
             title=Localized(code="op.image.export", params={"name": image_id}),
             object=image_id,
+            params={"name": image_id},
         )
 
     def submit_import(self, path: str) -> Operation:
@@ -225,6 +321,91 @@ class DistributionService:
             type="template.load",
             title=Localized(code="op.template.load", params={"name": name}),
             object=path,
+            params={"path": path},
+        )
+
+    def submit_copy(self, name: str, destination: str, *, confirmed: bool = False) -> Operation:
+        """Подать операцию `dist.copy`: тар, сумма и паспорт в папку назначения."""
+        tar_path = self.require_tar(name)
+        destination_dir = validate_copy_destination(destination, self.dist_dir())
+        check_copy_conflict(tar_path, destination_dir)
+        check_synced_destination(destination, confirmed=confirmed)
+        return self._engine.submit(
+            lambda ctx: run_copy(ctx, self, name, destination, confirmed),
+            type="dist.copy",
+            title=Localized(code="op.dist.copy", params={"name": name}),
+            object=name,
+            params={"name": name, "destination": destination, "confirmed": confirmed},
+        )
+
+    def submit_publish(
+        self,
+        *,
+        names: Sequence[str],
+        repository: str,
+        tag: str,
+        title: str = "",
+        notes: str = "",
+        replace: bool = False,
+        confirmed_tag: str | None = None,
+    ) -> Operation:
+        """Подать операцию `dist.publish`: релиз GitHub с ресурсами таров."""
+        selected = list(names)
+        if not 1 <= len(selected) <= MAX_PUBLISH_TARS:
+            raise _tar_not_found(", ".join(selected))
+        for name in selected:
+            self.require_tar(name)
+        if REPOSITORY_PATTERN.fullmatch(repository) is None:
+            raise CodeError(
+                ErrorBody(
+                    code="release.repository_invalid",
+                    params={"repository": repository},
+                    technical=f"invalid GitHub repository: {repository}",
+                )
+            )
+        if TAG_PATTERN.fullmatch(tag) is None or tag.startswith("."):
+            raise CodeError(
+                ErrorBody(
+                    code="release.tag_invalid",
+                    params={"tag": tag},
+                    technical=f"invalid release tag: {tag}",
+                )
+            )
+        if replace and confirmed_tag != tag:
+            raise CodeError(
+                ErrorBody(
+                    code="release.replace_unconfirmed",
+                    params={"tag": tag},
+                    technical="replacing an existing release requires confirmed tag",
+                )
+            )
+        return self._engine.submit(
+            lambda ctx: run_publish(
+                ctx, self, selected, repository, tag, title, notes, replace, confirmed_tag
+            ),
+            type="dist.publish",
+            title=Localized(code="op.dist.publish", params={"repository": repository, "tag": tag}),
+            object=", ".join(selected),
+            params={
+                "names": cast(list[JsonValue], selected),
+                "repository": repository,
+                "tag": tag,
+                "title": title,
+                "notes": notes,
+                "replace": replace,
+                "confirmed_tag": confirmed_tag,
+            },
+        )
+
+    def release_status(self) -> ReleaseStatus:
+        """Наличие `gh` и вход в GitHub без сети (T-3.5.2)."""
+        if github.find_gh() is None:
+            return ReleaseStatus(available=False, logged_in=False, account=None)
+        logged_in, output = github.gh_logged_in(self._runner)
+        return ReleaseStatus(
+            available=True,
+            logged_in=logged_in,
+            account=github.parse_account(output) if logged_in else None,
         )
 
     # Алиасы по смыслу действий для вызывающей стороны.
@@ -236,6 +417,52 @@ class DistributionService:
 
     def import_template(self, path: str) -> Operation:
         return self.submit_import(path)
+
+    # --- упаковка кита --------------------------------------------------------
+
+    def zip_kit(self, image_id: str) -> KitZipView:
+        """Упаковать каталог кита образа в zip рядом с файлом суммы (T-3.5.3)."""
+        image = self.ensure_image(image_id)
+        kit = self.kit_dir(image_id)
+        if not (kit / KIT_DESCRIPTOR_NAME).is_file():
+            raise CodeError(
+                ErrorBody(
+                    code="render.not_rendered",
+                    params={"name": image_id},
+                    hints=["render.hint.render_first"],
+                    technical=f"kit descriptor is missing for image {image_id}",
+                )
+            )
+        files = _kit_archive_files(kit)
+        dist = self.dist_dir()
+        dist.mkdir(parents=True, exist_ok=True)
+        name = f"{image_id}-{image.version}-kit.zip"
+        target = dist / name
+        temporary = target.with_name(f"{name}.{uuid4().hex[:8]}.tmp")
+        try:
+            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                for relative in files:
+                    info = zipfile.ZipInfo(relative, date_time=KIT_ZIP_TIME)
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.external_attr = 0o644 << 16
+                    archive.writestr(info, (kit / relative).read_bytes())
+            os.replace(temporary, target)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+        digest = file_sha256(target)
+        write_checksum(target.with_name(target.name + ".sha256"), digest, target.name)
+        stat = target.stat()
+        return KitZipView(
+            name=name,
+            path=str(target),
+            size=stat.st_size,
+            sha256=digest,
+            created_at=datetime.fromtimestamp(stat.st_mtime, tz=UTC),
+            image=image_id,
+            version=image.version,
+            files=files,
+        )
 
     # --- паспорт --------------------------------------------------------------
 
@@ -335,4 +562,33 @@ def _image_not_found(name: str) -> CodeError:
     )
 
 
-__all__ = ["DIST_DIRNAME", "DistributionService"]
+def _tar_not_found(path: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="tar.not_found",
+            params={"path": path},
+            technical=f"tar file not found: {path}",
+        )
+    )
+
+
+def _kit_archive_files(kit: Path) -> list[str]:
+    """Файлы кита для zip: всё, кроме `assets/…` вне `assets/certs/`, по порядку."""
+    files: list[str] = []
+    for item in kit.rglob("*"):
+        if not item.is_file():
+            continue
+        relative = item.relative_to(kit).as_posix()
+        if relative.startswith("assets/") and not relative.startswith("assets/certs/"):
+            continue
+        files.append(relative)
+    return sorted(files)
+
+
+__all__ = [
+    "DIST_DIRNAME",
+    "KIT_DESCRIPTOR_NAME",
+    "KIT_ZIP_TIME",
+    "MAX_PUBLISH_TARS",
+    "DistributionService",
+]

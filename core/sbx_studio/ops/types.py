@@ -88,6 +88,7 @@ def default_registry() -> OperationTypeRegistry:
     add("image.render", queue_class="render", implemented=True)
     add("image.validate", implemented=True)
     add("image.build", queue_class="build", implemented=True)
+    add("image.check", queue_class="build", implemented=True)
     add("image.export", implemented=True)
     # Шаблоны: одна операция с шаблонами одновременно.
     add("template.load", queue_class="template", implemented=True)
@@ -97,6 +98,7 @@ def default_registry() -> OperationTypeRegistry:
     add("sandbox.start", queue_prefix="sandbox", implemented=True)
     add("sandbox.stop", queue_prefix="sandbox", implemented=True)
     add("sandbox.remove", queue_prefix="sandbox", implemented=True)
+    add("sandbox.cleanup", queue_prefix="sandbox", implemented=True)
     add("profile.launch", queue_prefix="sandbox", implemented=True)
     add("state.backup", queue_prefix="sandbox")
     add("state.restore", queue_prefix="sandbox")
@@ -116,8 +118,8 @@ def default_registry() -> OperationTypeRegistry:
     add("cert.tls_check", implemented=True)
     add("cert.check")
     # Раздача и хранилища: одна передача на хранилище (11.10).
-    add("dist.publish")
-    add("dist.copy")
+    add("dist.publish", implemented=True)
+    add("dist.copy", implemented=True)
     add("dist.push")
     add("store.check", queue_prefix="store")
     add("store.publish", queue_prefix="store")
@@ -126,8 +128,14 @@ def default_registry() -> OperationTypeRegistry:
     add("system.login")
     add("system.daemon.restart")
     add("system.reset")
+    # SSH-доступ к песочницам (FR-ONB-10): меняет файлы пользователя — один слот с настройками.
+    add("system.ssh_setup", queue_class="settings", implemented=True)
+    add("system.ssh_remove", queue_class="settings", implemented=True)
     add("mcp.auth")
-    add("skills.add")
+    add("skills.add", implemented=True)
+    add("skills.import", implemented=True)
+    add("skills.update", implemented=True)
+    add("skills.remove", implemented=True)
     # Библиотека: проверка — одна на библиотеку.
     add("library.check", queue_prefix="library", implemented=True)
     return registry

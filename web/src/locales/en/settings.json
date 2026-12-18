@@ -9,6 +9,24 @@
     "accent": "Accent",
     "accentHint": "Highlight color of the interface"
   },
+  "logging": {
+    "title": "Log",
+    "level": "Log level",
+    "levelHint": "Applied immediately, without restarting the core",
+    "levels": {
+      "error": "Errors",
+      "warning": "Warnings and errors",
+      "info": "Normal",
+      "debug": "Verbose"
+    },
+    "retention": "Log retention, days",
+    "retentionHint": "From 1 to 365 days; applied immediately — old history records and log files are removed",
+    "retentionInvalid": "A number from 1 to 365",
+    "maxOperations": "Operations kept in the log",
+    "maxOperationsHint": "From 10 to 5000 recent operations; applied immediately, without restarting the core",
+    "maxOperationsInvalid": "A number from 10 to 5000",
+    "save": "Save"
+  },
   "libraries": {
     "title": "Image libraries",
     "tableLabel": "Image library list",
@@ -57,6 +75,24 @@
     "portHint": "0 — chosen automatically; applies at the next start of the core",
     "save": "Save",
     "invalid": "Port is a number from 0 to 65535"
+  },
+  "shell": {
+    "title": "Application",
+    "autostart": "Start with the system",
+    "autostartHint": "Launch sbx-studio at sign-in — the window stays in the tray",
+    "closeToTray": "Minimize to tray on close",
+    "closeToTrayHint": "Closing the window hides it in the tray; the app keeps running",
+    "browserNote": "These settings apply in the sbx-studio desktop app"
+  },
+  "advanced": {
+    "title": "Advanced mode",
+    "toggle": "Advanced mode",
+    "toggleHint": "Enables dangerous actions unavailable in normal mode",
+    "confirmTitle": "Enable advanced mode?",
+    "confirmDescription": "Advanced mode enables dangerous actions. Enabling requires confirmation.",
+    "allowsTitle": "The mode enables",
+    "allowsRemoveSystemSandbox": "Removal of the system kit builder sandbox",
+    "confirmEnable": "Enable"
   },
   "saveError": {
     "title": "Change was not saved",

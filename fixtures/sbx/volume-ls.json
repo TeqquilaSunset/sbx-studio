@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "volume",
+    "ls",
+    "--format",
+    "json"
+  ],
+  "exitCode": 0,
+  "durationMs": 132,
+  "stdout": "[\n  {\n    \"name\": \"sbx-vol-dotnet10-nuget-4f2a9c1e\",\n    \"sandbox_name\": \"dotnet10\",\n    \"path\": \"/home/agent/.nuget/packages\",\n    \"size\": \"2g\",\n    \"mode\": \"0755\",\n    \"mounted\": true,\n    \"in_use\": true\n  },\n  {\n    \"name\": \"sbx-vol-dotnet10-tools-8b7d3e02\",\n    \"sandbox_name\": \"dotnet10\",\n    \"path\": \"/home/agent/.local/share\",\n    \"size\": \"1g\",\n    \"mode\": \"0755\",\n    \"mounted\": false,\n    \"in_use\": false\n  }\n]\n",
+  "stderr": "",
+  "recordedAt": "2026-12-17T16:00:00Z",
+  "redactions": []
+}

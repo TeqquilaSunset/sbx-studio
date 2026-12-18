@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -34,6 +34,7 @@ from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.sandboxes import sandbox_summaries_json
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
+from sbx_studio.app.alerts_part import build_alerts_part
 from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.certificates_part import build_certificates_part
 from sbx_studio.app.demo import (
@@ -44,10 +45,13 @@ from sbx_studio.app.demo import (
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.environment_part import build_environment_part
+from sbx_studio.app.image_actions_part import build_image_actions_part
 from sbx_studio.app.launch_part import build_launch_part
+from sbx_studio.app.logging_settings import listen_logging_settings
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
+from sbx_studio.app.paths import AppPaths
 from sbx_studio.app.pipeline_part import build_pipeline_part
 from sbx_studio.app.profiles_part import build_profiles_part
 from sbx_studio.app.providers_part import build_providers_part
@@ -60,11 +64,17 @@ from sbx_studio.app.render_ports import (
 )
 from sbx_studio.app.sandboxes_part import build_sandboxes_part
 from sbx_studio.app.secrets_part import build_secrets_part
+from sbx_studio.app.skills_part import build_skills_part
 from sbx_studio.app.state import AppState
+from sbx_studio.app.volumes_part import build_volumes_part
 from sbx_studio.catalogs.loader import load_catalogs
+from sbx_studio.certificates.service import CertificateService
+from sbx_studio.distribution.service import DistributionService
 from sbx_studio.events.bus import EventBus
 from sbx_studio.events.polling import SubscriptionPoller
 from sbx_studio.events.ws import EventsHub
+from sbx_studio.launch.service import LaunchService
+from sbx_studio.library.image_actions import ImageActions
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.watcher import LibraryChange
@@ -73,17 +83,21 @@ from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import EventEnvelope, Operation, OperationStatus
+from sbx_studio.ops.repeat import RepeatRegistry
 from sbx_studio.pipeline.service import PipelineService
 from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.operations import RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
+from sbx_studio.render.sources import SourceInputs
+from sbx_studio.sandboxes.service import SandboxService
 from sbx_studio.sbx import SbxError
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot, make_help_probe
 from sbx_studio.sbx.client import SbxApi, SbxClient
 from sbx_studio.shared.problems import CodeError, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized, Params
+from sbx_studio.shell.shortcuts import ShortcutService, profiles_title_lookup
 
 _logger = logging.getLogger(__name__)
 
@@ -259,8 +273,20 @@ class RenderGateway:
     def validate_image(self, name: str) -> list[Issue]:
         return self._service().validate_image(name)
 
-    async def run_in_operation(self, ctx: OperationContext, name: str) -> None:
-        await self._service().run_in_operation(ctx, name)
+    def source_inputs(self, name: str) -> SourceInputs:
+        return self._service().source_inputs(name)
+
+    def validate_tool_overrides(self, name: str, overrides: Mapping[str, str]) -> None:
+        self._service().validate_tool_overrides(name, overrides)
+
+    async def run_in_operation(
+        self,
+        ctx: OperationContext,
+        name: str,
+        *,
+        tool_overrides: Mapping[str, str] | None = None,
+    ) -> None:
+        await self._service().run_in_operation(ctx, name, tool_overrides=tool_overrides)
 
 
 @dataclass
@@ -307,6 +333,7 @@ class Composition:
     hub: EventsHub
     logs: OperationLogs
     history: OperationHistory
+    repeats: RepeatRegistry
     library_service: LibraryService
     render: RenderGateway
     sbx_provider: SbxInfoProvider
@@ -334,9 +361,18 @@ def compose(
     """
     bus = EventBus()
     bridge = EventBridge(bus)
+    logging_settings = state.settings.data.logging
     logs = OperationLogs(state.config.data_dir)
-    history = OperationHistory(state.config.data_dir)
-    engine = OperationEngine(bus, logs, history, state.scrubber)
+    history = OperationHistory(
+        state.config.data_dir, retention_days=logging_settings.retention_days
+    )
+    engine = OperationEngine(
+        bus,
+        logs,
+        history,
+        state.scrubber,
+        max_terminal=logging_settings.max_operations,
+    )
     hub = EventsHub(bus)
     library = LibraryService(state.settings)
     render = RenderGateway(
@@ -435,6 +471,12 @@ def compose(
     # Часть «Ключи» (пакет 2.7): список, запись и удаление пользовательских ключей.
     secrets = build_secrets_part(client, engine=engine)
 
+    # Часть «Навыки агентов» (T-3.7.1): список, добавление, импорт, обновление, удаление.
+    skills = build_skills_part(client, engine=engine)
+
+    # Часть «Тома» (пакет 3.7, FR-VOL-01…03): список, карточка и удаление.
+    volumes = build_volumes_part(client)
+
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
     network = build_network_part(
         client=client,
@@ -447,6 +489,19 @@ def compose(
     # Часть «Каталог»: статический каталог агентов и инструментов движка.
     catalog = build_catalog_part()
 
+    # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
+    # Служба ярлыков (T-3.4.1) собирается из конфигурации запуска и службы профилей.
+    profiles = build_profiles_part(
+        state,
+        client=client,
+        library=library,
+        shortcuts=lambda service: ShortcutService(
+            desktop_executable=state.config.desktop_executable,
+            desktop_args=state.config.desktop_args,
+            profile_title=profiles_title_lookup(service),
+        ),
+    )
+
     # Часть «Мастер первого запуска» (FR-ONB-01..08): состояние, живые факты
     # шагов из кеша «Доктора», операции политики и телеметрии.
     onboarding = build_onboarding_part(
@@ -455,6 +510,7 @@ def compose(
         library=library,
         client=client,
         engine=engine,
+        profiles=profiles.service,
     )
 
     # Часть «Конвейер сборки образа» (T-2.3.3): операция image.build, отчёт, предпроверка.
@@ -471,13 +527,31 @@ def compose(
         engine=engine,
         client=client,
         library=library,
+        kit_dir=render.kit_dir,
     )
 
-    # Часть «Профили запуска» (T-2.4): хранилище, живые факты, пароль сервера.
-    profiles = build_profiles_part(state, client=client)
+    # Часть «Действия с образом» (T-3.9.2…5): состояние, дублирование, переименование, удаление.
+    image_actions = build_image_actions_part(
+        state,
+        library=library,
+        render=render,
+        pipeline=pipeline.service,
+        distribution=dist.service,
+    )
 
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     providers = build_providers_part(engine=engine, client=client, library=library)
+
+    # Часть «Оповещения обзора» (T-3.6.13, FR-DASH-04): состояние образов, профили,
+    # ключи провайдеров, сертификаты, сборочные песочницы — одним маршрутом.
+    alerts = build_alerts_part(
+        data_dir=state.config.data_dir,
+        library=library,
+        client=client,
+        divergence=image_actions.actions.divergence,
+        provider_views=providers.service.views,
+        engine=engine,
+    )
 
     # Часть «Запуск профиля» (пакет 2.4): операция profile.launch.
     launch = build_launch_part(
@@ -486,6 +560,24 @@ def compose(
         engine=engine,
         client=client,
         library=library,
+    )
+
+    # Повтор операции: каждый повторщик вызывает тот же метод службы (FR-OPS-05).
+    repeats = _build_repeat_registry(
+        render=render,
+        pipeline=pipeline.service,
+        distribution=dist.service,
+        sandboxes=sandboxes.service,
+        launch=launch.service,
+        certificates=certificates.service,
+    )
+    # Смена настроек журнала применяется сразу: уровень, сроки хранения и число операций.
+    listen_logging_settings(
+        state.settings,
+        log_file=AppPaths.for_data_dir(state.config.data_dir).app_log_file,
+        scrubber=state.scrubber,
+        history=history,
+        engine=engine,
     )
 
     prune_task: asyncio.Task[None] | None = None
@@ -571,6 +663,7 @@ def compose(
         hub=hub,
         logs=logs,
         history=history,
+        repeats=repeats,
         library_service=library,
         render=render,
         sbx_provider=status,
@@ -579,6 +672,7 @@ def compose(
             hub,
             library,
             render,
+            repeats,
             diagnostics.router,
             login.router,
             catalog.router,
@@ -586,6 +680,8 @@ def compose(
             certificates.router,
             environment.router,
             secrets.router,
+            skills.router,
+            volumes.router,
             network.router,
             onboarding.router,
             pipeline.router,
@@ -593,6 +689,9 @@ def compose(
             profiles.router,
             launch.router,
             providers.router,
+            image_actions.router,
+            image_actions.actions,
+            alerts.router,
         ),
         startup=startup,
         shutdown=shutdown,
@@ -711,11 +810,142 @@ def _make_capabilities(
     return Capabilities(client=client)
 
 
+def _param_text(params: Params, key: str) -> str:
+    value = params.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def _param_bool(params: Params, key: str) -> bool:
+    return params.get(key) is True
+
+
+def _param_optional_text(params: Params, key: str) -> str | None:
+    value = params.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _param_text_list(params: Params, key: str) -> list[str]:
+    value = params.get(key)
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str)]
+
+
+def _param_text_map(params: Params, key: str) -> dict[str, str]:
+    value = params.get(key)
+    if not isinstance(value, dict):
+        return {}
+    return {name: item for name, item in value.items() if isinstance(item, str)}
+
+
+def _build_repeat_registry(
+    *,
+    render: RenderGateway,
+    pipeline: PipelineService,
+    distribution: DistributionService,
+    sandboxes: SandboxService,
+    launch: LaunchService,
+    certificates: CertificateService,
+) -> RepeatRegistry:
+    """Реестр повторов типов из перечня T-3.10.4 (FR-OPS-05).
+
+    Повторщик читает сохранённые параметры операции и подаёт новую операцию
+    тем же методом службы с теми же аргументами; типы без параметров в реестр
+    не входят и не повторяются.
+    """
+    registry = RepeatRegistry()
+
+    async def repeat_render(params: Params) -> Operation:
+        return await render.submit_render(_param_text(params, "name"))
+
+    async def repeat_validate(params: Params) -> Operation:
+        return await render.submit_validate(_param_text(params, "name"))
+
+    async def repeat_build(params: Params) -> Operation:
+        template = params.get("template")
+        return await pipeline.submit_build(
+            _param_text(params, "name"),
+            template=template if isinstance(template, bool) else True,
+            tool_overrides=_param_text_map(params, "tool_overrides"),
+        )
+
+    def repeat_export(params: Params) -> Operation:
+        return distribution.submit_export(_param_text(params, "name"))
+
+    def repeat_load(params: Params) -> Operation:
+        return distribution.submit_import(_param_text(params, "path"))
+
+    def repeat_template_remove(params: Params) -> Operation:
+        return distribution.submit_remove(_param_text(params, "reference"))
+
+    def repeat_copy(params: Params) -> Operation:
+        return distribution.submit_copy(
+            _param_text(params, "name"),
+            _param_text(params, "destination"),
+            confirmed=_param_bool(params, "confirmed"),
+        )
+
+    def repeat_publish(params: Params) -> Operation:
+        return distribution.submit_publish(
+            names=_param_text_list(params, "names"),
+            repository=_param_text(params, "repository"),
+            tag=_param_text(params, "tag"),
+            title=_param_text(params, "title"),
+            notes=_param_text(params, "notes"),
+            replace=_param_bool(params, "replace"),
+            confirmed_tag=_param_optional_text(params, "confirmed_tag"),
+        )
+
+    def repeat_start(params: Params) -> Operation:
+        return sandboxes.submit_start(_param_text(params, "name"))
+
+    def repeat_stop(params: Params) -> Operation:
+        return sandboxes.submit_stop(
+            _param_text(params, "name"), restart=_param_bool(params, "restart")
+        )
+
+    def repeat_sandbox_remove(params: Params) -> Operation:
+        name = _param_text(params, "name")
+        # Подтверждение имени реестр уже проверил; службе оно передаётся тем же именем.
+        return sandboxes.submit_remove(name, confirm_name=name, force=_param_bool(params, "force"))
+
+    def repeat_launch(params: Params) -> Operation:
+        return launch.submit(_param_text(params, "profile_id"))
+
+    def repeat_tls_check(params: Params) -> Operation:
+        return certificates.submit_tls_check(
+            _param_text(params, "sandbox"), _param_text(params, "provider_name")
+        )
+
+    async def repeat_library_check(params: Params) -> Operation:
+        del params
+        return await render.submit_library_check()
+
+    registry.register("image.render", repeat_render)
+    registry.register("image.validate", repeat_validate)
+    registry.register("image.build", repeat_build)
+    registry.register("image.export", repeat_export)
+    registry.register("template.load", repeat_load)
+    registry.register("template.remove", repeat_template_remove)
+    registry.register("dist.copy", repeat_copy)
+    registry.register("dist.publish", repeat_publish)
+    # Создание песочницы не повторяется: переменные окружения могут содержать секреты,
+    # а параметры повтора хранятся в истории в открытом виде.
+    registry.register("sandbox.start", repeat_start)
+    registry.register("sandbox.stop", repeat_stop)
+    registry.register("sandbox.remove", repeat_sandbox_remove)
+    registry.register("profile.launch", repeat_launch)
+    registry.register("cert.tls_check", repeat_tls_check)
+    registry.register("library.check", repeat_library_check)
+    return registry
+
+
 def _versioned_routers(
     engine: OperationEngine,
     hub: EventsHub,
     library: LibraryService,
     render: RenderGateway,
+    repeats: RepeatRegistry,
     diagnostics: APIRouter,
     login_router: APIRouter,
     catalog: APIRouter,
@@ -723,6 +953,8 @@ def _versioned_routers(
     certificates: APIRouter,
     environment: APIRouter,
     secrets: APIRouter,
+    skills: APIRouter,
+    volumes: APIRouter,
     network: APIRouter,
     onboarding: APIRouter,
     pipeline: APIRouter,
@@ -730,23 +962,30 @@ def _versioned_routers(
     profiles: APIRouter,
     launch: APIRouter,
     providers: APIRouter,
+    image_actions_router: APIRouter,
+    image_actions: ImageActions,
+    alerts: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
-    профили и запуск профиля.
+    профили, запуск профиля, провайдеры и оповещения обзора.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
     (`RenderService.submit_library_check`), своей подачи в композиции нет.
     """
     versioned = APIRouter()
-    versioned.include_router(build_operation_router(engine, engine.logs), prefix=API_VERSION_PREFIX)
+    versioned.include_router(
+        build_operation_router(engine, engine.logs, repeats), prefix=API_VERSION_PREFIX
+    )
     versioned.include_router(build_events_router(hub), prefix=API_VERSION_PREFIX)
     versioned.include_router(
         build_library_router(library, render.submit_library_check), prefix=API_VERSION_PREFIX
     )
     versioned.include_router(build_network_router(library), prefix=API_VERSION_PREFIX)
-    versioned.include_router(build_images_router(library), prefix=API_VERSION_PREFIX)
+    # Состояние образов — раньше `/images/{image_id}`, иначе `states` попадёт в параметр.
+    versioned.include_router(image_actions_router, prefix=API_VERSION_PREFIX)
+    versioned.include_router(build_images_router(library, image_actions), prefix=API_VERSION_PREFIX)
     # Гейтвей привязывает службу рендера к текущей библиотеке и повторяет
     # поверхность `RenderOperations` — её же реализует сама служба рендера.
     versioned.include_router(build_render_router(render), prefix=API_VERSION_PREFIX)
@@ -756,6 +995,9 @@ def _versioned_routers(
     versioned.include_router(certificates, prefix=API_VERSION_PREFIX)
     versioned.include_router(environment, prefix=API_VERSION_PREFIX)
     versioned.include_router(secrets, prefix=API_VERSION_PREFIX)
+    versioned.include_router(skills, prefix=API_VERSION_PREFIX)
+    # Часть «Тома»: список, карточка и удаление постоянных томов.
+    versioned.include_router(volumes, prefix=API_VERSION_PREFIX)
     versioned.include_router(network, prefix=API_VERSION_PREFIX)
     versioned.include_router(login_router, prefix=API_VERSION_PREFIX)
 
@@ -773,4 +1015,6 @@ def _versioned_routers(
     versioned.include_router(launch, prefix=API_VERSION_PREFIX)
     # Часть «Провайдеры»: список, активный провайдер песочницы, переключение.
     versioned.include_router(providers, prefix=API_VERSION_PREFIX)
+    # Часть «Оповещения обзора»: сводка для блока «Требует внимания».
+    versioned.include_router(alerts, prefix=API_VERSION_PREFIX)
     return [versioned]

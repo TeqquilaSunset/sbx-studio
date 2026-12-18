@@ -1,7 +1,11 @@
 // Логика шагов мастера: чтение живых фактов из ответа ядра, выбор текущего
-// шага и условие перехода «Далее» (FR-ONB-01, SC-23).
+// шага и условие перехода «Далее» (FR-ONB-01, FR-ONB-10, SC-23).
 
-import type { OnboardingStepView, OnboardingView } from '@/shared/api/contracts'
+import type {
+  OnboardingStepStatus,
+  OnboardingStepView,
+  OnboardingView,
+} from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 
 export interface SbxStepData {
@@ -10,6 +14,10 @@ export interface SbxStepData {
   clientVersion: string | null
   verified: boolean
   verifiedRange: string | null
+}
+
+export interface SshStepData {
+  configured: boolean | null
 }
 
 export interface TelemetryStepData {
@@ -24,6 +32,11 @@ export interface LibraryStepData {
 
 export interface ImageStepData {
   count: number
+}
+
+export interface ProfileStepData {
+  profiles: number
+  images: number
 }
 
 const asRecord = (value: unknown): Record<string, unknown> =>
@@ -59,6 +72,15 @@ export function readPolicyData(value: unknown): string {
   return typeof value === 'string' ? value : 'unknown'
 }
 
+export function readSshData(value: unknown): SshStepData {
+  const data = asRecord(value)
+  const configured = data['configured']
+  return {
+    configured:
+      configured === true ? true : configured === false ? false : null,
+  }
+}
+
 export function readTelemetryData(value: unknown): TelemetryStepData {
   const data = asRecord(value)
   const disabled = data['disabled']
@@ -80,6 +102,28 @@ export function readImageData(value: unknown): ImageStepData {
   const data = asRecord(value)
   const count = data['count']
   return { count: typeof count === 'number' ? count : 0 }
+}
+
+export function readProfileData(value: unknown): ProfileStepData {
+  const data = asRecord(value)
+  const profiles = data['profiles']
+  const images = data['images']
+  return {
+    profiles: typeof profiles === 'number' ? profiles : 0,
+    images: typeof images === 'number' ? images : 0,
+  }
+}
+
+/**
+ * Статус шага для показа: шаг первого профиля считается выполненным, когда
+ * в библиотеке уже есть профиль запуска (живой факт), даже если в состоянии
+ * мастера он ещё не отмечен.
+ */
+export function stepStatusOf(step: OnboardingStepView): OnboardingStepStatus {
+  if (step.id === 'profile' && readProfileData(step.data).profiles > 0) {
+    return 'done'
+  }
+  return step.status
 }
 
 /** Шаг, на котором открывается мастер: nextStep, иначе первый pending/первый */
@@ -115,6 +159,9 @@ export function canAdvance(step: OnboardingStepView | undefined): boolean {
       return true
     case 'login':
       return readAuthData(step.data) === 'authenticated'
+    case 'ssh':
+      // Шаг необязательный: перейти дальше можно всегда
+      return true
     case 'policy':
       return readPolicyData(step.data) === 'deny-all'
     case 'telemetry':
@@ -123,6 +170,8 @@ export function canAdvance(step: OnboardingStepView | undefined): boolean {
       return readLibraryData(step.data).connected
     case 'image':
       return false
+    case 'profile':
+      return readProfileData(step.data).profiles > 0
     default:
       return false
   }

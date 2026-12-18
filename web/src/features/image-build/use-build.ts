@@ -19,7 +19,8 @@ import {
   type Operation,
 } from '@/shared/api'
 import type {
-  BuildReport,
+  BuildReport3,
+  BuildRequest,
   OperationStatus,
   PreflightReport,
 } from '@/shared/api/contracts'
@@ -54,13 +55,30 @@ export function useTrackedOperation(
   })
 }
 
+export interface BuildSubmit {
+  imageId: string
+  /** Параметры сборки: шаблон и временные подмены версий инструментов */
+  body?: BuildRequest
+}
+
 /** Подать сборку образа: операция сразу кладётся в кеш операций */
 export function useSubmitBuild() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (imageId: string) => api.buildImage(imageId),
+    mutationFn: ({ imageId, body }: BuildSubmit) =>
+      body === undefined
+        ? api.buildImage(imageId)
+        : api.buildImage(imageId, body),
     onSuccess: (operation) => {
       applyOperation(queryClient, operation)
+      if (isTerminalOperation(operation.status)) {
+        void queryClient.invalidateQueries({
+          queryKey: ['library', 'images', 'states'],
+        })
+        void queryClient.invalidateQueries({
+          queryKey: ['library', 'images', 'list'],
+        })
+      }
     },
   })
 }
@@ -81,7 +99,7 @@ export function useImageReport(
   imageId: string,
   enabled = true,
   operationId?: string | null,
-): UseQueryResult<BuildReport | null> {
+): UseQueryResult<BuildReport3 | null> {
   const queryClient = useQueryClient()
   const handled = useRef<string | null>(null)
   const opId = operationId ?? null
@@ -95,6 +113,13 @@ export function useImageReport(
     void queryClient.invalidateQueries({
       queryKey: buildKeys.report(imageId),
       exact: true,
+    })
+    // После сборки состояние образа и строки списка могли измениться
+    void queryClient.invalidateQueries({
+      queryKey: ['library', 'images', 'states'],
+    })
+    void queryClient.invalidateQueries({
+      queryKey: ['library', 'images', 'list'],
     })
   }, [opId, operation.data, queryClient, imageId])
 

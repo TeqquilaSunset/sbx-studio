@@ -74,6 +74,30 @@ class _StubClient:
     def set_custom_secret(self, spec: Any, value: str, *, on_output: Any = None) -> list[Any]:
         raise NotImplementedError
 
+    def list_skills(self, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def preview_skills_import(self, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def import_skills(self, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def add_skills(self, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def update_skills(self, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def remove_skill(self, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def list_volumes(self, sandbox: str | None = None, *, on_output: Any = None) -> list[Any]:
+        raise NotImplementedError
+
+    def remove_volumes(self, names: Any, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
     def sandbox_env(self, sandbox: str, *, on_output: Any = None) -> list[tuple[str, str]]:
         raise NotImplementedError
 
@@ -175,6 +199,12 @@ class _StubClient:
     ) -> str:
         raise NotImplementedError
 
+    def setup_ssh(self, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
+    def remove_ssh(self, *, on_output: Any = None) -> None:
+        raise NotImplementedError
+
     def policy_allow(
         self,
         resources: object,
@@ -232,6 +262,7 @@ class _StubClient:
         cpus: int | None = None,
         memory: str | None = None,
         publish: Any = (),
+        skills: Any = None,
         on_output: Any = None,
     ) -> SandboxInfo:
         raise NotImplementedError

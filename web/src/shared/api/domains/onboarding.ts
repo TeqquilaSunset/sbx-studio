@@ -1,7 +1,8 @@
-// Домен «Мастер первого запуска» (FR-ONB-01..08, SC-23): состояние шагов,
-// живые факты из кеша «Доктора», стартовая библиотека и операции политики и
-// телеметрии. HTTP-реализация работает через типизированный клиент openapi-fetch;
-// заглушка — в памяти, состояние читает и пишет через переданные функции.
+// Домен «Мастер первого запуска» (FR-ONB-01..08, FR-ONB-10, SC-23): состояние
+// шагов, живые факты из кеша «Доктора», стартовая библиотека и операции
+// политики, телеметрии и SSH-доступа. HTTP-реализация работает через
+// типизированный клиент openapi-fetch; заглушка — в памяти, состояние читает и
+// пишет через переданные функции.
 
 import type { Client } from 'openapi-fetch'
 
@@ -16,15 +17,17 @@ import type {
 } from '../contracts'
 import type { paths } from '../schema'
 
-/** Порядок шагов мастера (SC-23) */
+/** Порядок шагов мастера (SC-23, FR-ONB-11) */
 export const ONBOARDING_STEP_IDS = [
   'sbx',
   'install',
   'login',
+  'ssh',
   'policy',
   'telemetry',
   'library',
   'image',
+  'profile',
 ] as const
 
 export type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number]
@@ -46,6 +49,10 @@ export interface OnboardingApi {
   applyOnboardingPolicy(): Promise<Operation>
   /** Операция `settings.apply`: отключить телеметрию sbx */
   disableOnboardingTelemetry(): Promise<Operation>
+  /** Операция `system.ssh_setup`: `sbx setup ssh` и проверка «Доктора» */
+  setupOnboardingSsh(): Promise<Operation>
+  /** Операция `system.ssh_remove`: `sbx setup ssh remove` и проверка «Доктора» */
+  removeOnboardingSsh(): Promise<Operation>
 }
 
 export interface OnboardingHttpDeps {
@@ -112,6 +119,18 @@ export function createHttpOnboardingApi({
         client.POST('/api/v1/onboarding/telemetry', REQUEST_INIT),
       )
     },
+
+    setupOnboardingSsh() {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/onboarding/ssh', REQUEST_INIT),
+      )
+    },
+
+    removeOnboardingSsh() {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/onboarding/ssh/remove', REQUEST_INIT),
+      )
+    },
   }
 }
 
@@ -124,11 +143,15 @@ export interface MockOnboardingDeps {
   getState(): OnboardingState
   /** Сохранить состояние (как settings.onboarding) */
   setState(state: OnboardingState): void
-  /** Живые факты шага: sbx, virtualization, auth, policy, telemetry, library, image */
+  /** Живые факты шага: sbx, virtualization, auth, ssh, policy, telemetry, library, image, profile */
   getStepData(stepId: OnboardingStepId): unknown
   /** Создать и запомнить операцию заглушки */
   createOperation(
-    type: 'policy.apply' | 'settings.apply',
+    type:
+      | 'policy.apply'
+      | 'settings.apply'
+      | 'system.ssh_setup'
+      | 'system.ssh_remove',
     key?: string,
   ): Operation
   /** Создать стартовую библиотеку в папке и сделать текущей */
@@ -252,6 +275,14 @@ export function createMockOnboardingApi(
 
     async disableOnboardingTelemetry() {
       return deps.createOperation('settings.apply', 'telemetry.disabled')
+    },
+
+    async setupOnboardingSsh() {
+      return deps.createOperation('system.ssh_setup')
+    },
+
+    async removeOnboardingSsh() {
+      return deps.createOperation('system.ssh_remove')
     },
   }
 }

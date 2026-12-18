@@ -1,0 +1,109 @@
+"""Правка исходника YAML через ядро (T-3.9.1, FR-LIB-07, FR-IMG-06)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from sbx_studio.library.service import LibraryService
+from sbx_studio.shared.problems import CodeError
+from sbx_studio.store.settings import SettingsStore
+
+
+@pytest.fixture()
+def library(tmp_path: Path) -> LibraryService:
+    service = LibraryService(SettingsStore(tmp_path / "settings.json"))
+    service.create_library(tmp_path / "demo", "Демо")
+    return service
+
+
+def test_write_source_preserves_comments_and_history(library: LibraryService) -> None:
+    bound = library.current()
+    original = bound.source("images/opencode.yaml")
+    updated_text = original.content.replace('version: "0.1.0"', 'version: "0.2.0"')
+    assert updated_text != original.content
+
+    saved = bound.write_source("images/opencode.yaml", updated_text, original.hash)
+
+    assert saved.path == "images/opencode.yaml"
+    assert saved.hash != original.hash
+    assert 'version: "0.2.0"' in saved.content
+    assert "# Образ с агентом OpenCode" in saved.content
+    assert bound.read_document("image", "opencode").model.version == "0.2.0"
+    history = bound.root / ".studio" / "history" / "images" / "opencode.yaml.1"
+    assert history.read_text(encoding="utf-8") == original.content
+
+
+def test_write_source_rejects_stale_base_hash(library: LibraryService) -> None:
+    bound = library.current()
+    original = bound.source("groups/opencode.yaml")
+    before = (bound.root / "groups" / "opencode.yaml").read_bytes()
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("groups/opencode.yaml", original.content + "\n", "0" * 64)
+    assert caught.value.body.code == "library.file_changed"
+    assert (bound.root / "groups" / "opencode.yaml").read_bytes() == before
+
+
+def test_write_source_reports_yaml_syntax_with_line(library: LibraryService) -> None:
+    bound = library.current()
+    source = bound.source("groups/opencode.yaml")
+    broken = 'schema: 1\ntitle: "Не закрытая строка\nhosts:\n  - opencode.ai:443\n'
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("groups/opencode.yaml", broken, source.hash)
+    error = caught.value.body
+    assert error.code == "file.unreadable"
+    assert error.details
+    detail = error.details[0]
+    assert detail.file == "groups/opencode.yaml"
+    assert detail.code == "yaml.syntax"
+    assert detail.line is not None and detail.line >= 1
+    assert detail.column is not None and detail.column >= 1
+
+
+def test_write_source_rejects_non_mapping_root(library: LibraryService) -> None:
+    bound = library.current()
+    source = bound.source("groups/opencode.yaml")
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("groups/opencode.yaml", "- a\n- b\n", source.hash)
+    error = caught.value.body
+    assert error.code == "file.unreadable"
+    assert error.details[0].code == "schema.invalid"
+
+
+def test_write_source_reports_validation_issues_with_positions(library: LibraryService) -> None:
+    bound = library.current()
+    source = bound.source("images/opencode.yaml")
+    invalid = source.content.replace('version: "0.1.0"', 'version: "не версия"')
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("images/opencode.yaml", invalid, source.hash)
+    error = caught.value.body
+    assert error.code == "library.validation_failed"
+    assert error.details
+    detail = next(item for item in error.details if item.key == "version")
+    assert detail.file == "images/opencode.yaml"
+    assert detail.code == "schema.field_invalid"
+    assert detail.line is not None and detail.column is not None
+    # Файл не изменился при ошибке проверки.
+    assert bound.source("images/opencode.yaml").hash == source.hash
+
+
+def test_write_source_rejects_non_yaml_and_missing(library: LibraryService) -> None:
+    bound = library.current()
+    gitignore = bound.source(".gitignore")
+    with pytest.raises(CodeError) as caught:
+        bound.write_source(".gitignore", "changed\n", gitignore.hash)
+    assert caught.value.body.code == "file.kind_invalid"
+
+    manifest = bound.source("library.yaml")
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("library.yaml", "schema: 1\ntitle: X\n", manifest.hash)
+    assert caught.value.body.code == "file.kind_invalid"
+
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("images/ghost.yaml", "schema: 1\n", None)
+    assert caught.value.body.code == "file.not_found"
+
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("../outside.yaml", "schema: 1\n", None)
+    assert caught.value.body.code == "library.path_escape"

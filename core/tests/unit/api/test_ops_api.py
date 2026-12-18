@@ -19,8 +19,9 @@ from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import Operation, OperationStatus
+from sbx_studio.ops.repeat import RepeatRegistry
 from sbx_studio.shared.scrubber import SecretScrubber
-from sbx_studio.shared.text import Localized
+from sbx_studio.shared.text import Localized, Params
 
 TITLE = Localized(code="op.title.render", params={"image": "demo"})
 PREFIX = "/api/v1"
@@ -38,10 +39,17 @@ def engine(tmp_path: Path) -> OperationEngine:
 
 
 @pytest.fixture
-async def client(engine: OperationEngine) -> AsyncIterator[httpx.AsyncClient]:
+def repeats() -> RepeatRegistry:
+    return RepeatRegistry()
+
+
+@pytest.fixture
+async def client(
+    engine: OperationEngine, repeats: RepeatRegistry
+) -> AsyncIterator[httpx.AsyncClient]:
     app = FastAPI()
     install_error_handlers(app)
-    app.include_router(build_operation_router(engine, engine.logs), prefix=PREFIX)
+    app.include_router(build_operation_router(engine, engine.logs, repeats), prefix=PREFIX)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://core") as async_client:
         yield async_client
@@ -216,6 +224,142 @@ async def test_malformed_id_from_history_gives_404(
     response = await client.get(f"{PREFIX}/operations/weird%20id/log")
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "operation.not_found"
+
+
+async def test_repeat_endpoint_creates_operation_with_same_params(
+    engine: OperationEngine, client: httpx.AsyncClient, repeats: RepeatRegistry
+) -> None:
+    """Повтор: 202 и новая операция того же типа с сохранёнными параметрами (FR-OPS-05)."""
+
+    async def quick(ctx: OperationContext) -> None:
+        pass
+
+    source = engine.submit(
+        quick,
+        type="image.render",
+        title=TITLE,
+        object="demo",
+        params={"name": "demo"},
+    )
+    await engine.wait_terminal(source.id)
+
+    def repeat(params: Params) -> Operation:
+        return engine.submit(
+            quick,
+            type="image.render",
+            title=TITLE,
+            object="demo",
+            params=params,
+        )
+
+    repeats.register("image.render", repeat)
+    response = await client.post(f"{PREFIX}/operations/{source.id}/repeat")
+    assert response.status_code == 202
+    body = response.json()
+    assert body["id"] != source.id
+    assert body["type"] == "image.render"
+    assert body["params"] == {"name": "demo"}
+    await engine.wait_terminal(body["id"])
+
+
+async def test_repeat_endpoint_awaits_async_repeater(
+    engine: OperationEngine, client: httpx.AsyncClient, repeats: RepeatRegistry
+) -> None:
+    """Асинхронный повторщик (рендер, сборка) дожидается и отдаёт операцию."""
+
+    async def quick(ctx: OperationContext) -> None:
+        pass
+
+    source = engine.submit(quick, type="library.check", title=TITLE, params={})
+    await engine.wait_terminal(source.id)
+
+    async def repeat(params: Params) -> Operation:
+        del params
+        return engine.submit(quick, type="library.check", title=TITLE, params={})
+
+    repeats.register("library.check", repeat)
+    response = await client.post(f"{PREFIX}/operations/{source.id}/repeat", json={})
+    assert response.status_code == 202
+    assert response.json()["type"] == "library.check"
+    assert response.json()["params"] == {}
+
+
+async def test_repeat_endpoint_errors(
+    engine: OperationEngine, client: httpx.AsyncClient, repeats: RepeatRegistry
+) -> None:
+    """Неизвестная операция — 404; без параметров или типа — 409 not_repeatable (FR-OPS-05)."""
+
+    async def quick(ctx: OperationContext) -> None:
+        pass
+
+    missing = await client.post(f"{PREFIX}/operations/op_absent/repeat")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "operation.not_found"
+
+    plain = engine.submit(quick, type="image.render", title=TITLE)
+    await engine.wait_terminal(plain.id)
+    not_repeatable = await client.post(f"{PREFIX}/operations/{plain.id}/repeat")
+    assert not_repeatable.status_code == 409
+    error = not_repeatable.json()["error"]
+    assert error["code"] == "operation.not_repeatable"
+    assert error["params"] == {"type": "image.render"}
+    assert error["hints"] == ["operation.hint.not_repeatable"]
+
+    unknown_type = engine.submit(quick, type="image.render", title=TITLE, params={"name": "demo"})
+    await engine.wait_terminal(unknown_type.id)
+    response = await client.post(f"{PREFIX}/operations/{unknown_type.id}/repeat", json={})
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "operation.not_repeatable"
+
+
+async def test_repeat_endpoint_requires_confirm_name_for_sandbox_remove(
+    engine: OperationEngine, client: httpx.AsyncClient, repeats: RepeatRegistry
+) -> None:
+    """Удаление песочницы повторяется только с подтверждённым именем (FR-OPS-05)."""
+
+    async def quick(ctx: OperationContext) -> None:
+        pass
+
+    source = engine.submit(
+        quick,
+        type="sandbox.remove",
+        title=TITLE,
+        object="demo",
+        params={"name": "demo", "force": False},
+    )
+    await engine.wait_terminal(source.id)
+    received: list[Params] = []
+
+    def repeat(params: Params) -> Operation:
+        received.append(params)
+        return engine.submit(
+            quick,
+            type="sandbox.remove",
+            title=TITLE,
+            object="demo",
+            params=params,
+        )
+
+    repeats.register("sandbox.remove", repeat)
+
+    without = await client.post(f"{PREFIX}/operations/{source.id}/repeat")
+    assert without.status_code == 409
+    assert without.json()["error"]["code"] == "operation.repeat_confirm_required"
+    assert without.json()["error"]["params"] == {"name": "demo"}
+
+    wrong = await client.post(
+        f"{PREFIX}/operations/{source.id}/repeat", json={"confirmName": "other"}
+    )
+    assert wrong.status_code == 409
+    assert wrong.json()["error"]["code"] == "operation.repeat_confirm_required"
+
+    confirmed = await client.post(
+        f"{PREFIX}/operations/{source.id}/repeat", json={"confirmName": "demo"}
+    )
+    assert confirmed.status_code == 202
+    assert confirmed.json()["type"] == "sandbox.remove"
+    assert received == [{"name": "demo", "force": False}]
+    await engine.wait_terminal(confirmed.json()["id"])
 
 
 async def test_cancel_endpoint_states(engine: OperationEngine, client: httpx.AsyncClient) -> None:

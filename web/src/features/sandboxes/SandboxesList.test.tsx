@@ -611,3 +611,72 @@ describe('SandboxesList — действия и классы опасности'
     ).not.toBeInTheDocument()
   })
 })
+
+describe('SandboxesList — очистка остановленных (T-3.9.10)', () => {
+  it('открывает диалог, подаёт операцию и показывает ссылку на журнал', async () => {
+    const user = userEvent.setup()
+    mockBase(THREE)
+    vi.spyOn(api, 'cleanupPreview').mockResolvedValue({
+      items: [
+        {
+          name: 'dotnet10',
+          agent: 'shell',
+          status: 'stopped',
+          image: '',
+          system: false,
+          removable: true,
+          reason: null,
+        },
+      ],
+    })
+    const cleanupOp = operation(
+      'op-cleanup',
+      'sandbox.cleanup',
+      'op.sandbox.cleanup',
+      '',
+    )
+    const submit = vi.spyOn(api, 'submitCleanup').mockResolvedValue(cleanupOp)
+    renderList()
+    await screen.findByText('dotnet10')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Очистить остановленные…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Очистка остановленных песочниц',
+    })
+    await within(dialog).findByText('dotnet10')
+    await user.click(
+      within(dialog).getByRole('checkbox', {
+        name: 'Выбрать песочницу dotnet10',
+      }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Очистить' }))
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Очистить остановленные песочницы (1)?',
+    })
+    await user.click(within(confirm).getByRole('button', { name: 'Очистить' }))
+
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith({ names: ['dotnet10'] }),
+    )
+    const status = await screen.findByTestId('sandbox-cleanup-status')
+    expect(
+      within(status).getByRole('link', {
+        name: 'Очистка остановленных песочниц',
+      }),
+    ).toHaveAttribute('href', '/operations/op-cleanup')
+  })
+
+  it('в демо-режиме очистка скрыта с пояснением', async () => {
+    mockBase(THREE, { demo: true })
+    renderList()
+    await screen.findByText('dotnet10')
+    expect(
+      screen.queryByRole('button', { name: 'Очистить остановленные…' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Демо-режим: очистка песочниц недоступна/),
+    ).toBeInTheDocument()
+  })
+})

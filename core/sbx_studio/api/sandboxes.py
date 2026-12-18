@@ -11,13 +11,16 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import cast
 
 from fastapi import APIRouter
-from pydantic import JsonValue
+from pydantic import Field, JsonValue
 
 from sbx_studio.api.errors import ApiError, not_found
+from sbx_studio.api.library import translate_error
+from sbx_studio.ops.models import Operation
+from sbx_studio.sandboxes.service import CleanupPreview, SandboxService
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import (
     PortMapping as PortMappingRecord,
@@ -110,6 +113,12 @@ class PortMapping(CamelModel):
     inactive: bool
 
 
+class SandboxCleanupBody(CamelModel):
+    """Тело POST /sandboxes/cleanup: выбранные имена песочниц (1…500)."""
+
+    names: list[str] = Field(min_length=1, max_length=500)
+
+
 def summary_out(record: SandboxSummaryRecord) -> SandboxSummary:
     """Модель адаптера → модель API списка."""
     return SandboxSummary.model_validate(record.model_dump(mode="json"))
@@ -160,9 +169,44 @@ def _raise_not_found(error: CodeError, name: str) -> None:
     )
 
 
-def build_sandboxes_router(client: SbxApi | None) -> APIRouter:
-    """Роутер песочниц; версию префиксом добавляет корень композиции."""
+def _translate_service_error(error: CodeError) -> ApiError:
+    if error.body.code == "system.no_sbx":
+        return ApiError(
+            503,
+            "system.no_sbx",
+            technical=error.body.technical or "sbx client is unavailable",
+        )
+    return translate_error(error)
+
+
+def _call_service[T](action: Callable[[], T]) -> T:
+    try:
+        return action()
+    except CodeError as error:
+        raise _translate_service_error(error) from error
+
+
+def build_sandboxes_router(
+    client: SbxApi | None, service: SandboxService | None = None
+) -> APIRouter:
+    """Роутер песочниц; версию префиксом добавляет корень композиции.
+
+    Маршруты очистки `/sandboxes/cleanup` объявлены раньше `/sandboxes/{name}`,
+    чтобы слово `cleanup` не попало в параметр имени песочницы.
+    """
     router = APIRouter()
+
+    if service is not None:
+
+        @router.get("/sandboxes/cleanup", response_model=CleanupPreview)
+        async def cleanup_preview() -> CleanupPreview:
+            """Остановленные песочницы для очистки; системная защищена."""
+            return await asyncio.to_thread(_call_service, service.cleanup_preview)
+
+        @router.post("/sandboxes/cleanup", status_code=202, response_model=Operation)
+        async def submit_cleanup(request: SandboxCleanupBody) -> Operation:
+            """Подать операцию `sandbox.cleanup` для выбранных песочниц."""
+            return _call_service(lambda: service.submit_cleanup(request.names))
 
     @router.get("/sandboxes", response_model=list[SandboxSummary])
     async def list_sandboxes() -> list[SandboxSummary]:
@@ -206,6 +250,7 @@ def build_sandboxes_router(client: SbxApi | None) -> APIRouter:
 __all__ = [
     "HostMount",
     "PortMapping",
+    "SandboxCleanupBody",
     "SandboxInfo",
     "SandboxSummary",
     "WorkspaceMount",

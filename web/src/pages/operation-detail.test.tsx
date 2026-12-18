@@ -1,15 +1,38 @@
 // Страница операции: нераспознанная ошибка CLI показывает код выхода, вывод
 // команды и действие «Открыть журнал операции», ведущее к блоку журнала.
 
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
-import { api } from '@/shared/api'
+import { api, ApiError } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
+
+function operation(overrides: Partial<Operation>): Operation {
+  return {
+    id: 'op-src',
+    type: 'image.render',
+    status: 'succeeded',
+    title: { code: 'op.image.render', params: { name: 'demo' } },
+    object: 'demo',
+    params: { name: 'demo' },
+    queueClass: 'render',
+    createdAt: '2026-12-17T10:00:00.000Z',
+    startedAt: '2026-12-17T10:00:01.000Z',
+    finishedAt: '2026-12-17T10:00:02.000Z',
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+    ...overrides,
+  }
+}
 
 afterEach(async () => {
   await i18n.changeLanguage('ru')
@@ -58,5 +81,131 @@ describe('OperationDetailPage (T-2.1.13)', () => {
     })
     expect(link).toHaveAttribute('href', '#operation-log')
     expect(document.getElementById('operation-log')).toBeInTheDocument()
+    // Без сохранённых параметров повтор не предлагается.
+    expect(
+      screen.queryByRole('button', { name: 'Повторить' }),
+    ).not.toBeInTheDocument()
+  })
+})
+
+describe('OperationDetailPage: повтор операции (FR-OPS-05)', () => {
+  async function openPage(
+    source: Operation,
+    repeated?: Operation,
+    repeatImplementation?: () => Promise<Operation>,
+  ) {
+    const history = createMemoryHistory({
+      initialEntries: [`/operations/${source.id}`],
+    })
+    const router = createAppRouter(history)
+    vi.spyOn(api, 'getOperation').mockImplementation(async (id) =>
+      id === repeated?.id && repeated ? repeated : source,
+    )
+    vi.spyOn(api, 'logPage').mockResolvedValue({ lines: [], next: 0 })
+    const repeatSpy = vi
+      .spyOn(api, 'repeatOperation')
+      .mockImplementation(
+        repeatImplementation ??
+          (async () => repeated ?? operation({ id: 'op-new' })),
+      )
+    render(<RouterProvider router={router} />)
+    return { history, router, repeatSpy }
+  }
+
+  it('кнопка «Повторить» вызывает повтор и переходит на новую операцию', async () => {
+    const user = userEvent.setup()
+    const source = operation({ id: 'op-src' })
+    const repeated = operation({
+      id: 'op-new',
+      title: { code: 'op.image.render', params: { name: 'new-name' } },
+      object: 'new-name',
+      params: { name: 'new-name' },
+    })
+    const { router, repeatSpy } = await openPage(source, repeated)
+
+    await user.click(await screen.findByRole('button', { name: 'Повторить' }))
+
+    expect(repeatSpy).toHaveBeenCalledWith('op-src', undefined)
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Предпросмотр рендера new-name',
+      }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/operations/op-new'),
+    )
+  })
+
+  it('удаление песочницы требует ввода имени в диалоге подтверждения', async () => {
+    const user = userEvent.setup()
+    const source = operation({
+      id: 'op-remove',
+      type: 'sandbox.remove',
+      title: { code: 'op.sandbox.remove', params: { name: 'demo-sbx' } },
+      object: 'demo-sbx',
+      params: { name: 'demo-sbx', force: false },
+    })
+    const repeated = operation({
+      ...source,
+      id: 'op-new-remove',
+    })
+    const { router, repeatSpy } = await openPage(source, repeated)
+
+    await user.click(await screen.findByRole('button', { name: 'Повторить' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Повторить удаление песочницы «demo-sbx»?',
+    })
+    const confirm = screen.getByRole('button', { name: 'Повторить удаление' })
+    expect(confirm).toBeDisabled()
+    const input = screen.getByLabelText(
+      'Введите имя песочницы для подтверждения',
+    )
+    await user.type(input, 'other')
+    expect(confirm).toBeDisabled()
+    await user.clear(input)
+    await user.type(input, 'demo-sbx')
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+
+    expect(repeatSpy).toHaveBeenCalledWith('op-remove', 'demo-sbx')
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/operations/op-new-remove'),
+    )
+    expect(
+      screen.queryByRole('dialog', {
+        name: 'Повторить удаление песочницы «demo-sbx»?',
+      }),
+    ).not.toBeInTheDocument()
+    expect(dialog).not.toBeInTheDocument()
+  })
+
+  it('operation.not_repeatable показывается карточкой с пояснением', async () => {
+    const user = userEvent.setup()
+    const source = operation({ id: 'op-src' })
+    await openPage(source, undefined, () =>
+      Promise.reject(
+        new ApiError(409, {
+          code: 'operation.not_repeatable',
+          params: { type: 'image.render' },
+          technical: 'operation is not repeatable',
+          details: [],
+          hints: ['operation.hint.not_repeatable'],
+          output: '',
+        }),
+      ),
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Повторить' }))
+
+    expect(
+      await screen.findByText(
+        'Операцию типа image.render повторить нельзя: параметры не сохранены или тип не поддерживает повтор',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Повтор доступен только для операций с сохранёнными параметрами из поддерживающего перечня',
+      ),
+    ).toBeInTheDocument()
   })
 })

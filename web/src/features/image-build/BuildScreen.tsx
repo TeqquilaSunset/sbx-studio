@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { ApiError, api } from '@/shared/api'
 import type {
-  BuildReport,
+  BuildReport3,
   ErrorBody,
   Operation,
   OperationProgress,
@@ -143,6 +143,60 @@ function useProgressView(
   }
 }
 
+function reportDateTime(iso: string, lang: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso : formatDateTime(date, { lang })
+}
+
+/** Пометки отчёта этапа 3: пропуск шаблона, подмены версий, время проверок */
+function BuildReportMeta({ report }: { report: BuildReport3 }) {
+  const { t } = useTranslation('build')
+  const locale = useLocale()
+  const overrides = Object.entries(report.toolOverrides ?? {})
+  const templateSkipped = report.templateSkipped === true
+  const checkedAt =
+    typeof report.checkedAt === 'string' && report.checkedAt !== ''
+      ? report.checkedAt
+      : null
+  if (!templateSkipped && overrides.length === 0 && checkedAt === null) {
+    return null
+  }
+  return (
+    <div
+      className="flex flex-col gap-1 text-sm"
+      data-testid="build-report-meta"
+    >
+      {templateSkipped ? (
+        <p role="status" className="m-0 font-medium text-warning">
+          {t('report.templateSkipped')}
+        </p>
+      ) : null}
+      {overrides.length > 0 ? (
+        <div className="flex flex-col gap-0.5">
+          <p className="m-0 font-medium">{t('report.overridesTitle')}</p>
+          <ul
+            className="m-0 flex list-none flex-col gap-0.5 p-0"
+            aria-label={t('report.overridesTitle')}
+          >
+            {overrides.map(([tool, version]) => (
+              <li key={tool} className="sbx-mono">
+                {t('report.overrideItem', { tool, version })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {checkedAt !== null ? (
+        <p className="sbx-muted m-0">
+          {t('report.checkedAt', {
+            date: reportDateTime(checkedAt, locale),
+          })}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 function OperationBuildView({
   imageId,
   operationId,
@@ -166,7 +220,7 @@ function OperationBuildView({
   const cancel = useCancelOperation()
   const [downloadBusy, setDownloadBusy] = useState(false)
 
-  const report: BuildReport | null = reportQuery.data ?? null
+  const report: BuildReport3 | null = reportQuery.data ?? null
   const { title: imageTitle, version: imageVersion } = useImageHeading(
     imageId,
     report?.version ?? '',
@@ -215,6 +269,9 @@ function OperationBuildView({
   const isOtherError =
     operation.status === 'failed' && !isChecksFailed && !isCancelled
   const template = report?.template ?? templateFromOperation(operation) ?? null
+  const templateSkipped =
+    report?.templateSkipped === true ||
+    steps.some((step) => step.id === 'template' && step.status === 'skipped')
   const checksFailedText = isChecksFailed
     ? messageText(
         i18n,
@@ -336,6 +393,8 @@ function OperationBuildView({
             </p>
           ) : null}
 
+          {report ? <BuildReportMeta report={report} /> : null}
+
           <section
             aria-label={t('checks.title')}
             className="flex flex-col gap-2"
@@ -351,11 +410,17 @@ function OperationBuildView({
 
           {operation.status === 'succeeded' ? (
             <section
-              aria-label={t('result.done', { template: template ?? '—' })}
+              aria-label={
+                templateSkipped
+                  ? t('result.doneNoTemplate')
+                  : t('result.done', { template: template ?? '—' })
+              }
               className="flex flex-col gap-3 rounded-sm border border-border bg-surface-2 p-3"
             >
               <p className="m-0 text-md font-medium text-success">
-                {t('result.done', { template: template ?? '—' })}
+                {templateSkipped
+                  ? t('result.doneNoTemplate')
+                  : t('result.done', { template: template ?? '—' })}
               </p>
               <div className="flex flex-wrap gap-2">
                 {/* Шаг 5 сценария F-03: после сборки — предложение создать профиль запуска */}
@@ -428,15 +493,18 @@ function ReportBuildView({ imageId }: { imageId: string }) {
       })
       return
     }
-    submit.mutate(imageId, {
-      onSuccess: (operation) => {
-        void navigate({
-          to: '/images/$imageId/build',
-          params: { imageId },
-          search: { op: operation.id },
-        })
+    submit.mutate(
+      { imageId },
+      {
+        onSuccess: (operation) => {
+          void navigate({
+            to: '/images/$imageId/build',
+            params: { imageId },
+            search: { op: operation.id },
+          })
+        },
       },
-    })
+    )
   }
 
   const error = submitErrorBody(submit.error)
@@ -505,6 +573,7 @@ function ReportBuildView({ imageId }: { imageId: string }) {
                 })}
               </p>
             ) : null}
+            <BuildReportMeta report={report} />
           </section>
 
           <section

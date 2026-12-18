@@ -1,22 +1,32 @@
 // Страница правки профиля запуска (SC-04, FR-PRF-02, FR-PRF-06):
 // маршрут /runs/$id — форма профиля и блок пароля сервера.
 
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+} from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { ApiError } from '@/shared/api'
+import type { MessageCode } from '@/shared/api/contracts'
 import { PasswordBlock } from '@/features/runs/PasswordBlock'
 import { ProfileForm } from '@/features/runs/ProfileForm'
 import { profileErrorBody } from '@/features/runs/error-body'
 import { useProfile } from '@/features/runs/use-profiles'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
+import { messageText } from '@/features/shell/message-text'
 import { Button } from '@/shared/ui/button'
 
 export function RunEditPage() {
-  const { t } = useTranslation('runs')
+  const { t, i18n } = useTranslation('runs')
   const { id } = useParams({ from: '/runs/$id' })
   const navigate = useNavigate()
+  const location = useLocation()
   const profile = useProfile(id)
+  const state = location.state as { importWarnings?: MessageCode[] } | undefined
+  const importWarnings = state?.importWarnings ?? []
 
   if (profile.isPending) {
     return (
@@ -72,6 +82,19 @@ export function RunEditPage() {
 
   return (
     <div className="flex flex-col gap-8">
+      {importWarnings.length > 0 ? (
+        <section
+          role="status"
+          className="flex flex-col gap-1 rounded-sm border border-warning bg-surface-2 px-4 py-3 text-sm"
+        >
+          <p className="m-0 font-medium">{t('import.warningsTitle')}</p>
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+            {importWarnings.map((item, index) => (
+              <li key={index}>{messageText(i18n, item)}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <ProfileForm profileId={id} initial={profile.data.profile} />
       <PasswordBlock profileId={id} />
     </div>

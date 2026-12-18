@@ -48,5 +48,19 @@
   "warningTitle": "Core warning",
   "operations": "Recent operations",
   "operationsEmpty": "No operations yet",
-  "operationsEmptyHint": "Builds, runs and downloads will appear here"
+  "operationsEmptyHint": "Builds, runs and downloads will appear here",
+  "alerts": {
+    "title": "Needs attention",
+    "titleCount": "Needs attention ({{count}})",
+    "error": "Could not read alerts",
+    "unchecked": "Not checked: {{kinds}} — source unavailable (no Docker sign-in or sbx commands do not answer)",
+    "kind": {
+      "profile_without_artifact": "profiles without template or tar",
+      "image_outdated": "images changed after build",
+      "provider_key_missing": "provider keys",
+      "certificate_expiring": "certificates",
+      "certificate_expired": "certificates",
+      "build_sandbox_left": "build sandboxes"
+    }
+  }
 }

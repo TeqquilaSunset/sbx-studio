@@ -146,6 +146,15 @@ class ImageServer(CamelModel):
 ToolEntry = str | dict[str, Any]
 
 
+class ImageVolume(CamelModel):
+    """Постоянный том образа (5.2.5): путь внутри песочницы, размер, права, tmpfs."""
+
+    path: str
+    size: str | None = None
+    mode: str | None = None
+    tmpfs: bool = False
+
+
 class Image(CamelModel):
     """Образ `images/<имя>.yaml` (5.2.5)."""
 
@@ -160,6 +169,7 @@ class Image(CamelModel):
     provider: str | None = None
     server: ImageServer = Field(default_factory=ImageServer)
     instructions: str | None = None
+    volumes: list[ImageVolume] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _release_only_for_opencode(self) -> Image:

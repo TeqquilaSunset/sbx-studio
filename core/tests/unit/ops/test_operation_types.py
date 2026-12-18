@@ -25,6 +25,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "image.render",
         "image.validate",
         "image.build",
+        "image.check",
         "image.export",
         "template.load",
         "template.remove",
@@ -32,6 +33,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "sandbox.start",
         "sandbox.stop",
         "sandbox.remove",
+        "sandbox.cleanup",
         "profile.launch",
         "policy.apply",
         "policy.rule",
@@ -55,10 +57,15 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "system.login",
         "system.daemon.restart",
         "system.reset",
+        "system.ssh_setup",
+        "system.ssh_remove",
         "state.backup",
         "state.restore",
         "mcp.auth",
         "skills.add",
+        "skills.import",
+        "skills.update",
+        "skills.remove",
         "library.check",
     }
     assert set(registry.names()) == expected
@@ -68,7 +75,10 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "cert.install",
         "cert.tls_check",
         "cert.uninstall",
+        "dist.copy",
+        "dist.publish",
         "image.build",
+        "image.check",
         "image.export",
         "image.render",
         "image.validate",
@@ -78,6 +88,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "policy.rule.remove",
         "profile.launch",
         "provider.switch",
+        "sandbox.cleanup",
         "sandbox.create",
         "sandbox.remove",
         "sandbox.start",
@@ -85,6 +96,12 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "secret.remove",
         "secret.set",
         "settings.apply",
+        "skills.add",
+        "skills.import",
+        "skills.remove",
+        "skills.update",
+        "system.ssh_remove",
+        "system.ssh_setup",
         "template.load",
         "template.remove",
     ]
@@ -94,7 +111,9 @@ def test_queue_class_is_derived_from_type() -> None:
     """Класс параллельности по типу: постоянный, из объекта или без класса (10.6.3)."""
     registry = default_registry()
     assert registry.require("image.build").queue_for(None) == "build"
+    assert registry.require("image.check").queue_for(None) == "build"
     assert registry.require("image.render").queue_for("demo") == "render"
+    assert registry.require("sandbox.cleanup").queue_for("web") == "sandbox:web"
     assert registry.require("template.load").queue_for(None) == "template"
     assert registry.require("sandbox.start").queue_for("web") == "sandbox:web"
     assert registry.require("sandbox.start").queue_for(None) is None

@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol
 
@@ -14,6 +15,7 @@ from sbx_studio.library.models import Image
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.platform.builder import BuilderState
 from sbx_studio.platform.processes import OutputCallback
+from sbx_studio.render.sources import SourceInputs
 from sbx_studio.shared.problems import Issue
 
 __all__ = ["BuilderPort", "RenderPort"]
@@ -40,4 +42,14 @@ class RenderPort(Protocol):
 
     def validate_image(self, name: str) -> list[Issue]: ...
 
-    async def run_in_operation(self, ctx: OperationContext, name: str) -> None: ...
+    def source_inputs(self, name: str) -> SourceInputs: ...
+
+    def validate_tool_overrides(self, name: str, overrides: Mapping[str, str]) -> None: ...
+
+    async def run_in_operation(
+        self,
+        ctx: OperationContext,
+        name: str,
+        *,
+        tool_overrides: Mapping[str, str] | None = None,
+    ) -> None: ...

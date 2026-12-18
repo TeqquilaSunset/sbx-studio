@@ -2,14 +2,32 @@
 // `sbx inspect`, пустые и null-поля не выводятся, состояние — с меткой.
 
 import { render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
+import { api } from '@/shared/api'
 import type { SandboxInfo } from '@/shared/api/contracts'
 
 import { SandboxStateTab } from './SandboxStateTab'
+
+function renderTab(value: SandboxInfo) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={client}>
+      <SandboxStateTab info={value} />
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  // Блок томов грузится отдельно: здесь он не нужен — запрос остаётся в ожидании.
+  vi.spyOn(api, 'listVolumes').mockReturnValue(new Promise(() => {}))
+})
 
 function info(overrides: Partial<SandboxInfo> = {}): SandboxInfo {
   return {
@@ -58,12 +76,13 @@ function info(overrides: Partial<SandboxInfo> = {}): SandboxInfo {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await i18n.changeLanguage('ru')
 })
 
 describe('SandboxStateTab (FR-SBX-06)', () => {
   it('выводит подписи и значения заполненной карточки', () => {
-    render(<SandboxStateTab info={info()} />)
+    renderTab(info())
 
     expect(screen.getByText('Состояние')).toBeInTheDocument()
     const badge = screen.getByText('работает')
@@ -126,36 +145,34 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
   })
 
   it('пропускает пустые строки, null и пустые списки', () => {
-    render(
-      <SandboxStateTab
-        info={info({
-          state: 'stopped',
-          detached: false,
-          uptime: null,
-          createdAt: '',
-          id: '',
-          agent: '',
-          image: '',
-          imageDigest: '',
-          kits: [],
-          createdVersion: '',
-          daemonVersion: '',
-          daemonUptime: null,
-          cpus: null,
-          memory: null,
-          sessions: null,
-          workspace: '',
-          workingDir: '',
-          effectiveWorkingDir: '',
-          additionalWorkspaces: [],
-          hostMounts: [],
-          runtimeMounts: [],
-          network: '',
-          mcpGateway: null,
-          mcpMode: null,
-          mcpServers: [],
-        })}
-      />,
+    renderTab(
+      info({
+        state: 'stopped',
+        detached: false,
+        uptime: null,
+        createdAt: '',
+        id: '',
+        agent: '',
+        image: '',
+        imageDigest: '',
+        kits: [],
+        createdVersion: '',
+        daemonVersion: '',
+        daemonUptime: null,
+        cpus: null,
+        memory: null,
+        sessions: null,
+        workspace: '',
+        workingDir: '',
+        effectiveWorkingDir: '',
+        additionalWorkspaces: [],
+        hostMounts: [],
+        runtimeMounts: [],
+        network: '',
+        mcpGateway: null,
+        mcpMode: null,
+        mcpServers: [],
+      }),
     )
 
     expect(screen.getByText('остановлена')).toBeInTheDocument()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -13,8 +14,19 @@ from sbx_studio.onboarding.service import OnboardingService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
+from sbx_studio.profiles.models import ProfileRequest
+from sbx_studio.profiles.service import ProfileService
+from sbx_studio.profiles.store import ProfileStore
+from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
+from sbx_studio.sbx.models import (
+    DiagnoseCheck,
+    DiagnoseReport,
+    DiagnoseSummary,
+    ServerVersion,
+    VersionInfo,
+)
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.store.settings import SettingsStore
@@ -64,10 +76,12 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
         "sbx",
         "install",
         "login",
+        "ssh",
         "policy",
         "telemetry",
         "library",
         "image",
+        "profile",
     ]
     assert by_id["sbx"].data == {
         "found": True,
@@ -78,6 +92,7 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
     }
     assert by_id["install"].data is True
     assert by_id["login"].data == "authenticated"
+    assert by_id["ssh"].data == {"configured": True}
     assert by_id["policy"].data == "deny-all"
     assert by_id["telemetry"].data == {"disabled": True}
     assert by_id["library"].data == {
@@ -86,6 +101,7 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
         "name": "Старт",
     }
     assert by_id["image"].data == {"count": 1}
+    assert by_id["profile"].data == {"profiles": 0, "images": 1}
 
 
 async def test_view_without_library_and_without_client(tmp_path: Path) -> None:
@@ -118,10 +134,45 @@ async def test_view_without_library_and_without_client(tmp_path: Path) -> None:
     }
     assert by_id["install"].data is None
     assert by_id["login"].data == "unknown"
+    assert by_id["ssh"].data == {"configured": False}
     assert by_id["policy"].data == "unknown"
     assert by_id["telemetry"].data == {"disabled": None}
     assert by_id["library"].data == {"connected": False, "id": None, "name": None}
     assert by_id["image"].data == {"count": 0}
+    assert by_id["profile"].data == {"profiles": 0, "images": 0}
+
+
+async def test_profile_step_counts_profiles_and_images_and_can_be_skipped(
+    tmp_path: Path,
+) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "starter", "Старт")
+    profiles = ProfileService(
+        store=ProfileStore(tmp_path / "data"),
+        settings=settings,
+        library=library,
+    )
+    profiles.create(ProfileRequest(id="one", image="opencode"))
+    health = HealthService(
+        HealthDeps(library=library, data_dir=tmp_path, disk_usage=lambda _p: (1, 0, 50))
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+        profiles=profiles,
+    )
+
+    view = await service.view()
+    by_id = {step.id: step for step in view.steps}
+
+    assert by_id["profile"].data == {"profiles": 1, "images": 1}
+    skipped = service.set_step("profile", "skipped")
+    assert skipped.steps["profile"].status == "skipped"
+    assert skipped.steps["profile"].at is not None
 
 
 def test_create_library_makes_it_current(tmp_path: Path) -> None:
@@ -165,3 +216,48 @@ def test_create_library_rejects_non_empty_folder(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as caught:
         service.create_library(busy)
     assert caught.value.body.code == "library.not_empty"
+
+
+class _SshDiagnoseStub:
+    """Подменённый клиент: только ``diagnose`` с заданной проверкой SSH."""
+
+    def __init__(self, status: str) -> None:
+        self._status = status
+
+    def diagnose(self, *, on_output: object = None) -> DiagnoseReport:
+        del on_output
+        return DiagnoseReport(
+            checks=[
+                DiagnoseCheck(id="ssh-client-config", status=self._status, message="ssh config")
+            ],
+            summary=DiagnoseSummary(),
+        )
+
+    def version(self, *, on_output: object = None) -> VersionInfo:
+        del on_output
+        return VersionInfo(server=ServerVersion(state="running", version="v0.56.0"))
+
+
+async def test_view_reports_ssh_not_configured_when_check_is_not_pass(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    stub = _SshDiagnoseStub("fail")
+    health = HealthService(
+        HealthDeps(
+            library=library,
+            data_dir=tmp_path,
+            client=cast(SbxApi, stub),
+            disk_usage=lambda _path: (100, 10, 50 * 1024**3),
+            which=lambda _name: None,
+        )
+    )
+    service = OnboardingService(
+        settings=settings,
+        health=health,
+        library=library,
+        client=cast(SbxApi, stub),
+        engine=_engine(tmp_path),
+    )
+    view = await service.view()
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["ssh"].data == {"configured": False}

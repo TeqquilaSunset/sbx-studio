@@ -28,10 +28,16 @@ import {
 } from '@/shared/ui/table'
 
 import {
+  DeleteImageDialog,
+  DuplicateImageDialog,
+  RenameImageDialog,
+} from './ImageActions'
+import {
   loadImageListInfo,
   lastValidateResult,
   type ImageListInfo,
 } from './image-list-info'
+import { useImageStates } from './use-image-states'
 
 type TemplateFilter = 'all' | 'has' | 'none'
 
@@ -66,10 +72,19 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
     queryKey: ['library', 'images', 'list'],
     queryFn: loadImageListInfo,
   })
+  const states = useImageStates()
 
   const [search, setSearch] = useState('')
   const [templateFilter, setTemplateFilter] = useState<TemplateFilter>('all')
   const [failedOnly, setFailedOnly] = useState(false)
+  const [actionDialog, setActionDialog] = useState<{
+    kind: 'duplicate' | 'rename' | 'delete'
+    id: string
+    title: string
+  } | null>(null)
+
+  const stateOf = (id: string) =>
+    states.data?.find((state) => state.id === id) ?? null
 
   const lang = i18n.language
   const rows = useMemo(() => list.data ?? [], [list.data])
@@ -222,6 +237,7 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                 const validate = lastValidateResult(queryClient, row.id)
                 const hasTemplate = templateKnown(row)
                 const hasSandboxes = sandboxesKnown(row)
+                const imageState = stateOf(row.id)
                 return (
                   <TableRow
                     key={row.id}
@@ -238,6 +254,22 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                       <span className="sbx-mono sbx-muted ml-2 text-base">
                         {row.id}
                       </span>
+                      {imageState?.outdated ? (
+                        <span
+                          className="ml-2 inline-flex align-middle"
+                          title={
+                            imageState.changedInputs.length > 0
+                              ? t('list.outdatedHint', {
+                                  inputs: imageState.changedInputs.join(', '),
+                                })
+                              : t('list.outdatedHintEmpty')
+                          }
+                        >
+                          <StatusBadge tone="warning" variant="pill">
+                            {t('list.outdated')}
+                          </StatusBadge>
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="sbx-mono whitespace-nowrap">
                       {row.version}
@@ -357,13 +389,54 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => onOpen(row.id)}
-                      >
-                        {t('list.open')}
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => onOpen(row.id)}
+                        >
+                          {t('list.open')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            setActionDialog({
+                              kind: 'duplicate',
+                              id: row.id,
+                              title: row.title,
+                            })
+                          }
+                        >
+                          {t('actions.duplicate.button')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            setActionDialog({
+                              kind: 'rename',
+                              id: row.id,
+                              title: row.title,
+                            })
+                          }
+                        >
+                          {t('actions.rename.button')}
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() =>
+                            setActionDialog({
+                              kind: 'delete',
+                              id: row.id,
+                              title: row.title,
+                            })
+                          }
+                        >
+                          {t('actions.delete.button')}
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 )
@@ -372,6 +445,29 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
           </Table>
         </div>
       )}
+      {actionDialog?.kind === 'duplicate' ? (
+        <DuplicateImageDialog
+          open
+          onClose={() => setActionDialog(null)}
+          imageId={actionDialog.id}
+          initialTitle={actionDialog.title}
+        />
+      ) : null}
+      {actionDialog?.kind === 'rename' ? (
+        <RenameImageDialog
+          open
+          onClose={() => setActionDialog(null)}
+          imageId={actionDialog.id}
+        />
+      ) : null}
+      {actionDialog?.kind === 'delete' ? (
+        <DeleteImageDialog
+          open
+          onClose={() => setActionDialog(null)}
+          imageId={actionDialog.id}
+          state={stateOf(actionDialog.id) ?? undefined}
+        />
+      ) : null}
     </div>
   )
 }

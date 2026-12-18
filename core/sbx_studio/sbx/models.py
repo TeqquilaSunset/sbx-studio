@@ -251,6 +251,26 @@ class PortMapping(TolerantModel):
     inactive: bool = False
 
 
+# --- volume ls -------------------------------------------------------------
+
+
+class VolumeInfo(TolerantModel):
+    """Строка ``sbx volume ls --format json`` (поля по справке 7.x).
+
+    Запись синтетическая — составлена по справке и перечню полей: сверить с
+    настоящим выводом после входа в Docker. ``size`` и ``mode`` бывают числом
+    или строкой, поэтому оба вида сохраняются как есть.
+    """
+
+    name: str = ""
+    sandbox_name: str = ""
+    path: str = ""
+    size: int | float | str | None = None
+    mode: int | float | str | None = None
+    mounted: bool = False
+    in_use: bool = False
+
+
 # --- kit builder status и kit validate -------------------------------------
 
 

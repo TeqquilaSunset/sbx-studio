@@ -103,6 +103,33 @@ def test_non_object_file_is_set_aside(tmp_path: Path) -> None:
     assert len(list(store.path.parent.glob("settings.json.corrupt-*"))) == 1
 
 
+def test_old_file_without_shell_reads_default_shell_settings(tmp_path: Path) -> None:
+    store_path = tmp_path / "data" / "settings.json"
+    store_path.parent.mkdir(parents=True)
+    store_path.write_text(
+        json.dumps({"version": 1, "theme": "dark", "serverPort": 0}), encoding="utf-8"
+    )
+
+    data = SettingsStore(store_path).data
+
+    assert data.theme == "dark"
+    assert data.shell.autostart is False
+    assert data.shell.close_to_tray is True
+
+
+def test_shell_settings_round_trip(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    updated = store.update(lambda s: setattr(s, "shell", {"autostart": True, "closeToTray": False}))
+    assert updated.shell.autostart is True
+    assert updated.shell.close_to_tray is False
+
+    raw = json.loads(store.path.read_text(encoding="utf-8"))
+    assert raw["shell"] == {"autostart": True, "closeToTray": False}
+    reloaded = SettingsStore(store.path).data
+    assert reloaded.shell.autostart is True
+    assert reloaded.shell.close_to_tray is False
+
+
 def test_current_library_always_points_to_existing_entry(tmp_path: Path) -> None:
     store = _store(tmp_path)
     a = LibraryRef(id=new_library_id(), name="A", path="C:/a")
@@ -113,6 +140,37 @@ def test_current_library_always_points_to_existing_entry(tmp_path: Path) -> None
 
     assert after_delete.current_library == a.id
     assert store.update(lambda s: setattr(s, "libraries", [])).current_library is None
+
+
+def test_listener_called_after_successful_update_and_replace(tmp_path: Path) -> None:
+    """Слушатель настроек вызывается после update/replace, но не после отказа проверки."""
+    store = _store(tmp_path)
+    seen: list[str] = []
+    store.add_listener(lambda settings: seen.append(settings.theme))
+
+    store.update(lambda s: setattr(s, "theme", "dark"))
+    assert seen[-1] == "dark"
+
+    store.replace(Settings(theme="light"))
+    assert seen[-1] == "light"
+
+    with pytest.raises(ValidationError):
+        store.update(lambda s: setattr(s, "accent", "pink"))
+    assert len(seen) == 2
+
+
+def test_listener_failure_does_not_break_saved_update(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+
+    def broken(settings: Settings) -> None:
+        del settings
+        raise RuntimeError("listener failed")
+
+    store.add_listener(broken)
+    updated = store.update(lambda s: setattr(s, "theme", "dark"))
+
+    assert updated.theme == "dark"
+    assert store.data.theme == "dark"
 
 
 def test_concurrent_updates_do_not_lose_writes(tmp_path: Path) -> None:

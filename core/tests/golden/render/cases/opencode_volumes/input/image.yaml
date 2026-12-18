@@ -1,0 +1,19 @@
+schema: 1
+title: OpenCode with volumes
+version: "0.2.0"
+agent:
+  kind: opencode
+network:
+  groups: [opencode]
+provider: lmstudio
+server:
+  autostart: true
+  port: 4096
+volumes:
+  - path: /home/agent/.local/share/opencode
+    size: 2g
+    mode: "0755"
+  - path: /home/agent/.cache/opencode
+    tmpfs: true
+instructions: |
+  Answer in the workspace language; keep answers short.

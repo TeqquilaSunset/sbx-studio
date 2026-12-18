@@ -30,6 +30,7 @@ from sbx_studio.profiles.models import (
     ProfileWorkspace,
     ProfileWorkspaces,
     SandboxMode,
+    SkillsMode,
 )
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
@@ -337,6 +338,7 @@ class LaunchClient:
         cpus: int | None = None,
         memory: str | None = None,
         publish: Sequence[str] = (),
+        skills: SkillsMode | None = None,
         on_output: Any = None,
     ) -> SandboxInfo:
         self.create_calls.append(
@@ -349,6 +351,7 @@ class LaunchClient:
                 "cpus": cpus,
                 "memory": memory,
                 "publish": list(publish),
+                "skills": skills,
             }
         )
         self.calls.append(("create_sandbox", name))
@@ -475,6 +478,7 @@ def make_profile(
     workspace_link: bool = True,
     server_port: int | None = 4096,
     credential_ref: CredentialRef = "memory",
+    skills: SkillsMode | None = None,
 ) -> Profile:
     return Profile(
         id=profile_id,
@@ -493,6 +497,7 @@ def make_profile(
             resources=ProfileResources(cpus=cpus, memory=memory),
             env=dict(env or {}),
             ports=list(ports),
+            skills=skills,
         ),
         launch=ProfileLaunch(
             build_if_missing=build_if_missing,

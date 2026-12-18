@@ -37,6 +37,14 @@ export interface ImageServerDocument {
 
 export type ImageToolEntry = string | Record<string, unknown>
 
+/** Постоянный том образа (5.2.5): путь внутри песочницы, размер, права, tmpfs */
+export interface ImageVolumeDocument {
+  path: string
+  size: string | null
+  mode: string | null
+  tmpfs: boolean
+}
+
 export interface ImageDocument {
   schema: number
   title: string
@@ -49,6 +57,7 @@ export interface ImageDocument {
   provider?: string | null
   server: ImageServerDocument
   instructions?: string | null
+  volumes: ImageVolumeDocument[]
 }
 
 /** Новый документ образа для формы создания (стартовый вид — как 5.2.7) */
@@ -65,6 +74,7 @@ export function emptyImageDocument(title: string): ImageDocument {
     provider: null,
     server: { autostart: true, port: 4096 },
     instructions: null,
+    volumes: [],
   }
 }
 
@@ -88,6 +98,17 @@ export function normalizeImageDocument(
       if (typeof value === 'string') env[key] = value
     }
   }
+  const volumes: ImageVolumeDocument[] = Array.isArray(raw.volumes)
+    ? raw.volumes.map((item) => {
+        const volume = (item ?? {}) as Record<string, unknown>
+        return {
+          path: typeof volume.path === 'string' ? volume.path : '',
+          size: typeof volume.size === 'string' ? volume.size : null,
+          mode: typeof volume.mode === 'string' ? volume.mode : null,
+          tmpfs: volume.tmpfs === true,
+        }
+      })
+    : []
   return {
     schema: typeof raw.schema === 'number' ? raw.schema : 1,
     title: typeof raw.title === 'string' ? raw.title : '',
@@ -112,6 +133,7 @@ export function normalizeImageDocument(
     },
     instructions:
       typeof raw.instructions === 'string' ? raw.instructions : null,
+    volumes,
   }
 }
 
@@ -125,6 +147,16 @@ export function normalizeImageDocumentForSave(
   const port = Number.isInteger(document.server.port)
     ? document.server.port
     : 4096
+  const volumes = (document.volumes ?? []).map((volume) => {
+    const size = volume.size?.trim() ?? ''
+    const mode = volume.mode?.trim() ?? ''
+    return {
+      path: volume.path.trim(),
+      size: size === '' ? null : size,
+      mode: mode === '' ? null : mode,
+      tmpfs: volume.tmpfs === true,
+    }
+  })
   return {
     schema: document.schema,
     title: document.title.trim(),
@@ -149,6 +181,7 @@ export function normalizeImageDocumentForSave(
     ...(provider ? { provider } : { provider: null }),
     server: { autostart: document.server.autostart, port },
     ...(instructions ? { instructions } : { instructions: null }),
+    volumes,
   }
 }
 
@@ -163,6 +196,7 @@ export interface WizardValues {
   provider: string
   autostart: boolean
   port: number
+  volumes?: ImageVolumeDocument[]
 }
 
 /** Документ образа по полям мастера (5.2.5); сохраняется через normalizeImageDocumentForSave */
@@ -189,6 +223,7 @@ export function wizardImageDocument(values: WizardValues): ImageDocument {
     provider: provider === '' ? null : provider,
     server: { autostart: values.autostart, port: values.port },
     instructions: null,
+    volumes: values.volumes ?? [],
   }
 }
 
@@ -200,6 +235,23 @@ export function isValidImageId(id: string): boolean {
 /** Версия образа — MAJOR.MINOR.PATCH (5.2.5) */
 export function isValidImageVersion(version: string): boolean {
   return /^\d+\.\d+\.\d+$/.test(version)
+}
+
+export type ImageVersionPart = 'patch' | 'minor' | 'major'
+
+/** Следующая версия MAJOR.MINOR.PATCH; неверная версия — null (T-3.9.6) */
+export function bumpImageVersion(
+  version: string,
+  part: ImageVersionPart,
+): string | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim())
+  if (!match) return null
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  const patch = Number(match[3])
+  if (part === 'major') return `${major + 1}.0.0`
+  if (part === 'minor') return `${major}.${minor + 1}.0`
+  return `${major}.${minor}.${patch + 1}`
 }
 
 /** Имя переменной окружения (правило ядра ENV_NAME_PATTERN) */

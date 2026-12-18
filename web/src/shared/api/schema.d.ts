@@ -219,6 +219,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/{op_id}/repeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repeat Operation
+         * @description Повтор операции с теми же параметрами (FR-OPS-05).
+         *
+         *     Операции без параметров и типы вне реестра — 409 `operation.not_repeatable`;
+         *     удаление песочницы без подтверждения имени — 409 `operation.repeat_confirm_required`.
+         */
+        post: operations["repeat_operation_api_v1_operations__op_id__repeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries": {
         parameters: {
             query?: never;
@@ -298,7 +321,8 @@ export interface paths {
         };
         /** Library File Source */
         get: operations["library_file_source_api_v1_library_files_source_get"];
-        put?: never;
+        /** Write Library File Source */
+        put: operations["write_library_file_source_api_v1_library_files_source_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -396,6 +420,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/images/states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Image States
+         * @description Состояние всех образов текущей библиотеки.
+         */
+        get: operations["list_image_states_api_v1_images_states_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Image State
+         * @description Состояние образа: сборка, расхождение состава и ссылки.
+         */
+        get: operations["read_image_state_api_v1_images__image_id__state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images": {
         parameters: {
             query?: never;
@@ -425,6 +489,41 @@ export interface paths {
         /** Write Image */
         put: operations["write_image_api_v1_images__image_id__put"];
         post?: never;
+        /** Delete Image */
+        delete: operations["delete_image_api_v1_images__image_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Image */
+        post: operations["duplicate_image_api_v1_images__image_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename Image */
+        post: operations["rename_image_api_v1_images__image_id__rename_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -531,6 +630,30 @@ export interface paths {
         get: operations["read_daemon_logs_api_v1_system_daemon_logs_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cleanup Preview
+         * @description Остановленные песочницы для очистки; системная защищена.
+         */
+        get: operations["cleanup_preview_api_v1_sandboxes_cleanup_get"];
+        put?: never;
+        /**
+         * Submit Cleanup
+         * @description Подать операцию `sandbox.cleanup` для выбранных песочниц.
+         */
+        post: operations["submit_cleanup_api_v1_sandboxes_cleanup_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -933,6 +1056,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Skills */
+        get: operations["list_skills_api_v1_skills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Skills Import */
+        post: operations["preview_skills_import_api_v1_skills_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Skills */
+        post: operations["import_skills_api_v1_skills_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Skills */
+        post: operations["add_skills_api_v1_skills_add_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Skills */
+        post: operations["update_skills_api_v1_skills_update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Skill */
+        delete: operations["remove_skill_api_v1_skills__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/volumes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Volumes */
+        get: operations["list_volumes_api_v1_volumes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/volumes/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Volume */
+        get: operations["read_volume_api_v1_volumes__name__get"];
+        put?: never;
+        post?: never;
+        /** Delete Volume */
+        delete: operations["delete_volume_api_v1_volumes__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images/{image_id}/hosts": {
         parameters: {
             query?: never;
@@ -1242,6 +1502,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/onboarding/ssh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Setup Onboarding Ssh */
+        post: operations["setup_onboarding_ssh_api_v1_onboarding_ssh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/ssh/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Onboarding Ssh */
+        post: operations["remove_onboarding_ssh_api_v1_onboarding_ssh_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/images/{image_id}/build": {
         parameters: {
             query?: never;
@@ -1253,9 +1547,29 @@ export interface paths {
         put?: never;
         /**
          * Build Image
-         * @description Подать операцию `image.build` (конвейер сборки образа).
+         * @description Подать операцию `image.build` (с необязательными подменами и без шаблона).
          */
         post: operations["build_image_api_v1_images__image_id__build_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Image
+         * @description Подать операцию `image.check` — повтор проверок по сохранённому шаблону.
+         */
+        post: operations["check_image_api_v1_images__image_id__check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1296,6 +1610,110 @@ export interface paths {
          * @description Предпроверка перед сборкой: ассеты, кэш, файлы кита и проверка образа.
          */
         post: operations["preflight_image_api_v1_images__image_id__preflight_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Builds
+         * @description Список записей сборщика (не больше `limit`).
+         */
+        get: operations["list_builds_api_v1_builds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builds/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Build
+         * @description Подробная запись сборки.
+         */
+        get: operations["read_build_api_v1_builds__ref__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Build
+         * @description Удаление записи сборщика.
+         */
+        delete: operations["delete_build_api_v1_builds__ref__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builds/{ref}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Build Log
+         * @description Журнал записи как текст `text/plain; charset=utf-8`.
+         */
+        get: operations["read_build_log_api_v1_builds__ref__log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builds/{ref}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Build Trace
+         * @description Трассировка OpenTelemetry записи как `application/json`.
+         */
+        get: operations["read_build_trace_api_v1_builds__ref__trace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builds/{ref}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Build
+         * @description Экспорт записи в файл `<папка>/<ref>.ddbuild`.
+         */
+        post: operations["export_build_api_v1_builds__ref__export_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1382,6 +1800,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tars/{name}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Tar
+         * @description Подать операцию копирования тара в папку с проверкой суммы.
+         */
+        post: operations["copy_tar_api_v1_tars__name__copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tars/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Tars
+         * @description Подать операцию публикации релиза GitHub.
+         */
+        post: operations["publish_tars_api_v1_tars_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tars": {
         parameters: {
             query?: never;
@@ -1396,6 +1854,46 @@ export interface paths {
         get: operations["list_tars_api_v1_tars_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/release/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Release Status
+         * @description Наличие `gh` и вход в GitHub; сети не требует.
+         */
+        get: operations["release_status_api_v1_release_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/kit/zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zip Kit
+         * @description Упаковать каталог кита образа в zip в папке раздачи.
+         */
+        post: operations["zip_kit_api_v1_images__image_id__kit_zip_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1420,6 +1918,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Profile */
+        post: operations["import_profile_api_v1_profiles_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/{profile_id}": {
         parameters: {
             query?: never;
@@ -1434,6 +1949,57 @@ export interface paths {
         post?: never;
         /** Delete Profile */
         delete: operations["delete_profile_api_v1_profiles__profile_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Profile */
+        post: operations["duplicate_profile_api_v1_profiles__profile_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/sbxenv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Sbxenv */
+        post: operations["export_sbxenv_api_v1_profiles__profile_id__sbxenv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Profile */
+        get: operations["export_profile_api_v1_profiles__profile_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1468,6 +2034,41 @@ export interface paths {
         put?: never;
         /** Replace Password */
         post: operations["replace_password_api_v1_profiles__profile_id__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/shortcut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Profile Shortcut */
+        post: operations["create_profile_shortcut_api_v1_profiles__profile_id__shortcut_post"];
+        /** Delete Profile Shortcut */
+        delete: operations["delete_profile_shortcut_api_v1_profiles__profile_id__shortcut_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{profile_id}/shortcuts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Profile Shortcuts */
+        get: operations["list_profile_shortcuts_api_v1_profiles__profile_id__shortcuts_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1547,6 +2148,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Alerts */
+        get: operations["read_alerts_api_v1_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1581,6 +2199,41 @@ export interface components {
             exists: boolean;
             /** Lines */
             lines?: string[];
+        };
+        /**
+         * Alert
+         * @description Одно оповещение обзора (FR-DASH-04): вид, важность, текст кодом и действие.
+         */
+        Alert: {
+            kind: components["schemas"]["AlertKind"];
+            severity: components["schemas"]["AlertSeverity"];
+            message: components["schemas"]["Localized"];
+            action: components["schemas"]["AlertAction"];
+        };
+        /**
+         * AlertAction
+         * @description Куда ведёт оповещение: стабильный код и параметры; маршрут знает интерфейс.
+         */
+        AlertAction: {
+            /** Code */
+            code: string;
+            params: components["schemas"]["Params"];
+        };
+        /** @enum {string} */
+        AlertKind: "profile_without_artifact" | "image_outdated" | "provider_key_missing" | "certificate_expiring" | "certificate_expired" | "build_sandbox_left";
+        /** @enum {string} */
+        AlertSeverity: "warn" | "fail";
+        /**
+         * AlertsView
+         * @description Оповещения обзора: строки, непроверенные виды и момент расчёта.
+         */
+        AlertsView: {
+            /** Items */
+            items: components["schemas"]["Alert"][];
+            /** Unchecked */
+            unchecked: components["schemas"]["AlertKind"][];
+            /** Checkedat */
+            checkedAt: string;
         };
         /**
          * BrowseEntry
@@ -1634,8 +2287,113 @@ export interface components {
             cached: boolean;
         };
         /**
+         * BuildAttachment
+         * @description Вложение записи сборки: digest и тип.
+         */
+        BuildAttachment: {
+            /** Digest */
+            digest: string;
+            /** Type */
+            type: string;
+        };
+        /**
+         * BuildExportBody
+         * @description Тело POST /builds/{ref}/export: папка назначения.
+         */
+        BuildExportBody: {
+            /** Destination */
+            destination: string;
+        };
+        /**
+         * BuildExportOut
+         * @description Итог экспорта записи: путь созданного файла `.ddbuild`.
+         */
+        BuildExportOut: {
+            /** Path */
+            path: string;
+        };
+        /**
+         * BuildList
+         * @description Ответ списка истории сборок.
+         */
+        BuildList: {
+            /** Items */
+            items: components["schemas"]["BuildRecord"][];
+        };
+        /**
+         * BuildMaterial
+         * @description Материал сборки: адрес источника и его digest.
+         */
+        BuildMaterial: {
+            /** Uri */
+            uri: string;
+            /** Digests */
+            digests: string[];
+        };
+        /**
+         * BuildRecord
+         * @description Запись сборки в списке истории.
+         */
+        BuildRecord: {
+            /** Ref */
+            ref: string;
+            /** Image */
+            image: string | null;
+            /** Name */
+            name: string;
+            status: components["schemas"]["BuildStatus"];
+            /** Startedat */
+            startedAt: string | null;
+            /** Completedat */
+            completedAt: string | null;
+            /** Durationsec */
+            durationSec: number;
+            /** Stepscompleted */
+            stepsCompleted: number;
+            /** Stepstotal */
+            stepsTotal: number;
+            /** Stepscached */
+            stepsCached: number;
+        };
+        /**
+         * BuildRecordDetail
+         * @description Подробная запись сборки: платформа, материалы, вложения и каталог.
+         */
+        BuildRecordDetail: {
+            /** Ref */
+            ref: string;
+            /** Image */
+            image: string | null;
+            /** Name */
+            name: string;
+            status: components["schemas"]["BuildStatus"];
+            /** Startedat */
+            startedAt: string | null;
+            /** Completedat */
+            completedAt: string | null;
+            /** Durationsec */
+            durationSec: number;
+            /** Stepscompleted */
+            stepsCompleted: number;
+            /** Stepstotal */
+            stepsTotal: number;
+            /** Stepscached */
+            stepsCached: number;
+            /** Platform */
+            platform: string[];
+            /** Materials */
+            materials: components["schemas"]["BuildMaterial"][];
+            /** Attachments */
+            attachments: components["schemas"]["BuildAttachment"][];
+            /** Context */
+            context: string | null;
+        };
+        /**
          * BuildReport
          * @description Отчёт о сборке образа: `<библиотека>/.studio/images/<образ>/report.json`.
+         *
+         *     Поля со значениями по умолчанию появились в версии 0.2: старые отчёты
+         *     без них читаются (FR-IMG-17, FR-IMG-15, FR-IMG-12).
          */
         BuildReport: {
             /** Image */
@@ -1662,7 +2420,38 @@ export interface components {
             skipped: number;
             /** Sandbox */
             sandbox: string;
+            sourceInputs?: components["schemas"]["SourceInputs"] | null;
+            /** Tooloverrides */
+            toolOverrides?: {
+                [key: string]: string;
+            };
+            /**
+             * Templateskipped
+             * @default false
+             */
+            templateSkipped: boolean;
+            /** Checkedat */
+            checkedAt?: string | null;
+            /** Checkedby */
+            checkedBy?: string | null;
         };
+        /**
+         * BuildRequest
+         * @description Необязательное тело POST /images/{id}/build: шаблон и подмены версий на сборку.
+         */
+        BuildRequest: {
+            /**
+             * Template
+             * @default true
+             */
+            template: boolean;
+            /** Tooloverrides */
+            toolOverrides?: {
+                [key: string]: string;
+            };
+        };
+        /** @enum {string} */
+        BuildStatus: "completed" | "error" | "canceled";
         /**
          * Catalog
          * @description Каталог движка: агенты и инструменты по порядку записей.
@@ -1803,6 +2592,33 @@ export interface components {
              * @default
              */
             detail: string;
+        };
+        /**
+         * CleanupItem
+         * @description Остановленная песочница в предпросмотре очистки (T-3.9.10, FR-SBX-12).
+         */
+        CleanupItem: {
+            /** Name */
+            name: string;
+            /** Agent */
+            agent: string;
+            /** Status */
+            status: string;
+            /** Image */
+            image: string;
+            /** System */
+            system: boolean;
+            /** Removable */
+            removable: boolean;
+            reason?: components["schemas"]["Localized"] | null;
+        };
+        /**
+         * CleanupPreview
+         * @description Предпросмотр очистки: остановленные песочницы и признак защиты.
+         */
+        CleanupPreview: {
+            /** Items */
+            items: components["schemas"]["CleanupItem"][];
         };
         /** @enum {string} */
         CredentialRef: "keyring" | "memory" | "file";
@@ -2113,6 +2929,16 @@ export interface components {
             readOnly: boolean;
         };
         /**
+         * ImageDuplicateBody
+         * @description Тело POST /images/{id}/duplicate: имя копии и необязательное название.
+         */
+        ImageDuplicateBody: {
+            /** Id */
+            id: string;
+            /** Title */
+            title?: string | null;
+        };
+        /**
          * ImagePutRequest
          * @description Тело PUT: документ формы и хеш файла, на котором основана правка.
          */
@@ -2123,6 +2949,68 @@ export interface components {
             };
             /** Basehash */
             baseHash?: string | null;
+        };
+        /**
+         * ImageReferences
+         * @description Кто ссылается на образ: профили, песочницы, тары и шаблоны.
+         */
+        ImageReferences: {
+            /** Profiles */
+            profiles: string[];
+            /** Sandboxes */
+            sandboxes: string[];
+            /** Tars */
+            tars: string[];
+            /** Templates */
+            templates: string[];
+        };
+        /**
+         * ImageRenameBody
+         * @description Тело POST /images/{id}/rename: новое имя образа.
+         */
+        ImageRenameBody: {
+            /** Id */
+            id: string;
+        };
+        /**
+         * ImageState
+         * @description Состояние образа: сборка, расхождение состава и ссылки (FR-IMG-17).
+         */
+        ImageState: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: string;
+            /** Built */
+            built: boolean;
+            /** Outdated */
+            outdated: boolean;
+            /** Changedinputs */
+            changedInputs: string[];
+            /** Lastbuiltat */
+            lastBuiltAt: string | null;
+            report: components["schemas"]["BuildReport"] | null;
+            references: components["schemas"]["ImageReferences"];
+        };
+        /**
+         * ImportDirectory
+         * @description Каталог агента хоста в предпросмотре импорта: путь и найден ли он.
+         */
+        ImportDirectory: {
+            /** Path */
+            path: string;
+            /** Found */
+            found: boolean;
+        };
+        /**
+         * ImportItem
+         * @description Навык, который будет импортирован, и каталог-источник.
+         */
+        ImportItem: {
+            /** Name */
+            name: string;
+            /** Source */
+            source: string;
         };
         /**
          * Issue
@@ -2148,6 +3036,28 @@ export interface components {
             hint?: string | null;
         };
         JsonValue: unknown;
+        /**
+         * KitZipView
+         * @description Архив кита образа в папке раздачи (T-3.5.3, FR-DST-06).
+         */
+        KitZipView: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
+            /** Sha256 */
+            sha256: string;
+            /** Createdat */
+            createdAt: string;
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Files */
+            files: string[];
+        };
         /**
          * LibraryCreateRequest
          * @description Тело POST /libraries: путь и признак «создать со стартовым набором».
@@ -2228,7 +3138,13 @@ export interface components {
             /** Lastseen */
             lastSeen: string;
         };
-        /** LoggingSettings */
+        /**
+         * LoggingSettings
+         * @description Настройки журнала: уровень, срок хранения записей и журналов, число операций.
+         *
+         *     Срок хранения истории и число терминальных операций в памяти берутся отсюда
+         *     при старте и применяются при смене настроек (NFR-OBS-02, FR-OPS-07, FR-APP-05).
+         */
         LoggingSettings: {
             /**
              * Level
@@ -2241,6 +3157,11 @@ export interface components {
              * @default 30
              */
             retentionDays: number;
+            /**
+             * Maxoperations
+             * @default 200
+             */
+            maxOperations: number;
         };
         /**
          * LoginInputBody
@@ -2376,6 +3297,7 @@ export interface components {
             title: components["schemas"]["Localized"];
             /** Object */
             object?: string | null;
+            params?: components["schemas"]["Params"] | null;
             /** Queueclass */
             queueClass?: string | null;
             /** Createdat */
@@ -2583,6 +3505,80 @@ export interface components {
             };
         };
         /**
+         * ProfileDuplicateBody
+         * @description Тело дублирования профиля: новый идентификатор и необязательный заголовок.
+         */
+        ProfileDuplicateBody: {
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * ProfileExport
+         * @description Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).
+         *
+         *     Пароль сервера в файл не входит: `ProfileServer.password` исключён из
+         *     сериализации; при импорте значение поля не принимается.
+         */
+        "ProfileExport-Input": {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /**
+             * Exportedat
+             * Format: date-time
+             */
+            exportedAt: string;
+            /** Appversion */
+            appVersion: string;
+            library?: components["schemas"]["ProfileLibraryRef"] | null;
+            profile: components["schemas"]["ProfileRequest-Input"];
+        };
+        /**
+         * ProfileExport
+         * @description Файл экспорта профиля `<id>.sbxprofile.json` (FR-PRF-12).
+         *
+         *     Пароль сервера в файл не входит: `ProfileServer.password` исключён из
+         *     сериализации; при импорте значение поля не принимается.
+         */
+        "ProfileExport-Output": {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /** Exportedat */
+            exportedAt: string;
+            /** Appversion */
+            appVersion: string;
+            library?: components["schemas"]["ProfileLibraryRef"] | null;
+            profile: components["schemas"]["ProfileRequest-Output"];
+        };
+        /**
+         * ProfileImportBody
+         * @description Тело импорта профиля: документ файла экспорта и необязательный новый id.
+         */
+        ProfileImportBody: {
+            document: components["schemas"]["ProfileExport-Input"];
+            /** Id */
+            id?: string | null;
+        };
+        /**
+         * ProfileImportResult
+         * @description Итог импорта профиля из файла: профиль с живыми фактами и предупреждения.
+         */
+        ProfileImportResult: {
+            view: components["schemas"]["ProfileView"];
+            /** Warnings */
+            warnings?: components["schemas"]["Localized"][];
+        };
+        /**
          * ProfileLaunch
          * @description Действия после запуска песочницы.
          */
@@ -2602,6 +3598,16 @@ export interface components {
             workspaceLink: boolean;
         };
         /**
+         * ProfileLibraryRef
+         * @description Ссылка на библиотеку в файле экспорта профиля: идентификатор и имя.
+         */
+        ProfileLibraryRef: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * ProfilePort
          * @description Публикация порта песочницы на `127.0.0.1`.
          */
@@ -2618,7 +3624,7 @@ export interface components {
          *     Идентификатор проверяет служба: пустой даёт `profile.id_invalid` с
          *     причиной `required`, неверный формат — тот же код с параметром `id`.
          */
-        ProfileRequest: {
+        "ProfileRequest-Input": {
             /**
              * Schema
              * @default 1
@@ -2648,6 +3654,49 @@ export interface components {
             provider?: string | null;
             launch?: components["schemas"]["ProfileLaunch"];
             server?: components["schemas"]["ProfileServer-Input"];
+            /**
+             * Autostart
+             * @default false
+             */
+            autostart: boolean;
+        };
+        /**
+         * ProfileRequest
+         * @description Тело POST/PUT: поля профиля без служебных `createdAt`/`updatedAt`.
+         *
+         *     Идентификатор проверяет служба: пустой даёт `profile.id_invalid` с
+         *     причиной `required`, неверный формат — тот же код с параметром `id`.
+         */
+        "ProfileRequest-Output": {
+            /**
+             * Schema
+             * @default 1
+             */
+            schema: number;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Library */
+            library?: string | null;
+            /**
+             * Image
+             * @default
+             */
+            image: string;
+            /** Imageversion */
+            imageVersion?: string | null;
+            sandbox?: components["schemas"]["ProfileSandbox"];
+            /** Provider */
+            provider?: string | null;
+            launch?: components["schemas"]["ProfileLaunch"];
+            server?: components["schemas"]["ProfileServer-Output"];
             /**
              * Autostart
              * @default false
@@ -2849,6 +3898,26 @@ export interface components {
             default: boolean;
         };
         /**
+         * ReleaseStatus
+         * @description Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2).
+         */
+        ReleaseStatus: {
+            /** Available */
+            available: boolean;
+            /** Loggedin */
+            loggedIn: boolean;
+            /** Account */
+            account: string | null;
+        };
+        /**
+         * RepeatBody
+         * @description Тело повтора операции: подтверждение имени для удаления песочницы.
+         */
+        RepeatBody: {
+            /** Confirmname */
+            confirmName?: string | null;
+        };
+        /**
          * RuleCreateRequest
          * @description Тело POST правил песочницы: решение и список ресурсов.
          */
@@ -2924,6 +3993,14 @@ export interface components {
             installedCount: number;
         };
         /**
+         * SandboxCleanupBody
+         * @description Тело POST /sandboxes/cleanup: выбранные имена песочниц (1…500).
+         */
+        SandboxCleanupBody: {
+            /** Names */
+            names: string[];
+        };
+        /**
          * SandboxCreateRequest
          * @description Тело POST /sandboxes: источник, имя, папки, ресурсы, переменные, порты.
          */
@@ -2946,6 +4023,8 @@ export interface components {
             memory?: string | null;
             /** Publish */
             publish?: string[];
+            /** Skills */
+            skills?: ("off" | "readonly" | "readwrite") | null;
         };
         /**
          * SandboxDirEntry
@@ -3194,6 +4273,16 @@ export interface components {
             daemonState?: string | null;
         };
         /**
+         * SbxenvExport
+         * @description Итог экспорта профиля в `sbxenv.yaml`: текст файла и перечень ограничений.
+         */
+        SbxenvExport: {
+            /** Yaml */
+            yaml: string;
+            /** Limitations */
+            limitations?: components["schemas"]["Localized"][];
+        };
+        /**
          * SecretRemoveRequest
          * @description Тело POST /secrets/remove: чем найти удаляемый пользовательский ключ.
          */
@@ -3303,10 +4392,18 @@ export interface components {
             /**
              * @default {
              *       "level": "info",
-             *       "retentionDays": 30
+             *       "retentionDays": 30,
+             *       "maxOperations": 200
              *     }
              */
             logging: components["schemas"]["LoggingSettings"];
+            /**
+             * @default {
+             *       "autostart": false,
+             *       "closeToTray": true
+             *     }
+             */
+            shell: components["schemas"]["ShellSettings"];
             /** Hiddenhosts */
             hiddenHosts?: string[];
             /**
@@ -3344,6 +4441,7 @@ export interface components {
             /** Serverport */
             serverPort?: number | null;
             logging?: components["schemas"]["LoggingSettings"] | null;
+            shell?: components["schemas"]["ShellSettings"] | null;
             /** Hiddenhosts */
             hiddenHosts?: string[] | null;
             /** Advancedmode */
@@ -3355,8 +4453,105 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             } | null;
         };
+        /**
+         * ShellSettings
+         * @description Настройки оболочки для рабочего стола (FR-PRF-10): автозапуск и сворачивание в трей.
+         */
+        ShellSettings: {
+            /**
+             * Autostart
+             * @default false
+             */
+            autostart: boolean;
+            /**
+             * Closetotray
+             * @default true
+             */
+            closeToTray: boolean;
+        };
+        /**
+         * ShortcutCreateBody
+         * @description Тело создания ярлыка: место.
+         */
+        ShortcutCreateBody: {
+            location: components["schemas"]["ShortcutLocation"];
+        };
+        /**
+         * ShortcutInfo
+         * @description Ярлык профиля: место и путь файла.
+         */
+        ShortcutInfo: {
+            location: components["schemas"]["ShortcutLocation"];
+            /** Path */
+            path: string;
+        };
+        /** @enum {string} */
+        ShortcutLocation: "desktop" | "start_menu";
+        /**
+         * SkillView
+         * @description Строка списка навыков: только имя (``sbx skills ls`` не даёт источника).
+         */
+        SkillView: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * SkillsAddBody
+         * @description Тело POST /skills/add: репозиторий, выбранные навыки и ``--force``.
+         */
+        SkillsAddBody: {
+            /** Repository */
+            repository: string;
+            /** Skills */
+            skills?: string[];
+            /** Force */
+            force?: boolean;
+        };
+        /**
+         * SkillsImportBody
+         * @description Тело POST /skills/import: заменять ли существующие навыки (``--force``).
+         */
+        SkillsImportBody: {
+            /** Force */
+            force?: boolean;
+        };
+        /**
+         * SkillsImportPreview
+         * @description Предпросмотр импорта: каталоги, навыки и итог ``Dry run`` (FR-SKL-03).
+         */
+        SkillsImportPreview: {
+            /** Directories */
+            directories: components["schemas"]["ImportDirectory"][];
+            /** Items */
+            items: components["schemas"]["ImportItem"][];
+            /** Total */
+            total: number;
+        };
         /** @enum {string} */
         SkillsMode: "off" | "readonly" | "readwrite";
+        /**
+         * SkillsUpdateBody
+         * @description Тело POST /skills/update: имена навыков; пусто — обновить все.
+         */
+        SkillsUpdateBody: {
+            /** Skills */
+            skills?: string[];
+        };
+        /**
+         * SkillsView
+         * @description Список установленных навыков и хранилище на хосте (FR-SKL-01).
+         */
+        SkillsView: {
+            /** Store */
+            store: string | null;
+            /** Skills */
+            skills: components["schemas"]["SkillView"][];
+            /**
+             * Experimental
+             * @default true
+             */
+            experimental: boolean;
+        };
         /**
          * SourceFile
          * @description Исходник файла: только чтение (правка текста — FR-LIB-07, версия 0.2).
@@ -3370,6 +4565,38 @@ export interface components {
             hash: string;
             /** Modifiedat */
             modifiedAt: string;
+        };
+        /**
+         * SourceInputs
+         * @description Хеши состава образа: документ, группы, провайдер и сертификаты.
+         */
+        SourceInputs: {
+            /** Image */
+            image: string;
+            /** Groups */
+            groups: {
+                [key: string]: string;
+            };
+            /** Provider */
+            provider: {
+                [key: string]: string;
+            } | null;
+            /** Certificates */
+            certificates: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * SourcePutRequest
+         * @description Тело PUT исходника: путь файла, текст и хеш файла, на котором основана правка.
+         */
+        SourcePutRequest: {
+            /** Path */
+            path: string;
+            /** Content */
+            content: string;
+            /** Basehash */
+            baseHash?: string | null;
         };
         /**
          * StepState
@@ -3409,6 +4636,19 @@ export interface components {
             warning?: components["schemas"]["Localized"] | null;
             /** Devorigin */
             devOrigin?: string | null;
+        };
+        /**
+         * TarCopyBody
+         * @description Тело POST копирования тара: папка назначения и подтверждение облачной папки.
+         */
+        TarCopyBody: {
+            /** Destination */
+            destination: string;
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
         };
         /**
          * TarPassport
@@ -3451,6 +4691,35 @@ export interface components {
             template: string;
             /** Tar */
             tar: string;
+        };
+        /**
+         * TarPublishBody
+         * @description Тело POST публикации релиза GitHub: тары, репозиторий, тег и перезапись тега.
+         */
+        TarPublishBody: {
+            /** Names */
+            names: string[];
+            /** Repository */
+            repository: string;
+            /** Tag */
+            tag: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+            /** Confirmedtag */
+            confirmedTag?: string | null;
         };
         /**
          * TarView
@@ -3621,6 +4890,37 @@ export interface components {
          * @enum {string}
          */
         VersionKind: "none" | "fixed" | "release-table" | "metadata";
+        /**
+         * VolumeView
+         * @description Постоянный том в форме API (FR-VOL-01/02).
+         */
+        VolumeView: {
+            /** Name */
+            name: string;
+            /** Sandbox */
+            sandbox: string;
+            /** Path */
+            path: string;
+            /** Size */
+            size?: string | null;
+            /** Mode */
+            mode?: string | null;
+            /**
+             * Mounted
+             * @default false
+             */
+            mounted: boolean;
+            /**
+             * Inuse
+             * @default false
+             */
+            inUse: boolean;
+            /**
+             * Sandboxexists
+             * @default false
+             */
+            sandboxExists: boolean;
+        };
         /**
          * WorkspaceMount
          * @description Дополнительная папка песочницы из ``sbx inspect``.
@@ -3957,6 +5257,41 @@ export interface operations {
             };
         };
     };
+    repeat_operation_api_v1_operations__op_id__repeat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                op_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RepeatBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_libraries_api_v1_libraries_get: {
         parameters: {
             query?: never;
@@ -4124,6 +5459,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceFile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_library_file_source_api_v1_library_files_source_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourcePutRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4331,6 +5699,57 @@ export interface operations {
             };
         };
     };
+    list_image_states_api_v1_images_states_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageState"][];
+                };
+            };
+        };
+    };
+    read_image_state_api_v1_images__image_id__state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_images_api_v1_images_get: {
         parameters: {
             query?: never;
@@ -4394,6 +5813,105 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ImagePutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_image_api_v1_images__image_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_image_api_v1_images__image_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageDuplicateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentEnvelope"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_image_api_v1_images__image_id__rename_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageRenameBody"];
             };
         };
         responses: {
@@ -4590,6 +6108,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DaemonLogTail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cleanup_preview_api_v1_sandboxes_cleanup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupPreview"];
+                };
+            };
+        };
+    };
+    submit_cleanup_api_v1_sandboxes_cleanup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SandboxCleanupBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
             /** @description Validation Error */
@@ -5455,6 +7026,267 @@ export interface operations {
             };
         };
     };
+    list_skills_api_v1_skills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillsView"];
+                };
+            };
+        };
+    };
+    preview_skills_import_api_v1_skills_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillsImportPreview"];
+                };
+            };
+        };
+    };
+    import_skills_api_v1_skills_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillsImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_skills_api_v1_skills_add_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillsAddBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_skills_api_v1_skills_update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillsUpdateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_skill_api_v1_skills__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_volumes_api_v1_volumes_get: {
+        parameters: {
+            query?: {
+                sandbox?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_volume_api_v1_volumes__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VolumeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_volume_api_v1_volumes__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_image_hosts_api_v1_images__image_id__hosts_get: {
         parameters: {
             query?: never;
@@ -5994,7 +7826,82 @@ export interface operations {
             };
         };
     };
+    setup_onboarding_ssh_api_v1_onboarding_ssh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+        };
+    };
+    remove_onboarding_ssh_api_v1_onboarding_ssh_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+        };
+    };
     build_image_api_v1_images__image_id__build_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BuildRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_image_api_v1_images__image_id__check_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -6074,6 +7981,190 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreflightReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_builds_api_v1_builds_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_build_api_v1_builds__ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildRecordDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_build_api_v1_builds__ref__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_build_log_api_v1_builds__ref__log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_build_trace_api_v1_builds__ref__trace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_build_api_v1_builds__ref__export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildExportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildExportOut"];
                 };
             };
             /** @description Validation Error */
@@ -6204,6 +8295,74 @@ export interface operations {
             };
         };
     };
+    copy_tar_api_v1_tars__name__copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TarCopyBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_tars_api_v1_tars_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TarPublishBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tars_api_v1_tars_get: {
         parameters: {
             query?: never;
@@ -6220,6 +8379,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TarView"][];
+                };
+            };
+        };
+    };
+    release_status_api_v1_release_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseStatus"];
+                };
+            };
+        };
+    };
+    zip_kit_api_v1_images__image_id__kit_zip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitZipView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6253,7 +8463,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProfileRequest"];
+                "application/json": components["schemas"]["ProfileRequest-Input"];
             };
         };
         responses: {
@@ -6264,6 +8474,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_profile_api_v1_profiles_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileImportResult"];
                 };
             };
             /** @description Validation Error */
@@ -6319,7 +8562,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ProfileRequest"];
+                "application/json": components["schemas"]["ProfileRequest-Input"];
             };
         };
         responses: {
@@ -6360,6 +8603,103 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_profile_api_v1_profiles__profile_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileDuplicateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_sbxenv_api_v1_profiles__profile_id__sbxenv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SbxenvExport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_profile_api_v1_profiles__profile_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileExport-Output"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -6456,6 +8796,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasswordInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_profile_shortcut_api_v1_profiles__profile_id__shortcut_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShortcutCreateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShortcutInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_profile_shortcut_api_v1_profiles__profile_id__shortcut_delete: {
+        parameters: {
+            query: {
+                location: "desktop" | "start_menu";
+            };
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_profile_shortcuts_api_v1_profiles__profile_id__shortcuts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShortcutInfo"][];
                 };
             };
             /** @description Validation Error */
@@ -6648,6 +9085,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_alerts_api_v1_alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsView"];
                 };
             };
         };

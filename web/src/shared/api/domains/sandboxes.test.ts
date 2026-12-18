@@ -75,6 +75,7 @@ describe('createMockSandboxesApi', () => {
       () => api.publishPort('demo', { sandboxPort: 4096 }),
       () => api.unpublishPort('demo', 14096),
       () => api.checkPort('demo', 14096),
+      () => api.submitCleanup({ names: ['dotnet10'] }),
     ]
     for (const action of actions) {
       await expect(action()).rejects.toSatisfy(
@@ -101,6 +102,8 @@ describe('createMockSandboxesApi', () => {
       () => api.publishPort('demo', { sandboxPort: 4096 }),
       () => api.unpublishPort('demo', 14096),
       () => api.checkPort('demo', 14096),
+      () => api.cleanupPreview(),
+      () => api.submitCleanup({ names: ['dotnet10'] }),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -110,6 +113,44 @@ describe('createMockSandboxesApi', () => {
           error.body.code === 'system.no_sbx',
       )
     }
+  })
+
+  it('очистка остановленных: предпросмотр с защищённой системной и удаление выбранных (T-3.9.10)', async () => {
+    const recorded: Operation[] = []
+    const api = createMockSandboxesApi({
+      interactive: true,
+      recordOperation: (operation) => recorded.push(operation),
+    })
+
+    const preview = await api.cleanupPreview()
+    const dotnet = preview.items.find((item) => item.name === 'dotnet10')
+    const builder = preview.items.find(
+      (item) => item.name === 'sbx-kit-builder',
+    )
+    expect(dotnet).toMatchObject({
+      name: 'dotnet10',
+      system: false,
+      removable: true,
+    })
+    expect(builder).toMatchObject({
+      name: 'sbx-kit-builder',
+      system: true,
+      removable: false,
+    })
+
+    const operation = await api.submitCleanup({ names: ['dotnet10'] })
+    expect(operation.type).toBe('sandbox.cleanup')
+    expect(operation.title).toEqual({ code: 'op.sandbox.cleanup', params: {} })
+    expect(operation.status).toBe('succeeded')
+    expect(recorded.map((item) => item.type)).toEqual(['sandbox.cleanup'])
+    expect((await api.listSandboxes()).map((item) => item.name)).toEqual([
+      'sbx-kit-builder',
+    ])
+
+    const failed = await api.submitCleanup({ names: ['sbx-kit-builder'] })
+    expect(failed.status).toBe('failed')
+    expect(failed.error?.code).toBe('sandbox.cleanup_failed')
+    expect(failed.error?.params).toEqual({ failed: 1, total: 1 })
   })
 
   it('редактируемая заглушка e2e меняет состояние и записывает операции', async () => {
@@ -217,6 +258,9 @@ describe('createHttpSandboxesApi', () => {
       if (path.endsWith('/check')) {
         return { data: PORT_CHECK, response: new Response() }
       }
+      if (path === '/api/v1/sandboxes/cleanup') {
+        return { data: { items: [] }, response: new Response() }
+      }
       return { data: [], response: new Response() }
     }
     const client = {
@@ -284,5 +328,20 @@ describe('createHttpSandboxesApi', () => {
     expect(calls[7]?.init?.params).toEqual({
       path: { name: 'demo', host_port: 14096 },
     })
+  })
+
+  it('очистка: предпросмотр и подача операции с именами песочниц', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const api = createHttpSandboxesApi({ client, unwrap })
+
+    expect(await api.cleanupPreview()).toEqual({ items: [] })
+    const operation = await api.submitCleanup({ names: ['a', 'b'] })
+
+    expect(operation).toEqual(OPERATION)
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /api/v1/sandboxes/cleanup',
+      'POST /api/v1/sandboxes/cleanup',
+    ])
+    expect(calls[1]?.init?.body).toEqual({ names: ['a', 'b'] })
   })
 })

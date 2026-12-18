@@ -18,9 +18,31 @@ export type {
 } from './client'
 export type {
   AgentEntry,
+  Alert,
+  AlertAction,
+  AlertKind,
+  AlertSeverity,
+  AlertsView,
   BrowseEntry,
   BuildAsset,
+  BuildAttachment,
+  BuildExportBody,
+  BuildExportResult,
+  BuildMaterial,
+  BuildRecord,
+  BuildRecordDetail,
   BuildReport,
+  BuildReport3,
+  BuildRequest,
+  CleanupItem,
+  CleanupPreview,
+  ImageDuplicateBody,
+  ImageReferences,
+  ImageRenameBody,
+  ImageState,
+  SandboxCleanupBody,
+  SourceInputs,
+  SourcePutRequest,
   CertInfo,
   CertificateDetail,
   CertificateImportRequest,
@@ -31,7 +53,9 @@ export type {
   SandboxCertificateRequest,
   SandboxCertificates,
   TlsCheckRequest,
+  TarCopyBody,
   TarPassport,
+  TarPublishBody,
   TarView,
   TemplateImportBody,
   TemplateRemoveBody,
@@ -49,6 +73,7 @@ export type {
   EventKind,
   FileNode,
   Issue,
+  KitZipView,
   LibraryCreateRequest,
   LibraryOut,
   LibraryRef,
@@ -77,14 +102,21 @@ export type {
   PasswordSource,
   PasswordValue,
   Profile,
+  ProfileDuplicateBody,
+  ProfileExport,
+  ProfileImportBody,
+  ProfileImportResult,
+  ProfileLibraryRef,
   ProfileRequest,
   ProfileView,
+  SbxenvExport,
   ProviderModelView,
   ProviderSwitchRequest,
   ProviderView,
   SandboxProvider,
   Params,
   ReleaseEntry,
+  ReleaseStatus,
   RenderManifest,
   RenderManifestAsset,
   RenderManifestInputs,
@@ -112,7 +144,18 @@ export type {
   SecretsView,
   ServiceSecretView,
   CustomSecretView,
+  SkillView,
+  SkillsView,
+  ImportDirectory,
+  ImportItem,
+  SkillsImportPreview,
+  SkillsImportBody,
+  SkillsAddBody,
+  SkillsUpdateBody,
   Settings,
+  ShortcutCreateBody,
+  ShortcutInfo,
+  ShortcutLocation,
   SettingsPatch,
   SourceFile,
   StepStatus,
@@ -120,6 +163,7 @@ export type {
   ToolEntry,
   ValidateOut,
   VersionKind,
+  VolumeView,
   WsClientMessage,
   WsServerMessage,
 } from './contracts'
@@ -153,6 +197,8 @@ export type {
   HostSource,
   PolicyLogView,
 } from './domains/network-rules'
+export type { AlertsApi } from './domains/alerts'
+export type { BuildsApi } from './domains/builds'
 export type { CertificatesApi } from './domains/certificates'
 export type { DistributionApi } from './domains/distribution'
 export type { EnvironmentApi } from './domains/environment'
@@ -161,6 +207,8 @@ export type { ProfilesApi } from './domains/profiles'
 export type { ProvidersApi } from './domains/providers'
 export type { SandboxesApi } from './domains/sandboxes'
 export type { SecretsApi } from './domains/secrets'
+export type { SkillsApi } from './domains/skills'
+export type { VolumesApi } from './domains/volumes'
 export {
   mergeOperation,
   mergeOperationLists,

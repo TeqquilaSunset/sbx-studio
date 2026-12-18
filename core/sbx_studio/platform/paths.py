@@ -6,6 +6,7 @@ NFR-CMP-04: пути с кириллицей, пробелами и длиной
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 EXTENDED_PREFIX = "\\\\?\\"
@@ -58,3 +59,22 @@ def os_error_code(error: OSError) -> str:
     if isinstance(error, FileNotFoundError) or (winerror in NOT_FOUND_WINERRORS):
         return "browse.not_found"
     return "browse.access_denied"
+
+
+def mask_home(text: str, home: Path | None = None) -> str:
+    """Заменяет домашний каталог пользователя на `%USERPROFILE%` (FR-IMG-18).
+
+    Понимает оба разделителя и на Windows сравнивает без учёта регистра;
+    после каталога требуется граница пути, чтобы не задеть чужой префикс.
+    """
+    if not text:
+        return text
+    root = Path.home() if home is None else home
+    raw = str(root).rstrip("\\/")
+    segments = [part for part in re.split(r"[\\/]+", raw) if part]
+    if not segments:
+        return text
+    pattern = r"[\\/]+".join(re.escape(part) for part in segments)
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    regex = re.compile(pattern + r"(?![A-Za-z0-9_.-])", flags)
+    return regex.sub("%USERPROFILE%", text)

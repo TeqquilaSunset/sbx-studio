@@ -15,7 +15,6 @@ docker/sandbox-kit-spec. Сборочная песочница сети не и�
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import re
@@ -37,8 +36,10 @@ from sbx_studio.catalogs.models import (
     ToolRecord,
     VersionKind,
 )
-from sbx_studio.library.models import Image
+from sbx_studio.library.models import Image, ImageVolume
 from sbx_studio.render.ports import AssetRef, CertificateSource, GroupSource, ProviderSource
+from sbx_studio.render.sources import hash_model as _hash_model
+from sbx_studio.render.sources import source_inputs
 from sbx_studio.render.versions import (
     asset_map,
     asset_ref,
@@ -49,6 +50,7 @@ from sbx_studio.render.versions import (
     substitute,
     substitution_context,
     validate_params,
+    version_param_name,
 )
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
@@ -72,6 +74,7 @@ CERTS_SUBDIR = "certs/"
 # Типы capabilities — образец кита v3 и spec docker/sandbox-kit-spec.
 _CAP_SBX = "com.docker.sandbox/sbx@1"
 _CAP_NETWORK_POLICY = "com.docker.sandbox/network-policy@1"
+_CAP_VOLUME = "com.docker.sandbox/volume@1"
 
 
 @dataclass(frozen=True)
@@ -301,17 +304,20 @@ def render_image(
     ]
     deny = _sorted_hosts(image.network.deny)
 
+    sources = source_inputs(
+        image=image, groups=groups, provider=provider, certificates=certificates
+    )
     inputs: dict[str, str] = {
-        "image": _hash_model(image),
+        "image": sources.image,
         "catalog": _hash_model(catalog),
         "arch": arch.value,
     }
-    for group in groups:
-        inputs[f"group.{group.name}"] = _hash_model(group.model)
-    if provider is not None:
-        inputs["provider"] = _hash_model(provider.model)
-    for certificate in certificates:
-        inputs[f"certificate.{certificate.name}"] = certificate.sha256
+    for group_name, group_hash in sources.groups.items():
+        inputs[f"group.{group_name}"] = group_hash
+    if sources.provider is not None:
+        inputs["provider"] = sources.provider["sha256"]
+    for certificate_name, certificate_hash in sources.certificates.items():
+        inputs[f"certificate.{certificate_name}"] = certificate_hash
 
     files: dict[str, str] = {
         KIT_DESCRIPTOR_NAME: _kit_yaml(name, image, layers, allow, deny),
@@ -456,6 +462,11 @@ def _tool_release(
                 technical=f"release {pinned} for {record.id} needs live release metadata",
             )
         )
+    if record.version_kind is VersionKind.RELEASE_TABLE:
+        param_name = version_param_name(record)
+        chosen = params.get(param_name) if param_name is not None else None
+        if isinstance(chosen, str):
+            return select_release(record.releases, chosen, what=f"tool {record.id}")
     return select_release(record.releases, None, what=f"tool {record.id}")
 
 
@@ -535,13 +546,6 @@ def _env_lines(env: dict[str, str]) -> list[str]:
     return [f'ENV {key}="{value}"' for key, value in sorted(env.items())]
 
 
-def _hash_model(model: Any) -> str:
-    """Хеш разобранной модели: канонический JSON без пробелов, ключи отсортированы."""
-    payload = model.model_dump(mode="json", by_alias=True)
-    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def _yaml() -> YAML:
     """Dumper kit.yaml: фиксированные настройки — вывод детерминирован.
 
@@ -588,12 +592,30 @@ def _kit_yaml(
     }
     if provides:
         descriptor["provides"] = _flow(provides)
-    descriptor["capabilities"] = [
+    capabilities: list[dict[str, Any]] = [
         {"type": _CAP_SBX},
         {"type": _CAP_NETWORK_POLICY, "config": {"runtime": runtime}},
     ]
+    # Тома образа — каждому свой запрос capability в порядке образа (kit spec v3).
+    capabilities += [
+        {"type": _CAP_VOLUME, "config": _volume_capability_config(volume)}
+        for volume in image.volumes
+    ]
+    descriptor["capabilities"] = capabilities
     text = _dump_yaml(descriptor)
     return f"{KIT_SYNTAX_LINE}\n{text}"
+
+
+def _volume_capability_config(volume: ImageVolume) -> dict[str, Any]:
+    """Config capability тома: пустые необязательные поля опускаются, tmpfs — только истина."""
+    config: dict[str, Any] = {"path": volume.path}
+    if volume.size:
+        config["size"] = volume.size
+    if volume.mode:
+        config["mode"] = volume.mode
+    if volume.tmpfs:
+        config["tmpfs"] = True
+    return config
 
 
 def _dockerfile(

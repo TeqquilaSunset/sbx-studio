@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sbx_studio.api.security import BOOTSTRAP_HEADER, STATE_HEADER, STATE_HEADER_VALUE
 from sbx_studio.app.composition import compose
 from sbx_studio.app.state import AppState
-from sbx_studio.onboarding.state import next_step, parse_state
+from sbx_studio.onboarding.state import ONBOARDING_STEPS, next_step, parse_state
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
 from sbx_studio.store.settings import SettingsStore
@@ -95,6 +95,6 @@ async def test_demo_onboarding_route_works(
         body = response.json()
         assert body["state"]["completed"] is True
         assert body["nextStep"] is None
-        assert len(body["steps"]) == 7
+        assert len(body["steps"]) == len(ONBOARDING_STEPS)
     finally:
         await composition.shutdown()

@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch'
 
+import { createHttpAlertsApi, type AlertsApi } from './domains/alerts'
 import {
   createHttpCertificatesApi,
   type CertificatesApi,
@@ -13,6 +14,8 @@ import { createHttpLoginApi } from './domains/login'
 import type { LoginApi } from './domains/login'
 import { createHttpOnboardingApi } from './domains/onboarding'
 import type { OnboardingApi } from './domains/onboarding'
+import { createHttpBuildsApi } from './domains/builds'
+import type { BuildsApi } from './domains/builds'
 import { createHttpDistributionApi } from './domains/distribution'
 import type { DistributionApi } from './domains/distribution'
 import { createHttpEnvironmentApi } from './domains/environment'
@@ -25,6 +28,10 @@ import { createHttpProvidersApi } from './domains/providers'
 import type { ProvidersApi } from './domains/providers'
 import { createHttpSecretsApi } from './domains/secrets'
 import type { SecretsApi } from './domains/secrets'
+import { createHttpSkillsApi } from './domains/skills'
+import type { SkillsApi } from './domains/skills'
+import { createHttpVolumesApi } from './domains/volumes'
+import type { VolumesApi } from './domains/volumes'
 import {
   createHttpNetworkRulesApi,
   type NetworkRulesApi,
@@ -38,6 +45,9 @@ import type {
   DocumentEnvelope,
   DocumentSummary,
   FileNode,
+  ImageDuplicateBody,
+  ImageRenameBody,
+  ImageState,
   LibraryCreateRequest,
   LibraryOut,
   LogPage,
@@ -48,6 +58,7 @@ import type {
   Settings,
   SettingsPatch,
   SourceFile,
+  SourcePutRequest,
   SystemStatus,
   ValidateOut,
   WsClientMessage,
@@ -89,12 +100,16 @@ export interface SbxApi
     OnboardingApi,
     NetworkRulesApi,
     PipelineApi,
+    BuildsApi,
     DistributionApi,
     ProfilesApi,
     ProvidersApi,
     CertificatesApi,
     EnvironmentApi,
-    SecretsApi {
+    SecretsApi,
+    SkillsApi,
+    VolumesApi,
+    AlertsApi {
   readonly mode: 'http' | 'mock'
   /** Обмен билета на сессию (10.4.1); бросает ApiError при отказе */
   exchangeTicket(ticket: string): Promise<void>
@@ -108,6 +123,8 @@ export interface SbxApi
   listOperations(limit?: number): Promise<Operation[]>
   getOperation(id: string): Promise<Operation>
   cancelOperation(id: string): Promise<Operation>
+  /** Повтор операции с теми же параметрами; имя — подтверждение для удаления (FR-OPS-05) */
+  repeatOperation(id: string, confirmName?: string | null): Promise<Operation>
   logPage(id: string, from: number, limit?: number): Promise<LogPage>
   /** Журнал как текст — для скачивания файла (FR-OPS-02) */
   logText(id: string): Promise<string>
@@ -130,6 +147,8 @@ export interface SbxApi
   libraryFiles(): Promise<FileNode>
   /** Исходник файла библиотеки: groups/<имя>.yaml, images/<имя>.yaml */
   libraryFileSource(path: string): Promise<SourceFile>
+  /** Сохранить исходник файла (FR-LIB-07): разбор, проверка, запись с baseHash */
+  saveFileSource(body: SourcePutRequest): Promise<SourceFile>
   /** Синхронная проверка всех файлов библиотеки (FR-LIB-05) */
   validateLibrary(): Promise<ValidateOut>
   /** Браузер каталогов для выбора папки библиотеки */
@@ -174,12 +193,40 @@ export interface SbxApi
   submitImageRender(id: string): Promise<Operation>
   /** render.json последнего рендера; рендера не было — 404 render.not_rendered */
   readImageRender(id: string): Promise<RenderManifest>
+  /** Состояния образов: собран ли, расходится ли состав, ссылки и отчёт */
+  listImageStates(): Promise<ImageState[]>
+  /** Состояние образа; неизвестный — 404 render.image_not_found */
+  readImageState(id: string): Promise<ImageState>
+  /** Дублировать образ: копия документа без отчётов и кеша */
+  duplicateImage(
+    id: string,
+    body: ImageDuplicateBody,
+  ): Promise<DocumentEnvelope>
+  /** Переименовать образ: новый идентификатор файла и документа */
+  renameImage(id: string, body: ImageRenameBody): Promise<DocumentEnvelope>
+  /** Удалить образ; при ссылках — 409 image.in_use */
+  deleteImage(id: string): Promise<void>
 }
 
 // Cookie сессии отправляется с каждым запросом того же источника; для
 // методов, меняющих состояние, ядро требует заголовок `X-Sbx-Studio: 1`
 // (10.4.2, защита от межсайтовых запросов) — он идёт со всеми запросами.
 const REQUEST_INIT = { credentials: 'same-origin' } as const
+
+// Маршруты этапа 3 до регенерации схемы (10.38): вызов без типов схемы ядра.
+// После появления маршрутов в schemas/openapi.json (gen:api) обёртка уходит.
+interface RawCallResult {
+  data?: unknown
+  error?: unknown
+  response: Response
+}
+
+interface RawClient {
+  GET(path: string, init?: Record<string, unknown>): Promise<RawCallResult>
+  POST(path: string, init?: Record<string, unknown>): Promise<RawCallResult>
+  PUT(path: string, init?: Record<string, unknown>): Promise<RawCallResult>
+  DELETE(path: string, init?: Record<string, unknown>): Promise<RawCallResult>
+}
 
 // Документ формы: типы полей знает экран; схема ядра ждёт карту JsonValue
 type JsonMap = components['schemas']['DocumentPutRequest']['document']
@@ -345,6 +392,8 @@ export function createHttpApi(): SbxApi {
     return data as T
   }
 
+  const raw = client as unknown as RawClient
+
   const login = createHttpLoginApi({ client, unwrap })
 
   const catalogHttp = createCatalogHttp(
@@ -365,6 +414,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpOnboardingApi({ client, unwrap }),
     // Домен конвейера сборки образа
     ...createHttpPipelineApi({ client, unwrap }),
+    // Домен истории сборок китов
+    ...createHttpBuildsApi({ client, unwrap }),
     // Домен шаблонов и таров
     ...createHttpDistributionApi({ client, unwrap }),
     // Домен профилей запуска
@@ -377,6 +428,12 @@ export function createHttpApi(): SbxApi {
     ...createHttpEnvironmentApi({ client, unwrap }),
     // Домен ключей: список, запись и удаление
     ...createHttpSecretsApi({ client, unwrap }),
+    // Домен навыков агентов: список, импорт с предпросмотром, операции
+    ...createHttpSkillsApi({ client, unwrap }),
+    // Домен томов: список, карточка и удаление
+    ...createHttpVolumesApi({ client, unwrap }),
+    // Домен оповещений обзора: блок «Требует внимания»
+    ...createHttpAlertsApi({ client, unwrap }),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),
@@ -452,6 +509,16 @@ export function createHttpApi(): SbxApi {
         client.POST('/api/v1/operations/{op_id}/cancel', {
           ...REQUEST_INIT,
           params: { path: { op_id: id } },
+        }),
+      )
+    },
+
+    async repeatOperation(id, confirmName) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/operations/{op_id}/repeat', {
+          ...REQUEST_INIT,
+          params: { path: { op_id: id } },
+          body: { confirmName: confirmName ?? null },
         }),
       )
     },
@@ -532,6 +599,15 @@ export function createHttpApi(): SbxApi {
         client.GET('/api/v1/library/files/source', {
           ...REQUEST_INIT,
           params: { query: { path } },
+        }),
+      )
+    },
+
+    async saveFileSource(body: SourcePutRequest) {
+      return unwrap<SourceFile>(() =>
+        raw.PUT('/api/v1/library/files/source', {
+          ...REQUEST_INIT,
+          body,
         }),
       )
     },
@@ -639,6 +715,50 @@ export function createHttpApi(): SbxApi {
     async readImageRender(id: string) {
       return unwrap<RenderManifest>(() =>
         client.GET('/api/v1/images/{image_id}/render', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+        }),
+      )
+    },
+
+    async listImageStates() {
+      return unwrap<ImageState[]>(() =>
+        raw.GET('/api/v1/images/states', REQUEST_INIT),
+      )
+    },
+
+    async readImageState(id: string) {
+      return unwrap<ImageState>(() =>
+        raw.GET('/api/v1/images/{image_id}/state', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+        }),
+      )
+    },
+
+    async duplicateImage(id: string, body: ImageDuplicateBody) {
+      return unwrap<DocumentEnvelope>(() =>
+        raw.POST('/api/v1/images/{image_id}/duplicate', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+          body,
+        }),
+      )
+    },
+
+    async renameImage(id: string, body: ImageRenameBody) {
+      return unwrap<DocumentEnvelope>(() =>
+        raw.POST('/api/v1/images/{image_id}/rename', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id } },
+          body,
+        }),
+      )
+    },
+
+    async deleteImage(id: string) {
+      await unwrap<null>(() =>
+        raw.DELETE('/api/v1/images/{image_id}', {
           ...REQUEST_INIT,
           params: { path: { image_id: id } },
         }),

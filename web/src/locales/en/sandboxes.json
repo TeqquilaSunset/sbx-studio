@@ -61,6 +61,34 @@
     "openSettings": "Open settings"
   },
   "demoActions": "Demo mode: sandbox actions are unavailable — data comes from the demo records.",
+  "cleanup": {
+    "open": "Clean up stopped…",
+    "openLog": "Open operation log",
+    "demoHint": "Demo mode: sandbox cleanup is unavailable — data comes from the demo records.",
+    "title": "Clean up stopped sandboxes",
+    "description": "Select stopped sandboxes to remove. System sandboxes are protected and are not removed.",
+    "loading": "Loading sandboxes…",
+    "empty": "No stopped sandboxes",
+    "emptyHint": "Once there are stopped sandboxes, you can clean them up here.",
+    "selectAll": "Select all available",
+    "select": "Select sandbox {{name}}",
+    "tableLabel": "Stopped sandboxes",
+    "columnSelect": "Select",
+    "columnName": "Name",
+    "columnAgent": "Agent",
+    "columnStatus": "Status",
+    "columnImage": "Image",
+    "columnNote": "Note",
+    "systemProtected": "system — protected",
+    "protected": "cannot be selected",
+    "selected": "Selected: {{count}}",
+    "confirmButton": "Clean up",
+    "confirmTitle": "Clean up stopped sandboxes ({{count}})?",
+    "confirmDescription": "Selected stopped sandboxes will be removed: {{count}}. This action cannot be undone.",
+    "confirmConsequence": "Installed packages, settings and session history of the selected sandboxes; host working folders are not affected.",
+    "confirmAction": "Clean up",
+    "failed": "Could not clean up sandboxes"
+  },
   "card": {
     "back": "Back to list",
     "title": "Sandbox: {{name}}",
@@ -359,6 +387,14 @@
       "hint": "shell — shell only without an agent server; opencode — agent with a server.",
       "shell": "shell",
       "opencode": "opencode"
+    },
+    "skills": {
+      "label": "Skills access",
+      "hint": "How the sandbox can access the shared skills store on the host; by default sbx grants read-only access.",
+      "default": "sbx default (read-only)",
+      "off": "Off",
+      "readonly": "Read-only",
+      "readwrite": "Read and write"
     },
     "provider": {
       "label": "Provider",

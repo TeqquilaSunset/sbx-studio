@@ -5,12 +5,24 @@
 import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
-import type { Operation, TarView, TemplateView } from '../contracts'
+import type {
+  KitZipView,
+  Operation,
+  ReleaseStatus,
+  TarCopyBody,
+  TarPublishBody,
+  TarView,
+  TemplateView,
+} from '../contracts'
 import type { paths } from '../schema'
 
 export type {
+  KitZipView,
   Operation,
+  ReleaseStatus,
+  TarCopyBody,
   TarPassport,
+  TarPublishBody,
   TarView,
   TemplateImportBody,
   TemplateRemoveBody,
@@ -29,6 +41,14 @@ export interface DistributionApi {
   importTemplate(path: string): Promise<Operation>
   /** Список таров текущей библиотеки; без sbx тоже работает */
   listTars(): Promise<TarView[]>
+  /** Копировать тар в папку операцией `dist.copy` (T-3.5.1) */
+  copyTar(name: string, body: TarCopyBody): Promise<Operation>
+  /** Опубликовать тары в GitHub Release операцией `dist.publish` (T-3.5.2) */
+  publishTars(body: TarPublishBody): Promise<Operation>
+  /** Наличие и вход GitHub CLI для публикации релиза (T-3.5.2) */
+  releaseStatus(): Promise<ReleaseStatus>
+  /** Упаковать кит текущего рендера в zip (T-3.5.3) */
+  zipKit(imageId: string): Promise<KitZipView>
 }
 
 export interface DistHttpDeps {
@@ -44,11 +64,28 @@ export interface DistHttpDeps {
 
 const REQUEST_INIT = { credentials: 'same-origin' } as const
 
+type RawCall = (
+  path: string,
+  init?: {
+    credentials?: RequestCredentials
+    body?: unknown
+    params?: {
+      path?: Record<string, string>
+      query?: Record<string, unknown>
+    }
+  },
+) => Promise<{ data?: unknown; error?: unknown; response: Response }>
+
 /** HTTP-реализация домена поверх типизированного клиента ядра */
 export function createHttpDistributionApi({
   client,
   unwrap,
 }: DistHttpDeps): DistributionApi {
+  // Маршруты раздачи этапа 3 ещё не внесены в сгенерированную схему (10.39,
+  // 10.40): клиент openapi-fetch вызывается с ослабленной типизацией пути.
+  const get = client.GET as unknown as RawCall
+  const post = client.POST as unknown as RawCall
+
   return {
     listTemplates() {
       return unwrap<TemplateView[]>(() =>
@@ -85,6 +122,40 @@ export function createHttpDistributionApi({
 
     listTars() {
       return unwrap<TarView[]>(() => client.GET('/api/v1/tars', REQUEST_INIT))
+    },
+
+    copyTar(name, body) {
+      return unwrap<Operation>(() =>
+        post('/api/v1/tars/{name}/copy', {
+          ...REQUEST_INIT,
+          params: { path: { name } },
+          body,
+        }),
+      )
+    },
+
+    publishTars(body) {
+      return unwrap<Operation>(() =>
+        post('/api/v1/tars/publish', {
+          ...REQUEST_INIT,
+          body,
+        }),
+      )
+    },
+
+    releaseStatus() {
+      return unwrap<ReleaseStatus>(() =>
+        get('/api/v1/release/status', REQUEST_INIT),
+      )
+    },
+
+    zipKit(imageId) {
+      return unwrap<KitZipView>(() =>
+        post('/api/v1/images/{image_id}/kit/zip', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: imageId } },
+        }),
+      )
     },
   }
 }
@@ -252,6 +323,22 @@ export function createMockDistributionApi(): DistributionApi {
 
     async listTars() {
       return []
+    },
+
+    async copyTar() {
+      throw mockDemoError()
+    },
+
+    async publishTars() {
+      throw mockDemoError()
+    },
+
+    async releaseStatus() {
+      return { available: true, loggedIn: true, account: 'demo' }
+    },
+
+    async zipKit() {
+      throw mockDemoError()
     },
   }
 }
