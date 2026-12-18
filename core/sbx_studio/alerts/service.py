@@ -22,6 +22,7 @@ from sbx_studio.diagnostics.health import BUILD_SANDBOX_PREFIX, BUILDER_SANDBOX_
 from sbx_studio.launch.operations import image_tar_path, template_for_image_present
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import Library, LibraryService
+from sbx_studio.pipeline.service import CHECK_SANDBOX_PREFIX, SANDBOX_PREFIX
 from sbx_studio.profiles.models import Profile
 from sbx_studio.providers.models import ProviderView
 from sbx_studio.sbx.client import SbxApi
@@ -69,6 +70,13 @@ class AlertsView(CamelModel):
     items: list[Alert]
     unchecked: list[AlertKind]
     checked_at: UtcDateTime
+
+
+def _is_build_sandbox(name: str) -> bool:
+    """Сборочная песочница: ``sbx-kit-*`` (кроме строителя) или песочница приложения."""
+    if name.startswith(BUILD_SANDBOX_PREFIX):
+        return name != BUILDER_SANDBOX_NAME
+    return name.startswith(SANDBOX_PREFIX) or name.startswith(CHECK_SANDBOX_PREFIX)
 
 
 class AlertsService:
@@ -275,7 +283,12 @@ class AlertsService:
         return alerts
 
     def _sandbox_alerts(self) -> list[Alert] | None:
-        """Оставшиеся сборочные песочницы ``sbx-kit-*``; во время сборки их нет."""
+        """Оставшиеся сборочные песочницы ``sbx-kit-*`` и песочницы приложения.
+
+        Кроме ``sbx-kit-*`` (без строителя) учитываются песочницы сборки и
+        повтора проверок самого приложения; пока идёт сборка или проверка,
+        их остатки не считаются.
+        """
         client = self._client
         if client is None:
             return []
@@ -285,12 +298,7 @@ class AlertsService:
             sandboxes = client.list_sandboxes()
         except (SbxError, OSError):
             return None
-        leftovers = sorted(
-            sandbox.name
-            for sandbox in sandboxes
-            if sandbox.name.startswith(BUILD_SANDBOX_PREFIX)
-            and sandbox.name != BUILDER_SANDBOX_NAME
-        )
+        leftovers = sorted(sandbox.name for sandbox in sandboxes if _is_build_sandbox(sandbox.name))
         if not leftovers:
             return []
         return [
