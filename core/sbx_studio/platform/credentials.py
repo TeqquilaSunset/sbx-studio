@@ -1,4 +1,5 @@
-"""Хранилище учётных данных ОС для паролей сервера агента (FR-PRF-06, NFR-SEC).
+"""Хранилище учётных данных ОС для паролей сервера агента и ключей реестров
+(FR-PRF-06, FR-REG-02, FR-SEC-09, NFR-SEC).
 
 Значения живут только в памяти и в хранилище ОС: в файлы приложения, журналы
 и аргументы процессов они не попадают. Бэкенд передаётся в конструктор, чтобы
@@ -25,6 +26,11 @@ SERVICE_NAME = "sbx-studio"
 def server_password_key(sandbox: str) -> str:
     """Ключ пароля сервера агента для песочницы."""
     return f"agent-server:{sandbox}"
+
+
+def registry_password_key(store_id: str) -> str:
+    """Ключ пароля реестра для подключённого хранилища (FR-REG-02, FR-SEC-09)."""
+    return f"registry:{store_id}"
 
 
 class CredentialStore(Protocol):
@@ -103,5 +109,6 @@ __all__ = [
     "SERVICE_NAME",
     "CredentialStore",
     "KeyringCredentialStore",
+    "registry_password_key",
     "server_password_key",
 ]
