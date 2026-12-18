@@ -1900,6 +1900,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/images/{image_id}/kit/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Kit
+         * @description Подать операцию публикации кита v3 в OCI-хранилище (`dist.push`).
+         */
+        post: operations["publish_kit_api_v1_images__image_id__kit_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles": {
         parameters: {
             query?: never;
@@ -3222,6 +3242,21 @@ export interface components {
             hint?: string | null;
         };
         JsonValue: unknown;
+        /**
+         * KitPublishBody
+         * @description Тело POST публикации кита v3: OCI-хранилище, перезапись тега и подтверждение.
+         */
+        KitPublishBody: {
+            /** Store */
+            store: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+            /** Confirmedtag */
+            confirmedTag?: string | null;
+        };
         /**
          * KitZipView
          * @description Архив кита образа в папке раздачи (T-3.5.3, FR-DST-06).
@@ -8818,6 +8853,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KitZipView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_kit_api_v1_images__image_id__kit_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KitPublishBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
             /** @description Validation Error */

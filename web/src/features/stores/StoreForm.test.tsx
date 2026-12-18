@@ -452,7 +452,7 @@ describe('StoreForm — правка', () => {
     ).toBeInTheDocument()
     expect(
       within(dialog).getByText(
-        'Не удалось сохранить или удалить ключ реестра — подключение не изменено',
+        'Не удалось получить или сохранить ключ хранилища в хранилище учётных данных ОС',
       ),
     ).toBeInTheDocument()
     expect(
