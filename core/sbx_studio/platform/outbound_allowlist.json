@@ -63,5 +63,30 @@
     "module": "sbx_studio.registry.oci",
     "callable": "OciRegistryClient._send_once",
     "purpose": "registry.transfer"
+  },
+  {
+    "module": "sbx_studio.registry.files",
+    "callable": "FileStoreClient.__init__",
+    "purpose": "registry.transfer"
+  },
+  {
+    "module": "sbx_studio.registry.files",
+    "callable": "FileStoreClient._request",
+    "purpose": "registry.transfer"
+  },
+  {
+    "module": "sbx_studio.registry.files",
+    "callable": "FileStoreClient._stream_get",
+    "purpose": "registry.transfer"
+  },
+  {
+    "module": "sbx_studio.registry.files",
+    "callable": "FileStoreClient.check_steps",
+    "purpose": "registry.transfer"
+  },
+  {
+    "module": "sbx_studio.registry.files",
+    "callable": "FileStoreClient._github_delete_release_quietly",
+    "purpose": "registry.transfer"
   }
 ]

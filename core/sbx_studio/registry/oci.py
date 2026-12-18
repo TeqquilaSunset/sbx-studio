@@ -507,7 +507,9 @@ class OciRegistryClient:
                 )
             )
         if status == 404 and not_found:
-            return CodeError(ErrorBody(code="store.release_not_found", params=params, technical=technical))
+            return CodeError(
+                ErrorBody(code="store.release_not_found", params=params, technical=technical)
+            )
         return CodeError(ErrorBody(code=failure_code, params=params, technical=technical))
 
     def _auth_headers(self, mode: str) -> dict[str, str]:
