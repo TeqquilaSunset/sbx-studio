@@ -230,6 +230,7 @@ def test_submit_import_update_remove_validation(tmp_path: Path) -> None:
 
     updated = service.submit_update(["pdf", "docx"])
     assert updated.type == "skills.update"
+    assert updated.queue_class == "skills"
     assert updated.title.code == "op.skills.update"
     assert updated.title.params == {"names": "pdf, docx"}
 
@@ -246,3 +247,9 @@ def test_submit_import_update_remove_validation(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as error:
         service.submit_remove("bad/name")
     assert error.value.body.code == "skills.not_found"
+
+    for bad_name in ("--help", "bad/name", "bad name"):
+        with pytest.raises(CodeError) as update_error:
+            service.submit_update(["pdf", bad_name])
+        assert update_error.value.body.code == "skills.not_found"
+        assert update_error.value.body.params == {"name": bad_name}
