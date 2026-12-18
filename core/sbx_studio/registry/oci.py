@@ -545,7 +545,7 @@ class OciRegistryClient:
                 headers=headers,
                 params=query or None,
             )
-        except httpx.RequestError as error:
+        except (httpx.RequestError, OSError) as error:
             raise self._transport_error(error, operation="token") from error
         await response.aclose()
         logger.debug("registry token request -> %s", response.status_code)
@@ -667,7 +667,7 @@ class OciRegistryClient:
                 scope=scope,
                 stream=stream,
             )
-        except httpx.RequestError as error:
+        except (httpx.RequestError, OSError) as error:
             raise self._transport_error(error, operation=f"{method} request") from error
         if not stream:
             await response.aclose()
@@ -693,7 +693,7 @@ class OciRegistryClient:
                 scope=scope,
                 stream=True,
             )
-        except httpx.RequestError as error:
+        except (httpx.RequestError, OSError) as error:
             raise self._transport_error(error, operation=operation) from error
         try:
             if response.status_code != 200:
@@ -757,7 +757,7 @@ class OciRegistryClient:
         try:
             probe = await self._send_once("GET", probe_url)
             await probe.aclose()
-        except httpx.RequestError as error:
+        except (httpx.RequestError, OSError) as error:
             if _is_tls_error(error):
                 steps.append(
                     StepResult(
@@ -1703,7 +1703,7 @@ class OciRegistryClient:
                         )
                     )
                 writer.end_file()
-            except httpx.RequestError as error:
+            except (httpx.RequestError, OSError) as error:
                 raise self._transport_error(error, operation="blob fetch") from error
         actual = f"sha256:{hasher.hexdigest()}"
         if actual != descriptor.digest:
