@@ -365,5 +365,22 @@
   "volume.not_found": "Том «{{name}}» не найден в списке sbx — обновите список",
   "volume.in_use": "Том «{{name}}» принадлежит песочнице «{{sandbox}}» — удалите песочницу, и только после этого том",
   "volume.remove_failed": "Том «{{name}}» остался в списке после удаления — повторите попытку",
-  "volume.hint.remove_sandbox": "Удалите песочницу (включая остановленную) в разделе «Песочницы», затем удалите том"
+  "volume.hint.remove_sandbox": "Удалите песочницу (включая остановленную) в разделе «Песочницы», затем удалите том",
+  "store.transfer_cancelled": "Передача отменена",
+  "store.invalid_layout": "Файл не является пригодным OCI-layout таром шаблона",
+  "store.step.dns_ok": "Имя разрешается",
+  "store.step.dns_failed": "Имя не разрешается",
+  "store.step.tls_ok": "TLS доверяет: сертификат принят",
+  "store.step.tls_plain_http": "Соединение по HTTP без TLS (допустимо для loopback)",
+  "store.step.tls_failed": "TLS не доверяет: сертификат отклонён",
+  "store.step.channel_failed": "Канал до реестра недоступен: проверьте сеть или прокси",
+  "store.step.auth_ok": "Авторизация принята",
+  "store.step.auth_required": "Требуется вход: путь до реестра исправен",
+  "store.step.auth_failed": "Реестр отклонил учётные данные",
+  "store.step.catalog_ok": "Каталог читается",
+  "store.step.catalog_failed": "Каталог не прочитан",
+  "store.step.skipped": "Шаг пропущен",
+  "store.hint.check_endpoint_network": "Проверьте адрес хранилища, имя хоста и доступность сети",
+  "store.hint.check_certificate": "Проверьте сертификат удостоверяющего центра в certs/ и системное хранилище доверия",
+  "store.hint.add_credentials": "Добавьте имя и ключ пользователя реестра в настройках хранилища"
 }

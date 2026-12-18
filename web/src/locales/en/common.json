@@ -365,5 +365,22 @@
   "volume.not_found": "Volume “{{name}}” is not in the sbx list — refresh the list",
   "volume.in_use": "Volume “{{name}}” belongs to sandbox “{{sandbox}}” — remove the sandbox first, then the volume",
   "volume.remove_failed": "Volume “{{name}}” is still listed after removal — try again",
-  "volume.hint.remove_sandbox": "Remove the sandbox (including a stopped one) in the Sandboxes section, then remove the volume"
+  "volume.hint.remove_sandbox": "Remove the sandbox (including a stopped one) in the Sandboxes section, then remove the volume",
+  "store.transfer_cancelled": "The transfer was cancelled",
+  "store.invalid_layout": "The file is not a usable template OCI-layout tar",
+  "store.step.dns_ok": "Host name resolves",
+  "store.step.dns_failed": "Host name does not resolve",
+  "store.step.tls_ok": "TLS is trusted: certificate accepted",
+  "store.step.tls_plain_http": "Plain HTTP without TLS (allowed for loopback)",
+  "store.step.tls_failed": "TLS is not trusted: certificate rejected",
+  "store.step.channel_failed": "Channel to the registry is unavailable: check the network or proxy",
+  "store.step.auth_ok": "Authorization accepted",
+  "store.step.auth_required": "Sign-in required: the path to the registry is healthy",
+  "store.step.auth_failed": "The registry rejected the credentials",
+  "store.step.catalog_ok": "The catalog is readable",
+  "store.step.catalog_failed": "The catalog could not be read",
+  "store.step.skipped": "Step skipped",
+  "store.hint.check_endpoint_network": "Check the store endpoint, host name and network reachability",
+  "store.hint.check_certificate": "Check the CA certificate in certs/ and the system trust store",
+  "store.hint.add_credentials": "Add the registry username and key in the store settings"
 }
