@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from fastapi import APIRouter
 from pydantic import Field
@@ -56,6 +56,14 @@ class TarPublishBody(CamelModel):
     confirmed_tag: str | None = None
 
 
+class KitPublishBody(CamelModel):
+    """Тело POST публикации кита v3: OCI-хранилище, перезапись тега и подтверждение."""
+
+    store: str = Field(min_length=1)
+    replace: bool = False
+    confirmed_tag: str | None = None
+
+
 def _service_call[T](action: Callable[[], T]) -> T:
     try:
         return action()
@@ -75,23 +83,45 @@ def _service_call[T](action: Callable[[], T]) -> T:
         raise translate_error(error) from error
 
 
+def _translate_submit(error: CodeError) -> ApiError:
+    """Ошибка подачи операции → ошибка API: нет sbx и сборщика — 503, не найдено — 404."""
+    if error.body.code == "system.no_sbx":
+        return ApiError(
+            503,
+            "system.no_sbx",
+            technical=error.body.technical or "sbx client is unavailable",
+        )
+    if error.body.code.startswith("builder."):
+        return ApiError(
+            503,
+            error.body.code,
+            params=dict(error.body.params),
+            technical=error.body.technical,
+            details=list(error.body.details),
+            hints=list(error.body.hints),
+            output=error.body.output,
+        )
+    if error.body.code in ("render.image_not_found", "tar.not_found"):
+        return not_found(
+            error.body.code,
+            params=dict(error.body.params),
+            technical=error.body.technical,
+        )
+    return translate_error(error)
+
+
 def _submit(action: Callable[[], Operation]) -> Operation:
     try:
         return action()
     except CodeError as error:
-        if error.body.code == "system.no_sbx":
-            raise ApiError(
-                503,
-                "system.no_sbx",
-                technical=error.body.technical or "sbx client is unavailable",
-            ) from error
-        if error.body.code in ("render.image_not_found", "tar.not_found"):
-            raise not_found(
-                error.body.code,
-                params=dict(error.body.params),
-                technical=error.body.technical,
-            ) from error
-        raise translate_error(error) from error
+        raise _translate_submit(error) from error
+
+
+async def _submit_async(action: Callable[[], Awaitable[Operation]]) -> Operation:
+    try:
+        return await action()
+    except CodeError as error:
+        raise _translate_submit(error) from error
 
 
 def build_dist_router(service: DistributionService) -> APIRouter:
@@ -155,10 +185,23 @@ def build_dist_router(service: DistributionService) -> APIRouter:
         """Упаковать каталог кита образа в zip в папке раздачи."""
         return await asyncio.to_thread(_service_call, lambda: service.zip_kit(image_id))
 
+    @router.post("/images/{image_id}/kit/publish", status_code=202, response_model=Operation)
+    async def publish_kit(image_id: str, request: KitPublishBody) -> Operation:
+        """Подать операцию публикации кита v3 в OCI-хранилище (`dist.push`)."""
+        return await _submit_async(
+            lambda: service.submit_publish_kit(
+                image_id,
+                request.store,
+                replace=request.replace,
+                confirmed_tag=request.confirmed_tag,
+            )
+        )
+
     return router
 
 
 __all__ = [
+    "KitPublishBody",
     "TarCopyBody",
     "TarPublishBody",
     "TemplateImportBody",

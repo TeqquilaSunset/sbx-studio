@@ -18,7 +18,7 @@ from fastapi import APIRouter
 from sbx_studio.api.distribution import build_dist_router
 from sbx_studio.app.demo import demo_sbx_api
 from sbx_studio.app.state import AppState
-from sbx_studio.distribution.service import DistributionService
+from sbx_studio.distribution.service import DistributionService, KitPublisher
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.sbx.client import SbxApi
@@ -40,6 +40,7 @@ def build_distribution_part(
     client: SbxApi | None,
     library: LibraryService,
     kit_dir: Callable[[str], Path] | None = None,
+    publish_kit: KitPublisher | None = None,
 ) -> DistributionPart:
     """Собирает службу шаблонов и таров и роутер; в демо настоящий CLI не запускается."""
     if state.demo and client is None:
@@ -53,6 +54,7 @@ def build_distribution_part(
         library=library,
         scrubber=state.scrubber,
         kit_dir=kit_dir,
+        publish_kit=publish_kit,
     )
     return DistributionPart(service=service, router=build_dist_router(service))
 

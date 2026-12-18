@@ -4436,6 +4436,56 @@
         }
       }
     },
+    "/api/v1/images/{image_id}/kit/publish": {
+      "post": {
+        "summary": "Publish Kit",
+        "description": "Подать операцию публикации кита v3 в OCI-хранилище (`dist.push`).",
+        "operationId": "publish_kit_api_v1_images__image_id__kit_publish_post",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KitPublishBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profiles": {
       "get": {
         "summary": "List Profiles",
@@ -7924,6 +7974,38 @@
         "description": "Одна подробность ошибки: где и что не так.\n\nПользовательский текст интерфейс собирает по `code` и `params`; `hint` —\nкод подсказки из того же словаря. Свободный текст в подробности не пишется:\nпояснение разработчику принадлежит `technical` тела ошибки."
       },
       "JsonValue": {},
+      "KitPublishBody": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Store"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
+          },
+          "confirmedTag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmedtag"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store"
+        ],
+        "title": "KitPublishBody",
+        "description": "Тело POST публикации кита v3: OCI-хранилище, перезапись тега и подтверждение."
+      },
       "KitZipView": {
         "properties": {
           "name": {

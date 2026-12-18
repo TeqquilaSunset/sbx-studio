@@ -557,30 +557,10 @@ def compose(
         client=client,
     )
 
-    # Часть «Шаблоны и тары» (T-2.3.6..10): списки, удаление, экспорт, импорт.
-    dist = build_distribution_part(
-        state,
-        engine=engine,
-        client=client,
-        library=library,
-        kit_dir=render.kit_dir,
-    )
-
-    # Часть «Действия с образом» (T-3.9.2…5): состояние, дублирование, переименование, удаление.
-    image_actions = build_image_actions_part(
-        state,
-        library=library,
-        render=render,
-        pipeline=pipeline.service,
-        distribution=dist.service,
-    )
-
-    # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
-    providers = build_providers_part(engine=engine, client=client, library=library)
-
     # Часть «Хранилища образов» (T-3.1.1, T-3.1.2): список, документ, ключи
     # реестра и удаление. В демо-режиме клиента sbx и хранилища ОС нет: запись
     # без ключа и удаление работают, к реальному keyring обращений нет.
+    # Сборщик buildx и каталог кита — для публикации кита v3 (T-3.1.10).
     stores_credentials: CredentialStore = (
         credentials
         if credentials is not None
@@ -596,7 +576,34 @@ def compose(
         client_provider=(lambda: None) if state.demo else (lambda: client),
         scrubber=state.scrubber,
         demo=state.demo,
+        kit_dir=render.kit_dir,
+        builder=pipeline.service.builder,
     )
+
+    # Часть «Шаблоны и тары» (T-2.3.6..10): списки, удаление, экспорт, импорт.
+    # Публикация кита v3 (`dist.push`) — через операции хранилищ.
+    dist = build_distribution_part(
+        state,
+        engine=engine,
+        client=client,
+        library=library,
+        kit_dir=render.kit_dir,
+        publish_kit=(
+            stores.operations.submit_publish_kit if stores.operations is not None else None
+        ),
+    )
+
+    # Часть «Действия с образом» (T-3.9.2…5): состояние, дублирование, переименование, удаление.
+    image_actions = build_image_actions_part(
+        state,
+        library=library,
+        render=render,
+        pipeline=pipeline.service,
+        distribution=dist.service,
+    )
+
+    # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
+    providers = build_providers_part(engine=engine, client=client, library=library)
 
     # Часть «Оповещения обзора» (T-3.6.13, FR-DASH-04): состояние образов, профили,
     # ключи провайдеров, сертификаты, сборочные песочницы — одним маршрутом.
