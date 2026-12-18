@@ -33,7 +33,6 @@ from sbx_studio.shell.shortcuts import (
     ShortcutInfo,
     ShortcutLocation,
     ShortcutService,
-    profiles_title_lookup,
 )
 
 STATUS_BY_CODE: dict[str, int] = {
@@ -103,18 +102,9 @@ def _profile_from_body(profile_id: str, request: ProfileRequest) -> Profile:
 
 def build_profiles_router(
     service: ProfileService,
-    shortcuts: ShortcutService | None = None,
+    shortcuts: ShortcutService,
 ) -> APIRouter:
     """Роутер профилей; зависимости переданы готовыми - логики в api нет."""
-    shortcut_service = (
-        shortcuts
-        if shortcuts is not None
-        else ShortcutService(
-            desktop_executable=None,
-            desktop_args=[],
-            profile_title=profiles_title_lookup(service),
-        )
-    )
     router = APIRouter()
 
     @router.get("/profiles", response_model=list[ProfileView])
@@ -199,16 +189,16 @@ def build_profiles_router(
     async def create_profile_shortcut(profile_id: str, request: ShortcutCreateBody) -> ShortcutInfo:
         return await asyncio.to_thread(
             call_service,
-            lambda: shortcut_service.create(profile_id, request.location),
+            lambda: shortcuts.create(profile_id, request.location),
         )
 
     @router.delete("/profiles/{profile_id}/shortcut", status_code=204)
     async def delete_profile_shortcut(profile_id: str, location: ShortcutLocation) -> None:
-        await asyncio.to_thread(call_service, lambda: shortcut_service.delete(profile_id, location))
+        await asyncio.to_thread(call_service, lambda: shortcuts.delete(profile_id, location))
 
     @router.get("/profiles/{profile_id}/shortcuts", response_model=list[ShortcutInfo])
     async def list_profile_shortcuts(profile_id: str) -> list[ShortcutInfo]:
-        return await asyncio.to_thread(call_service, lambda: shortcut_service.list(profile_id))
+        return await asyncio.to_thread(call_service, lambda: shortcuts.list(profile_id))
 
     return router
 

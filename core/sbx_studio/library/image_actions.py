@@ -17,7 +17,7 @@ import json
 import logging
 import re
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -71,6 +71,13 @@ class ImageActions:
         dist_dir: Callable[[], Path],
         rename_profile_image: Callable[[str, str], int],
         rename_tars: Callable[[str, str], list[tuple[Path, Path]]],
+        batch_references: (
+            Callable[
+                [Sequence[tuple[str, str]]],
+                dict[tuple[str, str], tuple[list[str], list[str]]],
+            ]
+            | None
+        ) = None,
     ) -> None:
         self._library = library
         self._current_inputs = current_inputs
@@ -81,6 +88,7 @@ class ImageActions:
         self._dist_dir = dist_dir
         self._rename_profile_image = rename_profile_image
         self._rename_tars = rename_tars
+        self._batch_references = batch_references
 
     # --- состояние -----------------------------------------------------------
 
@@ -102,18 +110,33 @@ class ImageActions:
         changed = _changed_inputs(report.source_inputs, current)
         return bool(changed), changed
 
-    def state(self, image_id: str) -> ImageState:
-        """Состояние образа: отчёт, расхождение состава и ссылки."""
+    def state(
+        self,
+        image_id: str,
+        *,
+        references: tuple[list[str], list[str]] | None = None,
+    ) -> ImageState:
+        """Состояние образа: отчёт, расхождение состава и ссылки.
+
+        ``references`` — готовый снимок ``(шаблоны, песочницы)``; при нём
+        одиночные запросы ссылок не выполняются.
+        """
         library = self._library.current()
         document = _require_image(library, image_id)
         image = cast(Image, document.model)
         report = self._report_reader(image_id)
         outdated, changed_inputs = self.divergence(image_id)
-        references = ImageReferences(
+        if references is None:
+            templates = sorted(self._templates_using(image_id, image.version))
+            sandboxes = sorted(self._sandboxes_using(image_id, image.version))
+        else:
+            templates = sorted(references[0])
+            sandboxes = sorted(references[1])
+        refs = ImageReferences(
             profiles=sorted(self._profiles_using(image_id)),
-            sandboxes=sorted(self._sandboxes_using(image_id, image.version)),
+            sandboxes=sandboxes,
             tars=_tars_for_image(self._dist_dir(), image_id),
-            templates=sorted(self._templates_using(image_id, image.version)),
+            templates=templates,
         )
         return ImageState(
             id=image_id,
@@ -123,13 +146,25 @@ class ImageActions:
             changed_inputs=changed_inputs,
             last_built_at=format_utc(report.built_at) if report is not None else None,
             report=report,
-            references=references,
+            references=refs,
         )
 
     def states(self) -> list[ImageState]:
         """Состояние всех образов текущей библиотеки."""
         library = self._library.current()
-        return [self.state(summary.id) for summary in library.list_documents("image")]
+        summaries = library.list_documents("image")
+        batch = self._batch_references
+        if batch is None:
+            return [self.state(summary.id) for summary in summaries]
+        pairs: list[tuple[str, str]] = []
+        for summary in summaries:
+            document = _require_image(library, summary.id)
+            pairs.append((summary.id, cast(Image, document.model).version))
+        references = batch(pairs)
+        return [
+            self.state(image_id, references=references.get((image_id, version), ([], [])))
+            for image_id, version in pairs
+        ]
 
     # --- дублирование, переименование, удаление -----------------------------
 

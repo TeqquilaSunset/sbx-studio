@@ -380,6 +380,26 @@ async def test_ssh_remove_fails_when_check_is_still_ok(tmp_path: Path) -> None:
     assert failed[0].detail == {"status": "ok"}
 
 
+async def test_ssh_remove_fails_when_check_status_is_unknown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def unknown(_health: HealthService) -> str:
+        return "unknown"
+
+    monkeypatch.setattr(service_module, "_ssh_health_status", unknown)
+    client = _SetupStub(reports=[_ssh_report("fail")])
+    service, engine = _service(tmp_path, client)
+    op = await service.submit_ssh_remove()
+    final = await engine.wait_terminal(op.id)
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "system.ssh_remove_failed"
+    assert final.error.params["status"] == "unknown"
+    failed = [step for step in final.steps if step.status.value == "failed"]
+    assert failed and failed[0].id == "verify"
+    assert failed[0].detail == {"status": "unknown"}
+
+
 async def test_ssh_operations_require_sbx_client(tmp_path: Path) -> None:
     settings = SettingsStore(tmp_path / "settings.json")
     library = LibraryService(settings)

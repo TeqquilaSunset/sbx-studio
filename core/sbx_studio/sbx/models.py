@@ -259,7 +259,8 @@ class VolumeInfo(TolerantModel):
 
     Запись синтетическая — составлена по справке и перечню полей: сверить с
     настоящим выводом после входа в Docker. ``size`` и ``mode`` бывают числом
-    или строкой, поэтому оба вида сохраняются как есть.
+    или строкой, поэтому оба вида сохраняются как есть. ``in_use`` по умолчанию
+    ``True``: отсутствие признака не должно открывать удаление используемого тома.
     """
 
     name: str = ""
@@ -268,7 +269,7 @@ class VolumeInfo(TolerantModel):
     size: int | float | str | None = None
     mode: int | float | str | None = None
     mounted: bool = False
-    in_use: bool = False
+    in_use: bool = True
 
 
 # --- kit builder status и kit validate -------------------------------------

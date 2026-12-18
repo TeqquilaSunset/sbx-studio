@@ -73,6 +73,7 @@ def build_diagnostics_part(
     builder: BuilderStatusProvider | None = None,
     approvals: Callable[[], list[object]] | None = None,
     network: bool | None = None,
+    sandboxes_busy: Callable[[], bool] | None = None,
 ) -> DiagnosticsPart:
     """Собирает службу здоровья, роутер и слежение за журналом демона.
 
@@ -80,6 +81,8 @@ def build_diagnostics_part(
     журналом ставится только при настоящем клиенте — подделка живого потока
     не ведёт (10.12). ``builder`` — порт состояния сборщика; реализация
     приходит другим слайсом, без него строка ``builder`` остаётся ``unknown``.
+    ``sandboxes_busy`` — порт активных операций, создающих песочницы приложения:
+    пока он истинен, их имена не считаются остатками в «Докторе».
     """
     with_network = not demo if network is None else network
     deps = HealthDeps(
@@ -94,6 +97,7 @@ def build_diagnostics_part(
         registry_probe=probe_registry if with_network else None,
         hypervisor=None if demo else hypervisor_present,
         demo=demo,
+        sandboxes_busy=sandboxes_busy,
     )
     watcher: DaemonLogWatcher | None = None
     if client is not None and not demo:

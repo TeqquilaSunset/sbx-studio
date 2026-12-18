@@ -91,6 +91,7 @@ def _box(
     client_path: str | None = None,
     clock: Callable[[], datetime.datetime] = lambda: NOW,
     with_library: bool = True,
+    sandboxes_busy: Callable[[], bool] | None = None,
 ) -> _Box:
     settings = SettingsStore(tmp_path / "settings.json")
     library = LibraryService(settings)
@@ -109,6 +110,7 @@ def _box(
         disk_usage=disk_usage or (lambda _path: (10, 1, 8)),
         which=which or (lambda _name: None),
         clock=clock,
+        sandboxes_busy=sandboxes_busy,
     )
     return _Box(deps=deps, library=library)
 
@@ -530,6 +532,39 @@ def test_build_sandboxes_warns_on_leftovers(tmp_path: Path) -> None:
     assert _status(result) == "warn"
     assert result.problem is not None and result.problem.params == {"names": "sbx-kit-build-3f"}
     assert _action_code(result) == "health.action.open_sandboxes"
+
+
+def test_build_sandboxes_includes_app_prefixes_and_respects_busy(tmp_path: Path) -> None:
+    stub = _SandboxesStub(
+        [
+            SandboxSummary(name="sbx-kit-builder", status="running"),
+            SandboxSummary(name="sbx-kit-build-3f", status="stopped"),
+            SandboxSummary(name="sbxstudio-build-img-abc123", status="stopped"),
+            SandboxSummary(name="sbxstudio-check-img-def456", status="stopped"),
+            SandboxSummary(name="dotnet10", status="running"),
+        ]
+    )
+    client = cast(SbxApi, stub)
+    result = _run(check_build_sandboxes, _box(tmp_path, client=client))
+    assert _status(result) == "warn"
+    assert result.problem is not None
+    assert result.problem.params == {
+        "names": "sbx-kit-build-3f, sbxstudio-build-img-abc123, sbxstudio-check-img-def456"
+    }
+
+    # Пока активна операция, создающая песочницы приложения, остаются только sbx-kit-*.
+    busy = _run(
+        check_build_sandboxes,
+        _box(tmp_path, client=client, sandboxes_busy=lambda: True),
+    )
+    assert _status(busy) == "warn"
+    assert busy.problem is not None and busy.problem.params == {"names": "sbx-kit-build-3f"}
+
+    idle = _run(
+        check_build_sandboxes,
+        _box(tmp_path, client=client, sandboxes_busy=lambda: False),
+    )
+    assert idle.problem is not None and idle.problem.params == result.problem.params
 
 
 # --- прочие строки --------------------------------------------------------------------

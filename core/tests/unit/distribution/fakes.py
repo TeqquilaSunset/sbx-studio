@@ -98,6 +98,7 @@ class StubClient:
         self.inspect_calls: list[str] = []
         self.version_calls = 0
         self.list_templates_calls = 0
+        self.list_sandboxes_calls = 0
         self.cancel_active_calls = 0
         self.version_info = VersionInfo(client=ClientVersion(version="v0.56.0"))
         self.version_error: Exception | None = None
@@ -132,6 +133,7 @@ class StubClient:
 
     def list_sandboxes(self, *, on_output: object = None) -> list[SandboxSummary]:
         del on_output
+        self.list_sandboxes_calls += 1
         return [item.model_copy(deep=True) for item in self.sandboxes]
 
     def inspect(self, name: str, *, on_output: object = None) -> SandboxInfo:

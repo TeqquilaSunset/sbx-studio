@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, cast
@@ -54,6 +55,24 @@ def decoded_script(command: list[str]) -> str:
     return base64.b64decode(command[index + 1]).decode("utf-16-le")
 
 
+_TEXT_EXPRESSION = (
+    r"\[Text\.Encoding\]::UTF8\.GetString\("
+    r"\[Convert\]::FromBase64String\('(?P<encoded>[A-Za-z0-9+/=]+)'\)\)"
+)
+
+
+def assigned_text(script: str, name: str) -> str:
+    match = re.search(rf"\$shortcut\.{re.escape(name)} = {_TEXT_EXPRESSION}", script)
+    assert match is not None, script
+    return base64.b64decode(match.group("encoded")).decode("utf-8")
+
+
+def shortcut_path_text(script: str) -> str:
+    match = re.search(rf"\$shell\.CreateShortcut\({_TEXT_EXPRESSION}\)", script)
+    assert match is not None, script
+    return base64.b64decode(match.group("encoded")).decode("utf-8")
+
+
 def test_create_shortcut_passes_script_via_encoded_command(tmp_path: Path) -> None:
     runner = FakeRunner()
     shortcut_path = tmp_path / "workspace" / "sbx-studio Demo.lnk"
@@ -71,30 +90,63 @@ def test_create_shortcut_passes_script_via_encoded_command(tmp_path: Path) -> No
     assert "-EncodedCommand" in command
     assert timeout == TIMEOUT_NORMAL_S
     script = decoded_script(command)
+    assert script.isascii()
     assert "WScript.Shell" in script
     assert "$shell.CreateShortcut(" in script
-    assert f"$shortcut.TargetPath = '{'C:/Program Files/sbx-studio/sbx-studio.exe'}'" in script
-    assert "$shortcut.Arguments = '--launch-profile=demo'" in script
-    assert "$shortcut.Description = 'sbx-studio: Demo'" in script
-    assert "$shortcut.WorkingDirectory = 'C:/Program Files/sbx-studio'" in script
+    assert shortcut_path_text(script) == str(shortcut_path)
+    assert assigned_text(script, "TargetPath") == "C:/Program Files/sbx-studio/sbx-studio.exe"
+    assert assigned_text(script, "Arguments") == "--launch-profile=demo"
+    assert assigned_text(script, "Description") == "sbx-studio: Demo"
+    assert assigned_text(script, "WorkingDirectory") == "C:/Program Files/sbx-studio"
     assert "$shortcut.Save()" in script
 
 
 def test_create_shortcut_escapes_single_quotes_and_builds_arguments(tmp_path: Path) -> None:
     runner = FakeRunner()
+    shortcut_path = tmp_path / "O'Brien's.lnk"
     create_shortcut(
         target="C:/O'Brien/sbx.exe",
         arguments=["--launch-profile=demo", "два слова"],
-        shortcut_path=tmp_path / "O'Brien's.lnk",
+        shortcut_path=shortcut_path,
         description="it's a profile",
         runner=runner.as_runner(),
     )
 
     script = decoded_script(runner.calls[0][0])
-    assert "'C:/O''Brien/sbx.exe'" in script
-    assert "'it''s a profile'" in script
-    assert "$shortcut.Arguments = '--launch-profile=demo \"два слова\"'" in script
+    assert script.isascii()
+    assert shortcut_path_text(script) == str(shortcut_path)
+    assert assigned_text(script, "TargetPath") == "C:/O'Brien/sbx.exe"
+    assert assigned_text(script, "Description") == "it's a profile"
+    assert assigned_text(script, "Arguments") == '--launch-profile=demo "два слова"'
     assert "WorkingDirectory" not in script
+
+
+def test_create_shortcut_keeps_smart_quotes_and_subexpressions_as_data(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    name = "O\u2019Brien"
+    payload = "X\u2019 + $(Write-Output INJECTED) + \u2019"
+    shortcut_path = tmp_path / f"{name}.lnk"
+    create_shortcut(
+        target=f"C:/{name}/sbx.exe",
+        arguments=["--title", payload],
+        shortcut_path=shortcut_path,
+        description=payload,
+        working_dir=payload,
+        runner=runner.as_runner(),
+    )
+
+    script = decoded_script(runner.calls[0][0])
+    assert script.isascii()
+    assert "$(" not in script
+    assert "\u2018" not in script
+    assert "\u2019" not in script
+    assert "\u201a" not in script
+    assert "\u201b" not in script
+    assert shortcut_path_text(script) == str(shortcut_path)
+    assert assigned_text(script, "TargetPath") == f"C:/{name}/sbx.exe"
+    assert assigned_text(script, "Description") == payload
+    assert assigned_text(script, "WorkingDirectory") == payload
+    assert assigned_text(script, "Arguments") == f'--title "{payload}"'
 
 
 def test_create_shortcut_failure_reports_output_tail(tmp_path: Path) -> None:

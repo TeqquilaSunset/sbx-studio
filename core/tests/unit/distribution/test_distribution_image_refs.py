@@ -51,3 +51,58 @@ def test_no_client_gives_empty_lists(tmp_path: Path) -> None:
     service = make_service(tmp_path, None)
     assert service.templates_using_image("opencode", "0.1.0") == []
     assert service.sandboxes_using_image("opencode", "0.1.0") == []
+    assert service.references_for_images([("opencode", "0.1.0")]) == {
+        ("opencode", "0.1.0"): ([], [])
+    }
+
+
+def test_references_for_images_uses_one_cli_pass(tmp_path: Path) -> None:
+    client = StubClient()
+    client.templates = [
+        template("docker.io/library/opencode", "0.1.0", "sha256:aaa"),
+        template("docker.io/library/other", "0.1.0", "sha256:bbb"),
+        template("docker.io/library/opencode", "0.2.0", "sha256:ccc"),
+    ]
+    client.sandboxes = [sandbox_summary("sbx-one"), sandbox_summary("sbx-two")]
+    client.infos = {
+        "sbx-one": SandboxInfo(name="sbx-one", image_digest="sha256:aaa"),
+        "sbx-two": SandboxInfo(name="sbx-two", image_digest="sha256:bbb"),
+    }
+    service = make_service(tmp_path, client)
+    pairs = [
+        ("opencode", "0.1.0"),
+        ("opencode", "0.2.0"),
+        ("other", "0.1.0"),
+        ("missing", "1.0.0"),
+    ]
+
+    batch = service.references_for_images(pairs)
+
+    assert client.list_templates_calls == 1
+    assert client.list_sandboxes_calls == 1
+    assert client.inspect_calls == ["sbx-one", "sbx-two"]
+    assert batch == {
+        pair: (service.templates_using_image(*pair), service.sandboxes_using_image(*pair))
+        for pair in pairs
+    }
+    assert batch[("opencode", "0.1.0")] == (
+        ["docker.io/library/opencode:0.1.0"],
+        ["sbx-one"],
+    )
+    assert batch[("opencode", "0.2.0")] == (["docker.io/library/opencode:0.2.0"], [])
+    assert batch[("missing", "1.0.0")] == ([], [])
+
+
+def test_references_for_images_skips_sandbox_infos_without_matches(tmp_path: Path) -> None:
+    client = StubClient()
+    client.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client.sandboxes = [sandbox_summary("sbx-one")]
+    client.infos = {"sbx-one": SandboxInfo(name="sbx-one", image_digest="sha256:aaa")}
+    service = make_service(tmp_path, client)
+
+    batch = service.references_for_images([("ghost", "1.0.0")])
+
+    assert batch == {("ghost", "1.0.0"): ([], [])}
+    assert client.list_templates_calls == 1
+    assert client.list_sandboxes_calls == 0
+    assert client.inspect_calls == []

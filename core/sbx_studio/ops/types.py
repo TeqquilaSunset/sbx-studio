@@ -132,10 +132,12 @@ def default_registry() -> OperationTypeRegistry:
     add("system.ssh_setup", queue_class="settings", implemented=True)
     add("system.ssh_remove", queue_class="settings", implemented=True)
     add("mcp.auth")
-    add("skills.add", implemented=True)
-    add("skills.import", implemented=True)
-    add("skills.update", implemented=True)
-    add("skills.remove", implemented=True)
+    # Навыки меняют общее хранилище на хосте — один слот на все команды:
+    # отмена операции не задевает CLI другой параллельной операции.
+    add("skills.add", queue_class="skills", implemented=True)
+    add("skills.import", queue_class="skills", implemented=True)
+    add("skills.update", queue_class="skills", implemented=True)
+    add("skills.remove", queue_class="skills", implemented=True)
     # Библиотека: проверка — одна на библиотеку.
     add("library.check", queue_prefix="library", implemented=True)
     return registry

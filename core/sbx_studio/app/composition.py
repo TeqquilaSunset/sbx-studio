@@ -34,7 +34,7 @@ from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.sandboxes import sandbox_summaries_json
 from sbx_studio.api.system import SbxInfo, SbxInfoProvider
-from sbx_studio.app.alerts_part import build_alerts_part
+from sbx_studio.app.alerts_part import SANDBOX_OPERATION_TYPES, build_alerts_part
 from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.certificates_part import build_certificates_part
 from sbx_studio.app.demo import (
@@ -82,7 +82,7 @@ from sbx_studio.onboarding.state import mark_demo_completed
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
 from sbx_studio.ops.logs import OperationLogs
-from sbx_studio.ops.models import EventEnvelope, Operation, OperationStatus
+from sbx_studio.ops.models import ACTIVE_STATUSES, EventEnvelope, Operation, OperationStatus
 from sbx_studio.ops.repeat import RepeatRegistry
 from sbx_studio.pipeline.service import PipelineService
 from sbx_studio.platform.paths import long_path
@@ -446,6 +446,14 @@ def compose(
             ),
         ]
 
+    def sandbox_ops_busy() -> bool:
+        """Активна ли операция, создающая сборочные песочницы приложения."""
+        for status in ACTIVE_STATUSES:
+            for operation in engine.list(limit=100, status=status):
+                if operation.type in SANDBOX_OPERATION_TYPES:
+                    return True
+        return False
+
     # Часть «Доктор» (T-2.1.12): служба здоровья, роутер, слежение за журналом
     # демона. Сборщик китов и источник разрешений подключают свои слайсы;
     # сейчас строка builder — unknown, разрешения — пустой список (этап 1).
@@ -459,6 +467,7 @@ def compose(
         bus=bus,
         publish=bridge.publish,
         approvals=lambda: [],
+        sandboxes_busy=sandbox_ops_busy,
     )
 
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
@@ -553,6 +562,7 @@ def compose(
         divergence=image_actions.actions.divergence,
         provider_views=providers.service.views,
         engine=engine,
+        busy=sandbox_ops_busy,
     )
 
     # Часть «Запуск профиля» (пакет 2.4): операция profile.launch.

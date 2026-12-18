@@ -613,6 +613,34 @@ def test_build_sandbox_leftover_alert_and_builder_excluded(harness: Harness) -> 
     ]
 
 
+def test_build_sandbox_leftover_alert_includes_app_sandboxes(harness: Harness) -> None:
+    client = cast(StubAlertsClient, harness.client)
+    client.sandboxes = [
+        SandboxSummary(name="sbx-kit-builder"),
+        SandboxSummary(name="sbxstudio-check-img-def456"),
+        SandboxSummary(name="sbxstudio-build-img-abc123"),
+        SandboxSummary(name="dotnet10"),
+    ]
+
+    view = harness.alerts()
+
+    assert view.unchecked == []
+    assert [_row(alert) for alert in view.items] == [
+        {
+            "kind": "build_sandbox_left",
+            "severity": "warn",
+            "message": {
+                "code": "alert.build_sandbox_left",
+                "params": {
+                    "names": "sbxstudio-build-img-abc123, sbxstudio-check-img-def456",
+                    "count": 2,
+                },
+            },
+            "action": {"code": "alert.action.open_sandboxes", "params": {}},
+        }
+    ]
+
+
 def test_build_sandbox_source_empty_while_building_or_no_leftovers(
     harness: Harness,
 ) -> None:

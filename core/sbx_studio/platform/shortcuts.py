@@ -1,8 +1,9 @@
 """Ярлыки Windows (``.lnk``): создание, каталоги рабочего стола и меню «Программы» (FR-PRF-09).
 
 Единственное место с этой логикой. PowerShell вызывается через ``-EncodedCommand``
-(base64 от UTF-16LE): текст скрипта не попадает в командную строку, а значения
-подставляются только в одинарных кавычках с удвоением ``'``. Не Windows —
+(base64 от UTF-16LE): текст скрипта не попадает в командную строку, а пользовательские
+значения передаются отдельно в base64 (UTF-8) и декодируются внутри PowerShell —
+так типографские кавычки U+2018..U+201B и ``$()`` остаются данными. Не Windows —
 кодированная ошибка ``shortcut.unsupported_platform``.
 """
 
@@ -43,9 +44,14 @@ def _require_windows() -> None:
         )
 
 
-def _quote(value: str) -> str:
-    """Строковый литерал PowerShell: одинарные кавычки с удвоением ``'``."""
-    return "'" + value.replace("'", "''") + "'"
+def _ps_text(value: str) -> str:
+    """Выражение PowerShell со строкой из base64 (UTF-8).
+
+    Base64 состоит только из ASCII-символов, поэтому значение не может закрыть
+    литерал PowerShell ни прямым, ни типографским апострофом (U+2018..U+201B).
+    """
+    encoded = base64.b64encode(value.encode("utf-8")).decode("ascii")
+    return f"[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'))"
 
 
 def _encode_script(script: str) -> str:
@@ -109,13 +115,13 @@ def create_shortcut(
     lines = [
         "$ErrorActionPreference = 'Stop'",
         "$shell = New-Object -ComObject WScript.Shell",
-        f"$shortcut = $shell.CreateShortcut({_quote(str(shortcut_path))})",
-        f"$shortcut.TargetPath = {_quote(target)}",
-        f"$shortcut.Arguments = {_quote(subprocess.list2cmdline(arguments))}",
-        f"$shortcut.Description = {_quote(description)}",
+        f"$shortcut = $shell.CreateShortcut({_ps_text(str(shortcut_path))})",
+        f"$shortcut.TargetPath = {_ps_text(target)}",
+        f"$shortcut.Arguments = {_ps_text(subprocess.list2cmdline(arguments))}",
+        f"$shortcut.Description = {_ps_text(description)}",
     ]
     if working_dir is not None:
-        lines.append(f"$shortcut.WorkingDirectory = {_quote(working_dir)}")
+        lines.append(f"$shortcut.WorkingDirectory = {_ps_text(working_dir)}")
     lines.append("$shortcut.Save()")
     result = _run_powershell("\n".join(lines), runner)
     if not _succeeded(result):

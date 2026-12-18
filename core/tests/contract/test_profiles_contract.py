@@ -31,6 +31,7 @@ from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shell.shortcuts import ShortcutService, profiles_title_lookup
 from sbx_studio.store.settings import SettingsStore
 
 BOOTSTRAP = "b" * 43
@@ -79,8 +80,13 @@ class Harness:
             started_at=utcnow(),
             webui_dir=self.data_dir / "webui",
         )
+        shortcut_service = ShortcutService(
+            desktop_executable=None,
+            desktop_args=[],
+            profile_title=profiles_title_lookup(service),
+        )
         versioned = APIRouter()
-        versioned.include_router(build_profiles_router(service), prefix=PREFIX)
+        versioned.include_router(build_profiles_router(service, shortcut_service), prefix=PREFIX)
         self._client = TestClient(
             create_app(self.state, extra_routers=[versioned]),
             base_url=f"http://127.0.0.1:{PORT}",

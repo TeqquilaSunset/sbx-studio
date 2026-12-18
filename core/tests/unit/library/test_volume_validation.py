@@ -50,8 +50,12 @@ def test_valid_volumes_and_size_mode_variants(tmp_path: Path) -> None:
     [
         ("/srv/data", None),
         ("/home/agent/.local/share", None),
+        ("/home/agent", None),
         ("relative/path", "not_absolute"),
         ("C:/data", "not_absolute"),
+        ("/", "root"),
+        ("//", "root"),
+        ("/.", "root"),
         ("/srv/../etc", "parent_reference"),
         ("/var/lib/docker", "docker_data_dir"),
         ("/var/lib/docker/volumes/x", "docker_data_dir"),
@@ -109,11 +113,35 @@ def test_size_and_mode_patterns_are_strict(tmp_path: Path) -> None:
     assert [issue.params["value"] for issue in mode_issues] == ["07555", "75"]
 
 
+def test_zero_volume_size_is_invalid_and_root_path_rejected(tmp_path: Path) -> None:
+    root = make_image_library(
+        tmp_path,
+        "  - path: /srv/zero-b\n    size: 0b\n"
+        "  - path: /srv/zero-gb\n    size: '0.0gb'\n"
+        "  - path: /srv/zero-space\n    size: '0 B'\n"
+        "  - path: /srv/fraction\n    size: '0.5 GB'\n"
+        "  - path: /\n",
+    )
+    result = validate_library(root)
+    assert not result.ok
+    size_issues = [issue for issue in result.issues if issue.code == "volume.size_invalid"]
+    assert [issue.key for issue in size_issues] == [
+        "volumes[0].size",
+        "volumes[1].size",
+        "volumes[2].size",
+    ]
+    assert [issue.params["value"] for issue in size_issues] == ["0b", "0.0gb", "0 B"]
+    path_issue = next(issue for issue in result.issues if issue.code == "volume.path_invalid")
+    assert path_issue.key == "volumes[4].path"
+    assert path_issue.params == {"value": "/"}
+
+
 def test_volume_inside_agent_home_is_warning_only(tmp_path: Path) -> None:
     root = make_image_library(
         tmp_path,
         "  - path: /home/agent/workspace/data\n"
         "  - path: /home/agent/.local/share\n"
+        "  - path: /home/agent\n"
         "  - path: /opt/data\n",
     )
     result = validate_library(root)
@@ -123,8 +151,13 @@ def test_volume_inside_agent_home_is_warning_only(tmp_path: Path) -> None:
     assert [issue.code for issue in result.warnings] == [
         "volume.inside_workspace",
         "volume.inside_workspace",
+        "volume.inside_workspace",
     ]
-    assert [issue.key for issue in result.warnings] == ["volumes[0].path", "volumes[1].path"]
+    assert [issue.key for issue in result.warnings] == [
+        "volumes[0].path",
+        "volumes[1].path",
+        "volumes[2].path",
+    ]
 
 
 def test_save_with_invalid_volume_fails_validation(tmp_path: Path) -> None:
