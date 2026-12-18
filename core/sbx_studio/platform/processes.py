@@ -112,7 +112,8 @@ class ProcessResult:
 
     ``exit_code`` — ``None``, когда процесс был завершён отменой или таймаутом
     (как в записях CLI: ``exitCode: null`` при таймауте). Стандартные вывод и поток
-    ошибок уже прогнаны через фильтр сокрытия (NFR-SEC-07).
+    ошибок уже прогнаны через фильтр сокрытия (NFR-SEC-07), кроме вывода, запрошенного
+    с ``raw_stdout=True`` (осознанное исключение для чтения секрета).
     """
 
     exit_code: int | None
@@ -181,8 +182,14 @@ class ProcessRunner:
         timeout: float | None = None,
         env_extra: dict[str, str] | None = None,
         on_output: OutputCallback | None = None,
+        raw_stdout: bool = False,
     ) -> ProcessResult:
-        """Запускает процесс и дожидается результата (блокирующий вызов)."""
+        """Запускает процесс и дожидается результата (блокирующий вызов).
+
+        ``raw_stdout=True`` отдаёт стандартный вывод без фильтра сокрытия (только
+        для чтения секрета, например токена `gh`); stderr сокрывается как обычно.
+        Сырой stdout не передаётся наблюдателю ``on_output``.
+        """
         handle = self.start(
             args,
             cwd=cwd,
@@ -190,6 +197,7 @@ class ProcessRunner:
             timeout=timeout,
             env_extra=env_extra,
             on_output=on_output,
+            raw_stdout=raw_stdout,
         )
         return handle.wait()
 
@@ -202,6 +210,7 @@ class ProcessRunner:
         timeout: float | None = None,
         env_extra: dict[str, str] | None = None,
         on_output: OutputCallback | None = None,
+        raw_stdout: bool = False,
     ) -> ProcessHandle:
         """Запускает процесс и возвращает управление сразу после старта."""
         hidden_args = list(self._scrubber.hide_args(args)) if self._scrubber else list(args)
@@ -214,6 +223,7 @@ class ProcessRunner:
             timeout=timeout,
             env_extra=dict(env_extra) if env_extra else None,
             on_output=on_output,
+            raw_stdout=raw_stdout,
         )
         execution.spawn()
         logger.info("start: %s", hidden_args)
@@ -247,6 +257,7 @@ class _Execution:
         timeout: float | None,
         env_extra: dict[str, str] | None,
         on_output: OutputCallback | None,
+        raw_stdout: bool,
     ) -> None:
         self._runner = runner
         self._args = args
@@ -256,6 +267,7 @@ class _Execution:
         self._timeout = timeout
         self._env_extra = env_extra
         self._on_output = on_output
+        self._raw_stdout = raw_stdout
         self._proc: subprocess.Popen[bytes] | None = None
         self._job: object | None = None  # PyHANDLE объекта задания на Windows
         self._job_available = False
@@ -352,7 +364,11 @@ class _Execution:
     # --- вывод -------------------------------------------------------------
 
     def _pump(self, stream: OutputStream, pipe: IO[bytes]) -> None:
-        """Читает поток построчно; строки идут в наблюдателя после сокрытия."""
+        """Читает поток построчно; строки идут в наблюдателя после сокрытия.
+
+        В режиме ``raw_stdout`` строки stdout сохраняются как есть и наблюдателю
+        не отдаются: он пишет в журнал, а сырой вывод может содержать секрет.
+        """
         while True:
             try:
                 raw = pipe.readline()
@@ -361,12 +377,15 @@ class _Execution:
             if not raw:
                 break
             text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
-            hidden = self._runner.hide_text(text)
+            raw_line = stream == "stdout" and self._raw_stdout
+            hidden = text if raw_line else self._runner.hide_text(text)
             with self._lock:
                 if stream == "stdout":
                     self._stdout_parts.append(hidden)
                 else:
                     self._stderr_parts.append(hidden)
+            if raw_line:
+                continue
             if self._on_output is not None:
                 try:
                     self._on_output(stream, hidden)

@@ -32,6 +32,7 @@ import type {
 } from '@/shared/api/domains/diagnostics'
 
 import { ImageList } from './ImageList'
+import { imageListInfoKey } from './image-list-info'
 
 function summary(id: string, title: string): DocumentSummary {
   return {
@@ -288,6 +289,25 @@ describe('ImageList — колонки и данные строк (T-2.2.2)', ()
       within(opencode).getByText('пройдено 3, провалено 0'),
     ).toBeInTheDocument()
     expect(within(opencode).getByText('0')).toBeInTheDocument()
+  })
+
+  it('не путает свой список с DocumentSummary[] под ключом [library, images, list]', async () => {
+    // До правки: ImageList клал ImageListInfo под общий ключ, а экраны
+    // профиля и переменных — DocumentSummary[]; переход давал row.tools.length
+    mockRows()
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const cached = [summary('dotnet10', '.NET 10')]
+    client.setQueryData(['library', 'images', 'list'], cached)
+    renderList({ client })
+
+    expect(await screen.findByText('.NET 10 SDK')).toBeInTheDocument()
+    expect(
+      within(row('dotnet10')).getByText(/dotnet, python, node/),
+    ).toBeInTheDocument()
+    expect(client.getQueryData(['library', 'images', 'list'])).toBe(cached)
+    expect(client.getQueryData(imageListInfoKey)).toHaveLength(3)
   })
 
   it('валидность: без результата проверки этого сеанса — «не проверялся»', async () => {

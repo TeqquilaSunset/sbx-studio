@@ -628,7 +628,11 @@ async def _run_ssh_setup(
 async def _run_ssh_remove(
     ctx: OperationContext, client: SbxApi | None, health: HealthService
 ) -> None:
-    """Отмена настройки SSH: ``sbx setup ssh remove`` → проверка ``ssh`` не ``ok``."""
+    """Отмена настройки SSH: ``sbx setup ssh remove`` → проверка ``ssh`` явно не ``ok``.
+
+    Статус ``unknown`` (строка не проверена или отсутствует) успехом не считается:
+    подтвердить снятие настройки нельзя.
+    """
     await _checkpoint(ctx)
     source = _require_ssh_source(client)
     ctx.step("remove", _step("step.system.remove"), OpStepStatus.RUNNING)
@@ -639,19 +643,19 @@ async def _run_ssh_remove(
     await _checkpoint(ctx)
     ctx.step("verify", _step("step.system.verify"), OpStepStatus.RUNNING)
     status = await _ssh_health_status(health)
-    if status == "ok":
+    if status in {"ok", "unknown"}:
         ctx.step(
             "verify",
             _step("step.system.verify"),
             OpStepStatus.FAILED,
             detail={"status": status},
         )
-        await ctx.log("SSH configuration removal failed: check status is still ok", LogLevel.ERROR)
+        await ctx.log(f"SSH configuration removal failed: check status is {status}", LogLevel.ERROR)
         raise CodeError(
             ErrorBody(
                 code="system.ssh_remove_failed",
                 params={"status": status},
-                technical="SSH client check status is still ok after removal",
+                technical=f"SSH client check status after removal is {status}",
             )
         )
     ctx.step(

@@ -23,7 +23,6 @@ from pydantic import JsonValue
 
 from sbx_studio.distribution import github
 from sbx_studio.distribution.operations import (
-    check_copy_conflict,
     check_synced_destination,
     image_template_reference,
     is_service_template,
@@ -63,7 +62,7 @@ from sbx_studio.pipeline.models import (
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.render.ports import GroupSource, ProviderSource
 from sbx_studio.sbx.client import SbxApi
-from sbx_studio.sbx.models import SandboxInfo
+from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -227,6 +226,48 @@ class DistributionService:
                 names.add(info.name or sandbox_name)
         return sorted(names)
 
+    def references_for_images(
+        self, images: Sequence[tuple[str, str]]
+    ) -> dict[tuple[str, str], tuple[list[str], list[str]]]:
+        """Ссылки шаблонов и песочниц на пары (образ, версия) за один обход CLI.
+
+        Результат — ``(шаблоны, песочницы)`` в том же смысле и сортировке, что
+        ``templates_using_image``/``sandboxes_using_image``. Шаблоны читаются
+        один раз; песочницы опрашиваются, только если найден хотя бы один шаблон.
+        Без клиента или при ошибке CLI всем парам достаются пустые списки.
+        """
+        pairs = list(dict.fromkeys(images))
+        result: dict[tuple[str, str], tuple[list[str], list[str]]] = {
+            pair: ([], []) for pair in pairs
+        }
+        client = self._client
+        if client is None or not pairs:
+            return result
+        try:
+            templates = client.list_all_templates()
+        except (SbxError, OSError):
+            return result
+        matching: dict[tuple[str, str], list[TemplateImage]] = {pair: [] for pair in pairs}
+        references: dict[tuple[str, str], set[str]] = {pair: set() for pair in pairs}
+        for template in templates:
+            reference = template_reference(template.repository, template.tag)
+            for pair in pairs:
+                if template_uses_image(template, pair[0], pair[1]):
+                    matching[pair].append(template)
+                    references[pair].add(reference)
+        if not any(matching.values()):
+            return result
+        infos = self._sandbox_infos(client)
+        for pair in pairs:
+            if not matching[pair]:
+                continue
+            names: set[str] = set()
+            for sandbox_name, info in infos:
+                if any(sandbox_uses_template(info, template) for template in matching[pair]):
+                    names.add(info.name or sandbox_name)
+            result[pair] = (sorted(references[pair]), sorted(names))
+        return result
+
     def tars(self) -> list[TarView]:
         """Тары в каталоге текущей библиотеки: размер, дата, сумма, паспорт, шаблон."""
         bound = self._library.current()
@@ -325,10 +366,13 @@ class DistributionService:
         )
 
     def submit_copy(self, name: str, destination: str, *, confirmed: bool = False) -> Operation:
-        """Подать операцию `dist.copy`: тар, сумма и паспорт в папку назначения."""
-        tar_path = self.require_tar(name)
-        destination_dir = validate_copy_destination(destination, self.dist_dir())
-        check_copy_conflict(tar_path, destination_dir)
+        """Подать операцию `dist.copy`: тар, сумма и паспорт в папку назначения.
+
+        Проверка конфликта сумм (хеширование файла назначения) — в шаге `check`
+        операции: при подаче она бы блокировала цикл событий.
+        """
+        self.require_tar(name)
+        validate_copy_destination(destination, self.dist_dir())
         check_synced_destination(destination, confirmed=confirmed)
         return self._engine.submit(
             lambda ctx: run_copy(ctx, self, name, destination, confirmed),
@@ -386,14 +430,14 @@ class DistributionService:
             type="dist.publish",
             title=Localized(code="op.dist.publish", params={"repository": repository, "tag": tag}),
             object=", ".join(selected),
+            # Замена релиза и подтверждение тега в историю не пишутся: повтор
+            # публикации не повторяет удаление существующего релиза.
             params={
                 "names": cast(list[JsonValue], selected),
                 "repository": repository,
                 "tag": tag,
                 "title": title,
                 "notes": notes,
-                "replace": replace,
-                "confirmed_tag": confirmed_tag,
             },
         )
 

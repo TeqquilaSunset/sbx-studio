@@ -4,8 +4,8 @@
 лежит на хосте. Список даёт только имена; признака «из репозитория» нет —
 обновление пробует команда и объясняет отказ ``skills.update_unsupported``.
 Добавление проверяет адрес репозитория (``https://``-адрес Git или
-``владелец/репозиторий``), удаление — имя навыка; ошибка адреса — 409
-``skills.repository_invalid``, имени — 404 ``skills.not_found``. Без клиента
+``владелец/репозиторий``), удаление и обновление — имена навыков; ошибка адреса —
+409 ``skills.repository_invalid``, имени — 404 ``skills.not_found``. Без клиента
 ``sbx`` — ``system.no_sbx``.
 """
 
@@ -181,6 +181,10 @@ class SkillsService:
 
         self.require_client()
         items = clean_names(names)
+        # Имена уходят в CLI позиционными аргументами: «--help» и прочие
+        # недопустимые имена отсекаются до подачи, как при удалении.
+        for item in items:
+            validate_skill_name(item)
         title = (
             Localized(code="op.skills.update", params={"names": ", ".join(items)})
             if items

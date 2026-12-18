@@ -31,12 +31,20 @@ export function parseShellArgs(argv: readonly string[]): ShellLaunchOptions {
   return { launchProfile, hidden };
 }
 
+/** Приложение остаётся в трее без окна: сворачивание включено и трей есть. */
+export function shouldKeepAppInTray(
+  closeToTray: boolean,
+  trayAvailable: boolean,
+): boolean {
+  return closeToTray && trayAvailable;
+}
+
 export function shouldCloseToTray(
   closeToTray: boolean,
   trayAvailable: boolean,
   quitting: boolean,
 ): boolean {
-  return closeToTray && trayAvailable && !quitting;
+  return shouldKeepAppInTray(closeToTray, trayAvailable) && !quitting;
 }
 
 export interface TrayProfile {

@@ -231,7 +231,7 @@ describe('AlertsSection (FR-DASH-04, SC-01)', () => {
     ).toHaveAttribute('href', '/environment/certificates')
 
     expect(sandboxRow).toHaveTextContent(
-      'Осталась сборочная песочница: sbx-kit-a, sbx-kit-b — удалите её',
+      'Сборочные песочницы остались: sbx-kit-a, sbx-kit-b — удалите их',
     )
     expect(
       within(sandboxRow).getByRole('link', { name: 'Открыть песочницы' }),

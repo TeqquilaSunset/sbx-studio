@@ -667,6 +667,24 @@ async def _remove_copied(ctx: OperationContext, targets: Sequence[Path]) -> None
             )
 
 
+def check_copy(
+    service: DistributionService,
+    name: str,
+    destination: str,
+    confirmed: bool,
+) -> tuple[Path, Path]:
+    """Синхронные проверки шага `check` копирования; возвращает тар и папку назначения.
+
+    Хеширование файла назначения при конфликте имён тяжёлое — вызывается в потоке
+    (`asyncio.to_thread`), чтобы не блокировать цикл событий.
+    """
+    tar_path = service.require_tar(name)
+    destination_dir = validate_copy_destination(destination, service.dist_dir())
+    check_copy_conflict(tar_path, destination_dir)
+    check_synced_destination(destination, confirmed=confirmed)
+    return tar_path, destination_dir
+
+
 async def run_copy(
     ctx: OperationContext,
     service: DistributionService,
@@ -678,10 +696,9 @@ async def run_copy(
     await checkpoint(ctx)
     ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.RUNNING)
     try:
-        tar_path = service.require_tar(name)
-        destination_dir = validate_copy_destination(destination, service.dist_dir())
-        check_copy_conflict(tar_path, destination_dir)
-        check_synced_destination(destination, confirmed=confirmed)
+        tar_path, destination_dir = await asyncio.to_thread(
+            check_copy, service, name, destination, confirmed
+        )
     except CodeError:
         ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.FAILED)
         raise
@@ -875,6 +892,7 @@ __all__ = [
     "EXPORT_SANDBOX_PREFIX",
     "SANDBOX_NAME_MAX",
     "TarInspection",
+    "check_copy",
     "check_copy_conflict",
     "check_synced_destination",
     "expected_reference_for",

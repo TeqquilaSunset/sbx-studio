@@ -36,7 +36,7 @@ def build_profiles_part(
     client: SbxApi | None,
     library: LibraryService | None = None,
     credentials: CredentialStore | None = None,
-    shortcuts: Callable[[ProfileService], ShortcutService] | None = None,
+    shortcuts: Callable[[ProfileService], ShortcutService],
 ) -> ProfilesPart:
     """Собирает службу профилей и роутер поверх общего клиента `sbx`.
 
@@ -52,7 +52,7 @@ def build_profiles_part(
         credentials=(credentials if credentials is not None else KeyringCredentialStore()),
         library=library,
     )
-    shortcut_service = shortcuts(service) if shortcuts is not None else None
+    shortcut_service = shortcuts(service)
     return ProfilesPart(service=service, router=build_profiles_router(service, shortcut_service))
 
 

@@ -47,6 +47,7 @@ from sbx_studio.diagnostics.daemon_logs import (
 from sbx_studio.diagnostics.ports import BuilderStatusProvider
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.validate import WARNING_CODES, ValidationResult
+from sbx_studio.pipeline.service import CHECK_SANDBOX_PREFIX, SANDBOX_PREFIX
 from sbx_studio.sbx.capabilities import Capabilities, CapabilitySnapshot
 from sbx_studio.sbx.capability_table import VERIFIED_MAX, VERIFIED_MIN, is_verified
 from sbx_studio.sbx.client import SbxApi
@@ -195,9 +196,11 @@ class HealthDeps:
     """Источники данных провайдеров; собирает корень композиции.
 
     Необязательные порты (``builder``, ``approvals``, ``registry_probe``,
-    ``hypervisor``) подключаются по мере готовности слайсов; сетевые и
-    дисковые функции подменяются в тестах. ``hypervisor`` — проверка
+    ``hypervisor``, ``sandboxes_busy``) подключаются по мере готовности слайсов;
+    сетевые и дисковые функции подменяются в тестах. ``hypervisor`` — проверка
     платформы гипервизора без ``sbx`` (FR-ONB-03): ``True``/``False``/``None``.
+    ``sandboxes_busy`` сообщает, что активна операция, создающая песочницы
+    приложения: тогда их имена не считаются остатками.
     """
 
     library: LibraryService
@@ -214,6 +217,7 @@ class HealthDeps:
     which: Callable[[str], str | None] = shutil.which
     clock: Callable[[], datetime] = utcnow
     demo: bool = False
+    sandboxes_busy: Callable[[], bool] | None = None
 
 
 type CheckProvider = Callable[[_Compute], HealthCheck | Awaitable[HealthCheck]]
@@ -732,10 +736,18 @@ def check_build_sandboxes(ctx: _Compute) -> HealthCheck:
     sandboxes = ctx.sandboxes()
     if sandboxes is None:
         return _source_failed(ctx)
+    busy = ctx.deps.sandboxes_busy is not None and ctx.deps.sandboxes_busy()
     leftovers = [
         sandbox.name
         for sandbox in sandboxes
-        if sandbox.name.startswith(BUILD_SANDBOX_PREFIX) and sandbox.name != BUILDER_SANDBOX_NAME
+        if (sandbox.name.startswith(BUILD_SANDBOX_PREFIX) and sandbox.name != BUILDER_SANDBOX_NAME)
+        or (
+            not busy
+            and (
+                sandbox.name.startswith(SANDBOX_PREFIX)
+                or sandbox.name.startswith(CHECK_SANDBOX_PREFIX)
+            )
+        )
     ]
     if not leftovers:
         return _check(status="ok", detail=Localized(code="health.detail.build_sandboxes_ok"))

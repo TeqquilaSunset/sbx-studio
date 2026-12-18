@@ -33,6 +33,7 @@ import {
   RenameImageDialog,
 } from './ImageActions'
 import {
+  imageListInfoKey,
   loadImageListInfo,
   lastValidateResult,
   type ImageListInfo,
@@ -69,7 +70,7 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
   const queryClient = useQueryClient()
   const environment = useEnvironment()
   const list = useQuery({
-    queryKey: ['library', 'images', 'list'],
+    queryKey: imageListInfoKey,
     queryFn: loadImageListInfo,
   })
   const states = useImageStates()

@@ -67,7 +67,8 @@ class VolumeService:
         """Удалить том без песочницы; после команды список перечитывается."""
         client = self.require_client()
         view = self.read(name)
-        if view.sandbox_exists or view.in_use:
+        # Без имени владельца не считаем, что песочницы нет: отказ открытый (10.45).
+        if view.sandbox_exists or view.in_use or not view.sandbox:
             raise CodeError(
                 ErrorBody(
                     code="volume.in_use",

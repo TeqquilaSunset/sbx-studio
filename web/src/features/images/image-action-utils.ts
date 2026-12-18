@@ -32,6 +32,7 @@ export async function invalidateImageActionQueries(
       queryKey: ['library', 'images', 'states'],
     }),
     queryClient.invalidateQueries({ queryKey: queryKeys.profiles }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.profileDetails }),
   ])
   if (oldImageId !== undefined) {
     queryClient.removeQueries({

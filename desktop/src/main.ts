@@ -36,6 +36,7 @@ import {
 import {
   parseShellArgs,
   shouldCloseToTray,
+  shouldKeepAppInTray,
   trayMenuItems,
   type TrayMenuItem,
   type TrayProfile,
@@ -177,22 +178,37 @@ function createWindow(target: string, show = true): BrowserWindow {
       window.hide();
     }
   });
+  // Уничтоженное окно нельзя показывать и загружать в него адрес: сбрасываем
+  // ссылку, чтобы трей и перезапуск ядра создали окно заново.
+  window.on('closed', () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+    }
+  });
   denyExternalNavigation(window);
   void window.loadURL(target);
   return window;
 }
 
+// Живое окно или null: уничтоженное окно не годится для show/focus/loadURL.
+function currentWindow(): BrowserWindow | null {
+  const current = mainWindow;
+  return current === null || current.isDestroyed() ? null : current;
+}
+
 function showPage(page: string): void {
   const target = shellPageUrl(page, __dirname);
-  if (mainWindow === null) {
+  const current = currentWindow();
+  if (current === null) {
     mainWindow = createWindow(target);
     return;
   }
-  void mainWindow.loadURL(target);
+  void current.loadURL(target);
 }
 
 function showMainWindow(): void {
-  if (mainWindow === null) {
+  const current = currentWindow();
+  if (current === null) {
     if (coreReady !== null) {
       mainWindow = createWindow(coreUrl());
       return;
@@ -200,11 +216,11 @@ function showMainWindow(): void {
     showPage('restarting.html#restart');
     return;
   }
-  if (mainWindow.isMinimized()) {
-    mainWindow.restore();
+  if (current.isMinimized()) {
+    current.restore();
   }
-  mainWindow.show();
-  mainWindow.focus();
+  current.show();
+  current.focus();
 }
 
 // Показывает окно и открывает страницу операции (неудача или отмена запуска из ярлыка).
@@ -215,16 +231,17 @@ function showOperationPage(operationId: string): void {
     return;
   }
   const target = `${origin}operations/${encodeURIComponent(operationId)}`;
-  if (mainWindow === null) {
+  const current = currentWindow();
+  if (current === null) {
     mainWindow = createWindow(target);
     return;
   }
-  if (mainWindow.isMinimized()) {
-    mainWindow.restore();
+  if (current.isMinimized()) {
+    current.restore();
   }
-  mainWindow.show();
-  mainWindow.focus();
-  void mainWindow.loadURL(target);
+  current.show();
+  current.focus();
+  void current.loadURL(target);
 }
 
 // Все запросы разрешений отклоняются (NFR-SEC-06, п. 4).
@@ -386,8 +403,9 @@ function showLaunchErrorDialog(code: string): void {
     message: 'Не удалось запустить профиль',
     detail: code,
   };
-  if (mainWindow !== null) {
-    void dialog.showMessageBox(mainWindow, options);
+  const parent = currentWindow();
+  if (parent !== null) {
+    void dialog.showMessageBox(parent, options);
   } else {
     void dialog.showMessageBox(options);
   }
@@ -513,10 +531,11 @@ function launchCore(): void {
     console.log(`core ready: port=${ready.port} pid=${ready.pid} version=${ready.version}`);
     const showOnReady = !startHidden;
     startHidden = false;
-    if (mainWindow === null) {
+    const current = currentWindow();
+    if (current === null) {
       mainWindow = createWindow(coreUrl(), showOnReady);
     } else {
-      void mainWindow.loadURL(coreUrl());
+      void current.loadURL(coreUrl());
     }
     startShellWatchers();
     void drainLaunchQueue();
@@ -541,8 +560,13 @@ function launchCore(): void {
     }
     if (!restarted) {
       restarted = true;
-      showPage('restarting.html#restart');
-      launchCore();
+      try {
+        showPage('restarting.html#restart');
+      } finally {
+        // Ядро запускается в любом случае: сбой показа страницы не должен
+        // оставить приложение без перезапуска.
+        launchCore();
+      }
     } else {
       showPage('restarting.html#stopped');
     }
@@ -607,10 +631,11 @@ function parseSmokeShotPath(): string | undefined {
 async function runSmokeShot(shotPath: string): Promise<void> {
   // Ждём появления окна (строка готовности ядра или страница ошибки).
   const started = Date.now();
-  while (mainWindow === null && Date.now() - started < CORE_READY_TIMEOUT_MS + 5000) {
+  while (currentWindow() === null && Date.now() - started < CORE_READY_TIMEOUT_MS + 5000) {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  if (mainWindow === null) {
+  const current = currentWindow();
+  if (current === null) {
     console.error('smoke shot failed: no window');
     await shutdown(1);
     return;
@@ -618,7 +643,7 @@ async function runSmokeShot(shotPath: string): Promise<void> {
   // Через 2 секунды после окна контент отрисован — снимаем и завершаемся.
   await new Promise((resolve) => setTimeout(resolve, 2000));
   try {
-    const image = await mainWindow.webContents.capturePage();
+    const image = await current.webContents.capturePage();
     await fs.writeFile(shotPath, image.toPNG());
     console.log(`smoke shot saved: ${shotPath}`);
     await shutdown(0);
@@ -654,8 +679,10 @@ if (!hasLock) {
   });
 
   app.on('window-all-closed', () => {
-    // При наличии трея приложение остаётся в трее (FR-PRF-10).
-    if (tray !== null) {
+    // Без окна приложение остаётся в трее, только если включено сворачивание
+    // и трей доступен (FR-PRF-10); иначе завершается через before-quit →
+    // shutdown, который останавливает ядро без сирот.
+    if (quitting || shouldKeepAppInTray(closeToTray, tray !== null)) {
       return;
     }
     app.quit();

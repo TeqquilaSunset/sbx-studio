@@ -94,8 +94,13 @@ def _read_calls(path: Path) -> list[list[str]]:
 
 def test_history_ls_parses_json_lines(tmp_path: Path) -> None:
     manager, calls, scenario = _manager(tmp_path)
+    # Живой формат: ref с префиксом сборщика `sbx-studio/sbx-studio0/<id>`.
     first = {"ref": REF, "name": "kit/kit.yaml", "status": "Completed"}
-    second = {"ref": "b" * 24, "name": "kit/kit.yaml", "status": "Error"}
+    second = {
+        "ref": f"sbx-studio/sbx-studio0/{'b' * 24}",
+        "name": "kit/kit.yaml",
+        "status": "Error",
+    }
     _set_scenario(
         scenario,
         {

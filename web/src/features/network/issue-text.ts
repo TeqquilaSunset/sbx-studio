@@ -22,17 +22,25 @@ export function issueText(
       params[key] = value
     }
   }
-  // Запасной слой common: там переведены все коды ядра, включая каркасные
-  for (const ns of [...namespaces, 'common']) {
+  // Запасные слои: operations (коды действий ядра: sbx.*, image.*, …), затем
+  // common (каркасные коды и прочие переводы)
+  for (const ns of [...namespaces, 'operations', 'common']) {
     if (i18n.exists(issue.code, { ns, keySeparator: false, ...params })) {
       return i18n.t(issue.code, { ns, keySeparator: false, ...params })
     }
   }
-  return i18n.t('unknownCode', {
-    ns: namespaces[0],
-    keySeparator: false,
-    code: issue.code,
-  })
+  // Заглушка ищется в словарях экрана, затем в common: в skills/volumes/
+  // sandboxes собственного unknownCode нет, и без common вышел бы ключ
+  for (const ns of [...namespaces, 'common']) {
+    if (i18n.exists('unknownCode', { ns, keySeparator: false })) {
+      return i18n.t('unknownCode', {
+        ns,
+        keySeparator: false,
+        code: issue.code,
+      })
+    }
+  }
+  return issue.code
 }
 
 /** Текст подсказки подробности; неизвестный код — нейтральная строка */
@@ -41,15 +49,16 @@ export function issueHintText(
   hint: string,
   namespace: string = 'network',
 ): string {
-  // Запасной слой common: там переведены все коды ядра, включая cli.*.action
-  for (const ns of [namespace, 'common']) {
+  // Запасные слои: operations, затем common (включая cli.*.action)
+  for (const ns of [namespace, 'operations', 'common']) {
     if (i18n.exists(hint, { ns, keySeparator: false })) {
       return i18n.t(hint, { ns, keySeparator: false })
     }
   }
-  return i18n.t('unknownHint', {
-    ns: namespace,
-    keySeparator: false,
-    code: hint,
-  })
+  for (const ns of [namespace, 'common']) {
+    if (i18n.exists('unknownHint', { ns, keySeparator: false })) {
+      return i18n.t('unknownHint', { ns, keySeparator: false, code: hint })
+    }
+  }
+  return hint
 }

@@ -57,10 +57,13 @@ def _scalar(value: Any) -> int | float | str | None:
 
 
 def parse_volumes(data: Any, *, raw: str = "") -> list[VolumeInfo]:
-    """Терпимый разбор ответа ``volume ls --format json``.
+    """Разбор ответа ``volume ls --format json`` с безопасными значениями по умолчанию.
 
     Верхний уровень — массив; строка разбирается как JSON-документ. Неизвестные
-    поля пропускаются, отсутствующим даются значения по умолчанию.
+    поля пропускаются. Настоящий формат не сверен (10.45), поэтому защита перед
+    удалением отказывает открыто: отсутствующий или не булев ``in_use`` даёт
+    ``True``; если не указано имя песочницы-владельца, том тоже считается
+    используемым — иначе запись без владельца позволила бы удаление.
     """
     payload: Any = (
         parse_json(data, what="volume ls", raw=raw or data) if isinstance(data, str) else data
@@ -69,15 +72,18 @@ def parse_volumes(data: Any, *, raw: str = "") -> list[VolumeInfo]:
     result: list[VolumeInfo] = []
     for item in items:
         entry = item if isinstance(item, dict) else {}
+        sandbox_name = get_str(entry, "sandbox_name")
+        raw_in_use = entry.get("in_use")
+        in_use = raw_in_use if isinstance(raw_in_use, bool) else True
         result.append(
             VolumeInfo(
                 name=get_str(entry, "name"),
-                sandbox_name=get_str(entry, "sandbox_name"),
+                sandbox_name=sandbox_name,
                 path=get_str(entry, "path"),
                 size=_scalar(entry.get("size")),
                 mode=_scalar(entry.get("mode")),
                 mounted=get_bool(entry, "mounted"),
-                in_use=get_bool(entry, "in_use"),
+                in_use=in_use or not sandbox_name,
             )
         )
     return result

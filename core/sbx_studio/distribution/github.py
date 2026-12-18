@@ -21,6 +21,7 @@ from typing import Any, Literal, cast
 import httpx
 
 from sbx_studio.ops.engine import OperationContext
+from sbx_studio.ops.models import LogLevel
 from sbx_studio.platform.http import create_client
 from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, ProcessResult, ProcessRunner
 from sbx_studio.sbx.parsers import SbxError
@@ -61,6 +62,12 @@ def _output_tail(result: ProcessResult, *, max_lines: int = 10) -> str:
     return "\n".join(lines[-max_lines:])
 
 
+def _stderr_tail(result: ProcessResult, *, max_lines: int = 10) -> str:
+    """Последние непустые строки потока ошибок — для `technical` без сырого stdout."""
+    lines = [line.strip() for line in result.stderr.splitlines() if line.strip()]
+    return "\n".join(lines[-max_lines:])
+
+
 def gh_logged_in(runner: ProcessRunner) -> tuple[bool, str]:
     """Проверяет вход `gh`: `gh auth status`; второй элемент — последние строки вывода."""
     try:
@@ -71,13 +78,23 @@ def gh_logged_in(runner: ProcessRunner) -> tuple[bool, str]:
 
 
 def gh_token(runner: ProcessRunner) -> str:
-    """Токен `gh` (`gh auth token`, стандартный вывод без перевода строки) — секрет."""
+    """Токен `gh` (`gh auth token`, стандартный вывод без перевода строки) — секрет.
+
+    Stdout читается без сокрытия (`raw_stdout=True`): иначе фильтр замаскировал бы
+    токен по виду (`gho-***`), и публикация получила бы 401. Сырой stdout не попадает
+    ни в журнал/события процесса, ни в `technical` ошибок; токен регистрируется в
+    фильтре сокрытия вызывающей операцией (`ctx.secret`).
+    """
     try:
-        result = runner.run([GH_EXECUTABLE, "auth", "token"], timeout=TIMEOUT_NORMAL_S)
+        result = runner.run(
+            [GH_EXECUTABLE, "auth", "token"],
+            timeout=TIMEOUT_NORMAL_S,
+            raw_stdout=True,
+        )
     except OSError as error:
         raise _not_logged_in(f"gh failed to start: {type(error).__name__}") from error
     if not _result_ok(result):
-        tail = _output_tail(result) or f"gh auth token exited with {result.exit_code}"
+        tail = _stderr_tail(result) or f"gh auth token exited with {result.exit_code}"
         raise _not_logged_in(tail)
     token = result.stdout.strip()
     if not token:
@@ -145,7 +162,7 @@ async def _send(
     **kwargs: Any,
 ) -> httpx.Response:
     try:
-        return await client.request(method, url, **kwargs)
+        return await client.request(method, url, **kwargs)  # outbound: release.publish
     except httpx.RequestError as error:
         technical = f"{type(error).__name__}: {error}"[:BODY_FRAGMENT_LIMIT]
         raise CodeError(
@@ -287,7 +304,7 @@ async def _delete_draft_quietly(
 ) -> None:
     """Лучшее усилие: убирает черновик после сбоя, исходную ошибку не подменяет."""
     with contextlib.suppress(Exception, asyncio.CancelledError):
-        await client.delete(
+        await client.delete(  # outbound: release.publish
             f"{api_url}/repos/{repository}/releases/{release_id}",
             headers=headers,
         )
@@ -328,6 +345,7 @@ async def _publish_with_client(
     else:
         _raise_for_status(existing_response, "get_release")
         existing = None  # pragma: no cover - _raise_for_status всегда бросает
+    old_id: str | None = None
     if existing is not None and not bool(existing.get("draft", False)):
         if not replace:
             raise CodeError(
@@ -338,10 +356,10 @@ async def _publish_with_client(
                 )
             )
         old_id = _release_id(existing, "get_release", existing_response)
-        await _delete_release(client, headers, api_url, repository, old_id)
-        await ctx.log(f"deleted existing release {old_id} for tag {tag}")
     if ctx.cancel.is_set():
         raise SbxError("sbx.cancelled")
+    # Черновик с существующим тегом GitHub допускает: старый релиз удаляется
+    # только после того, как все ресурсы загружены в новый черновик.
     draft_response = await _send(
         client,
         "POST",
@@ -353,9 +371,9 @@ async def _publish_with_client(
     _raise_for_status(draft_response, "create_release")
     draft = _json_object(draft_response, "create_release")
     draft_id = _release_id(draft, "create_release", draft_response)
-    html_url = str(draft.get("html_url") or "")
     await ctx.log(f"created draft release {draft_id} for {repository} at {tag}")
     _notify(on_stage, "release", "done")
+    old_deleted = False
     try:
         _notify(on_stage, "upload", "start")
         for asset in assets:
@@ -366,6 +384,10 @@ async def _publish_with_client(
         _notify(on_stage, "upload", "done")
         if ctx.cancel.is_set():
             raise SbxError("sbx.cancelled")
+        if old_id is not None:
+            await _delete_release(client, headers, api_url, repository, old_id)
+            old_deleted = True
+            await ctx.log(f"deleted existing release {old_id} for tag {tag}")
         _notify(on_stage, "publish", "start")
         publish_response = await _send(
             client,
@@ -377,10 +399,19 @@ async def _publish_with_client(
         )
         _raise_for_status(publish_response, "publish_release")
         published = _json_object(publish_response, "publish_release")
-        if not html_url:
-            html_url = str(published.get("html_url") or "")
+        # Ссылка из ответа публикации: у черновика она `untagged-…`.
+        html_url = str(published.get("html_url") or "") or str(draft.get("html_url") or "")
         _notify(on_stage, "publish", "done")
     except BaseException:
+        if old_deleted:
+            # Старый релиз уже удалён: черновик с загруженными ресурсами оставляем,
+            # чтобы не потерять и его; исходная ошибка пробрасывается как есть.
+            await ctx.log(
+                f"publish failed after deleting release {old_id}; "
+                f"draft release {draft_id} with uploaded assets was left",
+                level=LogLevel.WARNING,
+            )
+            raise
         await _delete_draft_quietly(client, headers, api_url, repository, draft_id)
         raise
     return html_url
@@ -404,7 +435,9 @@ async def publish_release(
     """Публикует релиз GitHub: черновик → ресурсы потоком → публикация; возвращает html_url.
 
     Без переданного `client` клиент создаётся общим `platform/http.py::create_client`.
-    При ошибке после создания черновика черновик удаляется лучшим усилием.
+    При замене (`replace=True`) старый релиз удаляется после загрузки ресурсов в
+    черновик и до публикации. При ошибке до удаления старого черновик удаляется
+    лучшим усилием; после удаления старого черновик с ресурсами оставляется.
     """
     if client is None:
         async with create_client() as owned:  # outbound: release.publish

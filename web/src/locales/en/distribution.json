@@ -85,6 +85,7 @@
     "publishOverwrite": "Overwrite release",
     "publishReplaceTitle": "Overwrite release",
     "publishReplaceDescription": "A release with tag {{tag}} already exists. Type the tag again to overwrite it.",
+    "publishReplaceDelete": "The existing release with tag {{tag}} will be deleted together with all its assets, then a new release will be created.",
     "publishReplaceLabel": "Tag for confirmation",
     "publishReplaceHint": "Type {{tag}} to overwrite the release.",
     "publishReplaceConfirm": "Overwrite and publish",
