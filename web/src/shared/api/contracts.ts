@@ -599,6 +599,88 @@ export interface StoreDocument {
   file?: StoreFile
 }
 
+/** Выпуск в каталоге хранилища (GET /stores/{id}/catalog, FR-REG-05) */
+export interface CatalogItem {
+  image: string
+  version: string
+  title: string | null
+  size: number | null
+  createdAt: string | null
+  digest: string | null
+  reference: string
+  /** Шаблон этого выпуска уже есть на этой машине */
+  present: boolean
+  /** Есть локальная запись о публикации выпуска */
+  published: boolean
+}
+
+/** Каталог хранилища: выпуски и момент проверки */
+export interface StoreCatalog {
+  store: string
+  checkedAt: string
+  items: CatalogItem[]
+}
+
+/** Тело POST /stores/{id}/fetch: импорт выпуска (FR-REG-07) */
+export interface StoreFetchBody {
+  image: string
+  version: string
+}
+
+/** Тело POST /stores/{id}/publish: публикация выпуска (FR-REG-06) */
+export interface StorePublishBody {
+  image: string
+  version?: string
+  replace?: boolean
+  confirmedTag?: string
+}
+
+/** Паспорт выпуска в реестре или файловом хранилище (11.5.2) */
+export interface ReleasePassport {
+  schema: number
+  image: string
+  version: string
+  title: string
+  agentKind: string
+  agentRelease: string | null
+  serverPort: number | null
+  networkAllow: string[]
+  env: string[]
+  provider: string | null
+  certificates: string[]
+  sbxVersion: string | null
+  librarySchema: number | null
+  createdAt: string | null
+  size: number | null
+  sha256: string | null
+}
+
+/** Предпросмотр публикации: что уйдёт в выпуск (FR-REG-12) */
+export interface StorePublishPreview {
+  store: string
+  storeTitle: string | null
+  image: string
+  version: string
+  title: string
+  anonymous: boolean
+  passport: ReleasePassport
+}
+
+/** Состояние публикации выпуска (GET /publications, FR-REG-09) */
+export interface PublicationView {
+  store: string
+  storeTitle: string | null
+  image: string
+  version: string
+  title: string | null
+  reference: string
+  digest: string | null
+  size: number | null
+  publishedAt: string
+  /** Образ изменён после публикации */
+  stale: boolean
+}
+
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 
 export type LogStream = 'stdout' | 'stderr' | 'core'

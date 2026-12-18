@@ -120,6 +120,16 @@ describe('createMockStoresApi', () => {
     const calls: Array<() => Promise<unknown>> = [
       () => stores.saveStore('corp-nexus', DOCUMENT, 'h1'),
       () => stores.deleteStore('corp-nexus'),
+      () =>
+        stores.fetchFromStore('corp-nexus', {
+          image: 'dotnet10',
+          version: '0.9.0',
+        }),
+      () =>
+        stores.publishToStore('corp-nexus', {
+          image: 'dotnet10',
+          version: '1.0.0',
+        }),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -129,6 +139,221 @@ describe('createMockStoresApi', () => {
           error.body.code === 'sbx.demo_no_record',
       )
     }
+  })
+
+  it('каталог демо-хранилищ: выпуски с наличием и публикацией', async () => {
+    const stores = createMockStoresApi()
+
+    const nexus = await stores.catalog('corp-nexus')
+    expect(nexus.store).toBe('corp-nexus')
+    expect(nexus.items.map((item) => `${item.image}:${item.version}`)).toEqual([
+      'dotnet10:1.0.0',
+      'dotnet10:0.9.0',
+      'corp-oc:1.0.0',
+    ])
+    expect(nexus.items[0]).toMatchObject({
+      image: 'dotnet10',
+      version: '1.0.0',
+      title: '.NET 10 SDK + OpenCode',
+      present: true,
+      published: true,
+      reference: 'nexus.corp.local:8443/sbx/dotnet10:1.0.0',
+    })
+    expect(nexus.items[0]?.digest).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect(nexus.items[1]).toMatchObject({ present: false, published: false })
+    expect(nexus.items[2]).toMatchObject({ image: 'corp-oc', present: false })
+
+    const backup = await stores.catalog('backup-tars')
+    expect(
+      backup.items.find((item) => item.image === 'opencode')?.present,
+    ).toBe(true)
+    expect(backup.items.find((item) => item.image === 'legacy')?.present).toBe(
+      false,
+    )
+
+    await expect(stores.catalog('missing')).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'store.not_found',
+    )
+  })
+
+  it('предпросмотр паспорта: состав, анонимность и неизвестный образ', async () => {
+    const stores = createMockStoresApi()
+
+    const preview = await stores.publishPreview('corp-nexus', 'dotnet10')
+    expect(preview).toMatchObject({
+      store: 'corp-nexus',
+      storeTitle: 'Корпоративный Nexus',
+      image: 'dotnet10',
+      version: '1.0.0',
+      title: '.NET 10 SDK + OpenCode',
+      anonymous: false,
+    })
+    expect(preview.passport).toMatchObject({
+      schema: 1,
+      image: 'dotnet10',
+      version: '1.0.0',
+      agentKind: 'opencode',
+      agentRelease: '2.5.0',
+      serverPort: 4096,
+      env: ['DOTNET_CLI_TELEMETRY_OPTOUT'],
+      provider: 'zai',
+      certificates: [],
+    })
+    expect(preview.passport.networkAllow).toContain('api.nuget.org')
+
+    const anonymous = await stores.publishPreview('backup-tars', 'opencode')
+    expect(anonymous.anonymous).toBe(true)
+    expect(anonymous.passport.provider).toBeNull()
+
+    await expect(
+      stores.publishPreview('corp-nexus', 'missing'),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'render.image_not_found',
+    )
+  })
+
+  it('состояние публикаций: фильтры по образу и хранилищу, отметка устаревшей', async () => {
+    const stores = createMockStoresApi()
+
+    const all = await stores.publications()
+    expect(all.length).toBe(9)
+    const dotnet = await stores.publications('dotnet10')
+    expect(dotnet.length).toBeGreaterThan(0)
+    expect(dotnet.every((item) => item.image === 'dotnet10')).toBe(true)
+    const corp = await stores.publications(undefined, 'corp-nexus')
+    expect(corp).toHaveLength(3)
+    expect(
+      corp.every((item) => item.storeTitle === 'Корпоративный Nexus'),
+    ).toBe(true)
+    const opencode = await stores.publications('opencode', 'backup-tars')
+    expect(opencode).toHaveLength(1)
+    expect(opencode[0]).toMatchObject({
+      storeTitle: 'Резервные тары',
+      stale: true,
+      version: '0.1.0',
+    })
+  })
+
+  it('редактируемая заглушка: импорт и публикация меняют каталог и публикации', async () => {
+    const stores = createMockStoresApi({ interactive: true })
+
+    const fetched = await stores.fetchFromStore('corp-nexus', {
+      image: 'dotnet10',
+      version: '0.9.0',
+    })
+    expect(fetched.type).toBe('store.fetch')
+    expect(fetched.steps?.map((step) => step.id)).toEqual([
+      'download',
+      'verify',
+      'load',
+      'image',
+    ])
+    expect(
+      (await stores.catalog('corp-nexus')).items.find(
+        (item) => item.version === '0.9.0',
+      )?.present,
+    ).toBe(true)
+
+    await expect(
+      stores.fetchFromStore('corp-nexus', {
+        image: 'dotnet10',
+        version: '0.9.0',
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.body.code === 'store.already_present',
+    )
+    await expect(
+      stores.fetchFromStore('corp-nexus', {
+        image: 'dotnet10',
+        version: '9.9.9',
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'store.release_not_found',
+    )
+
+    await expect(
+      stores.publishToStore('corp-nexus', {
+        image: 'dotnet10',
+        version: '1.0.0',
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.body.code === 'store.tag_exists' &&
+        error.body.params?.version === '1.0.0',
+    )
+    await expect(
+      stores.publishToStore('corp-nexus', {
+        image: 'dotnet10',
+        version: '1.0.0',
+        replace: true,
+      }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 400 &&
+        error.body.code === 'store.replace_unconfirmed',
+    )
+
+    const published = await stores.publishToStore('corp-nexus', {
+      image: 'dotnet10',
+      version: '1.1.0',
+    })
+    expect(published.type).toBe('store.publish')
+    expect(published.steps?.map((step) => step.id)).toEqual([
+      'prepare',
+      'passport',
+      'upload',
+      'verify',
+      'record',
+    ])
+    expect(published.progress?.unit).toBe('bytes')
+    const catalogAfter = await stores.catalog('corp-nexus')
+    expect(
+      catalogAfter.items.find((item) => item.version === '1.1.0'),
+    ).toMatchObject({
+      image: 'dotnet10',
+      title: '.NET 10 SDK + OpenCode',
+      present: true,
+      published: true,
+    })
+    expect(
+      (await stores.publications('dotnet10', 'corp-nexus')).find(
+        (item) => item.version === '1.1.0',
+      ),
+    ).toMatchObject({ stale: false, storeTitle: 'Корпоративный Nexus' })
+
+    const replaced = await stores.publishToStore('corp-nexus', {
+      image: 'dotnet10',
+      version: '1.0.0',
+      replace: true,
+      confirmedTag: '1.0.0',
+    })
+    expect(replaced.type).toBe('store.publish')
+
+    stores.markImageStale('dotnet10')
+    expect(
+      (await stores.publications('dotnet10')).every((item) => item.stale),
+    ).toBe(true)
+
+    await stores.deleteStore('backup-tars')
+    expect(await stores.publications(undefined, 'backup-tars')).toHaveLength(0)
+    await expect(stores.catalog('backup-tars')).rejects.toSatisfy(
+      (error: unknown) => error instanceof ApiError && error.status === 404,
+    )
   })
 
   it('редактируемая заглушка сохраняет, создаёт, удаляет и проверяет основу', async () => {
@@ -241,7 +466,45 @@ describe('createHttpStoresApi', () => {
     const client = {
       GET: async (path: string, init?: Call['init']): Promise<CallResult> => {
         calls.push({ method: 'GET', path, init })
-        const data = path === '/api/v1/stores' ? [] : envelope
+        const data =
+          path === '/api/v1/stores'
+            ? []
+            : path === '/api/v1/stores/{store_id}/catalog'
+              ? {
+                  store: 'corp-nexus',
+                  checkedAt: '2026-12-16T10:00:00.000Z',
+                  items: [],
+                }
+              : path === '/api/v1/stores/{store_id}/publish-preview'
+                ? {
+                    store: 'corp-nexus',
+                    storeTitle: 'Корпоративный Nexus',
+                    image: 'dotnet10',
+                    version: '1.0.0',
+                    title: '.NET 10 SDK + OpenCode',
+                    anonymous: false,
+                    passport: {
+                      schema: 1,
+                      image: 'dotnet10',
+                      version: '1.0.0',
+                      title: '.NET 10 SDK + OpenCode',
+                      agentKind: 'opencode',
+                      agentRelease: '2.5.0',
+                      serverPort: 4096,
+                      networkAllow: [],
+                      env: [],
+                      provider: null,
+                      certificates: [],
+                      sbxVersion: 'v0.56.0',
+                      librarySchema: 1,
+                      createdAt: null,
+                      size: null,
+                      sha256: null,
+                    },
+                  }
+                : path === '/api/v1/publications'
+                  ? []
+                  : envelope
         return { data, response: new Response() }
       },
       PUT: async (path: string, init?: Call['init']): Promise<CallResult> => {
@@ -329,5 +592,74 @@ describe('createHttpStoresApi', () => {
     expect(
       JSON.stringify(calls[0]?.init?.body as Record<string, unknown>),
     ).not.toContain('secret')
+  })
+
+  it('каталог, импорт, публикация, предпросмотр и публикации — новые маршруты', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const stores = createHttpStoresApi({ client, unwrap })
+
+    const catalog = await stores.catalog('corp-nexus')
+    expect(catalog.store).toBe('corp-nexus')
+    await stores.fetchFromStore('corp-nexus', {
+      image: 'dotnet10',
+      version: '0.9.0',
+    })
+    await stores.publishToStore('corp-nexus', {
+      image: 'dotnet10',
+      version: '1.0.0',
+    })
+    await stores.publishToStore('corp-nexus', {
+      image: 'dotnet10',
+      version: '1.0.0',
+      replace: true,
+      confirmedTag: '1.0.0',
+    })
+    const preview = await stores.publishPreview('corp-nexus', 'dotnet10')
+    expect(preview.version).toBe('1.0.0')
+    await stores.publishPreview('corp-nexus', 'dotnet10', '1.0.0')
+    await stores.publications()
+    await stores.publications('dotnet10', 'corp-nexus')
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /api/v1/stores/{store_id}/catalog',
+      'POST /api/v1/stores/{store_id}/fetch',
+      'POST /api/v1/stores/{store_id}/publish',
+      'POST /api/v1/stores/{store_id}/publish',
+      'GET /api/v1/stores/{store_id}/publish-preview',
+      'GET /api/v1/stores/{store_id}/publish-preview',
+      'GET /api/v1/publications',
+      'GET /api/v1/publications',
+    ])
+    expect(calls[0]?.init?.params).toEqual({ path: { store_id: 'corp-nexus' } })
+    expect(calls[1]?.init?.params).toEqual({ path: { store_id: 'corp-nexus' } })
+    expect(calls[1]?.init?.body).toEqual({
+      image: 'dotnet10',
+      version: '0.9.0',
+    })
+    expect(calls[2]?.init?.body).toEqual({
+      image: 'dotnet10',
+      version: '1.0.0',
+    })
+    expect(calls[3]?.init?.body).toEqual({
+      image: 'dotnet10',
+      version: '1.0.0',
+      replace: true,
+      confirmedTag: '1.0.0',
+    })
+    expect(calls[4]?.init?.params).toEqual({
+      path: { store_id: 'corp-nexus' },
+      query: { image: 'dotnet10' },
+    })
+    expect(calls[5]?.init?.params).toEqual({
+      path: { store_id: 'corp-nexus' },
+      query: { image: 'dotnet10', version: '1.0.0' },
+    })
+    expect(calls[6]?.init?.params).toEqual({ query: {} })
+    expect(calls[7]?.init?.params).toEqual({
+      query: { image: 'dotnet10', store: 'corp-nexus' },
+    })
+    for (const call of calls) {
+      expect(call.init?.credentials).toBe('same-origin')
+    }
   })
 })

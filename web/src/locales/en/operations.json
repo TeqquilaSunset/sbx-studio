@@ -85,7 +85,8 @@
     "library": "Library",
     "sandbox": "Sandbox",
     "policy": "Policy",
-    "settings": "Settings"
+    "settings": "Settings",
+    "store": "Store"
   },
   "op.cancelled": "Operation cancelled",
   "op.failed": "Operation failed: an internal core error",
@@ -309,8 +310,19 @@
   "step.skills.remove": "Removing the skill",
   "step.skills.verify": "Verifying the skills list",
   "op.store.check": "Checking the store connection",
+  "op.store.fetch": "Importing a release from the store",
+  "op.store.publish": "Publishing a release to the store",
   "step.store.check.dns": "Checking the store host name",
   "step.store.check.tls": "Checking the store TLS",
   "step.store.check.auth": "Checking store authorization",
-  "step.store.check.catalog": "Checking the store catalog"
+  "step.store.check.catalog": "Checking the store catalog",
+  "step.store.fetch.download": "Downloading the release",
+  "step.store.fetch.verify": "Verifying the checksum and passport",
+  "step.store.fetch.load": "Loading the template",
+  "step.store.fetch.image": "Writing the image to the library",
+  "step.store.publish.prepare": "Preparing the release",
+  "step.store.publish.passport": "Building the passport",
+  "step.store.publish.upload": "Uploading blobs",
+  "step.store.publish.verify": "Verifying the digest",
+  "step.store.publish.record": "Recording the publication"
 }

@@ -20,6 +20,13 @@ export interface MockOperationFailure {
   error: ErrorBody
 }
 
+export interface MockOperationProgressSpec {
+  /** Всего единиц передачи (байт): прогресс растёт по мере выполнения шагов */
+  total: number
+  unit: string
+  rate?: number | null
+}
+
 export interface MockOperationSpec {
   type: string
   title: { code: string; params?: Params }
@@ -29,6 +36,10 @@ export interface MockOperationSpec {
   failure?: MockOperationFailure
   /** Пауза между шагами, мс */
   delayMs?: number
+  /** Прогресс передачи по байтам: заглушка обновляет done по шагам */
+  progress?: MockOperationProgressSpec
+  /** Операцию можно отменить (кнопка отмены в интерфейсе) */
+  cancellable?: boolean
 }
 
 export type MockOperationRunner = (spec: MockOperationSpec) => Operation
@@ -62,8 +73,15 @@ export function immediateMockOperation(spec: MockOperationSpec): Operation {
     startedAt: now,
     finishedAt: now,
     steps,
-    progress: null,
-    cancellable: false,
+    progress: spec.progress
+      ? {
+          done: spec.progress.total,
+          total: spec.progress.total,
+          unit: spec.progress.unit,
+          rate: spec.progress.rate ?? null,
+        }
+      : null,
+    cancellable: spec.cancellable ?? false,
     logSize: 0,
     logLines: 0,
     error: spec.failure?.error ?? null,

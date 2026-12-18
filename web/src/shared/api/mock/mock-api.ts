@@ -540,8 +540,15 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       startedAt: now,
       finishedAt: null,
       steps,
-      progress: null,
-      cancellable: false,
+      progress: spec.progress
+        ? {
+            done: 0,
+            total: spec.progress.total,
+            unit: spec.progress.unit,
+            rate: spec.progress.rate ?? null,
+          }
+        : null,
+      cancellable: spec.cancellable ?? false,
       logSize: 0,
       logLines: 0,
       error: null,
@@ -563,7 +570,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     let index = 0
     const advance = () => {
       const current = store.get(id)?.op
-      if (!current) return
+      if (!current || current.status !== 'running') return
       const next = cloneOp(current)
       const step = next.steps?.[index]
       const specStep: MockOperationStepSpec | undefined = spec.steps[index]
@@ -580,9 +587,28 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       }
       step.status = specStep.status ?? 'succeeded'
       step.detail = specStep.detail ?? {}
+      if (spec.progress) {
+        const doneSteps = index + 1
+        next.progress = {
+          done: Math.round(
+            (spec.progress.total * doneSteps) / spec.steps.length,
+          ),
+          total: spec.progress.total,
+          unit: spec.progress.unit,
+          rate: spec.progress.rate ?? null,
+        }
+      }
       if (index + 1 >= spec.steps.length) {
         next.status = 'succeeded'
         next.finishedAt = step.finishedAt
+        if (spec.progress) {
+          next.progress = {
+            done: spec.progress.total,
+            total: spec.progress.total,
+            unit: spec.progress.unit,
+            rate: spec.progress.rate ?? null,
+          }
+        }
         emit(next)
         return
       }
@@ -1448,7 +1474,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     },
 
     async saveFileSource(body: SourcePutRequest): Promise<SourceFile> {
-      return (await world()).mockSaveFileSource(body)
+      const saved = await (await world()).mockSaveFileSource(body)
+      const imageMatch = /^images\/([\w-]+)\.yaml$/.exec(body.path)
+      if (imageMatch?.[1] !== undefined) {
+        storesMock.markImageStale(imageMatch[1])
+      }
+      return saved
     },
 
     async validateLibrary(): Promise<ValidateOut> {
@@ -1513,11 +1544,15 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     },
 
     async saveImage(id, document, baseHash) {
-      return (await world()).mockSaveImage(
+      const saved = await (
+        await world()
+      ).mockSaveImage(
         id,
         document as Parameters<WorldModule['mockSaveImage']>[1],
         baseHash,
       )
+      storesMock.markImageStale(id)
+      return saved
     },
 
     async submitImageValidate(id: string) {
