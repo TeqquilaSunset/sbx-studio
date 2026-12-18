@@ -48,8 +48,7 @@ from sbx_studio.distribution.passport import (
     write_passport,
 )
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image, LibraryManifest
-from sbx_studio.library.service import Library, LibraryService
-from sbx_studio.network.hosts import effective_hosts
+from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
 from sbx_studio.pipeline.models import (
@@ -60,7 +59,7 @@ from sbx_studio.pipeline.models import (
     TemplateView,
 )
 from sbx_studio.platform.processes import ProcessRunner
-from sbx_studio.render.ports import GroupSource, ProviderSource
+from sbx_studio.registry.release import network_allow_for_image
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
@@ -533,7 +532,7 @@ class DistributionService:
             agent_kind=image.agent.kind,
             agent_release=image.agent.release,
             server_port=image.server.port,
-            network_allow=self._network_allow(bound, image),
+            network_allow=network_allow_for_image(bound, image),
             env=sorted(image.env),
             provider=image.provider,
             certificates=list(image.certificates),
@@ -577,23 +576,6 @@ class DistributionService:
                 continue
             infos.append((summary.name, info))
         return infos
-
-    def _network_allow(self, bound: Library, image: Image) -> list[str]:
-        """Разрешённые хосты образа тем же сборщиком, что у `GET /images/{id}/hosts`."""
-        group_ids = list(image.network.groups)
-        provider: ProviderSource | None = None
-        if image.provider:
-            provider_model = bound.read_document("provider", image.provider).model
-            provider = ProviderSource(image.provider, provider_model)
-            for group_id in provider_model.network.groups:
-                if group_id not in group_ids:
-                    group_ids.append(group_id)
-        groups = [
-            GroupSource(group_id, bound.read_document("group", group_id).model)
-            for group_id in group_ids
-        ]
-        hosts = effective_hosts(image, groups, provider=provider)
-        return sorted(entry.host for entry in hosts)
 
 
 def _image_not_found(name: str) -> CodeError:
