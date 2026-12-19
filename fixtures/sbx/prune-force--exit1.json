@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "prune",
+    "--force"
+  ],
+  "exitCode": 1,
+  "durationMs": 3800,
+  "stdout": "",
+  "stderr": "error: prune failed: sandbox sbx-kit-builder is currently in use\n",
+  "recordedAt": "2026-12-19T06:44:27Z",
+  "redactions": []
+}

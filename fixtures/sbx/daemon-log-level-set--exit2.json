@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "daemon",
+    "log-level",
+    "set",
+    "general",
+    "silly"
+  ],
+  "exitCode": 2,
+  "durationMs": 180,
+  "stdout": "",
+  "stderr": "error: invalid log level \"silly\": expected one of debug, info, warn, error\n",
+  "recordedAt": "2026-12-19T06:44:29Z",
+  "redactions": []
+}

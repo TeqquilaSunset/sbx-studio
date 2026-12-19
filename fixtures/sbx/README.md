@@ -61,3 +61,10 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `kit-validate.json` | `kit validate ./definitely-missing-kit --offline` | ошибка: пути не существует, код 1 (записан запасной исход — валидация существующего кита v3 запускает сборку) |
 | `inspect-demo-tls.json` | `inspect demo-tls --format json` | синтетическая карточка работающей демо-песочницы для сквозного сценария проверки TLS (T-2.7.18); структура повторяет `inspect.json` |
 | `volume-ls.json` | `volume ls --format json` | JSON: массив томов (два тома песочницы `dotnet10`); запись составлена по справке 7.x, сверить с настоящим выводом после входа в Docker |
+| `df.json` | `df --format json` | JSON: сводки по типам (`summaries`), образы, контейнеры, тома; у части измерений `null` (записано 19.12.2026, sbx 0.57.0) |
+| `prune-dry-run.json` | `prune --dry-run --format json` | JSON: `would_remove` (две остановленные песочницы) и пустой `skipped_unknown_stop` |
+| `prune-force.json` | `prune --force` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — текст вывода составлен по виду сухой прогонки |
+| `prune-force--exit1.json` | `prune --force` | синтетическая запись неудачи (занятая песочница); команда меняет состояние `sbx`, вживую не записывалась |
+| `daemon-log-level.json` | `daemon log-level` | текст: таблица `CATEGORY LEVEL` (`general`/`proxy` — `info`); машинного флага у команды нет |
+| `daemon-log-level-set.json` | `daemon log-level set general info` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась |
+| `daemon-log-level-set--exit2.json` | `daemon log-level set general silly` | синтетическая запись неудачи (неизвестный уровень); команда меняет состояние `sbx`, вживую не записывалась |

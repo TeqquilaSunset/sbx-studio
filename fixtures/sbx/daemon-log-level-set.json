@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "daemon",
+    "log-level",
+    "set",
+    "general",
+    "info"
+  ],
+  "exitCode": 0,
+  "durationMs": 320,
+  "stdout": "Set log level of general to info\n",
+  "stderr": "",
+  "recordedAt": "2026-12-19T06:44:28Z",
+  "redactions": []
+}
