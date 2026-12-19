@@ -222,6 +222,8 @@ export type { PipelineApi } from './domains/pipeline'
 export type { ProfilesApi } from './domains/profiles'
 export type { ProvidersApi } from './domains/providers'
 export type { SandboxesApi } from './domains/sandboxes'
+// --- пакет 3.6: настройки sbx ---
+export type { SbxSettingsApi } from './domains/sbx-settings'
 export type { SecretsApi } from './domains/secrets'
 export type { SkillsApi } from './domains/skills'
 export type { StoresApi } from './domains/stores'

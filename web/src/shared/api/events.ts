@@ -232,6 +232,24 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 queryKey: queryKeys.status,
               })
             }
+            // --- пакет 3.6: настройки sbx ---
+            // Изменение и сброс настройки меняют таблицу настроек и строки
+            // «Доктора» (telemetry, proxy): после завершения операции они
+            // перечитываются, даже если её запустили не с этого экрана
+            if (
+              (operation.type === 'settings.apply' ||
+                operation.type === 'settings.unset') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['sbx-settings'],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['diagnostics'],
+              })
+            }
             // --- пакет 3.6: обслуживание ---
             // Выход, обновление и сброс меняют то, что живёт в sbx: после
             // завершения открытые экраны перечитывают свои запросы, даже

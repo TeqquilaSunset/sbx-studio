@@ -1,0 +1,232 @@
+// Сквозной сценарий «Настройки sbx» (T-3.6.9…T-3.6.11, FR-SET-01…05, SC-22)
+// на режиме-заглушке: экран вместо заглушки, карточки частых настроек и
+// таблица с фильтрами, изменение настройки (bool и строка прокси) до успеха,
+// сброс переопределения, проверка пути к реестру, демо-режим только для
+// чтения и состояние «демон не работает» с запуском демона.
+// Действия меняют состояние заглушки — редактируемый сценарий e2e
+// (window.sbxMockEnvironment = 'editable').
+
+import { expect, test, type Page } from '@playwright/test'
+
+// NFR-L10N-01: язык интерфейса по умолчанию — язык ОС; здесь — русский.
+test.use({ locale: 'ru-RU' })
+
+async function openEditable(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    ;(window as unknown as { sbxMockEnvironment?: string }).sbxMockEnvironment =
+      'editable'
+  })
+  await page.goto('/settings/sbx')
+}
+
+test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
+  test('экран вместо заглушки: заголовок, карточки и таблица', async ({
+    page,
+  }) => {
+    await openEditable(page)
+
+    await expect(
+      page.getByRole('heading', { name: 'Настройки sbx' }),
+    ).toBeVisible()
+
+    // Карточки частых настроек в порядке ответа
+    await expect(page.getByText('Частые настройки')).toBeVisible()
+    await expect(page.getByTestId('sbx-card-proxy')).toBeVisible()
+    await expect(page.getByTestId('sbx-card-telemetry')).toBeVisible()
+    await expect(page.getByTestId('sbx-card-kit_sources')).toBeVisible()
+
+    // Таблица с фильтром и проверкой пути к реестру
+    await expect(
+      page.getByRole('region', { name: 'Все настройки' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Проверить путь к реестру' }),
+    ).toBeVisible()
+    // Маскированное значение показывается маской
+    await expect(
+      page.getByRole('cell', { name: /••••••@corp-proxy\.local/ }),
+    ).toBeVisible()
+  })
+
+  test('фильтр по тексту; заблокированная настройка без правки', async ({
+    page,
+  }) => {
+    await openEditable(page)
+
+    const table = page.getByRole('region', { name: 'Все настройки' })
+    await expect(
+      table.getByRole('row', { name: /telemetry\.disabled/ }),
+    ).toBeVisible()
+    await expect(
+      table.getByRole('row', { name: /builder\.parallel_jobs/ }),
+    ).toBeVisible()
+
+    // Заблокированная источником env строка: «Изменить» выключено с пояснением
+    const lockedRow = table.getByRole('row', { name: /sandbox\.image/ })
+    await expect(
+      lockedRow.getByRole('button', { name: 'Изменить' }),
+    ).toBeDisabled()
+
+    await page
+      .getByPlaceholder('Ключ или часть описания')
+      .fill('builder.parallel')
+    await expect(
+      table.getByRole('row', { name: /telemetry\.disabled/ }),
+    ).toHaveCount(0)
+    await expect(
+      table.getByRole('row', { name: /builder\.parallel_jobs/ }),
+    ).toBeVisible()
+  })
+
+  test('изменение bool: операция до успеха, переключатель карточки и баннер перезапуска', async ({
+    page,
+  }) => {
+    await openEditable(page)
+
+    const table = page.getByRole('region', { name: 'Все настройки' })
+    await table
+      .getByRole('row', { name: /daemon\.metrics/ })
+      .getByRole('button', { name: 'Изменить' })
+      .click()
+
+    const dialog = page.getByTestId('sbx-edit-dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('switch').click()
+    // Кнопки диалога — в футере, вне блока содержимого
+    await page.getByRole('button', { name: 'Сохранить' }).click()
+
+    // Ход операции на месте и итог
+    await expect(
+      page.getByText('Настройка daemon.metrics изменена'),
+    ).toBeVisible({ timeout: 10_000 })
+
+    // Настройка требует перезапуска демона — баннер с кнопкой
+    await expect(page.getByText('Требуется перезапуск демона')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Перезапустить демон' }),
+    ).toBeVisible()
+  })
+
+  test('изменение прокси из таблицы: предупреждения об открытом хранении и маске', async ({
+    page,
+  }) => {
+    await openEditable(page)
+
+    const table = page.getByRole('region', { name: 'Все настройки' })
+    await table
+      .getByRole('row', { name: /corp-proxy\.local/ })
+      .getByRole('button', { name: 'Изменить' })
+      .click()
+
+    const dialog = page.getByTestId('sbx-edit-dialog')
+    // Предупреждение о хранении адреса на диске в открытом виде
+    await expect(
+      dialog.getByText(
+        /sbx хранит значение этой настройки на диске в открытом виде/,
+      ),
+    ).toBeVisible()
+
+    const field = dialog.getByLabel('Значение')
+    await field.fill('http://new-user:pw-secret@other-proxy.local:3128')
+    // Учётные данные в новом значении — предупреждение о маске в таблице
+    await expect(
+      dialog.getByText(/в таблице значение будет показано маской/),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Сохранить' }).click()
+
+    // После операции значение в таблице — с маской
+    await expect(page.getByText('Настройка proxy изменена')).toBeVisible({
+      timeout: 10_000,
+    })
+    await expect(
+      table.getByRole('cell', {
+        name: 'http://new-user:••••••@other-proxy.local:3128',
+      }),
+    ).toBeVisible()
+  })
+
+  test('сброс переопределения с подтверждением', async ({ page }) => {
+    await openEditable(page)
+
+    const table = page.getByRole('region', { name: 'Все настройки' })
+    await table
+      .getByRole('row', { name: /builder\.parallel_jobs/ })
+      .getByRole('button', { name: 'Сбросить' })
+      .click()
+
+    const dialog = page.getByRole('dialog', {
+      name: 'Сбросить настройку builder.parallel_jobs?',
+    })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Сбросить' }).click()
+
+    await expect(
+      page.getByText('Настройка builder.parallel_jobs сброшена'),
+    ).toBeVisible({ timeout: 10_000 })
+  })
+
+  test('проверка пути к реестру: путь здоров, реестр ответил 401', async ({
+    page,
+  }) => {
+    await openEditable(page)
+
+    await page.getByRole('button', { name: 'Проверить путь к реестру' }).click()
+    const result = page.getByTestId('sbx-registry-result')
+    await expect(
+      result.getByText('Путь здоров: реестр ответил 401'),
+    ).toBeVisible()
+    await expect(result.getByText('Код ответа: 401')).toBeVisible()
+    await expect(result.getByText(/Время проверки: \d+ мс/)).toBeVisible()
+  })
+
+  test('демон не работает: баннер с «Запустить демон», таблица скрыта, после запуска — таблица', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      ;(
+        window as unknown as { sbxMockEnvironment?: string }
+      ).sbxMockEnvironment = 'daemon_down'
+    })
+    await page.goto('/settings/sbx')
+
+    const banner = page.locator('[data-environment-notice="daemon_down"]')
+    await expect(banner.getByText('Демон sbx не отвечает')).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Все настройки' }),
+    ).toHaveCount(0)
+
+    await banner.getByRole('button', { name: 'Запустить демон' }).click()
+
+    // После запуска баннер исчезает, таблица загружается
+    await expect(banner).toHaveCount(0, { timeout: 15_000 })
+    await expect(
+      page.getByRole('region', { name: 'Все настройки' }),
+    ).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByRole('row', { name: /telemetry\.disabled/ }),
+    ).toBeVisible()
+  })
+
+  test('демо-режим: только чтение, проверка пути скрыта с пояснением', async ({
+    page,
+  }) => {
+    // Сценарий по умолчанию — демо (demo: true в статусе)
+    await page.goto('/settings/sbx')
+
+    await expect(page.getByText(/Демо-режим: таблицу и карточки/)).toBeVisible()
+    const table = page.getByRole('region', { name: 'Все настройки' })
+    await expect(
+      table
+        .getByRole('row', { name: /telemetry\.disabled/ })
+        .getByRole('button', {
+          name: 'Изменить',
+        }),
+    ).toBeDisabled()
+    await expect(
+      page.getByRole('button', { name: 'Проверить путь к реестру' }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByText(/В демо-режиме сетевые пробы не выполняются/),
+    ).toBeVisible()
+  })
+})
