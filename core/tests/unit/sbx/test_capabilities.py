@@ -203,6 +203,18 @@ class _StubClient:
     ) -> None:
         raise NotImplementedError
 
+    def df(self, *, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
+    def prune(self, *, dry_run: bool, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
+    def daemon_log_level(self, *, on_output: Any = None) -> dict[str, str]:
+        raise NotImplementedError
+
+    def daemon_log_level_set(self, target: str, level: str, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
     def policy_init(self, mode: str, *, on_output: Any = None) -> str:
         raise NotImplementedError
 

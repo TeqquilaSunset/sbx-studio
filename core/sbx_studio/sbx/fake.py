@@ -28,6 +28,7 @@ from sbx_studio.sbx.client import (
 )
 from sbx_studio.sbx.commands.build import BuildFake
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
+from sbx_studio.sbx.commands.maintenance_read import MaintenanceReadFake
 from sbx_studio.sbx.commands.policies import PoliciesFake
 from sbx_studio.sbx.commands.sandboxes import SandboxesFake
 from sbx_studio.sbx.commands.secrets import SecretsFake
@@ -76,6 +77,7 @@ class FakeSbx(
     SetupFake,
     SshFake,
     DiagnosticsFake,
+    MaintenanceReadFake,
     PoliciesFake,
     BuildFake,
     SandboxesFake,
