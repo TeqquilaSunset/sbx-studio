@@ -242,6 +242,7 @@
   "daemon.stop_failed": "The sbx daemon could not be stopped: the command exited with code {{exitCode}}.",
   "daemon.not_ready": "The sbx daemon did not respond within {{timeout}} s — startup may still be in progress; check the state again and retry.",
   "daemon.detach_unsupported": "The installed sbx version cannot start the daemon in the background (--detach).",
+  "daemon.action_unknown": "Unknown sbx daemon action: {{action}}.",
   "cli.kit_format_unsupported.cause": "A v3 kit is not accepted by sbx kit push and sbx kit validate: they work only with v1 and v2 kits with spec.yaml.",
   "cli.kit_format_unsupported.action": "Build and publish the v3 kit via Docker Buildx in “Images → Build”; do not run sbx kit validate for a v3 directory.",
   "cli.kit_builtin_agent_removed.cause": "The kit references the built-in shell agent, which no longer exists: shell ships as a separate kit.",

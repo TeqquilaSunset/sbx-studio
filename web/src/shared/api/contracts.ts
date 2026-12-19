@@ -191,23 +191,11 @@ export interface DaemonLogEventData {
   lines: DaemonLogLine[]
 }
 
-/**
- * Настройки приложения (5.4); имена полей — camelCase. `daemonAutoStart`
- * объявлен руками до регенерации схемы (T-3.6.1, FR-DIA-07): после
- * интеграции ядра строка уходит — поле придёт из `components`.
- */
-export type Settings = components['schemas']['Settings'] & {
-  /** Запускать демон sbx при старте приложения (по умолчанию включено) */
-  daemonAutoStart?: boolean
-}
+/** Настройки приложения (5.4); имена полей — camelCase. */
+export type Settings = components['schemas']['Settings']
 
-/**
- * Частичное обновление настроек: заданные поля применяются, прочие остаются.
- * `daemonAutoStart` — то же примечание, что у `Settings`.
- */
-export type SettingsPatch = components['schemas']['SettingsPatch'] & {
-  daemonAutoStart?: boolean
-}
+/** Частичное обновление настроек: заданные поля применяются, прочие остаются. */
+export type SettingsPatch = components['schemas']['SettingsPatch']
 
 /** Библиотека образов в списке настроек */
 export type LibraryRef = components['schemas']['LibraryRef']

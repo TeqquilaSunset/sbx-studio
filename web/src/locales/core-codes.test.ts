@@ -203,19 +203,10 @@ describe('коды ядра покрыты словарями интерфейс
       'sbx.',
       'demo.',
     ]
-    // Ключи, добавленные заранее под ядро T-3.6.1 (действия над демоном,
-    // FR-DIA-07): ветка ядра ещё не слита, реестр операций не знает типы
-    // system.daemon.start/stop. После слияния ядра записи убрать — коды
-    // появятся в реестре, и проверка «лишних» будет работать как раньше.
-    const preStaged: string[] = [
-      'op.system.daemon.start',
-      'op.system.daemon.stop',
-    ]
     const emitted = new Set([
       ...codes.keys(),
       ...coreHintCodes().keys(),
       ...registeredOperationCodes(),
-      ...preStaged,
     ])
     for (const lang of ['ru', 'en'] as const) {
       const dict = dictionary('operations', lang)

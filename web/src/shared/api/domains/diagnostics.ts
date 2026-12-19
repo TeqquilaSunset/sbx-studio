@@ -35,10 +35,8 @@ export type DiagnosticsGetPath =
   | '/api/v1/system/diagnose'
   | '/api/v1/system/daemon-logs'
 
-export type DiagnosticsPostPath = '/api/v1/system/health/refresh'
-
-/** Маршрут действия над демоном; в схеме появится после интеграции ядра */
-export type DaemonPostPath = '/api/v1/system/daemon'
+export type DiagnosticsPostPath =
+  '/api/v1/system/health/refresh' | '/api/v1/system/daemon'
 
 /** Результат вызова openapi-fetch до сужения типов */
 interface CallResult {
@@ -84,14 +82,6 @@ export function createHttpDiagnosticsApi(
   client: DiagnosticsHttpClient,
   unwrap: UnwrapFn,
 ): DiagnosticsApi {
-  // Маршрут действия над демоном появится в сгенерированной схеме позже
-  // (T-3.6.1): до этого клиент вызывается с ослабленной типизацией пути;
-  // после регенерации обёртка уходит (как в домене хранилищ).
-  const post = client.POST as unknown as (
-    path: string,
-    init?: { body?: unknown },
-  ) => Promise<CallResult>
-
   return {
     async getHealth() {
       return unwrap<EnvironmentHealth>(() =>
@@ -121,7 +111,7 @@ export function createHttpDiagnosticsApi(
 
     async daemonAction(action) {
       return unwrap<Operation>(() =>
-        post('/api/v1/system/daemon', { body: { action } }),
+        client.POST('/api/v1/system/daemon', { body: { action } }),
       )
     },
   }

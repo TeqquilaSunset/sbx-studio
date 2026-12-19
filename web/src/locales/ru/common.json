@@ -242,6 +242,7 @@
   "daemon.stop_failed": "Остановить демона sbx не удалось: команда завершилась с кодом {{exitCode}}.",
   "daemon.not_ready": "Демон sbx не ответил за {{timeout}} с — возможно, запуск ещё продолжается; перепроверьте состояние и повторите действие.",
   "daemon.detach_unsupported": "Установленная версия sbx не умеет запускать демон в фоновом режиме (--detach).",
+  "daemon.action_unknown": "Неизвестное действие над демоном sbx: {{action}}.",
   "cli.kit_format_unsupported.cause": "Кит в формате v3 не принимается командами sbx kit push и sbx kit validate: они работают только с китами v1 и v2 со spec.yaml.",
   "cli.kit_format_unsupported.action": "Соберите и опубликуйте кит v3 через Docker Buildx в «Образы → Собрать»; проверку sbx kit validate для каталога v3 не запускайте.",
   "cli.kit_builtin_agent_removed.cause": "Кит ссылается на встроенного агента shell, которого больше нет: shell поставляется отдельным китом.",
