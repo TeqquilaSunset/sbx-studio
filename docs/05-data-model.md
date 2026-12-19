@@ -265,6 +265,8 @@ volumes:
 
 Схемы JSON команд `sbx` — в `07-sbx-cli-reference.md`, раздел 7.3. Контрактные тесты держат их в `fixtures/sbx/`.
 
+Записи `sbx settings ls --json` и `sbx settings get КЛЮЧ --format json` (`settings-get.json`, `settings-ls.json`): `key`, `value`, `source`, `default`, с 0.57.0 — `type`, `description`, `requires_restart`, `env_var`. Значения с учётными данными (`scheme://user:password@host`) и секреты в JSON-значениях приложение наружу отдаёт только маской `••••••` (`SbxSetting.masked`, 10.51); настоящие значения в данных приложения не хранятся. Выводы `settings set` и `settings unset` в наборе — синтетические: команды меняют состояние `sbx` (таблица в `fixtures/sbx/README.md`).
+
 ## 5.7 Экспорт в `sbxenv.yaml`
 
 | Поле профиля | Поле `sbxenv.yaml` |
