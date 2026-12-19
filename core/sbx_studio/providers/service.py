@@ -2,7 +2,9 @@
 
 ``views()`` собирает описания ``providers/*.yaml`` текущей библиотеки с
 использованием образами и наличием ключа в ``sbx secret ls`` (без клиента
-ключ неизвестен - ``keyPresent: null``). ``sandbox_provider()`` читает
+ключ неизвестен - ``keyPresent: null``). Ключ считается заданным и когда
+хост привязки провайдера - хост встроенного сервиса из каталога и для этого
+сервиса записан сервисный ключ (T-3.8.3). ``sandbox_provider()`` читает
 конфигурацию агента из работающей песочницы, не поднимая остановленную, и
 сопоставляет образ песочницы с шаблоном и образом библиотеки.
 """
@@ -19,8 +21,9 @@ from sbx_studio.ops.models import Operation
 from sbx_studio.providers.models import ProviderModelView, ProviderView, SandboxProvider
 from sbx_studio.sandboxes.image import library_images, matching_library_images
 from sbx_studio.sbx.client import SbxApi
-from sbx_studio.sbx.models import SandboxInfo, TemplateImage
+from sbx_studio.sbx.models import SandboxInfo, SecretsList, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
+from sbx_studio.sbx.service_catalog import find_service_by_host
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
 
@@ -70,6 +73,32 @@ def parse_agent_config(text: str) -> tuple[str | None, bool]:
         if name:
             return name, False
     return None, False
+
+
+def provider_key_present(model: Provider, secrets: SecretsList | None) -> bool | None:
+    """Есть ли ключ у провайдера: переменная или сервисный ключ на хосте привязки.
+
+    ``None`` — список ключей не прочитан (нет клиента ``sbx`` или команда
+    не выполнилась). Ключ задан, когда переменная ``auth.secret.env`` есть
+    среди пользовательских ключей **или** хост ``auth.secret.host`` — хост
+    встроенного сервиса из каталога и для этого сервиса записан ключ
+    (``secrets[]`` с ``type: service``; список читается без песочницы —
+    глобальная область).
+    """
+    if secrets is None:
+        return None
+    env = provider_secret_env(model)
+    if env is not None and env in {item.env for item in secrets.custom_secrets if item.env}:
+        return True
+    secret = model.auth.secret
+    host = secret.host if secret is not None else None
+    if host is not None:
+        service = find_service_by_host(host)
+        if service is not None and any(
+            item.type == "service" and item.name == service.name for item in secrets.secrets
+        ):
+            return True
+    return False
 
 
 def _is_sandbox_not_found(error: SbxError) -> bool:
@@ -156,16 +185,10 @@ class ProviderService:
         bound = self.current_library()
         providers = provider_models(bound)
         images = library_images(bound)
-        secret_envs = self._secret_envs()
+        secrets = self._secrets()
         result: list[ProviderView] = []
         for name, model in providers:
             env = provider_secret_env(model)
-            if secret_envs is None:
-                key_present: bool | None = None
-            elif env is None:
-                key_present = False
-            else:
-                key_present = env in secret_envs
             result.append(
                 ProviderView(
                     name=name,
@@ -173,7 +196,7 @@ class ProviderService:
                     endpoint=model.endpoint,
                     local=model.local,
                     secret_env=env,
-                    key_present=key_present,
+                    key_present=provider_key_present(model, secrets),
                     default_model=model.default_model,
                     models=[
                         ProviderModelView(
@@ -260,19 +283,20 @@ class ProviderService:
             object=sandbox,
         )
 
-    def _secret_envs(self) -> set[str] | None:
+    def _secrets(self) -> SecretsList | None:
+        """Ответ ``secret ls --json`` (глобальная область); без клиента — ``None``."""
         if self._client is None:
             return None
         try:
-            listing = self._client.list_secrets()
+            return self._client.list_secrets()
         except SbxError:
             return None
-        return {item.env for item in listing.custom_secrets if item.env}
 
 
 __all__ = [
     "ProviderService",
     "parse_agent_config",
+    "provider_key_present",
     "provider_models",
     "provider_secret_env",
 ]

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sbx_studio.library.service import LibraryService
 from sbx_studio.providers.models import ProviderView
+from sbx_studio.sbx.models import SecretInfo
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.store.settings import SettingsStore
@@ -78,6 +79,60 @@ def test_views_list_providers_with_key_presence_and_usage(tmp_path: Path) -> Non
     assert local.secret_env is None
     assert local.key_present is False
     assert local.images == []
+
+
+def test_views_key_present_by_service_key_on_provider_host(tmp_path: Path) -> None:
+    # Хост привязки провайдера — хост встроенного сервиса, и для этого сервиса
+    # записан ключ: «ключ задан», даже без пользовательской переменной (T-3.8.3).
+    library = make_library(tmp_path)
+    write_provider(library, "hosted", env=None, host="api.anthropic.com")
+    write_provider(library, "unknown-host", env=None, host="ai.corp.example")
+    write_provider(library, "no-secret", env=None)
+    client = ProviderClient()
+    client.service_secrets = [
+        SecretInfo(scope="global", type="service", name="anthropic", secret="(stored)")
+    ]
+    service, _engine, _library = make_service(tmp_path, client, library=library)
+
+    views = service.views()
+
+    assert _view(views, "hosted").key_present is True
+    # Хост не из каталога сервисов и провайдер без привязки — ключа нет.
+    assert _view(views, "unknown-host").key_present is False
+    assert _view(views, "no-secret").key_present is False
+
+    # Сервисный ключ снят — «ключ задан» исчезает.
+    client.service_secrets = []
+    assert _view(service.views(), "hosted").key_present is False
+
+
+def test_views_service_key_does_not_count_for_other_services(tmp_path: Path) -> None:
+    # Записан ключ сервиса `github`, а хост провайдера — сервис `anthropic`:
+    # чужой сервисный ключ «ключ задан» не даёт.
+    library = make_library(tmp_path)
+    write_provider(library, "hosted", env=None, host="api.anthropic.com")
+    client = ProviderClient()
+    client.service_secrets = [
+        SecretInfo(scope="global", type="service", name="github", secret="(stored)")
+    ]
+    service, _engine, _library = make_service(tmp_path, client, library=library)
+
+    views = service.views()
+
+    assert _view(views, "hosted").key_present is False
+
+
+def test_views_env_key_still_counts_with_host_binding(tmp_path: Path) -> None:
+    # Переменная провайдера записана — ключ задан независимо от сервисных ключей.
+    library = make_library(tmp_path)
+    write_provider(library, "corp", env="CORP_API_KEY", host="api.anthropic.com")
+    client = ProviderClient()
+    client.secret_envs = {"CORP_API_KEY"}
+    service, _engine, _library = make_service(tmp_path, client, library=library)
+
+    views = service.views()
+
+    assert _view(views, "corp").key_present is True
 
 
 def test_views_without_client_or_secret_list_error_gives_null_key_present(
