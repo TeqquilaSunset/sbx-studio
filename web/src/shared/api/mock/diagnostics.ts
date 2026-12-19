@@ -1,16 +1,24 @@
 // Домен «Доктор» для режима-заглушки: состояние окружения и отчёт diagnose
 // в памяти. Строки подобраны так, чтобы экран показывал и норму, и отклонение
 // с действием; «Проверить снова» обновляет только момент проверки.
-// Сценарий e2e `no_sbx` отдаёт отчёт без sbx и ошибки маршрутов журнала/diagnose.
+// Сценарий e2e `no_sbx` отдаёт отчёт без sbx и ошибки маршрутов журнала/diagnose;
+// сценарий `daemon_down` — найденный sbx с остановленным демоном (T-3.6.1),
+// действие над демоном меняет состояние и проигрывается операцией по шагам.
 
 import { ApiError } from '../errors'
 import type {
+  DaemonAction,
   DaemonLogTail,
   DiagnoseReport,
   DiagnosticsApi,
   EnvironmentHealth,
   HealthCheck,
 } from '../domains/diagnostics'
+import {
+  immediateMockOperation,
+  type MockOperationRunner,
+  type MockOperationSpec,
+} from './mock-operation'
 
 /** Хвост журнала-заглушки: несколько узнаваемых строк демона */
 const MOCK_LOG_LINES = [
@@ -20,7 +28,7 @@ const MOCK_LOG_LINES = [
   '{"time":"2026-12-14T16:01:12Z","level":"INFO","msg":"http request","uri":"/daemon/health"}',
 ]
 
-function mockChecks(): HealthCheck[] {
+function mockChecks(daemonDown: boolean): HealthCheck[] {
   return [
     {
       id: 'sbx-path',
@@ -44,14 +52,26 @@ function mockChecks(): HealthCheck[] {
       action: null,
       diagnoseId: null,
     },
-    {
-      id: 'daemon',
-      status: 'ok',
-      detail: { code: 'health.detail.daemon_up' },
-      problem: null,
-      action: null,
-      diagnoseId: 'daemon',
-    },
+    daemonDown
+      ? {
+          id: 'daemon',
+          status: 'fail',
+          detail: { code: 'health.detail.daemon_down', params: {} },
+          problem: {
+            code: 'health.problem.daemon_down',
+            params: { state: 'stopped' },
+          },
+          action: { code: 'health.action.start_daemon', params: {} },
+          diagnoseId: 'daemon',
+        }
+      : {
+          id: 'daemon',
+          status: 'ok',
+          detail: { code: 'health.detail.daemon_up' },
+          problem: null,
+          action: null,
+          diagnoseId: 'daemon',
+        },
     {
       id: 'auth',
       status: 'ok',
@@ -216,7 +236,7 @@ const NO_SBX_CHECKS = new Set([
 ])
 
 function noSbxChecks(): HealthCheck[] {
-  return mockChecks().map((check) => {
+  return mockChecks(false).map((check) => {
     if (check.id === 'sbx-path') {
       return {
         ...check,
@@ -241,8 +261,12 @@ function noSbxChecks(): HealthCheck[] {
   })
 }
 
-function mockHealth(cached: boolean, noSbx = false): EnvironmentHealth {
-  const checks = noSbx ? noSbxChecks() : mockChecks()
+function mockHealth(
+  cached: boolean,
+  noSbx = false,
+  daemonDown = false,
+): EnvironmentHealth {
+  const checks = noSbx ? noSbxChecks() : mockChecks(daemonDown)
   const count = (status: HealthCheck['status']) =>
     checks.filter((check) => check.status === status).length
   return {
@@ -254,7 +278,7 @@ function mockHealth(cached: boolean, noSbx = false): EnvironmentHealth {
           found: true,
           path: 'C:/sbx-demo/bin/sbx.exe',
           clientVersion: 'v0.56.0',
-          daemonState: 'running',
+          daemonState: daemonDown ? 'stopped' : 'running',
           daemonVersion: 'v0.56.0',
           verified: true,
           verifiedRange: '0.55.2-0.56.0',
@@ -312,6 +336,12 @@ const MOCK_DIAGNOSE: DiagnoseReport = {
 export interface MockDiagnosticsOptions {
   /** Ограниченный режим e2e: sbx не найден */
   noSbx?: boolean
+  /** Текущее состояние демона в заглушке окружения (сценарий daemon_down) */
+  daemonDown?: () => boolean
+  /** Действие над демоном меняет состояние заглушки (start/restart/stop) */
+  onDaemonAction?: (action: DaemonAction) => void
+  /** Проигрыватель операций заглушки: шаги действия по таймеру */
+  runOperation?: MockOperationRunner
 }
 
 function mockUnavailable(status: number, code: string, technical: string) {
@@ -325,18 +355,33 @@ function mockUnavailable(status: number, code: string, technical: string) {
   })
 }
 
+/** Спецификация операции действия над демоном: шаги по контракту ядра */
+function daemonOperationSpec(action: DaemonAction): MockOperationSpec {
+  const stepIds: MockOperationSpec['steps'][number]['id'][] =
+    action === 'stop' ? ['command', 'verify'] : ['command', 'wait', 'verify']
+  return {
+    type: `system.daemon.${action}`,
+    title: { code: `op.system.daemon.${action}` },
+    object: null,
+    steps: stepIds.map((id) => ({ id, title: `step.daemon.${id}` })),
+    delayMs: 150,
+  }
+}
+
 /** Домен «Доктор» без ядра: фиксированные данные в памяти */
 export function createMockDiagnosticsApi(
   options: MockDiagnosticsOptions = {},
 ): DiagnosticsApi {
   const noSbx = options.noSbx ?? false
+  const daemonDown = options.daemonDown ?? (() => false)
+  const runOperation = options.runOperation ?? immediateMockOperation
   return {
     async getHealth() {
-      return mockHealth(false, noSbx)
+      return mockHealth(false, noSbx, daemonDown())
     },
 
     async refreshHealth() {
-      return mockHealth(false, noSbx)
+      return mockHealth(false, noSbx, daemonDown())
     },
 
     async getDiagnoseReport() {
@@ -368,6 +413,24 @@ export function createMockDiagnosticsApi(
         firstLine: 1,
         truncated: false,
       }
+    },
+
+    async daemonAction(action: DaemonAction) {
+      // Как в ядре: без клиента sbx действие недоступно
+      if (noSbx) {
+        throw new ApiError(503, {
+          code: 'system.no_sbx',
+          params: {},
+          technical: 'mock: daemon action requires the sbx client',
+          details: [],
+          hints: [],
+          output: '',
+        })
+      }
+      // Состояние меняется сразу: перечитанное после операции здоровье
+      // уже отвечает новым состоянием демона
+      options.onDaemonAction?.(action)
+      return runOperation(daemonOperationSpec(action))
     },
   }
 }

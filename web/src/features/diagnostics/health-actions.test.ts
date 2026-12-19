@@ -1,6 +1,6 @@
 // Таблица действий «Доктора» (SC-18, T-2.1.10): каждый код ядра ведёт на
-// свой маршрут или запускает повторную проверку; неизвестный код безопасно
-// обновляет проверку.
+// свой маршрут, запускает повторную проверку или действие над демоном
+// (T-3.6.1, FR-DIA-07); неизвестный код безопасно обновляет проверку.
 
 import { describe, expect, it } from 'vitest'
 
@@ -9,7 +9,7 @@ import { healthActionTarget, type HealthActionTarget } from './health-actions'
 const EXPECTED: Record<string, HealthActionTarget> = {
   'health.action.recheck': { kind: 'refresh' },
   'health.action.open_onboarding': { kind: 'navigate', to: '/onboarding' },
-  'health.action.start_daemon': { kind: 'navigate', to: '/diagnostics' },
+  'health.action.start_daemon': { kind: 'daemon', action: 'start' },
   'health.action.login': { kind: 'navigate', to: '/login' },
   'health.action.enable_virtualization': {
     kind: 'navigate',

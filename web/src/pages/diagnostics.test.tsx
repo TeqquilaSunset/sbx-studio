@@ -1,7 +1,8 @@
 // Тесты экрана «Доктор» (SC-18, T-2.1.10, FR-DIA-01..02): строки проверок
 // со статусами, пояснениями и действиями, «Проверить снова», сводка отчёта
 // sbx diagnose из записи diagnose.json, состояние без sbx — отчёт всё равно
-// открывается.
+// открывается. Блок «Демон sbx» (T-3.6.1, FR-DIA-07): состояние и действия;
+// действие строки демона запускает операцию на месте.
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -23,7 +24,9 @@ import { createAppRouter } from '@/app/router'
 import { api, ApiError } from '@/shared/api'
 import type {
   DiagnoseReport,
+  EnvironmentHealth,
   HealthCheck,
+  Operation,
 } from '@/shared/api/domains/diagnostics'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
@@ -234,4 +237,160 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it('блок «Демон sbx»: остановлен — кнопка запуска подаёт действие и показывает ход', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const down = withDaemonDown(base)
+    vi.spyOn(api, 'getHealth').mockResolvedValue(down)
+    const daemonAction = vi.spyOn(api, 'daemonAction').mockResolvedValue(
+      daemonOperation('system.daemon.start', [
+        { id: 'command', title: 'step.daemon.command' },
+        { id: 'wait', title: 'step.daemon.wait' },
+        { id: 'verify', title: 'step.daemon.verify' },
+      ]),
+    )
+    vi.spyOn(api, 'getOperation').mockResolvedValue(
+      daemonOperation('system.daemon.start', [
+        { id: 'command', title: 'step.daemon.command' },
+        { id: 'wait', title: 'step.daemon.wait' },
+        { id: 'verify', title: 'step.daemon.verify' },
+      ]),
+    )
+    renderDiagnostics()
+
+    const card = await screen.findByTestId('daemon-card', {}, { timeout: 4000 })
+    expect(within(card).getByText('остановлен')).toBeInTheDocument()
+
+    await user.click(within(card).getByRole('button', { name: 'Запустить' }))
+    await waitFor(() => {
+      expect(daemonAction).toHaveBeenCalledWith('start')
+    })
+    expect(await screen.findByText('Демон sbx запущен')).toBeInTheDocument()
+  })
+
+  it('блок «Демон sbx»: запущен — перезапуск требует подтверждения', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([])
+    const daemonAction = vi
+      .spyOn(api, 'daemonAction')
+      .mockResolvedValue(daemonOperation('system.daemon.restart', []))
+    renderDiagnostics()
+
+    const card = await screen.findByTestId('daemon-card', {}, { timeout: 4000 })
+    expect(within(card).getByText('запущен')).toBeInTheDocument()
+
+    await user.click(
+      within(card).getByRole('button', { name: 'Перезапустить' }),
+    )
+    // Диалог ищем по имени: на странице есть и панель операций с role=dialog
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Перезапустить демона sbx?',
+    })
+    expect(
+      within(dialog).getByText(/Работающие песочницы будут остановлены/),
+    ).toBeInTheDocument()
+
+    // Отмена — действие не подаётся
+    await user.click(within(dialog).getByRole('button', { name: 'Отменить' }))
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Перезапустить демона sbx?' }),
+      ).not.toBeInTheDocument()
+    })
+    expect(daemonAction).not.toHaveBeenCalled()
+  })
+
+  it('действие строки демона запускает операцию на месте и перечитывает здоровье', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const down = withDaemonDown(base)
+    vi.spyOn(api, 'getHealth').mockResolvedValue(down)
+    const daemonAction = vi.spyOn(api, 'daemonAction').mockResolvedValue(
+      daemonOperation('system.daemon.start', [
+        { id: 'command', title: 'step.daemon.command' },
+        { id: 'wait', title: 'step.daemon.wait' },
+        { id: 'verify', title: 'step.daemon.verify' },
+      ]),
+    )
+    renderDiagnostics()
+
+    const daemonRow = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>(
+        '[data-check-id="daemon"]',
+      )
+      if (!element) throw new Error('no daemon row yet')
+      return element
+    })
+    await user.click(
+      within(daemonRow).getByRole('button', { name: 'Запустить демон' }),
+    )
+    await waitFor(() => {
+      expect(daemonAction).toHaveBeenCalledWith('start')
+    })
+    // Ход операции — под списком проверок; операция попадает в кеш событий
+    // и потому виден итог без повторного запроса (staleTime приложения — 5 с)
+    expect(await screen.findByText('Демон sbx запущен')).toBeInTheDocument()
+  })
 })
+
+/** Здоровье с остановленным демоном: строка не в норме и действием запуска */
+function withDaemonDown(base: EnvironmentHealth): EnvironmentHealth {
+  const checks = base.checks.map((check) =>
+    check.id === 'daemon'
+      ? {
+          ...check,
+          status: 'fail' as const,
+          detail: { code: 'health.detail.daemon_down', params: {} },
+          problem: {
+            code: 'health.problem.daemon_down',
+            params: { state: 'stopped' },
+          },
+          action: { code: 'health.action.start_daemon', params: {} },
+        }
+      : check,
+  )
+  return {
+    ...base,
+    checks,
+    sbx: base.sbx
+      ? { ...base.sbx, daemonState: 'stopped', daemonVersion: null }
+      : null,
+    summary: {
+      ...base.summary,
+      ok: base.summary.ok - 1,
+      fail: base.summary.fail + 1,
+    },
+  }
+}
+
+function daemonOperation(
+  type: string,
+  steps: Array<{ id: string; title: string }>,
+): Operation {
+  const now = '2026-12-19T10:00:00.000Z'
+  return {
+    id: 'op-daemon-page',
+    type,
+    status: 'succeeded',
+    title: { code: `op.${type}`, params: {} },
+    object: null,
+    queueClass: null,
+    createdAt: now,
+    startedAt: now,
+    finishedAt: now,
+    steps: steps.map((step) => ({
+      id: step.id,
+      title: { code: step.title, params: {} },
+      status: 'succeeded',
+      detail: {},
+      startedAt: now,
+      finishedAt: now,
+    })),
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}

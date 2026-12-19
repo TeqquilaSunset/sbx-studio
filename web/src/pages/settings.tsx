@@ -1,7 +1,7 @@
 // Экран «Настройки → Приложения» (T-1.8.1, FR-APP-01/02/04, 12.10):
-// группы «Оформление», «Библиотеки», «Рабочие папки», «Сервер»; строка
-// «подпись слева, элемент справа». Язык, тема и акцент применяются сразу,
-// без перезагрузки.
+// группы «Оформление», «Библиотеки», «Рабочие папки», «Сервер», «Демон sbx»,
+// «Приложение», «Расширенный режим», «Журнал»; строка «подпись слева,
+// элемент справа». Язык, тема и акцент применяются сразу, без перезагрузки.
 
 import { useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,7 @@ import { useSettings } from '@/shared/api/queries'
 
 import { AppearanceSection } from '@/features/settings/AppearanceSection'
 import { AdvancedSection } from '@/features/settings/AdvancedSection'
+import { DaemonSection } from '@/features/settings/DaemonSection'
 import { LibrariesSection } from '@/features/settings/LibrariesSection'
 import { LoggingSection } from '@/features/settings/LoggingSection'
 import { PortSection } from '@/features/settings/PortSection'
@@ -40,6 +41,7 @@ export function SettingsPage() {
           <LibrariesSection />
           <WorkspacesSection settings={settings.data} />
           <PortSection settings={settings.data} />
+          <DaemonSection settings={settings.data} />
           <ShellSection settings={settings.data} />
           <AdvancedSection settings={settings.data} />
           <LoggingSection settings={settings.data} />

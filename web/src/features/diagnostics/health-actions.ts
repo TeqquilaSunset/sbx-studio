@@ -1,18 +1,23 @@
 // Таблица «код действия → маршрут или обработчик» (SC-18): куда ведёт кнопка
 // действия строки проверки. «Проверить снова» — обновление вместо перехода.
-// Действия, которые приложение пока только показывает (управление демоном,
-// освобождение места, входящие разрешения), ведут на раздел, где о проблеме
-// рассказано: настоящие действия появятся в пакетах 3.2 и 3.6 (FR-DIA-05/07,
-// FR-NET-08). Хранилища и настройки sbx — заглушки разделов навигации.
+// Действие демона (T-3.6.1, FR-DIA-07) запускает операцию `system.daemon.*`
+// на месте — вызывающее место показывает ход и перечитывает здоровье.
+// Действия, которые приложение пока только показывает (освобождение места,
+// входящие разрешения), ведут на раздел, где о проблеме рассказано: настоящие
+// действия появятся в пакетах 3.2 и 3.6 (FR-DIA-05, FR-NET-08). Хранилища и
+// настройки sbx — заглушки разделов навигации.
+
+import type { DaemonAction } from '@/shared/api/domains/diagnostics'
 
 export type HealthActionTarget =
   | { kind: 'refresh' }
   | { kind: 'navigate'; to: string; search?: Record<string, string> }
+  | { kind: 'daemon'; action: DaemonAction }
 
 const TARGETS: Record<string, HealthActionTarget> = {
   'health.action.recheck': { kind: 'refresh' },
   'health.action.open_onboarding': { kind: 'navigate', to: '/onboarding' },
-  'health.action.start_daemon': { kind: 'navigate', to: '/diagnostics' },
+  'health.action.start_daemon': { kind: 'daemon', action: 'start' },
   'health.action.login': { kind: 'navigate', to: '/login' },
   'health.action.enable_virtualization': {
     kind: 'navigate',
