@@ -14,6 +14,13 @@ builder status``; при неузнаваемом выводе модель не
 её дескриптор не регистрируется в ``_active`` хоста, поэтому ``cancel_active``
 клиента (отмена чужой операции) подписку не задевает. Потребитель держит
 вызов в потоке-исполнителе.
+
+Команды управления демоном (T-3.6.1): ``daemon restart`` и ``daemon stop``
+идут как обычные текстовые команды через ``_run``. ``daemon start`` — особый
+случай: только с ``--detach`` и через ``run_detached`` хоста, чтобы поднятый
+демон пережил отмену операции и остановку ядра (без объекта задания и без
+``_active``). Записей этих команд в демо-наборе нет — подделка отвечает
+``sbx.demo_no_record`` (операции демона в демо-режиме CLI не вызывают).
 """
 
 from __future__ import annotations
@@ -55,6 +62,22 @@ def settings_list_args() -> list[str]:
 
 def daemon_status_args() -> list[str]:
     return ["daemon", "status"]
+
+
+def daemon_start_args(*, detach: bool = True) -> list[str]:
+    """Аргументы запуска демона; приложение поднимает его только с ``--detach``."""
+    args = ["daemon", "start"]
+    if detach:
+        args.append("--detach")
+    return args
+
+
+def daemon_restart_args() -> list[str]:
+    return ["daemon", "restart"]
+
+
+def daemon_stop_args() -> list[str]:
+    return ["daemon", "stop"]
 
 
 def daemon_logs_args(limit: int) -> list[str]:
@@ -147,6 +170,13 @@ class DiagnosticsApi(Protocol):
 
     def daemon_status(self, *, on_output: OutputCallback | None = None) -> DaemonStatus: ...
 
+    def daemon_start(self, *, detach: bool = True, on_output: OutputCallback | None = None) -> str:
+        """Запуск демона; без ``--detach`` команда остаётся на переднем плане."""
+
+    def daemon_restart(self, *, on_output: OutputCallback | None = None) -> str: ...
+
+    def daemon_stop(self, *, on_output: OutputCallback | None = None) -> str: ...
+
     def daemon_logs(
         self, limit: int = 100, *, on_output: OutputCallback | None = None
     ) -> list[str]: ...
@@ -204,6 +234,47 @@ class DiagnosticsCommands:
         result = self._run(args, timeout=TIMEOUT_FAST_S, on_output=on_output)
         ensure_ok(result, args, "daemon status")
         return parse_daemon_status(result.stdout)
+
+    def daemon_start(self, *, detach: bool = True, on_output: OutputCallback | None = None) -> str:
+        """Запуск демона: мимо ``_run`` — без объекта задания и без ``_active``.
+
+        Команда идёт через ``run_detached`` хоста: поднятый демон переживает
+        отмену операции и остановку ядра, ``cancel_active`` клиента её не
+        задевает. ``--detach`` обязателен: без него команда остаётся на
+        переднем плане. Вывод короткий, в журнал идёт после завершения команды.
+        """
+        args = daemon_start_args(detach=detach)
+        try:
+            result = self._runner.run_detached(
+                [*self._executable, *args], env_extra=self._env_extra
+            )
+        except OSError as exc:
+            raise SbxError(
+                "sbx.start_failed",
+                {"args": list(args), "reason": type(exc).__name__},
+                f"daemon start: sbx failed to start: {exc}",
+            ) from exc
+        ensure_ok(result, args, "daemon start")
+        if on_output is not None:
+            for line in result.stdout.splitlines():
+                on_output("stdout", line)
+            for line in result.stderr.splitlines():
+                on_output("stderr", line)
+        return combine_fragments(result.stdout, result.stderr)
+
+    def daemon_restart(self, *, on_output: OutputCallback | None = None) -> str:
+        """Перезапуск демона: обычная текстовая команда (останавливает песочницы)."""
+        args = daemon_restart_args()
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "daemon restart")
+        return combine_fragments(result.stdout, result.stderr)
+
+    def daemon_stop(self, *, on_output: OutputCallback | None = None) -> str:
+        """Остановка демона: обычная текстовая команда (останавливает песочницы)."""
+        args = daemon_stop_args()
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "daemon stop")
+        return combine_fragments(result.stdout, result.stderr)
 
     def daemon_logs(
         self, limit: int = 100, *, on_output: OutputCallback | None = None
@@ -281,6 +352,25 @@ class DiagnosticsFake:
         record = self._emulate_call(args)
         self._stream(record, on_output)
         return parse_daemon_status(record.stdout)
+
+    def daemon_start(self, *, detach: bool = True, on_output: OutputCallback | None = None) -> str:
+        return self._daemon_text(daemon_start_args(detach=detach), on_output)
+
+    def daemon_restart(self, *, on_output: OutputCallback | None = None) -> str:
+        return self._daemon_text(daemon_restart_args(), on_output)
+
+    def daemon_stop(self, *, on_output: OutputCallback | None = None) -> str:
+        return self._daemon_text(daemon_stop_args(), on_output)
+
+    def _daemon_text(self, args: list[str], on_output: OutputCallback | None) -> str:
+        """Команды управления демоном: записей нет — честный ``sbx.demo_no_record``.
+
+        Операции демона в демо-режиме CLI не вызывают (T-3.6.1), поэтому подделка
+        отвечает так же, как примеси настройки окружения.
+        """
+        record = self._emulate_call(args)
+        self._stream(record, on_output)
+        return record.output_text()
 
     def daemon_logs(
         self, limit: int = 100, *, on_output: OutputCallback | None = None

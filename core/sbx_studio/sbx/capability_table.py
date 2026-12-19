@@ -29,6 +29,10 @@ KEY_EXEC_ENV = "exec_env"
 KEY_KIT_VALIDATE_OFFLINE = "kit_validate_offline"
 KEY_RUN_TEMPLATE = "run_template"
 KEY_VERSION_JSON = "version_json"
+# Флаг --detach у daemon start (T-3.6.1): приложение поднимает демон только
+# с ним. В проверенных версиях справка команды его показывает (справка 0.57.0);
+# для версий вне таблицы решает проба справки.
+KEY_DAEMON_DETACH = "daemon_detach"
 
 _CAPABILITY_KEYS: tuple[str, ...] = (
     KEY_PORT_GROUP,
@@ -40,6 +44,7 @@ _CAPABILITY_KEYS: tuple[str, ...] = (
     KEY_KIT_VALIDATE_OFFLINE,
     KEY_RUN_TEMPLATE,
     KEY_VERSION_JSON,
+    KEY_DAEMON_DETACH,
 )
 
 _ALL_PRESENT: dict[str, bool] = dict.fromkeys(_CAPABILITY_KEYS, True)
@@ -79,6 +84,7 @@ PROBES: tuple[CapabilityProbe, ...] = (
     CapabilityProbe(KEY_KIT_VALIDATE_OFFLINE, ("kit", "validate", "--help"), "--offline"),
     CapabilityProbe(KEY_RUN_TEMPLATE, ("run", "--help"), "--template"),
     CapabilityProbe(KEY_VERSION_JSON, ("version", "--help"), "--json"),
+    CapabilityProbe(KEY_DAEMON_DETACH, ("daemon", "start", "--help"), "--detach"),
 )
 
 _FLAG_PATTERN = r"(?<![\w-]){flag}(?![\w-])"
