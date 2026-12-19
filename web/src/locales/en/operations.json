@@ -361,5 +361,16 @@
   "op.system.reset": "Reset sbx",
   "step.reset.command": "sbx reset command",
   "step.reset.verify": "Checking the daemon state",
-  "step.reset.refresh": "Refreshing the application state"
+  "step.reset.refresh": "Refreshing the application state",
+  "op.secret.check": "Key check: {{target}}",
+  "step.secret_check.check": "Preparing the key check",
+  "step.secret_check.request": "Request with the key from the sandbox",
+  "step.secret_check.verdict": "Verdict",
+  "op.secret.set_service": "Storing the {{service}} service key",
+  "op.secret.import": "Importing keys: {{count}}",
+  "op.secret.import_env": "Importing keys from the environment: {{count}}",
+  "op.secret.oauth": "OAuth sign-in for {{service}}",
+  "step.secret_oauth.start": "Starting the OAuth flow",
+  "step.secret_oauth.wait": "Waiting for sign-in",
+  "step.secret_oauth.verify": "Verifying the stored key"
 }

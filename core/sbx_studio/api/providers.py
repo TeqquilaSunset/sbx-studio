@@ -17,7 +17,7 @@ from pydantic import Field, JsonValue
 from sbx_studio.api.errors import ApiError
 from sbx_studio.api.library import DocumentEnvelope, envelope_of
 from sbx_studio.ops.models import Operation
-from sbx_studio.providers.models import ProviderView, SandboxProvider
+from sbx_studio.providers.models import ProviderModelsFetched, ProviderView, SandboxProvider
 from sbx_studio.providers.service import ProviderService
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -42,6 +42,12 @@ class ProviderSwitchRequest(CamelModel):
     """Тело POST /sandboxes/{name}/provider: имя провайдера или null (образ)."""
 
     name: str | None = None
+
+
+class ProviderModelsFetchRequest(CamelModel):
+    """Тело POST /providers/{name}/models/fetch: из какой работающей песочницы идти к серверу."""
+
+    sandbox: str
 
 
 class ProviderPutRequest(CamelModel):
@@ -147,11 +153,17 @@ def build_providers_router(service: ProviderService) -> APIRouter:
     async def switch_provider(name: str, request: ProviderSwitchRequest) -> Operation:
         return _call(lambda: service.submit_switch(name, request.name))
 
+    @router.post("/providers/{name}/models/fetch", response_model=ProviderModelsFetched)
+    async def fetch_models(name: str, request: ProviderModelsFetchRequest) -> ProviderModelsFetched:
+        """Список моделей с сервера провайдера — запросом из песочницы (FR-PRV-03, T-3.8.6)."""
+        raise ApiError(503, "system.no_sbx", technical="T-3.8.6 model fetch is not implemented yet")
+
     return router
 
 
 __all__ = [
     "STATUS_BY_CODE",
+    "ProviderModelsFetchRequest",
     "ProviderPutRequest",
     "ProviderSwitchRequest",
     "build_providers_router",

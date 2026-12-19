@@ -158,7 +158,8 @@ describe('createHttpSecretsApi', () => {
       {
         method: 'POST',
         path: '/api/v1/secrets',
-        init: { body: { ...request, value: VALUE } },
+        // Без источника в запросе ядро получает умолчание контракта — `value`.
+        init: { body: { ...request, source: 'value', value: VALUE } },
       },
       {
         method: 'POST',

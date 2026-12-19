@@ -245,7 +245,11 @@ export type SecretsView = components['schemas']['SecretsView']
 export type SecretSetRequest = components['schemas']['SecretSetRequest']
 
 /** Параметры ключа без значения (значение передаётся отдельно аргументом) */
-export type SecretSetInput = Omit<SecretSetRequest, 'value'>
+// `source` необязателен и в HTTP-контракте (умолчание — `value`), хотя схема
+// перечисляет его среди обязательных полей: без источника — как в версии 0.1.
+export type SecretSetInput = Omit<SecretSetRequest, 'value' | 'source'> & {
+  source?: SecretSetRequest['source']
+}
 
 /** Тело POST /secrets/remove: чем найти удаляемый ключ */
 export type SecretRemoveRequest = components['schemas']['SecretRemoveRequest']

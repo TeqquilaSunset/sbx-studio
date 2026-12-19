@@ -361,5 +361,16 @@
   "op.system.reset": "Сброс sbx",
   "step.reset.command": "Команда sbx reset",
   "step.reset.verify": "Проверка состояния демона",
-  "step.reset.refresh": "Обновление состояния приложения"
+  "step.reset.refresh": "Обновление состояния приложения",
+  "op.secret.check": "Проверка ключа: {{target}}",
+  "step.secret_check.check": "Подготовка проверки ключа",
+  "step.secret_check.request": "Запрос с ключом из песочницы",
+  "step.secret_check.verdict": "Вердикт",
+  "op.secret.set_service": "Запись ключа сервиса {{service}}",
+  "op.secret.import": "Импорт ключей: {{count}}",
+  "op.secret.import_env": "Импорт ключей из окружения: {{count}}",
+  "op.secret.oauth": "Вход OAuth для {{service}}",
+  "step.secret_oauth.start": "Запуск входа OAuth",
+  "step.secret_oauth.wait": "Ожидание входа",
+  "step.secret_oauth.verify": "Проверка записанного ключа"
 }

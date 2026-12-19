@@ -67,9 +67,10 @@ export function createHttpSecretsApi({
     },
 
     setSecret(request, value) {
+      // Без источника — значение, как в версии 0.1 (умолчание контракта).
       return unwrap<Operation>(() =>
         client.POST('/api/v1/secrets', {
-          body: { ...request, value },
+          body: { ...request, source: request.source ?? 'value', value },
         }),
       )
     },

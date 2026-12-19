@@ -2646,6 +2646,7 @@
       },
       "post": {
         "summary": "Set Secret",
+        "description": "Запись пользовательского ключа операцией `secret.set` (FR-SEC-02, 07, 08).",
         "operationId": "set_secret_api_v1_secrets_post",
         "requestBody": {
           "required": true,
@@ -2694,6 +2695,289 @@
             }
           },
           "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets/service": {
+      "post": {
+        "summary": "Set Service Secret",
+        "description": "Сервисный ключ встроенного сервиса операцией `secret.set` (FR-SEC-07).",
+        "operationId": "set_service_secret_api_v1_secrets_service_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceSecretBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets/service/oauth": {
+      "post": {
+        "summary": "Start Service Oauth",
+        "description": "OAuth в псевдотерминале операцией `secret.oauth` (FR-SEC-07).",
+        "operationId": "start_service_oauth_api_v1_secrets_service_oauth_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceOauthBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets/services": {
+      "get": {
+        "summary": "List Services",
+        "description": "Каталог встроенных сервисов `sbx` для формы ключа (FR-SEC-05, FR-SEC-07).",
+        "operationId": "list_services_api_v1_secrets_services_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuiltInServicesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets/env-candidates": {
+      "get": {
+        "summary": "List Env Candidates",
+        "description": "Переменные окружения хоста, похожие на ключи; без значений (FR-SEC-08).",
+        "operationId": "list_env_candidates_api_v1_secrets_env_candidates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvKeyCandidates"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets/import/preview": {
+      "post": {
+        "summary": "Preview Import",
+        "description": "Предпросмотр пакетной настройки: переменная → хосты, без значений (FR-SEC-06).",
+        "operationId": "preview_import_api_v1_secrets_import_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretImportPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretImportPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets/import": {
+      "post": {
+        "summary": "Import From File",
+        "description": "Пакетная настройка операцией `secret.import` (FR-SEC-06).",
+        "operationId": "import_from_file_api_v1_secrets_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/secrets/import/env": {
+      "post": {
+        "summary": "Import From Env",
+        "description": "Импорт выбранных переменных окружения операцией `secret.import` (FR-SEC-08).",
+        "operationId": "import_from_env_api_v1_secrets_import_env_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretImportEnvBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sandboxes/{sandbox}/key-check": {
+      "post": {
+        "summary": "Check Key",
+        "description": "Проверка ключа запросом из работающей песочницы операцией `secret.check` (FR-SEC-05).",
+        "operationId": "check_key_api_v1_sandboxes__sandbox__key_check_post",
+        "parameters": [
+          {
+            "name": "sandbox",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sandbox"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyCheckBody"
+              }
+            }
+          }
         },
         "responses": {
           "202": {
@@ -5368,6 +5652,56 @@
         }
       }
     },
+    "/api/v1/providers/{name}/models/fetch": {
+      "post": {
+        "summary": "Fetch Models",
+        "description": "Список моделей с сервера провайдера — запросом из песочницы (FR-PRV-03, T-3.8.6).",
+        "operationId": "fetch_models_api_v1_providers__name__models_fetch_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderModelsFetchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderModelsFetched"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stores": {
       "get": {
         "summary": "List Stores",
@@ -7146,6 +7480,60 @@
           "canceled"
         ]
       },
+      "BuiltInServiceView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "oauth": {
+            "type": "boolean",
+            "title": "Oauth"
+          },
+          "checkable": {
+            "type": "boolean",
+            "title": "Checkable"
+          },
+          "stored": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "oauth",
+          "checkable"
+        ],
+        "title": "BuiltInServiceView",
+        "description": "Встроенный сервис `sbx`: имя, доступность OAuth и проверки ключа, записан ли ключ."
+      },
+      "BuiltInServicesView": {
+        "properties": {
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/BuiltInServiceView"
+            },
+            "type": "array",
+            "title": "Services"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "services"
+        ],
+        "title": "BuiltInServicesView",
+        "description": "Каталог встроенных сервисов (FR-SEC-05, FR-SEC-07); без клиента `stored` неизвестен."
+      },
       "Catalog": {
         "properties": {
           "agents": {
@@ -8501,6 +8889,62 @@
         "title": "EnvEntry",
         "description": "Строка переменных: имя, значение, источник и признак секретоподобности."
       },
+      "EnvKeyCandidate": {
+        "properties": {
+          "env": {
+            "type": "string",
+            "title": "Env"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "stored": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "env",
+          "service"
+        ],
+        "title": "EnvKeyCandidate",
+        "description": "Переменная окружения хоста, похожая на ключ: без значения."
+      },
+      "EnvKeyCandidates": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EnvKeyCandidate"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "EnvKeyCandidates",
+        "description": "Найденные в окружении хоста переменные-ключи (FR-SEC-08); значений нет."
+      },
       "EnvironmentHealth": {
         "properties": {
           "checkedAt": {
@@ -8585,6 +9029,32 @@
         ],
         "title": "ErrorBody",
         "description": "Тело ошибки: код для интерфейса, технический текст для журналов.\n\n`output` — ограниченный фрагмент вывода CLI для карточки ошибки (FR-GEN-03);\nу ошибок не из CLI он пуст."
+      },
+      "FetchedProviderModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "ownedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownedby"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "FetchedProviderModel",
+        "description": "Модель из списка, прочитанного с сервера провайдера (FR-PRV-03)."
       },
       "FileNode": {
         "properties": {
@@ -9116,6 +9586,47 @@
         "description": "Одна подробность ошибки: где и что не так.\n\nПользовательский текст интерфейс собирает по `code` и `params`; `hint` —\nкод подсказки из того же словаря. Свободный текст в подробности не пишется:\nпояснение разработчику принадлежит `technical` тела ошибки."
       },
       "JsonValue": {},
+      "KeyCheckBody": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "service": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service"
+          },
+          "env": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Env"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "KeyCheckBody",
+        "description": "Тело POST /sandboxes/{name}/key-check: что проверять — ровно одно поле.\n\n``provider`` — провайдер библиотеки (адрес, заголовок и переменная из его\nописания); ``service`` — встроенный сервис ``sbx`` (адрес из каталога);\n``env`` — пользовательский ключ по имени переменной (хосты и заголовок из\nсписка ключей)."
+      },
       "KitPublishBody": {
         "properties": {
           "store": {
@@ -11012,6 +11523,60 @@
         "title": "ProviderModelView",
         "description": "Модель провайдера в списке: идентификатор, название и лимиты."
       },
+      "ProviderModelsFetchRequest": {
+        "properties": {
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sandbox"
+        ],
+        "title": "ProviderModelsFetchRequest",
+        "description": "Тело POST /providers/{name}/models/fetch: из какой работающей песочницы идти к серверу."
+      },
+      "ProviderModelsFetched": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/FetchedProviderModel"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "existing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Existing"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "ollama",
+              "list"
+            ],
+            "title": "Format"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "format",
+          "endpoint"
+        ],
+        "title": "ProviderModelsFetched",
+        "description": "Список моделей с сервера провайдера: предложенные и уже записанные у провайдера.\n\nЗагруженный список только предлагается к выбору: существующие записи\nпровайдера не затираются — ``existing`` перечисляет совпавшие идентификаторы."
+      },
       "ProviderPutRequest": {
         "properties": {
           "document": {
@@ -12716,6 +13281,180 @@
         "title": "SbxenvExport",
         "description": "Итог экспорта профиля в `sbxenv.yaml`: текст файла и перечень ограничений."
       },
+      "SecretImportBody": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 131072,
+            "title": "Content"
+          },
+          "entries": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Entries"
+          },
+          "stopOnError": {
+            "type": "boolean",
+            "title": "Stoponerror",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content",
+          "entries"
+        ],
+        "title": "SecretImportBody",
+        "description": "Тело POST /secrets/import: файл и номера записей, которые пользователь подтвердил."
+      },
+      "SecretImportEntry": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "env": {
+            "type": "string",
+            "title": "Env"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "update",
+              "conflict",
+              "invalid"
+            ],
+            "title": "Status"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "index",
+          "line",
+          "hosts",
+          "env",
+          "status"
+        ],
+        "title": "SecretImportEntry",
+        "description": "Запись предпросмотра: какая переменная к каким хостам будет записана."
+      },
+      "SecretImportEnvBody": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SecretImportEnvItem"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SecretImportEnvBody",
+        "description": "Тело POST /secrets/import/env: выбранные переменные окружения хоста."
+      },
+      "SecretImportEnvItem": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "env": {
+            "type": "string",
+            "title": "Env"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "service",
+          "env"
+        ],
+        "title": "SecretImportEnvItem",
+        "description": "Одна переменная окружения к импорту: сервис и имя переменной."
+      },
+      "SecretImportPreview": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SecretImportEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entries",
+          "total",
+          "accepted"
+        ],
+        "title": "SecretImportPreview",
+        "description": "Предпросмотр импорта без значений (FR-SEC-06)."
+      },
+      "SecretImportPreviewBody": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 131072,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "SecretImportPreviewBody",
+        "description": "Тело POST /secrets/import/preview: текст файла пакетной настройки.\n\nСтрока записи — ``ХОСТЫ ИМЯ=ЗНАЧЕНИЕ`` (хосты через запятую); пустые строки и\nкомментарии с ``#`` пропускаются. Значения никуда не пишутся и в ответе нет."
+      },
       "SecretRemoveRequest": {
         "properties": {
           "env": {
@@ -12764,6 +13503,7 @@
               "type": "string"
             },
             "type": "array",
+            "maxItems": 100,
             "title": "Hosts"
           },
           "env": {
@@ -12775,6 +13515,7 @@
               "type": "string"
             },
             "type": "array",
+            "maxItems": 16,
             "title": "Headers"
           },
           "sandbox": {
@@ -12799,20 +13540,81 @@
             ],
             "title": "Placeholder"
           },
-          "value": {
+          "source": {
             "type": "string",
+            "enum": [
+              "value",
+              "env",
+              "command",
+              "ref"
+            ],
+            "title": "Source",
+            "default": "value"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Value"
+          },
+          "sourceName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcename"
+          },
+          "sourceCommand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcecommand"
+          },
+          "sourceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceref"
+          },
+          "sourceRefresh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcerefresh"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "hosts",
-          "env",
-          "value"
+          "env"
         ],
         "title": "SecretSetRequest",
-        "description": "Тело POST /secrets: параметры пользовательского ключа и отдельное значение."
+        "description": "Тело POST /secrets: параметры пользовательского ключа, источник и значение.\n\n``source`` — откуда берётся значение (FR-SEC-07, FR-SEC-08): ``value`` —\nполе ``value``; ``env`` — переменная окружения хоста ``sourceName``;\n``command`` — команда ``sourceCommand``; ``ref`` — ссылка на хранилище\n``sourceRef`` (1Password ``op://`` или AWS Secrets Manager) с политикой\nобновления ``sourceRefresh``. Поле ``value`` живёт только в памяти\nобработчика и в журнал, аргументы процессов и историю не попадает."
       },
       "SecretsView": {
         "properties": {
@@ -12852,6 +13654,118 @@
         ],
         "title": "SecretsView",
         "description": "Список ключей в форме API (FR-SEC-01)."
+      },
+      "ServiceOauthBody": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "title": "Service"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "service"
+        ],
+        "title": "ServiceOauthBody",
+        "description": "Тело POST /secrets/service/oauth: OAuth встроенного сервиса (только ``openai``)."
+      },
+      "ServiceSecretBody": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "value",
+              "env",
+              "command",
+              "ref"
+            ],
+            "title": "Source",
+            "default": "value"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "sourceName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcename"
+          },
+          "sourceCommand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcecommand"
+          },
+          "sourceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceref"
+          },
+          "sourceRefresh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcerefresh"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "service"
+        ],
+        "title": "ServiceSecretBody",
+        "description": "Тело POST /secrets/service: встроенный сервис, область и источник значения.\n\nИсточники — те же, что у пользовательского ключа; ``force`` разрешает\nзаменить уже записанный ключ сервиса (иначе ``secret.service_exists``)."
       },
       "ServiceSecretView": {
         "properties": {

@@ -1054,7 +1054,10 @@ export interface paths {
         /** List Secrets */
         get: operations["list_secrets_api_v1_secrets_get"];
         put?: never;
-        /** Set Secret */
+        /**
+         * Set Secret
+         * @description Запись пользовательского ключа операцией `secret.set` (FR-SEC-02, 07, 08).
+         */
         post: operations["set_secret_api_v1_secrets_post"];
         delete?: never;
         options?: never;
@@ -1073,6 +1076,166 @@ export interface paths {
         put?: never;
         /** Remove Secret */
         post: operations["remove_secret_api_v1_secrets_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Service Secret
+         * @description Сервисный ключ встроенного сервиса операцией `secret.set` (FR-SEC-07).
+         */
+        post: operations["set_service_secret_api_v1_secrets_service_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/service/oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Service Oauth
+         * @description OAuth в псевдотерминале операцией `secret.oauth` (FR-SEC-07).
+         */
+        post: operations["start_service_oauth_api_v1_secrets_service_oauth_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Services
+         * @description Каталог встроенных сервисов `sbx` для формы ключа (FR-SEC-05, FR-SEC-07).
+         */
+        get: operations["list_services_api_v1_secrets_services_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/env-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Env Candidates
+         * @description Переменные окружения хоста, похожие на ключи; без значений (FR-SEC-08).
+         */
+        get: operations["list_env_candidates_api_v1_secrets_env_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Import
+         * @description Предпросмотр пакетной настройки: переменная → хосты, без значений (FR-SEC-06).
+         */
+        post: operations["preview_import_api_v1_secrets_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import From File
+         * @description Пакетная настройка операцией `secret.import` (FR-SEC-06).
+         */
+        post: operations["import_from_file_api_v1_secrets_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/secrets/import/env": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import From Env
+         * @description Импорт выбранных переменных окружения операцией `secret.import` (FR-SEC-08).
+         */
+        post: operations["import_from_env_api_v1_secrets_import_env_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{sandbox}/key-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Key
+         * @description Проверка ключа запросом из работающей песочницы операцией `secret.check` (FR-SEC-05).
+         */
+        post: operations["check_key_api_v1_sandboxes__sandbox__key_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2191,6 +2354,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/{name}/models/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch Models
+         * @description Список моделей с сервера провайдера — запросом из песочницы (FR-PRV-03, T-3.8.6).
+         */
+        post: operations["fetch_models_api_v1_providers__name__models_fetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stores": {
         parameters: {
             query?: never;
@@ -2954,6 +3137,28 @@ export interface components {
         /** @enum {string} */
         BuildStatus: "completed" | "error" | "canceled";
         /**
+         * BuiltInServiceView
+         * @description Встроенный сервис `sbx`: имя, доступность OAuth и проверки ключа, записан ли ключ.
+         */
+        BuiltInServiceView: {
+            /** Name */
+            name: string;
+            /** Oauth */
+            oauth: boolean;
+            /** Checkable */
+            checkable: boolean;
+            /** Stored */
+            stored?: boolean | null;
+        };
+        /**
+         * BuiltInServicesView
+         * @description Каталог встроенных сервисов (FR-SEC-05, FR-SEC-07); без клиента `stored` неизвестен.
+         */
+        BuiltInServicesView: {
+            /** Services */
+            services: components["schemas"]["BuiltInServiceView"][];
+        };
+        /**
          * Catalog
          * @description Каталог движка: агенты и инструменты по порядку записей.
          */
@@ -3512,6 +3717,28 @@ export interface components {
             secretLike: boolean;
         };
         /**
+         * EnvKeyCandidate
+         * @description Переменная окружения хоста, похожая на ключ: без значения.
+         */
+        EnvKeyCandidate: {
+            /** Env */
+            env: string;
+            /** Service */
+            service: string;
+            /** Providers */
+            providers?: string[];
+            /** Stored */
+            stored?: boolean | null;
+        };
+        /**
+         * EnvKeyCandidates
+         * @description Найденные в окружении хоста переменные-ключи (FR-SEC-08); значений нет.
+         */
+        EnvKeyCandidates: {
+            /** Entries */
+            entries: components["schemas"]["EnvKeyCandidate"][];
+        };
+        /**
          * EnvironmentHealth
          * @description Отчёт «Доктора»: снимок ``sbx``, строки проверок и сводка.
          */
@@ -3550,6 +3777,16 @@ export interface components {
              * @default
              */
             output: string;
+        };
+        /**
+         * FetchedProviderModel
+         * @description Модель из списка, прочитанного с сервера провайдера (FR-PRV-03).
+         */
+        FetchedProviderModel: {
+            /** Id */
+            id: string;
+            /** Ownedby */
+            ownedBy?: string | null;
         };
         /**
          * FileNode
@@ -3763,6 +4000,23 @@ export interface components {
             hint?: string | null;
         };
         JsonValue: unknown;
+        /**
+         * KeyCheckBody
+         * @description Тело POST /sandboxes/{name}/key-check: что проверять — ровно одно поле.
+         *
+         *     ``provider`` — провайдер библиотеки (адрес, заголовок и переменная из его
+         *     описания); ``service`` — встроенный сервис ``sbx`` (адрес из каталога);
+         *     ``env`` — пользовательский ключ по имени переменной (хосты и заголовок из
+         *     списка ключей).
+         */
+        KeyCheckBody: {
+            /** Provider */
+            provider?: string | null;
+            /** Service */
+            service?: string | null;
+            /** Env */
+            env?: string | null;
+        };
         /**
          * KitPublishBody
          * @description Тело POST публикации кита v3: OCI-хранилище, перезапись тега и подтверждение.
@@ -4589,6 +4843,34 @@ export interface components {
             output?: number | null;
         };
         /**
+         * ProviderModelsFetchRequest
+         * @description Тело POST /providers/{name}/models/fetch: из какой работающей песочницы идти к серверу.
+         */
+        ProviderModelsFetchRequest: {
+            /** Sandbox */
+            sandbox: string;
+        };
+        /**
+         * ProviderModelsFetched
+         * @description Список моделей с сервера провайдера: предложенные и уже записанные у провайдера.
+         *
+         *     Загруженный список только предлагается к выбору: существующие записи
+         *     провайдера не затираются — ``existing`` перечисляет совпавшие идентификаторы.
+         */
+        ProviderModelsFetched: {
+            /** Models */
+            models?: components["schemas"]["FetchedProviderModel"][];
+            /** Existing */
+            existing?: string[];
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "openai" | "ollama" | "list";
+            /** Endpoint */
+            endpoint: string;
+        };
+        /**
          * ProviderPutRequest
          * @description Тело PUT документа провайдера: документ формы и хеш файла-основы.
          */
@@ -5231,6 +5513,88 @@ export interface components {
             limitations?: components["schemas"]["Localized"][];
         };
         /**
+         * SecretImportBody
+         * @description Тело POST /secrets/import: файл и номера записей, которые пользователь подтвердил.
+         */
+        SecretImportBody: {
+            /** Content */
+            content: string;
+            /** Entries */
+            entries: number[];
+            /**
+             * Stoponerror
+             * @default false
+             */
+            stopOnError: boolean;
+        };
+        /**
+         * SecretImportEntry
+         * @description Запись предпросмотра: какая переменная к каким хостам будет записана.
+         */
+        SecretImportEntry: {
+            /** Index */
+            index: number;
+            /** Line */
+            line: number;
+            /** Hosts */
+            hosts: string[];
+            /** Env */
+            env: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "update" | "conflict" | "invalid";
+            /** Problem */
+            problem?: string | null;
+        };
+        /**
+         * SecretImportEnvBody
+         * @description Тело POST /secrets/import/env: выбранные переменные окружения хоста.
+         */
+        SecretImportEnvBody: {
+            /** Items */
+            items: components["schemas"]["SecretImportEnvItem"][];
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /**
+         * SecretImportEnvItem
+         * @description Одна переменная окружения к импорту: сервис и имя переменной.
+         */
+        SecretImportEnvItem: {
+            /** Service */
+            service: string;
+            /** Env */
+            env: string;
+        };
+        /**
+         * SecretImportPreview
+         * @description Предпросмотр импорта без значений (FR-SEC-06).
+         */
+        SecretImportPreview: {
+            /** Entries */
+            entries: components["schemas"]["SecretImportEntry"][];
+            /** Total */
+            total: number;
+            /** Accepted */
+            accepted: number;
+        };
+        /**
+         * SecretImportPreviewBody
+         * @description Тело POST /secrets/import/preview: текст файла пакетной настройки.
+         *
+         *     Строка записи — ``ХОСТЫ ИМЯ=ЗНАЧЕНИЕ`` (хосты через запятую); пустые строки и
+         *     комментарии с ``#`` пропускаются. Значения никуда не пишутся и в ответе нет.
+         */
+        SecretImportPreviewBody: {
+            /** Content */
+            content: string;
+        };
+        /**
          * SecretRemoveRequest
          * @description Тело POST /secrets/remove: чем найти удаляемый пользовательский ключ.
          */
@@ -5244,7 +5608,14 @@ export interface components {
         };
         /**
          * SecretSetRequest
-         * @description Тело POST /secrets: параметры пользовательского ключа и отдельное значение.
+         * @description Тело POST /secrets: параметры пользовательского ключа, источник и значение.
+         *
+         *     ``source`` — откуда берётся значение (FR-SEC-07, FR-SEC-08): ``value`` —
+         *     поле ``value``; ``env`` — переменная окружения хоста ``sourceName``;
+         *     ``command`` — команда ``sourceCommand``; ``ref`` — ссылка на хранилище
+         *     ``sourceRef`` (1Password ``op://`` или AWS Secrets Manager) с политикой
+         *     обновления ``sourceRefresh``. Поле ``value`` живёт только в памяти
+         *     обработчика и в журнал, аргументы процессов и историю не попадает.
          */
         SecretSetRequest: {
             /** Hosts */
@@ -5257,8 +5628,22 @@ export interface components {
             sandbox?: string | null;
             /** Placeholder */
             placeholder?: string | null;
+            /**
+             * Source
+             * @default value
+             * @enum {string}
+             */
+            source: "value" | "env" | "command" | "ref";
             /** Value */
-            value: string;
+            value?: string | null;
+            /** Sourcename */
+            sourceName?: string | null;
+            /** Sourcecommand */
+            sourceCommand?: string | null;
+            /** Sourceref */
+            sourceRef?: string | null;
+            /** Sourcerefresh */
+            sourceRefresh?: string | null;
         };
         /**
          * SecretsView
@@ -5273,6 +5658,48 @@ export interface components {
             shadowedServices: string[];
             /** Envonlycount */
             envOnlyCount: number;
+        };
+        /**
+         * ServiceOauthBody
+         * @description Тело POST /secrets/service/oauth: OAuth встроенного сервиса (только ``openai``).
+         */
+        ServiceOauthBody: {
+            /** Service */
+            service: string;
+        };
+        /**
+         * ServiceSecretBody
+         * @description Тело POST /secrets/service: встроенный сервис, область и источник значения.
+         *
+         *     Источники — те же, что у пользовательского ключа; ``force`` разрешает
+         *     заменить уже записанный ключ сервиса (иначе ``secret.service_exists``).
+         */
+        ServiceSecretBody: {
+            /** Service */
+            service: string;
+            /** Sandbox */
+            sandbox?: string | null;
+            /**
+             * Source
+             * @default value
+             * @enum {string}
+             */
+            source: "value" | "env" | "command" | "ref";
+            /** Value */
+            value?: string | null;
+            /** Sourcename */
+            sourceName?: string | null;
+            /** Sourcecommand */
+            sourceCommand?: string | null;
+            /** Sourceref */
+            sourceRef?: string | null;
+            /** Sourcerefresh */
+            sourceRefresh?: string | null;
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
         };
         /**
          * ServiceSecretView
@@ -8149,6 +8576,246 @@ export interface operations {
             };
         };
     };
+    set_service_secret_api_v1_secrets_service_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceSecretBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_service_oauth_api_v1_secrets_service_oauth_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceOauthBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_services_api_v1_secrets_services_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltInServicesView"];
+                };
+            };
+        };
+    };
+    list_env_candidates_api_v1_secrets_env_candidates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvKeyCandidates"];
+                };
+            };
+        };
+    };
+    preview_import_api_v1_secrets_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretImportPreviewBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretImportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_from_file_api_v1_secrets_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_from_env_api_v1_secrets_import_env_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretImportEnvBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_key_api_v1_sandboxes__sandbox__key_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sandbox: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyCheckBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_skills_api_v1_skills_get: {
         parameters: {
             query?: never;
@@ -10234,6 +10901,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fetch_models_api_v1_providers__name__models_fetch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderModelsFetchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderModelsFetched"];
                 };
             };
             /** @description Validation Error */
