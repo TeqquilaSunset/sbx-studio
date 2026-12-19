@@ -90,8 +90,8 @@ def test_health_model_and_check_ids(tmp_path: Path) -> None:
     assert body["sbx"]["clientVersion"] == "v0.56.0"
     assert body["sbx"]["verifiedRange"] == "0.55.2-0.57.0"
     ids = [check["id"] for check in body["checks"]]
-    assert len(ids) == 21
-    assert ids[0] == "sbx-path" and ids[-1] == "stores"
+    assert len(ids) == 22  # строка log_level «Доктора» (T-3.6.4)
+    assert ids[0] == "sbx-path" and ids[-1] == "log_level"
     row = body["checks"][0]
     assert set(row) == {"id", "status", "detail", "problem", "action", "diagnoseId"}
     assert set(row["detail"]) == {"code", "params"}
