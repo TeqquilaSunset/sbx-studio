@@ -943,6 +943,23 @@ class HealthService:
         """Полная проверка, включая сетевые пробы; результат идёт в кеш."""
         return await self._compute(network=True, force=True)
 
+    async def probe_registry(self) -> RegistryOutcome | None:
+        """Одна сетевая проба реестра без вычисления отчёта (FR-SET-04).
+
+        Тот же порт ``registry_probe`` и тот же адрес, что строка ``registry``
+        отчёта; транспортный сбой (DNS, стек) считается «сетью», как там.
+        ``None`` — сетевые пробы в этом окружении отключены (демо, герметичный
+        запуск): у проверки пути к реестру свой ответ на это.
+        """
+        probe = self._deps.registry_probe
+        if probe is None:
+            return None
+        try:
+            return await probe()
+        except Exception as error:
+            _logger.warning("registry probe failed: %s: %s", type(error).__name__, error)
+            return RegistryOutcome(status="network")
+
     async def _compute(self, *, network: bool, force: bool) -> EnvironmentHealth:
         async with self._lock:
             if not force:

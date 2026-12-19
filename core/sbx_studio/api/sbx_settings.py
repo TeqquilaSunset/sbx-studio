@@ -46,10 +46,10 @@ class SbxSettingsControl(Protocol):
 
     def table(self) -> SbxSettingsTable: ...
 
-    def submit_set(self, key: str, value: JsonValue) -> Operation:
+    async def submit_set(self, key: str, value: JsonValue) -> Operation:
         """Операция `settings.apply`: изменить значение с контролем типа."""
 
-    def submit_unset(self, key: str) -> Operation:
+    async def submit_unset(self, key: str) -> Operation:
         """Операция `settings.unset`: снять переопределение."""
 
     async def registry_path(self) -> RegistryPath:
@@ -80,7 +80,8 @@ async def set_sbx_setting(
 ) -> Operation:
     """Операция `settings.apply`; несоответствие типа, маска в значении — 400."""
     try:
-        return _control(state).submit_set(key, body.value)
+        # Проверки подачи читают CLI в потоке внутри службы; подача — из цикла.
+        return await _control(state).submit_set(key, body.value)
     except CodeError as error:
         raise from_service(error, validation=_VALIDATION) from error
 
@@ -89,7 +90,7 @@ async def set_sbx_setting(
 async def unset_sbx_setting(state: StateDep, key: str = Path(pattern=_KEY_PATTERN)) -> Operation:
     """Операция `settings.unset`; переопределения нет — 400 `sbx_setting.no_override`."""
     try:
-        return _control(state).submit_unset(key)
+        return await _control(state).submit_unset(key)
     except CodeError as error:
         raise from_service(error, validation=_VALIDATION) from error
 
