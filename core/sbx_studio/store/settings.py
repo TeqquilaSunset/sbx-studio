@@ -77,6 +77,9 @@ class Settings(CamelModel):
     logging: LoggingSettings = LoggingSettings()
     # Настройки оболочки; в старом файле без поля — значения по умолчанию.
     shell: ShellSettings = ShellSettings()
+    # Автозапуск демона sbx при старте ядра (FR-DIA-07, T-3.6.1); поле
+    # с умолчанием — версия схемы не поднимается.
+    daemon_auto_start: bool = True
     # Хосты, всегда скрытые в журнале отсечённых (FR-NET-06).
     hidden_hosts: list[str] = Field(default_factory=list)
     advanced_mode: bool = False

@@ -141,6 +141,7 @@ def _run(
             state.bus = composed.bus
             state.library_service = composed.library_service
             state.sbx_provider = composed.sbx_provider
+            state.daemon_control = composed.daemon_control
         else:
             # Явные точки подключения других пакетов (проверки службы запуска).
             state.engine = engine

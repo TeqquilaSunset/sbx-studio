@@ -186,6 +186,15 @@ class _StubClient:
     def daemon_status(self, *, on_output: Any = None) -> DaemonStatus:
         raise NotImplementedError
 
+    def daemon_start(self, *, detach: bool = True, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def daemon_restart(self, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def daemon_stop(self, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
     def daemon_logs(self, limit: int = 100, *, on_output: Any = None) -> list[str]:
         raise NotImplementedError
 

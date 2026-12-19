@@ -183,7 +183,7 @@
 
 Модель: идентификатор, тип, заголовок, статус (в очереди, выполняется, прерывается, успешно, ошибка, прервано), время, шаги, результат, ошибка с кодом и подсказками, размер журнала, возможность отмены.
 
-Типы: `image.render`, `image.validate`, `image.build`, `image.export`, `template.load`, `template.remove`, `sandbox.create`, `sandbox.start`, `sandbox.stop`, `sandbox.remove`, `profile.launch`, `policy.apply`, `policy.init`, `secret.set`, `secret.remove`, `secret.check`, `provider.switch`, `cert.install`, `cert.check`, `dist.publish`, `dist.copy`, `dist.push`, `store.check`, `store.publish`, `store.fetch`, `system.login`, `system.daemon.restart`, `system.reset`, `state.backup`, `state.restore`, `mcp.auth`, `skills.add`.
+Типы: `image.render`, `image.validate`, `image.build`, `image.export`, `template.load`, `template.remove`, `sandbox.create`, `sandbox.start`, `sandbox.stop`, `sandbox.remove`, `profile.launch`, `policy.apply`, `policy.init`, `secret.set`, `secret.remove`, `secret.check`, `provider.switch`, `cert.install`, `cert.check`, `dist.publish`, `dist.copy`, `dist.push`, `store.check`, `store.publish`, `store.fetch`, `system.login`, `system.daemon.start`, `system.daemon.restart`, `system.daemon.stop`, `system.reset`, `state.backup`, `state.restore`, `mcp.auth`, `skills.add`.
 
 Очередь: одна сборка и одна операция с шаблоном одновременно; операции над одной песочницей выполняются по порядку; одна передача на хранилище одновременно (`store:<id>`). Независимые чтения идут параллельно.
 

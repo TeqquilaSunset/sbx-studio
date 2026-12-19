@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import JsonValue
 
+from sbx_studio.diagnostics.daemon import wait_daemon_state
 from sbx_studio.diagnostics.health import EnvironmentHealth, HealthCheck, HealthService
 from sbx_studio.diagnostics.policy_mode import NOT_INITIALIZED, policy_mode_from_message
 from sbx_studio.library.service import LibraryService
@@ -385,30 +386,37 @@ async def _log_output(ctx: OperationContext, output: str) -> None:
 
 
 async def _wait_daemon(ctx: OperationContext, client: SbxApi) -> None:
-    """Ждёт, пока демон ответит после перезапуска; отменяем на каждом такте."""
-    deadline = time.monotonic() + DAEMON_WAIT_SEC
-    attempts = 0
-    while True:
-        await _checkpoint(ctx)
-        attempts += 1
-        try:
-            version = await asyncio.to_thread(client.version)
-        except SbxError as error:
-            _logger.info("daemon not ready after reset: %s", error.body.code)
-        else:
-            if version.server.state == "running":
-                await ctx.log(f"daemon is running again after {attempts} attempt(s)")
-                return
-        if time.monotonic() >= deadline:
-            await ctx.log("daemon did not come back after the policy reset", LogLevel.ERROR)
-            raise CodeError(
-                ErrorBody(
-                    code="onboarding.daemon_not_ready",
-                    params={"seconds": int(DAEMON_WAIT_SEC)},
-                    technical=f"daemon is not running {DAEMON_WAIT_SEC:.0f} s after policy reset",
-                )
-            )
-        await asyncio.sleep(DAEMON_WAIT_SLICE_SEC)
+    """Ждёт, пока демон ответит после перезапуска; отменяем на каждом такте.
+
+    Опрос идёт через общий помощник управления демоном (T-3.6.1); код ошибки
+    свой — ``onboarding.daemon_not_ready`` (у операций демона — ``daemon.not_ready``).
+    """
+    waited = await wait_daemon_state(
+        ctx,
+        _version_ready(client),
+        timeout_sec=DAEMON_WAIT_SEC,
+        slice_sec=DAEMON_WAIT_SLICE_SEC,
+    )
+    if waited.ready:
+        await ctx.log(f"daemon is running again after {waited.attempts} attempt(s)")
+        return
+    await ctx.log("daemon did not come back after the policy reset", LogLevel.ERROR)
+    raise CodeError(
+        ErrorBody(
+            code="onboarding.daemon_not_ready",
+            params={"seconds": int(DAEMON_WAIT_SEC)},
+            technical=f"daemon is not running {DAEMON_WAIT_SEC:.0f} s after policy reset",
+        )
+    )
+
+
+def _version_ready(client: SbxApi) -> Callable[[], bool]:
+    """Демон работает по ``sbx version --json`` — как у строк «Доктора»."""
+
+    def ready() -> bool:
+        return client.version().server.state == "running"
+
+    return ready
 
 
 def _require_client(client: SbxApi | None) -> SbxApi:
