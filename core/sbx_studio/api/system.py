@@ -1,18 +1,22 @@
-"""Состояние ядра и остановка: `/api/v1/system/status` и `/api/v1/system/exit`.
+"""Состояние ядра, остановка и управление демоном: `/api/v1/system/*`.
 
-Модель `SbxInfo` и протокол `SbxInfoProvider` — стык с пакетом sbx: пакет sbx
-импортировать api не может, поэтому адаптер для статуса заводится на интеграции
-(в корне композиции или cli) и удовлетворяет протоколу.
+Модель `SbxInfo`, протоколы `SbxInfoProvider` и `DaemonControl` — стыки с
+пакетами sbx и diagnostics: они импортировать api не могут, поэтому службы
+заводятся на интеграции (в корне композиции) и удовлетворяют протоколам.
+Логики в маршрутах нет: подача операции — вызов метода службы.
 """
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Literal, Protocol, cast
 
 from fastapi import APIRouter, BackgroundTasks
 
 from sbx_studio.api.deps import BootstrapDep, StateDep
+from sbx_studio.api.errors import ApiError
+from sbx_studio.ops.models import Operation
 from sbx_studio.shared.models import CamelModel, UtcDateTime
+from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.text import Localized
 
 router = APIRouter(prefix="/api/v1/system", tags=["system"])
@@ -80,3 +84,38 @@ def exit_app(
     """
     background.add_task(state.request_exit)
     return {}
+
+
+class DaemonControl(Protocol):
+    """Стык управления демоном (FR-DIA-07): службу заводит корень композиции."""
+
+    def submit(self, action: str) -> Operation:
+        """Подаёт операцию `system.daemon.<action>`; без `sbx` — `system.no_sbx`."""
+
+
+class DaemonActionBody(CamelModel):
+    """Действие с демоном: `start`, `restart` или `stop`."""
+
+    action: Literal["start", "restart", "stop"]
+
+
+@router.post("/daemon", status_code=202, response_model=Operation)
+async def control_daemon(body: DaemonActionBody, state: StateDep) -> Operation:
+    """Подать операцию управления демоном; без `sbx` — 503 `system.no_sbx`.
+
+    Обработчик асинхронный: подача операции ставит задачу в цикл событий,
+    из пула потоков планировщик двигателя её не видит (10.6.3).
+    """
+    control = state.daemon_control
+    if control is None:
+        raise ApiError(503, "system.no_sbx", technical="sbx client is unavailable")
+    try:
+        return cast(Operation, control.submit(body.action))
+    except CodeError as error:
+        if error.body.code != "system.no_sbx":
+            raise
+        raise ApiError(
+            503,
+            error.body.code,
+            technical=error.body.technical or "sbx client is unavailable",
+        ) from error

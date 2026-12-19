@@ -32,6 +32,8 @@ class SettingsPatch(CamelModel):
     server_port: int | None = Field(default=None, ge=0, le=65535)
     logging: LoggingSettings | None = None
     shell: ShellSettings | None = None
+    # Автозапуск демона sbx при старте ядра (FR-DIA-07): действует со следующего запуска.
+    daemon_auto_start: bool | None = None
     hidden_hosts: list[str] | None = None
     advanced_mode: bool | None = None
     demo: bool | None = None

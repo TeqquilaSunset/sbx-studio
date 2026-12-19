@@ -126,7 +126,11 @@ def default_registry() -> OperationTypeRegistry:
     add("store.fetch", queue_prefix="store", implemented=True)
     # Служебные и интеграции.
     add("system.login")
-    add("system.daemon.restart")
+    # Управление демоном (T-3.6.1, FR-DIA-07): один слот с настройками —
+    # старт, перезапуск и остановка демона не идут параллельно.
+    add("system.daemon.start", queue_class="settings", implemented=True)
+    add("system.daemon.restart", queue_class="settings", implemented=True)
+    add("system.daemon.stop", queue_class="settings", implemented=True)
     add("system.reset")
     # SSH-доступ к песочницам (FR-ONB-10): меняет файлы пользователя — один слот с настройками.
     add("system.ssh_setup", queue_class="settings", implemented=True)
