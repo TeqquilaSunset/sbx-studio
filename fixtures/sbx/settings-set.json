@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "settings",
+    "set",
+    "telemetry.disabled",
+    "true"
+  ],
+  "exitCode": 0,
+  "durationMs": 120,
+  "stdout": "warning: this setting takes effect only after a daemon restart\ntry: sbx daemon restart\n",
+  "stderr": "",
+  "recordedAt": "2026-12-19T07:00:00Z",
+  "redactions": []
+}
