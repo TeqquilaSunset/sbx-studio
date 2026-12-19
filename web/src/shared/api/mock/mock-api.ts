@@ -9,6 +9,8 @@
 // вырезается и `yaml` в чанки не попадает.
 
 import { createMockDiagnosticsApi } from './diagnostics'
+// --- пакет 3.6: место, скорость, журнал, архив ---
+import { createMockDiskApi } from './disk'
 import { createMockAlertsApi } from '../domains/alerts'
 import { createMockCertificatesApi } from '../domains/certificates'
 import { createMockNetworkRulesApi } from '../domains/network-rules'
@@ -461,7 +463,13 @@ declare global {
   interface Window {
     sbxMock?: MockTestHook
     /** Тестовый хук e2e: сценарий заглушки, читается до загрузки приложения */
-    sbxMockEnvironment?: 'no_sbx' | 'daemon_down' | 'editable'
+    sbxMockEnvironment?:
+      | 'no_sbx'
+      | 'daemon_down'
+      | 'editable'
+      // --- пакет 3.6: место, скорость, журнал, архив ---
+      | 'disk'
+      | 'disk_changed'
   }
 }
 
@@ -496,6 +504,15 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     typeof window !== 'undefined' &&
     window.sbxMockEnvironment === 'daemon_down'
 
+  // --- пакет 3.6: место, скорость, журнал, архив ---
+  // Сценарии e2e блока места: не-демо окружение с работающим демоном;
+  // `disk_changed` роняет очистку на сверке перечня (cleanup.preview_changed)
+  const diskScenario =
+    import.meta.env.VITE_API_MODE === 'mock' &&
+    typeof window !== 'undefined' &&
+    (window.sbxMockEnvironment === 'disk' ||
+      window.sbxMockEnvironment === 'disk_changed')
+
   // Состояние демона заглушки: сценарий начинает с остановленного,
   // действия start/restart/stop меняют его (см. diagnosticsMock ниже)
   let mockDaemonDown = daemonDownScenario
@@ -529,7 +546,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         }
       : editable
         ? { ...baseStatus, demo: false }
-        : baseStatus
+        : diskScenario
+          ? { ...baseStatus, demo: false }
+          : baseStatus
 
   let connection: MockEventsConnection | null = null
 
@@ -1179,6 +1198,16 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     runOperation: runMockOperation,
   })
 
+  // --- пакет 3.6: место, скорость, журнал, архив ---
+  // Домен места/скорости/журнала/архива в заглушке: демо-данные в памяти,
+  // операции — общим движком; сценарий disk_changed роняет очистку
+  const diskMock = createMockDiskApi({
+    noSbx,
+    daemonDown: () => mockDaemonDown,
+    previewChanged: window.sbxMockEnvironment === 'disk_changed',
+    runOperation: runMockOperation,
+  })
+
   // Ссылки на образы для состояний и удаления: профили, песочницы, тары, шаблоны
   const emptyReferences = (): ImageReferences => ({
     profiles: [],
@@ -1243,6 +1272,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
     // Домен «Доктор»: фиксированные данные в памяти (mock/diagnostics.ts)
     ...diagnosticsMock,
+
+    // --- пакет 3.6: место, скорость, журнал, архив ---
+    // Домен места/скорости/журнала/архива: демо-данные в памяти
+    ...diskMock,
 
     // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти;
     // редактируемый сценарий e2e записывает операции в общее хранилище
