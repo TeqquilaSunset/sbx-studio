@@ -254,6 +254,49 @@ export type SecretSetInput = Omit<SecretSetRequest, 'value' | 'source'> & {
 /** Тело POST /secrets/remove: чем найти удаляемый ключ */
 export type SecretRemoveRequest = components['schemas']['SecretRemoveRequest']
 
+// ——— Ключи 0.2: источники, сервисные ключи, импорт (FR-SEC-06…08) ————
+
+/** Вид источника значения ключа (FR-SEC-07): значение, переменная, команда, ссылка */
+export type SecretSource = SecretSetRequest['source']
+
+/** Тело POST /secrets/service: сервисный ключ с областью, источником и заменой */
+export type ServiceSecretBody = components['schemas']['ServiceSecretBody']
+
+/** Параметры сервисного ключа без значения: значение — при source=value отдельным аргументом */
+export type ServiceSecretInput = Omit<ServiceSecretBody, 'value' | 'source'> & {
+  source?: SecretSource
+}
+
+/** Тело POST /secrets/service/oauth: вход OAuth встроенного сервиса (только openai) */
+export type ServiceOauthBody = components['schemas']['ServiceOauthBody']
+
+/** Переменная окружения хоста, похожая на ключ: без значения */
+export type EnvKeyCandidate = components['schemas']['EnvKeyCandidate']
+
+/** Найденные переменные-ключи окружения хоста (FR-SEC-08) */
+export type EnvKeyCandidates = components['schemas']['EnvKeyCandidates']
+
+/** Встроенный сервис каталога: OAuth, проверка ключа, записан ли ключ */
+export type BuiltInServiceView = components['schemas']['BuiltInServiceView']
+
+/** Каталог встроенных сервисов (FR-SEC-05, FR-SEC-07) */
+export type BuiltInServicesView = components['schemas']['BuiltInServicesView']
+
+/** Запись предпросмотра импорта: переменная, хосты и статус без значения */
+export type SecretImportEntry = components['schemas']['SecretImportEntry']
+
+/** Предпросмотр пакетной настройки из файла (FR-SEC-06) */
+export type SecretImportPreview = components['schemas']['SecretImportPreview']
+
+/** Тело POST /secrets/import: текст файла и подтверждённые номера записей */
+export type SecretImportBody = components['schemas']['SecretImportBody']
+
+/** Одна переменная окружения к импорту: сервис и имя переменной */
+export type SecretImportEnvItem = components['schemas']['SecretImportEnvItem']
+
+/** Тело POST /secrets/import/env: выбранные переменные окружения хоста */
+export type SecretImportEnvBody = components['schemas']['SecretImportEnvBody']
+
 // ——— Тома (FR-VOL-01…03) ————————————————————————————————————————
 
 /** Постоянный том песочницы (GET /volumes, GET /volumes/{name}) */
