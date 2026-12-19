@@ -42,9 +42,9 @@ test('доктор: проверки на месте, отчёт diagnose сов
     page.getByRole('heading', { name: t('diagnostics') }),
   ).toBeVisible()
 
-  // Строки проверок таблицы 6.6: 21 строка, знакомые названия на месте
+  // Строки проверок таблицы 6.6: 22 строки, знакомые названия на месте
   const checks = page.getByTestId('health-checks')
-  await expect(checks.locator('li')).toHaveCount(21)
+  await expect(checks.locator('li')).toHaveCount(22)
   await expect(page.locator('[data-check-id="sbx-path"]')).toContainText(
     t('checkSbxPath'),
   )
@@ -83,5 +83,5 @@ test('доктор: проверки на месте, отчёт diagnose сов
   expect(response.status()).toBe(200)
   const refreshed = (await response.json()) as { cached: boolean }
   expect(refreshed.cached).toBe(false)
-  await expect(checks.locator('li')).toHaveCount(21)
+  await expect(checks.locator('li')).toHaveCount(22)
 })
