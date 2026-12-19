@@ -261,6 +261,7 @@
       "next": "Continue",
       "back": "Back",
       "confirmLabel": "Reset sbx",
+      "confirmWord": "reset",
       "confirmWordLabel": "Type the word “{{word}}” to confirm",
       "confirmWordHint": "Case and surrounding spaces do not matter. The reset cannot be cancelled once started.",
       "running": "Resetting sbx…",
