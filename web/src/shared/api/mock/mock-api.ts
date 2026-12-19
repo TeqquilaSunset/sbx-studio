@@ -130,6 +130,8 @@ function seedSettings(): Settings {
     hiddenHosts: [],
     advancedMode: false,
     demo: false,
+    // Запускать демон sbx при старте приложения (T-3.6.1): как в ядре, по умолчанию включено
+    daemonAutoStart: true,
     onboarding: defaultMockOnboardingState(),
   }
 }
@@ -459,7 +461,7 @@ declare global {
   interface Window {
     sbxMock?: MockTestHook
     /** Тестовый хук e2e: сценарий заглушки, читается до загрузки приложения */
-    sbxMockEnvironment?: 'no_sbx' | 'editable'
+    sbxMockEnvironment?: 'no_sbx' | 'daemon_down' | 'editable'
   }
 }
 
@@ -487,6 +489,17 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     typeof window !== 'undefined' &&
     window.sbxMockEnvironment === 'editable'
 
+  // Сценарий e2e «демон остановлен» (T-3.6.1): sbx найден, демон не отвечает;
+  // действие над демоном возвращает окружение в рабочее состояние.
+  const daemonDownScenario =
+    import.meta.env.VITE_API_MODE === 'mock' &&
+    typeof window !== 'undefined' &&
+    window.sbxMockEnvironment === 'daemon_down'
+
+  // Состояние демона заглушки: сценарий начинает с остановленного,
+  // действия start/restart/stop меняют его (см. diagnosticsMock ниже)
+  let mockDaemonDown = daemonDownScenario
+
   const baseStatus: SystemStatus = {
     version: '0.1.0',
     demo: true,
@@ -508,9 +521,15 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         sbx: null,
         warning: { code: 'sbx.not_found', params: {} },
       }
-    : editable
-      ? { ...baseStatus, demo: false }
-      : baseStatus
+    : daemonDownScenario
+      ? {
+          ...baseStatus,
+          demo: false,
+          sbx: { ...baseStatus.sbx!, daemonState: 'stopped' },
+        }
+      : editable
+        ? { ...baseStatus, demo: false }
+        : baseStatus
 
   let connection: MockEventsConnection | null = null
 
@@ -1149,6 +1168,16 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     interactive: editable,
     runOperation: runMockOperation,
   })
+  // Домен «Доктора» в заглушке: состояние демона сценария меняют действия
+  // start/restart/stop, операция проигрывается общим движком по шагам
+  const diagnosticsMock = createMockDiagnosticsApi({
+    noSbx,
+    daemonDown: () => mockDaemonDown,
+    onDaemonAction: (action) => {
+      mockDaemonDown = action === 'stop'
+    },
+    runOperation: runMockOperation,
+  })
 
   // Ссылки на образы для состояний и удаления: профили, песочницы, тары, шаблоны
   const emptyReferences = (): ImageReferences => ({
@@ -1213,7 +1242,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     mode: 'mock',
 
     // Домен «Доктор»: фиксированные данные в памяти (mock/diagnostics.ts)
-    ...createMockDiagnosticsApi({ noSbx }),
+    ...diagnosticsMock,
 
     // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти;
     // редактируемый сценарий e2e записывает операции в общее хранилище
