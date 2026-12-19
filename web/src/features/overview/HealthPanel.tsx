@@ -11,11 +11,14 @@ import { TriangleAlert } from 'lucide-react'
 
 import { ApiError } from '@/shared/api'
 import type {
+  DaemonAction,
   EnvironmentHealth,
   HealthCheck,
 } from '@/shared/api/domains/diagnostics'
 import { useHealth, useRefreshHealth } from '@/features/diagnostics/use-health'
 import { healthActionTarget } from '@/features/diagnostics/health-actions'
+import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
+import { useDaemonAction } from '@/features/diagnostics/use-daemon'
 import { useVerifiedVersion } from '@/features/shell/version-features'
 import { formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
@@ -150,6 +153,12 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
   const { t } = useTranslation('overview')
   const navigate = useNavigate()
   const refresh = useRefreshHealth()
+  const daemonSubmit = useDaemonAction()
+  // Действие демона из строки: ход операции с журналом — под списком
+  const [daemonOp, setDaemonOp] = useState<{
+    action: DaemonAction
+    id: string | null
+  } | null>(null)
   const byId = new Map(health.checks.map((check) => [check.id, check]))
   const checks = PANEL_CHECK_IDS.map((id) => byId.get(id)).filter(
     (check): check is HealthCheck => check !== undefined,
@@ -163,6 +172,11 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
     const target = healthActionTarget(action.code, action.params)
     if (target.kind === 'refresh') {
       refresh.mutate()
+    } else if (target.kind === 'daemon') {
+      setDaemonOp({ action: target.action, id: null })
+      daemonSubmit.mutate(target.action, {
+        onSuccess: (op) => setDaemonOp({ action: target.action, id: op.id }),
+      })
     } else if (target.search) {
       void navigate({ to: target.to, search: target.search })
     } else {
@@ -210,6 +224,13 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
             <CheckRow key={check.id} check={check} onAction={runAction} />
           ))}
         </ul>
+      ) : null}
+      {daemonOp ? (
+        <DaemonOperationView
+          operationId={daemonOp.id}
+          action={daemonOp.action}
+          submitError={daemonSubmit.error}
+        />
       ) : null}
       <details className="sbx-surface rounded-lg" data-testid="health-details">
         <summary className="flex cursor-pointer list-none items-center gap-2 p-3 text-md font-medium">

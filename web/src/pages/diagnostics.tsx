@@ -1,10 +1,13 @@
 // Экран «Доктор» (SC-18, T-2.1.10, FR-DIA-01..03): строка на проверку —
 // значок статуса, название, значение или пояснение, при отклонении — что не
 // в норме и кнопка действия; кнопка «Проверить снова»; сводка счётчиков.
+// Блок «Демон sbx» (T-3.6.1, FR-DIA-07) показывает состояние демона и
+// действия над ним; действие строки демона запускает операцию на месте.
 // Ниже — сворачиваемый «Отчёт sbx diagnose»: тексты sbx показываются как есть.
 // Состояния по 6.7: загрузка — скелет, ошибка — карточка, без sbx отчёт всё
 // равно открывается (строка «sbx в PATH» показывает проблему).
 
+import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
@@ -24,8 +27,15 @@ import {
   useRefreshHealth,
 } from '@/features/diagnostics/use-health'
 import { diagnosticsText } from '@/features/diagnostics/diagnostics-text'
-import { healthActionTarget } from '@/features/diagnostics/health-actions'
+import {
+  healthActionTarget,
+  type HealthActionTarget,
+} from '@/features/diagnostics/health-actions'
+import { DaemonCard } from '@/features/diagnostics/DaemonCard'
+import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
+import { useDaemonAction } from '@/features/diagnostics/use-daemon'
 import type {
+  DaemonAction,
   DiagnoseReport,
   EnvironmentHealth,
   HealthCheck,
@@ -59,13 +69,12 @@ function statusView(status: HealthCheck['status']): {
 /** Строка проверки: значок, название, значение или пояснение, действие */
 function CheckRow({
   check,
-  onRecheck,
+  onAction,
 }: {
   check: HealthCheck
-  onRecheck: () => void
+  onAction: (target: HealthActionTarget) => void
 }) {
   const { t, i18n } = useTranslation('diagnostics')
-  const navigate = useNavigate()
   const locale = useLocale()
   const view = statusView(check.status)
   const Icon = view.icon
@@ -127,14 +136,9 @@ function CheckRow({
           variant="secondary"
           size="sm"
           onClick={() => {
-            if (target.kind === 'refresh') {
-              // «Проверить снова» — обновление состояния окружения
-              onRecheck()
-            } else if (target.search) {
-              void navigate({ to: target.to, search: target.search })
-            } else {
-              void navigate({ to: target.to })
-            }
+            // Действие демона и «Проверить снова» обрабатывает экран;
+            // остальные цели — переходы по маршрутам
+            onAction(target)
           }}
         >
           {diagnosticsText(i18n, { code: action.code, params: action.params })}
@@ -260,10 +264,33 @@ export function DiagnosticsPage() {
   const { t } = useTranslation('diagnostics')
   const health = useHealth()
   const refresh = useRefreshHealth()
+  const navigate = useNavigate()
+  const daemonSubmit = useDaemonAction()
+  // Действие демона из строки проверки: операция с ходом под списком
+  const [daemonRowOp, setDaemonRowOp] = useState<{
+    action: DaemonAction
+    id: string | null
+  } | null>(null)
 
   // Полная проверка, включая сетевые пробы; кеш запроса обновит мутация
   const recheck = () => {
     refresh.mutate()
+  }
+
+  const runAction = (target: HealthActionTarget) => {
+    if (target.kind === 'refresh') {
+      // «Проверить снова» — обновление состояния окружения
+      recheck()
+    } else if (target.kind === 'daemon') {
+      setDaemonRowOp({ action: target.action, id: null })
+      daemonSubmit.mutate(target.action, {
+        onSuccess: (op) => setDaemonRowOp({ action: target.action, id: op.id }),
+      })
+    } else if (target.search) {
+      void navigate({ to: target.to, search: target.search })
+    } else {
+      void navigate({ to: target.to })
+    }
   }
 
   return (
@@ -295,15 +322,23 @@ export function DiagnosticsPage() {
 
       {health.data ? (
         <>
+          <DaemonCard health={health.data} />
           <Summary health={health.data} />
           <ul
             className="sbx-surface m-0 list-none rounded-lg p-3"
             data-testid="health-checks"
           >
             {health.data.checks.map((check) => (
-              <CheckRow key={check.id} check={check} onRecheck={recheck} />
+              <CheckRow key={check.id} check={check} onAction={runAction} />
             ))}
           </ul>
+          {daemonRowOp ? (
+            <DaemonOperationView
+              operationId={daemonRowOp.id}
+              action={daemonRowOp.action}
+              submitError={daemonSubmit.error}
+            />
+          ) : null}
         </>
       ) : null}
 
