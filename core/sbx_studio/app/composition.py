@@ -26,13 +26,19 @@ from typing import cast
 from fastapi import APIRouter
 from pydantic import JsonValue
 
+from sbx_studio.api.archive import router as archive_router
+from sbx_studio.api.disk import router as disk_router
 from sbx_studio.api.events import build_events_router
 from sbx_studio.api.images import build_images_router
 from sbx_studio.api.library import build_library_router
+from sbx_studio.api.log_level import router as log_level_router
+from sbx_studio.api.maintenance import router as maintenance_router
 from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.sandboxes import sandbox_summaries_json
+from sbx_studio.api.sbx_settings import registry_router
+from sbx_studio.api.sbx_settings import router as sbx_settings_router
 from sbx_studio.api.system import DaemonControl, SbxInfo, SbxInfoProvider
 from sbx_studio.app.alerts_part import SANDBOX_OPERATION_TYPES, build_alerts_part
 from sbx_studio.app.catalog_part import build_catalog_part
@@ -43,12 +49,14 @@ from sbx_studio.app.demo import (
     ensure_demo_library,
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of, store_health
+from sbx_studio.app.disk_part import build_disk_part
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.environment_part import build_environment_part
 from sbx_studio.app.image_actions_part import build_image_actions_part
 from sbx_studio.app.launch_part import build_launch_part
 from sbx_studio.app.logging_settings import listen_logging_settings
 from sbx_studio.app.login_part import build_login_part
+from sbx_studio.app.maintenance_part import build_maintenance_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
 from sbx_studio.app.paths import AppPaths
@@ -63,6 +71,7 @@ from sbx_studio.app.render_ports import (
     library_checker,
 )
 from sbx_studio.app.sandboxes_part import build_sandboxes_part
+from sbx_studio.app.sbx_settings_part import build_sbx_settings_part
 from sbx_studio.app.secrets_part import build_secrets_part
 from sbx_studio.app.skills_part import build_skills_part
 from sbx_studio.app.state import AppState
@@ -512,6 +521,40 @@ def compose(
         demo=state.demo,
     )
 
+    # --- пакет 3.6: место, скорость, журнал, архив -----------------------------
+    # Часть T-3.6.2/3.6.3/3.6.4/3.6.7 (FR-DIA-05/04/11/09): службы места и
+    # скорости, уровня журнала демона и диагностического архива; строки
+    # «Доктора» log_level живёт в самой службе здоровья (health.py). Слоты
+    # состояния присваиваются здесь — до этого маршруты отвечают 503.
+    disk = build_disk_part(
+        client=client,
+        engine=engine,
+        health=diagnostics.service,
+        data_dir=state.config.data_dir,
+        app_version=state.version,
+        scrubber=state.scrubber,
+        demo=state.demo,
+        publish=bridge.publish,
+    )
+    state.disk_care = disk.care
+    state.log_level_control = disk.log_level
+    state.archive_service = disk.archive
+    # --- пакет 3.6: выход, обновление, сброс (T-3.6.5, T-3.6.8, T-3.6.6) ---
+    # Служба обслуживания `sbx`: маршруты `/system/{logout,update,reset}`.
+    # До присвоения `state.maintenance` они отвечают 503 (`system.no_sbx`).
+    maintenance = build_maintenance_part(
+        client=client,
+        engine=engine,
+        health=diagnostics.service,
+        settings=state.settings,
+        daemon=daemon,
+        capabilities=capabilities,
+        publish=bridge.publish,
+        login_reset=login.service.reset_state,
+        demo=state.demo,
+    )
+    state.maintenance = maintenance.service
+
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
     sandboxes = build_sandboxes_part(client, engine=engine, settings=state.settings)
 
@@ -658,6 +701,18 @@ def compose(
         registry_releases=registry_releases,
     )
 
+    # --- пакет 3.6: настройки sbx ---
+    # Часть «Настройки `sbx`» (T-3.6.9…11, FR-SET-01…05): таблица, операции
+    # settings.apply/settings.unset, проба пути к реестру. Маршруты подключены
+    # заранее (заглушки) — служба присваивается состоянию.
+    sbx_settings = build_sbx_settings_part(
+        client=client,
+        engine=engine,
+        health=diagnostics.service,
+        demo=state.demo,
+    )
+    state.sbx_settings = sbx_settings.service
+
     # Повтор операции: каждый повторщик вызывает тот же метод службы (FR-OPS-05).
     repeats = _build_repeat_registry(
         render=render,
@@ -796,6 +851,16 @@ def compose(
             image_actions.router,
             image_actions.actions,
             alerts.router,
+            extra=(
+                disk_router,
+                log_level_router,
+                archive_router,
+                sbx_settings_router,
+                registry_router,
+                maintenance_router,
+                # --- пакет 3.6: место, скорость, журнал, архив ---
+                disk.router,
+            ),
         ),
         startup=startup,
         shutdown=shutdown,
@@ -1067,6 +1132,8 @@ def _versioned_routers(
     image_actions_router: APIRouter,
     image_actions: ImageActions,
     alerts: APIRouter,
+    *,
+    extra: tuple[APIRouter, ...] = (),
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
@@ -1121,4 +1188,9 @@ def _versioned_routers(
     versioned.include_router(stores, prefix=API_VERSION_PREFIX)
     # Часть «Оповещения обзора»: сводка для блока «Требует внимания».
     versioned.include_router(alerts, prefix=API_VERSION_PREFIX)
+    # Пакет 3.6 (T-3.6.2…T-3.6.11): место и скорость записи, уровень журнала демона,
+    # диагностический архив, настройки `sbx`, проверка пути к реестру, выход,
+    # обновление и сброс. Роутеры — с префиксом без версии, как сборщики выше.
+    for router in extra:
+        versioned.include_router(router, prefix=API_VERSION_PREFIX)
     return [versioned]

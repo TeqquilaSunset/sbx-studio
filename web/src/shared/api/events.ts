@@ -232,6 +232,93 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 queryKey: queryKeys.status,
               })
             }
+            // --- пакет 3.6: настройки sbx ---
+            // Изменение и сброс настройки меняют таблицу настроек и строки
+            // «Доктора» (telemetry, proxy): после завершения операции они
+            // перечитываются, даже если её запустили не с этого экрана
+            if (
+              (operation.type === 'settings.apply' ||
+                operation.type === 'settings.unset') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['sbx-settings'],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['diagnostics'],
+              })
+            }
+            // --- пакет 3.6: место, скорость, журнал, архив ---
+            // Очистка меняет занятое место, образы и список песочниц;
+            // смена уровня журнала — уровни и «Доктора»
+            if (
+              (operation.type === 'system.disk_cleanup' ||
+                operation.type === 'system.log_level') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['diagnostics'],
+              })
+              if (operation.type === 'system.disk_cleanup') {
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.sandboxes,
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['diagnostics', 'disk'],
+                })
+              } else {
+                void queryClient.invalidateQueries({
+                  queryKey: ['diagnostics', 'log-level'],
+                })
+              }
+            }
+            // --- пакет 3.6: обслуживание ---
+            // Выход, обновление и сброс меняют то, что живёт в sbx: после
+            // завершения открытые экраны перечитывают свои запросы, даже
+            // если действие запускали не с этого экрана
+            if (
+              (operation.type === 'system.logout' ||
+                operation.type === 'system.update' ||
+                operation.type === 'system.reset') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['diagnostics'],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.status,
+              })
+              if (
+                operation.type === 'system.logout' ||
+                operation.type === 'system.reset'
+              ) {
+                // Вход отозван и песочницы остановлены
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.sandboxes,
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.login,
+                })
+              }
+              if (operation.type === 'system.reset') {
+                // Сброс убирает шаблоны, ключи и отметки шагов мастера
+                void queryClient.invalidateQueries({
+                  queryKey: ['distribution', 'templates'],
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['environment', 'secrets'],
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['onboarding'],
+                })
+              }
+            }
           }
           break
         }

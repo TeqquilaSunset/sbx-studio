@@ -12,6 +12,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from sbx_studio.api.archive import ArchiveControl
+from sbx_studio.api.disk import DiskCare
+from sbx_studio.api.log_level import LogLevelControl
+from sbx_studio.api.maintenance import MaintenanceControl
+from sbx_studio.api.sbx_settings import SbxSettingsControl
 from sbx_studio.api.security import SecurityPolicy
 from sbx_studio.api.system import DaemonControl, SbxInfoProvider
 from sbx_studio.app.auth import AuthService
@@ -68,6 +73,14 @@ class AppState:
         self.sbx_provider: SbxInfoProvider | None = None
         # Управление демоном `sbx` (T-3.6.1); до интеграции — None.
         self.daemon_control: DaemonControl | None = None
+        # Пакет 3.6 (T-3.6.2…T-3.6.11): занятое место и скорость записи, уровень
+        # журнала демона, диагностический архив, настройки `sbx`, выход, обновление
+        # и сброс; до подключения служб — None (маршруты отвечают 503).
+        self.disk_care: DiskCare | None = None
+        self.log_level_control: LogLevelControl | None = None
+        self.archive_service: ArchiveControl | None = None
+        self.sbx_settings: SbxSettingsControl | None = None
+        self.maintenance: MaintenanceControl | None = None
         if webui_dir is None:
             from sbx_studio import webui as webui_package
 

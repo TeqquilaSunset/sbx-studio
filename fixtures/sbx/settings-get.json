@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "settings",
+    "get",
+    "telemetry.disabled",
+    "--format",
+    "json"
+  ],
+  "exitCode": 0,
+  "durationMs": 125,
+  "stdout": "{\n  \"default\": false,\n  \"description\": \"Disable product telemetry. Restart the daemon after changing this setting.\",\n  \"key\": \"telemetry.disabled\",\n  \"requires_restart\": true,\n  \"source\": \"override\",\n  \"type\": \"bool\",\n  \"value\": true\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-19T06:47:30Z",
+  "redactions": []
+}

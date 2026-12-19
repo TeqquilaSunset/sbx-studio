@@ -2364,6 +2364,258 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/disk-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Disk Usage
+         * @description Занятое место: образы, контейнеры, тома, кеш реестра китов.
+         */
+        get: operations["read_disk_usage_api_v1_system_disk_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/disk-cleanup/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Disk Cleanup
+         * @description Что будет удалено очисткой; чтение, ничего не удаляет.
+         */
+        get: operations["preview_disk_cleanup_api_v1_system_disk_cleanup_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/disk-cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Disk Cleanup
+         * @description Операция `system.disk_cleanup`; перечень изменился с просмотра — операция не стартует.
+         */
+        post: operations["submit_disk_cleanup_api_v1_system_disk_cleanup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/disk-speed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Measure Disk Speed
+         * @description Пробная запись в каталог состояния `sbx`: скорость и вердикт «качается» или «стоит».
+         */
+        post: operations["measure_disk_speed_api_v1_system_disk_speed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/log-level": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Log Level
+         * @description Действующие уровни журнала демона по категориям.
+         */
+        get: operations["read_log_level_api_v1_system_log_level_get"];
+        /**
+         * Submit Log Level
+         * @description Операция `system.log_level`; обработчик асинхронный — подача идёт в цикле событий.
+         */
+        put: operations["submit_log_level_api_v1_system_log_level_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/diagnostics-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Archive Plan
+         * @description Состав архива: что доступно, что включено по умолчанию и куда предлагается сохранить.
+         */
+        get: operations["read_archive_plan_api_v1_system_diagnostics_archive_get"];
+        put?: never;
+        /**
+         * Submit Archive
+         * @description Операция `system.diagnostics_export`; папка недоступна — 400.
+         */
+        post: operations["submit_archive_api_v1_system_diagnostics_archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sbx/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Sbx Settings
+         * @description Таблица настроек `sbx`; демон не работает — 503 `daemon.not_running` (без автозапуска).
+         */
+        get: operations["read_sbx_settings_api_v1_sbx_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sbx/settings/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Sbx Setting
+         * @description Операция `settings.apply`; несоответствие типа, маска в значении — 400.
+         */
+        post: operations["set_sbx_setting_api_v1_sbx_settings__key__post"];
+        /**
+         * Unset Sbx Setting
+         * @description Операция `settings.unset`; переопределения нет — 400 `sbx_setting.no_override`.
+         */
+        delete: operations["unset_sbx_setting_api_v1_sbx_settings__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/registry-path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Registry Path
+         * @description Проба сетевого пути к реестру; в демо-режиме — 503 `registry_path.demo`.
+         */
+        post: operations["check_registry_path_api_v1_system_registry_path_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Logout
+         * @description Операция `system.logout`.
+         */
+        post: operations["submit_logout_api_v1_system_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Update
+         * @description Операция `system.update`: обновление перезапускает демон и останавливает песочницы.
+         */
+        post: operations["submit_update_api_v1_system_update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Reset
+         * @description Операция `system.reset`; без тела ключи не сохраняются.
+         */
+        post: operations["submit_reset_api_v1_system_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2433,6 +2685,56 @@ export interface components {
             unchecked: components["schemas"]["AlertKind"][];
             /** Checkedat */
             checkedAt: string;
+        };
+        /**
+         * ArchiveEntry
+         * @description Строка состава архива: доступна ли часть и включена ли по умолчанию.
+         *
+         *     ``reason`` — код, почему часть недоступна (например, ``daemon.not_running``);
+         *     ``sizeBytes`` — оценка, если известна.
+         */
+        ArchiveEntry: {
+            id: components["schemas"]["ArchiveEntryId"];
+            /**
+             * Available
+             * @default true
+             */
+            available: boolean;
+            /**
+             * Includedbydefault
+             * @default true
+             */
+            includedByDefault: boolean;
+            /** Sizebytes */
+            sizeBytes?: number | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * ArchiveEntryId
+         * @description Составные части архива; ``id`` — они же в запросе на экспорт.
+         * @enum {string}
+         */
+        ArchiveEntryId: "app_log" | "app_settings" | "doctor" | "daemon_log" | "diagnose" | "sbx_settings" | "environment";
+        /**
+         * ArchivePlan
+         * @description Состав архива до экспорта и папка, предложенная по умолчанию.
+         */
+        ArchivePlan: {
+            /** Entries */
+            entries?: components["schemas"]["ArchiveEntry"][];
+            /** Defaultdestination */
+            defaultDestination?: string | null;
+        };
+        /**
+         * ArchiveRequest
+         * @description Куда сохранить и что включить; ``destination`` — существующая папка.
+         */
+        ArchiveRequest: {
+            /** Destination */
+            destination: string;
+            /** Entries */
+            entries: components["schemas"]["ArchiveEntryId"][];
         };
         /**
          * BrowseEntry
@@ -2901,6 +3203,18 @@ export interface components {
             action: "start" | "restart" | "stop";
         };
         /**
+         * DaemonLogLevels
+         * @description Действующие уровни журнала демона; ``unknown`` — категория не прочитана.
+         */
+        DaemonLogLevels: {
+            /** Checkedat */
+            checkedAt: string;
+            /** General */
+            general: string;
+            /** Proxy */
+            proxy: string;
+        };
+        /**
          * DaemonLogLine
          * @description Строка журнала: сквозной номер и текст как есть.
          */
@@ -2964,6 +3278,179 @@ export interface components {
             fail: number;
             /** Skip */
             skip: number;
+        };
+        /**
+         * DiskCleanupBody
+         * @description Имена песочниц из перечня, которые пользователь подтвердил.
+         *
+         *     Пустой список допущён моделью, чтобы служба ответила кодом контракта
+         *     ``cleanup.empty`` (400), а не общей ошибкой проверки запроса.
+         */
+        DiskCleanupBody: {
+            /** Candidates */
+            candidates: string[];
+        };
+        /**
+         * DiskCleanupCandidate
+         * @description Остановленная песочница, которую уберёт очистка (строка ``would_remove``).
+         */
+        DiskCleanupCandidate: {
+            /** Name */
+            name: string;
+            /** Agent */
+            agent?: string | null;
+            /** Stoppedat */
+            stoppedAt?: string | null;
+            /** Mounts */
+            mounts?: string[];
+            /** Workspaces */
+            workspaces?: string[];
+            /** @default regular */
+            kind: components["schemas"]["DiskCleanupCandidateKind"];
+        };
+        /**
+         * DiskCleanupCandidateKind
+         * @description Какая песочница попадает в очистку: обычная или служебная приложения.
+         * @enum {string}
+         */
+        DiskCleanupCandidateKind: "regular" | "kit_builder" | "app_build";
+        /**
+         * DiskCleanupPreview
+         * @description Перечень того, что будет удалено: ответ ``sbx prune --dry-run --format json``.
+         */
+        DiskCleanupPreview: {
+            /** Checkedat */
+            checkedAt: string;
+            /** Candidates */
+            candidates?: components["schemas"]["DiskCleanupCandidate"][];
+            /**
+             * Skippedunknownstop
+             * @default 0
+             */
+            skippedUnknownStop: number;
+        };
+        /**
+         * DiskContainer
+         * @description Контейнер песочницы из подробностей ``sbx df`` (с остановленными).
+         */
+        DiskContainer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Image */
+            image: string;
+            /** State */
+            state: string;
+            /** Size */
+            size?: number | null;
+            /** Localvolumes */
+            localVolumes?: number | null;
+            /** Createdat */
+            createdAt?: string | null;
+        };
+        /**
+         * DiskImage
+         * @description Образ из подробностей ``sbx df``.
+         */
+        DiskImage: {
+            /** Id */
+            id: string;
+            /** Names */
+            names?: string[];
+            /** Size */
+            size?: number | null;
+            /** Uniquesize */
+            uniqueSize?: number | null;
+            /** Sharedsize */
+            sharedSize?: number | null;
+            /** Containers */
+            containers?: number | null;
+            /** Createdat */
+            createdAt?: string | null;
+        };
+        /**
+         * DiskSpeed
+         * @description Итог пробной записи в каталог состояния ``sbx`` (FR-DIA-04).
+         */
+        DiskSpeed: {
+            /** Checkedat */
+            checkedAt: string;
+            /** Byteswritten */
+            bytesWritten: number;
+            /** Elapsedms */
+            elapsedMs: number;
+            /** Bytespersecond */
+            bytesPerSecond: number;
+            verdict: components["schemas"]["DiskSpeedVerdict"];
+            /** Thresholdbytespersecond */
+            thresholdBytesPerSecond: number;
+        };
+        /**
+         * DiskSpeedVerdict
+         * @description Вердикт замера: запись идёт («качается») или практически стоит.
+         * @enum {string}
+         */
+        DiskSpeedVerdict: "flowing" | "stalled";
+        /**
+         * DiskSummary
+         * @description Сводка одного типа ресурсов; размеры в байтах, ``null`` — измерение недоступно.
+         *
+         *     ``type`` — как у ``sbx df``: ``Images``, ``Containers``, ``Local Volumes``,
+         *     ``Kit Registry Cache``. ``reclaimable`` — оценка того, что освободится
+         *     удалением неиспользуемых ресурсов этого типа (не то, что убирает один
+         *     ``sbx prune``).
+         */
+        DiskSummary: {
+            /** Type */
+            type: string;
+            /** Size */
+            size?: number | null;
+            /** Reclaimable */
+            reclaimable?: number | null;
+            /** Active */
+            active?: number | null;
+            /** Totalcount */
+            totalCount?: number | null;
+        };
+        /**
+         * DiskUsage
+         * @description Занятое место по ``sbx df`` и место на томе каталога состояния.
+         */
+        DiskUsage: {
+            /** Checkedat */
+            checkedAt: string;
+            volume?: components["schemas"]["DiskVolumeSpace"] | null;
+            /** Summaries */
+            summaries?: components["schemas"]["DiskSummary"][];
+            /** Images */
+            images?: components["schemas"]["DiskImage"][];
+            /** Containers */
+            containers?: components["schemas"]["DiskContainer"][];
+            /** Volumes */
+            volumes?: components["schemas"]["DiskVolume"][];
+        };
+        /**
+         * DiskVolume
+         * @description Постоянный том из подробностей ``sbx df``.
+         */
+        DiskVolume: {
+            /** Name */
+            name: string;
+            /** Size */
+            size?: number | null;
+            /** Links */
+            links?: number | null;
+        };
+        /**
+         * DiskVolumeSpace
+         * @description Свободное и полное место на томе, где лежит каталог состояния ``sbx``.
+         */
+        DiskVolumeSpace: {
+            /** Freebytes */
+            freeBytes?: number | null;
+            /** Totalbytes */
+            totalBytes?: number | null;
         };
         /**
          * DocumentEnvelope
@@ -3392,6 +3879,19 @@ export interface components {
             firstSeen: string;
             /** Lastseen */
             lastSeen: string;
+        };
+        /**
+         * LogLevelBody
+         * @description Категория (`proxy`, `general`) или `all` и имя уровня (`debug`, `info`, …).
+         */
+        LogLevelBody: {
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "proxy" | "general" | "all";
+            /** Level */
+            level: string;
         };
         /**
          * LoggingSettings
@@ -4167,6 +4667,27 @@ export interface components {
             stale: boolean;
         };
         /**
+         * RegistryPath
+         * @description Ответ реестра на неавторизованный запрос: 401 — путь здоров, 5xx — прокси или канал.
+         */
+        RegistryPath: {
+            /** Checkedat */
+            checkedAt: string;
+            status: components["schemas"]["RegistryPathStatus"];
+            /** Httpstatus */
+            httpStatus?: number | null;
+            /** Elapsedms */
+            elapsedMs?: number | null;
+            /** Url */
+            url: string;
+        };
+        /**
+         * RegistryPathStatus
+         * @description Итог проверки сетевого пути к реестру (FR-SET-04).
+         * @enum {string}
+         */
+        RegistryPathStatus: "healthy" | "proxy_or_channel" | "network" | "unexpected";
+        /**
          * ReleaseEntry
          * @description Выпуск в списке выбора интерфейса.
          */
@@ -4247,6 +4768,17 @@ export interface components {
         RepeatBody: {
             /** Confirmname */
             confirmName?: string | null;
+        };
+        /**
+         * ResetBody
+         * @description Сброс `sbx`: сохранить ли сохранённые ключи (`--preserve-secrets`).
+         */
+        ResetBody: {
+            /**
+             * Preservesecrets
+             * @default false
+             */
+            preserveSecrets: boolean;
         };
         /**
          * RuleCreateRequest
@@ -4602,6 +5134,91 @@ export interface components {
             serverVersion?: string | null;
             /** Daemonstate */
             daemonState?: string | null;
+        };
+        /**
+         * SbxSetting
+         * @description Строка таблицы настроек ``sbx``.
+         *
+         *     ``value`` — вычисленное значение (с маской вместо учётных данных, тогда
+         *     ``masked``); ``source`` — как у ``sbx`` (``default``, ``override``, ``env``…);
+         *     ``locked`` — переопределение не подействует (задаётся переменной окружения
+         *     или политикой); ``overridden`` — есть пользовательское переопределение,
+         *     его можно сбросить; ``cards`` — карточки, куда входит строка.
+         */
+        SbxSetting: {
+            /** Key */
+            key: string;
+            value?: components["schemas"]["JsonValue"] | null;
+            defaultValue?: components["schemas"]["JsonValue"] | null;
+            /**
+             * Source
+             * @default default
+             */
+            source: string;
+            /**
+             * Type
+             * @default unknown
+             * @enum {string}
+             */
+            type: "bool" | "int" | "float" | "string" | "json" | "unknown";
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Requiresrestart
+             * @default false
+             */
+            requiresRestart: boolean;
+            /** Envvar */
+            envVar?: string | null;
+            /**
+             * Masked
+             * @default false
+             */
+            masked: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Overridden
+             * @default false
+             */
+            overridden: boolean;
+            /** Cards */
+            cards?: string[];
+        };
+        /**
+         * SbxSettingCard
+         * @description Карточка частой настройки: идентификатор и ключи строк таблицы.
+         */
+        SbxSettingCard: {
+            /** Id */
+            id: string;
+            /** Keys */
+            keys?: string[];
+        };
+        /**
+         * SbxSettingValue
+         * @description Новое значение настройки — JSON с типом, равным типу настройки.
+         */
+        SbxSettingValue: {
+            value: components["schemas"]["JsonValue"];
+        };
+        /**
+         * SbxSettingsTable
+         * @description Таблица настроек ``sbx`` и карточки частых настроек.
+         */
+        SbxSettingsTable: {
+            /** Checkedat */
+            checkedAt: string;
+            /** Cards */
+            cards?: components["schemas"]["SbxSettingCard"][];
+            /** Entries */
+            entries?: components["schemas"]["SbxSetting"][];
         };
         /**
          * SbxenvExport
@@ -9959,6 +10576,384 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertsView"];
+                };
+            };
+        };
+    };
+    read_disk_usage_api_v1_system_disk_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskUsage"];
+                };
+            };
+        };
+    };
+    preview_disk_cleanup_api_v1_system_disk_cleanup_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskCleanupPreview"];
+                };
+            };
+        };
+    };
+    submit_disk_cleanup_api_v1_system_disk_cleanup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiskCleanupBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    measure_disk_speed_api_v1_system_disk_speed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskSpeed"];
+                };
+            };
+        };
+    };
+    read_log_level_api_v1_system_log_level_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaemonLogLevels"];
+                };
+            };
+        };
+    };
+    submit_log_level_api_v1_system_log_level_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogLevelBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_archive_plan_api_v1_system_diagnostics_archive_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivePlan"];
+                };
+            };
+        };
+    };
+    submit_archive_api_v1_system_diagnostics_archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_sbx_settings_api_v1_sbx_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SbxSettingsTable"];
+                };
+            };
+        };
+    };
+    set_sbx_setting_api_v1_sbx_settings__key__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SbxSettingValue"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unset_sbx_setting_api_v1_sbx_settings__key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_registry_path_api_v1_system_registry_path_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryPath"];
+                };
+            };
+        };
+    };
+    submit_logout_api_v1_system_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+        };
+    };
+    submit_update_api_v1_system_update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+        };
+    };
+    submit_reset_api_v1_system_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ResetBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -125,5 +125,134 @@
   "unknownHint": "Hint: {{code}}",
   "library.not_empty": "Folder {{path}} is not empty — choose an empty folder for the starter library",
   "settings.key_not_allowed": "Setting {{key}} is not allowed in this version",
-  "onboardingWizard": "First-run wizard"
+  "onboardingWizard": "First-run wizard",
+  "sbxSettings": {
+    "title": "sbx settings",
+    "subtitle": "Settings of the sbx daemon: proxy, telemetry, kit sources and more. Some values are owned by sbx itself or by environment variables — such rows cannot be changed here.",
+    "loading": "Reading sbx settings…",
+    "loadFailed": "sbx settings were not loaded",
+    "demoReadonly": "Demo mode: the table and cards are view-only; changing and resetting are unavailable.",
+    "cardsTitle": "Common settings",
+    "card": {
+      "proxy": {
+        "title": "Proxy",
+        "description": "HTTP(S) proxy address sbx uses to reach registries and sandboxes."
+      },
+      "proxy_exclusions": {
+        "title": "Proxy exclusions",
+        "description": "Hosts sbx reaches directly, bypassing the proxy."
+      },
+      "telemetry": {
+        "title": "Telemetry",
+        "description": "Sending usage information to Docker."
+      },
+      "kit_sources": {
+        "title": "Kit sources",
+        "description": "Where sbx looks for kits: the official source and local folders."
+      },
+      "local_kits": {
+        "title": "Local kits",
+        "description": "Kits on this machine available to sbx without downloading."
+      },
+      "diagnostics_upload": {
+        "title": "Diagnostics upload",
+        "description": "Automatic upload of diagnostics bundles."
+      },
+      "fallback": {
+        "title": "Setting {{id}}",
+        "description": "A common sbx setting."
+      }
+    },
+    "cardPlaintextWarning": "sbx stores the proxy address on disk in plain text.",
+    "tableTitle": "All settings",
+    "tableLabel": "sbx settings table",
+    "columnKey": "Key",
+    "columnValue": "Value",
+    "columnType": "Type",
+    "columnSource": "Source",
+    "columnRestart": "Restart",
+    "columnDescription": "Description",
+    "columnActions": "Actions",
+    "restartBadge": "restart required",
+    "valueYes": "yes",
+    "valueNo": "no",
+    "jsonShow": "Show JSON",
+    "jsonHide": "Hide JSON",
+    "filter": {
+      "placeholder": "Key or part of description",
+      "card": "Card",
+      "cardAll": "All settings",
+      "empty": "Nothing matches the filter"
+    },
+    "type": {
+      "bool": "yes/no",
+      "int": "integer",
+      "float": "number",
+      "string": "string",
+      "json": "JSON",
+      "unknown": "unknown"
+    },
+    "typeFallback": "{{type}}",
+    "source": {
+      "default": "default",
+      "override": "overridden",
+      "env": "environment variable",
+      "admin": "administrator",
+      "policy": "policy"
+    },
+    "sourceFallback": "{{source}}",
+    "edit": "Edit",
+    "reset": "Reset",
+    "lockedHint": "The value is owned by {{source}} — an override from the app would not take effect.",
+    "lockedHintEnv": "The value is owned by the environment variable {{envVar}} — an override from the app would not take effect.",
+    "editDialog": {
+      "title": "Edit setting {{key}}",
+      "valueLabel": "Value",
+      "currentLabel": "Current value",
+      "save": "Save",
+      "invalidInt": "Enter an integer",
+      "invalidFloat": "Enter a number",
+      "invalidJson": "The JSON cannot be parsed: check the syntax",
+      "maskedInput": "Enter the value in full: the “••••••” mask is not allowed in a value",
+      "plaintextWarning": "sbx stores the value of this setting on disk in plain text.",
+      "credentialsWarning": "The value contains credentials — the table will show it masked as “••••••”.",
+      "saveFailed": "The setting was not saved"
+    },
+    "resetDialog": {
+      "title": "Reset setting {{key}}?",
+      "description": "The setting returns to its default value; the override is removed.",
+      "confirm": "Reset"
+    },
+    "operation": {
+      "applying": "Saving setting {{key}}…",
+      "unsetting": "Resetting setting {{key}}…",
+      "applied": "Setting {{key}} changed",
+      "unset": "Setting {{key}} reset"
+    },
+    "restartBanner": {
+      "title": "Daemon restart required",
+      "description": "The changed setting takes effect after the sbx daemon restarts; running sandboxes will be stopped.",
+      "restart": "Restart daemon",
+      "later": "Hide"
+    },
+    "registry": {
+      "title": "Registry path",
+      "description": "Checks the network path to the image registry: the app calls the registry without authorization and evaluates the answer. The probe runs only on button press.",
+      "button": "Check registry path",
+      "checking": "Checking the registry path…",
+      "result": "Check result",
+      "status": {
+        "healthy": "Path is healthy: the registry answered 401",
+        "proxy_or_channel": "Proxy or channel: the registry answered 5xx",
+        "network": "The network does not respond",
+        "unexpected": "Unexpected registry answer"
+      },
+      "statusFallback": "Check status: {{status}}",
+      "httpStatus": "Response code: {{code}}",
+      "elapsed": "Check time: {{ms}} ms",
+      "openDiagnostics": "Open diagnostics",
+      "checkFailed": "The registry path check failed",
+      "demoNote": "No network probes are run in demo mode."
+    }
+  }
 }

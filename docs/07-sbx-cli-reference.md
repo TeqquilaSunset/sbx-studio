@@ -28,18 +28,18 @@
 | `sbx port ls` | List published ports | Вкладка «Порты» карточки песочницы — `/sandboxes/$name` | 0.1 |
 | `sbx port publish` | Publish ports | Вкладка «Порты» — `/sandboxes/$name` (публикация на `127.0.0.1`); запуск профиля — операция `profile.launch` | 0.1 |
 | `sbx port unpublish` | Unpublish ports | Вкладка «Порты» — `/sandboxes/$name` | 0.1 |
-| `sbx prune` | Remove all stopped sandboxes | Очистка остановленных песочниц | 0.2 |
+| `sbx prune` | Remove all stopped sandboxes | Блок «Занятое место» — `/diagnostics`: перечень — `prune --dry-run --format json`, удаление — `prune --force` операцией `system.disk_cleanup` (10.50) | 0.2 |
 | `sbx rm` | Remove one or more sandboxes | Удаление — операция `sandbox.remove` (`/sandboxes`, `/sandboxes/$name`) | 0.1 |
 | `sbx run` | Run an agent in a sandbox | Запуск профиля — операция `profile.launch`, раздел `/runs`; команда подключения показывается в панели прогресса; сеанс агента — вкладка «Терминал» карточки, режим профиля «Терминал с агентом» и клиент `terminal` | 0.1 |
 | `sbx stop` | Stop one or more sandboxes without removing them | Остановка — операция `sandbox.stop` (`/sandboxes`, `/runs`) | 0.1 |
 | `sbx ttl` | Show or extend a cloud sandbox's TTL | Облачные песочницы: время жизни | потом |
-| `sbx daemon log-level set` | Set a category's log level (target: proxy, general, or all) | Уровень журнала демона: прокси, общий | 0.2 |
+| `sbx daemon log-level set` | Set a category's log level (target: proxy, general, or all) | Блок «Журнал демона» — `/diagnostics`, операция `system.log_level` (10.50) | 0.2 |
 | `sbx daemon logs` | Show the sandboxd daemon log | Журнал демона — `/diagnostics/logs` | 0.1 |
 | `sbx daemon restart` | Restart the sandboxd daemon | Управление демоном — операция `system.daemon.restart` | 0.2 |
 | `sbx daemon start` | Start the sandboxd daemon | Управление демоном — операция `system.daemon.start` (автозапуск при старте ядра); только с `--detach`, наличие флага — возможность `daemon_detach` (7.6) | 0.2 |
 | `sbx daemon status` | Show sandboxd daemon status | «Доктор» — `/diagnostics`; состояние окружения — каркас интерфейса | 0.1 |
 | `sbx daemon stop` | Stop the sandboxd daemon | Управление демоном — операция `system.daemon.stop` | 0.2 |
-| `sbx df` | Show runtime disk usage | Занятое место | 0.2 |
+| `sbx df` | Show runtime disk usage | Блок «Занятое место» — `/diagnostics`, `GET /system/disk-usage` (10.50) | 0.2 |
 | `sbx diagnose` | Diagnose common issues with your sbx installation | «Доктор» — `/diagnostics` (отчёт `sbx diagnose`) | 0.1 |
 | `sbx mcp add` | Register an MCP server | Регистрация MCP-сервера: адрес или команда | 0.2 |
 | `sbx mcp auth rm` | Remove MCP server OAuth credentials | Удаление авторизации OAuth | 0.2 |
@@ -64,16 +64,16 @@
 | `sbx policy refresh` | Force an immediate policy refresh | Применить правила немедленно | 0.2 |
 | `sbx policy reset` | Reset policies to defaults | Операция `policy.apply` — `/onboarding`, `/network` | 0.1 |
 | `sbx policy rm network` | Remove a network rule | Операция `policy.rule.remove` — `/network`, `/sandboxes/$name` | 0.1 |
-| `sbx reset` | Reset all sandboxes and clean up state | Сброс sbx | 0.2 |
+| `sbx reset` | Reset all sandboxes and clean up state | Операция `system.reset` — `/diagnostics` (блок «Обслуживание»), третий класс опасности (10.52) | 0.2 |
 | `sbx secret import` | Import secrets detected in host environment variables | Импорт ключей из переменных окружения хоста | 0.2 |
 | `sbx secret ls` | List stored secrets | Список ключей — `/environment/keys`; наличие ключа провайдера — `/environment/providers` | 0.1 |
 | `sbx secret rm` | Remove a secret | Операция `secret.remove` — `/environment/keys` | 0.1 |
 | `sbx secret set` | Create or update a secret | Сервисные ключи; ключи реестров для хранилищ образов | 0.2 |
 | `sbx secret set-custom` | (Experimental) Create or update a custom secret | Операция `secret.set` — `/environment/keys` | 0.1 |
-| `sbx settings get` | Get the value of a setting | Настройки sbx | 0.2 |
-| `sbx settings ls` | List settings | Настройки sbx | 0.2 |
-| `sbx settings set` | Set a setting override | Мастер первого запуска (телеметрия sbx) — `/onboarding`, операция `settings.apply` | 0.1 |
-| `sbx settings unset` | Remove a setting override | Настройки sbx | 0.2 |
+| `sbx settings get` | Get the value of a setting | Настройки sbx — `/settings/sbx` (подтверждение операций `settings.apply`/`settings.unset`) | 0.2 |
+| `sbx settings ls` | List settings | Настройки sbx — `/settings/sbx`; строка `telemetry` «Доктора» | 0.2 |
+| `sbx settings set` | Set a setting override | Мастер первого запуска (телеметрия sbx) — `/onboarding` и настройки sbx — `/settings/sbx`, операция `settings.apply` | 0.1 |
+| `sbx settings unset` | Remove a setting override | Настройки sbx — `/settings/sbx`, операция `settings.unset` | 0.2 |
 | `sbx template inspect` | Show template details | Только для облака; для локальных шаблонов не применима | — |
 | `sbx template load` | Load an image from a tar file into the sandbox runtime | Импорт тара — операция `template.load`, `/distribution/tars` | 0.1 |
 | `sbx template ls` | List template images | Шаблоны sbx — `/distribution/tars`; состояние шаблона образа — `/images` | 0.1 |
@@ -118,9 +118,9 @@
 | `sbx completion powershell` | Generate the autocompletion script for powershell | Автодополнение оболочки; в приложении не нужно | — |
 | `sbx completion zsh` | Generate the autocompletion script for zsh | Автодополнение оболочки; в приложении не нужно | — |
 | `sbx login` | Sign in to Docker | Вход в Docker — `/login`, операция `system.login` | 0.1 |
-| `sbx logout` | Stop running local sandboxes and sign out of Docker | Выход из Docker | 0.2 |
+| `sbx logout` | Stop running local sandboxes and sign out of Docker | Операция `system.logout` — `/diagnostics` (блок «Обслуживание», 10.52) | 0.2 |
 | `sbx version` | Show Docker Sandboxes version information | «Доктор» — `/diagnostics`; выявление возможностей при старте ядра (10.25) | 0.1 |
-| `sbx update` | Установить обновление sbx, скачанное демоном | Установка обновления sbx | 0.2 |
+| `sbx update` | Установить обновление sbx, скачанное демоном | Операция `system.update` — `/diagnostics` (блок «Обслуживание», 10.52) | 0.2 |
 | `sbx schedule create` | Create a schedule that runs a kit on a cron cadence | Облачные песочницы: расписания | потом |
 | `sbx schedule inspect` | Show schedule details | Облачные песочницы: расписания | потом |
 | `sbx schedule ls` | List schedules | Облачные песочницы: расписания | потом |
@@ -151,13 +151,17 @@
 
 **`sbx template ls --json`** — массив: `id`, `repository`, `tag`, `digest`, `flavor`, `created_at`, `size`. Служебные образы сборщика (`sandbox-kit-assembled`, `sbx-kit-src`) попадают в тот же список — их нужно отфильтровывать.
 
-**`sbx df --json`** — `{containers[], images[], summaries[]}`; сводка: `type`, `total_count`, `active`, `size`, `reclaimable`; отдельные размеры бывают `null`.
+**`sbx df --format json`** — `{containers[], images[], summaries[], volumes[]}`; сводка: `type` (`Images`, `Containers`, `Local Volumes`, `Kit Registry Cache`), `total_count`, `active`, `size`, `reclaimable`; отдельные размеры бывают `null`. Запись 0.57.0: `fixtures/sbx/df.json`.
+
+**`sbx prune --dry-run --format json`** — `{would_remove[], skipped_unknown_stop[]}`; кандидат: `name`, `agent`, `stopped_at`, `mounts[]`, `workspaces[]`. Запись 0.57.0: `fixtures/sbx/prune-dry-run.json`.
 
 **`sbx port ls ИМЯ --format json`** — массив: `host_ip`, `host_port`, `sandbox_port`, `protocol`, `inactive`.
 
 **`sbx volume ls --format json`** — массив: `name`, `sandbox_name`, `path`, `size`, `mode`, `mounted`, `in_use`.
 
 **`sbx version --json`** — `{client{version, revision, build_id}, server{state, version, revision, build_id, api_version}}`: версии клиента и демона одной командой; состояние демона — до запуска остальных команд.
+
+**`sbx settings ls --json`** — массив записей: `key`, `value`, `source` (`default`, `override`, `env`…), `default`, `type` (`bool`, `int`, `float`, `string`, `json`), `description`; у части записей `requires_restart` и `env_var`. В 0.56.0 полей `type`/`description`/`requires_restart`/`env_var` нет — приложение читает с умолчаниями. **`sbx settings get КЛЮЧ --format json`** — та же запись одной настройки (0.57.0).
 
 **Экспортированный тар шаблона** (`sbx template save --output`) — образ в формате OCI layout: `oci-layout`, `index.json`, `manifest.json`, `blobs/`.
 
@@ -171,7 +175,7 @@
 
 **Глобальная политика в `sbx diagnose --json`** — проверка `global-network-policy`; сообщение `initialized (<режим>)`, режимы — `allow-all`, `balanced`, `deny-all`; без политики — сообщение о том, что политика не инициализирована.
 
-Не отдают JSON: `sbx kit builder status` (флаг `--format` отсутствует, разбор текста), `sbx template inspect` (без `--cloud` сообщает, что для локальных шаблонов нужна команда `template ls`), `sbx template save`, `sbx template load`, `sbx policy init`, `sbx policy reset`, `sbx settings set` — итог читается по коду выхода и строкам вывода.
+Не отдают JSON: `sbx kit builder status` (флаг `--format` отсутствует, разбор текста), `sbx daemon log-level` (таблица `CATEGORY LEVEL` — `general`, `proxy`; запись 0.57.0 `fixtures/sbx/daemon-log-level.json`), `sbx template inspect` (без `--cloud` сообщает, что для локальных шаблонов нужна команда `template ls`), `sbx template save`, `sbx template load`, `sbx policy init`, `sbx policy reset`, `sbx settings set` — итог читается по коду выхода и строкам вывода.
 
 ## 7.4 Проверенные факты и числа
 
@@ -324,6 +328,15 @@
 | 75 | Навыки: хранилище общее для всех песочниц и лежит на хосте (`<состояние sbx>/agent-skills`); при старте песочницы записи хранилища линкуются в каталог навыков агента только для чтения, сам каталог остаётся записываемым; `sbx skills ls` и `sbx skills import --dry-run` работают без входа в Docker; все подкоманды помечены EXPERIMENTAL | Список, добавление, импорт, обновление и удаление навыков (FR-SKL) не требуют работающей песочницы; режим доступа песочницы задаётся при создании (`--skills=off\|readonly\|readwrite`); в интерфейсе — пометка «экспериментально» |
 | 76 | `sbx skills ls --format json` даёт объект `{"store": "<хранилище>", "skills": [<имя>, …]}` — только имена, без источника; `skills add` существующего навыка без терминала на стандартном вводе отвечает `stdin is not a terminal`, `skills rm` без `--force` — `prompts are disabled by --no-input`; `skills update` работает только для навыков, добавленных из репозитория (для импортированных — ошибка `was not installed from a repository`); `skills import --dry-run` печатает по строке `Would import skill "<имя>"` и итог `Dry run: N skills would be imported into …` (CH-29) | Стандартный ввод процессов ядра — канал, поэтому замена и удаление идут с `--force` после диалога приложения; перечень навыков импорта разбирается по строкам сухого прогона; признак «из репозитория» хранить в данных приложения нельзя — обновление пробуется и объясняет отказ |
 | 77 | `sbx daemon start` без `--detach` остаётся на переднем плане (справка 0.57.0); живых проб команды на машине разработки нет — работает настоящий демон владельца. Поведение `--detach` (что печатает, завершается ли сразу, переживает ли поднятый демон закрытие запустившего его процесса) проверяется живьём на стенде | Приложение запускает демон только с `--detach` и через процесс без привязки к жизненному циклу ядра (без объекта задания Windows и без отмены дерева): поднятый демон переживает отмену операции и остановку приложения; готовность — опрос `daemon status` до `running`, не дольше 60 с (10.49) |
+| 78 | Команды `settings` сами поднимают остановленный демон (справка: «use the local daemon … starting it if necessary») — чтение таблицы настроек без работающего демона меняет состояние машины | Перед каждым чтением и изменением приложение проверяет демон тем же источником, что строка `daemon` «Доктора» (`sbx version --json`); демон не работает — `daemon.not_running` без вызова команд, подъём остаётся за автозапуском и кнопкой «Запустить демон» (10.49, 10.51) |
+| 79 | Переменные окружения `DOCKER_SANDBOXES_*` сильнее пользовательских переопределений (справка: «Environment variables take precedence over user overrides»), администраторская политика отвергает конфликтующие значения («Administrator constraints apply; conflicting values are rejected») | Строки с источниками `env`, `admin` и `policy` помечены «заблокировано» и не редактируются из приложения; отказ политики виден в выводе операции `settings.apply` (`sbx_setting.apply_failed`) |
+| 80 | Значение настройки с учётными данными (`scheme://user:password@host`) показывается в `settings ls` как есть — `sbx` хранит адрес прокси на диске в открытом виде | Приложение отдаёт наружу только маску пароля (`••••••`) и в таблице, и в журнале операций; маска во вводе отвергается — пользователь вводит значение целиком (FR-SET-05) |
+| 81 | `sbx update` перезапускает демон — работающие песочницы останавливаются; сигнала «обновление скачано и готово к установке» нет ни в `version --json`, ни в `diagnose`: источник истины — только итог самой команды; частый отказ — «обновления нет» (справка 0.57.0, 19.12.2026; живых проб нет — команда меняет состояние) | Операция `system.update` (10.52): проверка демона на подаче (`daemon.not_running`), ожидание готовности демона после команды (`daemon.not_ready`), версии после обновления — из `version --json`; отказ показывается карточкой с выводом CLI |
+| 82 | `sbx reset` уничтожает всё состояние `sbx`: песочницы, кеш образов, реестры, правила политики, управляемую SSH-настройку, сеансы ассистента, сохранённые ключи (без `--preserve-secrets`), вход в Docker, сам демон и каталоги состояния, кеша и конфигурации; отмены нет (справка 0.57.0; живых проб нет) | Операция `system.reset` (10.52): третий класс опасности с двойным подтверждением в интерфейсе; шаг `refresh` сбрасывает в приложении шаги мастера `login`, `policy`, `telemetry`, `ssh`, кеши «Доктора», входа и возможностей, публикует события перечитывания; при включённом автозапуске демон поднимается операцией `system.daemon.start` после сброса |
+| 83 | `sbx logout` останавливает работающие песочницы и отзывает вход в Docker — после него понадобится вход через браузер; подтверждение снимается `--yes` (справка 0.57.0; живых проб нет) | Операция `system.logout` (10.52): подтверждение второго класса с числом работающих песочниц; выход подтверждается проверкой `authentication` отчёта `diagnose`, сохранённая сессия входа приложения сбрасывается |
+| 84 | `sbx prune --force` снимает подтверждение CLI **и** разрешает удалить занятую песочницу (например, с открытым SSH-подключением); без `--force` в неинтерактивном режиме команда спрашивает подтверждение и падает; `prune` удаляет все остановленные песочницы, а не выбранные | Подтверждение заменяет диалог интерфейса с полным перечнем `DiskCleanupPreview`; операция перед удалением сверяет перечень со свежей сухой прогонкой (`cleanup.preview_changed` — ничего не удаляется) и проверяет результат повторной (10.50); в журнал пишется предупреждение о разрыве открытых SSH-подключений |
+| 85 | `sbx daemon log-level` машинного флага не имеет — таблица `CATEGORY LEVEL` текстом (`general`, `proxy`); цель `set` — `proxy`, `general` или `all`; неизвестный уровень отвергает сам CLI | Таблица разбирается построчно, непрочитанная категория — `unknown`; на подаче проверяется только форма уровня, содержание оставлено CLI (10.50) |
+| 86 | `sbx df` и `sbx prune` сами поднимают остановленный демон — чтение поднимет его незаметно для пользователя | Перед чтением ядро проверяет демона тем же источником, что «Доктор», и без работающего демона отвечает `daemon.not_running` — запуск остаётся за автозапуском и кнопкой (10.50) |
 
 ## 7.6 Выявление возможностей и деградация
 
@@ -342,6 +355,8 @@
 | Запуск демона в фоне | Флаг `--detach` в справке `sbx daemon start` (ключ `daemon_detach`) | Операция отвечает `daemon.detach_unsupported` с подсказкой о команде для терминала |
 
 Минимальная поддерживаемая версия и сама таблица проверяются на версиях 0.53–0.55 на этапе проверок. 16.12.2026 (T-2.8.1, CH-10): установочных файлов `sbx` 0.53–0.55 на машине нет — проверка не выполнена, минимальная версия не определена. Приложение рассчитано на 0.55.2–0.57.0 (NFR-CMP-02); отсутствующие возможности выявляются при старте (`version --json`, 10.25) и скрываются либо заменяются. Что известно по справкам: `version --json` и структура справок стабильны между 0.55.2, 0.56.0 и 0.57.0 (CH-19, повтор 17.12.2026 на 0.57.0): команд 110, набор ключей `version --json` тот же, ни одного флага не удалено. Отличия 0.57.0 — только добавления: облачный флаг `--type` (`create`, `run`, `template load`, `env create`, `env run`, `schedule create`, `schedule update`), изменён usage `env run`, сужено описание шаблонов `policy allow network` (только `*` и `**`), дополнено описание `port publish` (повторная публикация той же спецификации переиспользует порт; при каждом запуске песочницы выделяется новый), остальные — формулировки описаний. Переменные `DOCKER_SANDBOXES_*` игнорируются с v0.55 (камень 43), `-e` и `--env-file` — с 0.39.0. Материалы повтора — `tools/checks/ch19_capabilities/RESULTS.md`, раздел 6.1; захваты 0.57.0 — `captures/0.57.0/`, разбор — `parsed/0.57.0.json`, сравнение с 0.56.0 — `comparison.json`/`comparison.txt`.
+
+Команды обслуживания (`logout`, `update`, `reset`) в выявлении возможностей не участвуют: обходных путей у приложения нет — операции доступны всегда, ограничение только одно: обновление требует работающего демона (`daemon.not_running` на подаче, 10.52).
 
 ## 7.7 Что проверить на этапе проверок
 

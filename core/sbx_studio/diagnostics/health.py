@@ -44,6 +44,13 @@ from sbx_studio.diagnostics.daemon_logs import (
     daemon_tail_unavailable,
     numbered_tail,
 )
+from sbx_studio.diagnostics.log_level import (
+    GENERAL_CATEGORY,
+    HEALTH_DETAIL_CODE,
+    HEALTH_PROBLEM_CODE,
+    HEALTH_SKIPPED_CODE,
+    PROXY_CATEGORY,
+)
 from sbx_studio.diagnostics.ports import BuilderStatusProvider
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.validate import WARNING_CODES, ValidationResult
@@ -301,6 +308,15 @@ class _Compute:
             return None
         return cast(
             DaemonStatus | None, self._once("daemon_status", self.deps.client.daemon_status)
+        )
+
+    def log_levels(self) -> dict[str, str] | None:
+        """Уровни журнала демона (T-3.6.4); сбой чтения — ``None`` (строка не рушит отчёт)."""
+        if self.deps.client is None:
+            return None
+        return cast(
+            "dict[str, str] | None",
+            self._once("log_levels", self.deps.client.daemon_log_level),
         )
 
     def sandboxes(self) -> list[SandboxSummary] | None:
@@ -873,6 +889,31 @@ def check_stores(ctx: _Compute) -> HealthCheck:
     )
 
 
+def check_log_level(ctx: _Compute) -> HealthCheck:
+    """Уровни журнала демона (T-3.6.4): ``debug`` — предупреждение, иначе норма.
+
+    В демо-режиме строка пропускается (менять уровень на записях бессмысленно);
+    без чтения — ``unknown`` с тем же пояснением.
+    """
+    if ctx.deps.demo:
+        return _check(status="skipped", detail=Localized(code=HEALTH_SKIPPED_CODE))
+    levels = ctx.log_levels()
+    if levels is None:
+        if ctx.deps.client is None:
+            return _no_sbx()
+        return _check(status="unknown", detail=Localized(code=HEALTH_SKIPPED_CODE))
+    detail = Localized(
+        code=HEALTH_DETAIL_CODE,
+        params={
+            GENERAL_CATEGORY: levels.get(GENERAL_CATEGORY, "unknown"),
+            PROXY_CATEGORY: levels.get(PROXY_CATEGORY, "unknown"),
+        },
+    )
+    if "debug" in (levels.get(GENERAL_CATEGORY), levels.get(PROXY_CATEGORY)):
+        return _check(status="warn", detail=detail, problem=Localized(code=HEALTH_PROBLEM_CODE))
+    return _check(status="ok", detail=detail)
+
+
 def build_providers() -> list[tuple[str, CheckProvider]]:
     """Проверки в порядке таблицы 6.6; идентификаторы — стабильный контракт."""
     return [
@@ -897,6 +938,9 @@ def build_providers() -> list[tuple[str, CheckProvider]]:
         ("certificates", check_certificates),
         ("sandbox-certificates", check_sandbox_certificates),
         ("stores", check_stores),
+        # Уровень журнала демона (T-3.6.4) — в конце, чтобы правки таблицы 6.6
+        # не двигали прежние строки.
+        ("log_level", check_log_level),
     ]
 
 
@@ -942,6 +986,23 @@ class HealthService:
     async def refresh(self) -> EnvironmentHealth:
         """Полная проверка, включая сетевые пробы; результат идёт в кеш."""
         return await self._compute(network=True, force=True)
+
+    async def probe_registry(self) -> RegistryOutcome | None:
+        """Одна сетевая проба реестра без вычисления отчёта (FR-SET-04).
+
+        Тот же порт ``registry_probe`` и тот же адрес, что строка ``registry``
+        отчёта; транспортный сбой (DNS, стек) считается «сетью», как там.
+        ``None`` — сетевые пробы в этом окружении отключены (демо, герметичный
+        запуск): у проверки пути к реестру свой ответ на это.
+        """
+        probe = self._deps.registry_probe
+        if probe is None:
+            return None
+        try:
+            return await probe()
+        except Exception as error:
+            _logger.warning("registry probe failed: %s: %s", type(error).__name__, error)
+            return RegistryOutcome(status="network")
 
     async def _compute(self, *, network: bool, force: bool) -> EnvironmentHealth:
         async with self._lock:

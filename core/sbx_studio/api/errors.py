@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -65,6 +66,23 @@ def not_found(code: str, **kwargs: Any) -> ApiError:
 
 def conflict(code: str, **kwargs: Any) -> ApiError:
     return ApiError(409, code, **kwargs)
+
+
+def from_service(error: CodeError, *, validation: Collection[str] = frozenset()) -> ApiError:
+    """Ошибка службы — в ответ API: коды проверки запроса дают 400, остальные — 503.
+
+    Тело переносится целиком: параметры, подробности, подсказки и вывод CLI.
+    """
+    status = 400 if error.body.code in validation else 503
+    return ApiError(
+        status,
+        error.body.code,
+        params=dict(error.body.params),
+        technical=error.body.technical,
+        details=list(error.body.details),
+        hints=list(error.body.hints),
+        output=error.body.output,
+    )
 
 
 def error_response(

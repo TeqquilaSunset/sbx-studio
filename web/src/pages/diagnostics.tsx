@@ -34,6 +34,13 @@ import {
 import { DaemonCard } from '@/features/diagnostics/DaemonCard'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
+// --- пакет 3.6: обслуживание ---
+import { MaintenanceSection } from '@/features/diagnostics/maintenance/MaintenanceSection'
+// --- пакет 3.6: место, скорость, журнал, архив ---
+import { ArchiveSection } from '@/features/diagnostics/archive-section'
+import { DiskSection } from '@/features/diagnostics/disk-section'
+import { LogLevelSection } from '@/features/diagnostics/log-level-section'
+import { SpeedSection } from '@/features/diagnostics/speed-section'
 import type {
   DaemonAction,
   DiagnoseReport,
@@ -286,8 +293,12 @@ export function DiagnosticsPage() {
       daemonSubmit.mutate(target.action, {
         onSuccess: (op) => setDaemonRowOp({ action: target.action, id: op.id }),
       })
-    } else if (target.search) {
-      void navigate({ to: target.to, search: target.search })
+    } else if (target.search || target.hash) {
+      void navigate({
+        to: target.to,
+        ...(target.search ? { search: target.search } : {}),
+        ...(target.hash ? { hash: target.hash } : {}),
+      })
     } else {
       void navigate({ to: target.to })
     }
@@ -341,6 +352,16 @@ export function DiagnosticsPage() {
           ) : null}
         </>
       ) : null}
+
+      {/* --- пакет 3.6: место, скорость, журнал, архив --- */}
+      <DiskSection />
+      <SpeedSection />
+      <LogLevelSection />
+      <ArchiveSection />
+
+      {/* --- пакет 3.6: обслуживание --- (выход, обновление, сброс): опасные
+          действия — в конце экрана, после блоков места, скорости, журнала и архива */}
+      {health.data ? <MaintenanceSection health={health.data} /> : null}
 
       {/* Отчёт sbx diagnose открывается и без sbx: ядро отвечает кодом ошибки */}
       <DiagnoseSection />

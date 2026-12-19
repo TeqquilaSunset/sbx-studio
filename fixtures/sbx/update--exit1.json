@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "update",
+    "--yes"
+  ],
+  "exitCode": 1,
+  "durationMs": 200,
+  "stdout": "",
+  "stderr": "error: no update has been downloaded by the daemon\n",
+  "recordedAt": "2026-12-19T10:00:00Z",
+  "redactions": []
+}

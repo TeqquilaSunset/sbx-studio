@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "logout",
+    "--yes"
+  ],
+  "exitCode": 0,
+  "durationMs": 2400,
+  "stdout": "Stopping running sandboxes...\nStopped 2 running sandboxes\nSigned out of Docker Sandboxes\n",
+  "stderr": "",
+  "recordedAt": "2026-12-19T10:00:00Z",
+  "redactions": []
+}

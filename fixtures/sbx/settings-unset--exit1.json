@@ -1,0 +1,15 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "settings",
+    "unset",
+    "telemetry.disabled"
+  ],
+  "exitCode": 1,
+  "durationMs": 120,
+  "stdout": "",
+  "stderr": "error: setting \"telemetry.disabled\" is not overridden\n",
+  "recordedAt": "2026-12-19T07:00:00Z",
+  "redactions": []
+}

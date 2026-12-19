@@ -28,7 +28,7 @@ const OPERATION: Operation = {
 }
 
 interface Call {
-  method: 'GET' | 'POST'
+  method: 'GET' | 'POST' | 'PUT'
   path: string
   init?: { body?: unknown }
 }
@@ -62,6 +62,14 @@ describe('createHttpDiagnosticsApi — daemonAction', () => {
           data: OPERATION,
           response: new Response(null, { status: 202 }),
         }
+      },
+      // --- пакет 3.6: место, скорость, журнал, архив ---
+      PUT: async (
+        path: string,
+        init?: { body?: unknown },
+      ): Promise<CallResult> => {
+        calls.push({ method: 'PUT', path, init })
+        return { data: {}, response: new Response(null, { status: 200 }) }
       },
     }
     return { calls, client }

@@ -203,6 +203,18 @@ class _StubClient:
     ) -> None:
         raise NotImplementedError
 
+    def df(self, *, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
+    def prune(self, *, dry_run: bool, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
+    def daemon_log_level(self, *, on_output: Any = None) -> dict[str, str]:
+        raise NotImplementedError
+
+    def daemon_log_level_set(self, target: str, level: str, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
     def policy_init(self, mode: str, *, on_output: Any = None) -> str:
         raise NotImplementedError
 
@@ -212,6 +224,12 @@ class _StubClient:
     def settings_set(
         self, key: str, value: str | bool | int | float, *, on_output: Any = None
     ) -> str:
+        raise NotImplementedError
+
+    def settings_get(self, key: str, *, on_output: Any = None) -> SettingEntry:
+        raise NotImplementedError
+
+    def settings_unset(self, key: str, *, on_output: Any = None) -> str:
         raise NotImplementedError
 
     def setup_ssh(self, *, on_output: Any = None) -> None:
@@ -354,6 +372,16 @@ class _StubClient:
         raise NotImplementedError
 
     def cancel_active(self) -> int:
+        raise NotImplementedError
+
+    # Команды обслуживания (пакет 3.6): заглушке не нужны, как и остальные.
+    def logout(self, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def update(self, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def reset(self, *, preserve_secrets: bool = False, on_output: Any = None) -> str:
         raise NotImplementedError
 
 

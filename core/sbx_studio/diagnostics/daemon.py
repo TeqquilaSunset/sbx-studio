@@ -34,7 +34,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sbx_studio.diagnostics.health import HealthService
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation
 from sbx_studio.ops.models import StepStatus as OpStepStatus
@@ -50,6 +49,10 @@ from sbx_studio.store.settings import SettingsStore
 if TYPE_CHECKING:
     from pydantic import JsonValue
 
+    # HealthService — только тип: служба здоровья импортирует отсюда код
+    # ``daemon.not_running``, встречный импорт на исполнении дал бы цикл.
+    from sbx_studio.diagnostics.health import HealthService
+
 _logger = logging.getLogger("sbx_studio.diagnostics.daemon")
 
 #: Сколько ждём готовности демона после команды (T-3.6.1): подъём занимает
@@ -64,6 +67,11 @@ DAEMON_STOP_VERIFY_SEC = 15.0
 
 #: Действия с демоном; они же — суффиксы типов операций и кодов ошибок.
 DAEMON_ACTIONS = ("start", "restart", "stop")
+
+#: Код «демон не работает» (пакет 3.6): чтения и изменения, которым нужен демон
+#: и которые не должны поднимать его сами (`settings`, `df`, `prune`), отвечают
+#: им — запуск остаётся за автозапуском и кнопкой «Запустить демон».
+NOT_RUNNING_CODE = "daemon.not_running"
 
 
 # --- общий помощник ожидания --------------------------------------------------
@@ -424,6 +432,7 @@ __all__ = [
     "DAEMON_VERIFY_SEC",
     "DAEMON_WAIT_SEC",
     "DAEMON_WAIT_SLICE_SEC",
+    "NOT_RUNNING_CODE",
     "DaemonService",
     "DaemonWait",
     "daemon_status_running",

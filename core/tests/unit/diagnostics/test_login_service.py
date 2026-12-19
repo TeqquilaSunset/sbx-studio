@@ -461,3 +461,33 @@ def test_session_info_shape() -> None:
     assert dumped["authUrl"] is None
     assert dumped["expiresAt"] is None
     assert dumped["tail"] == []
+
+
+# --- сброс состояния входа (T-3.6.5: после выхода из Docker) ------------------
+
+
+def test_reset_state_clears_finished_session() -> None:
+    """Сохранённый итог прежнего входа сбрасывается: интерфейс видит «входа не было»."""
+    source = FakeSource()
+    service, _, _diagnose, _ = make_service(source=source, diagnose=FakeDiagnose(True))
+    service.start()
+    source.last.finish(0)
+    assert wait_status(service, "authenticated")
+
+    service.reset_state()
+
+    assert service.current() is None
+
+
+def test_reset_state_keeps_active_session() -> None:
+    """Активная сессия не трогается: ею владеет пользователь."""
+    source = FakeSource()
+    service, _, _, _ = make_service(source=source)
+    session = service.start()
+
+    service.reset_state()
+
+    current = service.current()
+    assert current is not None
+    assert current.id == session.id
+    assert current.status == "pending"

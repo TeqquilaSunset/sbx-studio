@@ -8,10 +8,14 @@ import {
 import { createCatalogHttp, type CatalogDomain } from './domains/catalog'
 import {
   createHttpDiagnosticsApi,
+  createHttpDiskApi,
   type DiagnosticsApi,
+  type DiskApi,
 } from './domains/diagnostics'
 import { createHttpLoginApi } from './domains/login'
 import type { LoginApi } from './domains/login'
+import { createHttpMaintenanceApi } from './domains/maintenance'
+import type { MaintenanceApi } from './domains/maintenance'
 import { createHttpOnboardingApi } from './domains/onboarding'
 import type { OnboardingApi } from './domains/onboarding'
 import { createHttpBuildsApi } from './domains/builds'
@@ -28,6 +32,11 @@ import { createHttpProvidersApi } from './domains/providers'
 import type { ProvidersApi } from './domains/providers'
 import { createHttpSecretsApi } from './domains/secrets'
 import type { SecretsApi } from './domains/secrets'
+// --- пакет 3.6: настройки sbx ---
+import {
+  createHttpSbxSettingsApi,
+  type SbxSettingsApi,
+} from './domains/sbx-settings'
 import { createHttpSkillsApi } from './domains/skills'
 import type { SkillsApi } from './domains/skills'
 import { createHttpStoresApi } from './domains/stores'
@@ -97,7 +106,10 @@ export interface SbxApi
   extends
     CatalogDomain,
     DiagnosticsApi,
+    // --- пакет 3.6: место, скорость, журнал, архив ---
+    DiskApi,
     LoginApi,
+    MaintenanceApi,
     SandboxesApi,
     OnboardingApi,
     NetworkRulesApi,
@@ -110,6 +122,8 @@ export interface SbxApi
     EnvironmentApi,
     SecretsApi,
     SkillsApi,
+    // --- пакет 3.6: настройки sbx ---
+    SbxSettingsApi,
     StoresApi,
     VolumesApi,
     AlertsApi {
@@ -410,6 +424,11 @@ export function createHttpApi(): SbxApi {
 
     // Домен «Доктор»: разворачивание ответов — общий unwrap этого клиента
     ...createHttpDiagnosticsApi(client, unwrap),
+    // Домен обслуживания sbx: выход, обновление, сброс (пакет 3.6)
+    ...createHttpMaintenanceApi({ client, unwrap }),
+
+    // --- пакет 3.6: место, скорость, журнал, архив ---
+    ...createHttpDiskApi(client, unwrap),
 
     // Домен песочниц: список, карточка и порты — только чтение
     ...createHttpSandboxesApi({ client, unwrap }),
@@ -439,6 +458,9 @@ export function createHttpApi(): SbxApi {
     ...createHttpVolumesApi({ client, unwrap }),
     // Домен оповещений обзора: блок «Требует внимания»
     ...createHttpAlertsApi({ client, unwrap }),
+
+    // --- пакет 3.6: настройки sbx (таблица, изменение, сброс, путь к реестру)
+    ...createHttpSbxSettingsApi(client, unwrap),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),

@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "daemon",
+    "log-level"
+  ],
+  "exitCode": 0,
+  "durationMs": 141,
+  "stdout": "CATEGORY   LEVEL\ngeneral    info\nproxy      info\n",
+  "stderr": "",
+  "recordedAt": "2026-12-19T06:44:25Z",
+  "redactions": []
+}

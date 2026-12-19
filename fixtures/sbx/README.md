@@ -61,3 +61,22 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `kit-validate.json` | `kit validate ./definitely-missing-kit --offline` | ошибка: пути не существует, код 1 (записан запасной исход — валидация существующего кита v3 запускает сборку) |
 | `inspect-demo-tls.json` | `inspect demo-tls --format json` | синтетическая карточка работающей демо-песочницы для сквозного сценария проверки TLS (T-2.7.18); структура повторяет `inspect.json` |
 | `volume-ls.json` | `volume ls --format json` | JSON: массив томов (два тома песочницы `dotnet10`); запись составлена по справке 7.x, сверить с настоящим выводом после входа в Docker |
+| `settings-get.json` | `settings get telemetry.disabled --format json` | JSON: полная запись одной настройки (0.57.0) |
+| `settings-set.json` | `settings set telemetry.disabled true` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — вывод составлен по известному тексту предупреждения о перезапуске демона (проба 0.56.0, 7.4) |
+| `settings-set--exit1.json` | `settings set telemetry.disabled true` | синтетическая запись того же исхода-неудачи; команда меняет состояние `sbx`, вживую не записывалась — текст отказа составлен по справке («Administrator constraints apply; conflicting values are rejected») |
+| `settings-unset.json` | `settings unset telemetry.disabled` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — вывод пустой |
+| `settings-unset--exit1.json` | `settings unset telemetry.disabled` | синтетическая запись неудачи; команда меняет состояние `sbx`, вживую не записывалась — текст ошибки составлен по справке (`settings unset`) |
+| `logout.json` | `logout --yes` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась. Текст составлен по справке `sbx logout --help` (0.57.0, 19.12.2026) и по виду настоящих ответов CLI: остановка песочниц и отзыв входа |
+| `logout--exit1.json` | `logout --yes` | синтетический вариант неудачи (код 1): отзыв входа не удался; см. `logout.json` |
+| `update.json` | `update --yes` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась. Текст по справке `sbx update --help` (0.57.0, 19.12.2026): установка скачанного демоном обновления с перезапуском демона |
+| `update--exit1.json` | `update --yes` | синтетический вариант неудачи (код 1): демон не скачал обновление — частый отказ этой команды; см. `update.json` |
+| `reset.json` | `reset --force` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась. Перечень шагов повторяет описание из справки `sbx reset --help` (0.57.0, 19.12.2026) |
+| `reset--exit1.json` | `reset --force` | синтетический вариант неудачи (код 1): каталог состояния не удалился; см. `reset.json` |
+| `reset-preserve-secrets.json` | `reset --force --preserve-secrets` | синтетическая запись успеха с сохранёнными ключами; см. `reset.json` |
+| `df.json` | `df --format json` | JSON: сводки по типам (`summaries`), образы, контейнеры, тома; у части измерений `null` (записано 19.12.2026, sbx 0.57.0) |
+| `prune-dry-run.json` | `prune --dry-run --format json` | JSON: `would_remove` (две остановленные песочницы) и пустой `skipped_unknown_stop` |
+| `prune-force.json` | `prune --force` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — текст вывода составлен по виду сухой прогонки |
+| `prune-force--exit1.json` | `prune --force` | синтетическая запись неудачи (занятая песочница); команда меняет состояние `sbx`, вживую не записывалась |
+| `daemon-log-level.json` | `daemon log-level` | текст: таблица `CATEGORY LEVEL` (`general`/`proxy` — `info`); машинного флага у команды нет |
+| `daemon-log-level-set.json` | `daemon log-level set general info` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась |
+| `daemon-log-level-set--exit2.json` | `daemon log-level set general silly` | синтетическая запись неудачи (неизвестный уровень); команда меняет состояние `sbx`, вживую не записывалась |

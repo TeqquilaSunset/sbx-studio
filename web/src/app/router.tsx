@@ -31,6 +31,7 @@ import { PlaceholderPage } from '@/pages/placeholder'
 import { RunEditPage } from '@/pages/run-edit'
 import { RunNewPage } from '@/pages/run-new'
 import { RunsPage } from '@/pages/runs'
+import { SbxSettingsPage } from '@/pages/sbx-settings'
 import { SandboxDetailPage } from '@/pages/sandbox-detail'
 import { SandboxesPage } from '@/pages/sandboxes'
 import { SettingsPage } from '@/pages/settings'
@@ -42,7 +43,7 @@ import { ThemeProvider } from '@/shared/lib/theme-context'
 import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 
 // Пути разделов без готовых экранов — заглушка «Экран в разработке»
-const placeholderPaths = ['/integrations/mcp', '/settings/sbx'] as const
+const placeholderPaths = ['/integrations/mcp'] as const
 
 /** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
 function buildRouteTree() {
@@ -65,6 +66,13 @@ function buildRouteTree() {
     getParentRoute: () => rootRoute,
     path: '/settings',
     component: SettingsPage,
+  })
+
+  // Настройки sbx (SC-22, T-3.6.9…T-3.6.11, FR-SET-01…05)
+  const sbxSettingsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/settings/sbx',
+    component: SbxSettingsPage,
   })
 
   // Витрина компонентов дизайн-системы (T-1.7.2)
@@ -291,6 +299,7 @@ function buildRouteTree() {
   return rootRoute.addChildren([
     overviewRoute,
     settingsRoute,
+    sbxSettingsRoute,
     galleryRoute,
     operationsRoute,
     operationDetailRoute,
