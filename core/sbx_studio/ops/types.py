@@ -111,9 +111,10 @@ def default_registry() -> OperationTypeRegistry:
     add("settings.apply", queue_class="settings", implemented=True)
     # Пакет 3.6, остаток (T-3.6.2…T-3.6.11): действия обслуживания `sbx` идут по
     # одному — в одном слоте `settings` с настройками и управлением демоном.
-    add("system.disk_cleanup", queue_class="settings")
-    add("system.log_level", queue_class="settings")
-    add("system.diagnostics_export")
+    # Место и очистка, уровень журнала демона, диагностический архив (T-3.6.2…4, T-3.6.7).
+    add("system.disk_cleanup", queue_class="settings", implemented=True)
+    add("system.log_level", queue_class="settings", implemented=True)
+    add("system.diagnostics_export", implemented=True)
     add("settings.unset", queue_class="settings")
     add("secret.set", implemented=True)
     add("secret.remove", implemented=True)
