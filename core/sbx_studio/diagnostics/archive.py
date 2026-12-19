@@ -240,7 +240,10 @@ class ArchiveService:
                 "diagnose.txt": _diagnose_table(diagnose),
             }
         if entry is ArchiveEntryId.SBX_SETTINGS:
-            if self._client is None or not self._daemon_available():
+            if self._client is None:
+                return None
+            # Проверка демона — CLI в потоке: цикл событий не стоит.
+            if not await asyncio.to_thread(self._daemon_available):
                 return None
             try:
                 entries_raw = await asyncio.to_thread(self._client.settings_list)
@@ -254,7 +257,8 @@ class ArchiveService:
                 )
             }
         if entry is ArchiveEntryId.ENVIRONMENT:
-            return {"environment.json": self._environment_json()}
+            environment = await asyncio.to_thread(self._environment_json)
+            return {"environment.json": environment}
         return None
 
     def _environment_json(self) -> str:
