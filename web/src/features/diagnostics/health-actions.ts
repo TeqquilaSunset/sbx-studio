@@ -10,8 +10,14 @@
 import type { DaemonAction } from '@/shared/api/domains/diagnostics'
 
 export type HealthActionTarget =
+  | {
+      kind: 'navigate'
+      to: string
+      search?: Record<string, string>
+      /** Якорь раздела на странице-приёмнике (12.9) */
+      hash?: string
+    }
   | { kind: 'refresh' }
-  | { kind: 'navigate'; to: string; search?: Record<string, string> }
   | { kind: 'daemon'; action: DaemonAction }
 
 const TARGETS: Record<string, HealthActionTarget> = {
@@ -30,7 +36,12 @@ const TARGETS: Record<string, HealthActionTarget> = {
   'health.action.open_sbx_settings': { kind: 'navigate', to: '/settings/sbx' },
   'health.action.open_library': { kind: 'navigate', to: '/settings' },
   'health.action.open_image': { kind: 'navigate', to: '/images' },
-  'health.action.free_space': { kind: 'navigate', to: '/diagnostics' },
+  // Блок «Занятое место» на «Докторе» — в поле зрения через якорь (пакет 3.6)
+  'health.action.free_space': {
+    kind: 'navigate',
+    to: '/diagnostics',
+    hash: 'disk',
+  },
   'health.action.open_sandboxes': { kind: 'navigate', to: '/sandboxes' },
   'health.action.open_approvals': { kind: 'navigate', to: '/network' },
   'health.action.open_certificates': {

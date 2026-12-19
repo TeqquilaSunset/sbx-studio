@@ -250,6 +250,32 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 queryKey: ['diagnostics'],
               })
             }
+            // --- пакет 3.6: место, скорость, журнал, архив ---
+            // Очистка меняет занятое место, образы и список песочниц;
+            // смена уровня журнала — уровни и «Доктора»
+            if (
+              (operation.type === 'system.disk_cleanup' ||
+                operation.type === 'system.log_level') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['diagnostics'],
+              })
+              if (operation.type === 'system.disk_cleanup') {
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.sandboxes,
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['diagnostics', 'disk'],
+                })
+              } else {
+                void queryClient.invalidateQueries({
+                  queryKey: ['diagnostics', 'log-level'],
+                })
+              }
+            }
             // --- пакет 3.6: обслуживание ---
             // Выход, обновление и сброс меняют то, что живёт в sbx: после
             // завершения открытые экраны перечитывают свои запросы, даже

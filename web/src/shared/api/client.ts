@@ -8,7 +8,9 @@ import {
 import { createCatalogHttp, type CatalogDomain } from './domains/catalog'
 import {
   createHttpDiagnosticsApi,
+  createHttpDiskApi,
   type DiagnosticsApi,
+  type DiskApi,
 } from './domains/diagnostics'
 import { createHttpLoginApi } from './domains/login'
 import type { LoginApi } from './domains/login'
@@ -104,6 +106,8 @@ export interface SbxApi
   extends
     CatalogDomain,
     DiagnosticsApi,
+    // --- пакет 3.6: место, скорость, журнал, архив ---
+    DiskApi,
     LoginApi,
     MaintenanceApi,
     SandboxesApi,
@@ -422,6 +426,9 @@ export function createHttpApi(): SbxApi {
     ...createHttpDiagnosticsApi(client, unwrap),
     // Домен обслуживания sbx: выход, обновление, сброс (пакет 3.6)
     ...createHttpMaintenanceApi({ client, unwrap }),
+
+    // --- пакет 3.6: место, скорость, журнал, архив ---
+    ...createHttpDiskApi(client, unwrap),
 
     // Домен песочниц: список, карточка и порты — только чтение
     ...createHttpSandboxesApi({ client, unwrap }),
