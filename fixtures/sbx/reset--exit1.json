@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "reset",
+    "--force"
+  ],
+  "exitCode": 1,
+  "durationMs": 5400,
+  "stdout": "Stopping all running sandboxes...\n",
+  "stderr": "error: reset failed: cannot remove the state directory\n",
+  "recordedAt": "2026-12-19T10:00:00Z",
+  "redactions": []
+}

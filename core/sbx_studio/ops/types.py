@@ -138,10 +138,11 @@ def default_registry() -> OperationTypeRegistry:
     add("system.daemon.restart", queue_class="settings", implemented=True)
     add("system.daemon.stop", queue_class="settings", implemented=True)
     # Сброс `sbx` (FR-DIA-08): один слот с настройками, не отменяется на середине.
-    add("system.reset", queue_class="settings", cancellable=False)
-    # Выход из Docker и обновление `sbx`: останавливают песочницы — тот же слот.
-    add("system.logout", queue_class="settings")
-    add("system.update", queue_class="settings")
+    add("system.reset", queue_class="settings", implemented=True, cancellable=False)
+    # Выход из Docker и обновление `sbx` (FR-DIA-12, FR-DIA-10): останавливают
+    # песочницы — тот же слот.
+    add("system.logout", queue_class="settings", implemented=True)
+    add("system.update", queue_class="settings", implemented=True)
     # SSH-доступ к песочницам (FR-ONB-10): меняет файлы пользователя — один слот с настройками.
     add("system.ssh_setup", queue_class="settings", implemented=True)
     add("system.ssh_remove", queue_class="settings", implemented=True)

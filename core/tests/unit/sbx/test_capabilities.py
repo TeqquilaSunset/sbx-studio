@@ -362,6 +362,16 @@ class _StubClient:
     def cancel_active(self) -> int:
         raise NotImplementedError
 
+    # Команды обслуживания (пакет 3.6): заглушке не нужны, как и остальные.
+    def logout(self, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def update(self, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def reset(self, *, preserve_secrets: bool = False, on_output: Any = None) -> str:
+        raise NotImplementedError
+
 
 def _versions(client: str, server: str, state: str = "running") -> VersionInfo:
     return VersionInfo(

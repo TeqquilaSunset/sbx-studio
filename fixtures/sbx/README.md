@@ -66,3 +66,10 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `settings-set--exit1.json` | `settings set telemetry.disabled true` | синтетическая запись того же исхода-неудачи; команда меняет состояние `sbx`, вживую не записывалась — текст отказа составлен по справке («Administrator constraints apply; conflicting values are rejected») |
 | `settings-unset.json` | `settings unset telemetry.disabled` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — вывод пустой |
 | `settings-unset--exit1.json` | `settings unset telemetry.disabled` | синтетическая запись неудачи; команда меняет состояние `sbx`, вживую не записывалась — текст ошибки составлен по справке (`settings unset`) |
+| `logout.json` | `logout --yes` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась. Текст составлен по справке `sbx logout --help` (0.57.0, 19.12.2026) и по виду настоящих ответов CLI: остановка песочниц и отзыв входа |
+| `logout--exit1.json` | `logout --yes` | синтетический вариант неудачи (код 1): отзыв входа не удался; см. `logout.json` |
+| `update.json` | `update --yes` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась. Текст по справке `sbx update --help` (0.57.0, 19.12.2026): установка скачанного демоном обновления с перезапуском демона |
+| `update--exit1.json` | `update --yes` | синтетический вариант неудачи (код 1): демон не скачал обновление — частый отказ этой команды; см. `update.json` |
+| `reset.json` | `reset --force` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась. Перечень шагов повторяет описание из справки `sbx reset --help` (0.57.0, 19.12.2026) |
+| `reset--exit1.json` | `reset --force` | синтетический вариант неудачи (код 1): каталог состояния не удалился; см. `reset.json` |
+| `reset-preserve-secrets.json` | `reset --force --preserve-secrets` | синтетическая запись успеха с сохранёнными ключами; см. `reset.json` |

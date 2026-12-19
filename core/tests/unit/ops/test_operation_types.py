@@ -117,8 +117,11 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "system.daemon.restart",
         "system.daemon.start",
         "system.daemon.stop",
+        "system.logout",
+        "system.reset",
         "system.ssh_remove",
         "system.ssh_setup",
+        "system.update",
         "template.load",
         "template.remove",
     ]

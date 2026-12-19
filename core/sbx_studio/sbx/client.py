@@ -29,6 +29,7 @@ from sbx_studio.platform.processes import (
 from sbx_studio.sbx.commands._results import stderr_only
 from sbx_studio.sbx.commands.build import BuildApi, BuildCommands
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsApi, DiagnosticsCommands
+from sbx_studio.sbx.commands.maintenance_write import MaintenanceApi, MaintenanceCommands
 from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
 from sbx_studio.sbx.commands.sandboxes import SandboxesApi, SandboxesCommands
 from sbx_studio.sbx.commands.secrets import SecretsApi, SecretsCommands
@@ -125,6 +126,7 @@ class SbxApi(
     SecretsApi,
     SkillsApi,
     VolumesApi,
+    MaintenanceApi,  # --- пакет 3.6: выход, обновление, сброс ---
     Protocol,
 ):
     """Интерфейс адаптера: его реализуют ``SbxClient`` и ``FakeSbx``.
@@ -184,6 +186,7 @@ class SbxClient(
     SecretsCommands,
     SkillsCommands,
     VolumesCommands,
+    MaintenanceCommands,  # --- пакет 3.6: выход, обновление, сброс ---
 ):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
 

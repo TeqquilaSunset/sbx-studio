@@ -55,6 +55,7 @@ from sbx_studio.app.image_actions_part import build_image_actions_part
 from sbx_studio.app.launch_part import build_launch_part
 from sbx_studio.app.logging_settings import listen_logging_settings
 from sbx_studio.app.login_part import build_login_part
+from sbx_studio.app.maintenance_part import build_maintenance_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
 from sbx_studio.app.paths import AppPaths
@@ -518,6 +519,22 @@ def compose(
         capabilities=capabilities,
         demo=state.demo,
     )
+
+    # --- пакет 3.6: выход, обновление, сброс (T-3.6.5, T-3.6.8, T-3.6.6) ---
+    # Служба обслуживания `sbx`: маршруты `/system/{logout,update,reset}`.
+    # До присвоения `state.maintenance` они отвечают 503 (`system.no_sbx`).
+    maintenance = build_maintenance_part(
+        client=client,
+        engine=engine,
+        health=diagnostics.service,
+        settings=state.settings,
+        daemon=daemon,
+        capabilities=capabilities,
+        publish=bridge.publish,
+        login_reset=login.service.reset_state,
+        demo=state.demo,
+    )
+    state.maintenance = maintenance.service
 
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
     sandboxes = build_sandboxes_part(client, engine=engine, settings=state.settings)

@@ -110,6 +110,18 @@ class LoginService:
                 return self._session
             return None
 
+    def reset_state(self) -> None:
+        """Сбрасывает сохранённую сессию — после выхода из Docker (T-3.6.5).
+
+        Активная сессия не трогается: ею владеет пользователь. Хранившийся итог
+        прежнего входа становится неактуальным, когда вход отозван командой
+        ``sbx logout``: интерфейс должен видеть «входа не было».
+        """
+        with self._lock:
+            if self._is_active():
+                return
+            self._session = None
+
     # --- жизненный цикл -----------------------------------------------------
 
     def start(self) -> LoginSessionInfo:

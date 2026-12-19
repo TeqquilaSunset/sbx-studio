@@ -26,8 +26,11 @@ class MaintenanceControl(Protocol):
     def submit_logout(self) -> Operation:
         """Операция `system.logout`: остановить песочницы и отозвать вход в Docker."""
 
-    def submit_update(self) -> Operation:
-        """Операция `system.update`: поставить скачанное демоном обновление `sbx`."""
+    async def submit_update(self) -> Operation:
+        """Операция `system.update`: поставить скачанное демоном обновление `sbx`.
+
+        Асинхронная: проверка демона читает CLI в потоке, подача — из цикла событий.
+        """
 
     def submit_reset(self, *, preserve_secrets: bool) -> Operation:
         """Операция `system.reset` (третий класс опасности): вернуть `sbx` к исходному."""
@@ -59,7 +62,7 @@ async def submit_logout(state: StateDep) -> Operation:
 async def submit_update(state: StateDep) -> Operation:
     """Операция `system.update`: обновление перезапускает демон и останавливает песочницы."""
     try:
-        return _control(state).submit_update()
+        return await _control(state).submit_update()
     except CodeError as error:
         raise from_service(error) from error
 
