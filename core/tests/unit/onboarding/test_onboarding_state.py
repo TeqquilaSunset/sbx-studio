@@ -43,6 +43,7 @@ def test_missing_fields_mean_not_started_and_all_pending() -> None:
         "telemetry",
         "library",
         "image",
+        "key",
         "profile",
     )
     assert [state.steps[step].status for step in ONBOARDING_STEPS] == ["pending"] * len(
@@ -54,6 +55,33 @@ def test_missing_fields_mean_not_started_and_all_pending() -> None:
 def test_ssh_step_comes_after_login() -> None:
     assert "ssh" in ONBOARDING_STEPS
     assert ONBOARDING_STEPS.index("ssh") == ONBOARDING_STEPS.index("login") + 1
+
+
+def test_key_step_comes_after_image() -> None:
+    assert "key" in ONBOARDING_STEPS
+    assert ONBOARDING_STEPS.index("key") == ONBOARDING_STEPS.index("image") + 1
+
+
+def test_saved_state_without_key_step_reads_it_as_pending() -> None:
+    # Состояние, сохранённое до появления шага `key`: записи нет, шаг читается
+    # как `pending` и становится следующим, когда предыдущие шаги закрыты.
+    saved = {
+        "started": True,
+        "steps": {
+            "sbx": {"status": "done", "at": "2026-12-15T10:00:00.000Z"},
+            "install": {"status": "done"},
+            "login": {"status": "done"},
+            "ssh": {"status": "skipped"},
+            "policy": {"status": "done"},
+            "telemetry": {"status": "done"},
+            "library": {"status": "done"},
+            "image": {"status": "done"},
+        },
+    }
+    state = parse_state(saved)
+    assert state.steps["key"].status == "pending"
+    assert state.steps["key"].at is None
+    assert next_step(state) == "key"
 
 
 def test_parse_tolerates_partial_and_foreign_values() -> None:

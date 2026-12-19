@@ -598,7 +598,11 @@ def compose(
         ),
     )
 
-    # Часть «Мастер первого запуска» (FR-ONB-01..08): состояние, живые факты
+    # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
+    # Собирается до мастера: шагу «Ключ модели» нужен список провайдеров (FR-ONB-09).
+    providers = build_providers_part(engine=engine, client=client, library=library)
+
+    # Часть «Мастер первого запуска» (FR-ONB-01..11): состояние, живые факты
     # шагов из кеша «Доктора», операции политики и телеметрии.
     onboarding = build_onboarding_part(
         settings=state.settings,
@@ -607,6 +611,7 @@ def compose(
         client=client,
         engine=engine,
         profiles=profiles.service,
+        providers=providers.service,
     )
 
     # Часть «Конвейер сборки образа» (T-2.3.3): операция image.build, отчёт, предпроверка.
@@ -664,9 +669,6 @@ def compose(
         pipeline=pipeline.service,
         distribution=dist.service,
     )
-
-    # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
-    providers = build_providers_part(engine=engine, client=client, library=library)
 
     # Часть «Оповещения обзора» (T-3.6.13, FR-DASH-04): состояние образов, профили,
     # ключи провайдеров, сертификаты, сборочные песочницы — одним маршрутом.

@@ -1,4 +1,4 @@
-"""Служба мастера первого запуска и его операции (FR-ONB-01..08, FR-ONB-10, FR-GEN-01).
+"""Служба мастера первого запуска и его операции (FR-ONB-01..11, FR-GEN-01).
 
 Состояние шагов живёт в `settings.onboarding`; живые факты шагов — из кеша
 «Доктора» (`HealthService.health`) и текущей библиотеки. Операции
@@ -43,6 +43,7 @@ from sbx_studio.store.settings import LibraryRef, Settings, SettingsStore
 
 if TYPE_CHECKING:
     from sbx_studio.profiles.service import ProfileService
+    from sbx_studio.providers.service import ProviderService
 
 _logger = logging.getLogger("sbx_studio.onboarding.service")
 
@@ -92,6 +93,7 @@ class OnboardingService:
         client: SbxApi | None,
         engine: OperationEngine,
         profiles: ProfileService | None = None,
+        providers: ProviderService | None = None,
     ) -> None:
         self._settings = settings
         self._health = health
@@ -99,6 +101,7 @@ class OnboardingService:
         self._client = client
         self._engine = engine
         self._profiles = profiles
+        self._providers = providers
 
     # --- состояние ---
 
@@ -171,6 +174,7 @@ class OnboardingService:
             "telemetry": _telemetry_data(checks.get("telemetry")),
             "library": self._library_data(),
             "image": {"count": images},
+            "key": await self._key_data(),
             "profile": {"profiles": self._profile_count(), "images": images},
         }
         steps = [
@@ -259,6 +263,28 @@ class OnboardingService:
             return self._profiles.count()
         except (CodeError, OSError):
             return 0
+
+    async def _key_data(self) -> JsonValue:
+        """Провайдеры библиотеки и наличие ключа у каждого (FR-ONB-09).
+
+        Список читает ``ProviderService.views()`` — вызов CLI ``secret ls``,
+        поэтому вне цикла событий. Нет службы (не собрана), текущей библиотеки
+        или провайдеров — пустой список; ошибки чтения библиотеки мастер не
+        ломают. Без клиента ``sbx`` служба отдаёт ``keyPresent: null``.
+        """
+        providers = self._providers
+        if providers is None:
+            return {"providers": [], "total": 0, "withKey": 0}
+        try:
+            views = await asyncio.to_thread(providers.views)
+        except (CodeError, OSError):
+            return {"providers": [], "total": 0, "withKey": 0}
+        items: list[JsonValue] = [
+            {"name": view.name, "title": view.title, "keyPresent": view.key_present}
+            for view in views
+        ]
+        with_key = sum(1 for view in views if view.key_present is True)
+        return {"providers": items, "total": len(items), "withKey": with_key}
 
 
 # --- разбор живых фактов ------------------------------------------------------
