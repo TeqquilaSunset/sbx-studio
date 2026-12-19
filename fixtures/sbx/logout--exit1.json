@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "logout",
+    "--yes"
+  ],
+  "exitCode": 1,
+  "durationMs": 300,
+  "stdout": "",
+  "stderr": "error: failed to sign out: docker credentials not found\n",
+  "recordedAt": "2026-12-19T10:00:00Z",
+  "redactions": []
+}

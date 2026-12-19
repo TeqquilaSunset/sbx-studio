@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.56.0",
+  "args": [
+    "update",
+    "--yes"
+  ],
+  "exitCode": 0,
+  "durationMs": 42000,
+  "stdout": "Update v0.57.0 is downloaded and verified\nStopping sandboxes and restarting the daemon...\nInstalled sbx v0.57.0\n",
+  "stderr": "",
+  "recordedAt": "2026-12-19T10:00:00Z",
+  "redactions": []
+}
