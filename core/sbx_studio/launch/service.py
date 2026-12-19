@@ -20,6 +20,7 @@ from sbx_studio.ops.models import Operation
 from sbx_studio.platform.opener import open_url
 from sbx_studio.platform.terminal import TerminalWindow
 from sbx_studio.profiles.service import ProfileService
+from sbx_studio.registry.resolution import RegistryReleaseResolver
 from sbx_studio.sandboxes.terminal import TerminalSession, client_prefix, open_sandbox_terminal
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -39,6 +40,7 @@ class LaunchService:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         terminal_opener: Callable[[str, TerminalSession], TerminalWindow] | None = None,
+        registry_releases: RegistryReleaseResolver | None = None,
     ) -> None:
         self._profiles = profiles
         self._client = client
@@ -47,6 +49,7 @@ class LaunchService:
         self._opener = opener
         self._transport = transport
         self._terminal_opener = terminal_opener
+        self._registry_releases = registry_releases
 
     @property
     def profiles(self) -> ProfileService:
@@ -72,6 +75,11 @@ class LaunchService:
     def transport(self) -> httpx.AsyncBaseTransport | None:
         """Транспорт HTTP-проверок (точка подмены для тестов)."""
         return self._transport
+
+    @property
+    def registry_releases(self) -> RegistryReleaseResolver | None:
+        """Порт поиска выпуска в подключённых OCI-хранилищах (T-3.1.9; в демо — None)."""
+        return self._registry_releases
 
     def require_client(self) -> SbxApi:
         if self._client is None:

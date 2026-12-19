@@ -18,6 +18,7 @@ import {
   type Operation,
 } from '@/shared/api'
 import type {
+  KitPublishBody,
   KitZipView,
   ReleaseStatus,
   TarCopyBody,
@@ -126,6 +127,20 @@ export function useZipKit() {
   })
 }
 
+/** Опубликовать кит v3 в OCI-хранилище операцией `dist.push` (T-3.1.10) */
+export function usePublishKit() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: {
+      imageId: string
+      body: KitPublishBody
+    }): Promise<Operation> => api.publishKit(variables.imageId, variables.body),
+    onSuccess: (operation) => {
+      applyOperation(queryClient, operation)
+    },
+  })
+}
+
 const isActiveStatus = (status: Operation['status']): boolean =>
   status === 'queued' || status === 'running' || status === 'cancelling'
 
@@ -188,6 +203,9 @@ export function useDistributionOperation(
     void queryClient.invalidateQueries({
       queryKey: ['library', 'images', 'list'],
     })
+    // Публикация кита могла изменить каталог хранилища и список публикаций.
+    void queryClient.invalidateQueries({ queryKey: ['stores'] })
+    void queryClient.invalidateQueries({ queryKey: ['publications'] })
   }, [opId, operation.data, queryClient])
 
   return operation

@@ -6,7 +6,8 @@ import logging
 import ssl
 from collections.abc import Callable
 from functools import partial
-from typing import cast
+from pathlib import Path
+from typing import Any, cast
 from urllib.request import proxy_bypass
 
 import httpx
@@ -23,6 +24,7 @@ from sbx_studio.platform.http import (
     create_client,
     is_loopback,
     proxy_urls,
+    trust_context,
 )
 from sbx_studio.shared.scrubber import SecretScrubber
 
@@ -255,6 +257,34 @@ async def test_create_client_with_system_proxies_routes_by_os_rules(
         transport = client._transport
         assert isinstance(transport, ProxyRoutingTransport)
         assert transport._bypass is proxy_bypass
+    finally:
+        await client.aclose()
+
+
+async def test_trust_context_adds_store_ca_on_top_of_system_trust(tmp_path: Path) -> None:
+    """FR-REG-10: CA хранилища добавляется к системному доверию, не заменяя его."""
+    source = (
+        Path(__file__).resolve().parents[4] / "fixtures" / "demo-library" / "certs" / "demo-ca.pem"
+    )
+    ca_file = tmp_path / "corp-ca.pem"
+    ca_file.write_bytes(source.read_bytes())
+
+    def loaded(context: ssl.SSLContext) -> int:
+        inner = cast(Any, context)._ctx
+        return len(inner.get_ca_certs(binary_form=True))
+
+    plain = trust_context()
+    custom = trust_context(ca_file)
+    assert loaded(custom) == loaded(plain) + 1
+    assert custom.check_hostname is True
+    assert custom.verify_mode == ssl.CERT_REQUIRED
+
+    client = create_client(proxies={}, ca_file=ca_file)
+    try:
+        transport = client._transport
+        assert isinstance(transport, httpx.AsyncHTTPTransport)
+        pool_context = cast(Any, transport._pool._ssl_context)._ctx
+        assert len(pool_context.get_ca_certs(binary_form=True)) == loaded(plain) + 1
     finally:
         await client.aclose()
 

@@ -13,6 +13,7 @@ from sbx_studio.platform.credentials import (
     SERVICE_NAME,
     CredentialStore,
     KeyringCredentialStore,
+    registry_password_key,
     server_password_key,
 )
 from sbx_studio.shared.problems import CodeError
@@ -67,6 +68,8 @@ class FailingBackend:
 def test_service_name_and_key() -> None:
     assert SERVICE_NAME == "sbx-studio"
     assert server_password_key("dotnet10") == "agent-server:dotnet10"
+    assert registry_password_key("corp-nexus") == "registry:corp-nexus"
+    assert registry_password_key("corp-nexus") != server_password_key("corp-nexus")
 
 
 def test_roundtrip_with_fake_backend() -> None:

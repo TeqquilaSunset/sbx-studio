@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Protocol
 
@@ -22,11 +22,21 @@ __all__ = ["BuilderPort", "RenderPort"]
 
 
 class BuilderPort(Protocol):
-    """Собственный сборщик buildx приложения: поднять и выбрать окружение."""
+    """Собственный сборщик buildx приложения: поднять, выбрать окружение, собрать кит."""
 
     def ensure(self, *, on_output: OutputCallback | None = None) -> BuilderState: ...
 
     def builder_env(self) -> dict[str, str]: ...
+
+    def build_kit_oci(
+        self,
+        kit_dir: Path,
+        tag: str,
+        dest: Path,
+        *,
+        on_output: OutputCallback | None = None,
+        is_cancelled: Callable[[], bool] | None = None,
+    ) -> Path: ...
 
 
 class RenderPort(Protocol):

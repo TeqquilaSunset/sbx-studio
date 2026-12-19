@@ -345,6 +345,9 @@ export type ReleaseStatus = components['schemas']['ReleaseStatus']
 /** Архив кита текущего рендера в папке раздачи (POST /images/{id}/kit/zip, T-3.5.3) */
 export type KitZipView = components['schemas']['KitZipView']
 
+/** Тело POST публикации кита v3 в OCI-хранилище (POST /images/{id}/kit/publish, T-3.1.10) */
+export type KitPublishBody = components['schemas']['KitPublishBody']
+
 /** Строка истории сборок китов (GET /builds, T-3.5.4/3.5.5) */
 export type BuildRecord = components['schemas']['BuildRecord']
 
@@ -562,6 +565,124 @@ export type Alert = components['schemas']['Alert']
 
 /** Оповещения обзора: строки, непроверенные виды и момент расчёта */
 export type AlertsView = components['schemas']['AlertsView']
+
+// ——— Хранилища образов (FR-REG-01…04, 11.5.1) ————————————————————————
+
+/** Хранилище в списке: поля документа, хеш основы и состояние подключения */
+export type StoreSummary = components['schemas']['StoreSummary']
+
+/** Способ входа в хранилище; значение ключа не хранится */
+export type StoreAuth = components['schemas']['StoreAuth']
+
+/** Блок файлового хранилища: тип и репозиторий */
+export type StoreFile = components['schemas']['StoreFile']
+
+/** Вид хранилища: реестр OCI или файловое хранилище */
+export type StoreKind = StoreSummary['kind']
+
+/** Способ входа: по учётным данным или анонимно */
+export type StoreAuthMethod = StoreAuth['method']
+
+/** Тип файлового хранилища */
+export type StoreFileType = StoreFile['type']
+
+/** Тело PUT /stores/{id}: документ формы, хеш основы и необязательный ключ */
+export type StorePutRequest = components['schemas']['StorePutRequest']
+
+/** Документ хранилища `stores/<id>.yaml` (11.5.1) */
+export interface StoreDocument {
+  schema: 1
+  title: string
+  kind: StoreKind
+  endpoint: string
+  namespace: string
+  pathPrefix?: string
+  auth: StoreAuth
+  ca?: string
+  file?: StoreFile
+}
+
+/** Выпуск в каталоге хранилища (GET /stores/{id}/catalog, FR-REG-05) */
+export interface CatalogItem {
+  image: string
+  version: string
+  title: string | null
+  size: number | null
+  createdAt: string | null
+  digest: string | null
+  reference: string
+  /** Шаблон этого выпуска уже есть на этой машине */
+  present: boolean
+  /** Есть локальная запись о публикации выпуска */
+  published: boolean
+}
+
+/** Каталог хранилища: выпуски и момент проверки */
+export interface StoreCatalog {
+  store: string
+  checkedAt: string
+  items: CatalogItem[]
+}
+
+/** Тело POST /stores/{id}/fetch: импорт выпуска (FR-REG-07) */
+export interface StoreFetchBody {
+  image: string
+  version: string
+}
+
+/** Тело POST /stores/{id}/publish: публикация выпуска (FR-REG-06) */
+export interface StorePublishBody {
+  image: string
+  version?: string
+  replace?: boolean
+  confirmedTag?: string
+}
+
+/** Паспорт выпуска в реестре или файловом хранилище (11.5.2) */
+export interface ReleasePassport {
+  schema: number
+  image: string
+  version: string
+  title: string
+  agentKind: string
+  agentRelease: string | null
+  serverPort: number | null
+  networkAllow: string[]
+  env: string[]
+  provider: string | null
+  certificates: string[]
+  sbxVersion: string | null
+  librarySchema: number | null
+  createdAt: string | null
+  size: number | null
+  sha256: string | null
+}
+
+/** Предпросмотр публикации: что уйдёт в выпуск (FR-REG-12) */
+export interface StorePublishPreview {
+  store: string
+  storeTitle: string | null
+  image: string
+  version: string
+  title: string
+  anonymous: boolean
+  passport: ReleasePassport
+}
+
+/** Состояние публикации выпуска (GET /publications, FR-REG-09) */
+export interface PublicationView {
+  store: string
+  storeTitle: string | null
+  image: string
+  version: string
+  title: string | null
+  reference: string
+  digest: string | null
+  size: number | null
+  publishedAt: string
+  /** Образ изменён после публикации */
+  stale: boolean
+}
 
 // ——— Журнал и события: в схеме OpenAPI их нет ————————————————————————
 

@@ -192,6 +192,16 @@ class RegistryOutcome:
 
 
 @dataclass(frozen=True)
+class StoreHealth:
+    """Сведения одного подключённого хранилища для строки «Доктора»."""
+
+    id: str
+    title: str
+    requires_credentials: bool
+    credential_present: bool | None
+
+
+@dataclass(frozen=True)
 class HealthDeps:
     """Источники данных провайдеров; собирает корень композиции.
 
@@ -218,6 +228,7 @@ class HealthDeps:
     clock: Callable[[], datetime] = utcnow
     demo: bool = False
     sandboxes_busy: Callable[[], bool] | None = None
+    stores: Callable[[], list[StoreHealth]] | None = None
 
 
 type CheckProvider = Callable[[_Compute], HealthCheck | Awaitable[HealthCheck]]
@@ -823,8 +834,43 @@ def check_sandbox_certificates(ctx: _Compute) -> HealthCheck:
 
 
 def check_stores(ctx: _Compute) -> HealthCheck:
-    del ctx  # хранилища образов — версия 0.2
-    return _check(status="skipped", detail=Localized(code="health.detail.stores_skipped"))
+    source = ctx.deps.stores
+    if source is None:
+        return _check(status="skipped", detail=Localized(code="health.detail.stores_skipped"))
+    try:
+        stores = source()
+    except CodeError:
+        return _check(status="unknown", detail=Localized(code="health.detail.stores_failed"))
+    if not stores:
+        return _check(status="ok", detail=Localized(code="health.detail.stores_none"))
+    missing = [
+        item.title or item.id
+        for item in stores
+        if item.requires_credentials and item.credential_present is False
+    ]
+    if missing:
+        names = ", ".join(missing)
+        return _check(
+            status="fail",
+            detail=Localized(
+                code="health.detail.stores_credentials_missing", params={"stores": names}
+            ),
+            problem=Localized(code="health.problem.stores_credentials", params={"stores": names}),
+            action=_action("health.action.open_stores"),
+        )
+    unknown = any(item.requires_credentials and item.credential_present is None for item in stores)
+    if unknown:
+        return _check(
+            status="unknown",
+            detail=Localized(
+                code="health.detail.stores_credentials_unknown", params={"count": len(stores)}
+            ),
+            action=_action("health.action.open_stores"),
+        )
+    return _check(
+        status="ok",
+        detail=Localized(code="health.detail.stores_ok", params={"count": len(stores)}),
+    )
 
 
 def build_providers() -> list[tuple[str, CheckProvider]]:

@@ -18,6 +18,7 @@ from sbx_studio.diagnostics.health import (
     HealthCheck,
     HealthDeps,
     RegistryOutcome,
+    StoreHealth,
     _Compute,
     build_providers,
     check_approvals,
@@ -92,6 +93,7 @@ def _box(
     clock: Callable[[], datetime.datetime] = lambda: NOW,
     with_library: bool = True,
     sandboxes_busy: Callable[[], bool] | None = None,
+    stores: Callable[[], list[StoreHealth]] | None = None,
 ) -> _Box:
     settings = SettingsStore(tmp_path / "settings.json")
     library = LibraryService(settings)
@@ -111,6 +113,7 @@ def _box(
         which=which or (lambda _name: None),
         clock=clock,
         sandboxes_busy=sandboxes_busy,
+        stores=stores,
     )
     return _Box(deps=deps, library=library)
 
@@ -609,10 +612,41 @@ def test_skipped_rows_reported(tmp_path: Path) -> None:
         check_profile_ports,
         check_server_password,
         check_sandbox_certificates,
-        check_stores,
     ):
         result = _run(provider, box)
         assert _status(result) == "skipped", provider
+
+
+def test_stores_variants(tmp_path: Path) -> None:
+    assert _status(_run(check_stores, _box(tmp_path))) == "skipped"
+    empty = _run(check_stores, _box(tmp_path, stores=lambda: []))
+    assert _status(empty) == "ok"
+    assert empty.detail.code == "health.detail.stores_none"
+
+    ok = _run(
+        check_stores,
+        _box(
+            tmp_path,
+            stores=lambda: [
+                StoreHealth("a", "A", True, True),
+                StoreHealth("b", "B", False, None),
+            ],
+        ),
+    )
+    assert _status(ok) == "ok"
+    assert ok.detail.code == "health.detail.stores_ok"
+    assert ok.detail.params == {"count": 2}
+
+    missing = _run(
+        check_stores, _box(tmp_path, stores=lambda: [StoreHealth("a", "A", True, False)])
+    )
+    assert _status(missing) == "fail"
+    assert missing.problem is not None and missing.problem.params == {"stores": "A"}
+    assert _action_code(missing) == "health.action.open_stores"
+
+    unknown = _run(check_stores, _box(tmp_path, stores=lambda: [StoreHealth("a", "A", True, None)]))
+    assert _status(unknown) == "unknown"
+    assert _action_code(unknown) == "health.action.open_stores"
 
 
 def test_provider_list_matches_table_6_6() -> None:

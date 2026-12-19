@@ -44,7 +44,11 @@
     "unknownSandboxesHint": "Песочницы неизвестны: список шаблонов недоступен",
     "outdated": "Изменён после сборки",
     "outdatedHint": "Состав отличается от собранного: {{inputs}}",
-    "outdatedHintEmpty": "Состав образа изменён после последней сборки"
+    "outdatedHintEmpty": "Состав образа изменён после последней сборки",
+    "publicationPublished": "Опубликован",
+    "publicationStale": "Публикация устарела",
+    "publicationPublishedHint": "Опубликован в хранилищах: {{stores}}",
+    "publicationStaleHint": "Опубликованная версия устарела после изменения образа ({{stores}})"
   },
   "new": {
     "title": "Новый образ",
@@ -217,6 +221,9 @@
     "idRequired": "Укажите идентификатор",
     "idInvalid": "Идентификатор: 2–41 символ, буквы, цифры и дефисы",
     "titleLabel": "Заголовок",
+    "publishToStore": {
+      "button": "Опубликовать в хранилище…"
+    },
     "duplicate": {
       "button": "Дублировать",
       "title": "Дублировать образ {{id}}?",

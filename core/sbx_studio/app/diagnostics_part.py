@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,12 +25,14 @@ from sbx_studio.diagnostics.health import (
     HealthDeps,
     HealthService,
     RegistryOutcome,
+    StoreHealth,
 )
 from sbx_studio.diagnostics.ports import BuilderStatusProvider
 from sbx_studio.events.bus import EventBus
 from sbx_studio.library.service import LibraryService
 from sbx_studio.platform.http import create_client
 from sbx_studio.platform.virtualization import hypervisor_present
+from sbx_studio.registry.stores import StoreSummary
 from sbx_studio.sbx.capabilities import Capabilities
 from sbx_studio.sbx.client import SbxApi, SbxClient
 from sbx_studio.shared.problems import CodeError
@@ -60,6 +62,19 @@ class DiagnosticsPart:
             await self.watcher.stop()
 
 
+def store_health(summaries: Iterable[StoreSummary]) -> list[StoreHealth]:
+    """Сводки хранилищ → строки для проверки ``stores`` «Доктора»."""
+    return [
+        StoreHealth(
+            id=summary.id,
+            title=summary.title,
+            requires_credentials=summary.auth.method == "credentials",
+            credential_present=summary.credential_present,
+        )
+        for summary in summaries
+    ]
+
+
 def build_diagnostics_part(
     *,
     client: SbxApi | None,
@@ -74,6 +89,7 @@ def build_diagnostics_part(
     approvals: Callable[[], list[object]] | None = None,
     network: bool | None = None,
     sandboxes_busy: Callable[[], bool] | None = None,
+    stores: Callable[[], list[StoreHealth]] | None = None,
 ) -> DiagnosticsPart:
     """Собирает службу здоровья, роутер и слежение за журналом демона.
 
@@ -98,6 +114,7 @@ def build_diagnostics_part(
         hypervisor=None if demo else hypervisor_present,
         demo=demo,
         sandboxes_busy=sandboxes_busy,
+        stores=stores,
     )
     watcher: DaemonLogWatcher | None = None
     if client is not None and not demo:

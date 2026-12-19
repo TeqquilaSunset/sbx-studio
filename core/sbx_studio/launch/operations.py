@@ -44,6 +44,10 @@ from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
 from sbx_studio.platform.processes import OutputCallback
 from sbx_studio.platform.terminal import TerminalError
+from sbx_studio.registry.resolution import (
+    RegistryReleaseResolution,
+    RegistryReleaseState,
+)
 from sbx_studio.render.ports import GroupSource, ProviderSource
 from sbx_studio.render.render import opencode_config
 from sbx_studio.sandboxes import ports as sandbox_ports
@@ -223,6 +227,103 @@ def _port_unsupported(image: Image, port: int) -> CodeError:
             code="launch.server_port_unsupported",
             params={"kind": image.agent.kind, "port": port},
             technical=f"server port {port} cannot be set for agent kind {image.agent.kind}",
+        )
+    )
+
+
+async def _resolve_registry_release(
+    ctx: OperationContext,
+    service: LaunchService,
+    bound: Library,
+    image_name: str,
+    version: str,
+) -> RegistryReleaseResolution | None:
+    """Поиск выпуска в подключённых OCI-хранилищах (FR-REG-08, R-4).
+
+    ``None`` — порта нет (демо, тесты без зависимости) или выпуска нет в
+    подключённых хранилищах: вызывающий оставляет прежнее ``launch.template_missing``.
+    """
+    resolver = service.registry_releases
+    if resolver is None:
+        return None
+    reference = image_template_reference(image_name, version)
+    await ctx.log(f"local template {reference} and tar are missing; checking connected OCI stores")
+    resolution = await resolver.resolve(bound, image_name, version, register_secret=ctx.secret)
+    if resolution is None:
+        await ctx.log(f"no registry release {image_name}:{version} found in connected OCI stores")
+        return None
+    if resolution.state is RegistryReleaseState.MISMATCH:
+        await ctx.log(
+            f"registry release {image_name}:{version} in store {resolution.store} changed: "
+            f"expected digest {resolution.expected_digest or 'unknown'}, "
+            f"got {resolution.actual_digest or 'missing'}",
+            level=LogLevel.ERROR,
+        )
+        return resolution
+    if resolution.state is RegistryReleaseState.CACHE:
+        await ctx.log(
+            f"registry store {resolution.store} is unavailable ({resolution.reason or 'unknown'}); "
+            f"template {resolution.reference} may be taken from cache",
+            level=LogLevel.WARNING,
+        )
+    else:
+        await ctx.log(
+            f"registry release {image_name}:{version} found in store {resolution.store}: "
+            f"{resolution.reference} (digest {resolution.digest})"
+        )
+    return resolution
+
+
+def _release_changed_error(
+    image_name: str, version: str, resolution: RegistryReleaseResolution
+) -> CodeError:
+    expected = resolution.expected_digest or ""
+    actual = resolution.actual_digest or "—"
+    return CodeError(
+        ErrorBody(
+            code="launch.release_changed",
+            params={
+                "image": image_name,
+                "version": version,
+                "store": resolution.store,
+                "expected": expected,
+                "actual": actual,
+            },
+            hints=["launch.hint.release_changed"],
+            technical=(
+                f"registry release {image_name}:{version} in store {resolution.store} has changed: "
+                f"expected digest {expected or 'unknown'}, "
+                f"actual {resolution.actual_digest or 'missing'}"
+            ),
+        )
+    )
+
+
+def _registry_unavailable_error(
+    image_name: str,
+    version: str,
+    resolution: RegistryReleaseResolution,
+    error: SbxError,
+) -> CodeError:
+    hints = ["launch.hint.check_registry"]
+    for hint in error.body.hints:
+        if hint not in hints:
+            hints.append(hint)
+    technical = f"sbx create from registry template failed: {error.body.code}"
+    if error.body.technical:
+        technical = f"{technical}: {error.body.technical}"
+    return CodeError(
+        ErrorBody(
+            code="launch.registry_unavailable",
+            params={
+                "image": image_name,
+                "version": version,
+                "store": resolution.store,
+            },
+            hints=hints,
+            details=list(error.body.details),
+            technical=technical,
+            output=error.body.output,
         )
     )
 
@@ -436,21 +537,27 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     tar_path = image_tar_path(bound.root, image_name, version)
     tar_present = await asyncio.to_thread(tar_path.is_file)
     check_detail: dict[str, JsonValue] = {"template": template_present, "tar": tar_present}
+    registry_release: RegistryReleaseResolution | None = None
     if not template_present and not tar_present:
-        await ctx.log(
-            f"template {reference} is missing and tar {tar_path.name} was not found",
-            level=LogLevel.ERROR,
-        )
-        ctx.step("check", _title("check"), StepStatus.FAILED, detail=check_detail)
-        hints = ["launch.hint.build"] if profile.launch.build_if_missing else []
-        raise CodeError(
-            ErrorBody(
-                code="launch.template_missing",
-                params={"image": image_name, "version": version, "reference": reference},
-                hints=hints,
-                technical=f"template {reference} is missing and no tar was found",
+        registry_release = await _resolve_registry_release(ctx, service, bound, image_name, version)
+        if registry_release is not None and registry_release.state is RegistryReleaseState.MISMATCH:
+            ctx.step("check", _title("check"), StepStatus.FAILED, detail=check_detail)
+            raise _release_changed_error(image_name, version, registry_release)
+        if registry_release is None:
+            await ctx.log(
+                f"template {reference} is missing and tar {tar_path.name} was not found",
+                level=LogLevel.ERROR,
             )
-        )
+            ctx.step("check", _title("check"), StepStatus.FAILED, detail=check_detail)
+            hints = ["launch.hint.build"] if profile.launch.build_if_missing else []
+            raise CodeError(
+                ErrorBody(
+                    code="launch.template_missing",
+                    params={"image": image_name, "version": version, "reference": reference},
+                    hints=hints,
+                    technical=f"template {reference} is missing and no tar was found",
+                )
+            )
     try:
         summaries = await call_cli(ctx, client, client.list_sandboxes)
     except SbxError:
@@ -534,7 +641,41 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
     # --- template ---------------------------------------------------------
-    if not template_present and tar_present:
+    if registry_release is not None:
+        store_title = registry_release.store_title or registry_release.store
+        registry_step_title = Localized(
+            code="step.launch.template_registry",
+            params={"reference": f"{image_name}:{version}", "store": store_title},
+        )
+        ctx.step("template", registry_step_title, StepStatus.RUNNING)
+        await ctx.log(
+            f"pulling template {image_name}:{version} from store {registry_release.store}: "
+            f"{registry_release.reference}"
+        )
+        if registry_release.cache:
+            await ctx.log(
+                f"registry store {registry_release.store} is unavailable "
+                f"({registry_release.reason or 'unknown'}); using cached template if present",
+                level=LogLevel.WARNING,
+            )
+        template_detail: dict[str, JsonValue] = {
+            "templateSource": "registry",
+            "store": registry_release.store,
+            "storeTitle": registry_release.store_title,
+            "reference": registry_release.reference,
+            "digest": registry_release.digest,
+            "cache": registry_release.cache,
+            "registryAvailable": registry_release.registry_available,
+        }
+        if registry_release.reason is not None:
+            template_detail["reason"] = registry_release.reason
+        ctx.step(
+            "template",
+            registry_step_title,
+            StepStatus.SUCCEEDED,
+            detail=template_detail,
+        )
+    elif not template_present and tar_present:
         ctx.step("template", _title("template"), StepStatus.RUNNING)
         try:
             await inspect_tar_for_load(ctx, str(tar_path))
@@ -577,24 +718,64 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                 await call_cli(ctx, client, client.start_sandbox, name)
             else:
                 created = True
-                await ctx.log(f"creating sandbox {name} from template {reference}")
-                await call_cli(
-                    ctx,
-                    client,
-                    client.create_sandbox,
-                    name,
-                    template=reference,
-                    agent="shell",
-                    workspaces=plan.workspace_specs(profile),
-                    env=env,
-                    cpus=profile.sandbox.resources.cpus,
-                    memory=profile.sandbox.resources.memory,
-                    publish=plan.publish_specs(profile, image),
-                    skills=profile.sandbox.skills,
-                )
+                if registry_release is not None:
+                    await ctx.log(
+                        f"creating sandbox {name} from registry template "
+                        f"{registry_release.reference} (pull always)"
+                    )
+                else:
+                    await ctx.log(f"creating sandbox {name} from template {reference}")
+                try:
+                    if registry_release is not None:
+                        await call_cli(
+                            ctx,
+                            client,
+                            client.create_sandbox,
+                            name,
+                            template=registry_release.reference,
+                            template_pull="always",
+                            agent="shell",
+                            workspaces=plan.workspace_specs(profile),
+                            env=env,
+                            cpus=profile.sandbox.resources.cpus,
+                            memory=profile.sandbox.resources.memory,
+                            publish=plan.publish_specs(profile, image),
+                            skills=profile.sandbox.skills,
+                        )
+                    else:
+                        await call_cli(
+                            ctx,
+                            client,
+                            client.create_sandbox,
+                            name,
+                            template=reference,
+                            agent="shell",
+                            workspaces=plan.workspace_specs(profile),
+                            env=env,
+                            cpus=profile.sandbox.resources.cpus,
+                            memory=profile.sandbox.resources.memory,
+                            publish=plan.publish_specs(profile, image),
+                            skills=profile.sandbox.skills,
+                        )
+                except SbxError as error:
+                    if registry_release is not None and error.body.code != "sbx.cancelled":
+                        raise _registry_unavailable_error(
+                            image_name, version, registry_release, error
+                        ) from error
+                    raise
             info = await call_cli(ctx, client, client.inspect, name)
         except SbxError:
             ctx.step("sandbox", _title("sandbox"), StepStatus.FAILED)
+            raise
+        except CodeError as error:
+            failure_detail: dict[str, JsonValue] | None = None
+            if registry_release is not None and error.body.code == "launch.registry_unavailable":
+                failure_detail = {
+                    "templateSource": "registry",
+                    "store": registry_release.store,
+                    "cache": registry_release.cache,
+                }
+            ctx.step("sandbox", _title("sandbox"), StepStatus.FAILED, detail=failure_detail)
             raise
         if info.state != "running":
             await ctx.log(
@@ -614,11 +795,19 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
                     technical=f"sandbox {name} state is {info.state}, expected running",
                 )
             )
+        sandbox_detail: dict[str, JsonValue] = {
+            "existing": existing is not None,
+            "state": "running",
+        }
+        if registry_release is not None:
+            sandbox_detail["templateSource"] = "registry"
+            sandbox_detail["store"] = registry_release.store
+            sandbox_detail["cache"] = registry_release.cache
         ctx.step(
             "sandbox",
             _title("sandbox"),
             StepStatus.SUCCEEDED,
-            detail={"existing": existing is not None, "state": "running"},
+            detail=sandbox_detail,
         )
     # Сервер агента сейчас не работает: песочница создана заново или поднята
     # из остановки (после остановки сервера в песочнице нет). Пароль и порт
@@ -983,11 +1172,21 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     await checkpoint(ctx)
 
     # --- done -------------------------------------------------------------
+    done_detail: dict[str, JsonValue] = {
+        "address": address,
+        "sandbox": name,
+        "protected": protected,
+    }
+    if registry_release is not None:
+        done_detail["templateSource"] = "registry"
+        done_detail["store"] = registry_release.store
+        done_detail["cache"] = registry_release.cache
+        done_detail["registryAvailable"] = registry_release.registry_available
     ctx.step(
         "done",
         _title("done"),
         StepStatus.SUCCEEDED,
-        detail={"address": address, "sandbox": name, "protected": protected},
+        detail=done_detail,
     )
     await checkpoint(ctx)
 

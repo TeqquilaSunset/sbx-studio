@@ -89,6 +89,7 @@ describe('createMockDistributionApi', () => {
           replace: false,
         }),
       () => dist.zipKit('demo'),
+      () => dist.publishKit('demo', { store: 'corp', replace: false }),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -203,12 +204,18 @@ describe('createHttpDistributionApi', () => {
     })
     const status = await dist.releaseStatus()
     const zip = await dist.zipKit('demo')
+    const publish = await dist.publishKit('demo', {
+      store: 'corp',
+      replace: true,
+      confirmedTag: '1.0.0',
+    })
 
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       'POST /api/v1/tars/{name}/copy',
       'POST /api/v1/tars/publish',
       'GET /api/v1/release/status',
       'POST /api/v1/images/{image_id}/kit/zip',
+      'POST /api/v1/images/{image_id}/kit/publish',
     ])
     expect(calls[0]?.init?.params).toEqual({
       path: { name: 'demo-1.0.0.tar' },
@@ -227,10 +234,18 @@ describe('createHttpDistributionApi', () => {
       confirmedTag: 'vdemo-1.0.0',
     })
     expect(calls[3]?.init?.params).toEqual({ path: { image_id: 'demo' } })
+    expect(calls[4]?.init?.params).toEqual({ path: { image_id: 'demo' } })
+    expect(calls[4]?.init?.body).toEqual({
+      store: 'corp',
+      replace: true,
+      confirmedTag: '1.0.0',
+    })
     expect(status).toEqual({ available: true, loggedIn: true, account: 'gh' })
     expect(zip).toMatchObject({
       name: 'demo-1.0.0-kit.zip',
       image: 'demo',
     })
+    expect(publish.id).toBe('op_1')
+    expect(publish.type).toBe('template.remove')
   })
 })

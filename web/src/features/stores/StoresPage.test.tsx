@@ -1,0 +1,350 @@
+// Тесты экрана «Хранилища» (SC-31, T-3.1.11): список подключений с видом,
+// адресом, состоянием входа и числом выпусков; пустое состояние, ошибка с
+// повтором, демо-режим, удаление с подтверждением и карточка ошибки
+// store.credential_failed.
+
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import '@/app/i18n'
+import '@/app/i18n-namespaces'
+import { i18n } from '@/app/i18n'
+import { ApiError, api } from '@/shared/api'
+import type {
+  ErrorBody,
+  StoreSummary,
+  SystemStatus,
+} from '@/shared/api/contracts'
+
+import { StoresPage } from '@/pages/stores'
+
+const NEXUS: StoreSummary = {
+  id: 'corp-nexus',
+  title: 'Корпоративный Nexus',
+  kind: 'oci',
+  endpoint: 'nexus.corp.local:8443',
+  namespace: 'sbx',
+  pathPrefix: '/repository/sbx-templates',
+  auth: { method: 'credentials', username: 'sbx-deploy' },
+  baseHash: 'h-nexus',
+  ca: 'corp-root-ca',
+  file: null,
+  publicationCount: 3,
+  credentialPresent: true,
+}
+
+const BACKUP: StoreSummary = {
+  id: 'backup-tars',
+  title: 'Резервные тары',
+  kind: 'file',
+  endpoint: 'https://nexus.corp.local',
+  namespace: 'sbx',
+  pathPrefix: null,
+  auth: { method: 'anonymous' },
+  baseHash: 'h-backup',
+  ca: null,
+  file: { type: 'nexus-raw', repository: 'sbx-images' },
+  publicationCount: 6,
+  credentialPresent: false,
+}
+
+function status(demo = false): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-16T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.56.0',
+      serverVersion: 'v0.56.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+  }
+}
+
+function errorBody(code: string): ErrorBody {
+  return {
+    code,
+    params: {},
+    technical: code,
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
+
+function renderPage() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <StoresPage />
+      </QueryClientProvider>
+    ),
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/operations/$id',
+        component: () => null,
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
+        path: '/distribution/stores/$storeId',
+        component: () => null,
+      }),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(<RouterProvider router={router} />)
+  return { client }
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await i18n.changeLanguage('ru')
+})
+
+describe('StoresPage — список', () => {
+  it('показывает подключения: вид, адрес, вход, число выпусков и действия', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([
+      NEXUS,
+      BACKUP,
+      {
+        ...NEXUS,
+        id: 'no-key',
+        title: 'Без ключа',
+        auth: { method: 'credentials' },
+        credentialPresent: false,
+        publicationCount: 0,
+      },
+      {
+        ...NEXUS,
+        id: 'unknown-key',
+        title: 'Неизвестный ключ',
+        auth: { method: 'credentials' },
+        credentialPresent: null,
+        publicationCount: 0,
+      },
+    ])
+    renderPage()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Хранилища', level: 1 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Подключения к реестрам образов и файловым хранилищам/),
+    ).toBeInTheDocument()
+
+    const nexus = await screen.findByRole('article', {
+      name: 'Хранилище: Корпоративный Nexus',
+    })
+    expect(nexus).toHaveAttribute('data-store-id', 'corp-nexus')
+    expect(within(nexus).getByText('corp-nexus')).toBeInTheDocument()
+    expect(within(nexus).getByText('Реестр OCI')).toBeInTheDocument()
+    expect(nexus).toHaveTextContent('nexus.corp.local:8443')
+    expect(nexus).toHaveTextContent('sbx')
+    expect(nexus).toHaveTextContent('/repository/sbx-templates')
+    expect(nexus).toHaveTextContent('corp-root-ca')
+    expect(within(nexus).getByText('Учётные данные заданы')).toBeInTheDocument()
+    expect(nexus).toHaveTextContent('Выпусков')
+    expect(nexus).toHaveTextContent('3')
+    expect(
+      within(nexus).getByRole('link', { name: 'Каталог' }),
+    ).toHaveAttribute('href', '/distribution/stores/corp-nexus')
+    expect(
+      within(nexus).getByRole('button', { name: 'Проверить' }),
+    ).toBeInTheDocument()
+    expect(
+      within(nexus).getByRole('button', { name: /Изменить/ }),
+    ).toBeInTheDocument()
+    expect(
+      within(nexus).getByRole('button', { name: /Удалить/ }),
+    ).toBeInTheDocument()
+
+    const backup = screen.getByRole('article', {
+      name: 'Хранилище: Резервные тары',
+    })
+    expect(
+      within(backup).getByText('Файловое хранилище · Nexus raw'),
+    ).toBeInTheDocument()
+    expect(within(backup).getByText('Без входа')).toBeInTheDocument()
+    expect(within(backup).getByText('Анонимный доступ')).toBeInTheDocument()
+    expect(backup).toHaveTextContent('sbx-images')
+    expect(backup).toHaveTextContent('6')
+
+    const missing = screen.getByRole('article', {
+      name: 'Хранилище: Без ключа',
+    })
+    expect(within(missing).getByText('Не заданы')).toBeInTheDocument()
+    const unknown = screen.getByRole('article', {
+      name: 'Хранилище: Неизвестный ключ',
+    })
+    expect(within(unknown).getByText('Неизвестно')).toBeInTheDocument()
+  })
+
+  it('пустое состояние объясняет назначение и предлагает добавить', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([])
+    renderPage()
+
+    expect(await screen.findByText('Хранилищ пока нет')).toBeInTheDocument()
+    expect(
+      screen.getByText(/реестр OCI или файловое хранилище/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('button', { name: /Добавить хранилище/ }),
+    ).toHaveLength(1)
+  })
+
+  it('ошибка чтения списка показывается карточкой с повтором', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    const list = vi
+      .spyOn(api, 'listStores')
+      .mockRejectedValueOnce(new ApiError(500, errorBody('api.unknown')))
+      .mockResolvedValueOnce([NEXUS])
+    renderPage()
+
+    expect(
+      await screen.findByText('Не удалось прочитать хранилища'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(
+      await screen.findByRole('article', {
+        name: 'Хранилище: Корпоративный Nexus',
+      }),
+    ).toBeInTheDocument()
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('в демо-режиме показывает пояснение и скрывает изменения, список остаётся', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(true))
+    vi.spyOn(api, 'listStores').mockResolvedValue([BACKUP])
+    renderPage()
+
+    expect(await screen.findByText('Резервные тары')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Демо-режим: добавление, изменение и удаление хранилищ недоступны/,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Добавить хранилище/ }),
+    ).not.toBeInTheDocument()
+    const backup = screen.getByRole('article', {
+      name: 'Хранилище: Резервные тары',
+    })
+    expect(
+      within(backup).queryByRole('button', { name: /Изменить/ }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(backup).queryByRole('button', { name: /Удалить/ }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(backup).getByRole('button', { name: 'Проверить' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('StoresPage — удаление', () => {
+  it('подтверждает удаление, поясняет сохранность файлов и перечитывает список', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    const list = vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    const remove = vi.spyOn(api, 'deleteStore').mockResolvedValue(undefined)
+    renderPage()
+
+    const nexus = await screen.findByRole('article', {
+      name: 'Хранилище: Корпоративный Nexus',
+    })
+    await user.click(within(nexus).getByRole('button', { name: /Удалить/ }))
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить подключение хранилища «Корпоративный Nexus»?',
+    })
+    expect(dialog).toHaveTextContent(
+      'Подключение будет удалено из библиотеки. Ключ реестра в sbx и в хранилище учётных данных ОС будет удалён.',
+    )
+    expect(dialog).toHaveTextContent(
+      'Файлы и выпуски в самом хранилище не затрагиваются',
+    )
+    expect(remove).not.toHaveBeenCalled()
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Удалить подключение' }),
+    )
+    await waitFor(() => {
+      expect(remove).toHaveBeenCalledWith('corp-nexus')
+    })
+    expect(
+      await screen.findByText(
+        'Подключение хранилища «Корпоративный Nexus» удалено',
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(list.mock.calls.length).toBeGreaterThanOrEqual(2)
+    })
+  })
+
+  it('ошибка store.credential_failed показывается карточкой с подсказкой', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'deleteStore').mockRejectedValue(
+      new ApiError(500, {
+        code: 'store.credential_failed',
+        params: {},
+        technical: 'store credential sbx failed',
+        details: [],
+        hints: ['store.hint.credential_failed'],
+        output: '',
+      }),
+    )
+    renderPage()
+
+    const nexus = await screen.findByRole('article', {
+      name: 'Хранилище: Корпоративный Nexus',
+    })
+    await user.click(within(nexus).getByRole('button', { name: /Удалить/ }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить подключение хранилища «Корпоративный Nexus»?',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Удалить подключение' }),
+    )
+
+    expect(
+      await screen.findByText('Не удалось удалить подключение хранилища'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Не удалось получить или сохранить ключ хранилища в хранилище учётных данных ОС',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Проверьте вход в sbx \(sbx login\) и доступность хранилища учётных данных ОС/,
+      ),
+    ).toBeInTheDocument()
+  })
+})

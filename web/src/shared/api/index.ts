@@ -73,6 +73,7 @@ export type {
   EventKind,
   FileNode,
   Issue,
+  KitPublishBody,
   KitZipView,
   LibraryCreateRequest,
   LibraryOut,
@@ -146,6 +147,21 @@ export type {
   CustomSecretView,
   SkillView,
   SkillsView,
+  StoreAuth,
+  StoreAuthMethod,
+  StoreCatalog,
+  StoreDocument,
+  StoreFetchBody,
+  StoreFile,
+  StoreFileType,
+  StoreKind,
+  StorePublishBody,
+  StorePublishPreview,
+  StorePutRequest,
+  StoreSummary,
+  CatalogItem,
+  ReleasePassport,
+  PublicationView,
   ImportDirectory,
   ImportItem,
   SkillsImportPreview,
@@ -208,6 +224,7 @@ export type { ProvidersApi } from './domains/providers'
 export type { SandboxesApi } from './domains/sandboxes'
 export type { SecretsApi } from './domains/secrets'
 export type { SkillsApi } from './domains/skills'
+export type { StoresApi } from './domains/stores'
 export type { VolumesApi } from './domains/volumes'
 export {
   mergeOperation,

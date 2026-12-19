@@ -120,10 +120,10 @@ def default_registry() -> OperationTypeRegistry:
     # Раздача и хранилища: одна передача на хранилище (11.10).
     add("dist.publish", implemented=True)
     add("dist.copy", implemented=True)
-    add("dist.push")
-    add("store.check", queue_prefix="store")
-    add("store.publish", queue_prefix="store")
-    add("store.fetch", queue_prefix="store")
+    add("dist.push", queue_prefix="store", implemented=True)
+    add("store.check", queue_prefix="store", implemented=True)
+    add("store.publish", queue_prefix="store", implemented=True)
+    add("store.fetch", queue_prefix="store", implemented=True)
     # Служебные и интеграции.
     add("system.login")
     add("system.daemon.restart")

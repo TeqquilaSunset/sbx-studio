@@ -271,6 +271,30 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           </StatusBadge>
                         </span>
                       ) : null}
+                      {row.publication !== null ? (
+                        <span
+                          className="ml-2 inline-flex align-middle"
+                          title={
+                            row.publication.stale
+                              ? t('list.publicationStaleHint', {
+                                  stores: row.publication.stores.join(', '),
+                                })
+                              : t('list.publicationPublishedHint', {
+                                  stores: row.publication.stores.join(', '),
+                                })
+                          }
+                        >
+                          {row.publication.stale ? (
+                            <StatusBadge tone="warning" variant="pill">
+                              {t('list.publicationStale')}
+                            </StatusBadge>
+                          ) : (
+                            <StatusBadge tone="success" variant="pill">
+                              {t('list.publicationPublished')}
+                            </StatusBadge>
+                          )}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="sbx-mono whitespace-nowrap">
                       {row.version}

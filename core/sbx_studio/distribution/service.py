@@ -3,9 +3,10 @@
 Список шаблонов читается из хранилища `sbx` и сопоставляется образам текущей
 библиотеки и песочницам; список таров — из `<библиотека>/.studio/dist/` без
 обязательного клиента `sbx`. Операции `template.remove`, `image.export`,
-`template.load`, `dist.copy` и `dist.publish`, статус `gh` и упаковка кита в zip
-живут здесь; обработчики — в `operations.py`, клиент GitHub — в `github.py`,
-паспорт и сумма — в `passport.py`.
+`template.load`, `dist.copy` и `dist.publish`, статус `gh`, упаковка кита в zip
+и подача публикации кита v3 (`dist.push`, через службу хранилищ) живут здесь;
+обработчики — в `operations.py`, клиент GitHub — в `github.py`, паспорт и
+сумма — в `passport.py`.
 """
 
 from __future__ import annotations
@@ -13,10 +14,10 @@ from __future__ import annotations
 import os
 import re
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 from uuid import uuid4
 
 from pydantic import JsonValue
@@ -48,8 +49,7 @@ from sbx_studio.distribution.passport import (
     write_passport,
 )
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image, LibraryManifest
-from sbx_studio.library.service import Library, LibraryService
-from sbx_studio.network.hosts import effective_hosts
+from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
 from sbx_studio.pipeline.models import (
@@ -60,7 +60,7 @@ from sbx_studio.pipeline.models import (
     TemplateView,
 )
 from sbx_studio.platform.processes import ProcessRunner
-from sbx_studio.render.ports import GroupSource, ProviderSource
+from sbx_studio.registry.release import network_allow_for_image
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
@@ -81,6 +81,19 @@ TAG_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
 KIT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 
+class KitPublisher(Protocol):
+    """Подача операции публикации кита v3 в OCI-хранилище (T-3.1.10)."""
+
+    def __call__(
+        self,
+        image_id: str,
+        store_id: str,
+        *,
+        replace: bool = False,
+        confirmed_tag: str | None = None,
+    ) -> Awaitable[Operation]: ...
+
+
 class DistributionService:
     """Служба шаблонов и таров: списки, удаление, экспорт, импорт."""
 
@@ -93,6 +106,7 @@ class DistributionService:
         *,
         kit_dir: Callable[[str], Path] | None = None,
         runner: ProcessRunner | None = None,
+        publish_kit: KitPublisher | None = None,
     ) -> None:
         self._engine = engine
         self._client = client
@@ -100,6 +114,7 @@ class DistributionService:
         self._scrubber = scrubber
         self._kit_dir = kit_dir
         self._runner = runner if runner is not None else ProcessRunner(scrubber=scrubber)
+        self._publish_kit = publish_kit
 
     @property
     def engine(self) -> OperationEngine:
@@ -462,7 +477,31 @@ class DistributionService:
     def import_template(self, path: str) -> Operation:
         return self.submit_import(path)
 
-    # --- упаковка кита --------------------------------------------------------
+    # --- упаковка и публикация кита -------------------------------------------
+
+    async def submit_publish_kit(
+        self,
+        image_id: str,
+        store_id: str,
+        *,
+        replace: bool = False,
+        confirmed_tag: str | None = None,
+    ) -> Operation:
+        """Подать операцию `dist.push`: публикация кита v3 в OCI-хранилище (T-3.1.10).
+
+        Валидация и обработчик — в службе хранилищ (`RegistryOperations`); корень
+        композиции передаёт её как `publish_kit`. Без неё публикация не собрана.
+        """
+        publisher = self._publish_kit
+        if publisher is None:
+            raise CodeError(
+                ErrorBody(
+                    code="builder.docker_missing",
+                    hints=["builder.hint.install_docker"],
+                    technical="kit publisher is not configured",
+                )
+            )
+        return await publisher(image_id, store_id, replace=replace, confirmed_tag=confirmed_tag)
 
     def zip_kit(self, image_id: str) -> KitZipView:
         """Упаковать каталог кита образа в zip рядом с файлом суммы (T-3.5.3)."""
@@ -533,7 +572,7 @@ class DistributionService:
             agent_kind=image.agent.kind,
             agent_release=image.agent.release,
             server_port=image.server.port,
-            network_allow=self._network_allow(bound, image),
+            network_allow=network_allow_for_image(bound, image),
             env=sorted(image.env),
             provider=image.provider,
             certificates=list(image.certificates),
@@ -577,23 +616,6 @@ class DistributionService:
                 continue
             infos.append((summary.name, info))
         return infos
-
-    def _network_allow(self, bound: Library, image: Image) -> list[str]:
-        """Разрешённые хосты образа тем же сборщиком, что у `GET /images/{id}/hosts`."""
-        group_ids = list(image.network.groups)
-        provider: ProviderSource | None = None
-        if image.provider:
-            provider_model = bound.read_document("provider", image.provider).model
-            provider = ProviderSource(image.provider, provider_model)
-            for group_id in provider_model.network.groups:
-                if group_id not in group_ids:
-                    group_ids.append(group_id)
-        groups = [
-            GroupSource(group_id, bound.read_document("group", group_id).model)
-            for group_id in group_ids
-        ]
-        hosts = effective_hosts(image, groups, provider=provider)
-        return sorted(entry.host for entry in hosts)
 
 
 def _image_not_found(name: str) -> CodeError:

@@ -16,6 +16,7 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 from ruamel.yaml.comments import CommentedBase, CommentedMap, CommentedSeq
@@ -55,6 +56,10 @@ VOLUME_SIZE_PATTERN = re.compile(r"^\d+(\.\d+)?\s?(b|kb|k|mb|m|gb|g|tb|t)$", re.
 
 # Права тома: восьмеричная запись из 3-4 цифр (0755, 755, 1777).
 VOLUME_MODE_PATTERN = re.compile(r"^[0-7]{3,4}$")
+
+# Сегмент пространства имён, префикса пути и репозитория хранилища: латинские буквы,
+# цифры, точка, дефис и подчёркивание; начинается с буквы или цифры (5.9, T-3.1.1).
+STORE_SEGMENT_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 # Каталог данных Docker: том под ним конфликтует с возможностью dockerd@1 (спецификация китов v3).
 DOCKER_DATA_DIR = "/var/lib/docker"
@@ -605,14 +610,68 @@ def _image_env_warnings(file: str, node: CommentedMap) -> list[Issue]:
     return warnings
 
 
+def _store_text_clean(value: str) -> bool:
+    """Строка без пробелов и управляющих символов по краям и внутри."""
+    if value == "" or value != value.strip():
+        return False
+    return not any(
+        ch.isspace() or ord(ch) < 32 or ord(ch) == 127 or ch in "\x85\u2028\u2029" for ch in value
+    )
+
+
+def _store_file_endpoint_valid(endpoint: str) -> bool:
+    """Базовый адрес файлового хранилища — абсолютный http/https URL без userinfo и хвостов."""
+    if not _store_text_clean(endpoint) or "?" in endpoint or "#" in endpoint:
+        return False
+    try:
+        parts = urlsplit(endpoint)
+        port = parts.port
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https"):
+        return False
+    if not parts.netloc or not parts.hostname:
+        return False
+    if parts.username is not None or parts.password is not None:
+        return False
+    if parts.query or parts.fragment or parts.netloc.endswith(":"):
+        return False
+    return port is None or 1 <= port <= 65535
+
+
+def _store_relative_path_valid(value: str, *, allow_leading_slash: bool = False) -> bool:
+    """Путь хранилища: непустые сегменты через `/`, без `..`, пробелов и управляющих."""
+    if not _store_text_clean(value):
+        return False
+    if "\\" in value or "?" in value or "#" in value or ".." in value:
+        return False
+    if value.startswith("/"):
+        if not allow_leading_slash:
+            return False
+        value = value[1:]
+    if value == "" or value.endswith("/"):
+        return False
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return False
+    return all(STORE_SEGMENT_PATTERN.fullmatch(part) is not None for part in parts)
+
+
+def _store_path_prefix_valid(value: str) -> bool:
+    """Префикс пути перед `/v2/`: начинается с `/`, без `..`, пробелов и управляющих."""
+    return value.startswith("/") and _store_relative_path_valid(value, allow_leading_slash=True)
+
+
 def _store_rules(file: str, node: CommentedMap) -> list[Issue]:
     plain = to_plain(node)
     if not isinstance(plain, dict):
         return []
     issues: list[Issue] = []
-    if plain.get("kind") == "oci":
-        endpoint = str(plain.get("endpoint", ""))
-        match = re.fullmatch(r"([\w.-]+)(?::(\d{1,5}))?", endpoint)
+    kind = plain.get("kind")
+    endpoint = plain.get("endpoint")
+    if kind == "oci":
+        endpoint_text = str(endpoint) if endpoint is not None else ""
+        match = re.fullmatch(r"([\w.-]+)(?::(\d{1,5}))?", endpoint_text)
         port = match.group(2) if match else None
         # Порт реестра — как в записи хоста: 1-65535 (5.2.3), не любая комбинация цифр.
         if match is None or (port is not None and not 1 <= int(port) <= 65535):
@@ -624,9 +683,67 @@ def _store_rules(file: str, node: CommentedMap) -> list[Issue]:
                     key="endpoint",
                     line=line,
                     column=column,
-                    params={"value": endpoint},
+                    params={"value": endpoint_text},
                 )
             )
+    elif kind == "file" and isinstance(endpoint, str) and not _store_file_endpoint_valid(endpoint):
+        line, column = _find_position(node, ["endpoint"])
+        issues.append(
+            _issue(
+                file,
+                "store.endpoint_invalid",
+                key="endpoint",
+                line=line,
+                column=column,
+                params={"value": endpoint},
+            )
+        )
+    namespace = plain.get("namespace")
+    if isinstance(namespace, str) and not _store_relative_path_valid(namespace):
+        line, column = _find_position(node, ["namespace"])
+        issues.append(
+            _issue(
+                file,
+                "store.namespace_invalid",
+                key="namespace",
+                line=line,
+                column=column,
+                params={"value": namespace},
+            )
+        )
+    path_prefix = plain.get("pathPrefix")
+    if (
+        isinstance(path_prefix, str)
+        and path_prefix != ""
+        and not _store_path_prefix_valid(path_prefix)
+    ):
+        line, column = _find_position(node, ["pathPrefix"])
+        issues.append(
+            _issue(
+                file,
+                "store.path_prefix_invalid",
+                key="pathPrefix",
+                line=line,
+                column=column,
+                params={"value": path_prefix},
+            )
+        )
+    if kind == "file":
+        file_block = plain.get("file")
+        if isinstance(file_block, dict):
+            repository = file_block.get("repository")
+            if isinstance(repository, str) and not _store_relative_path_valid(repository):
+                line, column = _find_position(node, ["file", "repository"])
+                issues.append(
+                    _issue(
+                        file,
+                        "store.repository_invalid",
+                        key="file.repository",
+                        line=line,
+                        column=column,
+                        params={"value": repository},
+                    )
+                )
     auth = plain.get("auth")
     if isinstance(auth, dict) and auth.get("method") == "anonymous" and auth.get("username"):
         line, column = _find_position(node, ["auth", "username"])

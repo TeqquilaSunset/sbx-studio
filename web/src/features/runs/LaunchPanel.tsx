@@ -139,6 +139,15 @@ export function LaunchPanel({
         )
       : null
   const doneDetail = steps.find((step) => step.id === 'done')?.detail ?? {}
+  const templateDetail =
+    steps.find((step) => step.id === 'template')?.detail ?? {}
+  const registryCache =
+    (doneDetail.templateSource === 'registry' &&
+      doneDetail.cache === true &&
+      doneDetail.registryAvailable === false) ||
+    (templateDetail.templateSource === 'registry' &&
+      templateDetail.cache === true &&
+      templateDetail.registryAvailable === false)
   const address =
     typeof doneDetail.address === 'string' && doneDetail.address !== ''
       ? doneDetail.address
@@ -350,6 +359,15 @@ export function LaunchPanel({
             <p className="sbx-muted m-0 text-sm">
               {t('launch.sandbox', { sandbox: sandboxName })}
             </p>
+            {registryCache ? (
+              <p
+                role="alert"
+                data-testid="launch-cache-warning"
+                className="m-0 rounded-sm border border-warning bg-surface p-3 text-sm text-warning"
+              >
+                {t('launch.cacheWarning')}
+              </p>
+            ) : null}
             {guardWarning ? (
               <p
                 role="alert"

@@ -42,7 +42,7 @@ from sbx_studio.app.demo import (
     demo_sbx_api,
     ensure_demo_library,
 )
-from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of
+from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of, store_health
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.environment_part import build_environment_part
 from sbx_studio.app.image_actions_part import build_image_actions_part
@@ -66,6 +66,7 @@ from sbx_studio.app.sandboxes_part import build_sandboxes_part
 from sbx_studio.app.secrets_part import build_secrets_part
 from sbx_studio.app.skills_part import build_skills_part
 from sbx_studio.app.state import AppState
+from sbx_studio.app.stores_part import build_stores_part
 from sbx_studio.app.volumes_part import build_volumes_part
 from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.certificates.service import CertificateService
@@ -85,8 +86,12 @@ from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import ACTIVE_STATUSES, EventEnvelope, Operation, OperationStatus
 from sbx_studio.ops.repeat import RepeatRegistry
 from sbx_studio.pipeline.service import PipelineService
+from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
 from sbx_studio.platform.paths import long_path
 from sbx_studio.platform.processes import ProcessRunner
+from sbx_studio.registry.launches import LaunchRecordStore
+from sbx_studio.registry.publications import PublicationStore
+from sbx_studio.registry.resolution import DefaultRegistryReleaseResolver
 from sbx_studio.render.operations import RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
 from sbx_studio.render.sources import SourceInputs
@@ -114,6 +119,25 @@ APPROVALS_POLL_INTERVAL_SEC = 5.0
 # Предел подобран так, чтобы пусковая команда (ожидание строки готовности 15 с)
 # успела увидеть результат даже на медленной машине.
 CAPABILITIES_TIMEOUT_SEC = 8.0
+
+
+class _UnavailableCredentialStore:
+    """Хранилище учётных данных-заглушка для демо-режима: keyring не трогает."""
+
+    def available(self) -> bool:
+        return False
+
+    def get(self, key: str) -> str | None:
+        del key
+        return None
+
+    def set(self, key: str, value: str) -> None:
+        del key, value
+        raise RuntimeError("credential store is unavailable in demo")
+
+    def delete(self, key: str) -> None:
+        del key
+        raise RuntimeError("credential store is unavailable in demo")
 
 
 class EventBridge:
@@ -347,17 +371,20 @@ def compose(
     *,
     sbx_api: SbxApi | None = None,
     network_ports: bool | None = None,
+    credentials: CredentialStore | None = None,
 ) -> Composition:
     """Собирает службы ядра; вызывается службой запуска после создания состояния.
 
     `sbx_api` — точка подмены для тестов (поддельный `sbx`); без неё настоящий
-    клиент создаётся здесь. В демо-режиме (10.12) настоящий CLI не запускается
-    вовсе: клиент — `FakeSbx` на записанных ответах (подмена `sbx_api` действует
-    и в демо), библиотека — копия `fixtures/demo-library` в каталоге данных,
-    загрузка ассетов — имитация `DemoAssetFetcher` (NFR-PKG-05: сети нет).
-    `network_ports` отключает сетевые порты рендера (загрузку ассетов и живые
-    метаданные) — герметичные тесты и окружения без сети; по умолчанию порты
-    есть всюду, кроме демо-режима.
+    клиент создаётся здесь. `credentials` — точка подмены хранилища учётных
+    данных ОС для тестов; по умолчанию настоящее хранилище (в демо-режиме
+    хранилище ОС не подключается, чтобы не трогать машину). В демо-режиме (10.12)
+    настоящий CLI не запускается вовсе: клиент — `FakeSbx` на записанных ответах
+    (подмена `sbx_api` действует и в демо), библиотека — копия
+    `fixtures/demo-library` в каталоге данных, загрузка ассетов — имитация
+    `DemoAssetFetcher` (NFR-PKG-05: сети нет). `network_ports` отключает сетевые
+    порты рендера (загрузку ассетов и живые метаданные) — герметичные тесты и
+    окружения без сети; по умолчанию порты есть всюду, кроме демо-режима.
     """
     bus = EventBus()
     bridge = EventBridge(bus)
@@ -468,6 +495,7 @@ def compose(
         publish=bridge.publish,
         approvals=lambda: [],
         sandboxes_busy=sandbox_ops_busy,
+        stores=lambda: store_health(stores.service.list_stores()),
     )
 
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
@@ -532,13 +560,43 @@ def compose(
         client=client,
     )
 
+    # Часть «Хранилища образов» (T-3.1.1, T-3.1.2): список, документ, ключи
+    # реестра и удаление. В демо-режиме клиента sbx и хранилища ОС нет: запись
+    # без ключа и удаление работают, к реальному keyring обращений нет.
+    # Сборщик buildx и каталог кита — для публикации кита v3 (T-3.1.10).
+    stores_credentials: CredentialStore = (
+        credentials
+        if credentials is not None
+        else (_UnavailableCredentialStore() if state.demo else KeyringCredentialStore())
+    )
+    publications = PublicationStore(state.config.data_dir)
+    launches = LaunchRecordStore(state.config.data_dir)
+    stores = build_stores_part(
+        library,
+        engine=engine,
+        data_dir=state.config.data_dir,
+        publications=publications,
+        launches=launches,
+        credentials=stores_credentials,
+        secrets_provider=(lambda: None) if state.demo else (lambda: client),
+        client_provider=(lambda: None) if state.demo else (lambda: client),
+        scrubber=state.scrubber,
+        demo=state.demo,
+        kit_dir=render.kit_dir,
+        builder=pipeline.service.builder,
+    )
+
     # Часть «Шаблоны и тары» (T-2.3.6..10): списки, удаление, экспорт, импорт.
+    # Публикация кита v3 (`dist.push`) — через операции хранилищ.
     dist = build_distribution_part(
         state,
         engine=engine,
         client=client,
         library=library,
         kit_dir=render.kit_dir,
+        publish_kit=(
+            stores.operations.submit_publish_kit if stores.operations is not None else None
+        ),
     )
 
     # Часть «Действия с образом» (T-3.9.2…5): состояние, дублирование, переименование, удаление.
@@ -565,13 +623,25 @@ def compose(
         busy=sandbox_ops_busy,
     )
 
-    # Часть «Запуск профиля» (пакет 2.4): операция profile.launch.
+    # Часть «Запуск профиля» (пакет 2.4): операция profile.launch. В демо-режиме
+    # реестровых хранилищ нет: порт поиска выпуска не передаётся (T-3.1.9).
+    registry_releases = (
+        None
+        if state.demo
+        else DefaultRegistryReleaseResolver(
+            publications=publications,
+            launches=launches,
+            credentials=stores_credentials,
+            scrubber=state.scrubber,
+        )
+    )
     launch = build_launch_part(
         state,
         profiles=profiles.service,
         engine=engine,
         client=client,
         library=library,
+        registry_releases=registry_releases,
     )
 
     # Повтор операции: каждый повторщик вызывает тот же метод службы (FR-OPS-05).
@@ -701,6 +771,7 @@ def compose(
             profiles.router,
             launch.router,
             providers.router,
+            stores.router,
             image_actions.router,
             image_actions.actions,
             alerts.router,
@@ -971,13 +1042,14 @@ def _versioned_routers(
     profiles: APIRouter,
     launch: APIRouter,
     providers: APIRouter,
+    stores: APIRouter,
     image_actions_router: APIRouter,
     image_actions: ImageActions,
     alerts: APIRouter,
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
-    профили, запуск профиля, провайдеры и оповещения обзора.
+    профили, запуск профиля, провайдеры, хранилища образов и оповещения обзора.
 
     Сборщики дают роутеры без префикса; версию добавляет здесь же общий роутер.
     Проверка библиотеки как операция — единая, службы рендера
@@ -1024,6 +1096,8 @@ def _versioned_routers(
     versioned.include_router(launch, prefix=API_VERSION_PREFIX)
     # Часть «Провайдеры»: список, активный провайдер песочницы, переключение.
     versioned.include_router(providers, prefix=API_VERSION_PREFIX)
+    # Часть «Хранилища образов»: список, документ, создание/правка и удаление.
+    versioned.include_router(stores, prefix=API_VERSION_PREFIX)
     # Часть «Оповещения обзора»: сводка для блока «Требует внимания».
     versioned.include_router(alerts, prefix=API_VERSION_PREFIX)
     return [versioned]

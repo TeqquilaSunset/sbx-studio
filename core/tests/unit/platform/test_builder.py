@@ -10,6 +10,8 @@ import json
 import os
 import shlex
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ from sbx_studio.platform.builder import (
     BOOTSTRAP_TIMEOUT_S,
     BUILDER_DRIVER,
     BUILDER_NAME,
+    KIT_BUILD_TIMEOUT_S,
     MAX_OUTPUT_FRAGMENT,
     BuilderManager,
     BuilderState,
@@ -59,6 +62,12 @@ def main() -> int:
     delay = action.get("delay")
     if delay:
         time.sleep(float(delay))
+    if action.get("output"):
+        for value in args:
+            if value.startswith("type=oci,dest="):
+                target = Path(value.split("dest=", 1)[1])
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(str(action["output"]).encode("utf-8"))
     for name in ("stdout", "stderr"):
         text = action.get(name, "")
         if not text:
@@ -449,6 +458,252 @@ def test_ensure_fragment_is_scrubbed_and_limited(tmp_path: Path) -> None:
     assert secret not in fragment
     assert MASK in fragment
     assert "alice" not in fragment
+
+
+# --- сборка OCI-layout образа кита v3 (CH-25, T-3.1.10) ---------------------
+
+
+def test_build_kit_oci_success_runs_builder_with_expected_arguments(tmp_path: Path) -> None:
+    manager, calls, scenario = _manager(tmp_path)
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    dest = tmp_path / "out" / "kit.tar"
+    _set_scenario(
+        scenario,
+        {
+            "inspect": {"exit": 0, "stdout": INSPECT_RUNNING},
+            "build": {"exit": 0, "output": "oci-kit", "stdout": "#1 building kit\n"},
+        },
+    )
+    seen: list[tuple[str, str]] = []
+
+    def on_output(stream: str, line: str) -> None:
+        seen.append((stream, line))
+
+    result = manager.build_kit_oci(kit, "dotnet10-kit:1.0.0", dest, on_output=on_output)
+
+    assert result == dest
+    assert dest.read_bytes() == b"oci-kit"
+    assert _read_calls(calls) == [
+        ["buildx", "inspect", "sbx-studio"],
+        [
+            "buildx",
+            "build",
+            "--builder",
+            "sbx-studio",
+            str(kit),
+            "-f",
+            "kit.yaml",
+            "-t",
+            "dotnet10-kit:1.0.0",
+            "--output",
+            f"type=oci,dest={dest}",
+        ],
+    ]
+    assert ("stdout", "#1 building kit") in seen
+    assert KIT_BUILD_TIMEOUT_S > 0
+
+
+def test_build_kit_oci_bootstraps_missing_builder_before_build(tmp_path: Path) -> None:
+    manager, calls, scenario = _manager(tmp_path)
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    dest = tmp_path / "kit.tar"
+    _set_scenario(
+        scenario,
+        {
+            "inspect": MISSING_BUILDER,
+            "create": {"exit": 0},
+            "bootstrap": {"exit": 0, "stdout": INSPECT_RUNNING},
+            "build": {"exit": 0, "output": "oci-kit"},
+        },
+    )
+
+    manager.build_kit_oci(kit, "dotnet10-kit:1.0.0", dest)
+
+    recorded = _read_calls(calls)
+    assert [call[:2] for call in recorded[:3]] == [
+        ["buildx", "inspect"],
+        ["buildx", "create"],
+        ["buildx", "inspect"],
+    ]
+    assert recorded[3][:3] == ["buildx", "build", "--builder"]
+    assert dest.read_bytes() == b"oci-kit"
+
+
+def test_build_kit_oci_daemon_unreachable_on_ensure(tmp_path: Path) -> None:
+    manager, calls, scenario = _manager(tmp_path)
+    dest = tmp_path / "kit.tar"
+    _set_scenario(scenario, {"inspect": DAEMON_UNREACHABLE})
+
+    with pytest.raises(CodeError) as caught:
+        manager.build_kit_oci(tmp_path / "kit", "dotnet10-kit:1.0.0", dest)
+
+    assert caught.value.body.code == "builder.daemon_unreachable"
+    assert [call[1] for call in _read_calls(calls)] == ["inspect"]
+    assert not dest.exists()
+
+
+def test_build_kit_oci_docker_missing(tmp_path: Path) -> None:
+    manager = BuilderManager(executable=str(tmp_path / "no-such-docker"))
+
+    with pytest.raises(CodeError) as caught:
+        manager.build_kit_oci(tmp_path / "kit", "dotnet10-kit:1.0.0", tmp_path / "kit.tar")
+
+    assert caught.value.body.code == "builder.docker_missing"
+
+
+def test_build_kit_oci_failure_classifies_scrubs_and_removes_partial(tmp_path: Path) -> None:
+    secret = "sk-kit-build-MARKER-0123456789abcdef"
+    scrubber = SecretScrubber()
+    assert scrubber.register(secret) is True
+    manager, calls, scenario = _manager(tmp_path, runner=ProcessRunner(scrubber=scrubber))
+    dest = tmp_path / "kit.tar"
+    _set_scenario(
+        scenario,
+        {
+            "inspect": {"exit": 0, "stdout": INSPECT_RUNNING},
+            "build": {
+                "exit": 1,
+                "output": "partial",
+                "stderr": f"failed: token {secret} in C:\\Users\\alice\\kit\\x\n",
+            },
+        },
+    )
+
+    with pytest.raises(CodeError) as caught:
+        manager.build_kit_oci(tmp_path / "kit", "dotnet10-kit:1.0.0", dest)
+
+    body = caught.value.body
+    assert body.code == "builder.build_failed"
+    assert body.params["exitCode"] == 1
+    assert body.params["reason"] == "unknown"
+    fragment = str(body.params["output"])
+    assert len(fragment) <= MAX_OUTPUT_FRAGMENT
+    assert secret not in fragment
+    assert MASK in fragment
+    assert "alice" not in fragment
+    assert secret not in body.technical
+    assert "alice" not in body.technical
+    assert not dest.exists()
+    assert len(_read_calls(calls)) == 2
+
+
+def test_build_kit_oci_daemon_unreachable_on_build(tmp_path: Path) -> None:
+    manager, _calls, scenario = _manager(tmp_path)
+    dest = tmp_path / "kit.tar"
+    _set_scenario(
+        scenario,
+        {
+            "inspect": {"exit": 0, "stdout": INSPECT_RUNNING},
+            "build": {
+                "exit": 1,
+                "output": "partial",
+                "stderr": (
+                    "error during connect: open //./pipe/dockerDesktopLinuxEngine: "
+                    "The system cannot find the file specified.\n"
+                ),
+            },
+        },
+    )
+
+    with pytest.raises(CodeError) as caught:
+        manager.build_kit_oci(tmp_path / "kit", "dotnet10-kit:1.0.0", dest)
+
+    assert caught.value.body.code == "builder.daemon_unreachable"
+    assert not dest.exists()
+
+
+def test_build_kit_oci_missing_output_fails(tmp_path: Path) -> None:
+    manager, _calls, scenario = _manager(tmp_path)
+    dest = tmp_path / "kit.tar"
+    _set_scenario(
+        scenario,
+        {
+            "inspect": {"exit": 0, "stdout": INSPECT_RUNNING},
+            "build": {"exit": 0, "stderr": "done without output\n"},
+        },
+    )
+
+    with pytest.raises(CodeError) as caught:
+        manager.build_kit_oci(tmp_path / "kit", "dotnet10-kit:1.0.0", dest)
+
+    body = caught.value.body
+    assert body.code == "builder.build_failed"
+    assert body.params["exitCode"] == 0
+    assert body.params["reason"] == "missing_output"
+    assert not dest.exists()
+
+
+def test_build_kit_oci_timeout_removes_output(tmp_path: Path) -> None:
+    manager, _calls, scenario = _manager(tmp_path)
+    dest = tmp_path / "kit.tar"
+    _set_scenario(
+        scenario,
+        {
+            "inspect": {"exit": 0, "stdout": INSPECT_RUNNING},
+            "build": {"exit": 0, "output": "partial", "delay": 5},
+        },
+    )
+    started = time.monotonic()
+
+    with pytest.raises(CodeError) as caught:
+        manager.build_kit_oci(tmp_path / "kit", "dotnet10-kit:1.0.0", dest, timeout=0.2)
+
+    assert caught.value.body.code == "builder.build_failed"
+    assert caught.value.body.params["reason"] == "timeout"
+    assert time.monotonic() - started < 4.0
+    assert not dest.exists()
+
+
+def test_build_kit_oci_cancellation_kills_build_tree(tmp_path: Path) -> None:
+    manager, _calls, scenario = _manager(tmp_path)
+    dest = tmp_path / "kit.tar"
+    _set_scenario(
+        scenario,
+        {
+            "inspect": {"exit": 0, "stdout": INSPECT_RUNNING},
+            "build": {"exit": 0, "output": "partial", "delay": 30},
+        },
+    )
+    cancelled = threading.Event()
+    timer = threading.Timer(0.2, cancelled.set)
+    timer.start()
+    started = time.monotonic()
+    try:
+        with pytest.raises(CodeError) as caught:
+            manager.build_kit_oci(
+                tmp_path / "kit",
+                "dotnet10-kit:1.0.0",
+                dest,
+                is_cancelled=cancelled.is_set,
+            )
+    finally:
+        timer.cancel()
+
+    assert caught.value.body.code == "builder.build_failed"
+    assert caught.value.body.params["reason"] == "cancelled"
+    assert time.monotonic() - started < 10.0
+    assert not dest.exists()
+
+
+def test_build_kit_oci_already_cancelled_skips_build(tmp_path: Path) -> None:
+    manager, calls, scenario = _manager(tmp_path)
+    dest = tmp_path / "kit.tar"
+    _set_scenario(scenario, {"inspect": {"exit": 0, "stdout": INSPECT_RUNNING}})
+
+    with pytest.raises(CodeError) as caught:
+        manager.build_kit_oci(
+            tmp_path / "kit",
+            "dotnet10-kit:1.0.0",
+            dest,
+            is_cancelled=lambda: True,
+        )
+
+    assert caught.value.body.code == "builder.build_failed"
+    assert caught.value.body.params["reason"] == "cancelled"
+    assert [call[1] for call in _read_calls(calls)] == ["inspect"]
+    assert not dest.exists()
 
 
 def test_remove_success(tmp_path: Path) -> None:

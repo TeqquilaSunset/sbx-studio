@@ -101,6 +101,7 @@ class StubClient:
         name: str,
         *,
         template: str | None,
+        template_pull: str = "never",
         agent: str = "shell",
         workspaces: Sequence[str] = (),
         env: Mapping[str, str] | None = None,
@@ -114,6 +115,7 @@ class StubClient:
             {
                 "name": name,
                 "template": template,
+                "template_pull": template_pull,
                 "agent": agent,
                 "workspaces": list(workspaces),
                 "env": dict(env or {}),
@@ -287,6 +289,7 @@ def test_create_returns_202_and_env_secret_not_in_log(tmp_path: Path) -> None:
             {
                 "name": "demo",
                 "template": "docker.io/library/demo:1.0.0",
+                "template_pull": "never",
                 "agent": "shell",
                 "workspaces": [str(workspace)],
                 "env": {

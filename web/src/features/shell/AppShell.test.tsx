@@ -155,11 +155,29 @@ describe('AppShell (каркас)', () => {
     ).toBeInTheDocument()
   })
 
-  it('заглушка раздела показывает «Экран в разработке»', async () => {
-    // /network, /runs и разделы окружения — готовые экраны; заглушку ищем на пути без экрана
+  it('раздел «Хранилища» показывает готовый экран вместо заглушки', async () => {
     renderShell('/distribution/stores')
-    await screen.findByText('Экран в разработке')
-    expect(screen.getByRole('heading', { name: 'Раздача' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Хранилища', level: 1 }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Экран в разработке')).not.toBeInTheDocument()
+    const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
+    expect(
+      within(nav).getByRole('link', { name: 'Хранилища' }),
+    ).toBeInTheDocument()
+  })
+
+  it('маршрут каталога хранилища открывает экран SC-32', async () => {
+    renderShell('/distribution/stores/corp-nexus')
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Каталог: Корпоративный Nexus',
+        level: 1,
+      }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText('.NET 10 SDK + OpenCode'),
+    ).toBeInTheDocument()
   })
 
   it('без sbx: полоса ограниченного режима видна на любом экране, навигация на месте', async () => {

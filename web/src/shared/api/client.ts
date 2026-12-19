@@ -30,6 +30,8 @@ import { createHttpSecretsApi } from './domains/secrets'
 import type { SecretsApi } from './domains/secrets'
 import { createHttpSkillsApi } from './domains/skills'
 import type { SkillsApi } from './domains/skills'
+import { createHttpStoresApi } from './domains/stores'
+import type { StoresApi } from './domains/stores'
 import { createHttpVolumesApi } from './domains/volumes'
 import type { VolumesApi } from './domains/volumes'
 import {
@@ -108,6 +110,7 @@ export interface SbxApi
     EnvironmentApi,
     SecretsApi,
     SkillsApi,
+    StoresApi,
     VolumesApi,
     AlertsApi {
   readonly mode: 'http' | 'mock'
@@ -430,6 +433,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpSecretsApi({ client, unwrap }),
     // Домен навыков агентов: список, импорт с предпросмотром, операции
     ...createHttpSkillsApi({ client, unwrap }),
+    // Домен хранилищ образов: список, документ, удаление и проверка соединения
+    ...createHttpStoresApi({ client, unwrap }),
     // Домен томов: список, карточка и удаление
     ...createHttpVolumesApi({ client, unwrap }),
     // Домен оповещений обзора: блок «Требует внимания»

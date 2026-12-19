@@ -6,6 +6,7 @@ import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
 import type {
+  KitPublishBody,
   KitZipView,
   Operation,
   ReleaseStatus,
@@ -17,6 +18,7 @@ import type {
 import type { paths } from '../schema'
 
 export type {
+  KitPublishBody,
   KitZipView,
   Operation,
   ReleaseStatus,
@@ -49,6 +51,8 @@ export interface DistributionApi {
   releaseStatus(): Promise<ReleaseStatus>
   /** Упаковать кит текущего рендера в zip (T-3.5.3) */
   zipKit(imageId: string): Promise<KitZipView>
+  /** Опубликовать кит v3 в OCI-хранилище операцией `dist.push` (T-3.1.10) */
+  publishKit(imageId: string, body: KitPublishBody): Promise<Operation>
 }
 
 export interface DistHttpDeps {
@@ -154,6 +158,16 @@ export function createHttpDistributionApi({
         post('/api/v1/images/{image_id}/kit/zip', {
           ...REQUEST_INIT,
           params: { path: { image_id: imageId } },
+        }),
+      )
+    },
+
+    publishKit(imageId, body) {
+      return unwrap<Operation>(() =>
+        post('/api/v1/images/{image_id}/kit/publish', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: imageId } },
+          body,
         }),
       )
     },
@@ -338,6 +352,10 @@ export function createMockDistributionApi(): DistributionApi {
     },
 
     async zipKit() {
+      throw mockDemoError()
+    },
+
+    async publishKit() {
       throw mockDemoError()
     },
   }

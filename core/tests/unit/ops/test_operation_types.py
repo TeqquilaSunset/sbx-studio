@@ -77,6 +77,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "cert.uninstall",
         "dist.copy",
         "dist.publish",
+        "dist.push",
         "image.build",
         "image.check",
         "image.export",
@@ -100,6 +101,9 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "skills.import",
         "skills.remove",
         "skills.update",
+        "store.check",
+        "store.fetch",
+        "store.publish",
         "system.ssh_remove",
         "system.ssh_setup",
         "template.load",
@@ -121,6 +125,7 @@ def test_queue_class_is_derived_from_type() -> None:
     assert registry.require("sandbox.stop").queue_for("web") == "sandbox:web"
     assert registry.require("sandbox.remove").queue_for("web") == "sandbox:web"
     assert registry.require("store.fetch").queue_for("ghcr") == "store:ghcr"
+    assert registry.require("dist.push").queue_for("nexus") == "store:nexus"
     assert registry.require("library.check").queue_for("main") == "library:main"
     assert registry.require("image.validate").queue_for(None) is None
     assert registry.require("policy.rule").queue_for("web") == "sandbox:web"
