@@ -214,6 +214,12 @@ class _StubClient:
     ) -> str:
         raise NotImplementedError
 
+    def settings_get(self, key: str, *, on_output: Any = None) -> SettingEntry:
+        raise NotImplementedError
+
+    def settings_unset(self, key: str, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
     def setup_ssh(self, *, on_output: Any = None) -> None:
         raise NotImplementedError
 

@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "settings",
+    "set",
+    "telemetry.disabled",
+    "true"
+  ],
+  "exitCode": 1,
+  "durationMs": 120,
+  "stdout": "",
+  "stderr": "error: value for setting \"telemetry.disabled\" conflicts with administrator constraints; the change was rejected\n",
+  "recordedAt": "2026-12-19T07:00:00Z",
+  "redactions": []
+}

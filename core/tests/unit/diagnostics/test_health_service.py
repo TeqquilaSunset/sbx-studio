@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from sbx_studio.diagnostics.health import (
     HealthCheck,
     HealthDeps,
     HealthService,
+    RegistryOutcome,
     _Compute,
 )
 from sbx_studio.library.service import LibraryService
@@ -256,3 +258,37 @@ def test_daemon_tail_limits_and_availability(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as exc:
         empty.daemon_log_tail(10)
     assert exc.value.body.code == "daemon_logs.unavailable"
+
+
+# --- проба пути к реестру (пакет 3.6, FR-SET-04) ---------------------------------
+
+
+def test_probe_registry_returns_outcome_from_port(tmp_path: Path) -> None:
+    async def probe() -> RegistryOutcome:
+        return RegistryOutcome(status="ok", http_status=401)
+
+    deps = replace(_deps(tmp_path), registry_probe=probe)
+    service = HealthService(deps)
+
+    outcome = asyncio.run(service.probe_registry())
+
+    assert outcome is not None
+    assert outcome.status == "ok"
+    assert outcome.http_status == 401
+
+
+def test_probe_registry_transport_error_is_network(tmp_path: Path) -> None:
+    async def probe() -> RegistryOutcome:
+        raise RuntimeError("dns is broken")
+
+    deps = replace(_deps(tmp_path), registry_probe=probe)
+    service = HealthService(deps)
+
+    outcome = asyncio.run(service.probe_registry())
+    assert outcome is not None and outcome.status == "network"
+
+
+def test_probe_registry_without_port_is_none(tmp_path: Path) -> None:
+    service = HealthService(_deps(tmp_path))
+
+    assert asyncio.run(service.probe_registry()) is None

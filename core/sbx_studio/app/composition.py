@@ -69,6 +69,7 @@ from sbx_studio.app.render_ports import (
     library_checker,
 )
 from sbx_studio.app.sandboxes_part import build_sandboxes_part
+from sbx_studio.app.sbx_settings_part import build_sbx_settings_part
 from sbx_studio.app.secrets_part import build_secrets_part
 from sbx_studio.app.skills_part import build_skills_part
 from sbx_studio.app.state import AppState
@@ -663,6 +664,18 @@ def compose(
         library=library,
         registry_releases=registry_releases,
     )
+
+    # --- пакет 3.6: настройки sbx ---
+    # Часть «Настройки `sbx`» (T-3.6.9…11, FR-SET-01…05): таблица, операции
+    # settings.apply/settings.unset, проба пути к реестру. Маршруты подключены
+    # заранее (заглушки) — служба присваивается состоянию.
+    sbx_settings = build_sbx_settings_part(
+        client=client,
+        engine=engine,
+        health=diagnostics.service,
+        demo=state.demo,
+    )
+    state.sbx_settings = sbx_settings.service
 
     # Повтор операции: каждый повторщик вызывает тот же метод службы (FR-OPS-05).
     repeats = _build_repeat_registry(

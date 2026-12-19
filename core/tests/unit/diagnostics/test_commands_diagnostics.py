@@ -16,6 +16,7 @@ from sbx_studio.sbx.commands.diagnostics import (
     daemon_logs_follow_args,
     daemon_status_args,
     parse_daemon_status,
+    parse_settings_get,
     parse_settings_list,
     settings_list_args,
     split_log_lines,
@@ -91,6 +92,57 @@ def test_parse_settings_list_tolerates_garbage() -> None:
     assert [entry.key for entry in entries] == ["a", "", ""]
     assert entries[0].value == 1
     assert entries[0].default is None
+
+
+def test_parse_settings_list_without_optional_fields_gives_defaults() -> None:
+    """Ответ старого CLI без type/description/requires_restart/env_var разбирается."""
+    entries = parse_settings_list(
+        [{"key": "a", "value": True, "source": "default", "default": False}], raw=""
+    )
+    entry = entries[0]
+    assert entry.type == "unknown"
+    assert entry.description == ""
+    assert entry.requires_restart is False
+    assert entry.env_var is None
+
+
+def test_parse_settings_list_reads_optional_fields() -> None:
+    entries = parse_settings_list(
+        [
+            {
+                "key": "no_proxy.sandbox",
+                "value": "",
+                "source": "default",
+                "default": "",
+                "type": "string",
+                "description": "No-proxy exception list for sandbox egress only.",
+                "requires_restart": True,
+                "env_var": "DOCKER_SANDBOXES_NO_PROXY",
+            }
+        ],
+        raw="",
+    )
+    entry = entries[0]
+    assert entry.type == "string"
+    assert entry.description == "No-proxy exception list for sandbox egress only."
+    assert entry.requires_restart is True
+    assert entry.env_var == "DOCKER_SANDBOXES_NO_PROXY"
+
+
+def test_settings_get_reads_record() -> None:
+    """``settings get KEY --format json`` — полная запись одной настройки."""
+    entry = _fake().settings_get("telemetry.disabled")
+    assert entry.key == "telemetry.disabled"
+    assert entry.value is True
+    assert entry.source == "override"
+    assert entry.type == "bool"
+    assert entry.requires_restart is True
+
+
+def test_parse_settings_get_tolerates_garbage() -> None:
+    entry = parse_settings_get("not an object", raw="not an object")
+    assert entry.key == ""
+    assert entry.type == "unknown"
 
 
 def test_split_log_lines_drops_trailing_newline() -> None:

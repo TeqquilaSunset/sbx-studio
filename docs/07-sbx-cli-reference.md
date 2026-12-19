@@ -70,10 +70,10 @@
 | `sbx secret rm` | Remove a secret | Операция `secret.remove` — `/environment/keys` | 0.1 |
 | `sbx secret set` | Create or update a secret | Сервисные ключи; ключи реестров для хранилищ образов | 0.2 |
 | `sbx secret set-custom` | (Experimental) Create or update a custom secret | Операция `secret.set` — `/environment/keys` | 0.1 |
-| `sbx settings get` | Get the value of a setting | Настройки sbx | 0.2 |
-| `sbx settings ls` | List settings | Настройки sbx | 0.2 |
-| `sbx settings set` | Set a setting override | Мастер первого запуска (телеметрия sbx) — `/onboarding`, операция `settings.apply` | 0.1 |
-| `sbx settings unset` | Remove a setting override | Настройки sbx | 0.2 |
+| `sbx settings get` | Get the value of a setting | Настройки sbx — `/settings/sbx` (подтверждение операций `settings.apply`/`settings.unset`) | 0.2 |
+| `sbx settings ls` | List settings | Настройки sbx — `/settings/sbx`; строка `telemetry` «Доктора» | 0.2 |
+| `sbx settings set` | Set a setting override | Мастер первого запуска (телеметрия sbx) — `/onboarding` и настройки sbx — `/settings/sbx`, операция `settings.apply` | 0.1 |
+| `sbx settings unset` | Remove a setting override | Настройки sbx — `/settings/sbx`, операция `settings.unset` | 0.2 |
 | `sbx template inspect` | Show template details | Только для облака; для локальных шаблонов не применима | — |
 | `sbx template load` | Load an image from a tar file into the sandbox runtime | Импорт тара — операция `template.load`, `/distribution/tars` | 0.1 |
 | `sbx template ls` | List template images | Шаблоны sbx — `/distribution/tars`; состояние шаблона образа — `/images` | 0.1 |
@@ -158,6 +158,8 @@
 **`sbx volume ls --format json`** — массив: `name`, `sandbox_name`, `path`, `size`, `mode`, `mounted`, `in_use`.
 
 **`sbx version --json`** — `{client{version, revision, build_id}, server{state, version, revision, build_id, api_version}}`: версии клиента и демона одной командой; состояние демона — до запуска остальных команд.
+
+**`sbx settings ls --json`** — массив записей: `key`, `value`, `source` (`default`, `override`, `env`…), `default`, `type` (`bool`, `int`, `float`, `string`, `json`), `description`; у части записей `requires_restart` и `env_var`. В 0.56.0 полей `type`/`description`/`requires_restart`/`env_var` нет — приложение читает с умолчаниями. **`sbx settings get КЛЮЧ --format json`** — та же запись одной настройки (0.57.0).
 
 **Экспортированный тар шаблона** (`sbx template save --output`) — образ в формате OCI layout: `oci-layout`, `index.json`, `manifest.json`, `blobs/`.
 
@@ -324,6 +326,9 @@
 | 75 | Навыки: хранилище общее для всех песочниц и лежит на хосте (`<состояние sbx>/agent-skills`); при старте песочницы записи хранилища линкуются в каталог навыков агента только для чтения, сам каталог остаётся записываемым; `sbx skills ls` и `sbx skills import --dry-run` работают без входа в Docker; все подкоманды помечены EXPERIMENTAL | Список, добавление, импорт, обновление и удаление навыков (FR-SKL) не требуют работающей песочницы; режим доступа песочницы задаётся при создании (`--skills=off\|readonly\|readwrite`); в интерфейсе — пометка «экспериментально» |
 | 76 | `sbx skills ls --format json` даёт объект `{"store": "<хранилище>", "skills": [<имя>, …]}` — только имена, без источника; `skills add` существующего навыка без терминала на стандартном вводе отвечает `stdin is not a terminal`, `skills rm` без `--force` — `prompts are disabled by --no-input`; `skills update` работает только для навыков, добавленных из репозитория (для импортированных — ошибка `was not installed from a repository`); `skills import --dry-run` печатает по строке `Would import skill "<имя>"` и итог `Dry run: N skills would be imported into …` (CH-29) | Стандартный ввод процессов ядра — канал, поэтому замена и удаление идут с `--force` после диалога приложения; перечень навыков импорта разбирается по строкам сухого прогона; признак «из репозитория» хранить в данных приложения нельзя — обновление пробуется и объясняет отказ |
 | 77 | `sbx daemon start` без `--detach` остаётся на переднем плане (справка 0.57.0); живых проб команды на машине разработки нет — работает настоящий демон владельца. Поведение `--detach` (что печатает, завершается ли сразу, переживает ли поднятый демон закрытие запустившего его процесса) проверяется живьём на стенде | Приложение запускает демон только с `--detach` и через процесс без привязки к жизненному циклу ядра (без объекта задания Windows и без отмены дерева): поднятый демон переживает отмену операции и остановку приложения; готовность — опрос `daemon status` до `running`, не дольше 60 с (10.49) |
+| 78 | Команды `settings` сами поднимают остановленный демон (справка: «use the local daemon … starting it if necessary») — чтение таблицы настроек без работающего демона меняет состояние машины | Перед каждым чтением и изменением приложение проверяет демон тем же источником, что строка `daemon` «Доктора» (`sbx version --json`); демон не работает — `daemon.not_running` без вызова команд, подъём остаётся за автозапуском и кнопкой «Запустить демон» (10.49, 10.51) |
+| 79 | Переменные окружения `DOCKER_SANDBOXES_*` сильнее пользовательских переопределений (справка: «Environment variables take precedence over user overrides»), администраторская политика отвергает конфликтующие значения («Administrator constraints apply; conflicting values are rejected») | Строки с источниками `env`, `admin` и `policy` помечены «заблокировано» и не редактируются из приложения; отказ политики виден в выводе операции `settings.apply` (`sbx_setting.apply_failed`) |
+| 80 | Значение настройки с учётными данными (`scheme://user:password@host`) показывается в `settings ls` как есть — `sbx` хранит адрес прокси на диске в открытом виде | Приложение отдаёт наружу только маску пароля (`••••••`) и в таблице, и в журнале операций; маска во вводе отвергается — пользователь вводит значение целиком (FR-SET-05) |
 
 ## 7.6 Выявление возможностей и деградация
 

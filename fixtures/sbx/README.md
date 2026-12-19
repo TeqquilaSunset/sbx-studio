@@ -61,3 +61,8 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `kit-validate.json` | `kit validate ./definitely-missing-kit --offline` | ошибка: пути не существует, код 1 (записан запасной исход — валидация существующего кита v3 запускает сборку) |
 | `inspect-demo-tls.json` | `inspect demo-tls --format json` | синтетическая карточка работающей демо-песочницы для сквозного сценария проверки TLS (T-2.7.18); структура повторяет `inspect.json` |
 | `volume-ls.json` | `volume ls --format json` | JSON: массив томов (два тома песочницы `dotnet10`); запись составлена по справке 7.x, сверить с настоящим выводом после входа в Docker |
+| `settings-get.json` | `settings get telemetry.disabled --format json` | JSON: полная запись одной настройки (0.57.0) |
+| `settings-set.json` | `settings set telemetry.disabled true` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — вывод составлен по известному тексту предупреждения о перезапуске демона (проба 0.56.0, 7.4) |
+| `settings-set--exit1.json` | `settings set telemetry.disabled true` | синтетическая запись того же исхода-неудачи; команда меняет состояние `sbx`, вживую не записывалась — текст отказа составлен по справке («Administrator constraints apply; conflicting values are rejected») |
+| `settings-unset.json` | `settings unset telemetry.disabled` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — вывод пустой |
+| `settings-unset--exit1.json` | `settings unset telemetry.disabled` | синтетическая запись неудачи; команда меняет состояние `sbx`, вживую не записывалась — текст ошибки составлен по справке (`settings unset`) |

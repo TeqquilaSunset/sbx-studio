@@ -42,6 +42,7 @@ from sbx_studio.sbx.parsers import (
     SbxError,
     combine_fragments,
     expect_sequence,
+    get_bool,
     get_str,
     raw_fragment,
 )
@@ -92,12 +93,22 @@ def daemon_logs_follow_args() -> list[str]:
 
 
 class SettingEntry(TolerantModel):
-    """Строка ``sbx settings ls --json``; значение и умолчание — произвольный JSON."""
+    """Строка ``sbx settings ls --json``; значение и умолчание — произвольный JSON.
+
+    С 0.57.0 приходят ``type``, ``description``, ``requires_restart`` и
+    ``env_var``; запись 0.56.0 без них разбирается с умолчаниями (пакет 3.6,
+    FR-SET-01): тип — ``unknown``, описание пусто, перезапуск не требуется,
+    переменной окружения нет.
+    """
 
     key: str = ""
     value: Any = None
     source: str = ""
     default: Any = None
+    type: str = "unknown"
+    description: str = ""
+    requires_restart: bool = False
+    env_var: str | None = None
 
 
 class DaemonStatus(TolerantModel):
@@ -138,21 +149,34 @@ def parse_daemon_status(text: str) -> DaemonStatus:
     return status
 
 
+def _setting_entry(data: dict[str, Any]) -> SettingEntry:
+    """Строка таблицы настроек из ответа CLI; необязательные поля — с умолчаниями."""
+    return SettingEntry(
+        key=get_str(data, "key"),
+        value=data.get("value"),
+        source=get_str(data, "source"),
+        default=data.get("default"),
+        type=get_str(data, "type") or "unknown",
+        description=get_str(data, "description"),
+        requires_restart=get_bool(data, "requires_restart"),
+        env_var=get_str(data, "env_var") or None,
+    )
+
+
 def parse_settings_list(payload: Any, *, raw: str = "") -> list[SettingEntry]:
     """Разбирает список настроек; строка без ключа читается как пустая запись."""
     items = expect_sequence(payload, what="settings ls", raw=raw)
     entries: list[SettingEntry] = []
     for item in items:
         data = item if isinstance(item, dict) else {}
-        entries.append(
-            SettingEntry(
-                key=get_str(data, "key"),
-                value=data.get("value"),
-                source=get_str(data, "source"),
-                default=data.get("default"),
-            )
-        )
+        entries.append(_setting_entry(data))
     return entries
+
+
+def parse_settings_get(payload: Any, *, raw: str = "") -> SettingEntry:
+    """Разбирает полную запись одной настройки (``sbx settings get KEY --format json``)."""
+    data = payload if isinstance(payload, dict) else {}
+    return _setting_entry(data)
 
 
 def split_log_lines(text: str) -> list[str]:
