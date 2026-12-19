@@ -145,6 +145,48 @@
         }
       }
     },
+    "/api/v1/system/daemon": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Control Daemon",
+        "description": "Подать операцию управления демоном; без `sbx` — 503 `system.no_sbx`.\n\nОбработчик асинхронный: подача операции ставит задачу в цикл событий,\nиз пула потоков планировщик двигателя её не видит (10.6.3).",
+        "operationId": "control_daemon_api_v1_system_daemon_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DaemonActionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings": {
       "get": {
         "tags": [
@@ -7090,6 +7132,26 @@
         "title": "CustomSecretView",
         "description": "Пользовательский ключ: хосты, переменная, заглушка, маска и заголовок."
       },
+      "DaemonActionBody": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "restart",
+              "stop"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "DaemonActionBody",
+        "description": "Действие с демоном: `start`, `restart` или `stop`."
+      },
       "DaemonLogLine": {
         "properties": {
           "n": {
@@ -11592,6 +11654,11 @@
               "closeToTray": true
             }
           },
+          "daemonAutoStart": {
+            "type": "boolean",
+            "title": "Daemonautostart",
+            "default": true
+          },
           "hiddenHosts": {
             "items": {
               "type": "string"
@@ -11740,6 +11807,17 @@
                 "type": "null"
               }
             ]
+          },
+          "daemonAutoStart": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daemonautostart"
           },
           "hiddenHosts": {
             "anyOf": [
