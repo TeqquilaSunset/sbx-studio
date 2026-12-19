@@ -197,5 +197,8 @@
     "unavailableWhy": "Без sbx ядро не может прочитать журнал демона",
     "unavailableWhatToDo": "Установите sbx и проверьте окружение в «Докторе»",
     "openDoctor": "Открыть «Доктора»"
-  }
+  },
+  "health.detail.log_level": "журнал демона: общий — {{general}}, прокси — {{proxy}}",
+  "health.problem.log_level_debug": "Подробный журнал демона (debug) растёт быстро — верните info, когда отладка закончена",
+  "health.detail.log_level_skipped": "уровень журнала демона не прочитан"
 }

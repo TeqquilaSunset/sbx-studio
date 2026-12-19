@@ -5836,6 +5836,471 @@
           }
         }
       }
+    },
+    "/api/v1/system/disk-usage": {
+      "get": {
+        "tags": [
+          "disk"
+        ],
+        "summary": "Read Disk Usage",
+        "description": "Занятое место: образы, контейнеры, тома, кеш реестра китов.",
+        "operationId": "read_disk_usage_api_v1_system_disk_usage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskUsage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/disk-cleanup/preview": {
+      "get": {
+        "tags": [
+          "disk"
+        ],
+        "summary": "Preview Disk Cleanup",
+        "description": "Что будет удалено очисткой; чтение, ничего не удаляет.",
+        "operationId": "preview_disk_cleanup_api_v1_system_disk_cleanup_preview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskCleanupPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/disk-cleanup": {
+      "post": {
+        "tags": [
+          "disk"
+        ],
+        "summary": "Submit Disk Cleanup",
+        "description": "Операция `system.disk_cleanup`; перечень изменился с просмотра — операция не стартует.",
+        "operationId": "submit_disk_cleanup_api_v1_system_disk_cleanup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskCleanupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/disk-speed": {
+      "post": {
+        "tags": [
+          "disk"
+        ],
+        "summary": "Measure Disk Speed",
+        "description": "Пробная запись в каталог состояния `sbx`: скорость и вердикт «качается» или «стоит».",
+        "operationId": "measure_disk_speed_api_v1_system_disk_speed_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskSpeed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/log-level": {
+      "get": {
+        "tags": [
+          "log-level"
+        ],
+        "summary": "Read Log Level",
+        "description": "Действующие уровни журнала демона по категориям.",
+        "operationId": "read_log_level_api_v1_system_log_level_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaemonLogLevels"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "log-level"
+        ],
+        "summary": "Submit Log Level",
+        "description": "Операция `system.log_level`; обработчик асинхронный — подача идёт в цикле событий.",
+        "operationId": "submit_log_level_api_v1_system_log_level_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogLevelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/diagnostics-archive": {
+      "get": {
+        "tags": [
+          "diagnostics-archive"
+        ],
+        "summary": "Read Archive Plan",
+        "description": "Состав архива: что доступно, что включено по умолчанию и куда предлагается сохранить.",
+        "operationId": "read_archive_plan_api_v1_system_diagnostics_archive_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivePlan"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "diagnostics-archive"
+        ],
+        "summary": "Submit Archive",
+        "description": "Операция `system.diagnostics_export`; папка недоступна — 400.",
+        "operationId": "submit_archive_api_v1_system_diagnostics_archive_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sbx/settings": {
+      "get": {
+        "tags": [
+          "sbx-settings"
+        ],
+        "summary": "Read Sbx Settings",
+        "description": "Таблица настроек `sbx`; демон не работает — 503 `daemon.not_running` (без автозапуска).",
+        "operationId": "read_sbx_settings_api_v1_sbx_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SbxSettingsTable"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sbx/settings/{key}": {
+      "post": {
+        "tags": [
+          "sbx-settings"
+        ],
+        "summary": "Set Sbx Setting",
+        "description": "Операция `settings.apply`; несоответствие типа, маска в значении — 400.",
+        "operationId": "set_sbx_setting_api_v1_sbx_settings__key__post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SbxSettingValue"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sbx-settings"
+        ],
+        "summary": "Unset Sbx Setting",
+        "description": "Операция `settings.unset`; переопределения нет — 400 `sbx_setting.no_override`.",
+        "operationId": "unset_sbx_setting_api_v1_sbx_settings__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/registry-path": {
+      "post": {
+        "tags": [
+          "sbx-settings"
+        ],
+        "summary": "Check Registry Path",
+        "description": "Проба сетевого пути к реестру; в демо-режиме — 503 `registry_path.demo`.",
+        "operationId": "check_registry_path_api_v1_system_registry_path_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryPath"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/logout": {
+      "post": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "Submit Logout",
+        "description": "Операция `system.logout`.",
+        "operationId": "submit_logout_api_v1_system_logout_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/update": {
+      "post": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "Submit Update",
+        "description": "Операция `system.update`: обновление перезапускает демон и останавливает песочницы.",
+        "operationId": "submit_update_api_v1_system_update_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/reset": {
+      "post": {
+        "tags": [
+          "maintenance"
+        ],
+        "summary": "Submit Reset",
+        "description": "Операция `system.reset`; без тела ключи не сохраняются.",
+        "operationId": "submit_reset_api_v1_system_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ResetBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6013,6 +6478,118 @@
         ],
         "title": "AlertsView",
         "description": "Оповещения обзора: строки, непроверенные виды и момент расчёта."
+      },
+      "ArchiveEntry": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ArchiveEntryId"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "default": true
+          },
+          "includedByDefault": {
+            "type": "boolean",
+            "title": "Includedbydefault",
+            "default": true
+          },
+          "sizeBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sizebytes"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ArchiveEntry",
+        "description": "Строка состава архива: доступна ли часть и включена ли по умолчанию.\n\n``reason`` — код, почему часть недоступна (например, ``daemon.not_running``);\n``sizeBytes`` — оценка, если известна."
+      },
+      "ArchiveEntryId": {
+        "type": "string",
+        "enum": [
+          "app_log",
+          "app_settings",
+          "doctor",
+          "daemon_log",
+          "diagnose",
+          "sbx_settings",
+          "environment"
+        ],
+        "title": "ArchiveEntryId",
+        "description": "Составные части архива; ``id`` — они же в запросе на экспорт."
+      },
+      "ArchivePlan": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "defaultDestination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaultdestination"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ArchivePlan",
+        "description": "Состав архива до экспорта и папка, предложенная по умолчанию."
+      },
+      "ArchiveRequest": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Destination"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveEntryId"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Entries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "destination",
+          "entries"
+        ],
+        "title": "ArchiveRequest",
+        "description": "Куда сохранить и что включить; ``destination`` — существующая папка."
       },
       "BrowseEntry": {
         "properties": {
@@ -7152,6 +7729,31 @@
         "title": "DaemonActionBody",
         "description": "Действие с демоном: `start`, `restart` или `stop`."
       },
+      "DaemonLogLevels": {
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          },
+          "general": {
+            "type": "string",
+            "title": "General"
+          },
+          "proxy": {
+            "type": "string",
+            "title": "Proxy"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "general",
+          "proxy"
+        ],
+        "title": "DaemonLogLevels",
+        "description": "Действующие уровни журнала демона; ``unknown`` — категория не прочитана."
+      },
       "DaemonLogLine": {
         "properties": {
           "n": {
@@ -7296,6 +7898,485 @@
         ],
         "title": "DiagnoseSummaryOut",
         "description": "Сводка отчёта диагностики; ключ CLI — ``pass`` (зарезервированное слово)."
+      },
+      "DiskCleanupBody": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Candidates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "candidates"
+        ],
+        "title": "DiskCleanupBody",
+        "description": "Имена песочниц из перечня, которые пользователь подтвердил."
+      },
+      "DiskCleanupCandidate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "stoppedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stoppedat"
+          },
+          "mounts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mounts"
+          },
+          "workspaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Workspaces"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DiskCleanupCandidateKind",
+            "default": "regular"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DiskCleanupCandidate",
+        "description": "Остановленная песочница, которую уберёт очистка (строка ``would_remove``)."
+      },
+      "DiskCleanupCandidateKind": {
+        "type": "string",
+        "enum": [
+          "regular",
+          "kit_builder",
+          "app_build"
+        ],
+        "title": "DiskCleanupCandidateKind",
+        "description": "Какая песочница попадает в очистку: обычная или служебная приложения."
+      },
+      "DiskCleanupPreview": {
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/DiskCleanupCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "skippedUnknownStop": {
+            "type": "integer",
+            "title": "Skippedunknownstop",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "checkedAt"
+        ],
+        "title": "DiskCleanupPreview",
+        "description": "Перечень того, что будет удалено: ответ ``sbx prune --dry-run --format json``."
+      },
+      "DiskContainer": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "localVolumes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Localvolumes"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "image",
+          "state"
+        ],
+        "title": "DiskContainer",
+        "description": "Контейнер песочницы из подробностей ``sbx df`` (с остановленными)."
+      },
+      "DiskImage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "uniqueSize": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uniquesize"
+          },
+          "sharedSize": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharedsize"
+          },
+          "containers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Containers"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DiskImage",
+        "description": "Образ из подробностей ``sbx df``."
+      },
+      "DiskSpeed": {
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          },
+          "bytesWritten": {
+            "type": "integer",
+            "title": "Byteswritten"
+          },
+          "elapsedMs": {
+            "type": "integer",
+            "title": "Elapsedms"
+          },
+          "bytesPerSecond": {
+            "type": "integer",
+            "title": "Bytespersecond"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/DiskSpeedVerdict"
+          },
+          "thresholdBytesPerSecond": {
+            "type": "integer",
+            "title": "Thresholdbytespersecond"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "bytesWritten",
+          "elapsedMs",
+          "bytesPerSecond",
+          "verdict",
+          "thresholdBytesPerSecond"
+        ],
+        "title": "DiskSpeed",
+        "description": "Итог пробной записи в каталог состояния ``sbx`` (FR-DIA-04)."
+      },
+      "DiskSpeedVerdict": {
+        "type": "string",
+        "enum": [
+          "flowing",
+          "stalled"
+        ],
+        "title": "DiskSpeedVerdict",
+        "description": "Вердикт замера: запись идёт («качается») или практически стоит."
+      },
+      "DiskSummary": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "reclaimable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reclaimable"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "totalCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalcount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "DiskSummary",
+        "description": "Сводка одного типа ресурсов; размеры в байтах, ``null`` — измерение недоступно.\n\n``type`` — как у ``sbx df``: ``Images``, ``Containers``, ``Local Volumes``,\n``Kit Registry Cache``. ``reclaimable`` — оценка того, что освободится\nудалением неиспользуемых ресурсов этого типа (не то, что убирает один\n``sbx prune``)."
+      },
+      "DiskUsage": {
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiskVolumeSpace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/DiskSummary"
+            },
+            "type": "array",
+            "title": "Summaries"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/DiskImage"
+            },
+            "type": "array",
+            "title": "Images"
+          },
+          "containers": {
+            "items": {
+              "$ref": "#/components/schemas/DiskContainer"
+            },
+            "type": "array",
+            "title": "Containers"
+          },
+          "volumes": {
+            "items": {
+              "$ref": "#/components/schemas/DiskVolume"
+            },
+            "type": "array",
+            "title": "Volumes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "checkedAt"
+        ],
+        "title": "DiskUsage",
+        "description": "Занятое место по ``sbx df`` и место на томе каталога состояния."
+      },
+      "DiskVolume": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "links": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Links"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DiskVolume",
+        "description": "Постоянный том из подробностей ``sbx df``."
+      },
+      "DiskVolumeSpace": {
+        "properties": {
+          "freeBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freebytes"
+          },
+          "totalBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalbytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DiskVolumeSpace",
+        "description": "Свободное и полное место на томе, где лежит каталог состояния ``sbx``."
       },
       "DocumentEnvelope": {
         "properties": {
@@ -8295,6 +9376,34 @@
         ],
         "title": "LogEntry",
         "description": "Запись журнала в форме API (поля адаптера — camelCase)."
+      },
+      "LogLevelBody": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "proxy",
+              "general",
+              "all"
+            ],
+            "title": "Target"
+          },
+          "level": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9]*$",
+            "title": "Level"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target",
+          "level"
+        ],
+        "title": "LogLevelBody",
+        "description": "Категория (`proxy`, `general`) или `all` и имя уровня (`debug`, `info`, …)."
       },
       "LoggingSettings": {
         "properties": {
@@ -10120,6 +11229,63 @@
         "title": "PublicationView",
         "description": "Запись о публикации с названием хранилища и признаком устаревания (FR-REG-09)."
       },
+      "RegistryPath": {
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RegistryPathStatus"
+          },
+          "httpStatus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httpstatus"
+          },
+          "elapsedMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsedms"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "status",
+          "url"
+        ],
+        "title": "RegistryPath",
+        "description": "Ответ реестра на неавторизованный запрос: 401 — путь здоров, 5xx — прокси или канал."
+      },
+      "RegistryPathStatus": {
+        "type": "string",
+        "enum": [
+          "healthy",
+          "proxy_or_channel",
+          "network",
+          "unexpected"
+        ],
+        "title": "RegistryPathStatus",
+        "description": "Итог проверки сетевого пути к реестру (FR-SET-04)."
+      },
       "ReleaseEntry": {
         "properties": {
           "version": {
@@ -10346,6 +11512,19 @@
         "type": "object",
         "title": "RepeatBody",
         "description": "Тело повтора операции: подтверждение имени для удаления песочницы."
+      },
+      "ResetBody": {
+        "properties": {
+          "preserveSecrets": {
+            "type": "boolean",
+            "title": "Preservesecrets",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ResetBody",
+        "description": "Сброс `sbx`: сохранить ли сохранённые ключи (`--preserve-secrets`)."
       },
       "RuleCreateRequest": {
         "properties": {
@@ -11354,6 +12533,167 @@
         "type": "object",
         "title": "SbxInfo",
         "description": "Сведения о `sbx` для статуса; заполняет провайдер пакета sbx."
+      },
+      "SbxSetting": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defaultValue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "default"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "bool",
+              "int",
+              "float",
+              "string",
+              "json",
+              "unknown"
+            ],
+            "title": "Type",
+            "default": "unknown"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "requiresRestart": {
+            "type": "boolean",
+            "title": "Requiresrestart",
+            "default": false
+          },
+          "envVar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envvar"
+          },
+          "masked": {
+            "type": "boolean",
+            "title": "Masked",
+            "default": false
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
+          "overridden": {
+            "type": "boolean",
+            "title": "Overridden",
+            "default": false
+          },
+          "cards": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "SbxSetting",
+        "description": "Строка таблицы настроек ``sbx``.\n\n``value`` — вычисленное значение (с маской вместо учётных данных, тогда\n``masked``); ``source`` — как у ``sbx`` (``default``, ``override``, ``env``…);\n``locked`` — переопределение не подействует (задаётся переменной окружения\nили политикой); ``overridden`` — есть пользовательское переопределение,\nего можно сбросить; ``cards`` — карточки, куда входит строка."
+      },
+      "SbxSettingCard": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keys"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "SbxSettingCard",
+        "description": "Карточка частой настройки: идентификатор и ключи строк таблицы."
+      },
+      "SbxSettingValue": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "SbxSettingValue",
+        "description": "Новое значение настройки — JSON с типом, равным типу настройки."
+      },
+      "SbxSettingsTable": {
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "title": "Checkedat"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/SbxSettingCard"
+            },
+            "type": "array",
+            "title": "Cards"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SbxSetting"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "checkedAt"
+        ],
+        "title": "SbxSettingsTable",
+        "description": "Таблица настроек ``sbx`` и карточки частых настроек."
       },
       "SbxenvExport": {
         "properties": {

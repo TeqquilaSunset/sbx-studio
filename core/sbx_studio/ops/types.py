@@ -109,6 +109,12 @@ def default_registry() -> OperationTypeRegistry:
     add("policy.rule.remove", queue_prefix="sandbox", implemented=True)
     add("policy.init")
     add("settings.apply", queue_class="settings", implemented=True)
+    # Пакет 3.6, остаток (T-3.6.2…T-3.6.11): действия обслуживания `sbx` идут по
+    # одному — в одном слоте `settings` с настройками и управлением демоном.
+    add("system.disk_cleanup", queue_class="settings")
+    add("system.log_level", queue_class="settings")
+    add("system.diagnostics_export")
+    add("settings.unset", queue_class="settings")
     add("secret.set", implemented=True)
     add("secret.remove", implemented=True)
     add("secret.check")
@@ -131,7 +137,11 @@ def default_registry() -> OperationTypeRegistry:
     add("system.daemon.start", queue_class="settings", implemented=True)
     add("system.daemon.restart", queue_class="settings", implemented=True)
     add("system.daemon.stop", queue_class="settings", implemented=True)
-    add("system.reset")
+    # Сброс `sbx` (FR-DIA-08): один слот с настройками, не отменяется на середине.
+    add("system.reset", queue_class="settings", cancellable=False)
+    # Выход из Docker и обновление `sbx`: останавливают песочницы — тот же слот.
+    add("system.logout", queue_class="settings")
+    add("system.update", queue_class="settings")
     # SSH-доступ к песочницам (FR-ONB-10): меняет файлы пользователя — один слот с настройками.
     add("system.ssh_setup", queue_class="settings", implemented=True)
     add("system.ssh_remove", queue_class="settings", implemented=True)

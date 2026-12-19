@@ -65,6 +65,11 @@ DAEMON_STOP_VERIFY_SEC = 15.0
 #: Действия с демоном; они же — суффиксы типов операций и кодов ошибок.
 DAEMON_ACTIONS = ("start", "restart", "stop")
 
+#: Код «демон не работает» (пакет 3.6): чтения и изменения, которым нужен демон
+#: и которые не должны поднимать его сами (`settings`, `df`, `prune`), отвечают
+#: им — запуск остаётся за автозапуском и кнопкой «Запустить демон».
+NOT_RUNNING_CODE = "daemon.not_running"
+
 
 # --- общий помощник ожидания --------------------------------------------------
 
@@ -424,6 +429,7 @@ __all__ = [
     "DAEMON_VERIFY_SEC",
     "DAEMON_WAIT_SEC",
     "DAEMON_WAIT_SLICE_SEC",
+    "NOT_RUNNING_CODE",
     "DaemonService",
     "DaemonWait",
     "daemon_status_running",

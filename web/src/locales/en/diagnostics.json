@@ -195,5 +195,8 @@
     "unavailableWhy": "Without sbx the core cannot read the daemon log",
     "unavailableWhatToDo": "Install sbx and check the environment in Doctor",
     "openDoctor": "Open Doctor"
-  }
+  },
+  "health.detail.log_level": "daemon log: general — {{general}}, proxy — {{proxy}}",
+  "health.problem.log_level_debug": "Verbose daemon logging (debug) grows fast — switch back to info when debugging is done",
+  "health.detail.log_level_skipped": "daemon log level not read"
 }

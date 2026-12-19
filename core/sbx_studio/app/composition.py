@@ -26,13 +26,19 @@ from typing import cast
 from fastapi import APIRouter
 from pydantic import JsonValue
 
+from sbx_studio.api.archive import router as archive_router
+from sbx_studio.api.disk import router as disk_router
 from sbx_studio.api.events import build_events_router
 from sbx_studio.api.images import build_images_router
 from sbx_studio.api.library import build_library_router
+from sbx_studio.api.log_level import router as log_level_router
+from sbx_studio.api.maintenance import router as maintenance_router
 from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.sandboxes import sandbox_summaries_json
+from sbx_studio.api.sbx_settings import registry_router
+from sbx_studio.api.sbx_settings import router as sbx_settings_router
 from sbx_studio.api.system import DaemonControl, SbxInfo, SbxInfoProvider
 from sbx_studio.app.alerts_part import SANDBOX_OPERATION_TYPES, build_alerts_part
 from sbx_studio.app.catalog_part import build_catalog_part
@@ -796,6 +802,14 @@ def compose(
             image_actions.router,
             image_actions.actions,
             alerts.router,
+            extra=(
+                disk_router,
+                log_level_router,
+                archive_router,
+                sbx_settings_router,
+                registry_router,
+                maintenance_router,
+            ),
         ),
         startup=startup,
         shutdown=shutdown,
@@ -1067,6 +1081,8 @@ def _versioned_routers(
     image_actions_router: APIRouter,
     image_actions: ImageActions,
     alerts: APIRouter,
+    *,
+    extra: tuple[APIRouter, ...] = (),
 ) -> list[APIRouter]:
     """Маршруты `/api/v1`: операции, события, библиотека, сеть, образы, рендер,
     вход, диагностика, каталог, мастер первого запуска, конвейер сборки, тары,
@@ -1121,4 +1137,9 @@ def _versioned_routers(
     versioned.include_router(stores, prefix=API_VERSION_PREFIX)
     # Часть «Оповещения обзора»: сводка для блока «Требует внимания».
     versioned.include_router(alerts, prefix=API_VERSION_PREFIX)
+    # Пакет 3.6 (T-3.6.2…T-3.6.11): место и скорость записи, уровень журнала демона,
+    # диагностический архив, настройки `sbx`, проверка пути к реестру, выход,
+    # обновление и сброс. Роутеры — с префиксом без версии, как сборщики выше.
+    for router in extra:
+        versioned.include_router(router, prefix=API_VERSION_PREFIX)
     return [versioned]
