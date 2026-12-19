@@ -28,6 +28,11 @@ import { createHttpProvidersApi } from './domains/providers'
 import type { ProvidersApi } from './domains/providers'
 import { createHttpSecretsApi } from './domains/secrets'
 import type { SecretsApi } from './domains/secrets'
+// --- пакет 3.6: настройки sbx ---
+import {
+  createHttpSbxSettingsApi,
+  type SbxSettingsApi,
+} from './domains/sbx-settings'
 import { createHttpSkillsApi } from './domains/skills'
 import type { SkillsApi } from './domains/skills'
 import { createHttpStoresApi } from './domains/stores'
@@ -110,6 +115,8 @@ export interface SbxApi
     EnvironmentApi,
     SecretsApi,
     SkillsApi,
+    // --- пакет 3.6: настройки sbx ---
+    SbxSettingsApi,
     StoresApi,
     VolumesApi,
     AlertsApi {
@@ -439,6 +446,9 @@ export function createHttpApi(): SbxApi {
     ...createHttpVolumesApi({ client, unwrap }),
     // Домен оповещений обзора: блок «Требует внимания»
     ...createHttpAlertsApi({ client, unwrap }),
+
+    // --- пакет 3.6: настройки sbx (таблица, изменение, сброс, путь к реестру)
+    ...createHttpSbxSettingsApi(client, unwrap),
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),

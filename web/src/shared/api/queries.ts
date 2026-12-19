@@ -18,6 +18,8 @@ import type {
   SettingsPatch,
   SystemStatus,
 } from './contracts'
+// --- пакет 3.6: настройки sbx ---
+import type { SbxSettingsTable } from './domains/sbx-settings'
 
 /** Ключ кеша: список библиотек ядра (GET /libraries) */
 export const librariesKey = ['libraries', 'list'] as const
@@ -88,5 +90,18 @@ export function useSession(): UseQueryResult<AuthState> {
     queryKey: queryKeys.auth,
     queryFn: async () => ({ authorized: await api.checkSession() }),
     staleTime: 60_000,
+  })
+}
+
+// --- пакет 3.6: настройки sbx ---
+
+/** Ключ кеша: таблица настроек sbx (GET /sbx/settings) */
+export const sbxSettingsTableKey = ['sbx-settings', 'table'] as const
+
+/** Таблица настроек sbx с карточками частых настроек (FR-SET-01) */
+export function useSbxSettingsTable(): UseQueryResult<SbxSettingsTable> {
+  return useQuery({
+    queryKey: sbxSettingsTableKey,
+    queryFn: () => api.getSbxSettingsTable(),
   })
 }

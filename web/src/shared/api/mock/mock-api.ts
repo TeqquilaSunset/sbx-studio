@@ -23,6 +23,8 @@ import { createMockProfilesApi } from '../domains/profiles'
 import { createMockProvidersApi } from '../domains/providers'
 import { createMockSecretsApi } from '../domains/secrets'
 import { createMockSkillsApi } from '../domains/skills'
+// --- пакет 3.6: настройки sbx ---
+import { createMockSbxSettingsApi } from './sbx-settings'
 import { createMockStoresApi } from '../domains/stores'
 import { createMockVolumesApi } from '../domains/volumes'
 import type {
@@ -1281,6 +1283,15 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     ...createMockVolumesApi({ noSbx, interactive: editable }),
     // Домен оповещений обзора: демо-строки в памяти
     ...createMockAlertsApi(),
+
+    // --- пакет 3.6: настройки sbx: таблица и операции в памяти; состояние
+    // демона берётся у сценария (daemon_down), демо — у статуса ядра
+    ...createMockSbxSettingsApi({
+      noSbx,
+      daemonDown: () => mockDaemonDown,
+      demo: !noSbx && !editable && !daemonDownScenario,
+      runOperation: runMockOperation,
+    }),
 
     // Домен сети: записи policy-ls/policy-log и хосты демо-образов
     ...createMockNetworkRulesApi({
