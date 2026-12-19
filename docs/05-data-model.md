@@ -263,7 +263,7 @@ volumes:
 
 ## 5.6 Форматы ответов CLI
 
-Схемы JSON команд `sbx` — в `07-sbx-cli-reference.md`, раздел 7.3. Контрактные тесты держат их в `fixtures/sbx/`.
+Схемы JSON команд `sbx` — в `07-sbx-cli-reference.md`, раздел 7.3. Контрактные тесты держат их в `fixtures/sbx/`. К пакету 3.6 добавлены записи `df.json` (`sbx df --format json`), `prune-dry-run.json` (`sbx prune --dry-run --format json`) и `daemon-log-level.json` (таблица `CATEGORY LEVEL` текстом — машинного флага у команды нет); исходы меняющих состояние команд (`prune --force`, `daemon log-level set`) — синтетические записи с вариантными суффиксами.
 
 ## 5.7 Экспорт в `sbxenv.yaml`
 
@@ -327,3 +327,18 @@ volumes:
 `registry/publications.json` в данных приложения — JSON `{"schema": 1, "publications": [...]}`; запись (`Publication`, плоские camelCase-поля): `library`, `store`, `image`, `version`, `title?`, `reference`, `digest?`, `size?`, `publishedAt`, `sourceHash`. Ключ записи — `(library, store, image, version)` (повторная публикация той же версии заменяет запись), запись атомарная; битый файл откладывается рядом как `publications.json.corrupt-<hex>` и читается как пустой список. `sourceHash = hash_model(image)` — та же формула, что у `sourceInputs.image` отчёта сборки; публикация устаревает (`stale`), если описание образа изменилось (хеш разошёлся) или образ удалён из библиотеки. При удалении подключения хранилища его записи удаляются.
 
 `registry/launches.json` — JSON `{"schema": 1, "launches": [...]}`; запись `LaunchRecord{library, store, image, version, reference, digest}` (ключ тот же, `(library, store, image, version)`, запись атомарная, `.corrupt-<hex>` для битого файла). Записи появляются, когда реестровый выпуск найден в каталоге подключённого OCI-хранилища без локальной публикации и запущен без импорта; нужны для повторного запуска без сети. Это не публикации; записи хранилища удаляются при удалении подключения.
+
+## 5.10 Диагностический архив
+
+Архив пишет пользователь в свою папку (по умолчанию — папка загрузок, предложенную ядром), в хранилище приложения он не попадает. Имя — `sbx-studio-diagnostics-YYYYMMDD-HHMMSS.zip` (UTC); существующее имя не перезаписывается — добавляется суффикс `-1`, `-2`... Внутри — текстовые файлы в UTF-8, без двоичных данных, всё содержимое проходит сокрытие секретов и личных данных (10.50):
+
+| Файл | Откуда |
+|---|---|
+| `manifest.json` | Состав (части и файлы), версии приложения и `sbx`, время сборки, счётчики сокрытия — без личных данных |
+| `app.log` | Журнал приложения (`logs/app.log` каталога данных) |
+| `app-settings.json` | `settings.json` приложения |
+| `doctor.json` | Отчёт «Доктора» (`EnvironmentHealth`) |
+| `daemon.log` | Хвост журнала демона (до 20000 строк; часть недоступна без работающего демона) |
+| `diagnose.json`, `diagnose.txt` | Отчёт `sbx diagnose --format json` и его таблица |
+| `sbx-settings.json` | `sbx settings ls --json` (пароли в адресах и значения по ключам вида `token`/`password` — маской из `diagnostics/sbx_settings.py`) |
+| `environment.json` | Версии приложения и `sbx`, ОС, платформа, Python — без имён пользователя и машины |

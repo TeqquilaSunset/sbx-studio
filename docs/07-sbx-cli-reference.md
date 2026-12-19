@@ -28,18 +28,18 @@
 | `sbx port ls` | List published ports | Вкладка «Порты» карточки песочницы — `/sandboxes/$name` | 0.1 |
 | `sbx port publish` | Publish ports | Вкладка «Порты» — `/sandboxes/$name` (публикация на `127.0.0.1`); запуск профиля — операция `profile.launch` | 0.1 |
 | `sbx port unpublish` | Unpublish ports | Вкладка «Порты» — `/sandboxes/$name` | 0.1 |
-| `sbx prune` | Remove all stopped sandboxes | Очистка остановленных песочниц | 0.2 |
+| `sbx prune` | Remove all stopped sandboxes | Блок «Занятое место» — `/diagnostics`: перечень — `prune --dry-run --format json`, удаление — `prune --force` операцией `system.disk_cleanup` (10.50) | 0.2 |
 | `sbx rm` | Remove one or more sandboxes | Удаление — операция `sandbox.remove` (`/sandboxes`, `/sandboxes/$name`) | 0.1 |
 | `sbx run` | Run an agent in a sandbox | Запуск профиля — операция `profile.launch`, раздел `/runs`; команда подключения показывается в панели прогресса; сеанс агента — вкладка «Терминал» карточки, режим профиля «Терминал с агентом» и клиент `terminal` | 0.1 |
 | `sbx stop` | Stop one or more sandboxes without removing them | Остановка — операция `sandbox.stop` (`/sandboxes`, `/runs`) | 0.1 |
 | `sbx ttl` | Show or extend a cloud sandbox's TTL | Облачные песочницы: время жизни | потом |
-| `sbx daemon log-level set` | Set a category's log level (target: proxy, general, or all) | Уровень журнала демона: прокси, общий | 0.2 |
+| `sbx daemon log-level set` | Set a category's log level (target: proxy, general, or all) | Блок «Журнал демона» — `/diagnostics`, операция `system.log_level` (10.50) | 0.2 |
 | `sbx daemon logs` | Show the sandboxd daemon log | Журнал демона — `/diagnostics/logs` | 0.1 |
 | `sbx daemon restart` | Restart the sandboxd daemon | Управление демоном — операция `system.daemon.restart` | 0.2 |
 | `sbx daemon start` | Start the sandboxd daemon | Управление демоном — операция `system.daemon.start` (автозапуск при старте ядра); только с `--detach`, наличие флага — возможность `daemon_detach` (7.6) | 0.2 |
 | `sbx daemon status` | Show sandboxd daemon status | «Доктор» — `/diagnostics`; состояние окружения — каркас интерфейса | 0.1 |
 | `sbx daemon stop` | Stop the sandboxd daemon | Управление демоном — операция `system.daemon.stop` | 0.2 |
-| `sbx df` | Show runtime disk usage | Занятое место | 0.2 |
+| `sbx df` | Show runtime disk usage | Блок «Занятое место» — `/diagnostics`, `GET /system/disk-usage` (10.50) | 0.2 |
 | `sbx diagnose` | Diagnose common issues with your sbx installation | «Доктор» — `/diagnostics` (отчёт `sbx diagnose`) | 0.1 |
 | `sbx mcp add` | Register an MCP server | Регистрация MCP-сервера: адрес или команда | 0.2 |
 | `sbx mcp auth rm` | Remove MCP server OAuth credentials | Удаление авторизации OAuth | 0.2 |
@@ -151,7 +151,9 @@
 
 **`sbx template ls --json`** — массив: `id`, `repository`, `tag`, `digest`, `flavor`, `created_at`, `size`. Служебные образы сборщика (`sandbox-kit-assembled`, `sbx-kit-src`) попадают в тот же список — их нужно отфильтровывать.
 
-**`sbx df --json`** — `{containers[], images[], summaries[]}`; сводка: `type`, `total_count`, `active`, `size`, `reclaimable`; отдельные размеры бывают `null`.
+**`sbx df --format json`** — `{containers[], images[], summaries[], volumes[]}`; сводка: `type` (`Images`, `Containers`, `Local Volumes`, `Kit Registry Cache`), `total_count`, `active`, `size`, `reclaimable`; отдельные размеры бывают `null`. Запись 0.57.0: `fixtures/sbx/df.json`.
+
+**`sbx prune --dry-run --format json`** — `{would_remove[], skipped_unknown_stop[]}`; кандидат: `name`, `agent`, `stopped_at`, `mounts[]`, `workspaces[]`. Запись 0.57.0: `fixtures/sbx/prune-dry-run.json`.
 
 **`sbx port ls ИМЯ --format json`** — массив: `host_ip`, `host_port`, `sandbox_port`, `protocol`, `inactive`.
 
@@ -171,7 +173,7 @@
 
 **Глобальная политика в `sbx diagnose --json`** — проверка `global-network-policy`; сообщение `initialized (<режим>)`, режимы — `allow-all`, `balanced`, `deny-all`; без политики — сообщение о том, что политика не инициализирована.
 
-Не отдают JSON: `sbx kit builder status` (флаг `--format` отсутствует, разбор текста), `sbx template inspect` (без `--cloud` сообщает, что для локальных шаблонов нужна команда `template ls`), `sbx template save`, `sbx template load`, `sbx policy init`, `sbx policy reset`, `sbx settings set` — итог читается по коду выхода и строкам вывода.
+Не отдают JSON: `sbx kit builder status` (флаг `--format` отсутствует, разбор текста), `sbx daemon log-level` (таблица `CATEGORY LEVEL` — `general`, `proxy`; запись 0.57.0 `fixtures/sbx/daemon-log-level.json`), `sbx template inspect` (без `--cloud` сообщает, что для локальных шаблонов нужна команда `template ls`), `sbx template save`, `sbx template load`, `sbx policy init`, `sbx policy reset`, `sbx settings set` — итог читается по коду выхода и строкам вывода.
 
 ## 7.4 Проверенные факты и числа
 
@@ -324,6 +326,9 @@
 | 75 | Навыки: хранилище общее для всех песочниц и лежит на хосте (`<состояние sbx>/agent-skills`); при старте песочницы записи хранилища линкуются в каталог навыков агента только для чтения, сам каталог остаётся записываемым; `sbx skills ls` и `sbx skills import --dry-run` работают без входа в Docker; все подкоманды помечены EXPERIMENTAL | Список, добавление, импорт, обновление и удаление навыков (FR-SKL) не требуют работающей песочницы; режим доступа песочницы задаётся при создании (`--skills=off\|readonly\|readwrite`); в интерфейсе — пометка «экспериментально» |
 | 76 | `sbx skills ls --format json` даёт объект `{"store": "<хранилище>", "skills": [<имя>, …]}` — только имена, без источника; `skills add` существующего навыка без терминала на стандартном вводе отвечает `stdin is not a terminal`, `skills rm` без `--force` — `prompts are disabled by --no-input`; `skills update` работает только для навыков, добавленных из репозитория (для импортированных — ошибка `was not installed from a repository`); `skills import --dry-run` печатает по строке `Would import skill "<имя>"` и итог `Dry run: N skills would be imported into …` (CH-29) | Стандартный ввод процессов ядра — канал, поэтому замена и удаление идут с `--force` после диалога приложения; перечень навыков импорта разбирается по строкам сухого прогона; признак «из репозитория» хранить в данных приложения нельзя — обновление пробуется и объясняет отказ |
 | 77 | `sbx daemon start` без `--detach` остаётся на переднем плане (справка 0.57.0); живых проб команды на машине разработки нет — работает настоящий демон владельца. Поведение `--detach` (что печатает, завершается ли сразу, переживает ли поднятый демон закрытие запустившего его процесса) проверяется живьём на стенде | Приложение запускает демон только с `--detach` и через процесс без привязки к жизненному циклу ядра (без объекта задания Windows и без отмены дерева): поднятый демон переживает отмену операции и остановку приложения; готовность — опрос `daemon status` до `running`, не дольше 60 с (10.49) |
+| 78 | `sbx prune --force` снимает подтверждение CLI **и** разрешает удалить занятую песочницу (например, с открытым SSH-подключением); без `--force` в неинтерактивном режиме команда спрашивает подтверждение и падает; `prune` удаляет все остановленные песочницы, а не выбранные | Подтверждение заменяет диалог интерфейса с полным перечнем `DiskCleanupPreview`; операция перед удалением сверяет перечень со свежей сухой прогонкой (`cleanup.preview_changed` — ничего не удаляется) и проверяет результат повторной (10.50); в журнал пишется предупреждение о разрыве открытых SSH-подключений |
+| 79 | `sbx daemon log-level` машинного флага не имеет — таблица `CATEGORY LEVEL` текстом (`general`, `proxy`); цель `set` — `proxy`, `general` или `all`; неизвестный уровень отвергает сам CLI | Таблица разбирается построчно, непрочитанная категория — `unknown`; на подаче проверяется только форма уровня, содержание оставлено CLI (10.50) |
+| 80 | `sbx df` и `sbx prune` сами поднимают остановленный демон — чтение поднимет его незаметно для пользователя | Перед чтением ядро проверяет демона тем же источником, что «Доктор», и без работающего демона отвечает `daemon.not_running` — запуск остаётся за автозапуском и кнопкой (10.50) |
 
 ## 7.6 Выявление возможностей и деградация
 
