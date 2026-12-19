@@ -289,6 +289,7 @@ def test_create_returns_202_and_env_secret_not_in_log(tmp_path: Path) -> None:
             {
                 "name": "demo",
                 "template": "docker.io/library/demo:1.0.0",
+                "template_pull": "never",
                 "agent": "shell",
                 "workspaces": [str(workspace)],
                 "env": {
