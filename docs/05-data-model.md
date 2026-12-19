@@ -327,3 +327,21 @@ volumes:
 `registry/publications.json` в данных приложения — JSON `{"schema": 1, "publications": [...]}`; запись (`Publication`, плоские camelCase-поля): `library`, `store`, `image`, `version`, `title?`, `reference`, `digest?`, `size?`, `publishedAt`, `sourceHash`. Ключ записи — `(library, store, image, version)` (повторная публикация той же версии заменяет запись), запись атомарная; битый файл откладывается рядом как `publications.json.corrupt-<hex>` и читается как пустой список. `sourceHash = hash_model(image)` — та же формула, что у `sourceInputs.image` отчёта сборки; публикация устаревает (`stale`), если описание образа изменилось (хеш разошёлся) или образ удалён из библиотеки. При удалении подключения хранилища его записи удаляются.
 
 `registry/launches.json` — JSON `{"schema": 1, "launches": [...]}`; запись `LaunchRecord{library, store, image, version, reference, digest}` (ключ тот же, `(library, store, image, version)`, запись атомарная, `.corrupt-<hex>` для битого файла). Записи появляются, когда реестровый выпуск найден в каталоге подключённого OCI-хранилища без локальной публикации и запущен без импорта; нужны для повторного запуска без сети. Это не публикации; записи хранилища удаляются при удалении подключения.
+
+## 5.10 Обслуживание `sbx`: выход, обновление, сброс
+
+Маршруты обслуживания (T-3.6.5, T-3.6.8, T-3.6.6; раздел 10.52) — все `POST /api/v1/...`, ответ 202 с объектом операции; без службы (`state.maintenance` не подключена) или без клиента `sbx` — 503 `system.no_sbx`, без работающего демона у обновления — 503 `daemon.not_running`.
+
+| Маршрут | Тело запроса | Операция | Шаги | Итог в `detail` |
+|---|---|---|---|---|
+| `/system/logout` | нет | `system.logout` | `command`, `verify` | `verify`: `signedOut` |
+| `/system/update` | нет | `system.update` | `command`, `wait`, `verify` | `wait`: `attempts`; `verify`: `clientVersion`, `serverVersion` |
+| `/system/reset` | `ResetBody` | `system.reset` | `command`, `verify`, `refresh` | `refresh`: `stepsReset[]`, `daemonStarted` |
+
+Тело `ResetBody` (плоские camelCase-поля, модель `api/maintenance.py`):
+
+| Поле | Тип | По умолчанию | Назначение |
+|---|---|---|---|
+| `preserveSecrets` | булево | `false` | Сохранить сохранённые ключи при сбросе (`sbx reset --force --preserve-secrets`); запрос без тела — ключи не сохраняются |
+
+Ошибки операций: `logout.failed`, `update.failed`, `reset.failed` — код выхода (`exitCode`) и вывод команды (`output`); у обновления и сброса дополнительно `daemon.not_ready` (`timeout`), если демон не ответил за отведённое время. Новых файлов данных раздел не вводит: шаги мастера и настройки уже в `settings.json` (5.4), журнал операции — в `logs/operations/` (5.5).
