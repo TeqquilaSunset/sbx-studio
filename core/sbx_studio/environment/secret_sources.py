@@ -156,9 +156,7 @@ def resolve_source(
             raise _invalid(source, "sourceRef", "ref source needs a reference")
         if source_refresh is not None and not source_refresh:
             raise _invalid(source, "sourceRefresh", "refresh policy must not be empty")
-        return ResolvedSecretSource(
-            kind="ref", ref=source_ref, refresh=source_refresh or None
-        )
+        return ResolvedSecretSource(kind="ref", ref=source_ref, refresh=source_refresh or None)
     raise _invalid(source, "source", f"unknown secret source: {source!r}")
 
 
@@ -316,15 +314,17 @@ def apply_import_statuses(
             status = "conflict"
         else:
             status = "new"
-        result.append(ImportEntry(
-            index=entry.index,
-            line=entry.line,
-            hosts=entry.hosts,
-            env=entry.env,
-            value=entry.value,
-            status=status,
-            problem=entry.problem,
-        ))
+        result.append(
+            ImportEntry(
+                index=entry.index,
+                line=entry.line,
+                hosts=entry.hosts,
+                env=entry.env,
+                value=entry.value,
+                status=status,
+                problem=entry.problem,
+            )
+        )
     return tuple(result)
 
 
@@ -360,7 +360,6 @@ def require_import_entries(content: str) -> list[ImportEntry]:
 
 
 __all__ = [
-    "EnvCandidate",
     "IMPORT_ENV_TITLE_CODE",
     "IMPORT_FAILED_CODE",
     "IMPORT_INVALID_CODE",
@@ -369,15 +368,11 @@ __all__ = [
     "IMPORT_STATUSES",
     "IMPORT_TITLE_CODE",
     "IMPORT_TOO_LARGE_CODE",
-    "ImportEntry",
-    "ImportPreview",
-    "ImportStatus",
     "OAUTH_FAILED_CODE",
     "OAUTH_STEPS",
     "OAUTH_STEP_TITLES",
     "OAUTH_TITLE_CODE",
     "OAUTH_UNSUPPORTED_CODE",
-    "ResolvedSecretSource",
     "SERVICE_EXISTS_CODE",
     "SERVICE_UNKNOWN_CODE",
     "SET_SERVICE_TITLE_CODE",
@@ -386,6 +381,11 @@ __all__ = [
     "SOURCE_KINDS",
     "SOURCE_UNAVAILABLE_CODE",
     "SOURCE_VALIDATION_CODES",
+    "EnvCandidate",
+    "ImportEntry",
+    "ImportPreview",
+    "ImportStatus",
+    "ResolvedSecretSource",
     "SecretSourceKind",
     "apply_import_statuses",
     "check_import_size",
