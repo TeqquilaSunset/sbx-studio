@@ -49,9 +49,13 @@ class DiskCare(Protocol):
 
 
 class DiskCleanupBody(CamelModel):
-    """Имена песочниц из перечня, которые пользователь подтвердил."""
+    """Имена песочниц из перечня, которые пользователь подтвердил.
 
-    candidates: list[str] = Field(min_length=1, max_length=1000)
+    Пустой список допущён моделью, чтобы служба ответила кодом контракта
+    ``cleanup.empty`` (400), а не общей ошибкой проверки запроса.
+    """
+
+    candidates: list[str] = Field(max_length=1000)
 
 
 def _care(state: Any) -> DiskCare:

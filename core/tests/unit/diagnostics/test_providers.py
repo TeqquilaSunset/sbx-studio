@@ -673,4 +673,6 @@ def test_provider_list_matches_table_6_6() -> None:
         "certificates",
         "sandbox-certificates",
         "stores",
+        # Уровень журнала демона (T-3.6.4) добавлен в конец перечня.
+        "log_level",
     ]

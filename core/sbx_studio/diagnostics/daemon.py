@@ -34,7 +34,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sbx_studio.diagnostics.health import HealthService
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation
 from sbx_studio.ops.models import StepStatus as OpStepStatus
@@ -49,6 +48,10 @@ from sbx_studio.store.settings import SettingsStore
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
+
+    # HealthService — только тип: служба здоровья импортирует отсюда код
+    # ``daemon.not_running``, встречный импорт на исполнении дал бы цикл.
+    from sbx_studio.diagnostics.health import HealthService
 
 _logger = logging.getLogger("sbx_studio.diagnostics.daemon")
 

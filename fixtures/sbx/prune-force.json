@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "prune",
+    "--force"
+  ],
+  "exitCode": 0,
+  "durationMs": 4200,
+  "stdout": "Pruning stopped sandboxes...\nRemoved sandbox dotnet10\nRemoved sandbox sbx-kit-builder\nRemoved 3 unused images\nReclaimed space: about 1.5 GB\n",
+  "stderr": "",
+  "recordedAt": "2026-12-19T06:44:26Z",
+  "redactions": []
+}

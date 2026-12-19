@@ -3282,6 +3282,9 @@ export interface components {
         /**
          * DiskCleanupBody
          * @description Имена песочниц из перечня, которые пользователь подтвердил.
+         *
+         *     Пустой список допущён моделью, чтобы службу ответил кодом контракта
+         *     ``cleanup.empty`` (400), а не общей ошибкой проверки запроса.
          */
         DiskCleanupBody: {
             /** Candidates */

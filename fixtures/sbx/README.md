@@ -73,3 +73,10 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `reset.json` | `reset --force` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась. Перечень шагов повторяет описание из справки `sbx reset --help` (0.57.0, 19.12.2026) |
 | `reset--exit1.json` | `reset --force` | синтетический вариант неудачи (код 1): каталог состояния не удалился; см. `reset.json` |
 | `reset-preserve-secrets.json` | `reset --force --preserve-secrets` | синтетическая запись успеха с сохранёнными ключами; см. `reset.json` |
+| `df.json` | `df --format json` | JSON: сводки по типам (`summaries`), образы, контейнеры, тома; у части измерений `null` (записано 19.12.2026, sbx 0.57.0) |
+| `prune-dry-run.json` | `prune --dry-run --format json` | JSON: `would_remove` (две остановленные песочницы) и пустой `skipped_unknown_stop` |
+| `prune-force.json` | `prune --force` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — текст вывода составлен по виду сухой прогонки |
+| `prune-force--exit1.json` | `prune --force` | синтетическая запись неудачи (занятая песочница); команда меняет состояние `sbx`, вживую не записывалась |
+| `daemon-log-level.json` | `daemon log-level` | текст: таблица `CATEGORY LEVEL` (`general`/`proxy` — `info`); машинного флага у команды нет |
+| `daemon-log-level-set.json` | `daemon log-level set general info` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась |
+| `daemon-log-level-set--exit2.json` | `daemon log-level set general silly` | синтетическая запись неудачи (неизвестный уровень); команда меняет состояние `sbx`, вживую не записывалась |

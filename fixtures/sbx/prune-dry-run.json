@@ -1,0 +1,18 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "prune",
+    "--dry-run",
+    "--format",
+    "json"
+  ],
+  "exitCode": 0,
+  "durationMs": 140,
+  "stdout": "{\n  \"would_remove\": [\n    {\n      \"name\": \"dotnet10\",\n      \"agent\": \"shell\",\n      \"stopped_at\": \"2026-12-17T01:15:46Z\",\n      \"mounts\": [\n        \"C:\\\\Users\\\\User\\\\Documents\\\\sbx-workspaces\\\\dotnet10:/c/Users/User/Documents/sbx-workspaces/dotnet10\"\n      ],\n      \"workspaces\": [\n        \"C:\\\\Users\\\\User\\\\Documents\\\\sbx-workspaces\\\\dotnet10\"\n      ]\n    },\n    {\n      \"name\": \"sbx-kit-builder\",\n      \"agent\": \"sbx-kit-builder\",\n      \"stopped_at\": \"2026-12-16T00:57:44Z\"\n    }\n  ],\n  \"skipped_unknown_stop\": []\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-19T06:44:24Z",
+  "redactions": [
+    "home"
+  ]
+}

@@ -49,6 +49,7 @@ from sbx_studio.app.demo import (
     ensure_demo_library,
 )
 from sbx_studio.app.diagnostics_part import build_diagnostics_part, client_path_of, store_health
+from sbx_studio.app.disk_part import build_disk_part
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.environment_part import build_environment_part
 from sbx_studio.app.image_actions_part import build_image_actions_part
@@ -520,6 +521,24 @@ def compose(
         demo=state.demo,
     )
 
+    # --- пакет 3.6: место, скорость, журнал, архив -----------------------------
+    # Часть T-3.6.2/3.6.3/3.6.4/3.6.7 (FR-DIA-05/04/11/09): службы места и
+    # скорости, уровня журнала демона и диагностического архива; строки
+    # «Доктора» log_level живёт в самой службе здоровья (health.py). Слоты
+    # состояния присваиваются здесь — до этого маршруты отвечают 503.
+    disk = build_disk_part(
+        client=client,
+        engine=engine,
+        health=diagnostics.service,
+        data_dir=state.config.data_dir,
+        app_version=state.version,
+        scrubber=state.scrubber,
+        demo=state.demo,
+        publish=bridge.publish,
+    )
+    state.disk_care = disk.care
+    state.log_level_control = disk.log_level
+    state.archive_service = disk.archive
     # --- пакет 3.6: выход, обновление, сброс (T-3.6.5, T-3.6.8, T-3.6.6) ---
     # Служба обслуживания `sbx`: маршруты `/system/{logout,update,reset}`.
     # До присвоения `state.maintenance` они отвечают 503 (`system.no_sbx`).
@@ -839,6 +858,8 @@ def compose(
                 sbx_settings_router,
                 registry_router,
                 maintenance_router,
+                # --- пакет 3.6: место, скорость, журнал, архив ---
+                disk.router,
             ),
         ),
         startup=startup,

@@ -263,7 +263,7 @@ volumes:
 
 ## 5.6 Форматы ответов CLI
 
-Схемы JSON команд `sbx` — в `07-sbx-cli-reference.md`, раздел 7.3. Контрактные тесты держат их в `fixtures/sbx/`.
+Схемы JSON команд `sbx` — в `07-sbx-cli-reference.md`, раздел 7.3. Контрактные тесты держат их в `fixtures/sbx/`. К пакету 3.6 добавлены записи `df.json` (`sbx df --format json`), `prune-dry-run.json` (`sbx prune --dry-run --format json`) и `daemon-log-level.json` (таблица `CATEGORY LEVEL` текстом — машинного флага у команды нет); исходы меняющих состояние команд (`prune --force`, `daemon log-level set`) — синтетические записи с вариантными суффиксами.
 
 Записи `sbx settings ls --json` и `sbx settings get КЛЮЧ --format json` (`settings-get.json`, `settings-ls.json`): `key`, `value`, `source`, `default`, с 0.57.0 — `type`, `description`, `requires_restart`, `env_var`. Значения с учётными данными (`scheme://user:password@host`) и секреты в JSON-значениях приложение наружу отдаёт только маской `••••••` (`SbxSetting.masked`, 10.51); настоящие значения в данных приложения не хранятся. Выводы `settings set` и `settings unset` в наборе — синтетические: команды меняют состояние `sbx` (таблица в `fixtures/sbx/README.md`).
 
@@ -347,3 +347,18 @@ volumes:
 | `preserveSecrets` | булево | `false` | Сохранить сохранённые ключи при сбросе (`sbx reset --force --preserve-secrets`); запрос без тела — ключи не сохраняются |
 
 Ошибки операций: `logout.failed`, `update.failed`, `reset.failed` — код выхода (`exitCode`) и вывод команды (`output`); у обновления и сброса дополнительно `daemon.not_ready` (`timeout`), если демон не ответил за отведённое время. Новых файлов данных раздел не вводит: шаги мастера и настройки уже в `settings.json` (5.4), журнал операции — в `logs/operations/` (5.5).
+
+## 5.11 Диагностический архив
+
+Архив пишет пользователь в свою папку (по умолчанию — папка загрузок, предложенную ядром), в хранилище приложения он не попадает. Имя — `sbx-studio-diagnostics-YYYYMMDD-HHMMSS.zip` (UTC); существующее имя не перезаписывается — добавляется суффикс `-1`, `-2`... Внутри — текстовые файлы в UTF-8, без двоичных данных, всё содержимое проходит сокрытие секретов и личных данных (10.50):
+
+| Файл | Откуда |
+|---|---|
+| `manifest.json` | Состав (части и файлы), версии приложения и `sbx`, время сборки, счётчики сокрытия — без личных данных |
+| `app.log` | Журнал приложения (`logs/app.log` каталога данных) |
+| `app-settings.json` | `settings.json` приложения |
+| `doctor.json` | Отчёт «Доктора» (`EnvironmentHealth`) |
+| `daemon.log` | Хвост журнала демона (до 20000 строк; часть недоступна без работающего демона) |
+| `diagnose.json`, `diagnose.txt` | Отчёт `sbx diagnose --format json` и его таблица |
+| `sbx-settings.json` | `sbx settings ls --json` (пароли в адресах и значения по ключам вида `token`/`password` — маской из `diagnostics/sbx_settings.py`) |
+| `environment.json` | Версии приложения и `sbx`, ОС, платформа, Python — без имён пользователя и машины |
