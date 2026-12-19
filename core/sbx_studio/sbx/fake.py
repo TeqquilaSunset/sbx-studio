@@ -28,6 +28,7 @@ from sbx_studio.sbx.client import (
 )
 from sbx_studio.sbx.commands.build import BuildFake
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
+from sbx_studio.sbx.commands.maintenance_write import MaintenanceFake
 from sbx_studio.sbx.commands.policies import PoliciesFake
 from sbx_studio.sbx.commands.sandboxes import SandboxesFake
 from sbx_studio.sbx.commands.secrets import SecretsFake
@@ -82,6 +83,7 @@ class FakeSbx(
     SecretsFake,
     SkillsFake,
     VolumesFake,
+    MaintenanceFake,  # --- пакет 3.6: выход, обновление, сброс ---
 ):
     """Отвечает как CLI из записей; конструктор повторяет настройки записи.
 
