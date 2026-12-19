@@ -12,6 +12,8 @@ import {
 } from './domains/diagnostics'
 import { createHttpLoginApi } from './domains/login'
 import type { LoginApi } from './domains/login'
+import { createHttpMaintenanceApi } from './domains/maintenance'
+import type { MaintenanceApi } from './domains/maintenance'
 import { createHttpOnboardingApi } from './domains/onboarding'
 import type { OnboardingApi } from './domains/onboarding'
 import { createHttpBuildsApi } from './domains/builds'
@@ -98,6 +100,7 @@ export interface SbxApi
     CatalogDomain,
     DiagnosticsApi,
     LoginApi,
+    MaintenanceApi,
     SandboxesApi,
     OnboardingApi,
     NetworkRulesApi,
@@ -410,6 +413,8 @@ export function createHttpApi(): SbxApi {
 
     // Домен «Доктор»: разворачивание ответов — общий unwrap этого клиента
     ...createHttpDiagnosticsApi(client, unwrap),
+    // Домен обслуживания sbx: выход, обновление, сброс (пакет 3.6)
+    ...createHttpMaintenanceApi({ client, unwrap }),
 
     // Домен песочниц: список, карточка и порты — только чтение
     ...createHttpSandboxesApi({ client, unwrap }),

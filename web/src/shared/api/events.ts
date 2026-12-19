@@ -232,6 +232,49 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 queryKey: queryKeys.status,
               })
             }
+            // --- пакет 3.6: обслуживание ---
+            // Выход, обновление и сброс меняют то, что живёт в sbx: после
+            // завершения открытые экраны перечитывают свои запросы, даже
+            // если действие запускали не с этого экрана
+            if (
+              (operation.type === 'system.logout' ||
+                operation.type === 'system.update' ||
+                operation.type === 'system.reset') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['diagnostics'],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.status,
+              })
+              if (
+                operation.type === 'system.logout' ||
+                operation.type === 'system.reset'
+              ) {
+                // Вход отозван и песочницы остановлены
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.sandboxes,
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.login,
+                })
+              }
+              if (operation.type === 'system.reset') {
+                // Сброс убирает шаблоны, ключи и отметки шагов мастера
+                void queryClient.invalidateQueries({
+                  queryKey: ['distribution', 'templates'],
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['environment', 'secrets'],
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['onboarding'],
+                })
+              }
+            }
           }
           break
         }

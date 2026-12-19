@@ -9,6 +9,7 @@
 // вырезается и `yaml` в чанки не попадает.
 
 import { createMockDiagnosticsApi } from './diagnostics'
+import { createMockMaintenanceApi } from './maintenance'
 import { createMockAlertsApi } from '../domains/alerts'
 import { createMockCertificatesApi } from '../domains/certificates'
 import { createMockNetworkRulesApi } from '../domains/network-rules'
@@ -1179,6 +1180,23 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     runOperation: runMockOperation,
   })
 
+  // --- пакет 3.6: обслуживание ---
+  // Домен «Обслуживание» в заглушке: операции выхода, обновления и сброса;
+  // сброс помечает шаги мастера первого запуска как не пройденные
+  const maintenanceMock = createMockMaintenanceApi({
+    daemonDown: () => mockDaemonDown,
+    onUpdate: () => {
+      mockDaemonDown = false
+    },
+    onReset: () => {
+      settingsStore = {
+        ...settingsStore,
+        onboarding: defaultMockOnboardingState(),
+      }
+    },
+    runOperation: runMockOperation,
+  })
+
   // Ссылки на образы для состояний и удаления: профили, песочницы, тары, шаблоны
   const emptyReferences = (): ImageReferences => ({
     profiles: [],
@@ -1243,6 +1261,8 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
 
     // Домен «Доктор»: фиксированные данные в памяти (mock/diagnostics.ts)
     ...diagnosticsMock,
+    // --- пакет 3.6: обслуживание --- (выход, обновление, сброс)
+    ...maintenanceMock,
 
     // Домен песочниц: записи fixtures/sbx (ls, inspect, port ls) в памяти;
     // редактируемый сценарий e2e записывает операции в общее хранилище

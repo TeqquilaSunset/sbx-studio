@@ -34,6 +34,8 @@ import {
 import { DaemonCard } from '@/features/diagnostics/DaemonCard'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
+// --- пакет 3.6: обслуживание ---
+import { MaintenanceSection } from '@/features/diagnostics/maintenance/MaintenanceSection'
 import type {
   DaemonAction,
   DiagnoseReport,
@@ -323,6 +325,8 @@ export function DiagnosticsPage() {
       {health.data ? (
         <>
           <DaemonCard health={health.data} />
+          {/* --- пакет 3.6: обслуживание --- (выход, обновление, сброс) */}
+          <MaintenanceSection health={health.data} />
           <Summary health={health.data} />
           <ul
             className="sbx-surface m-0 list-none rounded-lg p-3"
