@@ -110,6 +110,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/daemon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Control Daemon
+         * @description Подать операцию управления демоном; без `sbx` — 503 `system.no_sbx`.
+         *
+         *     Обработчик асинхронный: подача операции ставит задачу в цикл событий,
+         *     из пула потоков планировщик двигателя её не видит (10.6.3).
+         */
+        post: operations["control_daemon_api_v1_system_daemon_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings": {
         parameters: {
             query?: never;
@@ -2867,6 +2890,17 @@ export interface components {
             headerBinding?: string | null;
         };
         /**
+         * DaemonActionBody
+         * @description Действие с демоном: `start`, `restart` или `stop`.
+         */
+        DaemonActionBody: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "start" | "restart" | "stop";
+        };
+        /**
          * DaemonLogLine
          * @description Строка журнала: сквозной номер и текст как есть.
          */
@@ -4701,6 +4735,11 @@ export interface components {
              *     }
              */
             shell: components["schemas"]["ShellSettings"];
+            /**
+             * Daemonautostart
+             * @default true
+             */
+            daemonAutoStart: boolean;
             /** Hiddenhosts */
             hiddenHosts?: string[];
             /**
@@ -4739,6 +4778,8 @@ export interface components {
             serverPort?: number | null;
             logging?: components["schemas"]["LoggingSettings"] | null;
             shell?: components["schemas"]["ShellSettings"] | null;
+            /** Daemonautostart */
+            daemonAutoStart?: boolean | null;
             /** Hiddenhosts */
             hiddenHosts?: string[] | null;
             /** Advancedmode */
@@ -5501,6 +5542,39 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    control_daemon_api_v1_system_daemon_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DaemonActionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

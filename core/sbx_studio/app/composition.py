@@ -33,7 +33,7 @@ from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
 from sbx_studio.api.render import build_render_router
 from sbx_studio.api.sandboxes import sandbox_summaries_json
-from sbx_studio.api.system import SbxInfo, SbxInfoProvider
+from sbx_studio.api.system import DaemonControl, SbxInfo, SbxInfoProvider
 from sbx_studio.app.alerts_part import SANDBOX_OPERATION_TYPES, build_alerts_part
 from sbx_studio.app.catalog_part import build_catalog_part
 from sbx_studio.app.certificates_part import build_certificates_part
@@ -70,6 +70,7 @@ from sbx_studio.app.stores_part import build_stores_part
 from sbx_studio.app.volumes_part import build_volumes_part
 from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.certificates.service import CertificateService
+from sbx_studio.diagnostics.daemon import DaemonService
 from sbx_studio.distribution.service import DistributionService
 from sbx_studio.events.bus import EventBus
 from sbx_studio.events.polling import SubscriptionPoller
@@ -361,6 +362,7 @@ class Composition:
     library_service: LibraryService
     render: RenderGateway
     sbx_provider: SbxInfoProvider
+    daemon_control: DaemonControl | None
     routers: list[APIRouter]
     startup: Callable[[], Awaitable[None]]
     shutdown: Callable[[], Awaitable[None]]
@@ -496,6 +498,18 @@ def compose(
         approvals=lambda: [],
         sandboxes_busy=sandbox_ops_busy,
         stores=lambda: store_health(stores.service.list_stores()),
+    )
+
+    # Часть «Управление демоном» (T-3.6.1, FR-DIA-07): операции start/restart/stop
+    # и однократный автозапуск при старте ядра. В демо-режиме операции завершаются
+    # успехом без вызова CLI; маршрут — общий `/api/v1/system/daemon`.
+    daemon = DaemonService(
+        client=client,
+        engine=engine,
+        health=diagnostics.service,
+        settings=state.settings,
+        capabilities=capabilities,
+        demo=state.demo,
     )
 
     # Часть «Песочницы»: чтение списка, карточки и портов, действия и порты (пакет 2.5).
@@ -664,6 +678,7 @@ def compose(
 
     prune_task: asyncio.Task[None] | None = None
     orphan_task: asyncio.Task[None] | None = None
+    daemon_task: asyncio.Task[None] | None = None
 
     async def discover_sbx() -> None:
         """Выявление возможностей — вне цикла событий, с таймаутом (10.5.4).
@@ -701,7 +716,7 @@ def compose(
 
     async def startup() -> None:
         """До строки готовности: демо-библиотека, восстановление, история, `sbx`, опрос."""
-        nonlocal prune_task, orphan_task
+        nonlocal prune_task, orphan_task, daemon_task
         bridge.attach(asyncio.get_running_loop())
         await login.startup()
         if state.demo:
@@ -721,6 +736,9 @@ def compose(
             _remove_orphan_build_sandboxes(engine, pipeline.service)
         )
         await diagnostics.start()
+        # Автозапуск демона (FR-DIA-07): фоновая задача — проверка состояния и
+        # одна операция запуска; старт сервера её не ждёт.
+        daemon_task = asyncio.get_running_loop().create_task(daemon.autostart_once())
         for poller in pollers:
             poller.start()
 
@@ -730,6 +748,8 @@ def compose(
         await diagnostics.stop()
         for poller in pollers:
             await poller.stop()
+        if daemon_task is not None:
+            await _finish_task(daemon_task)
         if orphan_task is not None:
             await _finish_task(orphan_task)
         if prune_task is not None:
@@ -749,6 +769,7 @@ def compose(
         library_service=library,
         render=render,
         sbx_provider=status,
+        daemon_control=daemon,
         routers=_versioned_routers(
             engine,
             hub,

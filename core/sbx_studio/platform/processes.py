@@ -3,7 +3,9 @@
 Единственный модуль платформы, запускающий процессы (раздел 10.2, правило 4).
 Контракт import-linter: внутри проекта импортирует только sbx_studio.shared.
 Публичный интерфейс (по нему кодируют адаптер и обработчики операций):
-``ProcessRunner``, ``ProcessHandle``, ``ProcessResult``, ``CommandEvent``.
+``ProcessRunner``, ``ProcessHandle``, ``ProcessResult``, ``CommandEvent``;
+``ProcessRunner.run_detached`` — запуск вне управления деревом ядра
+(демон `sbx`, T-3.6.1).
 
 Таймауты по классам команд (10.5.3): ``TIMEOUT_FAST_S`` — 10 с, ``TIMEOUT_NORMAL_S`` — 180 с,
 ``TIMEOUT_LONG_S`` — длительные команды без таймаута, но с отменой.
@@ -53,6 +55,15 @@ ADDED_ENV: dict[str, str] = {"SBX_NO_TELEMETRY": "1", "NO_COLOR": "1"}
 TREE_KILL_TIMEOUT_S = 5.0
 #: Сколько ещё ждём исчезновения процесса по psutil после завершения.
 ORPHAN_CHECK_TIMEOUT_S = 3.0
+#: Запуск демона (`sbx daemon start --detach`): CLI завершается сам после подъёма
+#: (замер проекта: демон готов за 1,9-3,6 с); дольше этого не ждём.
+DETACHED_WAIT_S = 60.0
+
+# Флаги создания процесса демона на Windows: без консольного окна и с отрывом
+# от задания родителя (см. ProcessRunner.run_detached). getattr — на случай
+# сборки без этих констант в subprocess (не Windows).
+_WIN_NO_WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_WIN_BREAKAWAY_FLAG = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
 
 
 def build_child_env(env_extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -69,6 +80,53 @@ def build_child_env(env_extra: dict[str, str] | None = None) -> dict[str, str]:
         del env[key]
     env.update(ADDED_ENV)
     return env
+
+
+def _popen_detached(args: Sequence[str], env: dict[str, str]) -> subprocess.Popen[bytes]:
+    """Запускает процесс без привязки к жизненному циклу ядра (см. ``run_detached``).
+
+    stdin — канал без данных, как у обычных запусков: CLI не может запросить
+    подтверждение (CH-19). Объект задания не создаётся.
+    """
+    if sys.platform == "win32":
+        if _WIN_BREAKAWAY_FLAG:
+            try:
+                return subprocess.Popen(
+                    args,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    stdin=subprocess.PIPE,
+                    env=env,
+                    shell=False,
+                    creationflags=_WIN_NO_WINDOW_FLAGS | _WIN_BREAKAWAY_FLAG,
+                )
+            except OSError:
+                # Задание не разрешает отрыв: повтор без флага — лучшая защита.
+                logger.info("breakaway is not permitted by the enclosing job; retrying without")
+        return subprocess.Popen(
+            args,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.PIPE,
+            env=env,
+            shell=False,
+            creationflags=_WIN_NO_WINDOW_FLAGS,
+        )
+    return subprocess.Popen(
+        args,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        stdin=subprocess.PIPE,
+        env=env,
+        shell=False,
+        start_new_session=True,
+    )
+
+
+def _decode_output(raw: bytes) -> str:
+    """Декодирует собранный вывод: UTF-8 с заменой, концы строк как у насосов."""
+    text = raw.decode("utf-8", errors="replace")
+    return "\n".join(text.splitlines())
 
 
 def _process_create_time(pid: int) -> float | None:
@@ -200,6 +258,61 @@ class ProcessRunner:
             raw_stdout=raw_stdout,
         )
         return handle.wait()
+
+    def run_detached(
+        self,
+        args: Sequence[str],
+        *,
+        env_extra: dict[str, str] | None = None,
+        timeout: float = DETACHED_WAIT_S,
+    ) -> ProcessResult:
+        """Запускает процесс вне управления деревом ядра и дожидается его выхода.
+
+        Для ``sbx daemon start --detach`` (T-3.6.1): поднятый демон обязан
+        пережить отмену операции и остановку приложения, поэтому такой процесс
+        не получает объект задания (TD-03) и не попадает в отмену клиента.
+        На Windows он создаётся с ``CREATE_BREAKAWAY_FROM_JOB``: если само ядро
+        живёт в чужом задании (оболочка, среда), демон не унаследует его флаг
+        «завершать при закрытии». Задание может не разрешать отрыв — тогда
+        запуск повторяется без флага (защита остаётся по возможности). На
+        других системах процесс уходит в новую сессию. По истечении ``timeout``
+        завершается только сам процесс — дерево не трогается, чтобы не убить
+        уже поднятый демон.
+        """
+        hidden_args = list(self._scrubber.hide_args(args)) if self._scrubber else list(args)
+        env = build_child_env(env_extra)
+        started_at = time.monotonic()
+        logger.info("start detached: %s", hidden_args)
+        proc = _popen_detached(args, env)
+        try:
+            stdout_raw, stderr_raw = proc.communicate(input=b"", timeout=timeout)
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            # Только сам процесс (не дерево): ребёнок — поднятый демон — остаётся.
+            proc.kill()
+            stdout_raw, stderr_raw = proc.communicate()
+            timed_out = True
+            logger.warning(
+                "detached process %d timed out after %.0fs; killed without the tree",
+                proc.pid,
+                timeout,
+            )
+        duration_ms = round((time.monotonic() - started_at) * 1000)
+        result = ProcessResult(
+            exit_code=None if timed_out else proc.returncode,
+            stdout=self.hide_text(_decode_output(stdout_raw)),
+            stderr=self.hide_text(_decode_output(stderr_raw)),
+            duration_ms=duration_ms,
+            timed_out=timed_out,
+        )
+        logger.info(
+            "end detached: %s -> exit=%s duration_ms=%d timed_out=%s",
+            hidden_args,
+            result.exit_code,
+            duration_ms,
+            timed_out,
+        )
+        return result
 
     def start(
         self,

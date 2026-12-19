@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from sbx_studio.api.security import SecurityPolicy
-from sbx_studio.api.system import SbxInfoProvider
+from sbx_studio.api.system import DaemonControl, SbxInfoProvider
 from sbx_studio.app.auth import AuthService
 from sbx_studio.app.config import AppConfig
 from sbx_studio.ops.models import EventEnvelope
@@ -66,6 +66,8 @@ class AppState:
         self.bus: EventBusLike | None = None
         self.library_service: Any | None = None
         self.sbx_provider: SbxInfoProvider | None = None
+        # Управление демоном `sbx` (T-3.6.1); до интеграции — None.
+        self.daemon_control: DaemonControl | None = None
         if webui_dir is None:
             from sbx_studio import webui as webui_package
 

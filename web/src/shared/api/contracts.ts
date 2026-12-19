@@ -191,10 +191,10 @@ export interface DaemonLogEventData {
   lines: DaemonLogLine[]
 }
 
-/** Настройки приложения (5.4); имена полей — camelCase */
+/** Настройки приложения (5.4); имена полей — camelCase. */
 export type Settings = components['schemas']['Settings']
 
-/** Частичное обновление настроек: заданные поля применяются, прочие остаются */
+/** Частичное обновление настроек: заданные поля применяются, прочие остаются. */
 export type SettingsPatch = components['schemas']['SettingsPatch']
 
 /** Библиотека образов в списке настроек */

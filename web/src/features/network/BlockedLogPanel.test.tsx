@@ -89,6 +89,7 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     logging: { level: 'info', retentionDays: 30, maxOperations: 200 },
     hiddenHosts: [],
     advancedMode: false,
+    daemonAutoStart: true,
     demo: false,
     onboarding: {},
     ...overrides,

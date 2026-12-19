@@ -76,6 +76,11 @@
     "save": "Save",
     "invalid": "Port is a number from 0 to 65535"
   },
+  "daemon": {
+    "title": "sbx daemon",
+    "toggle": "Start the sbx daemon when the application starts",
+    "toggleHint": "At the core startup, if sbx is installed and the daemon does not respond, the application starts it — no terminal command needed"
+  },
   "shell": {
     "title": "Application",
     "autostart": "Start with the system",

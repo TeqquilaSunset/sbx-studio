@@ -114,6 +114,7 @@
     "daemon_down": {
       "title": "The sbx daemon is not responding",
       "description": "Start the sbx daemon or check the state again. Until it responds, sandboxes, network and the daemon log are unavailable.",
+      "start": "Start the daemon",
       "retry": "Check again",
       "openDoctor": "Open Doctor"
     },

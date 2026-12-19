@@ -214,6 +214,24 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
           const payload = event.data as { operation?: Operation }
           if (payload && typeof payload === 'object' && payload.operation) {
             applyOperation(queryClient, payload.operation)
+            // Операции с демоном (T-3.6.1) меняют здоровье и статус: после
+            // завершения «Доктор» и баннер окружения перечитываются, даже
+            // если действие запускали не с этого экрана
+            const operation = payload.operation
+            const status = operation.status
+            if (
+              operation.type.startsWith('system.daemon.') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['diagnostics'],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.status,
+              })
+            }
           }
           break
         }
