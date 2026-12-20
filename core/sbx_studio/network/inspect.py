@@ -54,7 +54,7 @@ INSPECT_NOT_FOUND_CODES = frozenset({RULE_NOT_FOUND_CODE})
 #: Метод по умолчанию для проверки ``http`` (справка CLI: --method, GET по умолчанию).
 DEFAULT_HTTP_METHOD = "GET"
 
-#: Порты по умолчанию для схем http(s); прочие схемы для проверки не годятся.
+#: Порты по умолчанию для схем http(s); прочим схемам нужен явный порт.
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 #: Цель-URL: ``схема://``; прочее — имя хоста, ``host:port`` или адрес.
