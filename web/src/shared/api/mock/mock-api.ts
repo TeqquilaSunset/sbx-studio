@@ -543,7 +543,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   let mockDaemonDown = daemonDownScenario
 
   const baseStatus: SystemStatus = {
-    version: '0.1.0',
+    version: '0.2.0',
     demo: true,
     pid: 4242,
     port: 52341,
