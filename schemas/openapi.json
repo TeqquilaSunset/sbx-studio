@@ -7335,6 +7335,188 @@
           }
         }
       }
+    },
+    "/api/v1/sandboxes/{name}/pty": {
+      "post": {
+        "tags": [
+          "pty"
+        ],
+        "summary": "Open Session",
+        "description": "Открыть сеанс (201) или подключиться к существующему того же вида (200).",
+        "operationId": "open_session_api_v1_sandboxes__name__pty_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PtyOpenBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PtySessionView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "pty"
+        ],
+        "summary": "List Sessions",
+        "description": "Сеансы песочницы — открытые и завершённые, не закрытые вручную.",
+        "operationId": "list_sessions_api_v1_sandboxes__name__pty_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PtySessionView"
+                  },
+                  "title": "Response List Sessions Api V1 Sandboxes  Name  Pty Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pty/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "pty"
+        ],
+        "summary": "Read Session",
+        "description": "Состояние сеанса; нет — 404 `pty.session_not_found`.",
+        "operationId": "read_session_api_v1_pty_sessions__session_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PtySessionView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pty"
+        ],
+        "summary": "Close Session",
+        "description": "Закрыть сеанс: Ctrl+C и закрытие без сирот; ответ — последнее состояние.",
+        "operationId": "close_session_api_v1_pty_sessions__session_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PtySessionView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13497,6 +13679,108 @@
         ],
         "title": "ProviderView",
         "description": "Провайдер библиотеки: описание, наличие ключа, модели и использование."
+      },
+      "PtyOpenBody": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "shell",
+              "opencode"
+            ],
+            "title": "Session",
+            "default": "agent"
+          },
+          "rows": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 2.0,
+            "title": "Rows",
+            "default": 30
+          },
+          "cols": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 2.0,
+            "title": "Cols",
+            "default": 100
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PtyOpenBody",
+        "description": "Тело POST /sandboxes/{name}/pty: вид сеанса и начальный размер терминала."
+      },
+      "PtySessionView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "shell",
+              "opencode"
+            ],
+            "title": "Session"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "exited"
+            ],
+            "title": "State"
+          },
+          "exitCode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exitcode"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "cols": {
+            "type": "integer",
+            "title": "Cols"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sandbox",
+          "session",
+          "state",
+          "rows",
+          "cols",
+          "command"
+        ],
+        "title": "PtySessionView",
+        "description": "Сеанс терминала: идентификатор, песочница, вид, состояние и размер."
       },
       "PublicationView": {
         "properties": {

@@ -64,6 +64,7 @@ from sbx_studio.app.paths import AppPaths
 from sbx_studio.app.pipeline_part import build_pipeline_part
 from sbx_studio.app.profiles_part import build_profiles_part
 from sbx_studio.app.providers_part import build_providers_part
+from sbx_studio.app.pty_part import build_pty_part
 from sbx_studio.app.render_ports import (
     BoundLibraryPort,
     HttpAssetFetcher,
@@ -592,6 +593,10 @@ def compose(
     # авторизация OAuth, подключение к песочнице, удаление, карточка.
     mcp = build_mcp_part(client, engine=engine)
 
+    # Часть «Псевдотерминал» (пакет 3.3, FR-SBX-08): сеансы терминала песочницы
+    # по идентификатору, вывод по WebSocket; на остановке сеансы закрываются.
+    pty = build_pty_part(client, publish=bridge.publish)
+
     # Часть «Тома» (пакет 3.7, FR-VOL-01…03): список, карточка и удаление.
     volumes = build_volumes_part(client)
 
@@ -819,6 +824,7 @@ def compose(
         nonlocal prune_task, orphan_task, daemon_task
         bridge.attach(asyncio.get_running_loop())
         await login.startup()
+        await pty.startup()
         if state.demo:
             # Копия демо-библиотеки и регистрация — до слежения за файлами (10.12).
             await asyncio.to_thread(_ensure_demo_library, state)
@@ -845,6 +851,7 @@ def compose(
     async def shutdown() -> None:
         """После закрытия сокета: вход, «Доктор», опрос, суточная задача, история, слежение."""
         await login.shutdown()
+        await pty.shutdown()
         await diagnostics.stop()
         for poller in pollers:
             await poller.stop()
@@ -906,6 +913,8 @@ def compose(
                 maintenance_router,
                 # --- пакет 3.6: место, скорость, журнал, архив ---
                 disk.router,
+                # --- пакет 3.3: встроенный терминал ---
+                pty.router,
             ),
         ),
         startup=startup,
