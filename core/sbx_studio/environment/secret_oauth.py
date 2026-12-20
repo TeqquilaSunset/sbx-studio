@@ -155,7 +155,7 @@ class DemoOauthSource:
         del on_output, on_exit
         raise SbxError(
             "sbx.demo_no_record",
-            {"args": set_service_oauth_args(service)},
+            {"args": list(set_service_oauth_args(service))},
             f"fake sbx: oauth for {service} is unavailable in demo",
         )
 
@@ -197,6 +197,10 @@ def run_service_oauth(
     try:
         session = source.open(service=service, on_output=on_output, on_exit=on_exit)
     except OauthCancelled:
+        raise
+    except SbxError:
+        # Кодированные ошибки CLI (например, демо-отказ sbx.demo_no_record)
+        # доходят до операции как есть — их коды знает интерфейс.
         raise
     except Exception as error:
         _logger.warning("oauth session failed to start: %s", type(error).__name__)

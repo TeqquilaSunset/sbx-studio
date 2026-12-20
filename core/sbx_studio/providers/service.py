@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any, cast
 
 from sbx_studio.library.models import Image, Provider
@@ -45,6 +46,28 @@ def provider_models(bound: Library) -> list[tuple[str, Provider]]:
             continue
         providers.append((summary.id, cast(Provider, document.model)))
     return providers
+
+
+def provider_env_index(library: LibraryService) -> Callable[[], dict[str, list[str]]]:
+    """Индекс «имя переменной ключа → провайдеры библиотеки» (FR-SEC-08).
+
+    Считается на каждый запрос: состав библиотеки меняется во время работы
+    ядра. Без текущей библиотеки (онбординг) индекс пуст.
+    """
+
+    def index() -> dict[str, list[str]]:
+        try:
+            bound = library.current()
+        except CodeError:
+            return {}
+        result: dict[str, list[str]] = {}
+        for name, model in provider_models(bound):
+            env = provider_secret_env(model)
+            if env:
+                result.setdefault(env, []).append(name)
+        return result
+
+    return index
 
 
 def parse_agent_config(text: str) -> tuple[str | None, bool]:
@@ -273,6 +296,7 @@ class ProviderService:
 __all__ = [
     "ProviderService",
     "parse_agent_config",
+    "provider_env_index",
     "provider_models",
     "provider_secret_env",
 ]

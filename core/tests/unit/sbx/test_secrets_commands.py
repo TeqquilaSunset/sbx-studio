@@ -15,11 +15,15 @@ from sbx_studio.sbx.commands.secrets import (
     CustomSecretSpec,
     RegistrySecretSpec,
     SecretsCommands,
+    ServiceSecretSpec,
     list_secrets_args,
     remove_registry_secret_args,
     remove_secret_args,
+    service_is_stored,
     set_custom_secret_args,
     set_registry_secret_args,
+    set_service_oauth_args,
+    set_service_secret_args,
     validate_registry_host,
 )
 from sbx_studio.sbx.fake import FakeSbx
@@ -189,6 +193,110 @@ def test_set_custom_args_without_optionals() -> None:
     ]
 
 
+def test_set_custom_args_with_sources_keeps_value_stdin_last() -> None:
+    spec = CustomSecretSpec(
+        hosts=("api.example.com",),
+        env="API_KEY",
+        command="gh auth token",
+    )
+    args = set_custom_secret_args(spec)
+    assert args[-3:] == ["--command", "gh auth token", "--value-stdin"]
+    assert args[-1] == "--value-stdin"
+
+    ref_spec = CustomSecretSpec(
+        hosts=("api.example.com",),
+        env="API_KEY",
+        ref="op://Private/Anthropic/api-key",
+        refresh="55m",
+    )
+    ref_args = set_custom_secret_args(ref_spec)
+    assert ref_args[-5:] == [
+        "--ref",
+        "op://Private/Anthropic/api-key",
+        "--refresh",
+        "55m",
+        "--value-stdin",
+    ]
+
+
+def _service_spec(**overrides: Any) -> ServiceSecretSpec:
+    values: dict[str, Any] = {"service": "anthropic"}
+    values.update(overrides)
+    return ServiceSecretSpec(**values)
+
+
+def test_set_service_args_plain_value_has_no_stdin_flag() -> None:
+    # Значение сервисного ключа идёт стандартным вводом без флага (справка CLI).
+    assert set_service_secret_args(_service_spec()) == ["secret", "set", "anthropic"]
+
+
+def test_set_service_args_scope_force_and_sources() -> None:
+    assert set_service_secret_args(_service_spec(sandbox="demo")) == [
+        "secret",
+        "set",
+        "anthropic",
+        "--sandbox",
+        "demo",
+    ]
+    assert set_service_secret_args(_service_spec(force=True)) == [
+        "secret",
+        "set",
+        "anthropic",
+        "--force",
+    ]
+    args = set_service_secret_args(
+        _service_spec(
+            force=True,
+            command="gh auth token",
+            ref="arn:aws:secretsmanager:us-west-2:123456789012:secret:key",
+            refresh="on-demand",
+        )
+    )
+    assert args == [
+        "secret",
+        "set",
+        "anthropic",
+        "--force",
+        "--command",
+        "gh auth token",
+        "--ref",
+        "arn:aws:secretsmanager:us-west-2:123456789012:secret:key",
+        "--refresh",
+        "on-demand",
+    ]
+    assert "--token" not in args
+    assert "--value-stdin" not in args
+    assert "--oauth" not in args
+
+
+def test_set_service_oauth_args_only_openai() -> None:
+    assert set_service_oauth_args("openai") == ["secret", "set", "openai", "--oauth"]
+
+
+def _service_listing() -> dict[str, Any]:
+    return {
+        "secrets": [
+            {"scope": "global", "type": "service", "name": "anthropic", "secret": "(stored)"},
+            {"scope": "demo", "type": "service", "name": "github", "secret": "(stored)"},
+            {"scope": "global", "type": "registry", "name": "ghcr.io", "secret": "(stored)"},
+        ],
+        "custom_secrets": [],
+        "shadowed_services": [],
+        "env_only_count": 0,
+    }
+
+
+def test_service_is_stored_checks_type_scope_and_name() -> None:
+    from sbx_studio.sbx.parsers import parse_secrets
+
+    listing = parse_secrets(_service_listing())
+    assert service_is_stored(listing, "anthropic") is True
+    assert service_is_stored(listing, "github") is False  # только в области demo
+    assert service_is_stored(listing, "github", "demo") is True
+    assert service_is_stored(listing, "ghcr.io") is False  # type не service
+    assert service_is_stored(listing, "mistral") is False
+
+
 class Host(SecretsCommands):
     """Хост-заглушка примеси: записывает аргументы и stdin."""
 
@@ -282,6 +390,42 @@ def test_set_custom_secret_keeps_command_error() -> None:
         FailingHost(_listing()).set_custom_secret(_spec(), MARKER)
     assert caught.value.body.code == "sbx.command_failed"
     assert caught.value.exit_code == 1
+
+
+def test_set_service_secret_passes_value_only_via_stdin() -> None:
+    host = Host(_service_listing())
+    host.set_service_secret(_service_spec(sandbox="demo", force=True), MARKER)
+
+    assert len(host.run_calls) == 1
+    args, stdin, timeout = host.run_calls[0]
+    assert args == set_service_secret_args(_service_spec(sandbox="demo", force=True))
+    assert stdin == MARKER.encode("utf-8")
+    assert timeout == TIMEOUT_NORMAL_S
+    assert MARKER not in " ".join(args)
+    assert host.json_calls == []
+
+
+def test_set_service_secret_source_command_sends_no_stdin() -> None:
+    host = Host(_service_listing())
+    host.set_service_secret(_service_spec(command="gh auth token"), None)
+
+    args, stdin, _timeout = host.run_calls[0]
+    assert "--command" in args
+    assert stdin is None
+
+
+def test_set_service_secret_keeps_command_error() -> None:
+    class FailingHost(Host):
+        def _run(self, *args: Any, **kwargs: Any) -> ProcessResult:
+            del args, kwargs
+            return ProcessResult(exit_code=1, stdout="", stderr="error: denied", duration_ms=1)
+
+    with pytest.raises(SbxError) as caught:
+        FailingHost(_service_listing()).set_service_secret(_service_spec(), MARKER)
+    body = caught.value.body
+    assert body.code == "sbx.command_failed"
+    assert MARKER not in body.technical
+    assert MARKER not in str(body.params)
 
 
 def test_set_registry_secret_passes_value_only_via_stdin() -> None:
@@ -417,10 +561,25 @@ def test_fake_registry_commands_have_no_record_and_no_value() -> None:
     ]
 
 
+def test_fake_service_secret_has_no_record_and_no_value() -> None:
+    fake = FakeSbx(RecordStore(FIXTURES))
+
+    with pytest.raises(SbxError) as caught:
+        fake.set_service_secret(_service_spec(sandbox="demo", force=True), MARKER)
+
+    assert caught.value.body.code == "sbx.demo_no_record"
+    args = caught.value.body.params["args"]
+    assert isinstance(args, list)
+    assert args == set_service_secret_args(_service_spec(sandbox="demo", force=True))
+    assert MARKER not in " ".join(str(item) for item in args)
+    assert MARKER not in caught.value.body.technical
+
+
 def test_client_mixin_exposes_protocol_methods() -> None:
     for name in (
         "list_secrets",
         "set_custom_secret",
+        "set_service_secret",
         "set_registry_secret",
         "remove_registry_secret",
     ):

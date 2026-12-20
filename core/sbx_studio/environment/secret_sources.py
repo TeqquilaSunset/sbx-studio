@@ -36,6 +36,7 @@ SOURCE_KINDS: tuple[str, ...] = ("value", "env", "command", "ref")
 
 SERVICE_UNKNOWN_CODE = "secret.service_unknown"
 SERVICE_EXISTS_CODE = "secret.service_exists"
+SERVICE_SET_FAILED_CODE = "secret.service_set_failed"
 OAUTH_UNSUPPORTED_CODE = "secret.oauth_unsupported"
 SOURCE_INVALID_CODE = "secret.source_invalid"
 SOURCE_UNAVAILABLE_CODE = "secret.source_unavailable"
@@ -118,7 +119,7 @@ def _invalid(source: str, field: str, technical: str) -> CodeError:
 def resolve_source(
     *,
     source: str,
-    value: str | None,
+    value: str | None = None,
     source_name: str | None = None,
     source_command: str | None = None,
     source_ref: str | None = None,
@@ -148,11 +149,11 @@ def resolve_source(
             )
         return ResolvedSecretSource(kind="env", value=environ[source_name])
     if source == "command":
-        if not source_command:
+        if not source_command or not source_command.strip():
             raise _invalid(source, "sourceCommand", "command source needs a command")
         return ResolvedSecretSource(kind="command", command=source_command)
     if source == "ref":
-        if not source_ref:
+        if not source_ref or not source_ref.strip():
             raise _invalid(source, "sourceRef", "ref source needs a reference")
         if source_refresh is not None and not source_refresh:
             raise _invalid(source, "sourceRefresh", "refresh policy must not be empty")
@@ -328,7 +329,7 @@ def apply_import_statuses(
     return tuple(result)
 
 
-def preview_import(content: str, listing: SecretsList) -> ImportPreview:
+def preview_import_file(content: str, listing: SecretsList) -> ImportPreview:
     """Предпросмотр без значений: разбор файла и статусы по текущему списку ключей."""
     entries = apply_import_statuses(parse_import_file(content), listing.custom_secrets)
     accepted = sum(1 for entry in entries if entry.status in ("new", "update"))
@@ -374,6 +375,7 @@ __all__ = [
     "OAUTH_TITLE_CODE",
     "OAUTH_UNSUPPORTED_CODE",
     "SERVICE_EXISTS_CODE",
+    "SERVICE_SET_FAILED_CODE",
     "SERVICE_UNKNOWN_CODE",
     "SET_SERVICE_TITLE_CODE",
     "SOURCE_CONFLICT_CODES",
@@ -391,7 +393,7 @@ __all__ = [
     "check_import_size",
     "env_candidates",
     "parse_import_file",
-    "preview_import",
+    "preview_import_file",
     "require_import_entries",
     "resolve_source",
 ]
