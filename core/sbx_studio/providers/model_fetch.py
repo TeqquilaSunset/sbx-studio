@@ -28,7 +28,6 @@ from sbx_studio.environment.key_check import (
 )
 from sbx_studio.providers.models import FetchedProviderModel, ProviderModelsFetched
 from sbx_studio.sbx.commands.sandboxes import PROBE_EXIT_NO_CURL, PROBE_EXIT_NO_ENV
-from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
@@ -138,19 +137,22 @@ def fetch_provider_models(
     find_provider: Callable[[str], tuple[object, Provider]],
     name: str,
     sandbox: str,
+    demo: bool = False,
 ) -> ProviderModelsFetched:
     """Список моделей провайдера: запрос ``curl`` из работающей песочницы.
 
     Блокирующая функция: маршрут вызывает её через ``asyncio.to_thread``.
-    Ошибки — коды ``models.*`` (409), ``sandbox.not_found``/``provider.not_found``
+    Ошибки — коды ``models.*`` (409), ``sandbox.not_found``/`provider.not_found`
     (404) и ``system.no_sbx`` (503); переменной ключа в песочнице нет (выход 3) —
     ``models.request_failed`` с ``httpCode: 0`` (запрос не выполнялся).
+    ``demo`` — демо-режим ядра (флаг из композиции, 10.12): без CLI, модели
+    документа провайдера плюс демо-модели.
     """
     _bound, provider = find_provider(name)
     _ensure_sandbox_running(client, sandbox)
     url = models_endpoint(provider.endpoint)
     env, header = provider_key_auth(provider)
-    if isinstance(client, FakeSbx):
+    if demo:
         return _demo_models(provider, url)
     probe = client.sandbox_key_probe(sandbox, url=url, header=header, env=env, with_body=True)
     if probe.exit_code == PROBE_EXIT_NO_CURL:

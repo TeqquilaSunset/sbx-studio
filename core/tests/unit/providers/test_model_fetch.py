@@ -220,6 +220,7 @@ def test_fetch_models_demo_answers_from_document(tmp_path: Path) -> None:
         engine=engine,
         library=library,
         client=cast(SbxApi, demo_client),
+        demo=True,
     )
 
     fetched = service.fetch_models("corp", "demo-tls")

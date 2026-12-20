@@ -76,7 +76,7 @@ class StubClient:
 class Harness:
     """Приложение с роутером провайдеров на временном каталоге."""
 
-    def __init__(self, tmp_path: Path, *, client: SbxApi | None) -> None:
+    def __init__(self, tmp_path: Path, *, client: SbxApi | None, demo: bool = False) -> None:
         self.data_dir = tmp_path / "data"
         self.data_dir.mkdir(parents=True)
         self.settings = SettingsStore(self.data_dir / "settings.json")
@@ -89,7 +89,9 @@ class Harness:
             SecretScrubber(),
             cancel_grace=1.0,
         )
-        self.service = ProviderService(engine=self.engine, library=self.library, client=client)
+        self.service = ProviderService(
+            engine=self.engine, library=self.library, client=client, demo=demo
+        )
         app = FastAPI()
         install_error_handlers(app)
         app.include_router(build_providers_router(self.service), prefix=PREFIX)
@@ -220,7 +222,7 @@ def test_models_fetch_without_client_503(tmp_path: Path) -> None:
 
 def test_models_fetch_demo_answers_from_document(tmp_path: Path) -> None:
     """Демо: модели документа плюс demo-model-a/b, existing — документ, format openai."""
-    with Harness(tmp_path, client=cast(SbxApi, FakeSbx(RecordStore(FIXTURES)))) as h:
+    with Harness(tmp_path, client=cast(SbxApi, FakeSbx(RecordStore(FIXTURES))), demo=True) as h:
         h.write_provider("corp")
 
         response = h.client.post(

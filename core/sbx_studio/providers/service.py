@@ -138,10 +138,14 @@ class ProviderService:
         engine: OperationEngine,
         library: LibraryService,
         client: SbxApi | None,
+        *,
+        demo: bool = False,
     ) -> None:
         self._engine = engine
         self._library = library
         self._client = client
+        # Демо-режим ядра (10.12): чтение моделей отвечает без CLI.
+        self._demo = demo
 
     @property
     def engine(self) -> OperationEngine:
@@ -286,6 +290,7 @@ class ProviderService:
             find_provider=self.find_provider,
             name=name,
             sandbox=sandbox,
+            demo=self._demo,
         )
 
     def submit_switch(self, sandbox: str, name: str | None) -> Operation:

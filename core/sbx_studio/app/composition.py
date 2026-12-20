@@ -601,7 +601,7 @@ def compose(
 
     # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
     # Собирается до мастера: шагу «Ключ модели» нужен список провайдеров (FR-ONB-09).
-    providers = build_providers_part(engine=engine, client=client, library=library)
+    providers = build_providers_part(engine=engine, client=client, library=library, demo=state.demo)
 
     # Часть «Мастер первого запуска» (FR-ONB-01..11): состояние, живые факты
     # шагов из кеша «Доктора», операции политики и телеметрии.
