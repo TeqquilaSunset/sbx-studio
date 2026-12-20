@@ -264,6 +264,8 @@
   "pty.unsupported_platform": "Pseudo-terminal is not available on this platform",
   "pty.path_too_long": "The path is longer than {{limit}} characters — the pseudo-terminal did not start",
   "pty.start_failed": "Failed to start the process in the pseudo-terminal ({{reason}})",
+  "pty.session_not_found": "Terminal session not found ({{id}}) — open it again",
+  "pty.session_limit": "Too many terminal sessions are open: at most {{limit}} at a time — end the extra ones",
   "network.hint.remove_existing": "Delete the existing opposite rule first, then add the new one",
   "pipeline.report_not_found": "Build report not found — build the image again",
   "pipeline.checks_failed": "Image checks failed: {{failed}} of {{total}}",
