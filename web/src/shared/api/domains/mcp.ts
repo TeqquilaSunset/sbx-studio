@@ -147,9 +147,12 @@ export function createHttpMcpApi({ client, unwrap }: McpHttpDeps): McpApi {
 }
 
 // ---------------------------------------------------------------------------
-// Режим-заглушка без ядра: три синтетические демо-регистрации (10.59).
-// В обычном демо чтения отдают их, меняющие действия — отказом
-// `sbx.demo_no_record`; редактируемая заглушка e2e меняет список в памяти.
+// Режим-заглушка без ядра: три синтетические демо-регистрации (10.59) —
+// те же, что у подделки ядра (`sbx/commands/mcp.py`), чтобы демо-режим
+// заглушки и ядра показывал одно и то же. В обычном демо чтения отдают их,
+// меняющие действия — отказом `sbx.demo_no_record` (ядро подаёт операцию,
+// и она завершается этим же кодом); редактируемая заглушка e2e меняет список
+// в памяти.
 // ---------------------------------------------------------------------------
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
@@ -170,7 +173,7 @@ const MOCK_SERVERS: readonly McpServerDetailView[] = [
     sandboxIdentityHeaders: false,
     sandbox: null,
     source: null,
-    description: 'Удалённый MCP-сервер с авторизацией OAuth',
+    description: 'Remote MCP endpoint with OAuth',
     local: false,
     oauthAuthorizationServer: null,
     clientId: null,
@@ -180,8 +183,9 @@ const MOCK_SERVERS: readonly McpServerDetailView[] = [
   {
     name: 'demo-fetch',
     transport: 'url',
-    endpoint: 'docker.io/mcp/fetch',
-    url: 'docker.io/mcp/fetch',
+    endpoint:
+      'https://registry.modelcontextprotocol.io/v0/servers/fetch-mcp/versions/latest',
+    url: 'https://registry.modelcontextprotocol.io/v0/servers/fetch-mcp/versions/latest',
     args: [],
     requiresOauth: false,
     authStatus: 'not_required',
@@ -191,8 +195,8 @@ const MOCK_SERVERS: readonly McpServerDetailView[] = [
     sandboxIdentityHeaders: false,
     sandbox: null,
     source: null,
-    description: 'MCP-сервер из реестра без авторизации',
-    local: true,
+    description: 'MCP registry server',
+    local: false,
     oauthAuthorizationServer: null,
     clientId: null,
     scopes: [],
@@ -207,13 +211,13 @@ const MOCK_SERVERS: readonly McpServerDetailView[] = [
     workingDir: null,
     requiresOauth: false,
     authStatus: 'not_required',
-    usable: true,
+    usable: null,
     nextStep: null,
     headers: [],
     sandboxIdentityHeaders: false,
     sandbox: null,
     source: null,
-    description: 'Локальный stdio-сервер файловой системы',
+    description: 'Local filesystem MCP server',
     local: false,
     oauthAuthorizationServer: null,
     clientId: null,
