@@ -266,3 +266,24 @@ describe('wireEvents — входящие разрешения (T-3.2.1)', () =>
     bridge.close()
   })
 })
+
+describe('wireEvents — встроенный терминал (T-3.3.3)', () => {
+  it('pty.changed инвалидирует список сеансов песочницы', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['pty', 'dotnet10'], [])
+    qc.setQueryData(['pty', 'other'], [])
+
+    connection.emit('pty.changed', undefined, {
+      sessionId: 'pty-1',
+      sandbox: 'dotnet10',
+      session: 'shell',
+      state: 'exited',
+    })
+
+    await waitFor(() => {
+      expect(qc.getQueryState(['pty', 'dotnet10'])?.isInvalidated).toBe(true)
+    })
+    expect(qc.getQueryState(['pty', 'other'])?.isInvalidated).toBe(false)
+    bridge.close()
+  })
+})
