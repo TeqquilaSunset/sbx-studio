@@ -304,15 +304,20 @@ async def test_submit_auth_already_running_and_released_after_cancel(tmp_path: P
     assert done_second.status is OperationStatus.SUCCEEDED
 
 
-async def test_submit_auth_demo_refusal_before_submit(tmp_path: Path) -> None:
+async def test_submit_auth_demo_refusal_fails_operation(tmp_path: Path) -> None:
+    # Демо-отказ — из источника сеанса внутри операции, а не до её подачи.
     stub = StubClient()
     service, _stub, engine = _service(tmp_path, stub, source=DemoMcpOauthSource())
-    with pytest.raises(CodeError) as caught:
-        await service.submit_auth(SERVER, ["read"], False)
-    assert caught.value.body.code == "sbx.demo_no_record"
-    assert caught.value.body.params["args"] == ["mcp", "auth", SERVER, "--scope", "read"]
+
+    op = await service.submit_auth(SERVER, ["read"], False)
+    done = await engine.wait_terminal(op.id, timeout=10.0)
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "sbx.demo_no_record"
+    assert done.error.params == {"args": ["mcp", "auth", SERVER, "--scope", "read"]}
+    assert done.steps[0].id == "start"
+    assert done.steps[0].status is StepStatus.FAILED
     assert stub.status_calls == []
-    assert engine.get("missing") is None
 
 
 async def test_submit_auth_timeout_fails_wait_step(tmp_path: Path) -> None:

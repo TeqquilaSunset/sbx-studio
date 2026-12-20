@@ -457,11 +457,13 @@ def test_fake_demo_servers_card_and_auth_status() -> None:
     assert [server["name"] for server in servers] == ["demo-remote", "demo-fetch", "demo-local"]
     assert servers[0]["requires_oauth"] is True
     assert servers[0]["auth_status"] == "unauthorized"
+    assert servers[0]["usable"] is False
     assert servers[0]["next_step"] == "sbx mcp auth demo-remote"
     assert servers[1]["requires_oauth"] is False
     assert servers[1]["auth_status"] == "not_required"
     assert servers[1]["usable"] is True
     assert servers[2]["transport"] == "command"
+    assert servers[2]["usable"] is None
     assert servers[2]["command"] == "npx"
     assert servers[2]["args"] == ["@modelcontextprotocol/server-filesystem"]
 

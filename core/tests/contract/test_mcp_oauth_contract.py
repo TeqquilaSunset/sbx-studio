@@ -20,7 +20,7 @@ from sbx_studio.mcp.service import McpControl, McpOAuthService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
-from sbx_studio.ops.models import OperationStatus
+from sbx_studio.ops.models import OperationStatus, StepStatus
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.scrubber import SecretScrubber
@@ -276,14 +276,22 @@ def test_start_auth_conflict_409_while_running(tmp_path: Path) -> None:
         assert h.wait(third.json()["id"]).status is OperationStatus.SUCCEEDED
 
 
-def test_start_auth_demo_refusal_503(tmp_path: Path) -> None:
+def test_start_auth_demo_refusal_fails_operation(tmp_path: Path) -> None:
+    # Демо-отказ — внутри операции (как у secret.oauth и остальных mcp.*):
+    # 202, операция завершается ошибкой на шаге start.
     with Harness(tmp_path, source=DemoMcpOauthSource()) as h:
         response = h.http.post(
             f"{PREFIX}/mcp/servers/{SERVER}/auth",
-            json={"scopes": [], "noScope": False},
+            json={"scopes": ["read"], "noScope": False},
         )
-        assert response.status_code == 503
-        assert response.json()["error"]["code"] == "sbx.demo_no_record"
+        assert response.status_code == 202
+        done = h.wait(response.json()["id"])
+        assert done.status is OperationStatus.FAILED
+        assert done.error is not None
+        assert done.error.code == "sbx.demo_no_record"
+        assert done.error.params == {"args": ["mcp", "auth", SERVER, "--scope", "read"]}
+        assert done.steps[0].id == "start"
+        assert done.steps[0].status is StepStatus.FAILED
 
 
 def test_remove_auth_returns_202_and_operation_succeeds(tmp_path: Path) -> None:

@@ -748,7 +748,8 @@ _DEMO_SERVERS: dict[str, dict[str, Any]] = {
         "working_dir": None,
         "requires_oauth": True,
         "auth_status": "unauthorized",
-        "usable": None,
+        # Без авторизации сервер недоступен сейчас — как и «следующий шаг».
+        "usable": False,
         "next_step": "sbx mcp auth demo-remote",
         "headers": [],
         "sandbox_identity_headers": False,

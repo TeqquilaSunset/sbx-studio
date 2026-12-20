@@ -1,13 +1,14 @@
-"""MCP-серверы: модели, коды и заглушки служб (FR-MCP-01…06; T-3.7.6, T-3.7.7).
+"""MCP-серверы: модели, коды и службы (FR-MCP-01…06; T-3.7.6, T-3.7.7).
 
 MCP-сервер — источник инструментов по протоколу MCP, подключаемый к песочнице
 через шлюз ``sbx``. Регистрация хранится на хосте (``sbx mcp add``), подключение
 к песочнице — ``sbx mcp load``/``unload``, авторизация OAuth — ``sbx mcp auth``.
 
 Форма JSON ``mcp ls --json``, ``mcp inspect --json`` и ``mcp auth status --json``
-живьём не записана: на машине разработки вход в Docker был утрачен к моменту
-пакета. Разбор ответов толерантный — по нескольким возможным именам полей; после
-входа записи снимаются и разбор сверяется (10.59).
+живьём не записана: на машине разработки серверы не зарегистрированы, а
+регистрация меняет состояние ``sbx``. Разбор ответов толерантный — по нескольким
+возможным именам полей; после появления тестовой регистрации записи снимаются
+и разбор сверяется (10.59).
 """
 
 from __future__ import annotations
@@ -15,13 +16,12 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Literal, Protocol, cast
 
-from pydantic import Field, JsonValue
+from pydantic import Field
 
-from sbx_studio.mcp.oauth import DemoMcpOauthSource, McpOauthSource
+from sbx_studio.mcp.oauth import McpOauthSource
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import Operation
 from sbx_studio.sbx.client import SbxApi
-from sbx_studio.sbx.commands.mcp_oauth import mcp_auth_args
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -365,7 +365,11 @@ class McpOAuthService:
         return auth_status_view(payload)
 
     async def submit_auth(self, name: str, scopes: list[str], no_scope: bool) -> Operation:
-        """Операция ``mcp.auth``: OAuth или переавторизация в псевдотерминале."""
+        """Операция ``mcp.auth``: OAuth или переавторизация в псевдотерминале.
+
+        Демо-отказ приходит из источника сеанса внутри операции — как у
+        ``secret.oauth`` и остальных действий ``mcp.*``.
+        """
         from sbx_studio.mcp.oauth_operations import require_registered_server, run_mcp_auth
 
         client = self.require_client()
@@ -378,13 +382,6 @@ class McpOAuthService:
                     params={"name": name},
                     technical=f"mcp authorization for {name} is already running",
                 )
-            )
-        if isinstance(self._oauth_source, DemoMcpOauthSource):
-            args = mcp_auth_args(name, scopes, no_scope)
-            raise SbxError(
-                "sbx.demo_no_record",
-                {"args": cast(JsonValue, list(args))},
-                f"fake sbx: mcp auth for {name} is unavailable in demo",
             )
         scope_list = list(scopes)
         self._active.add(name)
@@ -568,11 +565,6 @@ def _detail_view(data: dict[str, Any]) -> McpServerDetailView:
         scopes=_strings(data.get("scopes")),
         resource=_optional(data.get("resource")),
     )
-
-
-def _pending(task: str) -> CodeError:
-    """Заглушка скелета контракта: реализация приходит задачей пакета."""
-    return CodeError(ErrorBody(code="system.no_sbx", technical=f"{task} is not implemented yet"))
 
 
 __all__ = [
