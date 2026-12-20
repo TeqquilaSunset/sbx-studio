@@ -924,6 +924,20 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
             : { connected: false, id: null, name: null }
         case 'image':
           return { count: current ? 3 : 0 }
+        case 'key':
+          // Шаг «Ключ модели» (FR-ONB-09): у демо-провайдеров ключей нет
+          return {
+            providers: [
+              { name: 'demo-cloud', title: 'Демо-облако', keyPresent: false },
+              {
+                name: 'demo-local',
+                title: 'Демо-локальный',
+                keyPresent: false,
+              },
+            ],
+            total: 2,
+            withKey: 0,
+          }
         case 'profile':
           return {
             profiles: mockProfileCount,

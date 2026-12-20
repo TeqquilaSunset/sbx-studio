@@ -13,6 +13,7 @@ import {
   canAdvance,
   initialStepId,
   nextStepId,
+  readKeyData,
   readProfileData,
   readSbxData,
   readSshData,
@@ -78,12 +79,14 @@ describe('порядок шагов и nextStep', () => {
       'telemetry',
       'library',
       'image',
+      'key',
       'profile',
     ])
     expect(initialStepId(current)).toBe('login')
     expect(nextStepId(current, 'login')).toBe('ssh')
     expect(nextStepId(current, 'ssh')).toBe('policy')
-    expect(nextStepId(current, 'image')).toBe('profile')
+    expect(nextStepId(current, 'image')).toBe('key')
+    expect(nextStepId(current, 'key')).toBe('profile')
     expect(nextStepId(current, 'profile')).toBeNull()
   })
 
@@ -142,6 +145,37 @@ describe('порядок шагов и nextStep', () => {
     expect(canAdvance({ id: 'image', status: 'skipped', data: null })).toBe(
       true,
     )
+    // Шаг «Ключ модели» необязательный: «Далее» доступна всегда
+    expect(canAdvance({ id: 'key', status: 'pending', data: null })).toBe(true)
+    expect(
+      canAdvance({
+        id: 'key',
+        status: 'pending',
+        data: { providers: [], total: 0, withKey: 0 },
+      }),
+    ).toBe(true)
+    expect(readKeyData(null)).toEqual({ providers: [], total: 0, withKey: 0 })
+    expect(
+      readKeyData({
+        providers: [
+          { name: 'corp', title: 'Corp', keyPresent: true },
+          { name: 'local', title: 'Local', keyPresent: false },
+          { name: 'cloud', title: 'Cloud', keyPresent: null },
+          { name: 'broken' },
+        ],
+        total: 4,
+        withKey: 1,
+      }),
+    ).toEqual({
+      providers: [
+        { name: 'corp', title: 'Corp', keyPresent: true },
+        { name: 'local', title: 'Local', keyPresent: false },
+        { name: 'cloud', title: 'Cloud', keyPresent: null },
+        { name: 'broken', title: 'broken', keyPresent: null },
+      ],
+      total: 4,
+      withKey: 1,
+    })
     expect(
       canAdvance({
         id: 'profile',

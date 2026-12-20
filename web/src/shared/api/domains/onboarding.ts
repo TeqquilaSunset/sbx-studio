@@ -17,7 +17,7 @@ import type {
 } from '../contracts'
 import type { paths } from '../schema'
 
-/** Порядок шагов мастера (SC-23, FR-ONB-11) */
+/** Порядок шагов мастера (SC-23, FR-ONB-11); key — FR-ONB-09, T-3.8.7 */
 export const ONBOARDING_STEP_IDS = [
   'sbx',
   'install',
@@ -27,6 +27,7 @@ export const ONBOARDING_STEP_IDS = [
   'telemetry',
   'library',
   'image',
+  'key',
   'profile',
 ] as const
 
