@@ -56,12 +56,12 @@
 | `sbx policy check http` | Check HTTP access to a URL | «Что если»: адрес | 0.2 |
 | `sbx policy check network` | Check network access to a host | «Что если»: хост | 0.2 |
 | `sbx policy deny network` | Deny network access to specified hosts | Операция `policy.rule` (запрещающее правило) — `/network`, `/sandboxes/$name` | 0.1 |
-| `sbx policy init` | Initialize the global network policy | Мастер первого запуска — `/onboarding`, операция `policy.apply`; глобальная политика — `/network` | 0.1 |
+| `sbx policy init` | Initialize the global network policy | Мастер первого запуска — `/onboarding`, операция `policy.apply` (0.1); смена режима глобальной политики — `/network`, операция `policy.init` (0.2, 10.58) | 0.1 |
 | `sbx policy inspect` | Show policy or rule details | Подробности правила | 0.2 |
 | `sbx policy log` | Show sandbox policy logs | Журнал отсечённых обращений — `/network` | 0.1 |
 | `sbx policy ls` | List sandbox policies | Правила сети — `/network`, `/sandboxes/$name` | 0.1 |
 | `sbx policy profile ls` | List policy profiles | Профили управления: просмотр | 0.2 |
-| `sbx policy refresh` | Force an immediate policy refresh | Применить правила немедленно | 0.2 |
+| `sbx policy refresh` | Force an immediate policy refresh | Блок глобальной политики — `/network`: немедленное применение правил удалённого управления, операция `policy.refresh` (10.58); без машинного вывода (камень 107) | 0.2 |
 | `sbx policy reset` | Reset policies to defaults | Операция `policy.apply` — `/onboarding`, `/network` | 0.1 |
 | `sbx policy rm network` | Remove a network rule | Операция `policy.rule.remove` — `/network`, `/sandboxes/$name` | 0.1 |
 | `sbx reset` | Reset all sandboxes and clean up state | Операция `system.reset` — `/diagnostics` (блок «Обслуживание»), третий класс опасности (10.52) | 0.2 |
@@ -347,6 +347,9 @@
 | 94 | Источники `--ref` (1Password `op://…`, AWS Secrets Manager ARN) и `--command` при записи проверяются разрешителем CLI — команда может упасть, если `op`/`aws` CLI не установлен или не авторизован; `--no-verify` пропускает проверку | Приложение не скрывает отказ: сбой записи с источником доходит до операции `secret.set` как есть; `--no-verify` не используется — проверка при записи дешевле разбора необъяснённого сбоя при использовании (10.54) |
 | 95 | `sbx secret import` — только текстовый dry-run: печатает найденные переменные с обрывками значений, машинного флага (`--json`) нет, и сам импорт не управляем (не выбрать записи, не увидеть конфликты) | Обнаружение ключей в переменных окружения приложение делает само по таблице имён каталога сервисов (`GET /secrets/env-candidates`, значения не покидают память), предпросмотр и выбор записей — свои (`/secrets/import/preview`), запись — `secret set`/`secret set-custom` операцией `secret.import`; сама команда `sbx secret import` не запускается (FR-SEC-08, 10.54) |
 | 96 | `--oauth` у `sbx secret set` по справке работает только для `openai` и только в глобальной области; остальным сервисам и областям CLI откажет | Подача OAuth проверяет каталог (`secret.oauth_unsupported`, 400), команда запускается только `sbx secret set openai --oauth` в псевдотерминале; ключ после входа сверяется списком в глобальной области (10.54) |
+| 105 | `sbx policy init` — «одноразовая» настройка: поверх уже инициализированной политики команда завершается ошибкой «already initialized; reset it first» (камень 61); сменить режим, не трогая правила, CLI не даёт | Приложение меняет режим только через сброс: операция `policy.init` всегда идёт через `sbx policy reset --force`, инициализация — сразу после готовности демона (10.58); в демо-режиме смена режима недоступна |
+| 106 | `sbx policy reset --force` удаляет локальные правила песочниц и перезапускает демона немедленно — работающие песочницы останавливаются (камень 61; подтверждение снимается флагом) | Операция `policy.init` заранее показывает живые факты (число изменяемых правил и работающих песочниц) и после сброса ждёт готовности демона до 60 с (`network.daemon_not_ready`); подтверждение и предупреждения — на стороне интерфейса (10.58) |
+| 107 | У `sbx policy refresh` нет машинного вывода (`--format`/`--json` в справке нет), а применённые правила действуют только на новые соединения: соединения, открытые при прежней политике, остаются, даже если новая политика их запрещает (справка 0.57.0) | Итог применения — по коду выхода, проверка — `policy ls --json` отвечает (шаг `verify` операции `policy.refresh`); в журнал операции пишется текст команды; демо-режим отвечает `sbx.demo_no_record` (10.58) |
 
 ## 7.6 Выявление возможностей и деградация
 
