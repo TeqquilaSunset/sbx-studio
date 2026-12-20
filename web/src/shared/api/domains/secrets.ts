@@ -1,11 +1,13 @@
-// Домен ключей (пакет 2.7, FR-SEC-01/02/04): список, создание/обновление
-// пользовательского ключа и удаление. Один интерфейс — две реализации: HTTP
-// поверх типизированного клиента ядра и режим-заглушка по записи secret-ls.json.
+// Домен ключей (пакет 2.7, FR-SEC-01/02/04; пакет 3.8, FR-SEC-05): список,
+// создание/обновление пользовательского ключа, удаление и проверка ключа
+// запросом из песочницы. Один интерфейс — две реализации: HTTP поверх
+// типизированного клиента ядра и режим-заглушка по записи secret-ls.json.
 
 import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
 import type {
+  KeyCheckBody,
   Operation,
   SecretRemoveRequest,
   SecretSetInput,
@@ -19,6 +21,7 @@ import {
 
 export type {
   CustomSecretView,
+  KeyCheckBody,
   Operation,
   SecretRemoveRequest,
   SecretSetInput,
@@ -37,6 +40,12 @@ export interface SecretsApi {
   setSecret(request: SecretSetInput, value: string): Promise<Operation>
   /** Удалить пользовательский ключ операцией `secret.remove` (FR-SEC-04) */
   removeSecret(request: SecretRemoveRequest): Promise<Operation>
+  /**
+   * Проверка ключа запросом из работающей песочницы (FR-SEC-05, T-3.8.1):
+   * операция `secret.check` с шагами check → request → verdict; вердикт —
+   * данные шага `verdict`, а не ошибка. В теле — ровно одно поле.
+   */
+  checkKey(sandbox: string, body: KeyCheckBody): Promise<Operation>
 }
 
 export interface SecretsHttpDeps {
@@ -78,6 +87,15 @@ export function createHttpSecretsApi({
     removeSecret(request) {
       return unwrap<Operation>(() =>
         client.POST('/api/v1/secrets/remove', { body: request }),
+      )
+    },
+
+    checkKey(sandbox, body) {
+      return unwrap<Operation>(() =>
+        client.POST('/api/v1/sandboxes/{sandbox}/key-check', {
+          params: { path: { sandbox } },
+          body,
+        }),
       )
     },
   }
@@ -144,6 +162,19 @@ export interface MockSecretsOptions {
 
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 const MOCK_CUSTOM_MASK = '••••••••'
+
+/**
+ * Синтетический вердикт демо-проверки по имени песочницы (контракт пакета 3.8):
+ * badkey — ключ неверен (401), closednet — сеть закрыта (403),
+ * nodns — имя не разрешается (000), остальные — ключ работает (200).
+ */
+function demoVerdictOf(sandbox: string): { verdict: string; httpCode: number } {
+  const name = sandbox.toLowerCase()
+  if (name.includes('badkey')) return { verdict: 'invalid', httpCode: 401 }
+  if (name.includes('closednet')) return { verdict: 'network', httpCode: 403 }
+  if (name.includes('nodns')) return { verdict: 'unresolved', httpCode: 0 }
+  return { verdict: 'ok', httpCode: 200 }
+}
 
 /** Домен ключей без ядра: запись secret-ls.json, действия в демо недоступны */
 export function createMockSecretsApi(
@@ -336,6 +367,53 @@ export function createMockSecretsApi(
             id: 'verify',
             title: 'step.secret.verify',
             detail: { removed: true },
+          },
+        ],
+      })
+    },
+
+    async checkKey(sandbox, body) {
+      if (noSbx) throw noSbxError()
+      // Ровно одно поле цели — иначе 400, как в контракте маршрута
+      const fields = [
+        ['provider', body.provider],
+        ['service', body.service],
+        ['env', body.env],
+      ].filter(([, value]) => typeof value === 'string' && value !== '')
+      if (fields.length === 0 || fields.length > 1) {
+        throw new ApiError(400, {
+          code:
+            fields.length === 0
+              ? 'secret.target_required'
+              : 'secret.target_ambiguous',
+          params: {},
+          technical: 'mock: key check takes exactly one target field',
+          details: [],
+          hints: [],
+          output: '',
+        })
+      }
+      const [field, rawName] = fields[0] as [string, string]
+      const kind = field === 'env' ? 'custom' : field
+      const target: Record<string, string> = { kind, name: rawName }
+      if (field === 'env') target.env = rawName
+      const { verdict, httpCode } = demoVerdictOf(sandbox)
+      return runOperation({
+        type: 'secret.check',
+        title: { code: 'op.secret.check', params: { target: rawName } },
+        object: rawName,
+        queueClass: `sandbox:${sandbox}`,
+        steps: [
+          { id: 'check', title: 'step.secret_check.check', detail: { target } },
+          {
+            id: 'request',
+            title: 'step.secret_check.request',
+            detail: { httpCode },
+          },
+          {
+            id: 'verdict',
+            title: 'step.secret_check.verdict',
+            detail: { verdict, httpCode },
           },
         ],
       })

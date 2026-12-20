@@ -76,6 +76,7 @@ describe('createMockSecretsApi', () => {
       () => secrets.listSecrets(),
       () => secrets.setSecret({ hosts: ['a.example.com'], env: 'A' }, VALUE),
       () => secrets.removeSecret({ env: 'A' }),
+      () => secrets.checkKey('demo', { env: 'A' }),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -85,6 +86,76 @@ describe('createMockSecretsApi', () => {
           error.body.code === 'system.no_sbx',
       )
     }
+  })
+
+  it('проверка ключа требует ровно одно поле цели', async () => {
+    const secrets = createMockSecretsApi()
+    await expect(secrets.checkKey('demo', {})).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 400 &&
+        error.body.code === 'secret.target_required',
+    )
+    await expect(
+      secrets.checkKey('demo', { provider: 'corp', env: 'API_KEY' }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 400 &&
+        error.body.code === 'secret.target_ambiguous',
+    )
+  })
+
+  it('демо-вердикт по имени песочницы: шаги и данные вердикта', async () => {
+    const secrets = createMockSecretsApi()
+    const cases: Array<{
+      sandbox: string
+      verdict: string
+      httpCode: number
+    }> = [
+      { sandbox: 'probe-badkey', verdict: 'invalid', httpCode: 401 },
+      { sandbox: 'probe-closednet', verdict: 'network', httpCode: 403 },
+      { sandbox: 'probe-nodns', verdict: 'unresolved', httpCode: 0 },
+      { sandbox: 'probe-fine', verdict: 'ok', httpCode: 200 },
+    ]
+    for (const item of cases) {
+      const operation = await secrets.checkKey(item.sandbox, {
+        env: 'API_KEY',
+      })
+      expect(operation.type).toBe('secret.check')
+      expect(operation.title).toEqual({
+        code: 'op.secret.check',
+        params: { target: 'API_KEY' },
+      })
+      expect(operation.steps?.map((step) => step.id)).toEqual([
+        'check',
+        'request',
+        'verdict',
+      ])
+      const checkDetail = (operation.steps?.[0]?.detail ?? {}) as {
+        target?: Record<string, string>
+      }
+      expect(checkDetail.target).toEqual({
+        kind: 'custom',
+        name: 'API_KEY',
+        env: 'API_KEY',
+      })
+      expect(operation.steps?.[1]?.detail).toEqual({
+        httpCode: item.httpCode,
+      })
+      expect(operation.steps?.[2]?.detail).toEqual({
+        verdict: item.verdict,
+        httpCode: item.httpCode,
+      })
+    }
+    // Цель-провайдер попадает в шаг check с видом provider
+    const providerCheck = await secrets.checkKey('probe-fine', {
+      provider: 'corp',
+    })
+    expect((providerCheck.steps?.[0]?.detail ?? {})['target']).toEqual({
+      kind: 'provider',
+      name: 'corp',
+    })
   })
 })
 
@@ -143,6 +214,10 @@ describe('createHttpSecretsApi', () => {
     expect(
       await secrets.removeSecret({ env: 'API_KEY', sandbox: 'demo' }),
     ).toEqual(OPERATION)
+    // Проверка ключа (FR-SEC-05): тело — ровно одно поле цели
+    expect(await secrets.checkKey('demo', { env: 'API_KEY' })).toEqual(
+      OPERATION,
+    )
 
     expect(calls).toEqual([
       {
@@ -165,6 +240,14 @@ describe('createHttpSecretsApi', () => {
         method: 'POST',
         path: '/api/v1/secrets/remove',
         init: { body: { env: 'API_KEY', sandbox: 'demo' } },
+      },
+      {
+        method: 'POST',
+        path: '/api/v1/sandboxes/{sandbox}/key-check',
+        init: {
+          params: { path: { sandbox: 'demo' } },
+          body: { env: 'API_KEY' },
+        },
       },
     ])
   })

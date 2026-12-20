@@ -13,6 +13,7 @@ import type {
   ErrorBody,
   Operation,
   ProviderModelView,
+  ProviderModelsFetched,
   ProviderSwitchRequest,
   ProviderView,
   SandboxProvider,
@@ -25,8 +26,10 @@ import type { paths } from '../schema'
 
 export type {
   DocumentEnvelope,
+  FetchedProviderModel,
   Operation,
   ProviderModelView,
+  ProviderModelsFetched,
   ProviderSwitchRequest,
   ProviderView,
   SandboxProvider,
@@ -48,6 +51,12 @@ export interface ProvidersApi {
   sandboxProvider(sandbox: string): Promise<SandboxProvider>
   /** Сменить провайдера песочницы; null - вернуть провайдера образа */
   switchProvider(sandbox: string, name: string | null): Promise<Operation>
+  /**
+   * Список моделей с сервера провайдера - запросом из работающей песочницы
+   * (FR-PRV-03, T-3.8.6). `existing` перечисляет уже записанные идентификаторы:
+   * загруженный список только предлагается к выбору, записи не затираются.
+   */
+  fetchModels(name: string, sandbox: string): Promise<ProviderModelsFetched>
 }
 
 export interface ProvidersHttpDeps {
@@ -114,6 +123,16 @@ export function createHttpProvidersApi({
           ...REQUEST_INIT,
           params: { path: { name: sandbox } },
           body,
+        }),
+      )
+    },
+
+    fetchModels(name, sandbox) {
+      return unwrap<ProviderModelsFetched>(() =>
+        client.POST('/api/v1/providers/{name}/models/fetch', {
+          ...REQUEST_INIT,
+          params: { path: { name } },
+          body: { sandbox },
         }),
       )
     },
@@ -659,6 +678,26 @@ export interface MockProvidersOptions {
   runOperation?: MockOperationRunner
 }
 
+/**
+ * Модели «с сервера» в заглушке (контракт пакета 3.8): модели из документа
+ * демо-провайдера плюс demo-model-a и demo-model-b; existing — записанные
+ * идентификаторы провайдера, формат всегда openai.
+ */
+function demoFetchedModels(record: MockProviderRecord): ProviderModelsFetched {
+  const existing = documentModels(record.document).map((model) => model.id)
+  const fetched = [
+    ...existing.map((id) => ({ id, ownedBy: null })),
+    { id: 'demo-model-a', ownedBy: null },
+    { id: 'demo-model-b', ownedBy: null },
+  ]
+  return {
+    models: fetched,
+    existing,
+    format: 'openai',
+    endpoint: stringField(record.document.endpoint),
+  }
+}
+
 /** Домен провайдеров без ядра: демо-список, изменения недоступны */
 export function createMockProvidersApi(
   options: MockProvidersOptions = {},
@@ -674,6 +713,17 @@ export function createMockProvidersApi(
   const imageProviderOf = (sandbox: string): string | null =>
     sandbox === 'demo-provider-cert' ? 'demo-cloud' : null
   const candidates = () => [...store.keys()].sort()
+
+  const fetchModels = async (
+    name: string,
+    sandbox: string,
+  ): Promise<ProviderModelsFetched> => {
+    void sandbox
+    if (noSbx) throw noSbxError()
+    const record = store.get(name)
+    if (!record) throw mockProviderNotFound(name)
+    return demoFetchedModels(record)
+  }
 
   if (!interactive) {
     return {
@@ -716,6 +766,8 @@ export function createMockProvidersApi(
         if (noSbx) throw noSbxError()
         throw demoNoRecordError()
       },
+
+      fetchModels,
     }
   }
 
@@ -983,5 +1035,7 @@ export function createMockProvidersApi(
         ]),
       })
     },
+
+    fetchModels,
   }
 }
