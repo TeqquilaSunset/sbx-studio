@@ -122,6 +122,13 @@ class _StubClient:
     def remove_skill(self, *args: Any, **kwargs: Any) -> Any:
         raise NotImplementedError
 
+    # Пакет 3.7 (T-3.7.7): авторизация OAuth MCP-серверов — часть протокола SbxApi.
+    def mcp_auth_status(self, name: str, *, on_output: Any = None) -> dict[str, Any] | None:
+        raise NotImplementedError
+
+    def mcp_auth_remove(self, name: str, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
     def list_volumes(self, sandbox: str | None = None, *, on_output: Any = None) -> list[Any]:
         raise NotImplementedError
 
