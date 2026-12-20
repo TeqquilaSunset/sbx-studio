@@ -11,7 +11,10 @@ import type { Operation } from '../contracts'
 import type { components, paths } from '../schema'
 
 export type PolicyModeBody = components['schemas']['PolicyModeBody']
-export type PolicyMode = PolicyModeBody['mode']
+// В схеме поле — строка без перечня (неизвестный режим отвергает ядро кодом 400,
+// а не стандартным 422); допустимые значения интерфейс знает сам — как ядро
+// (`POLICY_MODES` в `network/policy_mode.py`).
+export type PolicyMode = 'allow-all' | 'balanced' | 'deny-all'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
 export interface NetworkPolicyApi {
