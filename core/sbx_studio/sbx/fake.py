@@ -26,6 +26,7 @@ from sbx_studio.sbx.client import (
     policy_log_args,
     version_args,
 )
+from sbx_studio.sbx.commands.approvals import ApprovalsFake
 from sbx_studio.sbx.commands.build import BuildFake
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
 from sbx_studio.sbx.commands.maintenance_read import MaintenanceReadFake
@@ -79,6 +80,7 @@ class FakeSbx(
     SshFake,
     DiagnosticsFake,
     MaintenanceReadFake,
+    ApprovalsFake,  # --- пакет 3.2: два демо-запроса, ответ недоступен ---
     PoliciesFake,
     BuildFake,
     SandboxesFake,
@@ -98,7 +100,8 @@ class FakeSbx(
     команды ключей — примесью ``SecretsFake`` (список из записей), команды
     навыков — примесью ``SkillsFake`` (список из записи ``skills-ls.json``),
     команды томов — примесью ``VolumesFake`` (список из записи
-    ``volume-ls.json``).
+    ``volume-ls.json``), команды входящих разрешений — примесью
+    ``ApprovalsFake`` (два синтетических демо-запроса, ответ недоступен).
     """
 
     def __init__(

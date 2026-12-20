@@ -27,6 +27,7 @@ from sbx_studio.platform.processes import (
     ProcessRunner,
 )
 from sbx_studio.sbx.commands._results import stderr_only
+from sbx_studio.sbx.commands.approvals import ApprovalsApi, ApprovalsCommands
 from sbx_studio.sbx.commands.build import BuildApi, BuildCommands
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsApi, DiagnosticsCommands
 from sbx_studio.sbx.commands.maintenance_read import (
@@ -125,6 +126,7 @@ class SbxApi(
     MaintenanceReadApi,
     SetupApi,
     SshApi,
+    ApprovalsApi,  # --- пакет 3.2: входящие разрешения ---
     PoliciesApi,
     BuildApi,
     SandboxesApi,
@@ -146,7 +148,8 @@ class SbxApi(
     примесью ``SkillsApi`` (пакет 3.7, FR-SKL-01…05), команды постоянных
     томов — примесью ``VolumesApi`` (пакет 3.7, FR-VOL-01…03), команды
     обслуживания-чтения (место, очистка, журнал демона) — примесью
-    ``MaintenanceReadApi`` (пакет 3.6, T-3.6.2/3.6.4).
+    ``MaintenanceReadApi`` (пакет 3.6, T-3.6.2/3.6.4), команды входящих
+    разрешений — примесью ``ApprovalsApi`` (пакет 3.2, T-3.2.1).
     """
 
     def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
@@ -188,6 +191,7 @@ class SbxClient(
     SshCommands,
     DiagnosticsCommands,
     MaintenanceReadCommands,
+    ApprovalsCommands,  # --- пакет 3.2: входящие разрешения ---
     PoliciesCommands,
     BuildCommands,
     SandboxesCommands,
