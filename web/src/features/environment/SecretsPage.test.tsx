@@ -252,19 +252,21 @@ describe('SecretsPage', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Добавить ключ' }),
     )
-    const value = screen.getByLabelText('Значение')
+    // Поле значения ищем в форме добавления: у сервисного ключа своё поле «Значение»
+    const form = screen.getByRole('form', { name: 'Новый ключ' })
+    const value = within(form).getByLabelText('Значение')
     expect(value).toHaveAttribute('type', 'password')
     await user.type(
-      screen.getByLabelText('Хосты'),
+      within(form).getByLabelText('Хосты'),
       'api.example.com, *.example.org',
     )
-    await user.type(screen.getByLabelText('Имя переменной'), 'NEW_KEY')
-    await user.type(screen.getByLabelText('Заголовок'), 'X-Api-Key')
-    const placeholder = screen.getByLabelText('Заглушка')
+    await user.type(within(form).getByLabelText('Имя переменной'), 'NEW_KEY')
+    await user.type(within(form).getByLabelText('Заголовок'), 'X-Api-Key')
+    const placeholder = within(form).getByLabelText('Заглушка')
     await user.click(placeholder)
     await user.paste('{rand}')
     await user.type(value, MARKER)
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.click(within(form).getByRole('button', { name: 'Сохранить' }))
 
     await waitFor(() =>
       expect(setSecret).toHaveBeenCalledWith(
@@ -273,11 +275,12 @@ describe('SecretsPage', () => {
           env: 'NEW_KEY',
           headers: ['X-Api-Key'],
           placeholder: '{rand}',
+          source: 'value',
         },
         MARKER,
       ),
     )
-    expect(screen.getByLabelText('Значение')).toHaveValue('')
+    expect(within(form).getByLabelText('Значение')).toHaveValue('')
     expect(document.body.textContent ?? '').not.toContain(MARKER)
     expect(
       await screen.findByText(
@@ -341,18 +344,17 @@ describe('SecretsPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Ключи', level: 1 }),
     ).toBeInTheDocument()
-    expect(await screen.findByLabelText('Хосты')).toHaveValue(
+    const form = screen.getByRole('form', { name: 'Новый ключ' })
+    expect(within(form).getByLabelText('Хосты')).toHaveValue(
       'api.demo-cloud.test',
     )
-    expect(screen.getByLabelText('Имя переменной')).toHaveValue(
+    expect(within(form).getByLabelText('Имя переменной')).toHaveValue(
       'DEMO_CLOUD_API_KEY',
     )
-    expect(screen.getByLabelText('Заголовок')).toHaveValue('')
-    expect(screen.getByLabelText('Значение')).toHaveAttribute(
-      'type',
-      'password',
-    )
-    expect(screen.getByLabelText('Значение')).toHaveValue('')
+    expect(within(form).getByLabelText('Заголовок')).toHaveValue('')
+    const value = within(form).getByLabelText('Значение')
+    expect(value).toHaveAttribute('type', 'password')
+    expect(value).toHaveValue('')
   })
 
   it('в демо-режиме меняющие действия скрыты с пояснением', async () => {
@@ -361,13 +363,25 @@ describe('SecretsPage', () => {
     renderPage()
 
     expect(
-      await screen.findByText(/Демо-режим: добавление и удаление ключей/),
+      await screen.findByText(/Демо-режим: запись ключей, импорт и OAuth/),
     ).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Добавить ключ' }),
     ).not.toBeInTheDocument()
     expect(
+      screen.queryByRole('button', { name: 'Пакетная настройка из файла…' }),
+    ).not.toBeInTheDocument()
+    expect(
       screen.queryByRole('button', { name: 'Удалить' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Записать ключ' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Войти по OAuth' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Импортировать выбранные' }),
     ).not.toBeInTheDocument()
   })
 })
