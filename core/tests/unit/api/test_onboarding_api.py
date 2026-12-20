@@ -57,6 +57,7 @@ def test_get_onboarding_default_contract(client: TestClient) -> None:
         "telemetry",
         "library",
         "image",
+        "key",
         "profile",
     ]
     by_id = {step["id"]: step for step in body["steps"]}
@@ -75,6 +76,7 @@ def test_get_onboarding_default_contract(client: TestClient) -> None:
     assert by_id["telemetry"]["data"] == {"disabled": True}
     assert by_id["library"]["data"]["connected"] is False
     assert by_id["image"]["data"] == {"count": 0}
+    assert by_id["key"]["data"] == {"providers": [], "total": 0, "withKey": 0}
     assert by_id["profile"]["data"] == {"profiles": 0, "images": 0}
 
 
@@ -221,6 +223,37 @@ def test_onboarding_ssh_step_is_updated_like_other_steps(client: TestClient) -> 
     body = skipped.json()
     assert body["state"]["steps"]["ssh"]["status"] == "skipped"
     assert body["nextStep"] == "policy"
+
+
+def test_onboarding_key_step_is_done_and_skipped_like_other_steps(client: TestClient) -> None:
+    # Шаг `key` необязательный (FR-ONB-09): статус ставится общим маршрутом.
+    for step_id in ("sbx", "install", "login", "ssh", "policy", "telemetry", "library", "image"):
+        done = client.post(
+            f"/api/v1/onboarding/steps/{step_id}",
+            json={"status": "done"},
+            headers=POST_HEADERS,
+        )
+        assert done.status_code == 200, step_id
+    marked = client.post(
+        "/api/v1/onboarding/steps/key",
+        json={"status": "done"},
+        headers=POST_HEADERS,
+    )
+    assert marked.status_code == 200
+    body = marked.json()
+    assert body["state"]["steps"]["key"]["status"] == "done"
+    assert body["state"]["steps"]["key"]["at"] is not None
+    assert body["nextStep"] == "profile"
+
+    reset = client.post(
+        "/api/v1/onboarding/steps/key",
+        json={"status": "skipped"},
+        headers=POST_HEADERS,
+    )
+    assert reset.status_code == 200
+    body = reset.json()
+    assert body["state"]["steps"]["key"]["status"] == "skipped"
+    assert body["nextStep"] == "profile"
 
 
 def test_onboarding_state_persists_across_store_restart(

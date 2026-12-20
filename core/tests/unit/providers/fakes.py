@@ -20,6 +20,7 @@ from sbx_studio.sbx.models import (
     PolicyRule,
     PolicyRules,
     SandboxInfo,
+    SecretInfo,
     SecretsList,
     TemplateImage,
 )
@@ -65,6 +66,7 @@ def write_provider(
     name: str = "corp",
     *,
     env: str | None = "CORP_API_KEY",
+    host: str | None = None,
     groups: tuple[str, ...] = (),
     host_services: tuple[str, ...] = (),
     models: tuple[tuple[str, str | None, int | None, int | None], ...] = (
@@ -85,6 +87,8 @@ def write_provider(
         lines.append("local: true")
     if env is not None:
         lines += ["auth:", "  secret:", "    env: " + env]
+    elif host is not None:
+        lines += ["auth:", "  secret:", "    host: " + host]
     if groups or host_services:
         lines.append("network:")
         if groups:
@@ -142,6 +146,7 @@ class ProviderClient:
         self.templates: list[TemplateImage] = []
         self.config_text: dict[str, str | None] = {}
         self.secret_envs: set[str] = set()
+        self.service_secrets: list[SecretInfo] = []
         self.env_vars: dict[str, set[str]] = {}
         self.models_lines: list[str] = []
         self.rules: list[PolicyRule] = []
@@ -238,10 +243,11 @@ class ProviderClient:
         if self.list_secrets_error is not None:
             raise self.list_secrets_error
         return SecretsList(
+            secrets=[item.model_copy(deep=True) for item in self.service_secrets],
             custom_secrets=[
                 CustomSecretInfo(scope="global", env=env, value="(stored)")
                 for env in sorted(self.secret_envs)
-            ]
+            ],
         )
 
     def read_agent_config(self, sandbox: str, *, on_output: Any = None) -> str | None:

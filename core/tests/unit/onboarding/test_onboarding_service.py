@@ -17,13 +17,17 @@ from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.profiles.models import ProfileRequest
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
+from sbx_studio.providers.service import ProviderService
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
 from sbx_studio.sbx.models import (
+    CustomSecretInfo,
     DiagnoseCheck,
     DiagnoseReport,
     DiagnoseSummary,
+    SecretInfo,
+    SecretsList,
     ServerVersion,
     VersionInfo,
 )
@@ -81,6 +85,7 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
         "telemetry",
         "library",
         "image",
+        "key",
         "profile",
     ]
     assert by_id["sbx"].data == {
@@ -101,6 +106,7 @@ async def test_view_reports_live_facts_from_health_cache(tmp_path: Path) -> None
         "name": "Старт",
     }
     assert by_id["image"].data == {"count": 1}
+    assert by_id["key"].data == {"providers": [], "total": 0, "withKey": 0}
     assert by_id["profile"].data == {"profiles": 0, "images": 1}
 
 
@@ -139,6 +145,7 @@ async def test_view_without_library_and_without_client(tmp_path: Path) -> None:
     assert by_id["telemetry"].data == {"disabled": None}
     assert by_id["library"].data == {"connected": False, "id": None, "name": None}
     assert by_id["image"].data == {"count": 0}
+    assert by_id["key"].data == {"providers": [], "total": 0, "withKey": 0}
     assert by_id["profile"].data == {"profiles": 0, "images": 0}
 
 
@@ -173,6 +180,141 @@ async def test_profile_step_counts_profiles_and_images_and_can_be_skipped(
     skipped = service.set_step("profile", "skipped")
     assert skipped.steps["profile"].status == "skipped"
     assert skipped.steps["profile"].at is not None
+
+
+class _SecretsStub:
+    """Клиент ``sbx`` с подменённым ответом ``secret ls --json`` для шага `key`."""
+
+    def __init__(self, listing: SecretsList) -> None:
+        self.listing = listing
+
+    def list_secrets(self, sandbox: str | None = None, *, on_output: object = None) -> SecretsList:
+        del sandbox, on_output
+        return self.listing
+
+
+def _write_provider_doc(
+    library: LibraryService,
+    name: str,
+    *,
+    env: str | None = None,
+    host: str | None = None,
+) -> None:
+    """Документ провайдера с переменной ключа или хостом привязки."""
+    lines = [
+        "schema: 1",
+        f"title: {name}",
+        f"endpoint: https://{name}.example.test/v1",
+    ]
+    if env is not None:
+        lines += ["auth:", "  secret:", f"    env: {env}"]
+    elif host is not None:
+        lines += ["auth:", "  secret:", f"    host: {host}"]
+    path = library.current().root / "providers" / f"{name}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _key_health(library: LibraryService, tmp_path: Path) -> HealthService:
+    return HealthService(
+        HealthDeps(library=library, data_dir=tmp_path, disk_usage=lambda _p: (1, 0, 50))
+    )
+
+
+async def test_key_step_reports_provider_keys(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "starter", "Старт")
+    _write_provider_doc(library, "corp", env="CORP_API_KEY")
+    _write_provider_doc(library, "hosted", host="api.anthropic.com")
+    stub = _SecretsStub(
+        SecretsList(
+            secrets=[
+                SecretInfo(scope="global", type="service", name="anthropic", secret="(stored)")
+            ],
+            custom_secrets=[CustomSecretInfo(scope="global", env="CORP_API_KEY", value="(stored)")],
+        )
+    )
+    client = cast(SbxApi, stub)
+    service = OnboardingService(
+        settings=settings,
+        health=_key_health(library, tmp_path),
+        library=library,
+        client=client,
+        engine=_engine(tmp_path),
+        providers=ProviderService(engine=_engine(tmp_path), library=library, client=client),
+    )
+
+    view = await service.view()
+
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["key"].data == {
+        "providers": [
+            {"name": "corp", "title": "corp", "keyPresent": True},
+            {"name": "hosted", "title": "hosted", "keyPresent": True},
+        ],
+        "total": 2,
+        "withKey": 2,
+    }
+
+    # Ключей нет: переменная не записана, сервисный ключ снят — шаг это показывает.
+    stub.listing = SecretsList()
+    view = await service.view()
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["key"].data == {
+        "providers": [
+            {"name": "corp", "title": "corp", "keyPresent": False},
+            {"name": "hosted", "title": "hosted", "keyPresent": False},
+        ],
+        "total": 2,
+        "withKey": 0,
+    }
+
+
+async def test_key_step_without_client_reports_null_key_present(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "starter", "Старт")
+    _write_provider_doc(library, "corp", env="CORP_API_KEY")
+    service = OnboardingService(
+        settings=settings,
+        health=_key_health(library, tmp_path),
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+        providers=ProviderService(engine=_engine(tmp_path), library=library, client=None),
+    )
+
+    view = await service.view()
+
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["key"].data == {
+        "providers": [{"name": "corp", "title": "corp", "keyPresent": None}],
+        "total": 1,
+        "withKey": 0,
+    }
+
+
+async def test_key_step_without_current_library_is_empty(tmp_path: Path) -> None:
+    settings = SettingsStore(tmp_path / "settings.json")
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "starter", "Старт")
+    # Служба провайдеров смотрит в хранилище без текущей библиотеки: ошибка
+    # чтения не ломает view() — шаг показывает пустой список.
+    empty_library = LibraryService(SettingsStore(tmp_path / "empty-settings.json"))
+    service = OnboardingService(
+        settings=settings,
+        health=_key_health(library, tmp_path),
+        library=library,
+        client=None,
+        engine=_engine(tmp_path),
+        providers=ProviderService(engine=_engine(tmp_path), library=empty_library, client=None),
+    )
+
+    view = await service.view()
+
+    by_id = {step.id: step for step in view.steps}
+    assert by_id["key"].data == {"providers": [], "total": 0, "withKey": 0}
 
 
 def test_create_library_makes_it_current(tmp_path: Path) -> None:
