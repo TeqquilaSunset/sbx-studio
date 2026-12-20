@@ -507,6 +507,26 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
           }
           break
         }
+        case 'pty.changed': {
+          // --- пакет 3.3: встроенный терминал ---
+          // Ядро публикует открытие, завершение и закрытие сеанса:
+          // data = {sessionId, sandbox, session, state}; список сеансов
+          // песочницы перечитывается, даже если его смотрели не с этой вкладки
+          const payload = event.data as Partial<{ sandbox: string }> | null
+          if (
+            payload &&
+            typeof payload === 'object' &&
+            typeof payload.sandbox === 'string' &&
+            payload.sandbox !== ''
+          ) {
+            void queryClient.invalidateQueries({
+              queryKey: ['pty', payload.sandbox],
+            })
+          } else {
+            void queryClient.invalidateQueries({ queryKey: ['pty'] })
+          }
+          break
+        }
       }
     },
     onReset() {

@@ -264,6 +264,8 @@ export type { SbxSettingsApi } from './domains/sbx-settings'
 export type { SecretsApi } from './domains/secrets'
 export type { SkillsApi } from './domains/skills'
 export type { McpApi } from './domains/mcp'
+// --- пакет 3.3: встроенный терминал ---
+export type { PtyApi } from './domains/pty'
 export type { StoresApi } from './domains/stores'
 export type { VolumesApi } from './domains/volumes'
 export {

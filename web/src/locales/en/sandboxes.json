@@ -141,7 +141,7 @@
       "templateReading": "Reading the template…"
     },
     "terminal": {
-      "demo": "Demo mode: the terminal window does not open — there is no real sbx. The commands for the real mode are shown next to the buttons.",
+      "demo": "Demo mode: the terminal session is simulated — there is no real sbx. The commands for the real mode are shown below.",
       "agent": "Open agent session",
       "agentHint": "The agent from the sandbox spec; for app-created sandboxes with the shell agent this is a login shell.",
       "opencode": "Open OpenCode",
@@ -158,9 +158,22 @@
       "copyCommand": "Copy command",
       "commandCopied": "Command copied",
       "copyFailed": "Could not copy to the clipboard",
-      "openFailed": "Could not open the terminal window",
-      "openFailedHint": "Open a terminal yourself and run the command:",
-      "autoStop": "After you close the terminal the sandbox may stop: sbx stops it 30 seconds after the last session disconnects."
+      "openFailed": "Could not open the terminal session",
+      "openFailedHint": "Open an external window or run the command yourself:",
+      "autoStop": "After you close the terminal the sandbox may stop: sbx stops it 30 seconds after the last session disconnects.",
+      "connecting": "Connecting…",
+      "reconnecting": "Connection lost, reconnecting…",
+      "connectionLost": "Connection to the session was lost. Open the session again.",
+      "running": "running",
+      "exited": "exited (code {{code}})",
+      "exitedNoCode": "exited",
+      "ended": "Session ended",
+      "endSession": "End session",
+      "externalWindow": "External window",
+      "demoSession": "Demo session: commands help, ls, pwd, whoami, clear, exit",
+      "reopen": "Reopen",
+      "regionLabel": "Terminal: {{session}}",
+      "sessionBar": "Terminal session"
     },
     "files": {
       "loading": "Reading folder…",

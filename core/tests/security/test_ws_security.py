@@ -136,6 +136,40 @@ def test_websocket_without_cookie_is_denied(make_state: Callable[..., AppState])
     assert app.called is None
 
 
+def test_terminal_websocket_is_checked_like_events(
+    make_state: Callable[..., AppState],
+) -> None:
+    """Рукопожатие терминала `/pty/sessions/{id}` проходит те же проверки (10.60)."""
+    state = make_state()
+    token = _session_token(state)
+    path = "/api/v1/pty/sessions/pty-0123456789ab"
+
+    # Без cookie — отказ до принятия соединения, вывод сеанса недоступен
+    app = _StubApp()
+    capture, app = _deny(app, state.policy, state.auth, _scope(path))
+    assert capture.start is not None and capture.start["status"] == 401
+    assert json.loads(capture.body)["error"]["code"] == "auth.required"
+    assert app.called is None
+
+    # Чужой Origin даже с правильным cookie — отказ
+    app = _StubApp()
+    capture, app = _deny(
+        app,
+        state.policy,
+        state.auth,
+        _scope(
+            path,
+            extra_headers=[
+                ("Origin", "http://evil.example:80"),
+                ("Cookie", f"{SESSION_COOKIE}={token}"),
+            ],
+        ),
+    )
+    assert capture.start is not None and capture.start["status"] == 403
+    assert json.loads(capture.body)["error"]["code"] == "auth.origin_not_allowed"
+    assert app.called is None
+
+
 def test_websocket_foreign_host_is_denied(make_state: Callable[..., AppState]) -> None:
     state = make_state()
     app = _StubApp()

@@ -130,6 +130,39 @@ export type McpAuthBody = components['schemas']['McpAuthBody']
 /** Заголовок удалённого сервера: имя и шаблон значения — без значения секрета */
 export type McpHeaderView = components['schemas']['McpHeaderView']
 
+// ——— Псевдотерминал: сеансы терминала песочницы (FR-SBX-08, 10.60) ——
+
+/** Сеанс терминала: идентификатор, песочница, вид, состояние и размер */
+export type PtySessionView = components['schemas']['PtySessionView']
+
+/** Тело открытия сеанса: вид сеанса и начальный размер терминала */
+export type PtyOpenBody = components['schemas']['PtyOpenBody']
+
+/** Вид сеанса: агент, OpenCode или оболочка — как у внешнего окна терминала */
+export type PtySessionKind = NonNullable<PtyOpenBody['session']>
+
+/** Состояние сеанса: процесс работает или завершился (код — в `exitCode`) */
+export type PtyState = PtySessionView['state']
+
+/** Состояние соединения с сеансом */
+export type PtyConnectionState = 'connecting' | 'open' | 'closed'
+
+/** Наблюдатели соединения: готовность, вывод, завершение, состояние */
+export interface PtyAttachmentHandlers {
+  onReady: (view: PtySessionView) => void
+  onOutput: (data: string) => void
+  onExit: (code: number | null) => void
+  onStateChange: (state: PtyConnectionState) => void
+  onError?: (error: unknown) => void
+}
+
+/** Подключение к сеансу: ввод, размер терминала, закрытие */
+export interface PtyAttachment {
+  sendInput(data: string): void
+  resize(rows: number, cols: number): void
+  close(): void
+}
+
 // ——— Сеть: хосты образа, правила песочницы, журнал, политика (FR-NET) ——
 
 /** Хост разрешённой сети образа и его источник (GET /images/{id}/hosts) */
@@ -813,6 +846,7 @@ export type EventKind =
   | 'notify'
   | 'login'
   | 'daemon.log'
+  | 'pty.changed'
 
 export interface NotifyData {
   level: 'info' | 'warning' | 'error'

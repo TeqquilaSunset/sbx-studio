@@ -3078,6 +3078,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sandboxes/{name}/pty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sessions
+         * @description Сеансы песочницы — открытые и завершённые, не закрытые вручную.
+         */
+        get: operations["list_sessions_api_v1_sandboxes__name__pty_get"];
+        put?: never;
+        /**
+         * Open Session
+         * @description Открыть сеанс (201) или подключиться к существующему того же вида (200).
+         */
+        post: operations["open_session_api_v1_sandboxes__name__pty_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pty/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Session
+         * @description Состояние сеанса; нет — 404 `pty.session_not_found`.
+         */
+        get: operations["read_session_api_v1_pty_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Close Session
+         * @description Закрыть сеанс: Ctrl+C и закрытие без сирот; ответ — последнее состояние.
+         */
+        delete: operations["close_session_api_v1_pty_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5585,6 +5633,61 @@ export interface components {
             images?: string[];
             /** Certificates */
             certificates?: string[];
+        };
+        /**
+         * PtyOpenBody
+         * @description Тело POST /sandboxes/{name}/pty: вид сеанса и начальный размер терминала.
+         */
+        PtyOpenBody: {
+            /**
+             * Session
+             * @default agent
+             * @enum {string}
+             */
+            session: "agent" | "shell" | "opencode";
+            /**
+             * Rows
+             * @default 30
+             */
+            rows: number;
+            /**
+             * Cols
+             * @default 100
+             */
+            cols: number;
+        };
+        /**
+         * PtySessionView
+         * @description Сеанс терминала: идентификатор, песочница, вид, состояние и размер.
+         */
+        PtySessionView: {
+            /** Id */
+            id: string;
+            /** Sandbox */
+            sandbox: string;
+            /**
+             * Session
+             * @enum {string}
+             */
+            session: "agent" | "shell" | "opencode";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "exited";
+            /** Exitcode */
+            exitCode?: number | null;
+            /** Rows */
+            rows: number;
+            /** Cols */
+            cols: number;
+            /** Command */
+            command: string;
+            /**
+             * Demo
+             * @default false
+             */
+            demo: boolean;
         };
         /**
          * PublicationView
@@ -12892,6 +12995,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sessions_api_v1_sandboxes__name__pty_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PtySessionView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_session_api_v1_sandboxes__name__pty_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PtyOpenBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PtySessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_session_api_v1_pty_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PtySessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_session_api_v1_pty_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PtySessionView"];
                 };
             };
             /** @description Validation Error */
