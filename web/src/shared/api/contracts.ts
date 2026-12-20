@@ -107,6 +107,29 @@ export type SkillsAddBody = components['schemas']['SkillsAddBody']
 /** Тело POST /skills/update: имена навыков; пусто — все */
 export type SkillsUpdateBody = components['schemas']['SkillsUpdateBody']
 
+// ——— MCP-серверы (T-3.7.8, FR-MCP-01…06) ————————————————————————————
+
+/** MCP-сервер в списке (GET /mcp/servers) */
+export type McpServerView = components['schemas']['McpServerView']
+
+/** Карточка MCP-сервера (GET /mcp/servers/{name}) */
+export type McpServerDetailView = components['schemas']['McpServerDetailView']
+
+/** Тело POST /mcp/servers: регистрация по адресу или команде */
+export type McpServerBody = components['schemas']['McpServerBody']
+
+/** Тело POST /mcp/servers/{name}/load и /unload: к какой песочнице */
+export type McpSandboxBody = components['schemas']['McpSandboxBody']
+
+/** Состояние авторизации OAuth MCP-сервера (GET /mcp/servers/{name}/auth) */
+export type McpAuthStatusView = components['schemas']['McpAuthStatusView']
+
+/** Тело POST /mcp/servers/{name}/auth: области доступа и отказ от них */
+export type McpAuthBody = components['schemas']['McpAuthBody']
+
+/** Заголовок удалённого сервера: имя и шаблон значения — без значения секрета */
+export type McpHeaderView = components['schemas']['McpHeaderView']
+
 // ——— Сеть: хосты образа, правила песочницы, журнал, политика (FR-NET) ——
 
 /** Хост разрешённой сети образа и его источник (GET /images/{id}/hosts) */

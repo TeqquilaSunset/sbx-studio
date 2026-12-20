@@ -10,6 +10,7 @@ import enDiagnostics from '@/locales/en/diagnostics.json'
 import enDistribution from '@/locales/en/distribution.json'
 import enEnvironment from '@/locales/en/environment.json'
 import enLogin from '@/locales/en/login.json'
+import enMcp from '@/locales/en/mcp.json'
 import enOperations from '@/locales/en/operations.json'
 import enProviders from '@/locales/en/providers.json'
 import enRuns from '@/locales/en/runs.json'
@@ -24,6 +25,7 @@ import ruDiagnostics from '@/locales/ru/diagnostics.json'
 import ruDistribution from '@/locales/ru/distribution.json'
 import ruEnvironment from '@/locales/ru/environment.json'
 import ruLogin from '@/locales/ru/login.json'
+import ruMcp from '@/locales/ru/mcp.json'
 import ruOperations from '@/locales/ru/operations.json'
 import ruProviders from '@/locales/ru/providers.json'
 import ruRuns from '@/locales/ru/runs.json'
@@ -45,6 +47,7 @@ void i18n.addResourceBundle('ru', 'environment', ruEnvironment, true, true)
 void i18n.addResourceBundle('ru', 'certificates', ruCertificates, true, true)
 void i18n.addResourceBundle('ru', 'providers', ruProviders, true, true)
 void i18n.addResourceBundle('ru', 'skills', ruSkills, true, true)
+void i18n.addResourceBundle('ru', 'mcp', ruMcp, true, true)
 void i18n.addResourceBundle('ru', 'stores', ruStores, true, true)
 void i18n.addResourceBundle('ru', 'volumes', ruVolumes, true, true)
 void i18n.addResourceBundle('en', 'build', enBuild, true, true)
@@ -59,6 +62,7 @@ void i18n.addResourceBundle('en', 'environment', enEnvironment, true, true)
 void i18n.addResourceBundle('en', 'certificates', enCertificates, true, true)
 void i18n.addResourceBundle('en', 'providers', enProviders, true, true)
 void i18n.addResourceBundle('en', 'skills', enSkills, true, true)
+void i18n.addResourceBundle('en', 'mcp', enMcp, true, true)
 void i18n.addResourceBundle('en', 'stores', enStores, true, true)
 void i18n.addResourceBundle('en', 'volumes', enVolumes, true, true)
 

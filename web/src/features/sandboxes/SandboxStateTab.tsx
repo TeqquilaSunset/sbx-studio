@@ -1,16 +1,25 @@
 // Вкладка «Состояние» карточки песочницы (FR-SBX-06): все сведения песочницы
 // из `sbx inspect` — идентификатор, версии, ресурсы, папки, сеть, MCP.
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import type { SandboxInfo } from '@/shared/api/domains/sandboxes'
+import { useSystemStatus } from '@/shared/api/queries'
+import { toErrorBody } from '@/features/mcp/mcp-model'
+import { SandboxMcpConnectDialog } from '@/features/mcp/SandboxMcpConnectDialog'
+import { useUnloadMcpServer } from '@/features/mcp/use-mcp'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { OperationSummary } from '@/features/operations/OperationSummary'
 import { formatDateTime, formatNumber } from '@/shared/lib/format'
+import { Button } from '@/shared/ui/button'
 import { KeyValueList, type KeyValueItem } from '@/shared/ui/key-value'
 import { StatusBadge } from '@/shared/ui/status-badge'
 
 import { memoryDisplay } from './model'
 import { SandboxVolumes } from './SandboxVolumes'
+import { useSandboxOperation } from './use-sandboxes-actions'
 
 export interface SandboxStateTabProps {
   /** Карточка песочницы — источник всех сведений вкладки */
@@ -34,9 +43,26 @@ function mountLines(lines: readonly string[]): ReactNode {
 }
 
 export function SandboxStateTab({ info }: SandboxStateTabProps) {
-  const { t, i18n } = useTranslation('sandboxes')
+  const { t, i18n } = useTranslation(['sandboxes', 'mcp'])
   const lang = i18n.language
   const running = info.state === 'running'
+  const demo = useSystemStatus().data?.demo === true
+  const [connectOpen, setConnectOpen] = useState(false)
+  const [operation, setOperation] = useState<Operation | null>(null)
+  const [unloadError, setUnloadError] = useState<ErrorBody | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const unloadMutation = useUnloadMcpServer()
+
+  const tracked = useSandboxOperation(operation, (done) => {
+    if (done.status !== 'succeeded' || done.type !== 'mcp.unload') return
+    const params = done.title.params ?? {}
+    const serverName = String(params.name ?? '')
+    setNotice(
+      t('mcp:sandbox.unloaded', { name: serverName, sandbox: info.name }),
+    )
+  })
+  const currentOperation = tracked.current ?? operation
+  const busy = unloadMutation.isPending || tracked.active
   const stateLabel = running
     ? t('card.state.stateRunning')
     : info.state === 'stopped'
@@ -125,7 +151,60 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
   }
   add(t('card.state.mcpGateway'), info.mcpGateway ?? '')
   add(t('card.state.mcpMode'), info.mcpMode ?? '')
-  add(t('card.state.mcpServers'), info.mcpServers.join(', '))
+  addNode(
+    t('card.state.mcpServers'),
+    <div className="flex flex-col gap-1.5">
+      {info.mcpServers.length > 0 ? (
+        <span className="flex flex-col gap-1">
+          {info.mcpServers.map((server) => (
+            <span key={server} className="flex flex-wrap items-center gap-2">
+              <span className="sbx-mono break-all">{server}</span>
+              {running && !demo ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setUnloadError(null)
+                    setNotice(null)
+                    unloadMutation.mutate(
+                      { name: server, sandbox: info.name },
+                      {
+                        onSuccess: (next) => setOperation(next),
+                        onError: (error) => {
+                          setOperation(null)
+                          setUnloadError(toErrorBody(error))
+                        },
+                      },
+                    )
+                  }}
+                >
+                  {t('mcp:sandbox.unload')}
+                </Button>
+              ) : null}
+            </span>
+          ))}
+        </span>
+      ) : (
+        <span className="sbx-muted">{'—'}</span>
+      )}
+      {demo ? null : (
+        <span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setUnloadError(null)
+              setNotice(null)
+              setConnectOpen(true)
+            }}
+          >
+            {t('mcp:sandbox.connect')}
+          </Button>
+        </span>
+      )}
+    </div>,
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -138,7 +217,33 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
       {items.length > 0 ? (
         <KeyValueList items={items} className="max-w-3xl" />
       ) : null}
+      {unloadError ? (
+        <ApiErrorCard
+          title={t('mcp:sandbox.unloadFailed')}
+          error={unloadError}
+          namespaces={['mcp', 'common']}
+        />
+      ) : null}
+      {notice ? (
+        <p role="status" className="m-0 text-sm text-success">
+          {notice}
+        </p>
+      ) : null}
+      {currentOperation ? (
+        <OperationSummary operation={currentOperation} />
+      ) : null}
       <SandboxVolumes sandbox={info.name} />
+      {connectOpen ? (
+        <SandboxMcpConnectDialog
+          open
+          sandbox={info.name}
+          connected={info.mcpServers}
+          onClose={() => setConnectOpen(false)}
+          onConnected={(name) => {
+            setNotice(t('mcp:sandbox.loaded', { name, sandbox: info.name }))
+          }}
+        />
+      ) : null}
     </div>
   )
 }

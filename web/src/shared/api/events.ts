@@ -347,6 +347,38 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 queryKey: ['library', 'providers'],
               })
             }
+            // --- пакет 3.7: MCP-серверы ---
+            // Регистрация, удаление, авторизация и подключение меняют список,
+            // карточки и состояния авторизации: после завершения они
+            // перечитываются, даже если операцию запустили не с экрана MCP;
+            // load/unload ещё меняют карточку песочницы
+            if (
+              (operation.type === 'mcp.add' ||
+                operation.type === 'mcp.remove' ||
+                operation.type === 'mcp.auth' ||
+                operation.type === 'mcp.auth_remove' ||
+                operation.type === 'mcp.load' ||
+                operation.type === 'mcp.unload') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({ queryKey: ['mcp'] })
+              if (
+                operation.type === 'mcp.load' ||
+                operation.type === 'mcp.unload'
+              ) {
+                const sandbox = operation.title?.params?.sandbox
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.sandboxes,
+                })
+                if (typeof sandbox === 'string' && sandbox !== '') {
+                  void queryClient.invalidateQueries({
+                    queryKey: queryKeys.sandbox(sandbox),
+                  })
+                }
+              }
+            }
             // --- пакет 3.2: входящие разрешения ---
             // Ответ на запрос (`policy.approval`) меняет список ожидающих:
             // после завершения он перечитывается, даже если ответ запускали

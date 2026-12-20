@@ -1,30 +1,125 @@
 // Тесты вкладки «Состояние» (FR-SBX-06): подписи и значения всех сведений
 // `sbx inspect`, пустые и null-поля не выводятся, состояние — с меткой.
 
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { api } from '@/shared/api'
-import type { SandboxInfo } from '@/shared/api/contracts'
+import type {
+  McpServerView,
+  Operation,
+  SandboxInfo,
+  SystemStatus,
+} from '@/shared/api/contracts'
 
 import { SandboxStateTab } from './SandboxStateTab'
 
+function status(): SystemStatus {
+  return {
+    version: '0.1.0',
+    demo: false,
+    pid: 1,
+    port: 52341,
+    startedAt: '2026-12-20T10:00:00.000Z',
+    sbx: {
+      clientVersion: 'v0.57.0',
+      serverVersion: 'v0.57.0',
+      daemonState: 'running',
+    },
+    warning: null,
+    devOrigin: null,
+  }
+}
+
+function operation(
+  type: string,
+  titleCode: string,
+  params: Record<string, string>,
+): Operation {
+  const now = '2026-12-20T10:00:00.000Z'
+  return {
+    id: `op-${type}`,
+    type,
+    status: 'succeeded',
+    title: { code: titleCode, params },
+    object: params.name ?? null,
+    queueClass: `sandbox:${params.sandbox ?? ''}`,
+    createdAt: now,
+    startedAt: now,
+    finishedAt: now,
+    steps: ['check', 'command', 'verify'].map((id) => ({
+      id,
+      title: { code: `step.mcp.${id}`, params: {} },
+      status: 'succeeded' as const,
+      detail: {},
+      startedAt: now,
+      finishedAt: now,
+    })),
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
+}
+
+function mcpServer(): McpServerView {
+  return {
+    name: 'demo-remote',
+    transport: 'url',
+    endpoint: 'https://mcp.example.test/mcp',
+    url: 'https://mcp.example.test/mcp',
+    args: [],
+    requiresOauth: true,
+    authStatus: 'unauthorized',
+    usable: false,
+    nextStep: 'sbx mcp auth demo-remote',
+    headers: [],
+    sandboxIdentityHeaders: false,
+    sandbox: null,
+    source: null,
+  }
+}
+
 function renderTab(value: SandboxInfo) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
-    <QueryClientProvider client={client}>
-      <SandboxStateTab info={value} />
-    </QueryClientProvider>,
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <SandboxStateTab info={value} />
+      </QueryClientProvider>
+    ),
+  })
+  const routes = ['/operations/$id'].map((path) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path,
+      component: () => null,
+    }),
   )
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: ['/sandboxes/dotnet10'] }),
+  })
+  return render(<RouterProvider router={router} />)
 }
 
 beforeEach(() => {
+  vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
   // Блок томов грузится отдельно: здесь он не нужен — запрос остаётся в ожидании.
   vi.spyOn(api, 'listVolumes').mockReturnValue(new Promise(() => {}))
 })
@@ -81,10 +176,10 @@ afterEach(async () => {
 })
 
 describe('SandboxStateTab (FR-SBX-06)', () => {
-  it('выводит подписи и значения заполненной карточки', () => {
+  it('выводит подписи и значения заполненной карточки', async () => {
     renderTab(info())
 
-    expect(screen.getByText('Состояние')).toBeInTheDocument()
+    expect(await screen.findByText('Состояние')).toBeInTheDocument()
     const badge = screen.getByText('работает')
     expect(badge.closest('[data-tone="success"]')).not.toBeNull()
 
@@ -133,7 +228,12 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
     expect(screen.getByText('Режим MCP')).toBeInTheDocument()
     expect(screen.getByText('dynamic')).toBeInTheDocument()
     expect(screen.getByText('Серверы MCP')).toBeInTheDocument()
-    expect(screen.getByText('files, git')).toBeInTheDocument()
+    expect(screen.getByText('files')).toBeInTheDocument()
+    expect(screen.getByText('git')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Отключить' })).toHaveLength(2)
+    expect(
+      screen.getByRole('button', { name: 'Подключить MCP-сервер…' }),
+    ).toBeInTheDocument()
     expect(
       screen.getByText('Монтирования времени выполнения'),
     ).toBeInTheDocument()
@@ -144,7 +244,7 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
     expect(screen.getByText('Время работы демона')).toBeInTheDocument()
   })
 
-  it('пропускает пустые строки, null и пустые списки', () => {
+  it('пропускает пустые строки, null и пустые списки', async () => {
     renderTab(
       info({
         state: 'stopped',
@@ -175,7 +275,7 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
       }),
     )
 
-    expect(screen.getByText('остановлена')).toBeInTheDocument()
+    expect(await screen.findByText('остановлена')).toBeInTheDocument()
     expect(screen.getByText('нет')).toBeInTheDocument()
     for (const label of [
       'Время работы',
@@ -200,9 +300,66 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
       'Сеть',
       'Шлюз MCP',
       'Режим MCP',
-      'Серверы MCP',
     ]) {
       expect(screen.queryByText(label)).not.toBeInTheDocument()
     }
+    expect(screen.getByText('Серверы MCP')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Подключить MCP-сервер…' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Отключить' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('отключает подключённый MCP-сервер операцией mcp.unload', async () => {
+    const user = userEvent.setup()
+    const unload = vi.spyOn(api, 'unloadServer').mockResolvedValue(
+      operation('mcp.unload', 'op.mcp.unload', {
+        name: 'files',
+        sandbox: 'dotnet10',
+      }),
+    )
+    renderTab(info())
+
+    const buttons = await screen.findAllByRole('button', { name: 'Отключить' })
+    await user.click(buttons[0] as HTMLElement)
+    await waitFor(() =>
+      expect(unload).toHaveBeenCalledWith('files', 'dotnet10'),
+    )
+    expect(
+      await screen.findByText(
+        'MCP-сервер «files» отключён от песочницы «dotnet10»',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('подключает зарегистрированный MCP-сервер из диалога карточки', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listServers').mockResolvedValue([mcpServer()])
+    const load = vi.spyOn(api, 'loadServer').mockResolvedValue(
+      operation('mcp.load', 'op.mcp.load', {
+        name: 'demo-remote',
+        sandbox: 'dotnet10',
+      }),
+    )
+    renderTab(info({ mcpServers: [] }))
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Подключить MCP-сервер…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Подключить MCP-сервер к песочнице «dotnet10»',
+    })
+    await within(dialog).findByLabelText('MCP-сервер')
+    await user.click(within(dialog).getByRole('button', { name: 'Подключить' }))
+    await waitFor(() =>
+      expect(load).toHaveBeenCalledWith('demo-remote', 'dotnet10'),
+    )
+    expect(
+      await screen.findByText(
+        'MCP-сервер «demo-remote» подключён к песочнице «dotnet10»',
+      ),
+    ).toBeInTheDocument()
   })
 })

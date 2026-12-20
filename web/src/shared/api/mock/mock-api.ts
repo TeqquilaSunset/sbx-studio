@@ -30,6 +30,8 @@ import { createMockProfilesApi } from '../domains/profiles'
 import { createMockProvidersApi } from '../domains/providers'
 import { createMockSecretsApi } from '../domains/secrets'
 import { createMockSkillsApi } from '../domains/skills'
+// --- пакет 3.7: MCP-серверы ---
+import { createMockMcpApi } from '../domains/mcp'
 // --- пакет 3.6: настройки sbx ---
 import { createMockSbxSettingsApi } from './sbx-settings'
 import { createMockStoresApi } from '../domains/stores'
@@ -1392,6 +1394,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     }),
     // Домен навыков агентов: запись skills-ls.json, действия меняют список в памяти
     ...createMockSkillsApi({
+      noSbx,
+      interactive: editable,
+      runOperation: runMockOperation,
+    }),
+    // Домен MCP-серверов: три демо-регистрации; в демо действия недоступны
+    ...createMockMcpApi({
       noSbx,
       interactive: editable,
       runOperation: runMockOperation,
