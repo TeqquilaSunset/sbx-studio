@@ -150,6 +150,24 @@ def test_check_network_url_normalizes_to_host_and_port() -> None:
     assert view.target == "api.example.com:8443"
 
 
+def test_check_network_url_default_port_by_scheme() -> None:
+    """http(s)-URL берут порт по умолчанию; прочим схемам нужен явный порт (справка CLI)."""
+    seen: dict[str, str] = {}
+
+    class _Spy(_StubApi):
+        def policy_check(self, kind: str, target: str, **kwargs: object) -> PolicyCheckAnswer:
+            seen["target"] = target
+            return PolicyCheckAnswer(allowed=False, deny_kind="implicit", target=target)
+
+    _service(_Spy()).check(PolicyCheckBody(kind="network", target="http://api.example.com/v1"))
+    assert seen["target"] == "api.example.com:80"
+    _service(_Spy()).check(PolicyCheckBody(kind="network", target="ftp://files.example:2121"))
+    assert seen["target"] == "files.example:2121"
+    with pytest.raises(CodeError) as excinfo:
+        _service(_Spy()).check(PolicyCheckBody(kind="network", target="ftp://files.example"))
+    assert excinfo.value.body.params == {"reason": "port"}
+
+
 def test_check_http_passes_target_through() -> None:
     seen: dict[str, object] = {}
 
@@ -169,7 +187,7 @@ def test_check_http_passes_target_through() -> None:
 @pytest.mark.parametrize(
     ("kind", "target", "reason"),
     [
-        ("network", "ftp://host.example", "scheme"),
+        ("network", "ftp://host.example", "port"),
         ("network", "https://", "host"),
         ("network", "host.example:99999", "port"),
         ("network", "host.example:", "port"),

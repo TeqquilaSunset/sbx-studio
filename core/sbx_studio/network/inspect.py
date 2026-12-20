@@ -300,10 +300,12 @@ def check_invalid(reason: str) -> CodeError:
 
 
 def _http_target(raw: str) -> str:
-    """Цель проверки ``http``: адрес http(s) целиком, как его ждёт CLI."""
+    """Цель проверки ``http``: абсолютный адрес http(s), как его требует CLI."""
     target = raw.strip()
     if not target:
         raise _InvalidTarget(REASON_EMPTY)
+    if not _URL_PREFIX.match(target):
+        raise _InvalidTarget(REASON_SCHEME)
     _split_url(target)  # проверяет схему, хост и порт; сама цель уходит в CLI
     return target
 
@@ -326,8 +328,9 @@ def _http_method(raw: str | None) -> str | None:
 def _network_target(raw: str) -> str:
     """Цель проверки ``network``: имя хоста, ``host:port``, адрес или адрес URL.
 
-    URL разрешён: хост и порт вычленяются (порт по умолчанию — по схеме),
-    в CLI уходит форма ``host:port``.
+    URL разрешён (справка CLI 0.57.0): хост и порт вычленяются — http(s) берёт
+    порт по умолчанию, прочим схемам нужен явный порт; в CLI уходит форма
+    ``host:port``.
     """
     target = raw.strip()
     if not target:
@@ -352,29 +355,41 @@ def _plain_target(target: str) -> None:
             raise _InvalidTarget(REASON_HOST)
 
 
-def _split_url(target: str) -> tuple[str, int | None]:
+def _url_parts(target: str) -> tuple[str, str, int | None]:
     """Схема, хост и порт URL; ошибка разбора — ``_InvalidTarget``."""
     parts = urlsplit(target)
-    scheme = parts.scheme.lower()
-    if scheme not in _DEFAULT_PORTS:
-        raise _InvalidTarget(REASON_SCHEME)
     if not parts.hostname:
         raise _InvalidTarget(REASON_HOST)
     try:
         port = parts.port
     except ValueError as exc:
         raise _InvalidTarget(REASON_PORT) from exc
-    return parts.hostname, port
+    return parts.scheme.lower(), parts.hostname, port
+
+
+def _split_url(target: str) -> tuple[str, int | None]:
+    """Хост и порт URL проверки ``http``; схема обязана быть http(s)."""
+    scheme, hostname, port = _url_parts(target)
+    if scheme not in _DEFAULT_PORTS:
+        raise _InvalidTarget(REASON_SCHEME)
+    return hostname, port
 
 
 def _host_from_url(target: str) -> str:
-    """Хост и порт из URL проверки ``network``; порт по умолчанию — по схеме."""
-    parts = urlsplit(target)
-    hostname, port = _split_url(target)
-    scheme = parts.scheme.lower()
+    """Хост и порт из URL проверки ``network`` (справка CLI 0.57.0).
+
+    HTTP(S)-URL используют порты по умолчанию; прочим схемам нужен явный
+    порт — его отсутствие и есть причина отказа. URL даёт только хост и порт:
+    проверяется доступ по сети, а не метод и путь.
+    """
+    scheme, hostname, port = _url_parts(target)
+    if port is None:
+        if scheme not in _DEFAULT_PORTS:
+            raise _InvalidTarget(REASON_PORT)
+        port = _DEFAULT_PORTS[scheme]
     if ":" in hostname:
         hostname = f"[{hostname}]"
-    return f"{hostname}:{port or _DEFAULT_PORTS[scheme]}"
+    return f"{hostname}:{port}"
 
 
 # --- маппинг ответа CLI ------------------------------------------------------
