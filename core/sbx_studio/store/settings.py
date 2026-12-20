@@ -80,6 +80,10 @@ class Settings(CamelModel):
     # Автозапуск демона sbx при старте ядра (FR-DIA-07, T-3.6.1); поле
     # с умолчанием — версия схемы не поднимается.
     daemon_auto_start: bool = True
+    # Системные уведомления о входящих разрешениях (FR-NET-08, T-3.2.1);
+    # выключено по умолчанию — разрешение браузера на уведомления запрашивает
+    # интерфейс явным действием пользователя.
+    approval_system_notifications: bool = False
     # Хосты, всегда скрытые в журнале отсечённых (FR-NET-06).
     hidden_hosts: list[str] = Field(default_factory=list)
     advanced_mode: bool = False

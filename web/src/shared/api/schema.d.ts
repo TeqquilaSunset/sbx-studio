@@ -6175,6 +6175,11 @@ export interface components {
              * @default true
              */
             daemonAutoStart: boolean;
+            /**
+             * Approvalsystemnotifications
+             * @default false
+             */
+            approvalSystemNotifications: boolean;
             /** Hiddenhosts */
             hiddenHosts?: string[];
             /**
@@ -6215,6 +6220,8 @@ export interface components {
             shell?: components["schemas"]["ShellSettings"] | null;
             /** Daemonautostart */
             daemonAutoStart?: boolean | null;
+            /** Approvalsystemnotifications */
+            approvalSystemNotifications?: boolean | null;
             /** Hiddenhosts */
             hiddenHosts?: string[] | null;
             /** Advancedmode */

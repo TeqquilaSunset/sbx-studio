@@ -34,6 +34,8 @@ class SettingsPatch(CamelModel):
     shell: ShellSettings | None = None
     # Автозапуск демона sbx при старте ядра (FR-DIA-07): действует со следующего запуска.
     daemon_auto_start: bool | None = None
+    # Системные уведомления о входящих разрешениях (FR-NET-08, T-3.2.1).
+    approval_system_notifications: bool | None = None
     hidden_hosts: list[str] | None = None
     advanced_mode: bool | None = None
     demo: bool | None = None

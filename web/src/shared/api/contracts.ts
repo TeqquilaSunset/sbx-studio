@@ -131,6 +131,22 @@ export type GlobalPolicyView = components['schemas']['GlobalPolicyView']
 /** Тело POST правил песочницы: решение и список ресурсов */
 export type RuleCreateRequest = components['schemas']['RuleCreateRequest']
 
+// ——— Входящие разрешения (FR-NET-08, T-3.2.1) ———————————————————————
+
+/** Вариант ответа на запрос доступа: идентификатор для `--option` и подпись CLI */
+export type ApprovalOption = components['schemas']['ApprovalOption']
+
+/** Запрос доступа в списке ожидающих (GET /network/approvals) */
+export type ApprovalView = components['schemas']['ApprovalView']
+
+/** Карточка запроса (GET /network/approvals/{id}): список плюс подробности */
+export type ApprovalDetailView = components['schemas']['ApprovalDetailView']
+
+/** Событие темы `approval.updated`: весь список ожидающих на каждой выборке */
+export interface ApprovalUpdatedData {
+  approvals: ApprovalView[]
+}
+
 /** Событие темы `sandbox.updated`: полный список в форме ответа GET /sandboxes */
 export interface SandboxUpdatedData {
   sandboxes: SandboxSummary[]

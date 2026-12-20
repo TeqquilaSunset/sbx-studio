@@ -14932,6 +14932,11 @@
             "title": "Daemonautostart",
             "default": true
           },
+          "approvalSystemNotifications": {
+            "type": "boolean",
+            "title": "Approvalsystemnotifications",
+            "default": false
+          },
           "hiddenHosts": {
             "items": {
               "type": "string"
@@ -15091,6 +15096,17 @@
               }
             ],
             "title": "Daemonautostart"
+          },
+          "approvalSystemNotifications": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvalsystemnotifications"
           },
           "hiddenHosts": {
             "anyOf": [

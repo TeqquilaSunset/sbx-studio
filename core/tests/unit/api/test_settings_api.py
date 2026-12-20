@@ -46,6 +46,7 @@ def test_get_settings_defaults_in_camel_case(client: TestClient) -> None:
     assert body["logging"] == {"level": "info", "retentionDays": 30, "maxOperations": 200}
     assert body["advancedMode"] is False
     assert body["demo"] is False
+    assert body["approvalSystemNotifications"] is False
 
 
 def test_patch_shell_updates_and_persists(
@@ -118,6 +119,27 @@ def test_patch_is_persisted_to_file(
     assert raw["serverPort"] == 8123
     # Повторное чтение магазина видит то же значение: запись атомарна и завершена.
     assert SettingsStore(state.settings.path).data.server_port == 8123
+
+
+def test_patch_approval_system_notifications_persisted(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    state = make_state()
+    client = make_client(state)
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+
+    response = client.patch(
+        "/api/v1/settings",
+        json={"approvalSystemNotifications": True},
+        headers=PATCH_HEADERS,
+    )
+    assert response.status_code == 200
+    assert response.json()["approvalSystemNotifications"] is True
+    # Остальные поля не тронуты.
+    assert response.json()["daemonAutoStart"] is True
+    raw = json.loads(state.settings.path.read_text(encoding="utf-8"))
+    assert raw["approvalSystemNotifications"] is True
 
 
 def test_patch_port_applies_on_next_start_note(

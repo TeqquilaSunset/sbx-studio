@@ -55,6 +55,11 @@ import {
   createHttpNetworkPolicyApi,
   type NetworkPolicyApi,
 } from './domains/network-policy'
+// --- пакет 3.2: входящие разрешения ---
+import {
+  createHttpNetworkApprovalsApi,
+  type NetworkApprovalsApi,
+} from './domains/network-approvals'
 import { createHttpSandboxesApi, type SandboxesApi } from './domains/sandboxes'
 import { ApiError, asErrorBody } from './errors'
 import type { components, paths } from './schema'
@@ -123,6 +128,8 @@ export interface SbxApi
     NetworkRulesApi,
     NetworkInspectApi,
     NetworkPolicyApi,
+    // --- пакет 3.2: входящие разрешения ---
+    NetworkApprovalsApi,
     PipelineApi,
     BuildsApi,
     DistributionApi,
@@ -478,6 +485,9 @@ export function createHttpApi(): SbxApi {
     ...createHttpNetworkInspectApi({ client, unwrap }),
     // Домен глобальной политики: смена режима и применение (пакет 3.2)
     ...createHttpNetworkPolicyApi({ client, unwrap }),
+
+    // --- пакет 3.2: входящие разрешения (список, карточка, ответ) ---
+    ...createHttpNetworkApprovalsApi({ client, unwrap }),
 
     getCatalog: catalogHttp.getCatalog,
 

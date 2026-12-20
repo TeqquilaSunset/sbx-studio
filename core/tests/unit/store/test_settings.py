@@ -213,3 +213,26 @@ def test_daemon_auto_start_round_trip(tmp_path: Path) -> None:
     raw = json.loads(store.path.read_text(encoding="utf-8"))
     assert raw["daemonAutoStart"] is False
     assert SettingsStore(store.path).data.daemon_auto_start is False
+
+
+def test_approval_system_notifications_default_is_off(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+
+    assert store.data.approval_system_notifications is False
+    # Старый файл без поля читается со значением по умолчанию (версия схемы та же).
+    store_path = tmp_path / "data" / "settings.json"
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    store_path.write_text(json.dumps({"version": 1, "theme": "dark"}), encoding="utf-8")
+
+    assert SettingsStore(store_path).data.approval_system_notifications is False
+
+
+def test_approval_system_notifications_round_trip(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    updated = store.update(lambda s: setattr(s, "approval_system_notifications", True))
+
+    assert updated.approval_system_notifications is True
+
+    raw = json.loads(store.path.read_text(encoding="utf-8"))
+    assert raw["approvalSystemNotifications"] is True
+    assert SettingsStore(store.path).data.approval_system_notifications is True

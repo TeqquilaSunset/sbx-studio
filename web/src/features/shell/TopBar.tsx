@@ -1,5 +1,6 @@
 // Верхняя строка (6.3): название раздела, метка демо, индикаторы демона
-// и входа, кнопка операций со счётчиком выполняющихся, кнопка палитры.
+// и входа, входящие разрешения со счётчиком (T-3.2.1), кнопка операций
+// со счётчиком выполняющихся, кнопка палитры.
 
 import { useTranslation } from 'react-i18next'
 import { Command, ListChecks } from 'lucide-react'
@@ -10,6 +11,7 @@ import {
   useSystemStatus,
   useOperations,
 } from '@/shared/api/queries'
+import { ApprovalsIndicator } from '@/features/network/ApprovalsIndicator'
 
 import { sectionTitleKey } from './nav'
 import { useShellUi } from './shell-ui-state'
@@ -89,6 +91,9 @@ export function TopBar() {
         />
         {authorized ? t('topbar.authOk') : t('topbar.authNone')}
       </span>
+
+      {/* Входящие разрешения (6.3): виден только когда есть ожидающие */}
+      <ApprovalsIndicator />
 
       <button
         type="button"
