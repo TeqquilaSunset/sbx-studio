@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "mcp",
+    "load",
+    "example",
+    "--sandbox",
+    "demo-tls"
+  ],
+  "exitCode": 1,
+  "durationMs": 140,
+  "stdout": "",
+  "stderr": "error: sandbox 'demo-tls' not found\n",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}

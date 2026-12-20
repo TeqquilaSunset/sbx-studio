@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "mcp",
+    "rm",
+    "example",
+    "--force"
+  ],
+  "exitCode": 1,
+  "durationMs": 150,
+  "stdout": "",
+  "stderr": "error: mcp server \"example\" not found\n",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}

@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "mcp",
+    "load",
+    "example",
+    "--sandbox",
+    "demo-tls"
+  ],
+  "exitCode": 0,
+  "durationMs": 190,
+  "stdout": "Loaded MCP server \"example\" into sandbox demo-tls\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}
