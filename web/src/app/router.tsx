@@ -22,12 +22,12 @@ import { GalleryPage } from '@/pages/gallery'
 import { ImageBuildPage } from '@/pages/image-build'
 import { ImagesPage } from '@/pages/images'
 import { LoginPage } from '@/pages/login'
+import { McpPage } from '@/pages/mcp'
 import { NetworkPage } from '@/pages/network'
 import { OverviewPage } from '@/pages/overview'
 import { OperationsPage } from '@/pages/operations'
 import { OnboardingPage } from '@/pages/onboarding'
 import { OperationDetailPage } from '@/pages/operation-detail'
-import { PlaceholderPage } from '@/pages/placeholder'
 import { RunEditPage } from '@/pages/run-edit'
 import { RunNewPage } from '@/pages/run-new'
 import { RunsPage } from '@/pages/runs'
@@ -41,9 +41,6 @@ import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
-
-// Пути разделов без готовых экранов — заглушка «Экран в разработке»
-const placeholderPaths = ['/integrations/mcp'] as const
 
 /** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
 function buildRouteTree() {
@@ -215,6 +212,13 @@ function buildRouteTree() {
     component: VolumesPage,
   })
 
+  // MCP-серверы (SC-27, T-3.7.8, FR-MCP-01…06): список, регистрация, OAuth
+  const integrationsMcpRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/integrations/mcp',
+    component: McpPage,
+  })
+
   // Песочницы (SC-05, SC-06, SC-07, пакет 2.5): список, карточка, мастер
   // Запуски (SC-02, SC-04, пакет 2.4): список профилей, создание и правка
   const runsRoute = createRoute({
@@ -288,14 +292,6 @@ function buildRouteTree() {
     component: OnboardingPage,
   })
 
-  const placeholderRoutes = placeholderPaths.map((path) =>
-    createRoute({
-      getParentRoute: () => rootRoute,
-      path,
-      component: PlaceholderPage,
-    }),
-  )
-
   return rootRoute.addChildren([
     overviewRoute,
     settingsRoute,
@@ -321,6 +317,7 @@ function buildRouteTree() {
     environmentCertificatesRoute,
     environmentSkillsRoute,
     environmentVolumesRoute,
+    integrationsMcpRoute,
     sandboxesRoute,
     sandboxNewRoute,
     sandboxDetailRoute,
@@ -328,7 +325,6 @@ function buildRouteTree() {
     daemonLogRoute,
     loginRoute,
     onboardingRoute,
-    ...placeholderRoutes,
   ])
 }
 
