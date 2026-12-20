@@ -1,0 +1,15 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "mcp",
+    "ls",
+    "--json"
+  ],
+  "exitCode": 0,
+  "durationMs": 140,
+  "stdout": "[]\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T06:43:27Z",
+  "redactions": []
+}

@@ -3192,6 +3192,413 @@
         }
       }
     },
+    "/api/v1/mcp/servers": {
+      "get": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "List Servers",
+        "description": "Список регистраций: имя, вид, адрес или команда, состояние авторизации.",
+        "operationId": "list_servers_api_v1_mcp_servers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpServerView"
+                  },
+                  "type": "array",
+                  "title": "Response List Servers Api V1 Mcp Servers Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Add Server",
+        "description": "Операция `mcp.add`: регистрация по адресу или команде, без запуска OAuth.",
+        "operationId": "add_server_api_v1_mcp_servers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpServerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{name}": {
+      "get": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Read Server",
+        "description": "Карточка сервера; ``sandbox`` выбирает владельца при общем имени.",
+        "operationId": "read_server_api_v1_mcp_servers__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "sandbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sandbox"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Remove Server",
+        "description": "Операция `mcp.remove`: регистрация и сохранённая авторизация.",
+        "operationId": "remove_server_api_v1_mcp_servers__name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{name}/load": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Load Server",
+        "description": "Операция `mcp.load`: подключить сервер к шлюзу песочницы.",
+        "operationId": "load_server_api_v1_mcp_servers__name__load_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSandboxBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{name}/unload": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Unload Server",
+        "description": "Операция `mcp.unload`: отключить сервер от работающей песочницы.",
+        "operationId": "unload_server_api_v1_mcp_servers__name__unload_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpSandboxBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/{name}/auth": {
+      "get": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Read Auth",
+        "description": "Состояние авторизации OAuth без запуска потока.",
+        "operationId": "read_auth_api_v1_mcp_servers__name__auth_get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpAuthStatusView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Start Auth",
+        "description": "Операция `mcp.auth`: авторизация или переавторизация в псевдотерминале.",
+        "operationId": "start_auth_api_v1_mcp_servers__name__auth_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpAuthBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Remove Auth",
+        "description": "Операция `mcp.auth_remove`: удалить сохранённую авторизацию.",
+        "operationId": "remove_auth_api_v1_mcp_servers__name__auth_delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/volumes": {
       "get": {
         "summary": "List Volumes",
@@ -10542,6 +10949,596 @@
         ],
         "title": "LoginSessionInfo",
         "description": "Сессия входа: состояние, ссылка, времена, ошибка и хвост вывода (10.9)."
+      },
+      "McpAuthBody": {
+        "properties": {
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Scopes"
+          },
+          "noScope": {
+            "type": "boolean",
+            "title": "Noscope",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "McpAuthBody",
+        "description": "Тело POST /mcp/servers/{name}/auth: области доступа для этой авторизации."
+      },
+      "McpAuthStatusView": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "authorized",
+              "unauthorized",
+              "expired",
+              "not_required",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "scopesGranted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopesgranted"
+          },
+          "scopesRequested": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopesrequested"
+          },
+          "scopesSupported": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopessupported"
+          },
+          "nextStep": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextstep"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "McpAuthStatusView",
+        "description": "Состояние авторизации OAuth (FR-MCP-03, ``sbx mcp auth status``)."
+      },
+      "McpHeaderView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "secretSet": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secretset"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "McpHeaderView",
+        "description": "Заголовок удалённого сервера: имя и шаблон значения — без значения секрета."
+      },
+      "McpSandboxBody": {
+        "properties": {
+          "sandbox": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Sandbox"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sandbox"
+        ],
+        "title": "McpSandboxBody",
+        "description": "Тело POST /mcp/servers/{name}/load и /unload: к какой песочнице."
+      },
+      "McpServerBody": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "title": "Name"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command"
+          },
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Args"
+          },
+          "workingDir": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workingdir"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Headers"
+          },
+          "sandboxIdentityHeaders": {
+            "type": "boolean",
+            "title": "Sandboxidentityheaders",
+            "default": false
+          },
+          "local": {
+            "type": "boolean",
+            "title": "Local",
+            "default": false
+          },
+          "clientId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientid"
+          },
+          "oauthAuthorizationServer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oauthauthorizationserver"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Scopes"
+          },
+          "resource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource"
+          },
+          "skipSsrfCheck": {
+            "type": "boolean",
+            "title": "Skipssrfcheck",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "McpServerBody",
+        "description": "Тело POST /mcp/servers: регистрация по адресу или по команде (FR-MCP-02).\n\nРовно одно из ``url`` и ``command``; ``workingDir`` — только с ``command``.\nПриложение всегда регистрирует с ``--skip-auth``: авторизация — отдельное\nдействие (FR-MCP-03), чтобы регистрация не ждала браузера."
+      },
+      "McpServerDetailView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "transport": {
+            "type": "string",
+            "enum": [
+              "url",
+              "command"
+            ],
+            "title": "Transport"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command"
+          },
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Args"
+          },
+          "workingDir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workingdir"
+          },
+          "requiresOauth": {
+            "type": "boolean",
+            "title": "Requiresoauth",
+            "default": false
+          },
+          "authStatus": {
+            "type": "string",
+            "enum": [
+              "authorized",
+              "unauthorized",
+              "expired",
+              "not_required",
+              "unknown"
+            ],
+            "title": "Authstatus",
+            "default": "unknown"
+          },
+          "usable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usable"
+          },
+          "nextStep": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextstep"
+          },
+          "headers": {
+            "items": {
+              "$ref": "#/components/schemas/McpHeaderView"
+            },
+            "type": "array",
+            "title": "Headers"
+          },
+          "sandboxIdentityHeaders": {
+            "type": "boolean",
+            "title": "Sandboxidentityheaders",
+            "default": false
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "local": {
+            "type": "boolean",
+            "title": "Local",
+            "default": false
+          },
+          "oauthAuthorizationServer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oauthauthorizationserver"
+          },
+          "clientId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientid"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "resource": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "transport",
+          "endpoint"
+        ],
+        "title": "McpServerDetailView",
+        "description": "Карточка сервера (FR-MCP-06, ``sbx mcp inspect``): параметры регистрации и OAuth."
+      },
+      "McpServerView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "transport": {
+            "type": "string",
+            "enum": [
+              "url",
+              "command"
+            ],
+            "title": "Transport"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command"
+          },
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Args"
+          },
+          "workingDir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workingdir"
+          },
+          "requiresOauth": {
+            "type": "boolean",
+            "title": "Requiresoauth",
+            "default": false
+          },
+          "authStatus": {
+            "type": "string",
+            "enum": [
+              "authorized",
+              "unauthorized",
+              "expired",
+              "not_required",
+              "unknown"
+            ],
+            "title": "Authstatus",
+            "default": "unknown"
+          },
+          "usable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usable"
+          },
+          "nextStep": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextstep"
+          },
+          "headers": {
+            "items": {
+              "$ref": "#/components/schemas/McpHeaderView"
+            },
+            "type": "array",
+            "title": "Headers"
+          },
+          "sandboxIdentityHeaders": {
+            "type": "boolean",
+            "title": "Sandboxidentityheaders",
+            "default": false
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "transport",
+          "endpoint"
+        ],
+        "title": "McpServerView",
+        "description": "MCP-сервер в списке (FR-MCP-01): имя, вид, адрес или команда, авторизация."
       },
       "OnboardingFinishBody": {
         "properties": {

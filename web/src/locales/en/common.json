@@ -453,5 +453,22 @@
   "models.sandbox_not_running": "Sandbox “{{name}}” is not running ({{state}}); the model list is read from a running sandbox.",
   "models.no_curl": "Sandbox “{{sandbox}}” has no curl; the model list could not be read.",
   "models.request_failed": "The provider server did not return the model list (code {{httpCode}}).",
-  "models.unparsable": "The provider server response could not be read as a model list."
+  "models.unparsable": "The provider server response could not be read as a model list.",
+  "mcp.name_invalid": "MCP server name “{{name}}” is not valid: letters, digits, dots, hyphens and underscores, up to 64 characters; “none” is reserved.",
+  "mcp.target_required": "Enter the MCP server URL or command.",
+  "mcp.target_ambiguous": "Enter either the URL or the command, not both.",
+  "mcp.dir_without_command": "The working directory applies only to a command server.",
+  "mcp.not_found": "MCP server “{{name}}” is not registered.",
+  "mcp.unparsable": "The sbx response about MCP servers could not be parsed: its format has changed.",
+  "mcp.list_unavailable": "Could not read the MCP server list: the command exited with code {{exitCode}}.",
+  "mcp.inspect_failed": "Could not read the MCP server details: the command exited with code {{exitCode}}.",
+  "mcp.add_failed": "Could not register the MCP server: the command exited with code {{exitCode}}.",
+  "mcp.remove_failed": "Could not remove the MCP server: the command exited with code {{exitCode}}.",
+  "mcp.load_failed": "Could not load the MCP server into the sandbox: the command exited with code {{exitCode}}.",
+  "mcp.unload_failed": "Could not unload the MCP server from the sandbox: the command exited with code {{exitCode}}.",
+  "mcp.sandbox_not_running": "Sandbox “{{name}}” is not running ({{state}}); unloading needs a running sandbox.",
+  "mcp.auth_status_unavailable": "Could not read the authorization state: the command exited with code {{exitCode}}.",
+  "mcp.auth_failed": "Authorization did not complete: {{reason}}.",
+  "mcp.auth_remove_failed": "Could not remove the authorization: the command exited with code {{exitCode}}.",
+  "mcp.auth_running": "Authorization of MCP server “{{name}}” is already in progress."
 }

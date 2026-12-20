@@ -384,5 +384,17 @@
   "step.policy_mode.verify": "Повторная проверка политики",
   "op.policy.refresh": "Применение правил политики",
   "step.policy_refresh.command": "Команда sbx policy refresh",
-  "step.policy_refresh.verify": "Проверка доступности правил"
+  "step.policy_refresh.verify": "Проверка доступности правил",
+  "op.mcp.add": "Регистрация MCP-сервера {{name}}",
+  "op.mcp.remove": "Удаление MCP-сервера {{name}}",
+  "op.mcp.load": "Подключение MCP-сервера {{name}} к песочнице {{sandbox}}",
+  "op.mcp.unload": "Отключение MCP-сервера {{name}} от песочницы {{sandbox}}",
+  "op.mcp.auth": "Авторизация OAuth MCP-сервера {{name}}",
+  "op.mcp.auth_remove": "Удаление авторизации OAuth MCP-сервера {{name}}",
+  "step.mcp.check": "Проверка сервера и песочницы",
+  "step.mcp.command": "Команда sbx mcp",
+  "step.mcp.verify": "Проверка результата",
+  "step.mcp_auth.start": "Запуск авторизации",
+  "step.mcp_auth.wait": "Ожидание входа",
+  "step.mcp_auth.verify": "Проверка состояния авторизации"
 }
