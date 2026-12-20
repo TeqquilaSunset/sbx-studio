@@ -11,16 +11,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import JsonValue
 
-from sbx_studio.diagnostics.daemon import wait_daemon_state
+from sbx_studio.diagnostics.daemon import version_running
 from sbx_studio.diagnostics.health import EnvironmentHealth, HealthCheck, HealthService
 from sbx_studio.diagnostics.policy_mode import NOT_INITIALIZED, policy_mode_from_message
 from sbx_studio.library.service import LibraryService
+from sbx_studio.network.policy_mode import PolicyInitCodes, run_policy_init
 from sbx_studio.onboarding.state import (
     ONBOARDING_STEPS,
     OnboardingState,
@@ -51,10 +51,24 @@ _logger = logging.getLogger("sbx_studio.onboarding.service")
 ALLOWED_SETTINGS_KEYS: frozenset[str] = frozenset({"telemetry.disabled"})
 TELEMETRY_KEY = "telemetry.disabled"
 
-#: Ожидание демона после сброса политики — страховка на случай медленного подъёма:
-#: в пробе 16.12.2026 демон отвечал сразу после сброса (0,14-0,16 с).
-DAEMON_WAIT_SEC = 60.0
-DAEMON_WAIT_SLICE_SEC = 1.0
+#: Заголовки шагов `policy.apply` мастера — те же коды, что были до общего
+#: обработчика (T-3.2.4); шаг `check` мастер делает сам.
+_POLICY_APPLY_TITLES: dict[str, str] = {
+    "check": "step.policy.check",
+    "reset": "step.policy.reset",
+    "wait": "step.policy.wait",
+    "init": "step.policy.init",
+    "verify": "step.policy.verify",
+}
+
+#: Коды ошибок мастера: проверка и готовность демона — свои (`onboarding.*`),
+#: сбои самих команд сброса и инициализации доходят от CLI как есть (как раньше).
+_POLICY_APPLY_CODES = PolicyInitCodes(
+    reset_failed=None,
+    daemon_not_ready="onboarding.daemon_not_ready",
+    init_failed=None,
+    verify_failed="onboarding.policy_not_applied",
+)
 
 type SettingsValue = str | bool | int | float
 
@@ -411,40 +425,6 @@ async def _log_output(ctx: OperationContext, output: str) -> None:
             await ctx.log(line)
 
 
-async def _wait_daemon(ctx: OperationContext, client: SbxApi) -> None:
-    """Ждёт, пока демон ответит после перезапуска; отменяем на каждом такте.
-
-    Опрос идёт через общий помощник управления демоном (T-3.6.1); код ошибки
-    свой — ``onboarding.daemon_not_ready`` (у операций демона — ``daemon.not_ready``).
-    """
-    waited = await wait_daemon_state(
-        ctx,
-        _version_ready(client),
-        timeout_sec=DAEMON_WAIT_SEC,
-        slice_sec=DAEMON_WAIT_SLICE_SEC,
-    )
-    if waited.ready:
-        await ctx.log(f"daemon is running again after {waited.attempts} attempt(s)")
-        return
-    await ctx.log("daemon did not come back after the policy reset", LogLevel.ERROR)
-    raise CodeError(
-        ErrorBody(
-            code="onboarding.daemon_not_ready",
-            params={"seconds": int(DAEMON_WAIT_SEC)},
-            technical=f"daemon is not running {DAEMON_WAIT_SEC:.0f} s after policy reset",
-        )
-    )
-
-
-def _version_ready(client: SbxApi) -> Callable[[], bool]:
-    """Демон работает по ``sbx version --json`` — как у строк «Доктора»."""
-
-    def ready() -> bool:
-        return client.version().server.state == "running"
-
-    return ready
-
-
 def _require_client(client: SbxApi | None) -> SbxApi:
     if client is None:
         raise SbxError(
@@ -470,7 +450,12 @@ def _diagnose(client: SbxApi) -> DiagnoseReport:
 async def _run_policy_apply(
     ctx: OperationContext, client: SbxApi | None, health: HealthService
 ) -> None:
-    """Проверка политики → (сброс) → инициализация deny-all → повторная проверка."""
+    """Проверка политики → (сброс) → инициализация deny-all → повторная проверка.
+
+    Шаги после ``check`` — общий обработчик смены режима (T-3.2.4, 10.58);
+    заголовки шагов и коды ошибок мастера сохранены. Готовность демона, как и
+    раньше, опрашивается по ``sbx version --json`` — источнику строк «Доктора».
+    """
     await _checkpoint(ctx)
     source = _require_client(client)
     ctx.step("check", _step("step.policy.check"), OpStepStatus.RUNNING)
@@ -500,62 +485,17 @@ async def _run_policy_apply(
 
     await _checkpoint(ctx)
     if mode != NOT_INITIALIZED:
-        ctx.step("reset", _step("step.policy.reset"), OpStepStatus.RUNNING)
-        await ctx.log(
-            f"policy mode is {mode}; running sbx policy reset --force "
-            "(the daemon restarts and running sandboxes stop)"
-        )
-        output = await asyncio.to_thread(source.policy_reset, force=True)
-        await _log_output(ctx, output)
-        ctx.step("reset", _step("step.policy.reset"), OpStepStatus.SUCCEEDED)
-        # Сброс останавливает демона; обычно следующая команда поднимает его сама,
-        # но на медленной машине init может опережать готовность демона.
-        ctx.step("wait", _step("step.policy.wait"), OpStepStatus.RUNNING)
-        await _wait_daemon(ctx, source)
-        ctx.step("wait", _step("step.policy.wait"), OpStepStatus.SUCCEEDED)
-
-    await _checkpoint(ctx)
-    ctx.step("init", _step("step.policy.init"), OpStepStatus.RUNNING)
-    await ctx.log("running sbx policy init deny-all")
-    output = await asyncio.to_thread(source.policy_init, "deny-all")
-    await _log_output(ctx, output)
-    ctx.step("init", _step("step.policy.init"), OpStepStatus.SUCCEEDED)
-
-    await _checkpoint(ctx)
-    ctx.step("verify", _step("step.policy.verify"), OpStepStatus.RUNNING)
-    verified = await asyncio.to_thread(_diagnose, source)
-    verified_check = _diagnose_check(verified, "global-network-policy")
-    verified_mode = (
-        policy_mode_from_message(verified_check.message)
-        if verified_check is not None
-        else "unknown"
+        await ctx.log(f"policy mode is {mode}; running sandboxes will stop")
+    await run_policy_init(
+        ctx,
+        source,
+        "deny-all",
+        titles=_POLICY_APPLY_TITLES,
+        codes=_POLICY_APPLY_CODES,
+        reset_first=mode != NOT_INITIALIZED,
+        daemon_ready=version_running,
+        invalidate=health.invalidate,
     )
-    if verified_check is None or verified_mode != "deny-all":
-        ctx.step(
-            "verify",
-            _step("step.policy.verify"),
-            OpStepStatus.FAILED,
-            detail={"mode": verified_mode},
-        )
-        await ctx.log(
-            f"policy verification failed: expected deny-all, got {verified_mode}",
-            LogLevel.ERROR,
-        )
-        raise CodeError(
-            ErrorBody(
-                code="onboarding.policy_not_applied",
-                params={"mode": verified_mode},
-                technical=f"global network policy after apply is {verified_mode}",
-            )
-        )
-    ctx.step(
-        "verify",
-        _step("step.policy.verify"),
-        OpStepStatus.SUCCEEDED,
-        detail={"mode": verified_mode},
-    )
-    await ctx.log("global network policy is deny-all")
-    health.invalidate()
 
 
 async def _run_settings_apply(
