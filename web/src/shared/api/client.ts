@@ -47,6 +47,11 @@ import {
   createHttpNetworkRulesApi,
   type NetworkRulesApi,
 } from './domains/network-rules'
+// --- пакет 3.2: входящие разрешения ---
+import {
+  createHttpNetworkApprovalsApi,
+  type NetworkApprovalsApi,
+} from './domains/network-approvals'
 import { createHttpSandboxesApi, type SandboxesApi } from './domains/sandboxes'
 import { ApiError, asErrorBody } from './errors'
 import type { components, paths } from './schema'
@@ -113,6 +118,8 @@ export interface SbxApi
     SandboxesApi,
     OnboardingApi,
     NetworkRulesApi,
+    // --- пакет 3.2: входящие разрешения ---
+    NetworkApprovalsApi,
     PipelineApi,
     BuildsApi,
     DistributionApi,
@@ -464,6 +471,9 @@ export function createHttpApi(): SbxApi {
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),
+
+    // --- пакет 3.2: входящие разрешения (список, карточка, ответ) ---
+    ...createHttpNetworkApprovalsApi({ client, unwrap }),
 
     getCatalog: catalogHttp.getCatalog,
 

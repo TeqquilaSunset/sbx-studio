@@ -41,7 +41,8 @@
     "daemonAria": "sbx daemon state: {{state}}",
     "authOk": "Signed in",
     "authNone": "Not signed in",
-    "statusLoading": "Reading core status…"
+    "statusLoading": "Reading core status…",
+    "approvalsAria": "Awaiting approval: {{count}} — open the network section"
   },
   "demo": "Demo: no real sbx",
   "daemon": {

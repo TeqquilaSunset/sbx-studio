@@ -41,7 +41,8 @@
     "daemonAria": "Состояние демона sbx: {{state}}",
     "authOk": "Вход выполнен",
     "authNone": "Нет входа",
-    "statusLoading": "Читаю состояние ядра…"
+    "statusLoading": "Читаю состояние ядра…",
+    "approvalsAria": "Ожидает разрешения: {{count}} — открыть раздел сети"
   },
   "demo": "Демо: без настоящего sbx",
   "daemon": {

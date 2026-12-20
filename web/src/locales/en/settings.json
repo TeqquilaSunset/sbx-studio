@@ -81,6 +81,13 @@
     "toggle": "Start the sbx daemon when the application starts",
     "toggleHint": "At the core startup, if sbx is installed and the daemon does not respond, the application starts it — no terminal command needed"
   },
+  "approvals": {
+    "systemNotifications": "System notifications for access requests",
+    "systemNotificationsHint": "When a new access request arrives, a system notification appears — clicking it opens the «Incoming approvals» section on the «Network» screen",
+    "permissionDenied": "The browser did not grant the notification permission — enable notifications in the browser settings and try again",
+    "unsupported": "System notifications are not supported in this window",
+    "coreUnavailable": "The setting is unavailable: the core is not responding"
+  },
   "shell": {
     "title": "Application",
     "autostart": "Start with the system",

@@ -226,6 +226,13 @@ export type {
   HostSource,
   PolicyLogView,
 } from './domains/network-rules'
+// --- пакет 3.2: входящие разрешения ---
+export type {
+  ApprovalDetailView,
+  ApprovalOption,
+  ApprovalView,
+  NetworkApprovalsApi,
+} from './domains/network-approvals'
 export type { AlertsApi } from './domains/alerts'
 export type { BuildsApi } from './domains/builds'
 export type { CertificatesApi } from './domains/certificates'

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
+import { ApprovalsPanel } from '@/features/network/ApprovalsPanel'
 import { BlockedLogPanel } from '@/features/network/BlockedLogPanel'
 import { GroupEditor } from '@/features/network/GroupEditor'
 import { GroupList } from '@/features/network/GroupList'
@@ -138,6 +139,24 @@ export function NetworkPage() {
 
       {environment.kind === 'ok' ? (
         <>
+          {/* Входящие разрешения (T-3.2.1, FR-NET-08, SC-14): первые —
+              требуют ответа; раздел обновляется событием approval.updated */}
+          <section
+            aria-labelledby="network-approvals-heading"
+            className="flex flex-col gap-3"
+          >
+            <h2
+              id="network-approvals-heading"
+              className="m-0 text-lg font-medium"
+            >
+              {t('approvals.title')}
+            </h2>
+            <p className="sbx-muted m-0 max-w-[70ch] text-md">
+              {t('approvals.subtitle')}
+            </p>
+            <ApprovalsPanel />
+          </section>
+
           <section
             aria-labelledby="sandbox-rules-heading"
             className="flex flex-col gap-3"
