@@ -1,9 +1,10 @@
-"""Сверка покрытия команд sbx 0.1 маршрутами и операциями (FR-GEN-13, T-2.8.8).
+"""Сверка покрытия команд sbx 0.1 и 0.2 маршрутами и операциями (FR-GEN-13, T-2.8.8; 8.7).
 
 Читает таблицу раздела 7.2 `docs/07-sbx-cli-reference.md` и для каждой строки
-версии 0.1 проверяет: колонка «Где в приложении» заполнена (не пуста и не «—»),
-упомянутые пути объявлены в `web/src/app/router.tsx`, упомянутые операции
-объявлены в `core/sbx_studio/ops/types.py`. Документацию утилита не меняет.
+версии 0.1 и 0.2 проверяет: колонка «Где в приложении» заполнена (не пуста
+и не «—»), упомянутые пути объявлены в `web/src/app/router.tsx`, упомянутые
+операции объявлены в `core/sbx_studio/ops/types.py`. Строки «потом» и «—»
+не проверяются. Документацию утилита не меняет.
 
 Запуск из корня репозитория:
     uv run --no-project --python 3.12 python tools/check_command_coverage.py
@@ -23,6 +24,9 @@ ROUTER_PATH = REPO_ROOT / "web" / "src" / "app" / "router.tsx"
 OPS_TYPES_PATH = REPO_ROOT / "core" / "sbx_studio" / "ops" / "types.py"
 
 DASH_VALUES = frozenset({"", "—", "–", "-"})
+
+#: Версии приложения, чьи команды должны быть доступны в интерфейсе (8.7, п. 5).
+CHECKED_VERSIONS = ("0.1", "0.2")
 PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_./-])/[A-Za-z][A-Za-z0-9_${}<>.:*-]*"
     r"(?:/[A-Za-z0-9_${}<>.:*~-]+)*"
@@ -197,6 +201,11 @@ def _route_exists(raw_path: str, routes: list[list[str]]) -> bool:
     return False
 
 
+def _row_versions(version: str) -> set[str]:
+    """Версии строки таблицы: колонка может перечислять их через «/» («0.1 / 0.2»)."""
+    return {part.strip().strip("`").strip() for part in version.split("/")}
+
+
 def check() -> int:
     try:
         rows = parse_rows(DOC_PATH.read_text(encoding="utf-8"))
@@ -206,45 +215,51 @@ def check() -> int:
         print(f"Сверка покрытия не выполнена: {error}", file=sys.stderr)
         return 1
 
-    rows_01 = [row for row in rows if row.version == "0.1"]
-    if not rows_01:
-        print("В таблице 7.2 не найдено строк версии 0.1", file=sys.stderr)
-        return 1
+    failed = False
+    for version in CHECKED_VERSIONS:
+        rows_of_version = [row for row in rows if version in _row_versions(row.version)]
+        if not rows_of_version:
+            print(f"В таблице 7.2 не найдено строк версии {version}", file=sys.stderr)
+            return 1
 
-    covered = 0
-    uncovered: list[tuple[Row, list[str]]] = []
-    for row in rows_01:
-        where = row.where.strip().strip("`").strip()
-        if where in DASH_VALUES:
-            reason = "пустая колонка «Где в приложении»" if not where else "колонка «Где в приложении» — «—»"
-            uncovered.append((row, [reason]))
-            continue
-        problems: list[str] = []
-        for raw_path in _extract_paths(row.where):
-            if not _route_exists(raw_path, routes):
-                problems.append(
-                    f"маршрут `{raw_path}` не объявлен в web/src/app/router.tsx"
+        covered = 0
+        uncovered: list[tuple[Row, list[str]]] = []
+        for row in rows_of_version:
+            where = row.where.strip().strip("`").strip()
+            if where in DASH_VALUES:
+                reason = (
+                    "пустая колонка «Где в приложении»"
+                    if not where
+                    else "колонка «Где в приложении» — «—»"
                 )
-        for operation in _extract_ops(row.where):
-            if operation not in operations:
-                problems.append(
-                    f"операция `{operation}` не объявлена в core/sbx_studio/ops/types.py"
-                )
-        if problems:
-            uncovered.append((row, problems))
-        else:
-            covered += 1
+                uncovered.append((row, [reason]))
+                continue
+            problems: list[str] = []
+            for raw_path in _extract_paths(row.where):
+                if not _route_exists(raw_path, routes):
+                    problems.append(
+                        f"маршрут `{raw_path}` не объявлен в web/src/app/router.tsx"
+                    )
+            for operation in _extract_ops(row.where):
+                if operation not in operations:
+                    problems.append(
+                        f"операция `{operation}` не объявлена в core/sbx_studio/ops/types.py"
+                    )
+            if problems:
+                uncovered.append((row, problems))
+            else:
+                covered += 1
 
-    print("Покрытие команд sbx 0.1 (docs/07-sbx-cli-reference.md, раздел 7.2)")
-    print(f"Команд 0.1: {len(rows_01)}")
-    print(f"Покрыто: {covered}")
-    print(f"Непокрыто: {len(uncovered)}")
-    if uncovered:
-        print("\nНепокрытые команды 0.1:")
-        for row, problems in uncovered:
-            print(f"- `{row.command}`: {'; '.join(problems)}")
-        return 1
-    return 0
+        print(f"Покрытие команд sbx {version} (docs/07-sbx-cli-reference.md, раздел 7.2)")
+        print(f"Команд {version}: {len(rows_of_version)}")
+        print(f"Покрыто: {covered}")
+        print(f"Непокрыто: {len(uncovered)}")
+        if uncovered:
+            failed = True
+            print(f"\nНепокрытые команды {version}:")
+            for row, problems in uncovered:
+                print(f"- `{row.command}`: {'; '.join(problems)}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

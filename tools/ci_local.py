@@ -95,7 +95,7 @@ JOBS: tuple[Job, ...] = (
                     "python",
                     "tools/check_command_coverage.py",
                 ],
-                name="Покрытие команд sbx 0.1",
+                name="Покрытие команд sbx 0.1 и 0.2",
             ),
         ),
     ),

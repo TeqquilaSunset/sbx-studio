@@ -1,4 +1,4 @@
-"""Утилита сверки покрытия команд sbx 0.1 (T-2.8.8): разбор таблицы и проверки."""
+"""Утилита сверки покрытия команд sbx 0.1 и 0.2 (T-2.8.8; 8.7, п. 5): разбор таблицы и проверки."""
 
 from __future__ import annotations
 
@@ -43,9 +43,21 @@ def test_paths_routes_and_operations_are_checked() -> None:
     ]
 
 
+def test_row_versions_split_the_column() -> None:
+    tool = _load_tool()
+    assert tool.CHECKED_VERSIONS == ("0.1", "0.2")
+    assert tool._row_versions("0.1") == {"0.1"}
+    assert tool._row_versions("0.1 / 0.2") == {"0.1", "0.2"}
+    assert tool._row_versions("`0.2`") == {"0.2"}
+    # «Потом» и «—» не входят ни в одну проверяемую версию
+    assert not tool._row_versions("потом") & set(tool.CHECKED_VERSIONS)
+    assert not tool._row_versions("—") & set(tool.CHECKED_VERSIONS)
+
+
 def test_current_table_is_covered(capsys: pytest.CaptureFixture[str]) -> None:
     tool = _load_tool()
     assert tool.check() == 0
     output = capsys.readouterr().out
     assert "Команд 0.1:" in output
-    assert "Непокрыто: 0" in output
+    assert "Команд 0.2:" in output
+    assert output.count("Непокрыто: 0") == 2
