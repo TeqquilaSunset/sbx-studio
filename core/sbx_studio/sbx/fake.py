@@ -31,6 +31,7 @@ from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
 from sbx_studio.sbx.commands.maintenance_read import MaintenanceReadFake
 from sbx_studio.sbx.commands.maintenance_write import MaintenanceFake
 from sbx_studio.sbx.commands.policies import PoliciesFake
+from sbx_studio.sbx.commands.policy_inspect import PolicyInspectFake
 from sbx_studio.sbx.commands.sandboxes import SandboxesFake
 from sbx_studio.sbx.commands.secrets import SecretsFake
 from sbx_studio.sbx.commands.setup import SetupFake
@@ -80,6 +81,7 @@ class FakeSbx(
     DiagnosticsFake,
     MaintenanceReadFake,
     PoliciesFake,
+    PolicyInspectFake,  # --- пакет 3.2: проверка, подробности правила, профили ---
     BuildFake,
     SandboxesFake,
     SecretsFake,
@@ -98,7 +100,9 @@ class FakeSbx(
     команды ключей — примесью ``SecretsFake`` (список из записей), команды
     навыков — примесью ``SkillsFake`` (список из записи ``skills-ls.json``),
     команды томов — примесью ``VolumesFake`` (список из записи
-    ``volume-ls.json``).
+    ``volume-ls.json``), команды проверки «что если» — примесью
+    ``PolicyInspectFake`` (пакет 3.2: ответы из записей, для прочих целей —
+    отказ по умолчанию).
     """
 
     def __init__(

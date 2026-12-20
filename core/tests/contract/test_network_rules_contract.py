@@ -129,11 +129,26 @@ def test_sandbox_rules_contract_from_record(tmp_path: Path) -> None:
     body = response.json()
     assert len(body) >= 30
     first = body[0]
-    assert set(first) == {"id", "decision", "resources", "source", "editable", "note"}
+    # FR-NET-12: http-поля перечислены всегда, у сетевого правила они пусты.
+    assert set(first) == {
+        "id",
+        "decision",
+        "resources",
+        "source",
+        "editable",
+        "note",
+        "resourceType",
+        "httpMethod",
+        "httpPath",
+        "httpQuery",
+    }
     assert first["decision"] == "allow"
     assert first["source"] == "local"
     assert first["editable"] is True
     assert first["note"] is None
+    assert first["resourceType"] == "network"
+    assert first["httpMethod"] is None
+    assert first["httpQuery"] == []
 
 
 def test_rule_mutations_require_state_header(tmp_path: Path) -> None:

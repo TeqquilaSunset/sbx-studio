@@ -5469,6 +5469,9 @@ export interface components {
         /**
          * RuleView
          * @description Строка таблицы правил песочницы: решение, ресурсы, источник, действия.
+         *
+         *     Расширенное правило (``resourceType: http``) несёт метод, путь и параметры
+         *     запроса; у сетевого правила эти поля пусты.
          */
         RuleView: {
             /** Id */
@@ -5485,6 +5488,14 @@ export interface components {
             /** Editable */
             editable: boolean;
             note?: components["schemas"]["Localized"] | null;
+            /** Resourcetype */
+            resourceType?: string | null;
+            /** Httpmethod */
+            httpMethod?: string | null;
+            /** Httppath */
+            httpPath?: string | null;
+            /** Httpquery */
+            httpQuery?: string[];
         };
         /**
          * SandboxCertificate
