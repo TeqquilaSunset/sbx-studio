@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "check",
+    "http",
+    "--json",
+    "https://api.openai.com/v1/models"
+  ],
+  "exitCode": 1,
+  "durationMs": 125,
+  "stdout": "{\n  \"action\": \"net:connect:tcp\",\n  \"allowed\": false,\n  \"context\": \"global\",\n  \"deny_kind\": \"implicit\",\n  \"governance\": {\n    \"active\": false\n  },\n  \"method\": \"GET\",\n  \"reason\": \"No matching allow rule (default deny)\",\n  \"resource_type\": \"net:domain\",\n  \"resource_value\": \"api.openai.com:443\",\n  \"target\": \"https://api.openai.com:443/v1/models\",\n  \"type\": \"http\"\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T03:54:05Z",
+  "redactions": []
+}

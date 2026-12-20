@@ -130,7 +130,13 @@ class TemplateImage(TolerantModel):
 
 
 class PolicyRule(TolerantModel):
-    """Правило сети из ``sbx policy ls --json``."""
+    """Правило сети из ``sbx policy ls --json``.
+
+    Расширенные правила (``resource_type: http``) несут метод, путь и параметры
+    запроса; имена полей живьём не записаны — парсер читает варианты
+    (``http_method``/``method`` и подобные). ``remove_command`` приходит только
+    в ``policy inspect``.
+    """
 
     id: str = ""
     name: str = ""
@@ -147,12 +153,68 @@ class PolicyRule(TolerantModel):
     sandbox_id: str | None = None
     provenance: dict[str, Any] = Field(default_factory=dict)
     actions: list[str] = Field(default_factory=list)
+    remove_command: str | None = None
+    http_method: str | None = None
+    http_path: str | None = None
+    http_query: list[str] = Field(default_factory=list)
 
 
 class PolicyRules(TolerantModel):
     """Ответ ``sbx policy ls --json`` — объект с одним полем ``rules``."""
 
     rules: list[PolicyRule] = Field(default_factory=list)
+
+
+class PolicyCheckAnswer(TolerantModel):
+    """Ответ ``sbx policy check --json``; код выхода 1 — законный отказ, не сбой."""
+
+    allowed: bool = False
+    action: str = ""
+    context: str = ""
+    deny_kind: str | None = None
+    governance_active: bool | None = None
+    method: str | None = None
+    reason: str = ""
+    resource_type: str = ""
+    resource_value: str = ""
+    rule: str | None = None
+    target: str = ""
+    type: str = ""
+
+
+class PolicyInspectAnswer(TolerantModel):
+    """Ответ ``sbx policy inspect --json``: что выбрано, политика и её правила."""
+
+    selected: str = ""
+    policy_name: str = ""
+    policy_id: str = ""
+    rules: list[PolicyRule] = Field(default_factory=list)
+
+
+class ProfilePolicyRecord(TolerantModel):
+    """Политика в составе профиля управления; форма элемента живьём не записана."""
+
+    name: str = ""
+    origin: str = ""
+    layer: str = ""
+    decision: str = ""
+    resource_type: str = ""
+
+
+class PolicyProfileRecord(TolerantModel):
+    """Профиль управления из ``sbx policy profile ls --json``; разбор толерантный."""
+
+    name: str = ""
+    selected: bool = False
+    editable: bool = False
+    policies: list[ProfilePolicyRecord] = Field(default_factory=list)
+
+
+class PolicyProfiles(TolerantModel):
+    """Ответ ``sbx policy profile ls --json``; без удалённого управления список пуст."""
+
+    profiles: list[PolicyProfileRecord] = Field(default_factory=list)
+    rules_unavailable: bool = False
 
 
 class PolicyLogEntry(TolerantModel):

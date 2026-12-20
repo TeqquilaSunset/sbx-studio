@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "approval",
+    "inspect",
+    "network:ZGVtby0x",
+    "--json"
+  ],
+  "exitCode": 0,
+  "durationMs": 128,
+  "stdout": "{\n  \"id\": \"network:ZGVtby0x\",\n  \"sandbox\": \"probe-net\",\n  \"title\": \"api.example.com:443\",\n  \"detail\": \"approval required by policy \\\"default deny\\\"\",\n  \"protocol\": \"tcp\",\n  \"resource_type\": \"network\",\n  \"reason\": \"approval required by policy \\\"default deny\\\"\",\n  \"created_at\": \"2026-12-20T04:59:31Z\",\n  \"options\": [\n    {\"id\": \"allow\", \"label\": \"Allow\"},\n    {\"id\": \"dismiss\", \"label\": \"Dismiss\"}\n  ]\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T05:00:00Z",
+  "redactions": []
+}

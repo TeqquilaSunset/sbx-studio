@@ -372,5 +372,17 @@
   "op.secret.oauth": "OAuth sign-in for {{service}}",
   "step.secret_oauth.start": "Starting the OAuth flow",
   "step.secret_oauth.wait": "Waiting for sign-in",
-  "step.secret_oauth.verify": "Verifying the stored key"
+  "step.secret_oauth.verify": "Verifying the stored key",
+  "op.policy.approval": "Access request response: {{sandbox}}",
+  "step.policy_approval.respond": "Sending the response to the daemon",
+  "step.policy_approval.verify": "Checking the request list",
+  "op.policy.init": "Global policy mode: {{mode}}",
+  "step.policy_mode.check": "Checking the global policy",
+  "step.policy_mode.reset": "Resetting network rules",
+  "step.policy_mode.wait": "Waiting for the daemon after the policy reset",
+  "step.policy_mode.init": "Initializing the {{mode}} policy",
+  "step.policy_mode.verify": "Re-checking the policy",
+  "op.policy.refresh": "Applying policy rules",
+  "step.policy_refresh.command": "sbx policy refresh command",
+  "step.policy_refresh.verify": "Checking that rules are available"
 }

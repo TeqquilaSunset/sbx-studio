@@ -7,6 +7,7 @@ from sbx_studio.network.rules import (
     denied_resources,
     granted_resources,
     rule_applied,
+    sandbox_rule_records,
     sandbox_rules,
 )
 from sbx_studio.sbx.models import PolicyRule, PolicyRules
@@ -147,9 +148,83 @@ def test_denied_resources_only_local_deny_of_the_sandbox() -> None:
             rule("deny-a", decision="deny", resources=["a.example:443"]),
             rule("deny-other", decision="deny", resources=["b.example:443"], sandbox_id="other"),
             rule("global-deny", decision="deny", sandbox_id=None, resources=["**"]),
-            rule("allow-c", resources=["c.example:443"]),
+            rule("allow-c", decision="allow", resources=["c.example:443"]),
         ]
     )
     hosts = ["a.example:443", "b.example:443", "c.example:443"]
     assert denied_resources(policy, "dotnet10", hosts) == {"a.example:443"}
     assert denied_resources(policy, "other", hosts) == {"b.example:443"}
+
+
+def http_rule(
+    rule_id: str,
+    *,
+    decision: str = "allow",
+    sandbox_id: str | None = "dotnet10",
+    editable: bool = True,
+    created_via: str = "added",
+) -> PolicyRule:
+    return PolicyRule(
+        id=rule_id,
+        resource_type="http",
+        decision=decision,
+        resources=["api.example.com"],
+        editable=editable,
+        sandbox_id=sandbox_id,
+        provenance={"created_via": created_via},
+        http_method="GET",
+        http_path="/v1/models",
+        http_query=["limit=10"],
+    )
+
+
+def test_http_rules_listed_with_details() -> None:
+    """Расширенные http-правила видны в списке с методом, путём и параметрами (FR-NET-12)."""
+    policy = PolicyRules(
+        rules=[
+            rule("net-1", resources=["a.example:443"]),
+            http_rule("http-1"),
+            http_rule("http-kit", editable=False, created_via="provisioned"),
+        ]
+    )
+    views = sandbox_rules(policy, "dotnet10")
+    assert [view.id for view in views] == ["net-1", "http-1", "http-kit"]
+    by_id = {view.id: view for view in views}
+    network_view = by_id["net-1"]
+    assert network_view.resource_type == "network"
+    assert network_view.http_method is None
+    assert network_view.http_path is None
+    assert network_view.http_query == []
+    http_view = by_id["http-1"]
+    assert http_view.resource_type == "http"
+    assert http_view.http_method == "GET"
+    assert http_view.http_path == "/v1/models"
+    assert http_view.http_query == ["limit=10"]
+    assert http_view.source == "local"
+    assert http_view.editable is True
+    immutable = by_id["http-kit"]
+    assert immutable.source == "kit"
+    assert immutable.editable is False
+    assert immutable.note is not None and immutable.note.code == "network.rule_immutable"
+
+
+def test_http_rule_is_a_removal_target() -> None:
+    """http-правило находится операцией удаления по идентификатору (FR-NET-12)."""
+    policy = PolicyRules(rules=[http_rule("http-1"), rule("net-1")])
+    records = sandbox_rule_records(policy, "dotnet10")
+    assert [item.id for item in records] == ["http-1", "net-1"]
+
+
+def test_http_rule_is_not_a_network_conflict() -> None:
+    """Конфликт и сверка применения сетевых команд считаются по сетевым правилам."""
+    policy = PolicyRules(
+        rules=[
+            http_rule("http-deny", decision="deny"),
+            http_rule("http-allow"),
+        ]
+    )
+    # http-запрет тех же хостов не мешает сетевому allow: тип ресурса другой.
+    assert conflicting_rules(policy, "dotnet10", "allow", ["api.example.com"]) == []
+    # http-allow не засчитывается как применённый сетевой ресурс.
+    assert rule_applied(policy, "dotnet10", "allow", ["api.example.com"]) is False
+    assert granted_resources(policy, "dotnet10", ["api.example.com"]) == set()

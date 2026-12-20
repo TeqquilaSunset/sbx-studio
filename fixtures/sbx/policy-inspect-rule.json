@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "inspect",
+    "947762e6-3ce6-4bb5-88ec-6960d49b36f5",
+    "--json"
+  ],
+  "exitCode": 0,
+  "durationMs": 140,
+  "stdout": "{\n  \"selected\": \"rule\",\n  \"policy\": {\n    \"name\": \"46f44c28-2b7d-4bc6-bd3c-42f0c5f44cbd\",\n    \"id\": \"46f44c28-2b7d-4bc6-bd3c-42f0c5f44cbd\"\n  },\n  \"rules\": [\n    {\n      \"id\": \"947762e6-3ce6-4bb5-88ec-6960d49b36f5\",\n      \"name\": \"947762e6-3ce6-4bb5-88ec-6960d49b36f5\",\n      \"policy_id\": \"46f44c28-2b7d-4bc6-bd3c-42f0c5f44cbd\",\n      \"scope\": \"sandbox:dotnet10\",\n      \"applies_to\": \"sandbox:dotnet10\",\n      \"resource_type\": \"network\",\n      \"decision\": \"allow\",\n      \"resources\": [\n        \"api.nuget.org:443\"\n      ],\n      \"origin\": \"scoped\",\n      \"layer\": \"local\",\n      \"status\": \"active\",\n      \"editable\": true,\n      \"sandbox_id\": \"dotnet10\",\n      \"provenance\": {\n        \"created_via\": \"added\"\n      },\n      \"actions\": [\n        \"net:connect:tcp\"\n      ],\n      \"remove_command\": \"sbx policy rm network --id 947762e6-3ce6-4bb5-88ec-6960d49b36f5 --sandbox dotnet10\"\n    }\n  ]\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T03:56:23Z",
+  "redactions": []
+}

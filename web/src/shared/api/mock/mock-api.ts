@@ -15,6 +15,10 @@ import { createMockDiskApi } from './disk'
 import { createMockAlertsApi } from '../domains/alerts'
 import { createMockCertificatesApi } from '../domains/certificates'
 import { createMockNetworkRulesApi } from '../domains/network-rules'
+import { createMockNetworkInspectApi } from '../domains/network-inspect'
+import { createMockNetworkPolicyApi } from '../domains/network-policy'
+// --- пакет 3.2: входящие разрешения ---
+import { createMockNetworkApprovalsApi } from '../domains/network-approvals'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
@@ -137,6 +141,8 @@ function seedSettings(): Settings {
     demo: false,
     // Запускать демон sbx при старте приложения (T-3.6.1): как в ядре, по умолчанию включено
     daemonAutoStart: true,
+    // Системные уведомления о запросах доступа (T-3.2.1): как в ядре, по умолчанию выключено
+    approvalSystemNotifications: false,
     onboarding: defaultMockOnboardingState(),
   }
 }
@@ -460,6 +466,8 @@ interface MockTestHook {
     id: string,
     change: (document: Record<string, unknown>) => void,
   ): Promise<void>
+  /** Сценарий e2e «approvals» (T-3.2.1): добавить демо-запрос событием */
+  pushApproval?(approvalId: string): Promise<void>
 }
 
 declare global {
@@ -473,6 +481,8 @@ declare global {
       // --- пакет 3.6: место, скорость, журнал, архив ---
       | 'disk'
       | 'disk_changed'
+      // --- пакет 3.2: входящие разрешения ---
+      | 'approvals'
   }
 }
 
@@ -516,6 +526,14 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     (window.sbxMockEnvironment === 'disk' ||
       window.sbxMockEnvironment === 'disk_changed')
 
+  // --- пакет 3.2: входящие разрешения ---
+  // Сценарий e2e «approvals»: не-демо окружение, список запросов стартует
+  // пустым и наполняется тестовым хуком window.sbxMock.pushApproval
+  const approvalsScenario =
+    import.meta.env.VITE_API_MODE === 'mock' &&
+    typeof window !== 'undefined' &&
+    window.sbxMockEnvironment === 'approvals'
+
   // Состояние демона заглушки: сценарий начинает с остановленного,
   // действия start/restart/stop меняют его (см. diagnosticsMock ниже)
   let mockDaemonDown = daemonDownScenario
@@ -551,7 +569,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         ? { ...baseStatus, demo: false }
         : diskScenario
           ? { ...baseStatus, demo: false }
-          : baseStatus
+          : approvalsScenario
+            ? { ...baseStatus, demo: false }
+            : baseStatus
 
   let connection: MockEventsConnection | null = null
 
@@ -680,6 +700,24 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     return connection
   }
 
+  // --- пакет 3.2: входящие разрешения ---
+  // Демо-режим (по умолчанию) — два демо-запроса без ответа; сценарий
+  // «approvals» — изменяемый список с событиями approval.updated
+  const mockApprovals = createMockNetworkApprovalsApi({
+    noSbx,
+    demo:
+      !noSbx &&
+      !editable &&
+      !daemonDownScenario &&
+      !diskScenario &&
+      !approvalsScenario,
+    mutable: approvalsScenario,
+    runOperation: runMockOperation,
+    notify: (approvals) => {
+      connection?.emit('approval.updated', undefined, { approvals })
+    },
+  })
+
   /** Поток «долгой» операции: строки журнала проверки, редкие предупреждения */
   const startStreaming = () => {
     const entry = store.get('lib-demo-check')
@@ -731,6 +769,20 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
           await sleepMs(50)
         }
         throw new Error('mock: app did not connect to the event stream')
+      },
+
+      // --- пакет 3.2: сценарий «approvals» — демо-запрос приходит событием,
+      // как приходит от ядра с опросом `policy approval ls`
+      async pushApproval(approvalId) {
+        const activeConnection = ensureConnection()
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          if (activeConnection.acceptsEvents) break
+          await sleepMs(50)
+        }
+        if (!activeConnection.acceptsEvents) {
+          throw new Error('mock: app did not connect to the event stream')
+        }
+        mockApprovals.pushDemoApproval(approvalId)
       },
     }
   }
@@ -1365,6 +1417,13 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       hiddenHosts: () => settingsStore.hiddenHosts ?? [],
       noSbx,
     }),
+    // Домен проверки сети: «что если», карточка правила, профили (пакет 3.2)
+    ...createMockNetworkInspectApi({ noSbx }),
+    // Домен глобальной политики: смена режима и применение в демо недоступны
+    ...createMockNetworkPolicyApi({ noSbx }),
+
+    // --- пакет 3.2: входящие разрешения (список, карточка, ответ) ---
+    ...mockApprovals,
 
     getCatalog: catalogDomain.getCatalog,
 

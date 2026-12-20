@@ -372,5 +372,17 @@
   "op.secret.oauth": "Вход OAuth для {{service}}",
   "step.secret_oauth.start": "Запуск входа OAuth",
   "step.secret_oauth.wait": "Ожидание входа",
-  "step.secret_oauth.verify": "Проверка записанного ключа"
+  "step.secret_oauth.verify": "Проверка записанного ключа",
+  "op.policy.approval": "Ответ на запрос доступа: {{sandbox}}",
+  "step.policy_approval.respond": "Ответ демону",
+  "step.policy_approval.verify": "Проверка списка запросов",
+  "op.policy.init": "Режим глобальной политики: {{mode}}",
+  "step.policy_mode.check": "Проверка глобальной политики",
+  "step.policy_mode.reset": "Сброс правил сети",
+  "step.policy_mode.wait": "Ожидание демона после сброса политики",
+  "step.policy_mode.init": "Инициализация политики {{mode}}",
+  "step.policy_mode.verify": "Повторная проверка политики",
+  "op.policy.refresh": "Применение правил политики",
+  "step.policy_refresh.command": "Команда sbx policy refresh",
+  "step.policy_refresh.verify": "Проверка доступности правил"
 }

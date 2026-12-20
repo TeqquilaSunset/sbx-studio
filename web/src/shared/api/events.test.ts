@@ -192,3 +192,77 @@ describe('wireEvents', () => {
     expect(bridge.connectionStore.getState().state).toBe('closed')
   })
 })
+
+// --- пакет 3.2: входящие разрешения -----------------------------------------
+
+const sampleApproval = {
+  id: 'network:demo-1',
+  sandbox: 'demo-tls',
+  title: 'api.example.com:443',
+  detail: 'No matching allow rule (default deny)',
+  options: [
+    { id: 'allow', label: 'Allow' },
+    { id: 'dismiss', label: 'Dismiss' },
+  ],
+}
+
+describe('wireEvents — входящие разрешения (T-3.2.1)', () => {
+  it('approval.updated кладёт весь список в кеш', async () => {
+    const { qc, bridge, connection } = await setup()
+
+    connection.emit('approval.updated', undefined, {
+      approvals: [sampleApproval],
+    })
+
+    expect(qc.getQueryData(['network', 'approvals'])).toEqual([sampleApproval])
+    // Плохая форма данных список не затирает
+    connection.emit('approval.updated', undefined, { approvals: 'bad' })
+    expect(qc.getQueryData(['network', 'approvals'])).toEqual([sampleApproval])
+    bridge.close()
+  })
+
+  it('событие обновляет прежний список', async () => {
+    const { qc, bridge, connection } = await setup()
+
+    connection.emit('approval.updated', undefined, {
+      approvals: [sampleApproval],
+    })
+    connection.emit('approval.updated', undefined, { approvals: [] })
+
+    expect(qc.getQueryData(['network', 'approvals'])).toEqual([])
+    bridge.close()
+  })
+
+  it('завершившаяся операция policy.approval инвалидирует список', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['network', 'approvals'], [sampleApproval])
+
+    const operation: Operation = {
+      ...sampleOperation('op-approval'),
+      type: 'policy.approval',
+      status: 'succeeded',
+    }
+    connection.emit('op.updated', operation.id, { operation })
+
+    await waitFor(() => {
+      expect(qc.getQueryState(['network', 'approvals'])?.isInvalidated).toBe(
+        true,
+      )
+    })
+    bridge.close()
+  })
+
+  it('reset соединения инвалидирует список запросов', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['network', 'approvals'], [sampleApproval])
+
+    connection.emitReset(500)
+
+    await waitFor(() => {
+      expect(qc.getQueryState(['network', 'approvals'])?.isInvalidated).toBe(
+        true,
+      )
+    })
+    bridge.close()
+  })
+})

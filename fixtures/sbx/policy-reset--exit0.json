@@ -1,0 +1,15 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "reset",
+    "--force"
+  ],
+  "exitCode": 0,
+  "durationMs": 12000,
+  "stdout": "Removing local policy rules\nStopping running sandboxes\nStopping the daemon\nStarting the daemon\nPolicy reset complete\nInitialize the global network policy: sbx policy init allow-all|balanced|deny-all\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}

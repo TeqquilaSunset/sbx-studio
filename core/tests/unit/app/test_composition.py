@@ -300,6 +300,48 @@ async def test_demo_mode_runs_on_record_fake(make_state: Callable[..., AppState]
     await composition.shutdown()
 
 
+async def test_approvals_channel_publishes_service_list(
+    make_state: Callable[..., AppState],
+) -> None:
+    """Канал `approval.updated` (T-3.2.1): опрос читает службу сети, а не заглушку.
+
+    В демо-режиме подделка отдаёт два синтетических запроса: первая выборка
+    после старта (снимок первому подписчику) переиздаёт их в событии.
+    """
+    state = make_state(demo=True)
+    composition = compose(state)
+    subscription = composition.bus.subscribe()
+    subscription.topics = {composition_module.TOPIC_APPROVALS}
+    try:
+        await composition.startup()
+        envelope = await asyncio.wait_for(subscription.receive(), timeout=5.0)
+        assert envelope is not None and envelope.kind == composition_module.TOPIC_APPROVALS
+        approvals = envelope.data["approvals"]
+        assert isinstance(approvals, list)
+        ids = [item["id"] for item in approvals if isinstance(item, dict)]
+        assert ids == ["network:demo-1", "network:demo-2"]
+    finally:
+        await composition.shutdown()
+        subscription.close()
+
+
+async def test_doctor_approvals_row_reads_network_service(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    """Проверка `approvals` «Доктора» читает тот же список службы сети (T-3.2.1)."""
+    state = make_state(demo=True)
+    composition = compose(state)
+    client = make_client(state, extra_routers=composition.routers)
+    _session(client)
+    response = client.get("/api/v1/system/health")
+    assert response.status_code == 200
+    checks = {item["id"]: item for item in response.json()["checks"]}
+    row = checks["approvals"]
+    assert row["status"] == "warn"
+    assert row["detail"]["params"] == {"count": 2}
+    assert row["action"]["code"] == "health.action.open_approvals"
+
+
 # --- мост событий ------------------------------------------------------------
 
 

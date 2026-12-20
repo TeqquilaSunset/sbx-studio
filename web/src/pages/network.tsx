@@ -1,17 +1,24 @@
 // Экран «Сеть» (T-1.8.2, T-2.6): шапка с режимом глобальной политики
 // (FR-NET-10), список и редактор сетевых групп, правила песочницы
-// (FR-NET-04) и журнал отсечённых с действиями (FR-NET-05…07).
+// (FR-NET-04), журнал отсечённых с действиями (FR-NET-05…07) и разделы
+// пакета 3.2: проверка «что если» (FR-NET-09) и профили управления
+// (FR-NET-11); у бейджа режима — смена режима и немедленное применение
+// (FR-NET-10).
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
+import { ApprovalsPanel } from '@/features/network/ApprovalsPanel'
 import { BlockedLogPanel } from '@/features/network/BlockedLogPanel'
 import { GroupEditor } from '@/features/network/GroupEditor'
 import { GroupList } from '@/features/network/GroupList'
 import { NewGroupDialog } from '@/features/network/NewGroupDialog'
+import { PolicyModeActions } from '@/features/network/PolicyModeActions'
+import { PolicyProfilesSection } from '@/features/network/PolicyProfilesSection'
 import { SandboxRulesPanel } from '@/features/network/SandboxRulesPanel'
+import { WhatIfCheck } from '@/features/network/WhatIfCheck'
 import { useGlobalPolicy } from '@/features/network/use-network'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { LoadingState, Skeleton } from '@/features/shell/states'
@@ -91,7 +98,10 @@ export function NetworkPage() {
           {environment.kind === 'loading' ? (
             <Skeleton width="12rem" />
           ) : environment.kind === 'ok' ? (
-            <GlobalPolicy />
+            <>
+              <GlobalPolicy />
+              <PolicyModeActions />
+            </>
           ) : null}
         </div>
         <p className="sbx-muted m-0 max-w-[65ch] text-md">{t('subtitle')}</p>
@@ -138,6 +148,37 @@ export function NetworkPage() {
 
       {environment.kind === 'ok' ? (
         <>
+          {/* Входящие разрешения (T-3.2.1, FR-NET-08, SC-14): первые —
+              требуют ответа; раздел обновляется событием approval.updated */}
+          <section
+            aria-labelledby="network-approvals-heading"
+            className="flex flex-col gap-3"
+          >
+            <h2
+              id="network-approvals-heading"
+              className="m-0 text-lg font-medium"
+            >
+              {t('approvals.title')}
+            </h2>
+            <p className="sbx-muted m-0 max-w-[70ch] text-md">
+              {t('approvals.subtitle')}
+            </p>
+            <ApprovalsPanel />
+          </section>
+
+          <section
+            aria-labelledby="what-if-heading"
+            className="flex flex-col gap-3"
+          >
+            <h2 id="what-if-heading" className="m-0 text-lg font-medium">
+              {t('check.title')}
+            </h2>
+            <p className="sbx-muted m-0 max-w-[70ch] text-md">
+              {t('check.subtitle')}
+            </p>
+            <WhatIfCheck />
+          </section>
+
           <section
             aria-labelledby="sandbox-rules-heading"
             className="flex flex-col gap-3"
@@ -162,6 +203,22 @@ export function NetworkPage() {
               {t('log.subtitle')}
             </p>
             <BlockedLogPanel />
+          </section>
+
+          <section
+            aria-labelledby="policy-profiles-heading"
+            className="flex flex-col gap-3"
+          >
+            <h2
+              id="policy-profiles-heading"
+              className="m-0 text-lg font-medium"
+            >
+              {t('profiles.title')}
+            </h2>
+            <p className="sbx-muted m-0 max-w-[70ch] text-md">
+              {t('profiles.subtitle')}
+            </p>
+            <PolicyProfilesSection />
           </section>
         </>
       ) : null}

@@ -3578,6 +3578,299 @@
         }
       }
     },
+    "/api/v1/network/approvals": {
+      "get": {
+        "tags": [
+          "network-approvals"
+        ],
+        "summary": "List Approvals",
+        "description": "Ожидающие ответа запросы доступа; без значения — только адрес и причина.",
+        "operationId": "list_approvals_api_v1_network_approvals_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApprovalView"
+                  },
+                  "type": "array",
+                  "title": "Response List Approvals Api V1 Network Approvals Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/approvals/{approval_id}": {
+      "get": {
+        "tags": [
+          "network-approvals"
+        ],
+        "summary": "Read Approval",
+        "description": "Карточка запроса: что именно спрашивают и какие варианты ответа предлагает CLI.",
+        "operationId": "read_approval_api_v1_network_approvals__approval_id__get",
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Approval Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/approvals/{approval_id}/respond": {
+      "post": {
+        "tags": [
+          "network-approvals"
+        ],
+        "summary": "Respond Approval",
+        "description": "Ответ операцией `policy.approval`: разрешить или отклонить выбранным вариантом.\n\nПредпроверка (вариант, существование запроса) читает список в потоке до\nоперации: 400/404/409 уходят сразу, 202 — только для поданной операции.",
+        "operationId": "respond_approval_api_v1_network_approvals__approval_id__respond_post",
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Approval Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRespondBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/check": {
+      "post": {
+        "tags": [
+          "network-inspect"
+        ],
+        "summary": "Check Policy",
+        "description": "«Что если»: разрешит ли политика доступ к адресу (в контексте песочницы).",
+        "operationId": "check_policy_api_v1_network_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyCheckView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/rules/{rule_id}": {
+      "get": {
+        "tags": [
+          "network-inspect"
+        ],
+        "summary": "Read Rule",
+        "description": "Подробности правила: источник, область, изменяемость и команда удаления.",
+        "operationId": "read_rule_api_v1_network_rules__rule_id__get",
+        "parameters": [
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleDetailView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/profiles": {
+      "get": {
+        "tags": [
+          "network-inspect"
+        ],
+        "summary": "Read Profiles",
+        "description": "Профили управления с пометкой источника; без удалённого управления — пусто.",
+        "operationId": "read_profiles_api_v1_network_profiles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyProfilesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/policy/mode": {
+      "post": {
+        "tags": [
+          "network-policy"
+        ],
+        "summary": "Change Policy Mode",
+        "description": "Операция `policy.init`: сменить режим глобальной политики (через сброс).",
+        "operationId": "change_policy_mode_api_v1_network_policy_mode_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyModeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/network/policy/refresh": {
+      "post": {
+        "tags": [
+          "network-policy"
+        ],
+        "summary": "Refresh Policy",
+        "description": "Операция `policy.refresh`: применить правила удалённого управления немедленно.",
+        "operationId": "refresh_policy_api_v1_network_policy_refresh_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/login": {
       "get": {
         "summary": "Get Login Session",
@@ -6812,6 +7105,185 @@
         ],
         "title": "AlertsView",
         "description": "Оповещения обзора: строки, непроверенные виды и момент расчёта."
+      },
+      "ApprovalDetailView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalOption"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourcetype"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sandbox",
+          "title",
+          "detail",
+          "options"
+        ],
+        "title": "ApprovalDetailView",
+        "description": "Карточка разрешения (``policy approval inspect``): что именно спрашивают."
+      },
+      "ApprovalOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "ApprovalOption",
+        "description": "Вариант ответа: идентификатор для ``--option`` и подпись (``allow`` — «Разрешить»)."
+      },
+      "ApprovalRespondBody": {
+        "properties": {
+          "option": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Option"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "option"
+        ],
+        "title": "ApprovalRespondBody",
+        "description": "Тело POST /network/approvals/{id}/respond: выбранный вариант ответа."
+      },
+      "ApprovalView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sandbox": {
+            "type": "string",
+            "title": "Sandbox"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalOption"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sandbox",
+          "title",
+          "detail",
+          "options"
+        ],
+        "title": "ApprovalView",
+        "description": "Входящее разрешение в списке: песочница, адрес и варианты ответа."
       },
       "ArchiveEntry": {
         "properties": {
@@ -10500,6 +10972,199 @@
         "title": "PasswordValue",
         "description": "Значение пароля сервера для показа и копирования."
       },
+      "PolicyCheckBody": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "network",
+              "http"
+            ],
+            "title": "Kind",
+            "default": "network"
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Target"
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tcp",
+                  "udp"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target"
+        ],
+        "title": "PolicyCheckBody",
+        "description": "Тело POST /network/check: что и в контексте какой песочницы проверить.\n\n``target`` — имя хоста, ``host:port``, адрес или адрес URL; для ``http``\nобязателен URL, ``method`` по умолчанию ``GET``."
+      },
+      "PolicyCheckView": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "network",
+              "http"
+            ],
+            "title": "Kind"
+          },
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "denyKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denykind"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "ruleId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ruleid"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourcetype"
+          },
+          "resourceValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourcevalue"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "governanceActive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Governanceactive"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "allowed",
+          "target"
+        ],
+        "title": "PolicyCheckView",
+        "description": "Результат проверки «что если»: разрешено ли, по какому правилу и почему."
+      },
       "PolicyLogView": {
         "properties": {
           "allowed": {
@@ -10530,6 +11195,74 @@
         ],
         "title": "PolicyLogView",
         "description": "Журнал для экрана: разрешённые и отсечённые записи, число скрытых обращений."
+      },
+      "PolicyModeBody": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Mode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "PolicyModeBody",
+        "description": "Тело POST /network/policy/mode: новый режим глобальной политики.\n\nПоле — строка без перечня допустимых значений: неизвестный режим отвечает\n400 ``network.policy_mode_invalid`` от службы, а не стандартным 422."
+      },
+      "PolicyProfileView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected",
+            "default": false
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable",
+            "default": false
+          },
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/ProfilePolicyView"
+            },
+            "type": "array",
+            "title": "Policies"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PolicyProfileView",
+        "description": "Профиль управления: имя, выбран ли, можно ли менять, входящие политики."
+      },
+      "PolicyProfilesView": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyProfileView"
+            },
+            "type": "array",
+            "title": "Profiles"
+          },
+          "rulesUnavailable": {
+            "type": "boolean",
+            "title": "Rulesunavailable",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PolicyProfilesView",
+        "description": "Профили управления (FR-NET-11); без удалённого управления список пуст."
       },
       "PortCheck": {
         "properties": {
@@ -10999,6 +11732,65 @@
         ],
         "title": "ProfileLibraryRef",
         "description": "Ссылка на библиотеку в файле экспорта профиля: идентификатор и имя."
+      },
+      "ProfilePolicyView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "layer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layer"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourcetype"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ProfilePolicyView",
+        "description": "Политика в составе профиля управления с пометкой источника."
       },
       "ProfilePort": {
         "properties": {
@@ -12118,6 +12910,234 @@
         "title": "RuleCreateRequest",
         "description": "Тело POST правил песочницы: решение и список ресурсов."
       },
+      "RuleDetailView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "policyId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyid"
+          },
+          "policyName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyname"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "appliesTo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appliesto"
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourcetype"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resources"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "layer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable",
+            "default": false
+          },
+          "sandboxId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandboxid"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "createdVia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdvia"
+          },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "removeCommand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removecommand"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "httpMethod": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httpmethod"
+          },
+          "httpPath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httppath"
+          },
+          "httpQuery": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Httpquery"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "RuleDetailView",
+        "description": "Подробности правила: все поля ``policy inspect`` и вывод источника как у списка."
+      },
       "RuleView": {
         "properties": {
           "id": {
@@ -12157,6 +13177,46 @@
                 "type": "null"
               }
             ]
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourcetype"
+          },
+          "httpMethod": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httpmethod"
+          },
+          "httpPath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httppath"
+          },
+          "httpQuery": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Httpquery"
           }
         },
         "additionalProperties": false,
@@ -12169,7 +13229,7 @@
           "editable"
         ],
         "title": "RuleView",
-        "description": "Строка таблицы правил песочницы: решение, ресурсы, источник, действия."
+        "description": "Строка таблицы правил песочницы: решение, ресурсы, источник, действия.\n\nРасширенное правило (``resourceType: http``) несёт метод, путь и параметры\nзапроса; у сетевого правила эти поля пусты."
       },
       "SandboxCertificate": {
         "properties": {
@@ -13912,6 +14972,11 @@
             "title": "Daemonautostart",
             "default": true
           },
+          "approvalSystemNotifications": {
+            "type": "boolean",
+            "title": "Approvalsystemnotifications",
+            "default": false
+          },
           "hiddenHosts": {
             "items": {
               "type": "string"
@@ -14071,6 +15136,17 @@
               }
             ],
             "title": "Daemonautostart"
+          },
+          "approvalSystemNotifications": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvalsystemnotifications"
           },
           "hiddenHosts": {
             "anyOf": [

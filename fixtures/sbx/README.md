@@ -54,6 +54,18 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `template-ls.json` | `template ls --json` | JSON: массив шаблонов |
 | `policy-ls.json` | `policy ls --json` | JSON: правила сети |
 | `policy-log.json` | `policy log --json --limit 20` | JSON: журнал отсечённых (на момент записи пуст) |
+| `policy-check-network-global.json` | `policy check network --json api.openai.com` | JSON: отказ по умолчанию (`allowed: false`, `deny_kind: implicit`), код выхода 1 (0.57.0, 20.12.2026) |
+| `policy-check-network-allowed.json` | `policy check network --json --sandbox dotnet10 api.nuget.org` | JSON: разрешено (`allowed: true`, `rule` — идентификатор сработавшего правила), код выхода 0 (0.57.0) |
+| `policy-check-http.json` | `policy check http --json https://api.openai.com/v1/models` | JSON: проверка HTTP-запроса (`type: http`, `method`, адрес цели), отказ по умолчанию (0.57.0) |
+| `policy-inspect-rule.json` | `policy inspect <идентификатор правила> --json` | JSON: подробности правила (`selected: rule`, политика, полный набор полей, `remove_command`) (0.57.0) |
+| `policy-inspect-missing.json` | `policy inspect local --json` | текст: «policy or rule not found», код выхода 1 (0.57.0) |
+| `policy-approval-ls.json` | `policy approval ls --json` | JSON: пустой список — ожидающих запросов на момент записи не было; форма непустого элемента не записана (CH-07) (0.57.0) |
+| `policy-profile-ls.json` | `policy profile ls --json` | JSON: `{profiles: [], policy_rules_unavailable: false}` — без удалённого управления; форма элемента профиля не записана (0.57.0) |
+| `policy-refresh--exit0.json`, `policy-refresh--exit1.json` | `policy refresh` | синтетические записи успеха и неудачи (T-3.2.4); команда меняет состояние `sbx`, вживую не записывалась — тексты составлены по справке `sbx policy refresh --help` (0.57.0, 20.12.2026): принудительное применение правил удалённого управления без перезапуска демона, действует на новые соединения |
+| `policy-reset--exit0.json`, `policy-reset--exit1.json` | `policy reset --force` | синтетические записи успеха и неудачи (T-3.2.4); команда меняет состояние `sbx`, вживую не записывалась — перечень шагов составлен по справке `sbx policy reset --help` и камню 61: удаление локальных правил, остановка песочниц и перезапуск демона |
+| `policy-init--exit0.json`, `policy-init--exit1.json` | `policy init deny-all` | синтетические записи успеха и неудачи (T-3.2.4); команда меняет состояние `sbx`, вживую не записывалась — текст успеха составлен по справке `sbx policy init --help`, текст неудачи — по пробе 0.56.0 (камень 61: поверх инициализированной политики init завершается ошибкой «already initialized; reset it first»); у `init` есть аргумент-режим, запись хранит `deny-all` |
+
+Все шесть записей `policy-refresh*`/`policy-reset*`/`policy-init*` — варианты исхода (суффикс `--exit0`/`--exit1`), а не базовые: базовой записи у этих команд нет намеренно. Подделка демо-режима ищет записи по аргументам без варианта, поэтому в демо смена режима и применение честно отказывают `sbx.demo_no_record` (контракт пакета 3.2); записи извлекаются тестами явно — `store.find(аргументы, variant="exit0")`.
 | `secret-ls.json` | `secret ls --json` | JSON: имена ключей, значения замаскированы самим `sbx` («(stored)») |
 | `diagnose.json` | `diagnose --json` | JSON: отчёт диагностики |
 | `port-ls.json` | `port ls dotnet10 --format json` | JSON: порты песочницы |
@@ -80,3 +92,6 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `daemon-log-level.json` | `daemon log-level` | текст: таблица `CATEGORY LEVEL` (`general`/`proxy` — `info`); машинного флага у команды нет |
 | `daemon-log-level-set.json` | `daemon log-level set general info` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась |
 | `daemon-log-level-set--exit2.json` | `daemon log-level set general silly` | синтетическая запись неудачи (неизвестный уровень); команда меняет состояние `sbx`, вживую не записывалась |
+| `policy-approval-ls-pending.json` | `policy approval ls --json` | синтетическая запись; живой запрос из песочницы недоступен (проверка CH-07 открыта), форма элемента составлена по официальному описанию и смешивает возможные имена полей (`id`/`approval_id`, `sandbox_id`/`sandboxId`, `title`/`resource`, `detail`/`reason`, `id`/`option_id`, `label`/`name`) — по ней проверяется толерантный разбор. Базовой записью этих аргументов остаётся `policy-approval-ls.json` (пустой список): у двух записей одни аргументы, выбирается файл с более коротким именем (0.57.0, 20.12.2026) |
+| `policy-approval-inspect.json` | `policy approval inspect network:ZGVtby0x --json` | синтетическая запись карточки; форма не записана живьём (CH-07) — составлена по официальному описанию: подробности и варианты `allow`/`dismiss` (0.57.0, 20.12.2026) |
+| `policy-approval-respond.json` | `policy approval respond network:ZGVtby0x --option allow` | синтетическая запись; команда меняет состояние `sbx`, вживую не записывалась — текст вывода составлен по описанию ответа: сам запрос остаётся отклонённым, разрешение действует на позднейшие обращения (0.57.0, 20.12.2026) |

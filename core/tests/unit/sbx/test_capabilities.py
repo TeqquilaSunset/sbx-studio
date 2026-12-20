@@ -68,6 +68,25 @@ class _StubClient:
     def policy_log(self, limit: int = 20, *, on_output: Any = None) -> PolicyLog:
         raise NotImplementedError
 
+    def policy_check(self, kind: str, target: str, **kwargs: Any) -> Any:
+        raise NotImplementedError
+
+    def policy_inspect(self, rule_id: str) -> Any:
+        raise NotImplementedError
+
+    def policy_profiles(self) -> Any:
+        raise NotImplementedError
+
+    # Пакет 3.2 (T-3.2.1): команды входящих разрешений — часть протокола SbxApi.
+    def approval_list(self) -> list[Any]:
+        raise NotImplementedError
+
+    def approval_detail(self, approval_id: str) -> Any:
+        raise NotImplementedError
+
+    def approval_respond(self, approval_id: str, option: str) -> str:
+        raise NotImplementedError
+
     def list_secrets(self, sandbox: str | None = None, *, on_output: Any = None) -> SecretsList:
         raise NotImplementedError
 
@@ -236,6 +255,9 @@ class _StubClient:
         raise NotImplementedError
 
     def policy_reset(self, *, force: bool = True, on_output: Any = None) -> str:
+        raise NotImplementedError
+
+    def policy_refresh(self, *, on_output: Any = None) -> str:
         raise NotImplementedError
 
     def settings_set(

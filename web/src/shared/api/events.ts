@@ -8,6 +8,7 @@ import type { QueryClient } from '@tanstack/react-query'
 
 import type { EventConnectionState, EventsConnection, SbxApi } from './client'
 import type {
+  ApprovalUpdatedData,
   DaemonLogEventData,
   LoginEventData,
   NotifyData,
@@ -38,6 +39,8 @@ export const queryKeys = {
   profiles: ['profiles', 'list'] as const,
   profileDetails: ['profiles', 'detail'] as const,
   profile: (id: string) => ['profiles', 'detail', id] as const,
+  // --- пакет 3.2: входящие разрешения ---
+  approvals: ['network', 'approvals'] as const,
 }
 
 export type LogListener = (line: LogLine) => void
@@ -344,6 +347,46 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 queryKey: ['library', 'providers'],
               })
             }
+            // --- пакет 3.2: входящие разрешения ---
+            // Ответ на запрос (`policy.approval`) меняет список ожидающих:
+            // после завершения он перечитывается, даже если ответ запускали
+            // не с этого экрана
+            if (
+              operation.type === 'policy.approval' &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: queryKeys.approvals,
+              })
+            }
+            // --- пакет 3.2: сеть ---
+            // Смена режима (policy.init) и применение правил (policy.refresh)
+            // меняют режим политики, правила и журнал; policy.init идёт через
+            // сброс с перезапуском демона — состояние окружения перечитывается,
+            // как после system.reset
+            if (
+              (operation.type === 'policy.init' ||
+                operation.type === 'policy.refresh') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({ queryKey: ['network'] })
+              if (operation.type === 'policy.init') {
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.status,
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['diagnostics'],
+                })
+                // Демон перезапускается вместе с работающими песочницами
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.sandboxes,
+                })
+              }
+            }
           }
           break
         }
@@ -418,6 +461,20 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
           }
           break
         }
+        case 'approval.updated': {
+          // --- пакет 3.2: входящие разрешения ---
+          // Ядро публикует весь список на каждой выборке (опрос раз в 5 с):
+          // data = {approvals: ApprovalView[]}; список кладётся в кеш напрямую
+          const payload = event.data as Partial<ApprovalUpdatedData> | null
+          if (
+            payload &&
+            typeof payload === 'object' &&
+            Array.isArray(payload.approvals)
+          ) {
+            queryClient.setQueryData(queryKeys.approvals, payload.approvals)
+          }
+          break
+        }
       }
     },
     onReset() {
@@ -426,6 +483,8 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
       void queryClient.invalidateQueries({ queryKey: queryKeys.status })
       void queryClient.invalidateQueries({ queryKey: queryKeys.login })
       void queryClient.invalidateQueries({ queryKey: ['sandboxes'] })
+      // --- пакет 3.2: список запросов тоже перечитывается ---
+      void queryClient.invalidateQueries({ queryKey: queryKeys.approvals })
       logBus.publishResync()
     },
     onStateChange(state) {

@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "refresh"
+  ],
+  "exitCode": 1,
+  "durationMs": 200,
+  "stdout": "",
+  "stderr": "error: failed to refresh governance policy: the daemon is unreachable\n",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}
