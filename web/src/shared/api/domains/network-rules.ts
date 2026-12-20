@@ -157,7 +157,9 @@ const MOCK_HOSTS: Record<string, HostEntry[]> = {
   ],
 }
 
-const MOCK_RULES: Record<string, RuleView[]> = {
+/** Демо-правила песочниц: их же использует заглушка проверки «что если»
+ * и карточки правила (domains/network-inspect) */
+export const DEMO_SANDBOX_RULES: Record<string, RuleView[]> = {
   dotnet10: [
     {
       id: '540d9247-af5f-4ad3-8707-b8433336fed4',
@@ -309,7 +311,7 @@ export function createMockNetworkRulesApi(
 
     async listSandboxRules(sandbox) {
       if (noSbx) throw mockNoSbxError()
-      return (MOCK_RULES[sandbox] ?? []).map((rule) => ({
+      return (DEMO_SANDBOX_RULES[sandbox] ?? []).map((rule) => ({
         ...rule,
         resources: [...rule.resources],
         note: rule.note

@@ -15,6 +15,8 @@ import { createMockDiskApi } from './disk'
 import { createMockAlertsApi } from '../domains/alerts'
 import { createMockCertificatesApi } from '../domains/certificates'
 import { createMockNetworkRulesApi } from '../domains/network-rules'
+import { createMockNetworkInspectApi } from '../domains/network-inspect'
+import { createMockNetworkPolicyApi } from '../domains/network-policy'
 import { createMockSandboxesApi } from '../domains/sandboxes'
 import { ApiError } from '../client'
 import { createMockLoginApi } from '../domains/login'
@@ -1365,6 +1367,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       hiddenHosts: () => settingsStore.hiddenHosts ?? [],
       noSbx,
     }),
+    // Домен проверки сети: «что если», карточка правила, профили (пакет 3.2)
+    ...createMockNetworkInspectApi({ noSbx }),
+    // Домен глобальной политики: смена режима и применение в демо недоступны
+    ...createMockNetworkPolicyApi({ noSbx }),
 
     getCatalog: catalogDomain.getCatalog,
 

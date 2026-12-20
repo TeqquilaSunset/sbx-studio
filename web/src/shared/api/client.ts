@@ -47,6 +47,14 @@ import {
   createHttpNetworkRulesApi,
   type NetworkRulesApi,
 } from './domains/network-rules'
+import {
+  createHttpNetworkInspectApi,
+  type NetworkInspectApi,
+} from './domains/network-inspect'
+import {
+  createHttpNetworkPolicyApi,
+  type NetworkPolicyApi,
+} from './domains/network-policy'
 import { createHttpSandboxesApi, type SandboxesApi } from './domains/sandboxes'
 import { ApiError, asErrorBody } from './errors'
 import type { components, paths } from './schema'
@@ -113,6 +121,8 @@ export interface SbxApi
     SandboxesApi,
     OnboardingApi,
     NetworkRulesApi,
+    NetworkInspectApi,
+    NetworkPolicyApi,
     PipelineApi,
     BuildsApi,
     DistributionApi,
@@ -464,6 +474,10 @@ export function createHttpApi(): SbxApi {
 
     // Домен сети: хосты образа, правила песочницы, журнал, политика
     ...createHttpNetworkRulesApi({ client, unwrap }),
+    // Домен проверки сети: «что если», подробности правила, профили (пакет 3.2)
+    ...createHttpNetworkInspectApi({ client, unwrap }),
+    // Домен глобальной политики: смена режима и применение (пакет 3.2)
+    ...createHttpNetworkPolicyApi({ client, unwrap }),
 
     getCatalog: catalogHttp.getCatalog,
 

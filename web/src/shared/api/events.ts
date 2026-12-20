@@ -344,6 +344,32 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 queryKey: ['library', 'providers'],
               })
             }
+            // --- пакет 3.2: сеть ---
+            // Смена режима (policy.init) и применение правил (policy.refresh)
+            // меняют режим политики, правила и журнал; policy.init идёт через
+            // сброс с перезапуском демона — состояние окружения перечитывается,
+            // как после system.reset
+            if (
+              (operation.type === 'policy.init' ||
+                operation.type === 'policy.refresh') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({ queryKey: ['network'] })
+              if (operation.type === 'policy.init') {
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.status,
+                })
+                void queryClient.invalidateQueries({
+                  queryKey: ['diagnostics'],
+                })
+                // Демон перезапускается вместе с работающими песочницами
+                void queryClient.invalidateQueries({
+                  queryKey: queryKeys.sandboxes,
+                })
+              }
+            }
           }
           break
         }
