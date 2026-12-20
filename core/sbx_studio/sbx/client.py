@@ -35,6 +35,7 @@ from sbx_studio.sbx.commands.maintenance_read import (
 )
 from sbx_studio.sbx.commands.maintenance_write import MaintenanceApi, MaintenanceCommands
 from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
+from sbx_studio.sbx.commands.policy_inspect import PolicyInspectApi, PolicyInspectCommands
 from sbx_studio.sbx.commands.sandboxes import SandboxesApi, SandboxesCommands
 from sbx_studio.sbx.commands.secrets import SecretsApi, SecretsCommands
 from sbx_studio.sbx.commands.setup import SetupApi, SetupCommands
@@ -126,6 +127,7 @@ class SbxApi(
     SetupApi,
     SshApi,
     PoliciesApi,
+    PolicyInspectApi,  # --- пакет 3.2: проверка, подробности правила, профили ---
     BuildApi,
     SandboxesApi,
     SecretsApi,
@@ -146,7 +148,9 @@ class SbxApi(
     примесью ``SkillsApi`` (пакет 3.7, FR-SKL-01…05), команды постоянных
     томов — примесью ``VolumesApi`` (пакет 3.7, FR-VOL-01…03), команды
     обслуживания-чтения (место, очистка, журнал демона) — примесью
-    ``MaintenanceReadApi`` (пакет 3.6, T-3.6.2/3.6.4).
+    ``MaintenanceReadApi`` (пакет 3.6, T-3.6.2/3.6.4), команды проверки
+    «что если» и подробностей правила — примесью ``PolicyInspectApi``
+    (пакет 3.2, T-3.2.2/3.2.3/3.2.5).
     """
 
     def version(self, *, on_output: OutputCallback | None = None) -> VersionInfo: ...
@@ -189,6 +193,7 @@ class SbxClient(
     DiagnosticsCommands,
     MaintenanceReadCommands,
     PoliciesCommands,
+    PolicyInspectCommands,  # --- пакет 3.2: проверка, подробности правила, профили ---
     BuildCommands,
     SandboxesCommands,
     SecretsCommands,

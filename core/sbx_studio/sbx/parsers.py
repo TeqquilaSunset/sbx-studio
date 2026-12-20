@@ -21,11 +21,16 @@ from sbx_studio.sbx.models import (
     HostMount,
     KitBuilderStatus,
     KitValidateResult,
+    PolicyCheckAnswer,
+    PolicyInspectAnswer,
     PolicyLog,
     PolicyLogEntry,
+    PolicyProfileRecord,
+    PolicyProfiles,
     PolicyRule,
     PolicyRules,
     PortMapping,
+    ProfilePolicyRecord,
     SandboxInfo,
     SandboxSummary,
     SecretInfo,
@@ -296,30 +301,135 @@ def parse_templates(payload: Any, *, raw: str = "") -> list[TemplateImage]:
     return result
 
 
+def _first_str(data: Mapping[str, Any] | None, *keys: str) -> str:
+    """Первое непустое строковое поле из вариантов имён (форма живьём не записана)."""
+    if not isinstance(data, Mapping):
+        return ""
+    for key in keys:
+        value = get_str(data, key)
+        if value:
+            return value
+    return ""
+
+
+def parse_policy_rule_item(item: Mapping[str, Any] | None) -> PolicyRule:
+    """Одно правило из ``policy ls`` или ``policy inspect``.
+
+    Расширенные правила (``resource_type: http``) несут метод, путь и параметры;
+    имена полей живьём не записаны — читаются варианты. ``remove_command``
+    приходит только в ``policy inspect``, в списке его нет.
+    """
+    return PolicyRule(
+        id=get_str(item, "id"),
+        name=get_str(item, "name"),
+        policy_id=get_str(item, "policy_id"),
+        scope=get_str(item, "scope"),
+        applies_to=get_str(item, "applies_to"),
+        resource_type=get_str(item, "resource_type"),
+        decision=get_str(item, "decision"),
+        resources=get_str_list(item, "resources"),
+        origin=get_str(item, "origin"),
+        layer=get_str(item, "layer"),
+        status=get_str(item, "status"),
+        editable=get_bool(item, "editable"),
+        sandbox_id=get_str(item, "sandbox_id") or None,
+        provenance=get_mapping(item, "provenance"),
+        actions=get_str_list(item, "actions"),
+        remove_command=get_str(item, "remove_command") or None,
+        http_method=_first_str(item, "http_method", "method") or None,
+        http_path=_first_str(item, "http_path", "path") or None,
+        http_query=(
+            get_str_list(item, "http_query")
+            or get_str_list(item, "query")
+            or get_str_list(item, "params")
+        ),
+    )
+
+
 def parse_policy_rules(payload: Any, *, raw: str = "") -> PolicyRules:
     data = expect_mapping(payload, what="policy ls", raw=raw)
     rules = [
-        PolicyRule(
-            id=get_str(item, "id"),
-            name=get_str(item, "name"),
-            policy_id=get_str(item, "policy_id"),
-            scope=get_str(item, "scope"),
-            applies_to=get_str(item, "applies_to"),
-            resource_type=get_str(item, "resource_type"),
-            decision=get_str(item, "decision"),
-            resources=get_str_list(item, "resources"),
-            origin=get_str(item, "origin"),
-            layer=get_str(item, "layer"),
-            status=get_str(item, "status"),
-            editable=get_bool(item, "editable"),
-            sandbox_id=get_str(item, "sandbox_id") or None,
-            provenance=get_mapping(item, "provenance"),
-            actions=get_str_list(item, "actions"),
-        )
+        parse_policy_rule_item(item)
         for item in get_sequence(data, "rules")
         if isinstance(item, dict)
     ]
     return PolicyRules(rules=rules)
+
+
+def parse_policy_check(payload: Any, *, raw: str = "") -> PolicyCheckAnswer:
+    """Ответ ``policy check --json``; код выхода 1 (отказ) разбирает вызывающий."""
+    data = expect_mapping(payload, what="policy check", raw=raw)
+    governance = get_mapping(data, "governance")
+    return PolicyCheckAnswer(
+        allowed=get_bool(data, "allowed"),
+        action=get_str(data, "action"),
+        context=get_str(data, "context"),
+        deny_kind=get_str(data, "deny_kind") or None,
+        governance_active=get_bool(governance, "active") if governance else None,
+        method=get_str(data, "method") or None,
+        reason=get_str(data, "reason"),
+        resource_type=get_str(data, "resource_type"),
+        resource_value=get_str(data, "resource_value"),
+        rule=get_str(data, "rule") or None,
+        target=get_str(data, "target"),
+        type=get_str(data, "type"),
+    )
+
+
+def parse_policy_inspect(payload: Any, *, raw: str = "") -> PolicyInspectAnswer:
+    """Ответ ``policy inspect --json``: ``{selected, policy, rules}``."""
+    data = expect_mapping(payload, what="policy inspect", raw=raw)
+    policy = get_mapping(data, "policy")
+    rules = [
+        parse_policy_rule_item(item)
+        for item in get_sequence(data, "rules")
+        if isinstance(item, dict)
+    ]
+    return PolicyInspectAnswer(
+        selected=get_str(data, "selected"),
+        policy_name=get_str(policy, "name"),
+        policy_id=get_str(policy, "id"),
+        rules=rules,
+    )
+
+
+def parse_policy_profiles(payload: Any, *, raw: str = "") -> PolicyProfiles:
+    """Ответ ``policy profile ls --json``; форма элемента живьём не записана.
+
+    Разбор толерантный — по нескольким возможным именам полей; непонятный
+    элемент читается с пустыми полями, а не падает.
+    """
+    data = expect_mapping(payload, what="policy profile ls", raw=raw)
+    profiles: list[PolicyProfileRecord] = []
+    for item in get_sequence(data, "profiles"):
+        if not isinstance(item, dict):
+            continue
+        policies = [
+            ProfilePolicyRecord(
+                name=_first_str(entry, "name", "policy", "id"),
+                origin=_first_str(entry, "origin", "source"),
+                layer=get_str(entry, "layer"),
+                decision=get_str(entry, "decision"),
+                resource_type=_first_str(entry, "resource_type", "resourceType", "type"),
+            )
+            for entry in get_sequence(item, "policies") or get_sequence(item, "rules")
+            if isinstance(entry, dict)
+        ]
+        profiles.append(
+            PolicyProfileRecord(
+                name=_first_str(item, "name", "profile", "id"),
+                selected=(
+                    get_bool(item, "selected")
+                    or get_bool(item, "is_selected")
+                    or get_bool(item, "current")
+                ),
+                editable=get_bool(item, "editable"),
+                policies=policies,
+            )
+        )
+    return PolicyProfiles(
+        profiles=profiles, rules_unavailable=get_bool(data, "policy_rules_unavailable")
+    )
 
 
 def parse_policy_log(payload: Any, *, raw: str = "") -> PolicyLog:
