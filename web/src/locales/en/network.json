@@ -241,6 +241,6 @@
   "network.policy_mode_invalid": "Unknown policy mode “{{mode}}”.",
   "network.daemon_not_ready": "The sbx daemon did not become ready within {{seconds}} s after the policy reset.",
   "network.policy_reset_failed": "Could not reset the policy: the command exited with code {{exitCode}}.",
-  "network.policy_init_failed": "Could not initialize the policy: the command exited with code {{exitCode}}.",
+  "network.policy_init_failed": "Could not initialize the policy; the mode stayed as it was.",
   "network.policy_refresh_failed": "Could not apply the policy rules: the command exited with code {{exitCode}}."
 }

@@ -50,7 +50,13 @@ def build_network_part(
     service = PolicyRuleService(client=client, engine=engine)
     approvals = ApprovalsService(client=client, engine=engine)
     inspect = NetworkInspectService(client=client)
-    policy = GlobalPolicyService(client=client, engine=engine)
+    policy = GlobalPolicyService(
+        client=client,
+        engine=engine,
+        # Сброс политики перезапускает демона: кеш «Доктора» сбрасывается
+        # после операции (T-3.2.4); без службы здоровья сбрасывать нечего.
+        invalidate_health=health.invalidate if health is not None else None,
+    )
     router = APIRouter()
     router.include_router(
         build_network_rules_router(

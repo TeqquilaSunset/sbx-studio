@@ -238,6 +238,9 @@ class _StubClient:
     def policy_reset(self, *, force: bool = True, on_output: Any = None) -> str:
         raise NotImplementedError
 
+    def policy_refresh(self, *, on_output: Any = None) -> str:
+        raise NotImplementedError
+
     def settings_set(
         self, key: str, value: str | bool | int | float, *, on_output: Any = None
     ) -> str:

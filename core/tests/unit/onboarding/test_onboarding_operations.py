@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import pytest
 
+import sbx_studio.network.policy_mode as policy_mode_module
 import sbx_studio.onboarding.service as service_module
 from sbx_studio.diagnostics.health import HealthDeps, HealthService
 from sbx_studio.events.bus import EventBus
@@ -207,7 +208,7 @@ async def test_policy_apply_waits_until_daemon_is_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Сброс перезапускает демона: init идёт только после ответа `version`."""
-    monkeypatch.setattr(service_module, "DAEMON_WAIT_SLICE_SEC", 0.01)
+    monkeypatch.setattr(policy_mode_module, "DAEMON_WAIT_SLICE_SEC", 0.01)
     client = _SetupStub(
         reports=[
             _report("pass", "initialized (balanced)"),
@@ -233,8 +234,8 @@ async def test_policy_apply_fails_when_daemon_does_not_come_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Демон не вернулся за отведённое время — операция падает кодом, init не запускается."""
-    monkeypatch.setattr(service_module, "DAEMON_WAIT_SLICE_SEC", 0.01)
-    monkeypatch.setattr(service_module, "DAEMON_WAIT_SEC", 0.05)
+    monkeypatch.setattr(policy_mode_module, "DAEMON_WAIT_SLICE_SEC", 0.01)
+    monkeypatch.setattr(policy_mode_module, "DAEMON_READY_TIMEOUT_S", 0.05)
     client = _SetupStub(
         reports=[
             _report("pass", "initialized (balanced)"),

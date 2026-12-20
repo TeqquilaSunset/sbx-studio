@@ -241,6 +241,6 @@
   "network.policy_mode_invalid": "Неизвестный режим политики «{{mode}}».",
   "network.daemon_not_ready": "Демон sbx не стал готов за {{seconds}} с после сброса политики.",
   "network.policy_reset_failed": "Не удалось сбросить политику: команда завершилась с кодом {{exitCode}}.",
-  "network.policy_init_failed": "Не удалось инициализировать политику: команда завершилась с кодом {{exitCode}}.",
+  "network.policy_init_failed": "Инициализировать политику не удалось; режим остался прежним.",
   "network.policy_refresh_failed": "Не удалось применить правила: команда завершилась с кодом {{exitCode}}."
 }
