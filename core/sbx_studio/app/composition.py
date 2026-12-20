@@ -89,6 +89,7 @@ from sbx_studio.library.image_actions import ImageActions
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.library.watcher import LibraryChange
+from sbx_studio.network.approvals import ApprovalView
 from sbx_studio.onboarding.state import mark_demo_completed
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.history import DEFAULT_CLEANUP_INTERVAL, OperationHistory
@@ -342,20 +343,45 @@ class _SandboxFeed:
 
 @dataclass
 class _ApprovalsFeed:
-    """Входящие разрешения: источника в CLI этапа 1 нет (FR-NET-08 — версия 0.2).
+    """Выборка входящих разрешений для опроса по подписке (FR-NET-08).
 
-    Механизм опроса подключён и отдаёт подписчику пустой список один раз;
-    когда в адаптере появится команда чтения разрешений, здесь добавится выборка.
+    На каждой выборке подписчикам переиздаётся весь список (`data.approvals`,
+    модели в JSON); событие по изменению не фильтруется — снимок нужен и
+    переподключившемуся клиенту. Ошибка выборки цикл не прерывает: переиздаётся
+    последний успешный список, а пока успешной выборки не было, публикация
+    пропускается (пустой список означал бы «запросов нет»).
     """
 
     bridge: EventBridge
-    sent: bool = False
+    approvals: Callable[[], list[ApprovalView]]
+    last: list[JsonValue] | None = None
 
     async def fetch(self) -> None:
-        if self.sent:
-            return
-        self.sent = True
-        self.bridge.publish(TOPIC_APPROVALS, {"approvals": []})
+        try:
+            views = await asyncio.to_thread(self.approvals)
+            data = [cast(JsonValue, view.model_dump(mode="json", by_alias=True)) for view in views]
+        except Exception:
+            if self.last is None:
+                return
+            data = self.last
+        self.last = data
+        self.bridge.publish(TOPIC_APPROVALS, {"approvals": data})
+
+
+class _LateApprovals:
+    """Отложенный источник разрешений для «Доктора».
+
+    Служба `network.approvals` собирается после части «Доктор» (ей нужна служба
+    здоровья): порт подключается после сборки части «Сеть», до этого проверка
+    `approvals` видит пустой список.
+    """
+
+    def __init__(self) -> None:
+        self.source: Callable[[], list[ApprovalView]] | None = None
+
+    def pending(self) -> list[object]:
+        source = self.source
+        return list(source()) if source is not None else []
 
 
 @dataclass
@@ -468,21 +494,6 @@ def compose(
         capabilities = _make_capabilities(state.config.data_dir, client, runner)
     # Вход в Docker (FR-ONB-04): служба, маршруты и закрытие сессии на остановке.
     login = build_login_part(state, publish=bridge.publish, client=client)
-    if client is not None:
-        pollers = [
-            SubscriptionPoller(
-                TOPIC_SANDBOXES,
-                SANDBOXES_POLL_INTERVAL_SEC,
-                bus.subscriber_count,
-                _SandboxFeed(bridge, client).fetch,
-            ),
-            SubscriptionPoller(
-                TOPIC_APPROVALS,
-                APPROVALS_POLL_INTERVAL_SEC,
-                bus.subscriber_count,
-                _ApprovalsFeed(bridge).fetch,
-            ),
-        ]
 
     def sandbox_ops_busy() -> bool:
         """Активна ли операция, создающая сборочные песочницы приложения."""
@@ -492,9 +503,12 @@ def compose(
                     return True
         return False
 
+    # Порт разрешений для «Доктора»: служба network.approvals собирается позже
+    # части «Доктор», источник подключается после сборки части «Сеть» (T-3.2.1).
+    late_approvals = _LateApprovals()
+
     # Часть «Доктор» (T-2.1.12): служба здоровья, роутер, слежение за журналом
-    # демона. Сборщик китов и источник разрешений подключают свои слайсы;
-    # сейчас строка builder — unknown, разрешения — пустой список (этап 1).
+    # демона. Сборщик китов подключает свой слайс; строка builder — unknown.
     diagnostics = build_diagnostics_part(
         client=client,
         client_path=client_path_of(client),
@@ -504,7 +518,7 @@ def compose(
         demo=state.demo,
         bus=bus,
         publish=bridge.publish,
-        approvals=lambda: [],
+        approvals=late_approvals.pending,
         sandboxes_busy=sandbox_ops_busy,
         stores=lambda: store_health(stores.service.list_stores()),
     )
@@ -577,6 +591,8 @@ def compose(
     volumes = build_volumes_part(client)
 
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
+    # Служба входящих разрешений (T-3.2.1) — источник «Доктора» и опроса
+    # `approval.updated`: тот же список, что читают маршруты.
     network = build_network_part(
         client=client,
         engine=engine,
@@ -584,6 +600,25 @@ def compose(
         settings=state.settings,
         health=diagnostics.service,
     )
+    late_approvals.source = network.approvals.list if client is not None else None
+
+    # Опросы по подписке (NFR-PERF-06): песочницы — клиент напрямую, входящие
+    # разрешения — через службу сети; опрос начинается после старта ядра.
+    if client is not None:
+        pollers = [
+            SubscriptionPoller(
+                TOPIC_SANDBOXES,
+                SANDBOXES_POLL_INTERVAL_SEC,
+                bus.subscriber_count,
+                _SandboxFeed(bridge, client).fetch,
+            ),
+            SubscriptionPoller(
+                TOPIC_APPROVALS,
+                APPROVALS_POLL_INTERVAL_SEC,
+                bus.subscriber_count,
+                _ApprovalsFeed(bridge, network.approvals.list).fetch,
+            ),
+        ]
 
     # Часть «Каталог»: статический каталог агентов и инструментов движка.
     catalog = build_catalog_part()
