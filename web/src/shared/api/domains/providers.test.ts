@@ -66,6 +66,7 @@ describe('createMockProvidersApi', () => {
     const calls: Array<() => Promise<unknown>> = [
       () => api.sandboxProvider('demo'),
       () => api.switchProvider('demo', null),
+      () => api.fetchModels('demo-cloud', 'demo'),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -75,6 +76,28 @@ describe('createMockProvidersApi', () => {
           error.body.code === 'system.no_sbx',
       )
     }
+  })
+
+  it('загрузка моделей отдаёт модели документа плюс демо-добавки и existing', async () => {
+    const api = createMockProvidersApi()
+
+    const fetched = await api.fetchModels('demo-cloud', 'probe')
+    expect(fetched.format).toBe('openai')
+    expect(fetched.endpoint).toBe('https://api.demo-cloud.test/v1')
+    expect(fetched.existing).toEqual(['demo-large', 'demo-fast'])
+    expect(fetched.models?.map((model) => model.id)).toEqual([
+      'demo-large',
+      'demo-fast',
+      'demo-model-a',
+      'demo-model-b',
+    ])
+    // unknown — 404 provider.not_found
+    await expect(api.fetchModels('unknown', 'probe')).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.body.code === 'provider.not_found',
+    )
   })
 })
 
@@ -177,6 +200,43 @@ describe('createHttpProvidersApi', () => {
     expect(calls[5]?.init?.body).toEqual({ name: 'corp' })
     expect(calls[6]?.init?.params).toEqual({ path: { name: 'demo' } })
     expect(calls[6]?.init?.body).toEqual({ name: null })
+  })
+
+  it('загрузка моделей идёт на models/fetch с телом {sandbox}', async () => {
+    const calls: Call[] = []
+    const fetched = {
+      models: [{ id: 'm1', ownedBy: null }],
+      existing: [],
+      format: 'openai',
+      endpoint: 'https://api.example.test/v1',
+    }
+    const client = {
+      POST: async (path: string, init?: Call['init']): Promise<CallResult> => {
+        calls.push({ method: 'POST', path, init })
+        return { data: fetched, response: new Response() }
+      },
+    } as unknown as Client<paths>
+    const unwrap = async <T>(call: () => Promise<CallResult>): Promise<T> => {
+      const result = await call()
+      if (result.error !== undefined) {
+        throw new ApiError(result.response.status, result.error as ErrorBody)
+      }
+      return result.data as T
+    }
+    const api = createHttpProvidersApi({ client, unwrap })
+
+    await expect(api.fetchModels('corp', 'demo')).resolves.toEqual(fetched)
+    expect(calls).toEqual([
+      {
+        method: 'POST',
+        path: '/api/v1/providers/{name}/models/fetch',
+        init: {
+          credentials: 'same-origin',
+          params: { path: { name: 'corp' } },
+          body: { sandbox: 'demo' },
+        },
+      },
+    ])
   })
 })
 

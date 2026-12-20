@@ -13,6 +13,7 @@
     "telemetry": "Telemetry",
     "library": "Image library",
     "image": "First image",
+    "key": "Model key",
     "profile": "First launch profile"
   },
   "stepStatus": {
@@ -163,6 +164,20 @@
     "profilesCount": "Launch profiles: {{count}}",
     "already": "A launch profile is already created — this step is done",
     "doneHint": "You can create another profile or go to the next step."
+  },
+  "key": {
+    "optional": "Optional step",
+    "stateLabel": "Provider keys",
+    "summary": "Key set for {{withKey}} of {{total}}",
+    "intro": "A model provider needs a key: without one the agent inside the sandbox cannot answer. You can skip this step and return to it later.",
+    "providersLabel": "Library providers",
+    "keyPresent": "key is set",
+    "keyAbsent": "key is not set",
+    "keyUnknown": "state unknown",
+    "noProviders": "The library has no providers — a key can be added later in the “Keys” section.",
+    "addKey": "Add key",
+    "hint": "The key is written into the sbx store for the provider hosts; the value is not saved in the app.",
+    "skipHint": "You can return to this step at any time: step states are kept."
   },
   "ssh": {
     "optional": "Optional step",

@@ -51,6 +51,8 @@ import {
   type ProviderFormState,
   type ProviderModelRow,
 } from './model'
+import { KeyCheckDialog } from '@/features/environment/KeyCheckDialog'
+import { ModelsFetchDialog } from './ModelsFetchDialog'
 import {
   providerDocumentKey,
   providerListKey,
@@ -203,6 +205,10 @@ function ProviderForm({
     new Map(),
   )
   const [nameTaken, setNameTaken] = useState(false)
+  // Проверка ключа (FR-SEC-05) и загрузка моделей с сервера (FR-PRV-03):
+  // диалоги открываются у сохранённого провайдера
+  const [checkKeyOpen, setCheckKeyOpen] = useState(false)
+  const [modelsFetchOpen, setModelsFetchOpen] = useState(false)
   const nextKey = useRef(1000)
 
   const groupsQuery = useQuery({
@@ -343,6 +349,25 @@ function ProviderForm({
         { key, id: '', title: '', context: '', output: '' },
       ],
     }))
+  }
+
+  // Загруженные с сервера модели дописываются к таблице: существующие строки
+  // (и по совпадению идентификатора) не затираются (FR-PRV-03)
+  const addFetchedModels = (ids: string[]) => {
+    touch()
+    setForm((previous) => {
+      const known = new Set(
+        previous.models.map((row) => row.id.trim()).filter((id) => id !== ''),
+      )
+      const fresh = ids.filter((id) => !known.has(id))
+      if (fresh.length === 0) return previous
+      const rows = fresh.map((id) => {
+        const key = nextKey.current
+        nextKey.current += 1
+        return { key, id, title: '', context: '', output: '' }
+      })
+      return { ...previous, models: [...previous.models, ...rows] }
+    })
   }
 
   const removeModel = (row: ProviderModelRow) => {
@@ -620,6 +645,18 @@ function ProviderForm({
               onChange={(event) => patch({ header: event.target.value })}
             />
           </Field>
+          {isNew ? null : (
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={saving}
+                onClick={() => setCheckKeyOpen(true)}
+              >
+                {t('editor.checkKeyButton')}
+              </Button>
+            </div>
+          )}
         </section>
 
         <section className="flex flex-col gap-3">
@@ -1017,7 +1054,7 @@ function ProviderForm({
               </Table>
             </div>
           )}
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
               size="sm"
@@ -1027,6 +1064,16 @@ function ProviderForm({
               <Plus aria-hidden />
               {t('editor.modelAdd')}
             </Button>
+            {isNew ? null : (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={saving}
+                onClick={() => setModelsFetchOpen(true)}
+              >
+                {t('editor.modelsFetch.button')}
+              </Button>
+            )}
           </div>
           <Field
             label={t('editor.defaultModelLabel')}
@@ -1150,6 +1197,27 @@ function ProviderForm({
           </Button>
         </div>
       </form>
+
+      {/* Диалоги смонтированы только открытыми: прошлые итоги не остаются */}
+      {checkKeyOpen ? (
+        <KeyCheckDialog
+          open
+          onClose={() => setCheckKeyOpen(false)}
+          target={{ kind: 'provider', provider: providerName }}
+          // Ключ привязки задаётся полями раздела выше: действие «обновить
+          // значение» закрывает диалог и возвращает к форме
+          onEditKey={() => setCheckKeyOpen(false)}
+        />
+      ) : null}
+      {modelsFetchOpen ? (
+        <ModelsFetchDialog
+          open
+          onClose={() => setModelsFetchOpen(false)}
+          providerName={providerName}
+          existingIds={modelIds}
+          onAdd={addFetchedModels}
+        />
+      ) : null}
     </div>
   )
 }

@@ -115,7 +115,22 @@
     "opencodeNameLabel": "Agent title",
     "opencodeNameHint": "Provider name in the OpenCode configuration; the title is used when empty.",
     "opencodeNpmLabel": "SDK package (npm)",
-    "opencodeNpmHint": "OpenAI-compatible provider package for OpenCode, e.g. @ai-sdk/openai-compatible."
+    "opencodeNpmHint": "OpenAI-compatible provider package for OpenCode, e.g. @ai-sdk/openai-compatible.",
+    "checkKeyButton": "Check the key",
+    "modelsFetch": {
+      "button": "Fetch models from the server",
+      "title": "Fetching models: {{name}}",
+      "intro": "The list is read by a request from a running sandbox: the provider server answers with the same key. Existing entries are not overwritten — the selected models are appended to the table.",
+      "sandboxLabel": "Sandbox",
+      "sandboxHint": "A running sandbox performs the request.",
+      "noRunning": "No running sandboxes: the model list is read by a request from a sandbox. Start a sandbox and repeat.",
+      "fetch": "Fetch",
+      "loading": "Reading the model list…",
+      "existing": "already saved",
+      "add": "Add the selected",
+      "empty": "The server returned no models.",
+      "failed": "Could not fetch the model list"
+    }
   },
   "levels": {
     "title": "Application levels: image → sandbox → session",

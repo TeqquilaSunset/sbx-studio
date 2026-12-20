@@ -85,7 +85,7 @@ describe('OnboardingWizard: ход мастера', () => {
       await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
     ).toBeInTheDocument()
     const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
-    expect(within(nav).getAllByRole('button')).toHaveLength(9)
+    expect(within(nav).getAllByRole('button')).toHaveLength(10)
     expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
     expect(stepButton('sbx')).toHaveTextContent('текущий')
     expect(stepButton('login')).toHaveTextContent('впереди')
@@ -582,6 +582,87 @@ describe('шаг первого образа', () => {
     await waitFor(() =>
       expect(stepButton('image')).toHaveAttribute('data-status', 'skipped'),
     )
+  })
+})
+
+describe('шаг ключа модели', () => {
+  it('показывает провайдеров с ключом и без, «Добавить ключ» ведёт в раздел ключей', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'key', {
+        providers: [
+          { name: 'demo-cloud', title: 'Демо-облако', keyPresent: true },
+          { name: 'demo-local', title: 'Демо-локальный', keyPresent: false },
+        ],
+        total: 2,
+        withKey: 1,
+      }),
+    )
+    const router = renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('key'))
+
+    const section = screen.getByRole('region', {
+      name: 'Провайдеры библиотеки',
+    })
+    const cloud = within(section).getByText('Демо-облако (demo-cloud)')
+      .parentElement as HTMLElement
+    expect(cloud).toHaveTextContent('ключ задан')
+    const local = within(section).getByText('Демо-локальный (demo-local)')
+      .parentElement as HTMLElement
+    expect(local).toHaveTextContent('ключ не задан')
+    expect(screen.getByText('Ключ задан у 1 из 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Добавить ключ' }))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/environment/keys'),
+    )
+  })
+
+  it('без данных sbx состояние ключа неизвестно, «Пропустить» отмечает шаг', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'key', {
+        providers: [
+          { name: 'demo-cloud', title: 'Демо-облако', keyPresent: null },
+        ],
+        total: 1,
+        withKey: 0,
+      }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('key'))
+
+    expect(
+      await screen.findByText('Демо-облако (demo-cloud)'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('состояние неизвестно')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    await waitFor(() =>
+      expect(stepButton('key')).toHaveAttribute('data-status', 'skipped'),
+    )
+    expect(stepButton('profile')).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('нет провайдеров — шаг объясняет и доступен всегда', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'key', { providers: [], total: 0, withKey: 0 }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('key'))
+
+    expect(
+      await screen.findByText(
+        'В библиотеке нет провайдеров — ключ можно добавить позже в разделе «Ключи».',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeEnabled()
   })
 })
 

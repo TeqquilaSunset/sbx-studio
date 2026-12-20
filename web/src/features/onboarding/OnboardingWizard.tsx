@@ -32,6 +32,7 @@ import {
   StepStatusIcon,
   TelemetryStep,
 } from './OnboardingSteps'
+import { KeyStep } from './KeyStep'
 import { SshStep } from './SshStep'
 import { useFinishOnboarding, useSetOnboardingStep } from './use-onboarding'
 
@@ -165,6 +166,15 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                 to: '/distribution/tars',
                 search: { import: '1' },
               })
+            }}
+          />
+        )
+      case 'key':
+        return (
+          <KeyStep
+            step={current}
+            onOpenKeys={() => {
+              void navigate({ to: '/environment/keys' })
             }}
           />
         )

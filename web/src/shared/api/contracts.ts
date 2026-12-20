@@ -524,6 +524,18 @@ export type SandboxProvider = components['schemas']['SandboxProvider']
 export type ProviderSwitchRequest =
   components['schemas']['ProviderSwitchRequest']
 
+// ——— Пакет 3.8: проверка ключа и модели с сервера (FR-SEC-05, FR-PRV-03) ———
+
+/** Тело POST /sandboxes/{name}/key-check: что проверять — ровно одно поле */
+export type KeyCheckBody = components['schemas']['KeyCheckBody']
+
+/** Модель из списка, прочитанного с сервера провайдера */
+export type FetchedProviderModel = components['schemas']['FetchedProviderModel']
+
+/** Список моделей с сервера: предложенные и уже записанные у провайдера */
+export type ProviderModelsFetched =
+  components['schemas']['ProviderModelsFetched']
+
 // ——— render.json: в схеме это dict[str, object], структура — из ядра ———
 // (core/sbx_studio/render/manifest.py build_manifest)
 

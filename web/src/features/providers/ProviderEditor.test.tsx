@@ -390,4 +390,140 @@ describe('ProviderEditor — правка', () => {
       screen.getByRole('link', { name: 'К списку провайдеров' }),
     ).toHaveAttribute('href', '/environment/providers')
   })
+
+  it('загрузка моделей с сервера добавляет выбранные, записи не затираются', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    vi.spyOn(api, 'readProvider').mockResolvedValue({
+      document: providerDocument(),
+      hash: 'h1',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+      {
+        name: 'probe',
+        id: 'sbx-probe',
+        agent: 'opencode',
+        status: 'running',
+        lastUsedAt: '2026-12-16T10:00:00.000Z',
+        mounts: [],
+        workspaces: [],
+        createdAt: '2026-12-16T10:00:00.000Z',
+        detached: true,
+        cpus: null,
+        memory: null,
+        memoryMib: null,
+      },
+    ])
+    const fetchModels = vi.spyOn(api, 'fetchModels').mockResolvedValue({
+      models: [
+        { id: 'corp-model', ownedBy: null },
+        { id: 'corp-new', ownedBy: 'corp' },
+      ],
+      existing: ['corp-model'],
+      format: 'openai',
+      endpoint: 'https://ai.corp.example/v1',
+    })
+    renderEditor('/environment/providers/corp')
+    await screen.findByRole('heading', { name: 'Провайдер: Corp Cloud' })
+
+    await user.click(
+      screen.getByRole('button', { name: 'Загрузить модели с сервера' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Загрузка моделей: corp',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Загрузить' }))
+    await waitFor(() =>
+      expect(fetchModels).toHaveBeenCalledWith('corp', 'probe'),
+    )
+
+    // Записанная у провайдера модель помечена и не выбирается
+    const recorded = await within(dialog).findByRole('checkbox', {
+      name: 'corp-model — уже записан',
+    })
+    expect(recorded).toBeDisabled()
+    expect(recorded).toBeChecked()
+    // Новая выбирается и попадает в таблицу третьей строкой
+    const offered = within(dialog).getByRole('checkbox', { name: 'corp-new' })
+    expect(offered).toBeEnabled()
+    expect(offered).not.toBeChecked()
+    await user.click(offered)
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Добавить выбранные' }),
+    )
+
+    expect(
+      screen.queryByRole('dialog', { name: 'Загрузка моделей: corp' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Идентификатор модели, строка 1')).toHaveValue(
+      'corp-model',
+    )
+    expect(screen.getByLabelText('Идентификатор модели, строка 2')).toHaveValue(
+      'corp-fast',
+    )
+    expect(screen.getByLabelText('Идентификатор модели, строка 3')).toHaveValue(
+      'corp-new',
+    )
+    expect(screen.queryByLabelText('Идентификатор модели, строка 4')).toBeNull()
+  })
+
+  it('ошибка загрузки моделей показывается карточкой в диалоге', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    vi.spyOn(api, 'readProvider').mockResolvedValue({
+      document: providerDocument(),
+      hash: 'h1',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+      {
+        name: 'probe',
+        id: 'sbx-probe',
+        agent: 'opencode',
+        status: 'running',
+        lastUsedAt: '2026-12-16T10:00:00.000Z',
+        mounts: [],
+        workspaces: [],
+        createdAt: '2026-12-16T10:00:00.000Z',
+        detached: true,
+        cpus: null,
+        memory: null,
+        memoryMib: null,
+      },
+    ])
+    vi.spyOn(api, 'fetchModels').mockRejectedValue(
+      new ApiError(409, {
+        code: 'models.no_curl',
+        params: { sandbox: 'probe' },
+        technical: 'no curl',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderEditor('/environment/providers/corp')
+    await screen.findByRole('heading', { name: 'Провайдер: Corp Cloud' })
+
+    await user.click(
+      screen.getByRole('button', { name: 'Загрузить модели с сервера' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Загрузка моделей: corp',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Загрузить' }))
+    expect(
+      await within(dialog).findByText('Не удалось загрузить список моделей'),
+    ).toBeInTheDocument()
+    expect(
+      await within(dialog).findByText(
+        'В песочнице «probe» нет curl — список моделей прочитать не удалось.',
+      ),
+    ).toBeInTheDocument()
+    // Таблица моделей не изменилась
+    expect(screen.getByLabelText('Идентификатор модели, строка 1')).toHaveValue(
+      'corp-model',
+    )
+    expect(screen.queryByLabelText('Идентификатор модели, строка 3')).toBeNull()
+  })
 })

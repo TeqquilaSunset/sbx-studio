@@ -124,6 +124,7 @@ describe('шаг SSH: порядок и живой факт', () => {
       'telemetry',
       'library',
       'image',
+      'key',
       'profile',
     ])
 
