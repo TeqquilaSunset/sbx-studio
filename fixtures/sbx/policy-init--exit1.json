@@ -1,0 +1,15 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "init",
+    "deny-all"
+  ],
+  "exitCode": 1,
+  "durationMs": 150,
+  "stdout": "",
+  "stderr": "error: global network policy is already initialized; reset it first\n",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}

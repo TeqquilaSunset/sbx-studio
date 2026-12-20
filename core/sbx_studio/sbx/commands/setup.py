@@ -1,12 +1,12 @@
 """Команды настройки окружения адаптера (FR-ONB-05/06, FR-GEN-01).
 
 Примесь настоящего клиента (``SetupCommands``) запускает ``sbx policy init``,
-``sbx policy reset``, ``sbx settings set``, ``sbx settings unset`` и читает
-``sbx settings get KEY --format json`` через хоста. Примесь подделки
-(``SetupFake``) отвечает из записей через ``_emulate_call``: записей команд,
-меняющих состояние, в наборе демо-режима нет — действие заканчивается
-``sbx.demo_no_record``. Вывод команд возвращается текстом: разбор признаков
-(перезапуск демона) — дело службы.
+``sbx policy reset``, ``sbx policy refresh``, ``sbx settings set``,
+``sbx settings unset`` и читает ``sbx settings get KEY --format json`` через
+хоста. Примесь подделки (``SetupFake``) отвечает из записей через
+``_emulate_call``: записей команд, меняющих состояние, в наборе демо-режима
+нет — действие заканчивается ``sbx.demo_no_record``. Вывод команд возвращается
+текстом: разбор признаков (перезапуск демона) — дело службы.
 
 Настоящая проба v0.56.0 (14.12.2026):
 - ``sbx policy init deny-all`` на инициализированной политике завершается
@@ -51,6 +51,11 @@ def policy_reset_args(*, force: bool = True) -> list[str]:
     return args
 
 
+def policy_refresh_args() -> list[str]:
+    """Немедленное применение правил (T-3.2.4): у команды нет машинного вывода."""
+    return ["policy", "refresh"]
+
+
 def settings_set_args(key: str, value: str) -> list[str]:
     return ["settings", "set", key, value]
 
@@ -92,6 +97,9 @@ class SetupApi(Protocol):
     def policy_reset(
         self, *, force: bool = True, on_output: OutputCallback | None = None
     ) -> str: ...
+
+    def policy_refresh(self, *, on_output: OutputCallback | None = None) -> str:
+        """Применить правила удалённого управления сразу (текст, без JSON)."""
 
     def settings_set(
         self,
@@ -144,6 +152,12 @@ class SetupCommands:
         ensure_ok(result, args, "policy reset")
         return combine_fragments(result.stdout, result.stderr)
 
+    def policy_refresh(self, *, on_output: OutputCallback | None = None) -> str:
+        args = policy_refresh_args()
+        result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
+        ensure_ok(result, args, "policy refresh")
+        return combine_fragments(result.stdout, result.stderr)
+
     def settings_set(
         self,
         key: str,
@@ -189,6 +203,9 @@ class SetupFake:
     def policy_reset(self, *, force: bool = True, on_output: OutputCallback | None = None) -> str:
         return self._call(policy_reset_args(force=force), on_output)
 
+    def policy_refresh(self, *, on_output: OutputCallback | None = None) -> str:
+        return self._call(policy_refresh_args(), on_output)
+
     def settings_set(
         self,
         key: str,
@@ -219,6 +236,7 @@ __all__ = [
     "SetupFake",
     "format_setting_value",
     "policy_init_args",
+    "policy_refresh_args",
     "policy_reset_args",
     "settings_get_args",
     "settings_set_args",

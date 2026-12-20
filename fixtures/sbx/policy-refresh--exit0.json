@@ -1,0 +1,14 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "refresh"
+  ],
+  "exitCode": 0,
+  "durationMs": 800,
+  "stdout": "Fetching governance policy...\nGovernance policy refreshed\nNote: the refreshed policy applies to new connections only\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}

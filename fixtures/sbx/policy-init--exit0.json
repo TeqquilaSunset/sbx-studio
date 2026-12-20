@@ -1,0 +1,15 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "init",
+    "deny-all"
+  ],
+  "exitCode": 0,
+  "durationMs": 400,
+  "stdout": "Initialized global network policy: deny-all\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}
