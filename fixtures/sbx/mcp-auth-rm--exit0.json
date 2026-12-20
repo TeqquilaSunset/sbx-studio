@@ -1,0 +1,17 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "mcp",
+    "auth",
+    "rm",
+    "demo-remote",
+    "--force"
+  ],
+  "exitCode": 0,
+  "durationMs": 240,
+  "stdout": "Removed OAuth credentials for demo-remote\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}

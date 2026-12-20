@@ -32,6 +32,7 @@ from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
 from sbx_studio.sbx.commands.maintenance_read import MaintenanceReadFake
 from sbx_studio.sbx.commands.maintenance_write import MaintenanceFake
 from sbx_studio.sbx.commands.mcp import McpFake
+from sbx_studio.sbx.commands.mcp_oauth import McpOAuthFake
 from sbx_studio.sbx.commands.policies import PoliciesFake
 from sbx_studio.sbx.commands.policy_inspect import PolicyInspectFake
 from sbx_studio.sbx.commands.sandboxes import SandboxesFake
@@ -89,6 +90,7 @@ class FakeSbx(
     SandboxesFake,
     SecretsFake,
     SkillsFake,
+    McpOAuthFake,  # --- пакет 3.7: авторизация OAuth MCP-серверов ---
     VolumesFake,
     McpFake,  # --- пакет 3.7: MCP-серверы ---
     MaintenanceFake,  # --- пакет 3.6: выход, обновление, сброс ---
