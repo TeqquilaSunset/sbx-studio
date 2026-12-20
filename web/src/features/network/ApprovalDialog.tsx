@@ -8,8 +8,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, queryKeys } from '@/shared/api'
 import type {
   ApprovalOption,
   ApprovalView,
@@ -41,7 +42,7 @@ const isTerminal = (status: string): boolean =>
   status === 'succeeded' || status === 'failed' || status === 'interrupted'
 
 /** Подпись варианта: известные идентификаторы — из словаря, прочие — из ответа */
-export function approvalOptionLabel(
+function approvalOptionLabel(
   option: ApprovalOption,
   t: (key: string) => string,
 ): string {
@@ -59,6 +60,7 @@ export function ApprovalDialog({
 }: ApprovalDialogProps) {
   const { t } = useTranslation('network')
   const locale = useLocale()
+  const queryClient = useQueryClient()
   const detail = useApprovalDetail(approval.id)
   const respond = useRespondApproval()
   const [operationId, setOperationId] = useState<string | null>(null)
@@ -67,17 +69,20 @@ export function ApprovalDialog({
   const finishedRef = useRef<string | null>(null)
 
   // Успешный ответ закрывает карточку: запрос исчез из списка; ошибка
-  // операции остаётся на месте — карточка ошибки внутри панели шагов
+  // операции остаётся на месте — карточка ошибки внутри панели шагов.
+  // В обоих случаях список перечитывается: событие op.updated могло прийти
+  // раньше завершения собственной подачи
   useEffect(() => {
     const data = operation.data
     if (!operationId || !data || finishedRef.current === operationId) return
     if (!isTerminal(data.status)) return
     finishedRef.current = operationId
+    void queryClient.invalidateQueries({ queryKey: queryKeys.approvals })
     if (data.status === 'succeeded') {
       onResponded?.()
       onClose()
     }
-  }, [operationId, operation.data, onClose, onResponded])
+  }, [operationId, operation.data, onClose, onResponded, queryClient])
 
   const answer = (option: ApprovalOption) => {
     if (respond.isPending) return
