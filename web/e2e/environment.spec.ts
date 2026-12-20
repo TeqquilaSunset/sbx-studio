@@ -83,11 +83,13 @@ test.describe('Окружение — заглушка', () => {
     await expect(page.getByText('sbxstudio-probe-ch03')).toBeVisible()
 
     await page.getByRole('button', { name: 'Добавить ключ' }).click()
-    await page.getByLabel('Хосты').fill('api.example.com, *.example.org')
-    await page.getByLabel('Имя переменной').fill('E2E_API_KEY')
-    await page.getByLabel('Заголовок').fill('X-Api-Key')
-    await page.getByLabel('Значение').fill('sk-e2e-MARKER-123')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    // Поля ищем в форме добавления: у сервисного ключа свои похожие поля
+    const form = page.getByRole('form', { name: 'Новый ключ' })
+    await form.getByLabel('Хосты').fill('api.example.com, *.example.org')
+    await form.getByLabel('Имя переменной', { exact: true }).fill('E2E_API_KEY')
+    await form.getByLabel('Заголовок').fill('X-Api-Key')
+    await form.getByLabel('Значение', { exact: true }).fill('sk-e2e-MARKER-123')
+    await form.getByRole('button', { name: 'Сохранить' }).click()
 
     await expect(
       page.getByText(/Ключ записан в хранилище sbx: E2E_API_KEY/),
@@ -97,7 +99,7 @@ test.describe('Окружение — заглушка', () => {
     })
     await expect(customTable).toContainText('E2E_API_KEY')
     await expect(customTable).toContainText('api.example.com, *.example.org')
-    await expect(page.getByLabel('Значение')).toHaveValue('')
+    await expect(form.getByLabel('Значение', { exact: true })).toHaveValue('')
     await expect(page.locator('body')).not.toContainText('sk-e2e-MARKER-123')
   })
 })
