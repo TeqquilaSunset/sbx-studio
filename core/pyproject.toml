@@ -1,6 +1,6 @@
 [project]
 name = "sbx-studio-core"
-version = "0.1.0.dev0"
+version = "0.2.0"
 description = "Ядро sbx-studio: сервер API, библиотека, операции, рендер и адаптер sbx CLI"
 readme = "README.md"
 requires-python = ">=3.12"

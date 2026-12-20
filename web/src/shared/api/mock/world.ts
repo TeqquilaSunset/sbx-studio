@@ -116,7 +116,7 @@ function seed(): void {
     document: {
       schema: 1,
       title: 'OpenCode',
-      version: '0.1.0',
+      version: '0.2.0',
       agent: { kind: 'opencode', release: null },
       tools: [],
       network: { groups: ['opencode'], allow: [], deny: [], hostServices: [] },
