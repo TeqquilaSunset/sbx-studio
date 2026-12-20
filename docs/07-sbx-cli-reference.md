@@ -39,7 +39,7 @@
 | `sbx daemon start` | Start the sandboxd daemon | Управление демоном — операция `system.daemon.start` (автозапуск при старте ядра); только с `--detach`, наличие флага — возможность `daemon_detach` (7.6) | 0.2 |
 | `sbx daemon status` | Show sandboxd daemon status | «Доктор» — `/diagnostics`; состояние окружения — каркас интерфейса | 0.1 |
 | `sbx daemon stop` | Stop the sandboxd daemon | Управление демоном — операция `system.daemon.stop` | 0.2 |
-| `sbx df` | Show runtime disk usage | Блок «Занятое место» — `/diagnostics`, `GET /system/disk-usage` (10.50) | 0.2 |
+| `sbx df` | Show runtime disk usage | Блок «Занятое место» — `/diagnostics` (10.50) | 0.2 |
 | `sbx diagnose` | Diagnose common issues with your sbx installation | «Доктор» — `/diagnostics` (отчёт `sbx diagnose`) | 0.1 |
 | `sbx mcp add` | Register an MCP server | Регистрация MCP-сервера: адрес или команда | 0.2 |
 | `sbx mcp auth rm` | Remove MCP server OAuth credentials | Удаление авторизации OAuth | 0.2 |
@@ -53,14 +53,14 @@
 | `sbx policy approval inspect` | Show a pending approval | Карточка входящего разрешения | 0.2 |
 | `sbx policy approval ls` | List pending approvals | Очередь входящих разрешений | 0.2 |
 | `sbx policy approval respond` | Respond to a pending approval | Ответ на входящее разрешение | 0.2 |
-| `sbx policy check http` | Check HTTP access to a URL | «Что если»: адрес — `POST /network/check` (10.57) | 0.2 |
-| `sbx policy check network` | Check network access to a host | «Что если»: хост — `POST /network/check` (10.57) | 0.2 |
+| `sbx policy check http` | Check HTTP access to a URL | Проверка доступа («что если») по адресу — `/network` (10.57) | 0.2 |
+| `sbx policy check network` | Check network access to a host | Проверка доступа («что если») по хосту — `/network` (10.57) | 0.2 |
 | `sbx policy deny network` | Deny network access to specified hosts | Операция `policy.rule` (запрещающее правило) — `/network`, `/sandboxes/$name` | 0.1 |
 | `sbx policy init` | Initialize the global network policy | Мастер первого запуска — `/onboarding`, операция `policy.apply` (0.1); смена режима глобальной политики — `/network`, операция `policy.init` (0.2, 10.58) | 0.1 |
-| `sbx policy inspect` | Show policy or rule details | Подробности правила — `GET /network/rules/{id}` (10.57) | 0.2 |
+| `sbx policy inspect` | Show policy or rule details | Карточка подробностей правила — `/network` (10.57) | 0.2 |
 | `sbx policy log` | Show sandbox policy logs | Журнал отсечённых обращений — `/network` | 0.1 |
 | `sbx policy ls` | List sandbox policies | Правила сети — `/network`, `/sandboxes/$name` | 0.1 |
-| `sbx policy profile ls` | List policy profiles | Профили управления: просмотр — `GET /network/profiles` (10.57) | 0.2 |
+| `sbx policy profile ls` | List policy profiles | Раздел «Профили управления» — `/network` (10.57) | 0.2 |
 | `sbx policy refresh` | Force an immediate policy refresh | Блок глобальной политики — `/network`: немедленное применение правил удалённого управления, операция `policy.refresh` (10.58); без машинного вывода (камень 107) | 0.2 |
 | `sbx policy reset` | Reset policies to defaults | Операция `policy.apply` — `/onboarding`, `/network` | 0.1 |
 | `sbx policy rm network` | Remove a network rule | Операция `policy.rule.remove` — `/network`, `/sandboxes/$name` | 0.1 |

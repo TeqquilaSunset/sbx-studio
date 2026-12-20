@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Покрытие команд sbx 0.1
+      - name: Покрытие команд sbx 0.1 и 0.2
         run: python tools/check_command_coverage.py
 
   core:
