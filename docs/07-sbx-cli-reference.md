@@ -53,14 +53,14 @@
 | `sbx policy approval inspect` | Show a pending approval | Карточка входящего разрешения | 0.2 |
 | `sbx policy approval ls` | List pending approvals | Очередь входящих разрешений | 0.2 |
 | `sbx policy approval respond` | Respond to a pending approval | Ответ на входящее разрешение | 0.2 |
-| `sbx policy check http` | Check HTTP access to a URL | «Что если»: адрес | 0.2 |
-| `sbx policy check network` | Check network access to a host | «Что если»: хост | 0.2 |
+| `sbx policy check http` | Check HTTP access to a URL | «Что если»: адрес — `POST /network/check` (10.57) | 0.2 |
+| `sbx policy check network` | Check network access to a host | «Что если»: хост — `POST /network/check` (10.57) | 0.2 |
 | `sbx policy deny network` | Deny network access to specified hosts | Операция `policy.rule` (запрещающее правило) — `/network`, `/sandboxes/$name` | 0.1 |
 | `sbx policy init` | Initialize the global network policy | Мастер первого запуска — `/onboarding`, операция `policy.apply`; глобальная политика — `/network` | 0.1 |
-| `sbx policy inspect` | Show policy or rule details | Подробности правила | 0.2 |
+| `sbx policy inspect` | Show policy or rule details | Подробности правила — `GET /network/rules/{id}` (10.57) | 0.2 |
 | `sbx policy log` | Show sandbox policy logs | Журнал отсечённых обращений — `/network` | 0.1 |
 | `sbx policy ls` | List sandbox policies | Правила сети — `/network`, `/sandboxes/$name` | 0.1 |
-| `sbx policy profile ls` | List policy profiles | Профили управления: просмотр | 0.2 |
+| `sbx policy profile ls` | List policy profiles | Профили управления: просмотр — `GET /network/profiles` (10.57) | 0.2 |
 | `sbx policy refresh` | Force an immediate policy refresh | Применить правила немедленно | 0.2 |
 | `sbx policy reset` | Reset policies to defaults | Операция `policy.apply` — `/onboarding`, `/network` | 0.1 |
 | `sbx policy rm network` | Remove a network rule | Операция `policy.rule.remove` — `/network`, `/sandboxes/$name` | 0.1 |
@@ -347,6 +347,11 @@
 | 94 | Источники `--ref` (1Password `op://…`, AWS Secrets Manager ARN) и `--command` при записи проверяются разрешителем CLI — команда может упасть, если `op`/`aws` CLI не установлен или не авторизован; `--no-verify` пропускает проверку | Приложение не скрывает отказ: сбой записи с источником доходит до операции `secret.set` как есть; `--no-verify` не используется — проверка при записи дешевле разбора необъяснённого сбоя при использовании (10.54) |
 | 95 | `sbx secret import` — только текстовый dry-run: печатает найденные переменные с обрывками значений, машинного флага (`--json`) нет, и сам импорт не управляем (не выбрать записи, не увидеть конфликты) | Обнаружение ключей в переменных окружения приложение делает само по таблице имён каталога сервисов (`GET /secrets/env-candidates`, значения не покидают память), предпросмотр и выбор записей — свои (`/secrets/import/preview`), запись — `secret set`/`secret set-custom` операцией `secret.import`; сама команда `sbx secret import` не запускается (FR-SEC-08, 10.54) |
 | 96 | `--oauth` у `sbx secret set` по справке работает только для `openai` и только в глобальной области; остальным сервисам и областям CLI откажет | Подача OAuth проверяет каталог (`secret.oauth_unsupported`, 400), команда запускается только `sbx secret set openai --oauth` в псевдотерминале; ключ после входа сверяется списком в глобальной области (10.54) |
+| 100 | `policy check` выходит с кодом **1** при отказе (записи 0.57.0: отказ `api.openai.com` — код 1, разрешение `api.nuget.org` — код 0); отказ — результат проверки, а не сбой команды | Адаптер разбирает JSON и при коде 0, и при коде 1: код 1 отдаётся как ответ с `allowed: false`, прочие ненулевые коды — `sbx.command_failed` (10.57) |
+| 101 | Идентификатор сработавшего правила (`rule`) в ответе `policy check` приходит только при разрешении; у отказа правила нет (и `deny_kind` есть только у отказа) | `ruleId` в ответе проверки заполняется из `rule`; для отказа он пуст — ссылку на карточку правила показывает только разрешение (10.57) |
+| 102 | `policy inspect` для правила даёт `{selected: "rule", policy: {name, id}, rules: [правило]}`; не найдено — текст `error: policy or rule not found: …` в потоке ошибок и код выхода 1, JSON не печатается | Код 1 с этим текстом — «не найдено» (`network.rule_not_found`, 404); прочие коды и тексты — сбой `network.inspect_failed` (10.57). Правило ищется в `rules[]` по идентификатору селектора |
+| 103 | `policy profile ls --json` на машине без удалённого управления — `{"profiles":[],"policy_rules_unavailable":false}`; форма элемента профиля живьём не записана | Разбор толерантный — по нескольким вариантам имён полей (`name`/`profile`/`id`, `policies`/`rules`, `selected`/`is_selected`/`current`); без удалённого управления список пуст, сверка на стенде (9.7.11, 10.57) |
+| 104 | Справка `policy ls` (0.57.0) содержит фильтры `--created-via`, `--profile`, `--include-inactive` (неактивные правила скрыты удалённым управлением); на машине разработки политика не инициализирована и фильтры не проверялись живьём | Приложение фильтры не использует: `policy ls --json` показывается целиком, поиск и отбор — на стороне интерфейса; список правил песочницы собирает `sandbox_id` и тип ресурса (10.22, 10.57) |
 
 ## 7.6 Выявление возможностей и деградация
 
