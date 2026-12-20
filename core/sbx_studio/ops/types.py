@@ -156,7 +156,14 @@ def default_registry() -> OperationTypeRegistry:
     # SSH-доступ к песочницам (FR-ONB-10): меняет файлы пользователя — один слот с настройками.
     add("system.ssh_setup", queue_class="settings", implemented=True)
     add("system.ssh_remove", queue_class="settings", implemented=True)
-    add("mcp.auth")
+    # MCP-серверы (T-3.7.6, T-3.7.7): регистрация, удаление, авторизация — по одному;
+    # подключение и отключение — по порядку для одной песочницы.
+    add("mcp.auth", queue_class="mcp", implemented=True)
+    add("mcp.auth_remove", queue_class="mcp", implemented=True)
+    add("mcp.add", queue_class="mcp", implemented=True)
+    add("mcp.remove", queue_class="mcp", implemented=True)
+    add("mcp.load", queue_prefix="sandbox", implemented=True)
+    add("mcp.unload", queue_prefix="sandbox", implemented=True)
     # Навыки меняют общее хранилище на хосте — один слот на все команды:
     # отмена операции не задевает CLI другой параллельной операции.
     add("skills.add", queue_class="skills", implemented=True)

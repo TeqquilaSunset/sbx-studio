@@ -1344,6 +1344,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Servers
+         * @description Список регистраций: имя, вид, адрес или команда, состояние авторизации.
+         */
+        get: operations["list_servers_api_v1_mcp_servers_get"];
+        put?: never;
+        /**
+         * Add Server
+         * @description Операция `mcp.add`: регистрация по адресу или команде, без запуска OAuth.
+         */
+        post: operations["add_server_api_v1_mcp_servers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/servers/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Server
+         * @description Карточка сервера; ``sandbox`` выбирает владельца при общем имени.
+         */
+        get: operations["read_server_api_v1_mcp_servers__name__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove Server
+         * @description Операция `mcp.remove`: регистрация и сохранённая авторизация.
+         */
+        delete: operations["remove_server_api_v1_mcp_servers__name__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/servers/{name}/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Load Server
+         * @description Операция `mcp.load`: подключить сервер к шлюзу песочницы.
+         */
+        post: operations["load_server_api_v1_mcp_servers__name__load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/servers/{name}/unload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unload Server
+         * @description Операция `mcp.unload`: отключить сервер от работающей песочницы.
+         */
+        post: operations["unload_server_api_v1_mcp_servers__name__unload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/servers/{name}/auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Auth
+         * @description Состояние авторизации OAuth без запуска потока.
+         */
+        get: operations["read_auth_api_v1_mcp_servers__name__auth_get"];
+        put?: never;
+        /**
+         * Start Auth
+         * @description Операция `mcp.auth`: авторизация или переавторизация в псевдотерминале.
+         */
+        post: operations["start_auth_api_v1_mcp_servers__name__auth_post"];
+        /**
+         * Remove Auth
+         * @description Операция `mcp.auth_remove`: удалить сохранённую авторизацию.
+         */
+        delete: operations["remove_auth_api_v1_mcp_servers__name__auth_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/volumes": {
         parameters: {
             query?: never;
@@ -4438,6 +4554,216 @@ export interface components {
             error?: components["schemas"]["ErrorBody"] | null;
             /** Tail */
             tail?: string[];
+        };
+        /**
+         * McpAuthBody
+         * @description Тело POST /mcp/servers/{name}/auth: области доступа для этой авторизации.
+         */
+        McpAuthBody: {
+            /** Scopes */
+            scopes?: string[];
+            /**
+             * Noscope
+             * @default false
+             */
+            noScope: boolean;
+        };
+        /**
+         * McpAuthStatusView
+         * @description Состояние авторизации OAuth (FR-MCP-03, ``sbx mcp auth status``).
+         */
+        McpAuthStatusView: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "authorized" | "unauthorized" | "expired" | "not_required" | "unknown";
+            /** Scopesgranted */
+            scopesGranted?: string[];
+            /** Scopesrequested */
+            scopesRequested?: string[];
+            /** Scopessupported */
+            scopesSupported?: string[];
+            /** Nextstep */
+            nextStep?: string | null;
+        };
+        /**
+         * McpHeaderView
+         * @description Заголовок удалённого сервера: имя и шаблон значения — без значения секрета.
+         */
+        McpHeaderView: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+            /** Secretset */
+            secretSet?: boolean | null;
+        };
+        /**
+         * McpSandboxBody
+         * @description Тело POST /mcp/servers/{name}/load и /unload: к какой песочнице.
+         */
+        McpSandboxBody: {
+            /** Sandbox */
+            sandbox: string;
+        };
+        /**
+         * McpServerBody
+         * @description Тело POST /mcp/servers: регистрация по адресу или по команде (FR-MCP-02).
+         *
+         *     Ровно одно из ``url`` и ``command``; ``workingDir`` — только с ``command``.
+         *     Приложение всегда регистрирует с ``--skip-auth``: авторизация — отдельное
+         *     действие (FR-MCP-03), чтобы регистрация не ждала браузера.
+         */
+        McpServerBody: {
+            /** Name */
+            name: string;
+            /** Url */
+            url?: string | null;
+            /** Command */
+            command?: string | null;
+            /** Args */
+            args?: string[];
+            /** Workingdir */
+            workingDir?: string | null;
+            /** Headers */
+            headers?: string[];
+            /**
+             * Sandboxidentityheaders
+             * @default false
+             */
+            sandboxIdentityHeaders: boolean;
+            /**
+             * Local
+             * @default false
+             */
+            local: boolean;
+            /** Clientid */
+            clientId?: string | null;
+            /** Oauthauthorizationserver */
+            oauthAuthorizationServer?: string | null;
+            /** Scopes */
+            scopes?: string[];
+            /** Resource */
+            resource?: string | null;
+            /**
+             * Skipssrfcheck
+             * @default false
+             */
+            skipSsrfCheck: boolean;
+        };
+        /**
+         * McpServerDetailView
+         * @description Карточка сервера (FR-MCP-06, ``sbx mcp inspect``): параметры регистрации и OAuth.
+         */
+        McpServerDetailView: {
+            /** Name */
+            name: string;
+            /**
+             * Transport
+             * @enum {string}
+             */
+            transport: "url" | "command";
+            /** Endpoint */
+            endpoint: string;
+            /** Url */
+            url?: string | null;
+            /** Command */
+            command?: string | null;
+            /** Args */
+            args?: string[];
+            /** Workingdir */
+            workingDir?: string | null;
+            /**
+             * Requiresoauth
+             * @default false
+             */
+            requiresOauth: boolean;
+            /**
+             * Authstatus
+             * @default unknown
+             * @enum {string}
+             */
+            authStatus: "authorized" | "unauthorized" | "expired" | "not_required" | "unknown";
+            /** Usable */
+            usable?: boolean | null;
+            /** Nextstep */
+            nextStep?: string | null;
+            /** Headers */
+            headers?: components["schemas"]["McpHeaderView"][];
+            /**
+             * Sandboxidentityheaders
+             * @default false
+             */
+            sandboxIdentityHeaders: boolean;
+            /** Sandbox */
+            sandbox?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Description */
+            description?: string | null;
+            /**
+             * Local
+             * @default false
+             */
+            local: boolean;
+            /** Oauthauthorizationserver */
+            oauthAuthorizationServer?: string | null;
+            /** Clientid */
+            clientId?: string | null;
+            /** Scopes */
+            scopes?: string[];
+            /** Resource */
+            resource?: string | null;
+        };
+        /**
+         * McpServerView
+         * @description MCP-сервер в списке (FR-MCP-01): имя, вид, адрес или команда, авторизация.
+         */
+        McpServerView: {
+            /** Name */
+            name: string;
+            /**
+             * Transport
+             * @enum {string}
+             */
+            transport: "url" | "command";
+            /** Endpoint */
+            endpoint: string;
+            /** Url */
+            url?: string | null;
+            /** Command */
+            command?: string | null;
+            /** Args */
+            args?: string[];
+            /** Workingdir */
+            workingDir?: string | null;
+            /**
+             * Requiresoauth
+             * @default false
+             */
+            requiresOauth: boolean;
+            /**
+             * Authstatus
+             * @default unknown
+             * @enum {string}
+             */
+            authStatus: "authorized" | "unauthorized" | "expired" | "not_required" | "unknown";
+            /** Usable */
+            usable?: boolean | null;
+            /** Nextstep */
+            nextStep?: string | null;
+            /** Headers */
+            headers?: components["schemas"]["McpHeaderView"][];
+            /**
+             * Sandboxidentityheaders
+             * @default false
+             */
+            sandboxIdentityHeaders: boolean;
+            /** Sandbox */
+            sandbox?: string | null;
+            /** Source */
+            source?: string | null;
         };
         /**
          * OnboardingFinishBody
@@ -9368,6 +9694,290 @@ export interface operations {
         };
     };
     remove_skill_api_v1_skills__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_servers_api_v1_mcp_servers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerView"][];
+                };
+            };
+        };
+    };
+    add_server_api_v1_mcp_servers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_server_api_v1_mcp_servers__name__get: {
+        parameters: {
+            query?: {
+                sandbox?: string | null;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_server_api_v1_mcp_servers__name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_server_api_v1_mcp_servers__name__load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpSandboxBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unload_server_api_v1_mcp_servers__name__unload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpSandboxBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_auth_api_v1_mcp_servers__name__auth_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAuthStatusView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_auth_api_v1_mcp_servers__name__auth_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpAuthBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_auth_api_v1_mcp_servers__name__auth_delete: {
         parameters: {
             query?: never;
             header?: never;

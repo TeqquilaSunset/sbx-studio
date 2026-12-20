@@ -31,6 +31,8 @@ from sbx_studio.sbx.commands.build import BuildFake
 from sbx_studio.sbx.commands.diagnostics import DiagnosticsFake
 from sbx_studio.sbx.commands.maintenance_read import MaintenanceReadFake
 from sbx_studio.sbx.commands.maintenance_write import MaintenanceFake
+from sbx_studio.sbx.commands.mcp import McpFake
+from sbx_studio.sbx.commands.mcp_oauth import McpOAuthFake
 from sbx_studio.sbx.commands.policies import PoliciesFake
 from sbx_studio.sbx.commands.policy_inspect import PolicyInspectFake
 from sbx_studio.sbx.commands.sandboxes import SandboxesFake
@@ -89,6 +91,10 @@ class FakeSbx(
     SecretsFake,
     SkillsFake,
     VolumesFake,
+    # --- пакет 3.7: MCP-серверы; статус авторизации и его удаление объявлены
+    # в обеих примесях — действует первая по MRO (McpFake, полный статус) ---
+    McpFake,
+    McpOAuthFake,
     MaintenanceFake,  # --- пакет 3.6: выход, обновление, сброс ---
 ):
     """Отвечает как CLI из записей; конструктор повторяет настройки записи.
@@ -101,6 +107,8 @@ class FakeSbx(
     песочниц — примесью ``SandboxesFake`` (записей нет — ``sbx.demo_no_record``),
     команды ключей — примесью ``SecretsFake`` (список из записей), команды
     навыков — примесью ``SkillsFake`` (список из записи ``skills-ls.json``),
+    команды MCP-серверов — примесью ``McpFake`` (три синтетические
+    демо-регистрации, меняющие действия — ``sbx.demo_no_record``),
     команды томов — примесью ``VolumesFake`` (список из записи
     ``volume-ls.json``), команды проверки «что если» — примесью
     ``PolicyInspectFake`` (пакет 3.2: ответы из записей, для прочих целей —

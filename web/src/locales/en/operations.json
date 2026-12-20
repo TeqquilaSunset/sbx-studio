@@ -384,5 +384,17 @@
   "step.policy_mode.verify": "Re-checking the policy",
   "op.policy.refresh": "Applying policy rules",
   "step.policy_refresh.command": "sbx policy refresh command",
-  "step.policy_refresh.verify": "Checking that rules are available"
+  "step.policy_refresh.verify": "Checking that rules are available",
+  "op.mcp.add": "Registering MCP server {{name}}",
+  "op.mcp.remove": "Removing MCP server {{name}}",
+  "op.mcp.load": "Loading MCP server {{name}} into sandbox {{sandbox}}",
+  "op.mcp.unload": "Unloading MCP server {{name}} from sandbox {{sandbox}}",
+  "op.mcp.auth": "OAuth authorization of MCP server {{name}}",
+  "op.mcp.auth_remove": "Removing OAuth credentials of MCP server {{name}}",
+  "step.mcp.check": "Checking the server and the sandbox",
+  "step.mcp.command": "sbx mcp command",
+  "step.mcp.verify": "Verifying the result",
+  "step.mcp_auth.start": "Starting the authorization",
+  "step.mcp_auth.wait": "Waiting for sign-in",
+  "step.mcp_auth.verify": "Checking the authorization state"
 }

@@ -35,6 +35,8 @@ from sbx_studio.sbx.commands.maintenance_read import (
     MaintenanceReadCommands,
 )
 from sbx_studio.sbx.commands.maintenance_write import MaintenanceApi, MaintenanceCommands
+from sbx_studio.sbx.commands.mcp import McpApi, McpCommands
+from sbx_studio.sbx.commands.mcp_oauth import McpOAuthApi, McpOAuthCommands
 from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
 from sbx_studio.sbx.commands.policy_inspect import PolicyInspectApi, PolicyInspectCommands
 from sbx_studio.sbx.commands.sandboxes import SandboxesApi, SandboxesCommands
@@ -134,7 +136,9 @@ class SbxApi(
     SandboxesApi,
     SecretsApi,
     SkillsApi,
+    McpOAuthApi,  # --- пакет 3.7: авторизация OAuth MCP-серверов ---
     VolumesApi,
+    McpApi,  # --- пакет 3.7: MCP-серверы ---
     MaintenanceApi,  # --- пакет 3.6: выход, обновление, сброс ---
     Protocol,
 ):
@@ -147,8 +151,9 @@ class SbxApi(
     команды конвейера сборки — примесью ``BuildApi`` (T-2.3.3), команды
     песочниц — примесью ``SandboxesApi`` (T-2.5.3/5/7), команды ключей —
     примесью ``SecretsApi`` (пакет 2.7, FR-SEC-01/02), команды навыков —
-    примесью ``SkillsApi`` (пакет 3.7, FR-SKL-01…05), команды постоянных
-    томов — примесью ``VolumesApi`` (пакет 3.7, FR-VOL-01…03), команды
+    примесью ``SkillsApi`` (пакет 3.7, FR-SKL-01…05), команды MCP-серверов —
+    примесью ``McpApi`` (пакет 3.7, FR-MCP-01…06), команды постоянных томов —
+    примесью ``VolumesApi`` (пакет 3.7, FR-VOL-01…03), команды
     обслуживания-чтения (место, очистка, журнал демона) — примесью
     ``MaintenanceReadApi`` (пакет 3.6, T-3.6.2/3.6.4), команды проверки
     «что если» и подробностей правила — примесью ``PolicyInspectApi``
@@ -202,7 +207,9 @@ class SbxClient(
     SandboxesCommands,
     SecretsCommands,
     SkillsCommands,
+    McpOAuthCommands,  # --- пакет 3.7: авторизация OAuth MCP-серверов ---
     VolumesCommands,
+    McpCommands,  # --- пакет 3.7: MCP-серверы ---
     MaintenanceCommands,  # --- пакет 3.6: выход, обновление, сброс ---
 ):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
@@ -213,7 +220,8 @@ class SbxClient(
     настройки окружения — примесью ``SetupCommands``, команды SSH-доступа —
     примесью ``SshCommands``, команды конвейера сборки — примесью
     ``BuildCommands``, команды песочниц — примесью ``SandboxesCommands``,
-    команды ключей — примесью ``SecretsCommands``.
+    команды ключей — примесью ``SecretsCommands``, команды навыков — примесью
+    ``SkillsCommands``, команды MCP-серверов — примесью ``McpCommands``.
     """
 
     def __init__(

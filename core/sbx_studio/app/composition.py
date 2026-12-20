@@ -57,6 +57,7 @@ from sbx_studio.app.launch_part import build_launch_part
 from sbx_studio.app.logging_settings import listen_logging_settings
 from sbx_studio.app.login_part import build_login_part
 from sbx_studio.app.maintenance_part import build_maintenance_part
+from sbx_studio.app.mcp_part import build_mcp_part
 from sbx_studio.app.network_part import build_network_part
 from sbx_studio.app.onboarding_part import build_onboarding_part
 from sbx_studio.app.paths import AppPaths
@@ -587,6 +588,10 @@ def compose(
     # Часть «Навыки агентов» (T-3.7.1): список, добавление, импорт, обновление, удаление.
     skills = build_skills_part(client, engine=engine)
 
+    # Часть «MCP-серверы» (T-3.7.6, T-3.7.7, FR-MCP-01…06): список, регистрация,
+    # авторизация OAuth, подключение к песочнице, удаление, карточка.
+    mcp = build_mcp_part(client, engine=engine)
+
     # Часть «Тома» (пакет 3.7, FR-VOL-01…03): список, карточка и удаление.
     volumes = build_volumes_part(client)
 
@@ -879,6 +884,7 @@ def compose(
             environment.router,
             secrets.router,
             skills.router,
+            mcp.router,
             volumes.router,
             network.router,
             onboarding.router,
@@ -1160,6 +1166,7 @@ def _versioned_routers(
     environment: APIRouter,
     secrets: APIRouter,
     skills: APIRouter,
+    mcp: APIRouter,
     volumes: APIRouter,
     network: APIRouter,
     onboarding: APIRouter,
@@ -1205,6 +1212,7 @@ def _versioned_routers(
     versioned.include_router(environment, prefix=API_VERSION_PREFIX)
     versioned.include_router(secrets, prefix=API_VERSION_PREFIX)
     versioned.include_router(skills, prefix=API_VERSION_PREFIX)
+    versioned.include_router(mcp, prefix=API_VERSION_PREFIX)
     # Часть «Тома»: список, карточка и удаление постоянных томов.
     versioned.include_router(volumes, prefix=API_VERSION_PREFIX)
     versioned.include_router(network, prefix=API_VERSION_PREFIX)
