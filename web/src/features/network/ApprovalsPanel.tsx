@@ -37,7 +37,9 @@ export function ApprovalsPanel() {
   const environment = useEnvironment()
   const demo = status.data?.demo ?? false
   const approvals = useApprovals(environment.kind === 'ok')
-  const [openId, setOpenId] = useState<string | null>(null)
+  // Выбранный запрос хранится целиком: после ответа он исчезает из списка,
+  // а карточка должна дожить до конца операции с панелью шагов
+  const [open, setOpen] = useState<ApprovalView | null>(null)
   const [answered, setAnswered] = useState(false)
 
   if (environment.kind === 'loading') {
@@ -48,7 +50,6 @@ export function ApprovalsPanel() {
   }
 
   const rows = approvals.data ?? []
-  const open = rows.find((item) => item.id === openId) ?? null
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.approvals })
@@ -56,7 +57,7 @@ export function ApprovalsPanel() {
 
   const openDialog = (approval: ApprovalView) => {
     setAnswered(false)
-    setOpenId(approval.id)
+    setOpen(approval)
   }
 
   return (
@@ -142,7 +143,7 @@ export function ApprovalsPanel() {
           key={open.id}
           approval={open}
           demo={demo}
-          onClose={() => setOpenId(null)}
+          onClose={() => setOpen(null)}
           onResponded={() => setAnswered(true)}
           onRefresh={refresh}
         />

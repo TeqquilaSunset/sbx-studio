@@ -154,10 +154,14 @@ export interface MockNetworkApprovalsApi extends NetworkApprovalsApi {
 }
 
 /** Спецификация операции ответа: шаги respond → verify (10.56) */
-function respondOperationSpec(approvalId: string, option: string) {
+function respondOperationSpec(
+  approvalId: string,
+  sandbox: string,
+  option: string,
+) {
   return {
     type: 'policy.approval',
-    title: { code: 'op.policy.approval', params: { id: approvalId } },
+    title: { code: 'op.policy.approval', params: { sandbox } },
     object: approvalId,
     queueClass: 'policy',
     steps: [
@@ -246,7 +250,7 @@ export function createMockNetworkApprovalsApi(
       // Запрос снимается сразу, как у демона: следующий список уже без него
       approvals = approvals.filter((item) => item.id !== approvalId)
       notify()
-      return runOperation(respondOperationSpec(approvalId, option))
+      return runOperation(respondOperationSpec(approvalId, found.sandbox, option))
     },
 
     pushDemoApproval(approvalId) {
