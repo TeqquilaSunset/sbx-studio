@@ -12,15 +12,17 @@ MCP-сервер — источник инструментов по проток
 
 from __future__ import annotations
 
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from pydantic import Field
 
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.text import Localized
 
 #: Вид регистрации: адрес (конечная точка, реестр, манифест, DHI-образ) или команда хоста.
 McpTransport = Literal["url", "command"]
@@ -211,29 +213,97 @@ class McpOAuthControl(Protocol):
 
 
 class McpService:
-    """Служба MCP-серверов; реализуется задачей T-3.7.6."""
+    """Служба MCP-серверов: список, карточка и подача операций ``mcp.*``."""
 
     def __init__(self, *, client: SbxApi | None, engine: OperationEngine) -> None:
         self._client = client
         self._engine = engine
 
+    def require_client(self) -> SbxApi:
+        if self._client is None:
+            raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+        return self._client
+
     def list(self) -> list[McpServerView]:
-        raise _pending("T-3.7.6 mcp list")
+        """Список регистраций (``mcp ls --json``) по форме ``McpServerView``."""
+        client = self.require_client()
+        try:
+            records = client.mcp_list()
+        except SbxError as error:
+            if error.body.code == UNPARSABLE_CODE:
+                raise
+            raise _cli_failed(error, LIST_UNAVAILABLE_CODE, "mcp ls") from error
+        return [_server_view(record) for record in records]
 
     def detail(self, name: str, sandbox: str | None = None) -> McpServerDetailView:
-        raise _pending("T-3.7.6 mcp inspect")
+        """Карточка сервера (``mcp inspect --json``); нет — ``mcp.not_found``."""
+        client = self.require_client()
+        try:
+            record = client.mcp_inspect(name, sandbox=sandbox)
+        except SbxError as error:
+            raise _cli_failed(error, INSPECT_FAILED_CODE, "mcp inspect") from error
+        if record is None:
+            raise CodeError(
+                ErrorBody(
+                    code=NOT_FOUND_CODE,
+                    params={"name": name},
+                    technical=f"MCP server {name} is not registered",
+                )
+            )
+        return _detail_view(record)
 
     def submit_add(self, body: McpServerBody) -> Operation:
-        raise _pending("T-3.7.6 mcp add")
+        """Подать операцию ``mcp.add``: регистрация по адресу или команде."""
+        from sbx_studio.mcp.operations import run_add
+
+        validate_body(body)
+        self.require_client()
+        return self._engine.submit(
+            lambda ctx: run_add(ctx, self, body),
+            type="mcp.add",
+            title=Localized(code=ADD_TITLE_CODE, params={"name": body.name}),
+            object=body.name,
+            cancellable=True,
+        )
 
     def submit_remove(self, name: str) -> Operation:
-        raise _pending("T-3.7.6 mcp rm")
+        """Подать операцию ``mcp.remove``: регистрация и сохранённая авторизация."""
+        from sbx_studio.mcp.operations import run_remove
+
+        self.require_client()
+        return self._engine.submit(
+            lambda ctx: run_remove(ctx, self, name),
+            type="mcp.remove",
+            title=Localized(code=REMOVE_TITLE_CODE, params={"name": name}),
+            object=name,
+            cancellable=True,
+        )
 
     def submit_load(self, name: str, sandbox: str) -> Operation:
-        raise _pending("T-3.7.6 mcp load")
+        """Подать операцию ``mcp.load``: подключить сервер к шлюзу песочницы."""
+        from sbx_studio.mcp.operations import run_load
+
+        self.require_client()
+        return self._engine.submit(
+            lambda ctx: run_load(ctx, self, name, sandbox),
+            type="mcp.load",
+            title=Localized(code=LOAD_TITLE_CODE, params={"name": name, "sandbox": sandbox}),
+            object=sandbox,
+            cancellable=True,
+        )
 
     def submit_unload(self, name: str, sandbox: str) -> Operation:
-        raise _pending("T-3.7.6 mcp unload")
+        """Подать операцию ``mcp.unload``: отключить сервер от работающей песочницы."""
+        from sbx_studio.mcp.operations import run_unload
+
+        self.require_client()
+        return self._engine.submit(
+            lambda ctx: run_unload(ctx, self, name, sandbox),
+            type="mcp.unload",
+            title=Localized(code=UNLOAD_TITLE_CODE, params={"name": name, "sandbox": sandbox}),
+            object=sandbox,
+            cancellable=True,
+        )
 
 
 class McpOAuthService:
@@ -251,6 +321,151 @@ class McpOAuthService:
 
     def submit_remove(self, name: str) -> Operation:
         raise _pending("T-3.7.7 mcp auth rm")
+
+
+def validate_body(body: McpServerBody) -> None:
+    """Проверка тела регистрации до подачи операции (400)."""
+    name = body.name
+    if name.lower() == RESERVED_NAME:
+        raise CodeError(
+            ErrorBody(
+                code=NAME_INVALID_CODE,
+                params={"name": name},
+                technical=f"MCP server name {name!r} is reserved",
+            )
+        )
+    has_url = bool(body.url)
+    has_command = bool(body.command)
+    if not has_url and not has_command:
+        raise CodeError(
+            ErrorBody(
+                code=TARGET_REQUIRED_CODE,
+                technical="MCP server registration needs url or command",
+            )
+        )
+    if has_url and has_command:
+        raise CodeError(
+            ErrorBody(
+                code=TARGET_AMBIGUOUS_CODE,
+                technical="MCP server registration has both url and command",
+            )
+        )
+    if body.working_dir and not has_command:
+        raise CodeError(
+            ErrorBody(
+                code=DIR_WITHOUT_COMMAND_CODE,
+                technical="workingDir requires command for an MCP server registration",
+            )
+        )
+
+
+def _cli_failed(error: SbxError, code: str, what: str) -> CodeError:
+    """Сбой вызова CLI — ошибка службы (503) с кодом выхода."""
+    exit_code = (
+        error.exit_code if error.exit_code is not None else error.body.params.get("exitCode")
+    )
+    return CodeError(
+        ErrorBody(
+            code=code,
+            params={"exitCode": exit_code},
+            technical=error.body.technical or f"{what}: {error.body.code}",
+            details=list(error.body.details),
+            hints=list(error.body.hints),
+            output=error.body.output,
+        )
+    )
+
+
+def _optional(value: object) -> str | None:
+    if isinstance(value, str) and value != "":
+        return value
+    return None
+
+
+def _strings(value: object) -> list[str]:
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    if isinstance(value, str):
+        return [part.strip() for part in value.split(",") if part.strip()]
+    return []
+
+
+def _headers(raw: object) -> list[McpHeaderView]:
+    headers: list[McpHeaderView] = []
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name")
+            if not isinstance(name, str) or not name:
+                continue
+            value = item.get("value")
+            secret_set = item.get("secret_set")
+            headers.append(
+                McpHeaderView(
+                    name=name,
+                    value=value if isinstance(value, str) else "",
+                    secret_set=secret_set if isinstance(secret_set, bool) else None,
+                )
+            )
+    elif isinstance(raw, dict):
+        for name, value in raw.items():
+            if isinstance(name, str) and name:
+                headers.append(
+                    McpHeaderView(name=name, value=value if isinstance(value, str) else "")
+                )
+    return headers
+
+
+def _server_view(data: dict[str, Any]) -> McpServerView:
+    url = _optional(data.get("url"))
+    command = _optional(data.get("command"))
+    args = _strings(data.get("args"))
+    transport_raw = data.get("transport")
+    transport: McpTransport
+    if transport_raw == "command":
+        transport = "command"
+    elif transport_raw == "url":
+        transport = "url"
+    else:
+        transport = "url" if url else "command"
+    endpoint = url or " ".join(part for part in [command or "", *args] if part)
+    auth_raw = data.get("auth_status")
+    auth_status = cast(
+        McpAuthStatus,
+        auth_raw if isinstance(auth_raw, str) and auth_raw in AUTH_STATUSES else "unknown",
+    )
+    usable_raw = data.get("usable")
+    return McpServerView(
+        name=str(data.get("name") or ""),
+        transport=transport,
+        endpoint=endpoint,
+        url=url,
+        command=command,
+        args=args,
+        working_dir=_optional(data.get("working_dir")),
+        requires_oauth=bool(data.get("requires_oauth")),
+        auth_status=auth_status,
+        usable=usable_raw if isinstance(usable_raw, bool) else None,
+        next_step=_optional(data.get("next_step")),
+        headers=_headers(data.get("headers")),
+        sandbox_identity_headers=bool(data.get("sandbox_identity_headers")),
+        sandbox=_optional(data.get("sandbox")),
+        source=_optional(data.get("source")),
+    )
+
+
+def _detail_view(data: dict[str, Any]) -> McpServerDetailView:
+    base = _server_view(data)
+    return McpServerDetailView(
+        **base.model_dump(),
+        description=_optional(data.get("description")),
+        local=bool(data.get("local")),
+        oauth_authorization_server=_optional(data.get("oauth_authorization_server")),
+        client_id=_optional(data.get("client_id")),
+        scopes=_strings(data.get("scopes")),
+        resource=_optional(data.get("resource")),
+    )
 
 
 def _pending(task: str) -> CodeError:
@@ -304,4 +519,5 @@ __all__ = [
     "McpServerView",
     "McpService",
     "McpTransport",
+    "validate_body",
 ]

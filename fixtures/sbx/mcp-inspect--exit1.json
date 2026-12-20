@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "mcp",
+    "inspect",
+    "example",
+    "--json"
+  ],
+  "exitCode": 1,
+  "durationMs": 150,
+  "stdout": "",
+  "stderr": "error: mcp server not found\n  try: sbx mcp ls\n",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}

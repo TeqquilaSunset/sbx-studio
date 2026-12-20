@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "mcp",
+    "rm",
+    "example",
+    "--force"
+  ],
+  "exitCode": 0,
+  "durationMs": 160,
+  "stdout": "Removed MCP server \"example\"\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}

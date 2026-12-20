@@ -1,0 +1,18 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "mcp",
+    "add",
+    "example",
+    "--url",
+    "https://mcp.example.test/mcp",
+    "--skip-auth"
+  ],
+  "exitCode": 0,
+  "durationMs": 220,
+  "stdout": "Registered MCP server \"example\"\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T10:00:00Z",
+  "redactions": []
+}
