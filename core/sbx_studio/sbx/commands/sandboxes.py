@@ -355,6 +355,105 @@ def verify_certificate_args(sandbox: str) -> list[str]:
     ]
 
 
+# --- разовая переменная для одной команды и проверка ключа (T-3.8.8, T-3.8.1/6) ---
+
+
+def sandbox_exec_env_args(
+    sandbox: str, env: Mapping[str, str], command: Sequence[str]
+) -> list[str]:
+    """Разовые переменные одной команды (FR-ENV-06): ``exec ИМЯ -- env K=V … команда``.
+
+    Префикс ``env`` действует только на эту команду: переменные не сохраняются
+    в песочнице и в следующих вызовах ``exec`` не видны. Значения — не секреты
+    (адрес проверки, схема заголовка, имя переменной ключа); флаги у ``exec``
+    собираются до имени песочницы (камень 5).
+    """
+    args = ["exec", sandbox, "--", "env"]
+    args += [f"{key}={env[key]}" for key in sorted(env)]
+    args.extend(command)
+    return args
+
+
+#: Коды выхода сценария проверки: нет переменной ключа в песочнице, нет curl.
+PROBE_EXIT_NO_ENV = 3
+PROBE_EXIT_NO_CURL = 4
+
+#: Имена разовых переменных команды проверки (значения — не секреты).
+PROBE_URL_VAR = "SBX_STUDIO_URL"
+PROBE_HEADER_VAR = "SBX_STUDIO_HEADER"
+PROBE_ENV_VAR = "SBX_STUDIO_ENV"
+
+
+@dataclass(frozen=True, slots=True)
+class SandboxProbeResult:
+    """Исход запроса с ключом из песочницы: код выхода, HTTP-статус и тело.
+
+    ``http_code`` — число из последней строки стандартного вывода (``000`` при
+    сетевом сбое curl превращается в ``0``); ``body`` — вывод без последней
+    строки при ``with_body=True``. Коды выхода 3 и 4 — запрос не выполнялся.
+    """
+
+    exit_code: int | None
+    http_code: int | None
+    body: str | None
+
+
+def key_probe_script(*, header: str | None, env: str | None, with_body: bool) -> str:
+    """Сценарий ``sh -c`` запроса с ключом внутри песочницы (FR-SEC-05, FR-PRV-03).
+
+    Значение ключа в аргументах процесса нет: внутри песочницы его подставляет
+    сам ``sh`` из окружения (``$(printenv …)``). Код 4 — в песочнице нет curl,
+    код 3 — переменная ключа не попала в песочницу (она создана до записи
+    ключа). При ``with_body=True`` тело идёт на стандартный вывод, последняя
+    строка — статус.
+    """
+    lines = ["command -v curl >/dev/null 2>&1 || exit 4"]
+    if env:
+        lines.append(f'[ -n "$(printenv "${PROBE_ENV_VAR}")" ] || exit 3')
+    if with_body:
+        curl = 'curl -sS -w "\\n%{http_code}" --max-time 15'
+    else:
+        curl = 'curl -sS -o /dev/null -w "%{http_code}" --max-time 15'
+    if header and env:
+        curl += f' -H "${PROBE_HEADER_VAR} $(printenv "${PROBE_ENV_VAR}")"'
+    curl += f' "${PROBE_URL_VAR}"'
+    lines.append(curl)
+    return "; ".join(lines)
+
+
+def key_probe_args(
+    sandbox: str,
+    *,
+    url: str,
+    header: str | None,
+    env: str | None,
+    with_body: bool,
+) -> list[str]:
+    """Аргументы ``sbx exec`` проверки ключа: разовые переменные и сценарий."""
+    one_off = {PROBE_URL_VAR: url}
+    if header:
+        one_off[PROBE_HEADER_VAR] = header
+    if env:
+        one_off[PROBE_ENV_VAR] = env
+    script = key_probe_script(header=header, env=env, with_body=with_body)
+    return sandbox_exec_env_args(sandbox, one_off, ["sh", "-c", script])
+
+
+def parse_key_probe(result: SandboxCommandResult, *, with_body: bool) -> SandboxProbeResult:
+    """Разбор вывода команды проверки: последняя строка вывода — HTTP-статус."""
+    if result.exit_code in (PROBE_EXIT_NO_ENV, PROBE_EXIT_NO_CURL):
+        return SandboxProbeResult(exit_code=result.exit_code, http_code=None, body=None)
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    http_code: int | None = None
+    if lines:
+        try:
+            http_code = int(lines[-1].strip())
+        except ValueError:
+            http_code = None
+    body = "\n".join(lines[:-1]) if with_body else None
+    return SandboxProbeResult(exit_code=result.exit_code, http_code=http_code, body=body)
+
+
 # --- проверка TLS провайдера из песочницы (T-2.7.18) ------------------------
 
 
@@ -531,6 +630,17 @@ class SandboxesApi(Protocol):
     def sandbox_curl(
         self, sandbox: str, url: str, *, on_output: OutputCallback | None = None
     ) -> SandboxCommandResult: ...
+
+    def sandbox_key_probe(
+        self,
+        sandbox: str,
+        *,
+        url: str,
+        header: str | None,
+        env: str | None,
+        with_body: bool,
+        on_output: OutputCallback | None = None,
+    ) -> SandboxProbeResult: ...
 
     def sandbox_openssl(
         self,
@@ -798,6 +908,26 @@ class SandboxesCommands:
     ) -> SandboxCommandResult:
         args = curl_tls_check_args(sandbox, url)
         return self._run_probe(args, on_output=on_output)
+
+    def sandbox_key_probe(
+        self,
+        sandbox: str,
+        *,
+        url: str,
+        header: str | None,
+        env: str | None,
+        with_body: bool,
+        on_output: OutputCallback | None = None,
+    ) -> SandboxProbeResult:
+        """Запрос с ключом из песочницы; ненулевой код разбирает служба.
+
+        Значение ключа в аргументах процесса нет: разовые переменные несут
+        только адрес, схему заголовка и имя переменной (FR-ENV-06), само
+        значение подставляет внутри песочницы ``sh`` из её окружения.
+        """
+        args = key_probe_args(sandbox, url=url, header=header, env=env, with_body=with_body)
+        result = self._run_probe(args, on_output=on_output)
+        return parse_key_probe(result, with_body=with_body)
 
     def sandbox_openssl(
         self,
@@ -1139,6 +1269,44 @@ class SandboxesFake:
         del sandbox, url, on_output
         return SandboxCommandResult(exit_code=0, stdout="200", stderr="")
 
+    def sandbox_key_probe(
+        self,
+        sandbox: str,
+        *,
+        url: str,
+        header: str | None,
+        env: str | None,
+        with_body: bool,
+        on_output: OutputCallback | None = None,
+    ) -> SandboxProbeResult:
+        """Демо: синтетический вердикт по имени песочницы, без CLI.
+
+        ``badkey`` — ключ неверен (401), ``closednet`` — сеть закрыта (403),
+        ``nodns`` — имя не разрешается (000), остальные — 200. Тело — короткий
+        OpenAI-подобный перечень демо-моделей.
+        """
+        del url, header, env, on_output
+        lowered = sandbox.lower()
+        if "badkey" in lowered:
+            code = 401
+        elif "closednet" in lowered:
+            code = 403
+        elif "nodns" in lowered:
+            code = 0
+        else:
+            code = 200
+        if not with_body:
+            return SandboxProbeResult(exit_code=0, http_code=code, body=None)
+        body = json.dumps(
+            {
+                "data": [
+                    {"id": "demo-model-a", "owned_by": "demo"},
+                    {"id": "demo-model-b", "owned_by": "demo"},
+                ]
+            }
+        )
+        return SandboxProbeResult(exit_code=0, http_code=code, body=body)
+
     def sandbox_openssl(
         self,
         sandbox: str,
@@ -1251,12 +1419,18 @@ __all__ = [
     "CERT_FILE_PREFIX",
     "CERT_FILE_SUFFIX",
     "CREATE_TIMEOUT_S",
+    "PROBE_ENV_VAR",
+    "PROBE_EXIT_NO_CURL",
+    "PROBE_EXIT_NO_ENV",
+    "PROBE_HEADER_VAR",
+    "PROBE_URL_VAR",
     "SANDBOX_NAME_MAX",
     "SANDBOX_NAME_MIN",
     "TLS_PROBE_TIMEOUT_S",
     "VERIFY_CERT_PATH",
     "WORKSPACE_LINK_TARGET",
     "SandboxCommandResult",
+    "SandboxProbeResult",
     "SandboxesApi",
     "SandboxesCommands",
     "SandboxesFake",
@@ -1269,6 +1443,8 @@ __all__ = [
     "create_sandbox_args",
     "curl_tls_check_args",
     "install_certificate_file_args",
+    "key_probe_args",
+    "key_probe_script",
     "link_workspace_args",
     "list_certificate_files_args",
     "list_dir_args",
@@ -1276,6 +1452,7 @@ __all__ = [
     "node_tls_check_script",
     "openssl_probe_args",
     "parse_env_lines",
+    "parse_key_probe",
     "parse_port_mappings",
     "printenv_var_args",
     "publish_port_args",
@@ -1283,6 +1460,7 @@ __all__ = [
     "remove_agent_config_args",
     "remove_certificate_file_args",
     "sandbox_env_args",
+    "sandbox_exec_env_args",
     "sandbox_name_problem",
     "set_agent_password_args",
     "set_agent_server_port_args",

@@ -18,7 +18,13 @@ from sbx_studio.library.models import Image, Provider
 from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.models import Operation
-from sbx_studio.providers.models import ProviderModelView, ProviderView, SandboxProvider
+from sbx_studio.providers.model_fetch import fetch_provider_models
+from sbx_studio.providers.models import (
+    ProviderModelsFetched,
+    ProviderModelView,
+    ProviderView,
+    SandboxProvider,
+)
 from sbx_studio.sandboxes.image import library_images, matching_library_images
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo, SecretsList, TemplateImage
@@ -266,6 +272,20 @@ class ProviderService:
             candidates=candidates,
             agent_supported=agent_supported,
             config_broken=config_broken,
+        )
+
+    def fetch_models(self, name: str, sandbox: str) -> ProviderModelsFetched:
+        """Список моделей с сервера провайдера запросом из песочницы (FR-PRV-03, T-3.8.6).
+
+        Блокирующий вызов CLI: маршрут обязан идти через ``asyncio.to_thread``.
+        Существующие записи провайдера не затираются — они возвращаются в
+        ``existing``; разбор форматов и демо-режим — в ``providers.model_fetch``.
+        """
+        return fetch_provider_models(
+            client=self.require_client(),
+            find_provider=self.find_provider,
+            name=name,
+            sandbox=sandbox,
         )
 
     def submit_switch(self, sandbox: str, name: str | None) -> Operation:
