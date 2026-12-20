@@ -11200,11 +11200,6 @@
         "properties": {
           "mode": {
             "type": "string",
-            "enum": [
-              "allow-all",
-              "balanced",
-              "deny-all"
-            ],
             "maxLength": 32,
             "title": "Mode"
           }
@@ -11215,7 +11210,7 @@
           "mode"
         ],
         "title": "PolicyModeBody",
-        "description": "Тело POST /network/policy/mode: новый режим глобальной политики."
+        "description": "Тело POST /network/policy/mode: новый режим глобальной политики.\n\nПоле — строка без перечня допустимых значений: неизвестный режим отвечает\n400 ``network.policy_mode_invalid`` от службы, а не стандартным 422."
       },
       "PolicyProfileView": {
         "properties": {

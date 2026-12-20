@@ -4681,13 +4681,13 @@ export interface components {
         /**
          * PolicyModeBody
          * @description Тело POST /network/policy/mode: новый режим глобальной политики.
+         *
+         *     Поле — строка без перечня допустимых значений: неизвестный режим отвечает
+         *     400 ``network.policy_mode_invalid`` от службы, а не стандартным 422.
          */
         PolicyModeBody: {
-            /**
-             * Mode
-             * @enum {string}
-             */
-            mode: "allow-all" | "balanced" | "deny-all";
+            /** Mode */
+            mode: string;
         };
         /**
          * PolicyProfileView
