@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from sbx_studio.api.errors import install_error_handlers
 from sbx_studio.api.secrets import build_secrets_router
+from sbx_studio.app.secrets_part import provider_env_index
 from sbx_studio.environment.operations import SecretService
 from sbx_studio.environment.secret_oauth import OauthPty, OauthSource
 from sbx_studio.events.bus import EventBus
@@ -25,7 +26,6 @@ from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
 from sbx_studio.ops.models import OperationStatus
-from sbx_studio.providers.service import provider_env_index
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.secrets import CustomSecretSpec, ServiceSecretSpec
 from sbx_studio.sbx.models import CustomSecretInfo, SecretInfo, SecretsList

@@ -5,12 +5,12 @@
 Демо-режим получает ``DemoOauthSource``: операция ``secret.oauth`` отказывает
 ``sbx.demo_no_record``, как и меняющие команды ключей (без настоящего ``sbx``
 процессы не запускаются). Окружение процесса ядра (FR-SEC-08) служба читает
-сама; индекс «переменная → провайдеры» берётся из текущей библиотеки.
+сама; индекс «переменная → провайдеры» собирается из текущей библиотеки.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from fastapi import APIRouter
@@ -24,8 +24,31 @@ from sbx_studio.environment.secret_removal import (
 )
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
-from sbx_studio.providers.service import provider_env_index
+from sbx_studio.providers.service import provider_models, provider_secret_env
 from sbx_studio.sbx.client import SbxApi, SbxClient
+
+
+def provider_env_index(library: LibraryService) -> Callable[[], dict[str, list[str]]]:
+    """Индекс «имя переменной ключа → провайдеры библиотеки» для FR-SEC-08.
+
+    Считается на каждый запрос: состав библиотеки меняется во время работы
+    ядра. Без текущей библиотеки (онбординг) индекс пуст.
+    """
+
+    def index() -> dict[str, list[str]]:
+        try:
+            bound = library.current()
+        except Exception:
+            # Библиотека ещё не выбрана (онбординг): провайдеров нет.
+            return {}
+        result: dict[str, list[str]] = {}
+        for name, model in provider_models(bound):
+            env = provider_secret_env(model)
+            if env:
+                result.setdefault(env, []).append(name)
+        return result
+
+    return index
 
 
 @dataclass
