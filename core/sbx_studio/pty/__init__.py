@@ -25,7 +25,12 @@ from sbx_studio.pty.service import (
     PtyState,
     PtySubscription,
 )
-from sbx_studio.pty.source import PtyHandle, PtySource
+from sbx_studio.pty.source import (
+    DemoTerminalSource,
+    PtyHandle,
+    PtySource,
+    SbxTerminalSource,
+)
 
 __all__ = [
     "CONFLICT_CODES",
@@ -44,6 +49,7 @@ __all__ = [
     "PTY_SESSION_NOT_FOUND_CODE",
     "PTY_SHUTDOWN_BUDGET_S",
     "PTY_SLOW_CLIENT_LIMIT",
+    "DemoTerminalSource",
     "PtyControl",
     "PtyHandle",
     "PtyOpenBody",
@@ -53,4 +59,5 @@ __all__ = [
     "PtySource",
     "PtyState",
     "PtySubscription",
+    "SbxTerminalSource",
 ]
