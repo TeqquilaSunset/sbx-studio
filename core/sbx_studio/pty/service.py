@@ -561,6 +561,9 @@ class PtyService:
     def _dispatch_output(self, record: _Session, chunk: str) -> None:
         loop = self._loop
         if loop is not None and not loop.is_closed():
+            if _running_loop() is loop:
+                self._deliver_output(record, chunk)
+                return
             try:
                 loop.call_soon_threadsafe(self._deliver_output, record, chunk)
                 return
@@ -571,6 +574,9 @@ class PtyService:
     def _dispatch_exit(self, record: _Session, code: int | None) -> None:
         loop = self._loop
         if loop is not None and not loop.is_closed():
+            if _running_loop() is loop:
+                self._deliver_exit(record, code)
+                return
             try:
                 loop.call_soon_threadsafe(self._deliver_exit, record, code)
                 return
@@ -608,6 +614,14 @@ class PtyService:
         if self._publish is None:
             return
         self._publish(PTY_CHANGED_KIND, _changed_params(record))
+
+
+def _running_loop() -> asyncio.AbstractEventLoop | None:
+    """Цикл текущего потока; из чужого потока — ``None``."""
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
 
 
 def _changed_params(record: _Session) -> Params:

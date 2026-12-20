@@ -554,6 +554,7 @@ async def test_shutdown_respects_time_budget(monkeypatch: pytest.MonkeyPatch) ->
 async def test_output_chunks_coalesce_and_split(monkeypatch: pytest.MonkeyPatch) -> None:
     source = FakeSource()
     service = _service(source)
+    await service.startup()
     view, _ = service.open("demo", PtyOpenBody(session="shell"))
     handle = source.handles[0]
     subscription = service.subscribe(view.id)
