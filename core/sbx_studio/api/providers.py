@@ -156,7 +156,7 @@ def build_providers_router(service: ProviderService) -> APIRouter:
     @router.post("/providers/{name}/models/fetch", response_model=ProviderModelsFetched)
     async def fetch_models(name: str, request: ProviderModelsFetchRequest) -> ProviderModelsFetched:
         """Список моделей с сервера провайдера — запросом из песочницы (FR-PRV-03, T-3.8.6)."""
-        raise ApiError(503, "system.no_sbx", technical="T-3.8.6 model fetch is not implemented yet")
+        return await asyncio.to_thread(_call, lambda: service.fetch_models(name, request.sandbox))
 
     return router
 

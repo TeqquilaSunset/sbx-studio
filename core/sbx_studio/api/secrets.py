@@ -19,6 +19,12 @@ from fastapi import APIRouter, Query
 from pydantic import Field
 
 from sbx_studio.api.errors import ApiError, from_service
+from sbx_studio.environment.key_check import (
+    CHECK_CONFLICT_CODES,
+    CHECK_NOT_FOUND_CODES,
+    CHECK_VALIDATION_CODES,
+    KeyCheckService,
+)
 from sbx_studio.environment.operations import SecretService
 from sbx_studio.environment.secret_sources import (
     SOURCE_INVALID_CODE,
@@ -251,7 +257,12 @@ def secrets_view(listing: SecretsList) -> SecretsView:
     )
 
 
-def build_secrets_router(client: SbxApi | None, service: SecretService) -> APIRouter:
+def build_secrets_router(
+    client: SbxApi | None,
+    service: SecretService,
+    *,
+    key_check: KeyCheckService,
+) -> APIRouter:
     """Роутер ключей; версию префиксом добавляет корень композиции."""
     router = APIRouter()
 
@@ -338,7 +349,24 @@ def build_secrets_router(client: SbxApi | None, service: SecretService) -> APIRo
     @router.post("/sandboxes/{sandbox}/key-check", status_code=202, response_model=Operation)
     async def check_key(sandbox: str, request: KeyCheckBody) -> Operation:
         """Проверка ключа запросом из работающей песочницы операцией `secret.check` (FR-SEC-05)."""
-        raise _pending("T-3.8.1 key check")
+        _require_client(client)
+        try:
+            # Поиск цели и чтение состояния песочницы идут в потоке: это вызовы CLI.
+            target = await asyncio.to_thread(
+                key_check.resolve_target,
+                sandbox,
+                provider=request.provider,
+                service=request.service,
+                env=request.env,
+            )
+            return key_check.submit_check(sandbox, target)
+        except CodeError as error:
+            raise from_service(
+                error,
+                validation=CHECK_VALIDATION_CODES,
+                not_found=CHECK_NOT_FOUND_CODES,
+                conflict=CHECK_CONFLICT_CODES,
+            ) from error
 
     return router
 

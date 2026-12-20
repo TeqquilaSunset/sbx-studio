@@ -565,7 +565,8 @@ def compose(
     environment = build_environment_part(client, library=library)
 
     # Часть «Ключи» (пакет 2.7): список, запись и удаление пользовательских ключей.
-    secrets = build_secrets_part(client, engine=engine)
+    # Проверка ключа (T-3.8.1) читает провайдеров текущей библиотеки.
+    secrets = build_secrets_part(client, engine=engine, library=library)
 
     # Часть «Навыки агентов» (T-3.7.1): список, добавление, импорт, обновление, удаление.
     skills = build_skills_part(client, engine=engine)

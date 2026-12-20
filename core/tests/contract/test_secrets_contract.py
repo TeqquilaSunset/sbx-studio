@@ -15,6 +15,7 @@ from sbx_studio.api.errors import install_error_handlers
 from sbx_studio.api.images import build_images_router
 from sbx_studio.api.library import build_library_router
 from sbx_studio.api.secrets import build_secrets_router
+from sbx_studio.environment.key_check import KeyCheckService
 from sbx_studio.environment.operations import SecretService
 from sbx_studio.environment.service import EnvironmentService
 from sbx_studio.events.bus import EventBus
@@ -124,12 +125,15 @@ class Harness:
             cancel_grace=1.0,
         )
         self.secrets = SecretService(client=client, engine=self.engine)
+        self.key_check = KeyCheckService(client=client, engine=self.engine, library=self.library)
         self.environment = EnvironmentService(client)
         app = FastAPI()
         install_error_handlers(app)
         app.include_router(build_library_router(self.library), prefix=PREFIX)
         app.include_router(build_images_router(self.library), prefix=PREFIX)
-        app.include_router(build_secrets_router(client, self.secrets), prefix=PREFIX)
+        app.include_router(
+            build_secrets_router(client, self.secrets, key_check=self.key_check), prefix=PREFIX
+        )
         app.include_router(build_environment_router(self.environment, self.library), prefix=PREFIX)
         self.client = TestClient(app)
 

@@ -116,6 +116,18 @@ class _StubClient:
     def sandbox_curl(self, sandbox: str, url: str, *, on_output: Any = None) -> Any:
         raise NotImplementedError
 
+    def sandbox_key_probe(
+        self,
+        sandbox: str,
+        *,
+        url: str,
+        header: str | None,
+        env: str | None,
+        with_body: bool,
+        on_output: Any = None,
+    ) -> Any:
+        raise NotImplementedError
+
     def sandbox_openssl(
         self,
         sandbox: str,
