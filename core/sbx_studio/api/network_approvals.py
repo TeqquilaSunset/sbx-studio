@@ -60,9 +60,13 @@ def build_network_approvals_router(service: ApprovalsControl) -> APIRouter:
         response_model=Operation,
     )
     async def respond_approval(approval_id: str, request: ApprovalRespondBody) -> Operation:
-        """Ответ операцией `policy.approval`: разрешить или отклонить выбранным вариантом."""
+        """Ответ операцией `policy.approval`: разрешить или отклонить выбранным вариантом.
+
+        Предпроверка (вариант, существование запроса) читает список в потоке до
+        операции: 400/404/409 уходят сразу, 202 — только для поданной операции.
+        """
         try:
-            return service.submit_respond(approval_id, request.option)
+            return await service.submit_respond(approval_id, request.option)
         except CodeError as error:
             raise _from_service(error) from error
 

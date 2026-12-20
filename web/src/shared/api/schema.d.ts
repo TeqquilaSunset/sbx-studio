@@ -1517,6 +1517,9 @@ export interface paths {
         /**
          * Respond Approval
          * @description Ответ операцией `policy.approval`: разрешить или отклонить выбранным вариантом.
+         *
+         *     Предпроверка (вариант, существование запроса) читает список в потоке до
+         *     операции: 400/404/409 уходят сразу, 202 — только для поданной операции.
          */
         post: operations["respond_approval_api_v1_network_approvals__approval_id__respond_post"];
         delete?: never;
