@@ -13182,6 +13182,46 @@
                 "type": "null"
               }
             ]
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourcetype"
+          },
+          "httpMethod": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httpmethod"
+          },
+          "httpPath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Httppath"
+          },
+          "httpQuery": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Httpquery"
           }
         },
         "additionalProperties": false,
@@ -13194,7 +13234,7 @@
           "editable"
         ],
         "title": "RuleView",
-        "description": "Строка таблицы правил песочницы: решение, ресурсы, источник, действия."
+        "description": "Строка таблицы правил песочницы: решение, ресурсы, источник, действия.\n\nРасширенное правило (``resourceType: http``) несёт метод, путь и параметры\nзапроса; у сетевого правила эти поля пусты."
       },
       "SandboxCertificate": {
         "properties": {

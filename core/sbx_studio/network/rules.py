@@ -46,7 +46,10 @@ class RuleView(CamelModel):
     source: RuleSource
     editable: bool
     note: Localized | None = None
-    resource_type: str = "network"
+    # Необязательные поля расширенного правила; без значения по умолчанию в
+    # модели, чтобы поле оставалось необязательным и в схеме API. Список
+    # правил (``sandbox_rules``) всегда подставляет тип: "network" или "http".
+    resource_type: str | None = None
     http_method: str | None = None
     http_path: str | None = None
     http_query: list[str] = Field(default_factory=list)
