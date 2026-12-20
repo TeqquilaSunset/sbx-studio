@@ -469,6 +469,68 @@ describe('SandboxTerminalTab', () => {
     ).toBeInTheDocument()
   })
 
+  it('пять неудачных переподключений — соединение потеряно без новых попыток', async () => {
+    // Таймеры — поддельные, но идут и в реальном времени: опрос findBy не виснет
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+      shouldAdvanceTime: true,
+    })
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+      vi.spyOn(api, 'listSessions').mockResolvedValue([
+        ptyView('demo-lost', 'pty-lost'),
+      ])
+      const captured: Array<{ handlers: PtyAttachmentHandlers }> = []
+      vi.spyOn(api, 'attach').mockImplementation((_id, handlers) => {
+        captured.push({ handlers })
+        return fakeAttachment()
+      })
+      renderTab({ agent: 'shell' }, 'demo-lost')
+
+      await waitFor(() =>
+        expect(api.listSessions).toHaveBeenCalledWith('demo-lost'),
+      )
+      await user.click(
+        await screen.findByRole('button', { name: 'Открыть оболочку' }),
+      )
+      await waitFor(() => expect(captured).toHaveLength(1))
+
+      // Пять обрывов без готовности — пять переподключений с паузой 500 мс
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        act(() => {
+          captured[attempt - 1]?.handlers.onStateChange('closed')
+        })
+        expect(
+          await screen.findByText('Соединение потеряно, переподключаюсь…'),
+        ).toBeInTheDocument()
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(500)
+        })
+        expect(captured).toHaveLength(attempt + 1)
+      }
+
+      // Шестой обрыв: попыток больше нет
+      act(() => {
+        captured[5]?.handlers.onStateChange('closed')
+      })
+      expect(
+        await screen.findByText(
+          'Соединение с сеансом потеряно. Откройте сеанс заново.',
+        ),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByText('Соединение потеряно, переподключаюсь…'),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Открыть заново' }),
+      ).toBeInTheDocument()
+      expect(captured).toHaveLength(6)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('завершённый сеанс показывает «Сеанс завершён» и «Открыть заново»', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status())

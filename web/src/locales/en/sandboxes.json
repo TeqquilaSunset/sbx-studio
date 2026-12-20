@@ -163,6 +163,7 @@
       "autoStop": "After you close the terminal the sandbox may stop: sbx stops it 30 seconds after the last session disconnects.",
       "connecting": "Connecting…",
       "reconnecting": "Connection lost, reconnecting…",
+      "connectionLost": "Connection to the session was lost. Open the session again.",
       "running": "running",
       "exited": "exited (code {{code}})",
       "exitedNoCode": "exited",

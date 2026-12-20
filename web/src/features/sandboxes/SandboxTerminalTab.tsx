@@ -292,9 +292,15 @@ export function SandboxTerminalTab({ name, info }: SandboxTerminalTabProps) {
             </p>
           ) : null}
 
-          {phase === 'reconnecting' || phase === 'lost' ? (
+          {phase === 'reconnecting' ? (
             <p role="status" className="sbx-muted m-0 max-w-[70ch] text-sm">
               {t('card.terminal.reconnecting')}
+            </p>
+          ) : null}
+
+          {phase === 'lost' ? (
+            <p role="status" className="m-0 max-w-[70ch] text-sm text-danger">
+              {t('card.terminal.connectionLost')}
             </p>
           ) : null}
 
