@@ -564,8 +564,11 @@ def compose(
     # Часть «Переменные окружения» (пакет 2.7): переменные образа и песочницы.
     environment = build_environment_part(client, library=library)
 
-    # Часть «Ключи» (пакет 2.7): список, запись и удаление пользовательских ключей.
-    secrets = build_secrets_part(client, engine=engine)
+    # Часть «Ключи» (пакет 2.7; пакет 3.8): список, запись и удаление
+    # пользовательских ключей, источники и импорт, сервисные ключи и OAuth.
+    # Проверка ключа (T-3.8.1) и обнаружение ключей в окружении (T-3.8.4)
+    # читают провайдеров текущей библиотеки.
+    secrets = build_secrets_part(client, engine=engine, library=library)
 
     # Часть «Навыки агентов» (T-3.7.1): список, добавление, импорт, обновление, удаление.
     skills = build_skills_part(client, engine=engine)
@@ -598,7 +601,11 @@ def compose(
         ),
     )
 
-    # Часть «Мастер первого запуска» (FR-ONB-01..08): состояние, живые факты
+    # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
+    # Собирается до мастера: шагу «Ключ модели» нужен список провайдеров (FR-ONB-09).
+    providers = build_providers_part(engine=engine, client=client, library=library, demo=state.demo)
+
+    # Часть «Мастер первого запуска» (FR-ONB-01..11): состояние, живые факты
     # шагов из кеша «Доктора», операции политики и телеметрии.
     onboarding = build_onboarding_part(
         settings=state.settings,
@@ -607,6 +614,7 @@ def compose(
         client=client,
         engine=engine,
         profiles=profiles.service,
+        providers=providers.service,
     )
 
     # Часть «Конвейер сборки образа» (T-2.3.3): операция image.build, отчёт, предпроверка.
@@ -664,9 +672,6 @@ def compose(
         pipeline=pipeline.service,
         distribution=dist.service,
     )
-
-    # Часть «Провайдеры» (T-2.7.11/13): список, активный провайдер, переключение.
-    providers = build_providers_part(engine=engine, client=client, library=library)
 
     # Часть «Оповещения обзора» (T-3.6.13, FR-DASH-04): состояние образов, профили,
     # ключи провайдеров, сертификаты, сборочные песочницы — одним маршрутом.

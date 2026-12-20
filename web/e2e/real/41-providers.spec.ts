@@ -37,6 +37,19 @@ const TEXT = {
     demoCloudTitle: 'Демо-облако',
     endpointCloud: 'https://api.demo-cloud.test/v1',
     endpointLocal: 'http://localhost:11434/v1',
+    // Пакет 3.8: модели с сервера и проверка ключа (FR-PRV-03, FR-SEC-05)
+    modelsFetch: 'Загрузить модели с сервера',
+    modelsFetchTitle: 'Загрузка моделей: demo-cloud',
+    sandboxLabel: 'Песочница',
+    modelsFetchRun: 'Загрузить',
+    modelsExisting: 'уже записан',
+    modelsAdd: 'Добавить выбранные',
+    modelIdRow: (number: number) => `Идентификатор модели, строка ${number}`,
+    checkKey: 'Проверить ключ',
+    checkTitle: /Проверка ключа: demo-cloud/,
+    checkStart: 'Проверить',
+    verdictOk: /Ключ работает: сервер ответил кодом 200/,
+    noRunning: /Работающих песочниц нет/,
   },
   en: {
     title: 'Providers',
@@ -64,6 +77,18 @@ const TEXT = {
     demoCloudTitle: 'Демо-облако',
     endpointCloud: 'https://api.demo-cloud.test/v1',
     endpointLocal: 'http://localhost:11434/v1',
+    modelsFetch: 'Fetch models from the server',
+    modelsFetchTitle: 'Fetching models: demo-cloud',
+    sandboxLabel: 'Sandbox',
+    modelsFetchRun: 'Fetch',
+    modelsExisting: 'already saved',
+    modelsAdd: 'Add the selected',
+    modelIdRow: (number: number) => `Model id, row ${number}`,
+    checkKey: 'Check the key',
+    checkTitle: /Key check: demo-cloud/,
+    checkStart: 'Check',
+    verdictOk: /The key works: the server responded with code 200/,
+    noRunning: /No running sandboxes/,
   },
 } as const
 
@@ -166,4 +191,72 @@ test('карточка песочницы в демо: вкладка прова
   expect(view.candidates).toContain('demo-cloud')
   expect(view.candidates).toContain('demo-local')
   expect(view.agentSupported).toBe(false)
+})
+
+test('провайдер в демо: модели с сервера и проверка ключа (FR-PRV-03, FR-SEC-05)', async ({
+  page,
+}) => {
+  const t = text()
+  await page.goto('/environment/providers')
+  await page
+    .locator('[data-provider="demo-cloud"]')
+    .getByRole('link', { name: t.edit })
+    .click()
+  await expect(page).toHaveURL(/\/environment\/providers\/demo-cloud$/)
+
+  // В демо-записи нет работающих песочниц: диалог объясняет причину
+  await page.getByRole('button', { name: t.modelsFetch }).click()
+  const models = page.getByRole('dialog', { name: t.modelsFetchTitle })
+  await expect(models.getByText(t.noRunning)).toBeVisible()
+  await expect(
+    models.getByRole('button', { name: t.modelsFetchRun }),
+  ).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(models).not.toBeVisible()
+
+  // Сам запрос — на уровне API демо-ядра: список читается из работающей
+  // демо-песочницы, записанные у провайдера модели перечислены в existing
+  const fetched = await page.request.post(
+    '/api/v1/providers/demo-cloud/models/fetch',
+    { headers: { 'X-Sbx-Studio': '1' }, data: { sandbox: 'demo-tls' } },
+  )
+  expect(fetched.status()).toBe(200)
+  const body = (await fetched.json()) as {
+    models: Array<{ id: string }>
+    existing: string[]
+    format: string
+  }
+  expect(body.format).toBe('openai')
+  expect(body.models.map((model) => model.id)).toEqual([
+    'demo-large',
+    'demo-fast',
+    'demo-model-a',
+    'demo-model-b',
+  ])
+  expect(body.existing).toEqual(['demo-large', 'demo-fast'])
+
+  // Проверка ключа: операция secret.check завершается вердиктом «работает»
+  const submitted = await page.request.post(
+    '/api/v1/sandboxes/demo-tls/key-check',
+    { headers: { 'X-Sbx-Studio': '1' }, data: { provider: 'demo-cloud' } },
+  )
+  expect(submitted.status()).toBe(202)
+  const operation = (await submitted.json()) as { id: string; type: string }
+  expect(operation.type).toBe('secret.check')
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(
+          `/api/v1/operations/${operation.id}`,
+        )
+        const current = (await response.json()) as {
+          status: string
+          steps: Array<{ id: string; detail?: { verdict?: string } }>
+        }
+        const verdict = current.steps.find((step) => step.id === 'verdict')
+        return verdict?.detail?.verdict ?? current.status
+      },
+      { timeout: 15_000 },
+    )
+    .toBe('ok')
 })

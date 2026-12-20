@@ -1,6 +1,8 @@
-"""Модели API провайдеров (FR-PRV-01/04): список и активный провайдер песочницы."""
+"""Модели API провайдеров (FR-PRV-01/03/04): список, активный провайдер и модели."""
 
 from __future__ import annotations
+
+from typing import Literal
 
 from pydantic import Field
 
@@ -42,4 +44,30 @@ class SandboxProvider(CamelModel):
     config_broken: bool = False
 
 
-__all__ = ["ProviderModelView", "ProviderView", "SandboxProvider"]
+class FetchedProviderModel(CamelModel):
+    """Модель из списка, прочитанного с сервера провайдера (FR-PRV-03)."""
+
+    id: str
+    owned_by: str | None = None
+
+
+class ProviderModelsFetched(CamelModel):
+    """Список моделей с сервера провайдера: предложенные и уже записанные у провайдера.
+
+    Загруженный список только предлагается к выбору: существующие записи
+    провайдера не затираются — ``existing`` перечисляет совпавшие идентификаторы.
+    """
+
+    models: list[FetchedProviderModel] = Field(default_factory=list)
+    existing: list[str] = Field(default_factory=list)
+    format: Literal["openai", "ollama", "list"]
+    endpoint: str
+
+
+__all__ = [
+    "FetchedProviderModel",
+    "ProviderModelView",
+    "ProviderModelsFetched",
+    "ProviderView",
+    "SandboxProvider",
+]

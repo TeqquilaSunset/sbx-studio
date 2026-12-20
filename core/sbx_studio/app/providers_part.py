@@ -26,9 +26,10 @@ def build_providers_part(
     engine: OperationEngine,
     client: SbxApi | None,
     library: LibraryService,
+    demo: bool = False,
 ) -> ProvidersPart:
-    """Собирает службу провайдеров и роутер."""
-    service = ProviderService(engine=engine, library=library, client=client)
+    """Собирает службу провайдеров и роутер; ``demo`` — демо-режим ядра."""
+    service = ProviderService(engine=engine, library=library, client=client, demo=demo)
     return ProvidersPart(service=service, router=build_providers_router(service))
 
 

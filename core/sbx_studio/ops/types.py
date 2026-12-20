@@ -112,15 +112,17 @@ def default_registry() -> OperationTypeRegistry:
     add("settings.unset", queue_class="settings", implemented=True)
     # Пакет 3.6, остаток (T-3.6.2…T-3.6.11): действия обслуживания `sbx` идут по
     # одному — в одном слоте `settings` с настройками и управлением демоном.
-    # Пакет 3.6, остаток (T-3.6.2…T-3.6.11): действия обслуживания `sbx` идут по
-    # одному — в одном слоте `settings` с настройками и управлением демоном.
     # Место и очистка, уровень журнала демона, диагностический архив (T-3.6.2…4, T-3.6.7).
     add("system.disk_cleanup", queue_class="settings", implemented=True)
     add("system.log_level", queue_class="settings", implemented=True)
     add("system.diagnostics_export", implemented=True)
     add("secret.set", implemented=True)
     add("secret.remove", implemented=True)
-    add("secret.check")
+    # Пакет 3.8 (T-3.8.1…T-3.8.5): проверка ключа запросом из песочницы, импорт
+    # (из окружения хоста и из файла) и OAuth — быстрые операции, без ограничений.
+    add("secret.check", implemented=True)
+    add("secret.import", implemented=True)
+    add("secret.oauth", implemented=True)
     add("provider.switch", queue_prefix="sandbox", implemented=True)
     add("cert.install", implemented=True)
     add("cert.uninstall", implemented=True)

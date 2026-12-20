@@ -1,14 +1,16 @@
-// Экран «Ключи» (SC-16, FR-SEC-01…04): список сервисных и пользовательских
-// ключей с фильтром по песочнице, добавление ключа операцией secret.set
-// (значение — парольное поле, никуда не сохраняется и очищается после
-// отправки) и удаление с подтверждением операцией secret.remove. Без sbx —
+// Экран «Ключи» (SC-16, FR-SEC-01…08): список сервисных и пользовательских
+// ключей с фильтром по песочнице, добавление ключа с выбором источника
+// (значение, переменная окружения, команда, ссылка на хранилище) операцией
+// secret.set, удаление с подтверждением операцией secret.remove, сервисные
+// ключи и OAuth (ServiceKeyPanel), ключи в окружении хоста (HostEnvSection)
+// и пакетная настройка из файла (ImportFileDialog). Без sbx —
 // EnvironmentNotice; в демо-режиме меняющие действия скрыты с пояснением.
 
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { FileUp, Plus } from 'lucide-react'
 
 import { ApiError, api, applyOperation } from '@/shared/api'
 import type {
@@ -46,7 +48,18 @@ import {
 import { TextArea } from '@/features/images/TextArea'
 import { isValidEnvName } from '@/features/images/model'
 
+import { HostEnvSection } from './HostEnvSection'
+import { ImportFileDialog } from './ImportFileDialog'
+import { ServiceKeyPanel } from './ServiceKeyPanel'
+import { SecretSourcePicker } from './SecretSourcePicker'
+import {
+  INITIAL_SOURCE_STATE,
+  sourceMissingField,
+  sourceRequestFields,
+  type SecretSourceState,
+} from './secret-source-model'
 import { isGlobalScope, splitHeaders, splitHosts } from './secrets-model'
+import { KeyCheckDialog } from './KeyCheckDialog'
 
 function toErrorBody(error: unknown): ErrorBody {
   if (error instanceof ApiError) return error.body
@@ -60,7 +73,7 @@ function toErrorBody(error: unknown): ErrorBody {
   }
 }
 
-type ActionKind = 'set' | 'remove'
+type ActionKind = 'set' | 'remove' | 'import'
 
 /** Сбрасывает мутацию записи ключа: её переменные с значением не остаются в кеше мутаций. */
 function dropSetMutation(mutation: { reset: () => void }): void {
@@ -93,6 +106,7 @@ export function SecretsPage() {
   const [formOpen, setFormOpen] = useState(
     initialHost !== '' || initialEnv !== '',
   )
+  const [importOpen, setImportOpen] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [hostsInput, setHostsInput] = useState(initialHost)
   const [envName, setEnvName] = useState(initialEnv)
@@ -100,12 +114,20 @@ export function SecretsPage() {
   const [placeholder, setPlaceholder] = useState('')
   const [scope, setScope] = useState<'global' | 'sandbox'>('global')
   const [chosenSandbox, setChosenSandbox] = useState('')
-  const [value, setValue] = useState('')
+  const [sourceState, setSourceState] =
+    useState<SecretSourceState>(INITIAL_SOURCE_STATE)
   const selectedSandbox = sandboxList.some(
     (item) => item.name === chosenSandbox,
   )
     ? chosenSandbox
     : (sandboxList[0]?.name ?? '')
+
+  // Переменные окружения хоста для источника «из переменной окружения»
+  const candidates = useQuery({
+    queryKey: ['environment', 'secrets', 'env-candidates'],
+    queryFn: () => api.listEnvCandidates(),
+    enabled: environment.kind === 'ok',
+  })
 
   const [operation, setOperation] = useState<Operation | null>(null)
   const [actionKind, setActionKind] = useState<ActionKind>('set')
@@ -117,13 +139,15 @@ export function SecretsPage() {
   const [deleteTarget, setDeleteTarget] = useState<CustomSecretView | null>(
     null,
   )
+  // Проверка ключа запросом из песочницы (FR-SEC-05): цель — строка таблицы
+  const [checkTarget, setCheckTarget] = useState<CustomSecretView | null>(null)
 
   const tracked = useSandboxOperation(operation, () => {
     void queryClient.invalidateQueries({ queryKey: ['environment', 'secrets'] })
   })
 
   const setMutation = useMutation({
-    mutationFn: (variables: { request: SecretSetInput; secret: string }) =>
+    mutationFn: (variables: { request: SecretSetInput; secret?: string }) =>
       api.setSecret(variables.request, variables.secret),
     onSuccess: (next, variables) => {
       applyOperation(queryClient, next)
@@ -139,7 +163,7 @@ export function SecretsPage() {
       setHeaderInput('')
       setPlaceholder('')
       setScope('global')
-      setValue('')
+      setSourceState(INITIAL_SOURCE_STATE)
       setAttempted(false)
       // Кеш мутаций держал бы значение до сборки мусора: запрос отправлен - сбрасываем
       dropSetMutation(setMutation)
@@ -192,16 +216,13 @@ export function SecretsPage() {
     attempted && scope === 'sandbox' && selectedSandbox === ''
       ? t('keys.form.sandboxRequired')
       : undefined
-  const valueError =
-    attempted && value === '' ? t('keys.form.valueRequired') : undefined
-
   const formValid =
     hosts.length > 0 &&
     hostIssue === undefined &&
     envTrimmed !== '' &&
     isValidEnvName(envTrimmed) &&
     (scope === 'global' || selectedSandbox !== '') &&
-    value !== ''
+    sourceMissingField(sourceState) === null
 
   const submit = () => {
     if (!formValid) {
@@ -216,10 +237,11 @@ export function SecretsPage() {
       ...(headers.length > 0 ? { headers } : {}),
       ...(placeholder.trim() !== '' ? { placeholder: placeholder.trim() } : {}),
       ...(scope === 'sandbox' ? { sandbox: selectedSandbox } : {}),
+      ...sourceRequestFields(sourceState),
     }
     // Значение больше не в состоянии формы: форма очищается при отправке
-    const secret = value
-    setValue('')
+    const secret = sourceState.kind === 'value' ? sourceState.value : undefined
+    setSourceState(INITIAL_SOURCE_STATE)
     setMutation.mutate({ request, secret })
   }
 
@@ -252,7 +274,18 @@ export function SecretsPage() {
           })
         : actionKind === 'remove'
           ? t('keys.remove.removed')
-          : undefined
+          : actionKind === 'import'
+            ? t('keys.importFile.submitted', {
+                count: formatNumber(
+                  Number(
+                    typeof currentOperation.title.params?.count === 'string'
+                      ? currentOperation.title.params.count
+                      : 0,
+                  ),
+                  { lang: i18n.language },
+                ),
+              })
+            : undefined
       : undefined
 
   const view = secrets.data
@@ -396,16 +429,25 @@ export function SecretsPage() {
                         {item.maskedValue}
                       </TableCell>
                       <TableCell>
-                        {demo ? null : (
+                        <div className="flex items-center gap-1">
                           <Button
-                            variant="destructive"
+                            variant="secondary"
                             size="sm"
-                            disabled={removeMutation.isPending}
-                            onClick={() => setDeleteTarget(item)}
+                            onClick={() => setCheckTarget(item)}
                           >
-                            {t('keys.remove.button')}
+                            {t('keys.check.button')}
                           </Button>
-                        )}
+                          {demo ? null : (
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              disabled={removeMutation.isPending}
+                              onClick={() => setDeleteTarget(item)}
+                            >
+                              {t('keys.remove.button')}
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -456,16 +498,22 @@ export function SecretsPage() {
           </p>
         </div>
         {demo ? null : (
-          <Button
-            variant="primary"
-            onClick={() => {
-              setFormOpen((open) => !open)
-              setAttempted(false)
-            }}
-          >
-            <Plus aria-hidden />
-            {t('keys.add')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => setImportOpen(true)}>
+              <FileUp aria-hidden />
+              {t('keys.importFile.button')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setFormOpen((open) => !open)
+                setAttempted(false)
+              }}
+            >
+              <Plus aria-hidden />
+              {t('keys.add')}
+            </Button>
+          </div>
         )}
       </header>
 
@@ -607,21 +655,13 @@ export function SecretsPage() {
               )
             ) : null}
           </fieldset>
-          <Field
-            label={t('keys.form.valueLabel')}
-            hint={t('keys.form.valueHint')}
-            error={valueError}
-          >
-            <Input
-              mono
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={value}
-              aria-invalid={valueError ? true : undefined}
-              onChange={(event) => setValue(event.target.value)}
-            />
-          </Field>
+          <SecretSourcePicker
+            state={sourceState}
+            onChange={setSourceState}
+            candidates={candidates.data?.entries ?? []}
+            attempted={attempted}
+            namePrefix="custom-key"
+          />
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="submit"
@@ -640,7 +680,7 @@ export function SecretsPage() {
                 setHeaderInput('')
                 setPlaceholder('')
                 setScope('global')
-                setValue('')
+                setSourceState(INITIAL_SOURCE_STATE)
               }}
             >
               {t('keys.form.cancel')}
@@ -670,6 +710,13 @@ export function SecretsPage() {
 
       {sectionContent()}
 
+      <ServiceKeyPanel
+        demo={demo}
+        sandboxNames={sandboxList.map((item) => item.name)}
+      />
+
+      <HostEnvSection demo={demo} />
+
       <ConfirmDialog
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
@@ -687,6 +734,37 @@ export function SecretsPage() {
         ]}
         confirmLabel={t('keys.remove.confirm')}
       />
+
+      <ImportFileDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onSuccess={(next) => {
+          applyOperation(queryClient, next)
+          setOperation(next)
+          setActionKind('import')
+          setSubmitted(null)
+          setActionError(null)
+        }}
+      />
+      {/* Диалог смонтирован только открытым: прошлый итог не остаётся */}
+      {checkTarget !== null ? (
+        <KeyCheckDialog
+          open
+          onClose={() => setCheckTarget(null)}
+          target={{ kind: 'env', env: checkTarget.env }}
+          onEditKey={() => {
+            // К форме ключа: поля заполняются значениями строки таблицы
+            const row = checkTarget
+            setCheckTarget(null)
+            setDeleteTarget(null)
+            setFormOpen(true)
+            setAttempted(false)
+            setHostsInput(row.targets.join(', '))
+            setEnvName(row.env)
+            setHeaderInput(row.headerBinding ?? '')
+          }}
+        />
+      ) : null}
     </div>
   )
 }

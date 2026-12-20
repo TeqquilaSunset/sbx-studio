@@ -34,6 +34,19 @@ export interface ImageStepData {
   count: number
 }
 
+/** Провайдер шага «Ключ модели»: задан ли ключ (null — неизвестно без sbx) */
+export interface KeyStepProvider {
+  name: string
+  title: string
+  keyPresent: boolean | null
+}
+
+export interface KeyStepData {
+  providers: KeyStepProvider[]
+  total: number
+  withKey: number
+}
+
 export interface ProfileStepData {
   profiles: number
   images: number
@@ -104,6 +117,33 @@ export function readImageData(value: unknown): ImageStepData {
   return { count: typeof count === 'number' ? count : 0 }
 }
 
+export function readKeyData(value: unknown): KeyStepData {
+  const data = asRecord(value)
+  const providers: KeyStepProvider[] = []
+  if (Array.isArray(data['providers'])) {
+    for (const item of data['providers']) {
+      if (item === null || typeof item !== 'object') continue
+      const record = item as Record<string, unknown>
+      const name = asString(record['name'])
+      if (name === null) continue
+      const keyPresent = record['keyPresent']
+      providers.push({
+        name,
+        title: asString(record['title']) ?? name,
+        keyPresent:
+          keyPresent === true ? true : keyPresent === false ? false : null,
+      })
+    }
+  }
+  const total = data['total']
+  const withKey = data['withKey']
+  return {
+    providers,
+    total: typeof total === 'number' ? total : providers.length,
+    withKey: typeof withKey === 'number' ? withKey : 0,
+  }
+}
+
 export function readProfileData(value: unknown): ProfileStepData {
   const data = asRecord(value)
   const profiles = data['profiles']
@@ -170,6 +210,9 @@ export function canAdvance(step: OnboardingStepView | undefined): boolean {
       return readLibraryData(step.data).connected
     case 'image':
       return false
+    case 'key':
+      // Шаг необязательный (FR-ONB-09): перейти дальше можно всегда
+      return true
     case 'profile':
       return readProfileData(step.data).profiles > 0
     default:

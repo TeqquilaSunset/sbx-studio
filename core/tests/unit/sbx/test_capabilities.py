@@ -71,7 +71,12 @@ class _StubClient:
     def list_secrets(self, sandbox: str | None = None, *, on_output: Any = None) -> SecretsList:
         raise NotImplementedError
 
-    def set_custom_secret(self, spec: Any, value: str, *, on_output: Any = None) -> list[Any]:
+    def set_custom_secret(
+        self, spec: Any, value: str | None, *, on_output: Any = None
+    ) -> list[Any]:
+        raise NotImplementedError
+
+    def set_service_secret(self, spec: Any, value: str | None, *, on_output: Any = None) -> None:
         raise NotImplementedError
 
     def set_registry_secret(self, spec: Any, value: str, *, on_output: Any = None) -> None:
@@ -114,6 +119,18 @@ class _StubClient:
         raise NotImplementedError
 
     def sandbox_curl(self, sandbox: str, url: str, *, on_output: Any = None) -> Any:
+        raise NotImplementedError
+
+    def sandbox_key_probe(
+        self,
+        sandbox: str,
+        *,
+        url: str,
+        header: str | None,
+        env: str | None,
+        with_body: bool,
+        on_output: Any = None,
+    ) -> Any:
         raise NotImplementedError
 
     def sandbox_openssl(

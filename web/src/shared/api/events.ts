@@ -319,6 +319,31 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
                 })
               }
             }
+            // --- пакет 3.8: ключи и провайдеры ---
+            // Запись, импорт и OAuth ключа меняют список ключей и пометку
+            // «ключ задан» у провайдеров: после завершения оба раздела
+            // перечитываются, даже если действие запустили не с этого экрана
+            if (
+              (operation.type === 'secret.set' ||
+                operation.type === 'secret.import' ||
+                operation.type === 'secret.oauth') &&
+              (status === 'succeeded' ||
+                status === 'failed' ||
+                status === 'interrupted')
+            ) {
+              void queryClient.invalidateQueries({
+                queryKey: ['environment', 'secrets'],
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['environment', 'providers'],
+              })
+              // Список и карточки провайдеров живут под префиксом
+              // ['library', 'providers']: без перечитывания не обновится
+              // «ключ записан» после записи ключа
+              void queryClient.invalidateQueries({
+                queryKey: ['library', 'providers'],
+              })
+            }
           }
           break
         }

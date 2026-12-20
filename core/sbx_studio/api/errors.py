@@ -68,12 +68,26 @@ def conflict(code: str, **kwargs: Any) -> ApiError:
     return ApiError(409, code, **kwargs)
 
 
-def from_service(error: CodeError, *, validation: Collection[str] = frozenset()) -> ApiError:
-    """Ошибка службы — в ответ API: коды проверки запроса дают 400, остальные — 503.
+def from_service(
+    error: CodeError,
+    *,
+    validation: Collection[str] = frozenset(),
+    not_found: Collection[str] = frozenset(),
+    conflict: Collection[str] = frozenset(),
+) -> ApiError:
+    """Ошибка службы — в ответ API: группы кодов дают свой статус, остальные — 503.
 
     Тело переносится целиком: параметры, подробности, подсказки и вывод CLI.
     """
-    status = 400 if error.body.code in validation else 503
+    code = error.body.code
+    if code in validation:
+        status = 400
+    elif code in not_found:
+        status = 404
+    elif code in conflict:
+        status = 409
+    else:
+        status = 503
     return ApiError(
         status,
         error.body.code,

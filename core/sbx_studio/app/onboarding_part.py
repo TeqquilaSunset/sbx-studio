@@ -18,6 +18,7 @@ from sbx_studio.library.service import LibraryService
 from sbx_studio.onboarding.service import OnboardingService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.profiles.service import ProfileService
+from sbx_studio.providers.service import ProviderService
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.store.settings import SettingsStore
 
@@ -38,6 +39,7 @@ def build_onboarding_part(
     client: SbxApi | None,
     engine: OperationEngine,
     profiles: ProfileService | None = None,
+    providers: ProviderService | None = None,
 ) -> OnboardingPart:
     """Собирает службу мастера и её роутер; зависимости переданы готовыми."""
     service = OnboardingService(
@@ -47,6 +49,7 @@ def build_onboarding_part(
         client=client,
         engine=engine,
         profiles=profiles,
+        providers=providers,
     )
     return OnboardingPart(service=service, router=build_onboarding_router(service))
 
