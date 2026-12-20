@@ -1,0 +1,18 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "approval",
+    "respond",
+    "network:ZGVtby0x",
+    "--option",
+    "allow"
+  ],
+  "exitCode": 0,
+  "durationMs": 187,
+  "stdout": "Response recorded: allow. The pending request stays denied; later connections to api.example.com:443 are allowed.\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T05:00:00Z",
+  "redactions": []
+}

@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "approval",
+    "ls",
+    "--json"
+  ],
+  "exitCode": 0,
+  "durationMs": 131,
+  "stdout": "[\n  {\n    \"id\": \"network:ZGVtby0x\",\n    \"sandbox_id\": \"probe-net\",\n    \"title\": \"api.example.com:443\",\n    \"detail\": \"approval required by policy \\\"default deny\\\"\",\n    \"options\": [\n      {\"id\": \"allow\", \"label\": \"Allow\"},\n      {\"id\": \"dismiss\", \"label\": \"Dismiss\"}\n    ]\n  },\n  {\n    \"approval_id\": \"network:ZGVtby0y\",\n    \"sandboxId\": \"probe-net\",\n    \"resource\": \"GET blocked.example.com:443/v1/data\",\n    \"reason\": \"approval required by policy \\\"default deny\\\"\",\n    \"method\": \"GET\",\n    \"path\": \"/v1/data\",\n    \"options\": [\n      {\"option_id\": \"allow\", \"name\": \"Allow\"},\n      {\"option_id\": \"dismiss\", \"name\": \"Dismiss\"}\n    ]\n  }\n]\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T05:00:00Z",
+  "redactions": []
+}

@@ -3653,7 +3653,7 @@
           "network-approvals"
         ],
         "summary": "Respond Approval",
-        "description": "Ответ операцией `policy.approval`: разрешить или отклонить выбранным вариантом.",
+        "description": "Ответ операцией `policy.approval`: разрешить или отклонить выбранным вариантом.\n\nПредпроверка (вариант, существование запроса) читает список в потоке до\nоперации: 400/404/409 уходят сразу, 202 — только для поданной операции.",
         "operationId": "respond_approval_api_v1_network_approvals__approval_id__respond_post",
         "parameters": [
           {
