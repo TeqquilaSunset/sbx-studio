@@ -226,6 +226,16 @@ export type {
   HostSource,
   PolicyLogView,
 } from './domains/network-rules'
+export type {
+  NetworkInspectApi,
+  PolicyCheckBody,
+  PolicyCheckView,
+  PolicyProfileView,
+  PolicyProfilesView,
+  ProfilePolicyView,
+  RuleDetailView,
+} from './domains/network-inspect'
+export type { NetworkPolicyApi, PolicyMode } from './domains/network-policy'
 export type { AlertsApi } from './domains/alerts'
 export type { BuildsApi } from './domains/builds'
 export type { CertificatesApi } from './domains/certificates'
