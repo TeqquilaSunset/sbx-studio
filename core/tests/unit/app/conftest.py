@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import sbx_studio.app.logging_setup as logging_setup
+from sbx_studio import __version__
 from sbx_studio.api.app import create_app
 from sbx_studio.api.security import SecurityPolicy
 from sbx_studio.app.auth import AuthService
@@ -53,7 +54,8 @@ def make_state(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., AppSta
             auth = AuthService(BOOTSTRAP, scrubber=scrubber)
         config = AppConfig.create(data_dir=data_dir, dev_origin=dev_origin, demo=demo)
         return AppState(
-            version="0.1.0.dev0",
+            # Версия приложения — настоящая: схема API сравнивается с зафиксированным файлом.
+            version=__version__,
             config=config,
             settings=overrides.pop("settings", None) or SettingsStore(data_dir / "settings.json"),
             auth=auth,

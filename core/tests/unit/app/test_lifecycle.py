@@ -21,6 +21,7 @@ import httpx
 import psutil  # type: ignore[import-untyped]  # заглушек типов нет в зависимостях
 import pytest
 
+from sbx_studio import __version__
 from sbx_studio.app import lifecycle
 from sbx_studio.app.config import BOOTSTRAP_ENV, AppConfig
 from sbx_studio.app.launcher import request_ticket
@@ -88,7 +89,7 @@ def test_ready_line_instance_file_and_exit(tmp_path: Path, monkeypatch: pytest.M
 
         # Строка готовности по 10.3.2: ровно перечисленные поля.
         assert ready["event"] == "ready"
-        assert ready["version"] == "0.1.0.dev0"
+        assert ready["version"] == __version__
         assert ready["pid"] == os.getpid()
         assert isinstance(ready["port"], int) and ready["port"] > 0
         assert isinstance(ready["ticket"], str) and len(ready["ticket"]) == 43
@@ -100,7 +101,7 @@ def test_ready_line_instance_file_and_exit(tmp_path: Path, monkeypatch: pytest.M
         info = json.loads(instance_file.read_text(encoding="utf-8"))
         assert info["pid"] == os.getpid()
         assert info["port"] == ready["port"]
-        assert info["version"] == "0.1.0.dev0"
+        assert info["version"] == __version__
         assert info["startedAt"].endswith("Z")
 
         # Порт слушается только на 127.0.0.1 (NFR-SEC-01).
