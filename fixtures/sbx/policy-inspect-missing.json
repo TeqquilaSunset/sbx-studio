@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "inspect",
+    "local",
+    "--json"
+  ],
+  "exitCode": 1,
+  "durationMs": 141,
+  "stdout": "",
+  "stderr": "error: policy or rule not found: local\n  try: sbx policy ls --wide\n",
+  "recordedAt": "2026-12-20T03:56:23Z",
+  "redactions": []
+}

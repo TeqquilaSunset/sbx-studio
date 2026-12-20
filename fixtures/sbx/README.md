@@ -54,6 +54,13 @@ uv run --no-project --python 3.12 python tools/record_sbx.py --out fixtures/sbx 
 | `template-ls.json` | `template ls --json` | JSON: массив шаблонов |
 | `policy-ls.json` | `policy ls --json` | JSON: правила сети |
 | `policy-log.json` | `policy log --json --limit 20` | JSON: журнал отсечённых (на момент записи пуст) |
+| `policy-check-network-global.json` | `policy check network --json api.openai.com` | JSON: отказ по умолчанию (`allowed: false`, `deny_kind: implicit`), код выхода 1 (0.57.0, 20.12.2026) |
+| `policy-check-network-allowed.json` | `policy check network --json --sandbox dotnet10 api.nuget.org` | JSON: разрешено (`allowed: true`, `rule` — идентификатор сработавшего правила), код выхода 0 (0.57.0) |
+| `policy-check-http.json` | `policy check http --json https://api.openai.com/v1/models` | JSON: проверка HTTP-запроса (`type: http`, `method`, адрес цели), отказ по умолчанию (0.57.0) |
+| `policy-inspect-rule.json` | `policy inspect <идентификатор правила> --json` | JSON: подробности правила (`selected: rule`, политика, полный набор полей, `remove_command`) (0.57.0) |
+| `policy-inspect-missing.json` | `policy inspect local --json` | текст: «policy or rule not found», код выхода 1 (0.57.0) |
+| `policy-approval-ls.json` | `policy approval ls --json` | JSON: пустой список — ожидающих запросов на момент записи не было; форма непустого элемента не записана (CH-07) (0.57.0) |
+| `policy-profile-ls.json` | `policy profile ls --json` | JSON: `{profiles: [], policy_rules_unavailable: false}` — без удалённого управления; форма элемента профиля не записана (0.57.0) |
 | `secret-ls.json` | `secret ls --json` | JSON: имена ключей, значения замаскированы самим `sbx` («(stored)») |
 | `diagnose.json` | `diagnose --json` | JSON: отчёт диагностики |
 | `port-ls.json` | `port ls dotnet10 --format json` | JSON: порты песочницы |

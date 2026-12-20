@@ -1,0 +1,19 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "check",
+    "network",
+    "--json",
+    "--sandbox",
+    "dotnet10",
+    "api.nuget.org"
+  ],
+  "exitCode": 0,
+  "durationMs": 141,
+  "stdout": "{\n  \"action\": \"net:connect:tcp\",\n  \"allowed\": true,\n  \"context\": \"sandbox:dotnet10\",\n  \"governance\": {\n    \"active\": false\n  },\n  \"resource_type\": \"net:domain\",\n  \"resource_value\": \"api.nuget.org:443\",\n  \"rule\": \"947762e6-3ce6-4bb5-88ec-6960d49b36f5\",\n  \"target\": \"api.nuget.org:443\",\n  \"type\": \"network\"\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T03:56:05Z",
+  "redactions": []
+}

@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "approval",
+    "ls",
+    "--json"
+  ],
+  "exitCode": 0,
+  "durationMs": 125,
+  "stdout": "[]\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T03:54:06Z",
+  "redactions": []
+}

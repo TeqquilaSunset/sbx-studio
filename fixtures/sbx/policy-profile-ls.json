@@ -1,0 +1,16 @@
+{
+  "tool": "sbx",
+  "version": "v0.57.0",
+  "args": [
+    "policy",
+    "profile",
+    "ls",
+    "--json"
+  ],
+  "exitCode": 0,
+  "durationMs": 125,
+  "stdout": "{\n  \"profiles\": [],\n  \"policy_rules_unavailable\": false\n}\n",
+  "stderr": "",
+  "recordedAt": "2026-12-20T03:54:06Z",
+  "redactions": []
+}

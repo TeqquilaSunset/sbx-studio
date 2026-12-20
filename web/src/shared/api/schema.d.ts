@@ -1465,6 +1465,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/network/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Approvals
+         * @description Ожидающие ответа запросы доступа; без значения — только адрес и причина.
+         */
+        get: operations["list_approvals_api_v1_network_approvals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/approvals/{approval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Approval
+         * @description Карточка запроса: что именно спрашивают и какие варианты ответа предлагает CLI.
+         */
+        get: operations["read_approval_api_v1_network_approvals__approval_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/approvals/{approval_id}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Respond Approval
+         * @description Ответ операцией `policy.approval`: разрешить или отклонить выбранным вариантом.
+         */
+        post: operations["respond_approval_api_v1_network_approvals__approval_id__respond_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Policy
+         * @description «Что если»: разрешит ли политика доступ к адресу (в контексте песочницы).
+         */
+        post: operations["check_policy_api_v1_network_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Rule
+         * @description Подробности правила: источник, область, изменяемость и команда удаления.
+         */
+        get: operations["read_rule_api_v1_network_rules__rule_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Profiles
+         * @description Профили управления с пометкой источника; без удалённого управления — пусто.
+         */
+        get: operations["read_profiles_api_v1_network_profiles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/policy/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Policy Mode
+         * @description Операция `policy.init`: сменить режим глобальной политики (через сброс).
+         */
+        post: operations["change_policy_mode_api_v1_network_policy_mode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network/policy/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Policy
+         * @description Операция `policy.refresh`: применить правила удалённого управления немедленно.
+         */
+        post: operations["refresh_policy_api_v1_network_policy_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/login": {
         parameters: {
             query?: never;
@@ -2868,6 +3028,68 @@ export interface components {
             unchecked: components["schemas"]["AlertKind"][];
             /** Checkedat */
             checkedAt: string;
+        };
+        /**
+         * ApprovalDetailView
+         * @description Карточка разрешения (``policy approval inspect``): что именно спрашивают.
+         */
+        ApprovalDetailView: {
+            /** Id */
+            id: string;
+            /** Sandbox */
+            sandbox: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** Options */
+            options: components["schemas"]["ApprovalOption"][];
+            /** Method */
+            method?: string | null;
+            /** Path */
+            path?: string | null;
+            /** Protocol */
+            protocol?: string | null;
+            /** Resourcetype */
+            resourceType?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Createdat */
+            createdAt?: string | null;
+        };
+        /**
+         * ApprovalOption
+         * @description Вариант ответа: идентификатор для ``--option`` и подпись (``allow`` — «Разрешить»).
+         */
+        ApprovalOption: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * ApprovalRespondBody
+         * @description Тело POST /network/approvals/{id}/respond: выбранный вариант ответа.
+         */
+        ApprovalRespondBody: {
+            /** Option */
+            option: string;
+        };
+        /**
+         * ApprovalView
+         * @description Входящее разрешение в списке: песочница, адрес и варианты ответа.
+         */
+        ApprovalView: {
+            /** Id */
+            id: string;
+            /** Sandbox */
+            sandbox: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** Options */
+            options: components["schemas"]["ApprovalOption"][];
         };
         /**
          * ArchiveEntry
@@ -4389,6 +4611,62 @@ export interface components {
             source: components["schemas"]["PasswordSource"];
         };
         /**
+         * PolicyCheckBody
+         * @description Тело POST /network/check: что и в контексте какой песочницы проверить.
+         *
+         *     ``target`` — имя хоста, ``host:port``, адрес или адрес URL; для ``http``
+         *     обязателен URL, ``method`` по умолчанию ``GET``.
+         */
+        PolicyCheckBody: {
+            /**
+             * Kind
+             * @default network
+             * @enum {string}
+             */
+            kind: "network" | "http";
+            /** Target */
+            target: string;
+            /** Sandbox */
+            sandbox?: string | null;
+            /** Method */
+            method?: string | null;
+            /** Protocol */
+            protocol?: ("tcp" | "udp") | null;
+        };
+        /**
+         * PolicyCheckView
+         * @description Результат проверки «что если»: разрешено ли, по какому правилу и почему.
+         */
+        PolicyCheckView: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "network" | "http";
+            /** Allowed */
+            allowed: boolean;
+            /** Action */
+            action?: string | null;
+            /** Context */
+            context?: string | null;
+            /** Denykind */
+            denyKind?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Ruleid */
+            ruleId?: string | null;
+            /** Resourcetype */
+            resourceType?: string | null;
+            /** Resourcevalue */
+            resourceValue?: string | null;
+            /** Target */
+            target: string;
+            /** Method */
+            method?: string | null;
+            /** Governanceactive */
+            governanceActive?: boolean | null;
+        };
+        /**
          * PolicyLogView
          * @description Журнал для экрана: разрешённые и отсечённые записи, число скрытых обращений.
          */
@@ -4399,6 +4677,50 @@ export interface components {
             blocked: components["schemas"]["LogEntry"][];
             /** Hiddencount */
             hiddenCount: number;
+        };
+        /**
+         * PolicyModeBody
+         * @description Тело POST /network/policy/mode: новый режим глобальной политики.
+         */
+        PolicyModeBody: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "allow-all" | "balanced" | "deny-all";
+        };
+        /**
+         * PolicyProfileView
+         * @description Профиль управления: имя, выбран ли, можно ли менять, входящие политики.
+         */
+        PolicyProfileView: {
+            /** Name */
+            name: string;
+            /**
+             * Selected
+             * @default false
+             */
+            selected: boolean;
+            /**
+             * Editable
+             * @default false
+             */
+            editable: boolean;
+            /** Policies */
+            policies?: components["schemas"]["ProfilePolicyView"][];
+        };
+        /**
+         * PolicyProfilesView
+         * @description Профили управления (FR-NET-11); без удалённого управления список пуст.
+         */
+        PolicyProfilesView: {
+            /** Profiles */
+            profiles?: components["schemas"]["PolicyProfileView"][];
+            /**
+             * Rulesunavailable
+             * @default false
+             */
+            rulesUnavailable: boolean;
         };
         /**
          * PortCheck
@@ -4615,6 +4937,22 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * ProfilePolicyView
+         * @description Политика в составе профиля управления с пометкой источника.
+         */
+        ProfilePolicyView: {
+            /** Name */
+            name: string;
+            /** Origin */
+            origin?: string | null;
+            /** Layer */
+            layer?: string | null;
+            /** Decision */
+            decision?: string | null;
+            /** Resourcetype */
+            resourceType?: string | null;
         };
         /**
          * ProfilePort
@@ -5074,6 +5412,59 @@ export interface components {
             decision: "allow" | "deny";
             /** Resources */
             resources: string[];
+        };
+        /**
+         * RuleDetailView
+         * @description Подробности правила: все поля ``policy inspect`` и вывод источника как у списка.
+         */
+        RuleDetailView: {
+            /** Id */
+            id: string;
+            /** Name */
+            name?: string | null;
+            /** Policyid */
+            policyId?: string | null;
+            /** Policyname */
+            policyName?: string | null;
+            /** Scope */
+            scope?: string | null;
+            /** Appliesto */
+            appliesTo?: string | null;
+            /** Resourcetype */
+            resourceType?: string | null;
+            /** Decision */
+            decision?: string | null;
+            /** Resources */
+            resources?: string[];
+            /** Origin */
+            origin?: string | null;
+            /** Layer */
+            layer?: string | null;
+            /** Status */
+            status?: string | null;
+            /**
+             * Editable
+             * @default false
+             */
+            editable: boolean;
+            /** Sandboxid */
+            sandboxId?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Createdvia */
+            createdVia?: string | null;
+            /** Actions */
+            actions?: string[];
+            /** Removecommand */
+            removeCommand?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Httpmethod */
+            httpMethod?: string | null;
+            /** Httppath */
+            httpPath?: string | null;
+            /** Httpquery */
+            httpQuery?: string[];
         };
         /**
          * RuleView
@@ -9255,6 +9646,229 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GlobalPolicyView"];
+                };
+            };
+        };
+    };
+    list_approvals_api_v1_network_approvals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalView"][];
+                };
+            };
+        };
+    };
+    read_approval_api_v1_network_approvals__approval_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    respond_approval_api_v1_network_approvals__approval_id__respond_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalRespondBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_policy_api_v1_network_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyCheckBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyCheckView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_rule_api_v1_network_rules__rule_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleDetailView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_profiles_api_v1_network_profiles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyProfilesView"];
+                };
+            };
+        };
+    };
+    change_policy_mode_api_v1_network_policy_mode_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyModeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_policy_api_v1_network_policy_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
         };

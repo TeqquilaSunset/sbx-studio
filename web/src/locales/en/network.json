@@ -227,5 +227,20 @@
     "imageDoneTitle": "Image changed",
     "imageDoneText": "Image {{image}} was changed. Rebuild the image for the rule to reach the sandbox.",
     "openImageEditor": "Open the image editor"
-  }
+  },
+  "network.approval_not_found": "The access request is not found or no longer pending.",
+  "network.approval_unavailable": "Could not read pending access requests: the command exited with code {{exitCode}}.",
+  "network.approval_unparsable": "The sbx response about pending requests could not be parsed: its format has changed.",
+  "network.approval_option_unknown": "The response option “{{option}}” is not offered by this request.",
+  "network.approval_respond_failed": "Could not send the response: the command exited with code {{exitCode}}.",
+  "network.approval_expired": "The access request has already been answered or dismissed.",
+  "network.check_invalid": "The check target could not be parsed: {{reason}}.",
+  "network.check_failed": "The check could not be completed: the command exited with code {{exitCode}}.",
+  "network.inspect_failed": "Could not read the rule details: the command exited with code {{exitCode}}.",
+  "network.profiles_unavailable": "Could not read policy profiles: the command exited with code {{exitCode}}.",
+  "network.policy_mode_invalid": "Unknown policy mode “{{mode}}”.",
+  "network.daemon_not_ready": "The sbx daemon did not become ready within {{seconds}} s after the policy reset.",
+  "network.policy_reset_failed": "Could not reset the policy: the command exited with code {{exitCode}}.",
+  "network.policy_init_failed": "Could not initialize the policy: the command exited with code {{exitCode}}.",
+  "network.policy_refresh_failed": "Could not apply the policy rules: the command exited with code {{exitCode}}."
 }

@@ -227,5 +227,20 @@
     "imageDoneTitle": "Образ изменён",
     "imageDoneText": "Образ {{image}} изменён. Чтобы правило попало в песочницу, соберите образ заново.",
     "openImageEditor": "Открыть редактор образа"
-  }
+  },
+  "network.approval_not_found": "Запрос доступа не найден или уже снят.",
+  "network.approval_unavailable": "Не удалось прочитать входящие запросы доступа: команда завершилась с кодом {{exitCode}}.",
+  "network.approval_unparsable": "Ответ sbx о входящих запросах не разобран: форма ответа изменилась.",
+  "network.approval_option_unknown": "Вариант ответа «{{option}}» не предлагается этим запросом.",
+  "network.approval_respond_failed": "Не удалось отправить ответ: команда завершилась с кодом {{exitCode}}.",
+  "network.approval_expired": "Запрос доступа уже отвечен или снят.",
+  "network.check_invalid": "Не удалось разобрать адрес для проверки: {{reason}}.",
+  "network.check_failed": "Проверка не выполнена: команда завершилась с кодом {{exitCode}}.",
+  "network.inspect_failed": "Не удалось прочитать подробности правила: команда завершилась с кодом {{exitCode}}.",
+  "network.profiles_unavailable": "Не удалось прочитать профили управления: команда завершилась с кодом {{exitCode}}.",
+  "network.policy_mode_invalid": "Неизвестный режим политики «{{mode}}».",
+  "network.daemon_not_ready": "Демон sbx не стал готов за {{seconds}} с после сброса политики.",
+  "network.policy_reset_failed": "Не удалось сбросить политику: команда завершилась с кодом {{exitCode}}.",
+  "network.policy_init_failed": "Не удалось инициализировать политику: команда завершилась с кодом {{exitCode}}.",
+  "network.policy_refresh_failed": "Не удалось применить правила: команда завершилась с кодом {{exitCode}}."
 }

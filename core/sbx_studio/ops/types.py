@@ -107,7 +107,12 @@ def default_registry() -> OperationTypeRegistry:
     # Правила одной песочницы: по порядку для одной песочницы.
     add("policy.rule", queue_prefix="sandbox", implemented=True)
     add("policy.rule.remove", queue_prefix="sandbox", implemented=True)
-    add("policy.init")
+    # Пакет 3.2 (T-3.2.1, T-3.2.4): смена режима, ответ на входящее разрешение и
+    # немедленное применение правил — в одном слоте с `policy.apply`: сброс
+    # политики перезапускает демона, ответы и применение не идут параллельно с ним.
+    add("policy.init", queue_class="policy", implemented=True)
+    add("policy.approval", queue_class="policy", implemented=True)
+    add("policy.refresh", queue_class="policy", implemented=True)
     add("settings.apply", queue_class="settings", implemented=True)
     add("settings.unset", queue_class="settings", implemented=True)
     # Пакет 3.6, остаток (T-3.6.2…T-3.6.11): действия обслуживания `sbx` идут по
