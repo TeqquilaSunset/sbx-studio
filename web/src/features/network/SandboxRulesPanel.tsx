@@ -42,11 +42,24 @@ import {
   useRemoveSandboxRule,
   useSandboxRules,
 } from './use-network'
+import { RuleDetailsDialog } from './RuleDetailsDialog'
 
 function sourceTone(source: RuleView['source']) {
   if (source === 'local') return 'neutral' as const
   if (source === 'kit') return 'warning' as const
   return 'success' as const
+}
+
+/**
+ * Расширенное правило (FR-NET-12, в 0.2 — видны и удаляются): у правила
+ * HTTP-ресурса запись начинается с метода — «GET api.example.com/v1/data».
+ * Список правил поле resource_type не несёт, поэтому пометка ставится
+ * по форме записи; точный состав показывает карточка правила.
+ */
+function isHttpRule(rule: RuleView): boolean {
+  return rule.resources.some((resource) =>
+    /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\S/i.test(resource),
+  )
 }
 
 export interface SandboxRulesPanelProps {
@@ -83,6 +96,7 @@ export function SandboxRulesPanel({
     useState<RuleCreateRequest['decision']>('allow')
   const [resourcesInput, setResourcesInput] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<RuleView | null>(null)
+  const [detailsRuleId, setDetailsRuleId] = useState<string | null>(null)
 
   const parsedResources = useMemo(
     () =>
@@ -262,7 +276,23 @@ export function SandboxRulesPanel({
                     </StatusBadge>
                   </TableCell>
                   <TableCell className="font-mono">
-                    {rule.resources.join(', ')}
+                    <span className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className="cursor-pointer font-mono underline underline-offset-2 transition-colors duration-120 hover:text-fg-muted"
+                        aria-label={t('rules.openDetails', {
+                          resource: rule.resources.join(', '),
+                        })}
+                        onClick={() => setDetailsRuleId(rule.id)}
+                      >
+                        {rule.resources.join(', ')}
+                      </button>
+                      {isHttpRule(rule) ? (
+                        <StatusBadge tone="neutral" variant="pill">
+                          {t('rules.httpRule')}
+                        </StatusBadge>
+                      ) : null}
+                    </span>
                   </TableCell>
                   <TableCell>
                     <StatusBadge tone={sourceTone(rule.source)} variant="pill">
@@ -363,6 +393,15 @@ export function SandboxRulesPanel({
           }),
         ]}
         confirmLabel={t('rules.remove')}
+      />
+
+      {/* Смена key перемонтирует карточку: отметка «операция запущена»
+          и подтверждение сбрасываются между открытиями */}
+      <RuleDetailsDialog
+        key={detailsRuleId ?? 'closed'}
+        ruleId={detailsRuleId}
+        sandbox={sandbox || undefined}
+        onClose={() => setDetailsRuleId(null)}
       />
     </div>
   )
