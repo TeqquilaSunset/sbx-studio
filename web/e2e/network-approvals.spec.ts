@@ -137,11 +137,11 @@ test.describe('Входящие разрешения (T-3.2.1, FR-NET-08)', () =
         'Демо-режим: ответ недоступен — список запросов можно просмотреть.',
       ),
     ).toBeVisible()
-    await expect(
-      dialog.getByRole('button', { name: 'Разрешить' }),
-    ).toHaveCount(0)
-    await expect(
-      dialog.getByRole('button', { name: 'Отклонить' }),
-    ).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Разрешить' })).toHaveCount(
+      0,
+    )
+    await expect(dialog.getByRole('button', { name: 'Отклонить' })).toHaveCount(
+      0,
+    )
   })
 })

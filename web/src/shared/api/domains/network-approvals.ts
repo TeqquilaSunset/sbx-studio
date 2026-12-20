@@ -250,7 +250,9 @@ export function createMockNetworkApprovalsApi(
       // Запрос снимается сразу, как у демона: следующий список уже без него
       approvals = approvals.filter((item) => item.id !== approvalId)
       notify()
-      return runOperation(respondOperationSpec(approvalId, found.sandbox, option))
+      return runOperation(
+        respondOperationSpec(approvalId, found.sandbox, option),
+      )
     },
 
     pushDemoApproval(approvalId) {
