@@ -59,6 +59,15 @@ _POLICY_NOT_FOUND = re.compile(r"policy or rule not found")
 # --- сборка аргументов (общая для клиента и подделки) -----------------------
 
 
+def _with_default_port(target: str) -> str:
+    """Голому хосту и адресу — порт 443, как отвечает CLI (записи: ``host:443``).
+
+    Форма ``host:port`` и адрес IPv6 (несколько двоеточий) остаются как есть.
+    """
+    _host, separator, _port = target.rpartition(":")
+    return f"{target}:443" if not separator else target
+
+
 def policy_check_args(
     kind: str,
     target: str,
@@ -256,10 +265,11 @@ class PolicyInspectFake:
             method=(method or "GET") if kind == "http" else None,
             reason=base.reason,
             resource_type=base.resource_type,
-            # Порт демо не разрешает: подставляется цель, как её задали.
-            resource_value=target,
+            # Порт демо не разрешает: подставляется цель, как её задали, —
+            # голому хосту и адресу CLI сам добавляет 443 (записи: `host:443`).
+            resource_value=_with_default_port(target),
             rule=None,
-            target=target,
+            target=_with_default_port(target),
             type=kind,
         )
 

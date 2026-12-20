@@ -185,7 +185,9 @@ class NetworkInspectService:
             else:
                 target = _network_target(request.target)
                 method = request.method
-                protocol = request.protocol
+                # TCP — умолчание CLI: флаг уходит только для UDP, чтобы аргументы
+                # совпадали с записями чтений (демо отвечает по записям).
+                protocol = request.protocol if request.protocol == "udp" else None
             try:
                 answer = api.policy_check(
                     request.kind, target, sandbox=request.sandbox, method=method, protocol=protocol

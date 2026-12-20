@@ -184,6 +184,22 @@ def test_check_http_passes_target_through() -> None:
     assert seen["kwargs"] == {"sandbox": None, "method": "PUT", "protocol": None}
 
 
+def test_check_network_tcp_is_the_cli_default() -> None:
+    """TCP — умолчание CLI: флаг уходит только для UDP (аргументы совпадают с записями чтений)."""
+    seen: dict[str, object] = {}
+
+    class _Spy(_StubApi):
+        def policy_check(self, kind: str, target: str, **kwargs: object) -> PolicyCheckAnswer:
+            seen["kwargs"] = kwargs
+            return PolicyCheckAnswer(allowed=False, deny_kind="implicit", target=target, type=kind)
+
+    service = _service(_Spy())
+    service.check(PolicyCheckBody(kind="network", target="h.example", protocol="tcp"))
+    assert seen["kwargs"] == {"sandbox": None, "method": None, "protocol": None}
+    service.check(PolicyCheckBody(kind="network", target="h.example", protocol="udp"))
+    assert seen["kwargs"] == {"sandbox": None, "method": None, "protocol": "udp"}
+
+
 @pytest.mark.parametrize(
     ("kind", "target", "reason"),
     [

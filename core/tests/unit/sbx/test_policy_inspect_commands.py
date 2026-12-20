@@ -121,6 +121,13 @@ def test_fake_check_default_deny_for_unrecorded_target() -> None:
     assert answer.rule is None
 
 
+def test_fake_check_default_deny_adds_port_to_bare_host() -> None:
+    """Голому хосту демо ставит порт 443 — так отвечает настоящий CLI (записи: `host:443`)."""
+    answer = _fake().policy_check("network", "api.openai.com")
+    assert answer.target == "api.openai.com:443"
+    assert answer.resource_value == "api.openai.com:443"
+
+
 def test_fake_check_default_deny_substitutes_sandbox_and_http_method() -> None:
     in_sandbox = _fake().policy_check("network", "fresh.example", sandbox="demo")
     assert in_sandbox.context == "sandbox:demo"
