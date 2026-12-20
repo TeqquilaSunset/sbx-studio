@@ -196,6 +196,7 @@ async def run_key_check(
     await checkpoint(ctx)
     ctx.step("request", _check_step_title("request"), StepStatus.RUNNING)
     http_code: int | None = None
+    requested = False
     try:
         probe = await call_cli(
             ctx,
@@ -233,6 +234,7 @@ async def run_key_check(
             detail={"reason": "no_env"},
         )
     else:
+        requested = True
         http_code = probe.http_code
         answered = http_code is not None and http_code > 0
         await ctx.log(f"key probe httpCode={http_code}")
@@ -244,7 +246,9 @@ async def run_key_check(
         )
 
     await checkpoint(ctx)
-    verdict = decode_key_status(http_code)
+    # Запрос не выполнялся (нет curl или переменной) — вердикт «неопределённо»,
+    # а не «имя не разрешается»: разбора статуса не было.
+    verdict: Verdict = "unknown" if not requested else decode_key_status(http_code)
     await ctx.log(f"key check verdict: {verdict}")
     ctx.step(
         "verdict",

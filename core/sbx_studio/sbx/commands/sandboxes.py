@@ -413,7 +413,7 @@ def key_probe_script(*, header: str | None, env: str | None, with_body: bool) ->
     if with_body:
         curl = 'curl -sS -w "\\n%{http_code}" --max-time 15'
     else:
-        curl = "curl -sS -o /dev/null -w \"%{http_code}\" --max-time 15"
+        curl = 'curl -sS -o /dev/null -w "%{http_code}" --max-time 15'
     if header and env:
         curl += f' -H "${PROBE_HEADER_VAR} $(printenv "${PROBE_ENV_VAR}")"'
     curl += f' "${PROBE_URL_VAR}"'
@@ -435,9 +435,8 @@ def key_probe_args(
         one_off[PROBE_HEADER_VAR] = header
     if env:
         one_off[PROBE_ENV_VAR] = env
-    return sandbox_exec_env_args(
-        sandbox, one_off, ["sh", "-c", key_probe_script(header=header, env=env, with_body=with_body)]
-    )
+    script = key_probe_script(header=header, env=env, with_body=with_body)
+    return sandbox_exec_env_args(sandbox, one_off, ["sh", "-c", script])
 
 
 def parse_key_probe(result: SandboxCommandResult, *, with_body: bool) -> SandboxProbeResult:
@@ -1462,7 +1461,6 @@ __all__ = [
     "remove_certificate_file_args",
     "sandbox_env_args",
     "sandbox_exec_env_args",
-    "sandbox_key_probe",
     "sandbox_name_problem",
     "set_agent_password_args",
     "set_agent_server_port_args",
