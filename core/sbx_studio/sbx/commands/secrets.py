@@ -1,11 +1,13 @@
-"""Команды ключей: список, пользовательский ключ и учётные данные реестра (FR-SEC-01/02, FR-REG-02).
+"""Команды ключей: список, пользовательский ключ, сервисный ключ и учётные данные реестра.
 
 Примесь настоящего клиента (``SecretsCommands``) работает через ``_run`` и
 ``_run_and_parse_json`` хоста (``SbxClient``); примесь подделки (``SecretsFake``)
 отвечает из записей ``secret ls`` и честно отказывает в меняющих командах
 (``sbx.demo_no_record``). Значение ключа передаётся только стандартным вводом
-(``--value-stdin``, ``--password-stdin``) и никогда не попадает в аргументы
-процесса (NFR-SEC-07).
+(``--value-stdin``, ``--password-stdin``, у сервисного — ввод без флага) и
+никогда не попадает в аргументы процесса (NFR-SEC-07). Команда (``--command``)
+и ссылка на хранилище (``--ref``) — аргументы CLI, секретами не считаются
+(FR-SEC-07); их разрешитель CLI проверяет сам (``--no-verify`` не используется).
 """
 
 from __future__ import annotations
@@ -29,13 +31,37 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class CustomSecretSpec:
-    """Параметры пользовательского ключа без значения (значение — только stdin)."""
+    """Параметры пользовательского ключа без значения (значение — только stdin).
+
+    ``command`` и ``ref`` — источники ключа из пакета 3.8 (FR-SEC-07): идут
+    аргументами CLI, значения в приложении не имеют; ``refresh`` — политика
+    обновления для ``--ref``.
+    """
 
     hosts: tuple[str, ...]
     env: str
     headers: tuple[str, ...] = ()
     sandbox: str | None = None
     placeholder: str | None = None
+    command: str | None = None
+    ref: str | None = None
+    refresh: str | None = None
+
+
+@dataclass(frozen=True)
+class ServiceSecretSpec:
+    """Параметры сервисного ключа без значения (значение — только stdin без флага).
+
+    ``sbx secret set <сервис> [--sandbox ИМЯ] [-f]``; источники ``--command`` и
+    ``--ref`` (с ``--refresh``) — те же, что у пользовательского ключа.
+    """
+
+    service: str
+    sandbox: str | None = None
+    force: bool = False
+    command: str | None = None
+    ref: str | None = None
+    refresh: str | None = None
 
 
 @dataclass(frozen=True)
@@ -95,6 +121,18 @@ def list_secrets_args(sandbox: str | None) -> list[str]:
     return args
 
 
+def _source_args(command: str | None, ref: str | None, refresh: str | None) -> list[str]:
+    """Аргументы источника ключа: команда и ссылка — аргументы CLI, не секреты."""
+    args: list[str] = []
+    if command:
+        args += ["--command", command]
+    if ref:
+        args += ["--ref", ref]
+    if refresh:
+        args += ["--refresh", refresh]
+    return args
+
+
 def set_custom_secret_args(spec: CustomSecretSpec) -> list[str]:
     """Аргументы ``secret set-custom``; ``--value-stdin`` всегда последним."""
     args = ["secret", "set-custom"]
@@ -107,8 +145,38 @@ def set_custom_secret_args(spec: CustomSecretSpec) -> list[str]:
         args += ["--sandbox", spec.sandbox]
     if spec.placeholder:
         args += ["--placeholder", spec.placeholder]
+    args += _source_args(spec.command, spec.ref, spec.refresh)
     args.append("--value-stdin")
     return args
+
+
+def set_service_secret_args(spec: ServiceSecretSpec) -> list[str]:
+    """Аргументы ``secret set <сервис>``; значение идёт стандартным вводом без флага.
+
+    ``--token`` не используется: значение команды видно в списке процессов
+    (справка CLI; камень 07-<н>). Флага ввода у команды нет: CLI сам читает
+    стандартный ввод, когда тот не терминал (10.5.2).
+    """
+    args = ["secret", "set", spec.service]
+    if spec.sandbox:
+        args += ["--sandbox", spec.sandbox]
+    if spec.force:
+        args.append("--force")
+    args += _source_args(spec.command, spec.ref, spec.refresh)
+    return args
+
+
+def set_service_oauth_args(service: str) -> list[str]:
+    """Аргументы запуска OAuth (справка: только ``openai``, глобальная область)."""
+    return ["secret", "set", service, "--oauth"]
+
+
+def service_is_stored(listing: SecretsList, service: str, sandbox: str | None = None) -> bool:
+    """Записан ли ключ сервиса: ``secrets[]`` с ``type: service`` в нужной области."""
+    return any(
+        item.type == "service" and item.name == service and scope_matches(item.scope, sandbox)
+        for item in listing.secrets
+    )
 
 
 def remove_secret_args(sandbox: str | None = None) -> list[str]:
@@ -153,10 +221,18 @@ class SecretsApi(Protocol):
     def set_custom_secret(
         self,
         spec: CustomSecretSpec,
-        value: str,
+        value: str | None,
         *,
         on_output: OutputCallback | None = None,
     ) -> list[CustomSecretInfo]: ...
+
+    def set_service_secret(
+        self,
+        spec: ServiceSecretSpec,
+        value: str | None,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None: ...
 
     def set_registry_secret(
         self,
@@ -209,21 +285,46 @@ class SecretsCommands:
     def set_custom_secret(
         self,
         spec: CustomSecretSpec,
-        value: str,
+        value: str | None,
         *,
         on_output: OutputCallback | None = None,
     ) -> list[CustomSecretInfo]:
-        """Создаёт или обновляет ключ; значение — только через stdin."""
+        """Создаёт или обновляет ключ; значение — только через stdin.
+
+        Источники ``--command``/``--ref`` значения не имеют: ``value is None``,
+        стандартный ввод пуст.
+        """
         args = set_custom_secret_args(spec)
         result = self._run(
             args,
-            stdin=value.encode("utf-8"),
+            stdin=value.encode("utf-8") if value is not None else None,
             timeout=TIMEOUT_NORMAL_S,
             on_output=on_output,
         )
         ensure_ok(result, args, "secret set-custom")
         listing = self.list_secrets(spec.sandbox, on_output=on_output)
         return select_custom_secrets(listing.custom_secrets, spec.sandbox)
+
+    def set_service_secret(
+        self,
+        spec: ServiceSecretSpec,
+        value: str | None,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        """Записывает сервисный ключ; значение — стандартный ввод без флага.
+
+        Успех определяется кодом выхода; сверку списка ведёт операция (шаг
+        ``verify``), поэтому здесь список не перечитывается.
+        """
+        args = set_service_secret_args(spec)
+        result = self._run(
+            args,
+            stdin=value.encode("utf-8") if value is not None else None,
+            timeout=TIMEOUT_NORMAL_S,
+            on_output=on_output,
+        )
+        ensure_ok(result, args, "secret set")
 
     def set_registry_secret(
         self,
@@ -290,12 +391,22 @@ class SecretsFake:
     def set_custom_secret(
         self,
         spec: CustomSecretSpec,
-        value: str,
+        value: str | None,
         *,
         on_output: OutputCallback | None = None,
     ) -> list[CustomSecretInfo]:
         del value, on_output
         raise self._secrets_no_record(set_custom_secret_args(spec), "setting custom secret")
+
+    def set_service_secret(
+        self,
+        spec: ServiceSecretSpec,
+        value: str | None,
+        *,
+        on_output: OutputCallback | None = None,
+    ) -> None:
+        del value, on_output
+        raise self._secrets_no_record(set_service_secret_args(spec), "setting service secret")
 
     def set_registry_secret(
         self,
@@ -332,13 +443,17 @@ __all__ = [
     "SecretsApi",
     "SecretsCommands",
     "SecretsFake",
+    "ServiceSecretSpec",
     "filter_secrets_for_sandbox",
     "list_secrets_args",
     "remove_registry_secret_args",
     "remove_secret_args",
     "scope_matches",
     "select_custom_secrets",
+    "service_is_stored",
     "set_custom_secret_args",
     "set_registry_secret_args",
+    "set_service_oauth_args",
+    "set_service_secret_args",
     "validate_registry_host",
 ]

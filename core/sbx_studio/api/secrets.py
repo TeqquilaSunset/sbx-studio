@@ -4,11 +4,16 @@
 операциями ``secret.set``, ``secret.import``, ``secret.oauth`` и ``secret.check``
 (202). Значение ключа приходит отдельным полем тела запроса и живёт только в
 памяти обработчика — в ответах операций и журналах его нет. Без клиента ``sbx``
-маршруты отвечают 503 ``system.no_sbx``.
+меняющие маршруты отвечают 503 ``system.no_sbx``; чтения каталога сервисов и
+переменных окружения работают и без клиента (``stored`` — ``null``).
+
+Статусы ошибок служб — по группам кодов ``environment/secret_sources.py``:
+``SOURCE_VALIDATION_CODES`` → 400, ``SOURCE_CONFLICT_CODES`` → 409, остальные —
+503 через ``api/errors.py::from_service``.
 
 Пакет 3.8 (T-3.8.1…T-3.8.5): источники ключа в ``SecretSetRequest``, проверка
-ключа запросом из песочницы, сервисные ключи и OAuth, обнаружение ключей в
-переменных окружения хоста и пакетная настройка из файла.
+ключа запросом из песочницы (другая задача), сервисные ключи и OAuth,
+обнаружение ключей в переменных окружения хоста и пакетная настройка из файла.
 """
 
 from __future__ import annotations
@@ -27,7 +32,8 @@ from sbx_studio.environment.key_check import (
 )
 from sbx_studio.environment.operations import SecretService
 from sbx_studio.environment.secret_sources import (
-    SOURCE_INVALID_CODE,
+    SOURCE_CONFLICT_CODES,
+    SOURCE_VALIDATION_CODES,
     ImportStatus,
     SecretSourceKind,
 )
@@ -224,9 +230,18 @@ def _require_client(client: SbxApi | None) -> SbxApi:
     return client
 
 
-def _pending(task: str) -> ApiError:
-    """Маршрут скелета контракта: реализация приходит задачей пакета 3.8."""
-    return ApiError(503, "system.no_sbx", technical=f"{task} is not implemented yet")
+def _source_status(error: CodeError) -> ApiError:
+    """Ошибка службы источников — в ответ API: 400/409 по группам кодов, иначе 503."""
+    if error.body.code in SOURCE_CONFLICT_CODES:
+        return ApiError(
+            409,
+            error.body.code,
+            params=dict(error.body.params),
+            technical=error.body.technical,
+            details=list(error.body.details),
+            hints=list(error.body.hints),
+        )
+    return from_service(error, validation=SOURCE_VALIDATION_CODES)
 
 
 def secrets_view(listing: SecretsList) -> SecretsView:
@@ -276,20 +291,6 @@ def build_secrets_router(
     async def set_secret(request: SecretSetRequest) -> Operation:
         """Запись пользовательского ключа операцией `secret.set` (FR-SEC-02, 07, 08)."""
         _require_client(client)
-        if request.source != "value":
-            raise ApiError(
-                400,
-                SOURCE_INVALID_CODE,
-                params={"source": request.source, "field": "source"},
-                technical="secret sources are implemented by T-3.8.2",
-            )
-        if request.value is None:
-            raise ApiError(
-                400,
-                SOURCE_INVALID_CODE,
-                params={"source": "value", "field": "value"},
-                technical="value is required for the value source",
-            )
         try:
             return service.submit_set(
                 hosts=request.hosts,
@@ -298,9 +299,14 @@ def build_secrets_router(
                 headers=request.headers,
                 sandbox=request.sandbox or None,
                 placeholder=request.placeholder or None,
+                source=request.source,
+                source_name=request.source_name,
+                source_command=request.source_command,
+                source_ref=request.source_ref,
+                source_refresh=request.source_refresh,
             )
         except CodeError as error:
-            raise from_service(error, validation={"secret.invalid_spec"}) from error
+            raise _source_status(error) from error
 
     @router.post("/secrets/remove", status_code=202, response_model=Operation)
     async def remove_secret(request: SecretRemoveRequest) -> Operation:
@@ -314,37 +320,106 @@ def build_secrets_router(
     @router.post("/secrets/service", status_code=202, response_model=Operation)
     async def set_service_secret(request: ServiceSecretBody) -> Operation:
         """Сервисный ключ встроенного сервиса операцией `secret.set` (FR-SEC-07)."""
-        raise _pending("T-3.8.3 service secrets")
+        _require_client(client)
+        try:
+            return await service.submit_service_set(
+                service=request.service,
+                sandbox=request.sandbox or None,
+                force=request.force,
+                value=request.value,
+                source=request.source,
+                source_name=request.source_name,
+                source_command=request.source_command,
+                source_ref=request.source_ref,
+                source_refresh=request.source_refresh,
+            )
+        except CodeError as error:
+            raise _source_status(error) from error
 
     @router.post("/secrets/service/oauth", status_code=202, response_model=Operation)
     async def start_service_oauth(request: ServiceOauthBody) -> Operation:
         """OAuth в псевдотерминале операцией `secret.oauth` (FR-SEC-07)."""
-        raise _pending("T-3.8.3 service OAuth")
+        _require_client(client)
+        try:
+            return service.submit_oauth(service=request.service)
+        except CodeError as error:
+            raise _source_status(error) from error
 
     @router.get("/secrets/services", response_model=BuiltInServicesView)
     async def list_services() -> BuiltInServicesView:
         """Каталог встроенных сервисов `sbx` для формы ключа (FR-SEC-05, FR-SEC-07)."""
-        raise _pending("T-3.8.3 service catalog")
+        catalog = await asyncio.to_thread(service.services_catalog)
+        return BuiltInServicesView(
+            services=[
+                BuiltInServiceView(name=name, oauth=oauth, checkable=checkable, stored=stored_flag)
+                for name, oauth, checkable, stored_flag in catalog
+            ]
+        )
 
     @router.get("/secrets/env-candidates", response_model=EnvKeyCandidates)
     async def list_env_candidates() -> EnvKeyCandidates:
         """Переменные окружения хоста, похожие на ключи; без значений (FR-SEC-08)."""
-        raise _pending("T-3.8.4 host environment keys")
+        found = await asyncio.to_thread(service.env_candidates)
+        return EnvKeyCandidates(
+            entries=[
+                EnvKeyCandidate(
+                    env=item.env,
+                    service=item.service,
+                    providers=list(item.providers),
+                    stored=item.stored,
+                )
+                for item in found
+            ]
+        )
 
     @router.post("/secrets/import/preview", response_model=SecretImportPreview)
     async def preview_import(request: SecretImportPreviewBody) -> SecretImportPreview:
         """Предпросмотр пакетной настройки: переменная → хосты, без значений (FR-SEC-06)."""
-        raise _pending("T-3.8.5 batch import preview")
+        _require_client(client)
+        try:
+            found = await service.preview_import(request.content)
+        except CodeError as error:
+            raise _source_status(error) from error
+        return SecretImportPreview(
+            entries=[
+                SecretImportEntry(
+                    index=entry.index,
+                    line=entry.line,
+                    hosts=list(entry.hosts),
+                    env=entry.env,
+                    status=entry.status,
+                    problem=entry.problem,
+                )
+                for entry in found.entries
+            ],
+            total=found.total,
+            accepted=found.accepted,
+        )
 
     @router.post("/secrets/import", status_code=202, response_model=Operation)
     async def import_from_file(request: SecretImportBody) -> Operation:
         """Пакетная настройка операцией `secret.import` (FR-SEC-06)."""
-        raise _pending("T-3.8.5 batch import")
+        _require_client(client)
+        try:
+            return await service.submit_import_file(
+                content=request.content,
+                entries=request.entries,
+                stop_on_error=request.stop_on_error,
+            )
+        except CodeError as error:
+            raise _source_status(error) from error
 
     @router.post("/secrets/import/env", status_code=202, response_model=Operation)
     async def import_from_env(request: SecretImportEnvBody) -> Operation:
         """Импорт выбранных переменных окружения операцией `secret.import` (FR-SEC-08)."""
-        raise _pending("T-3.8.4 host environment import")
+        _require_client(client)
+        try:
+            return await service.submit_import_env(
+                items=[(item.service, item.env) for item in request.items],
+                force=request.force,
+            )
+        except CodeError as error:
+            raise _source_status(error) from error
 
     @router.post("/sandboxes/{sandbox}/key-check", status_code=202, response_model=Operation)
     async def check_key(sandbox: str, request: KeyCheckBody) -> Operation:
