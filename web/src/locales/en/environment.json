@@ -173,6 +173,41 @@
     },
     "operation": {
       "openLog": "Open operation log"
+    },
+    "check": {
+      "button": "Check",
+      "title": "Key check: {{name}}",
+      "intro": "The check sends a request from a running sandbox: sbx inserts the key itself, the app never sees the value.",
+      "sandboxLabel": "Sandbox",
+      "sandboxHint": "A running sandbox performs the request.",
+      "noRunning": "No running sandboxes: the check sends a request from a sandbox. Start a sandbox and repeat the check.",
+      "start": "Check",
+      "running": "Check in progress…",
+      "failed": "The check did not complete",
+      "verdictTitle": "Check result",
+      "close": "Close",
+      "details": {
+        "check": "Checking {{kind}} “{{name}}”"
+      },
+      "kinds": {
+        "provider": "provider",
+        "service": "service",
+        "custom": "key"
+      },
+      "verdicts": {
+        "ok": "The key works: the server responded with code {{code}}.",
+        "invalid": "The key is wrong: the server responded with code 401. Update the key value.",
+        "unresolved": "The server name does not resolve on the host (code 000): the sandbox could not determine the address.",
+        "network": "The network is closed for the domain: the sandbox network rule rejected the request (code 403).",
+        "unknown": "The server response is ambiguous (code {{code}}) — check the key and the network manually."
+      },
+      "editKey": "Update the key value",
+      "openTls": "Open the sandbox TLS check",
+      "openNetwork": "Open the sandbox network tab",
+      "skip": {
+        "no_curl": "The sandbox has no curl — the request never ran. The check uses curl inside the sandbox.",
+        "no_env": "The key variable never reached the sandbox: it was created before the key was saved. Recreate the sandbox — key variables appear when it is created."
+      }
     }
   }
 }

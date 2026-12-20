@@ -47,6 +47,7 @@ import { TextArea } from '@/features/images/TextArea'
 import { isValidEnvName } from '@/features/images/model'
 
 import { isGlobalScope, splitHeaders, splitHosts } from './secrets-model'
+import { KeyCheckDialog } from './KeyCheckDialog'
 
 function toErrorBody(error: unknown): ErrorBody {
   if (error instanceof ApiError) return error.body
@@ -117,6 +118,8 @@ export function SecretsPage() {
   const [deleteTarget, setDeleteTarget] = useState<CustomSecretView | null>(
     null,
   )
+  // Проверка ключа запросом из песочницы (FR-SEC-05): цель — строка таблицы
+  const [checkTarget, setCheckTarget] = useState<CustomSecretView | null>(null)
 
   const tracked = useSandboxOperation(operation, () => {
     void queryClient.invalidateQueries({ queryKey: ['environment', 'secrets'] })
@@ -396,16 +399,25 @@ export function SecretsPage() {
                         {item.maskedValue}
                       </TableCell>
                       <TableCell>
-                        {demo ? null : (
+                        <div className="flex items-center gap-1">
                           <Button
-                            variant="destructive"
+                            variant="secondary"
                             size="sm"
-                            disabled={removeMutation.isPending}
-                            onClick={() => setDeleteTarget(item)}
+                            onClick={() => setCheckTarget(item)}
                           >
-                            {t('keys.remove.button')}
+                            {t('keys.check.button')}
                           </Button>
-                        )}
+                          {demo ? null : (
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              disabled={removeMutation.isPending}
+                              onClick={() => setDeleteTarget(item)}
+                            >
+                              {t('keys.remove.button')}
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -687,6 +699,26 @@ export function SecretsPage() {
         ]}
         confirmLabel={t('keys.remove.confirm')}
       />
+
+      {/* Диалог смонтирован только открытым: прошлый итог не остаётся */}
+      {checkTarget !== null ? (
+        <KeyCheckDialog
+          open
+          onClose={() => setCheckTarget(null)}
+          target={{ kind: 'env', env: checkTarget.env }}
+          onEditKey={() => {
+            // К форме ключа: поля заполняются значениями строки таблицы
+            const row = checkTarget
+            setCheckTarget(null)
+            setDeleteTarget(null)
+            setFormOpen(true)
+            setAttempted(false)
+            setHostsInput(row.targets.join(', '))
+            setEnvName(row.env)
+            setHeaderInput(row.headerBinding ?? '')
+          }}
+        />
+      ) : null}
     </div>
   )
 }
