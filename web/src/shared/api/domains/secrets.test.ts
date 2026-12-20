@@ -90,7 +90,10 @@ describe('createMockSecretsApi', () => {
           stopOnError: false,
         }),
       () =>
-        secrets.importFromEnv({ items: [{ service: 'github', env: 'GH' }] }),
+        secrets.importFromEnv({
+          items: [{ service: 'github', env: 'GH' }],
+          force: false,
+        }),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -167,9 +170,7 @@ describe('createMockSecretsApi — источники и сервисные кл
     const devin = services.services.find((s) => s.name === 'devin')
     expect(devin?.checkable).toBe(false)
     expect(
-      services.services.every(
-        (service) => typeof service.stored === 'boolean',
-      ),
+      services.services.every((service) => typeof service.stored === 'boolean'),
     ).toBe(true)
 
     const candidates = await secrets.listEnvCandidates()
@@ -181,9 +182,9 @@ describe('createMockSecretsApi — источники и сервисные кл
       expect(entry.providers).toEqual([])
       expect(typeof entry.stored).toBe('boolean')
     }
-    expect(
-      candidates.entries.some((entry) => entry.service === 'github'),
-    ).toBe(true)
+    expect(candidates.entries.some((entry) => entry.service === 'github')).toBe(
+      true,
+    )
   })
 
   it('сервисный ключ: неизвестный сервис 400, повтор без force 409, с force записан', async () => {
@@ -219,13 +220,12 @@ describe('createMockSecretsApi — источники и сервисные кл
     )
     expect(forced.status).toBe('succeeded')
     const services = await secrets.listServices()
-    expect(
-      services.services.find((s) => s.name === 'anthropic')?.stored,
-    ).toBe(true)
+    expect(services.services.find((s) => s.name === 'anthropic')?.stored).toBe(
+      true,
+    )
     const candidates = await secrets.listEnvCandidates()
     expect(
-      candidates.entries.find((entry) => entry.service === 'anthropic')
-        ?.stored,
+      candidates.entries.find((entry) => entry.service === 'anthropic')?.stored,
     ).toBe(true)
   })
 
@@ -241,12 +241,12 @@ describe('createMockSecretsApi — источники и сервисные кл
     )
     const operation = await secrets.startServiceOauth({ service: 'openai' })
     expect(operation.type).toBe('secret.oauth')
-    expect(operation.steps.map((step) => step.id)).toEqual([
+    expect(operation.steps?.map((step) => step.id)).toEqual([
       'start',
       'wait',
       'verify',
     ])
-    const url = operation.steps[0]?.detail?.url
+    const url = operation.steps?.[0]?.detail?.url
     expect(typeof url).toBe('string')
     expect(url).toMatch(/^https:\/\//)
     const services = await secrets.listServices()
@@ -302,13 +302,14 @@ describe('createMockSecretsApi — окружение хоста и пакетн
 
   it('предпросмотр: пустой файл 400 import_invalid, большой — import_too_large', async () => {
     const secrets = createMockSecretsApi({ interactive: true })
-    await expect(secrets.previewImport('# только комментарий\n\n'))
-      .rejects.toSatisfy(
-        (error: unknown) =>
-          error instanceof ApiError &&
-          error.status === 400 &&
-          error.body.code === 'secret.import_invalid',
-      )
+    await expect(
+      secrets.previewImport('# только комментарий\n\n'),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof ApiError &&
+        error.status === 400 &&
+        error.body.code === 'secret.import_invalid',
+    )
     await expect(
       secrets.previewImport('a.example.com K=x\n'.repeat(10000)),
     ).rejects.toSatisfy(
@@ -323,7 +324,11 @@ describe('createMockSecretsApi — окружение хоста и пакетн
     const secrets = createMockSecretsApi({ interactive: true })
     const file = 'api.example.com A_KEY=one\nb.example.com B_KEY=two\n'
     await expect(
-      secrets.importFromFile({ content: file, entries: [], stopOnError: false }),
+      secrets.importFromFile({
+        content: file,
+        entries: [],
+        stopOnError: false,
+      }),
     ).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof ApiError &&
@@ -338,7 +343,7 @@ describe('createMockSecretsApi — окружение хоста и пакетн
     })
     expect(operation.type).toBe('secret.import')
     expect(operation.title.params).toEqual({ count: '2' })
-    const verify = operation.steps.find((step) => step.id === 'verify')
+    const verify = operation.steps?.find((step) => step.id === 'verify')
     expect(verify?.detail).toEqual({
       written: 2,
       failed: 0,
@@ -354,7 +359,7 @@ describe('createMockSecretsApi — окружение хоста и пакетн
   it('импорт из окружения: выбранные сервисы получают пометку «записан»', async () => {
     const secrets = createMockSecretsApi({ interactive: true })
     await expect(
-      secrets.importFromEnv({ items: [] }),
+      secrets.importFromEnv({ items: [], force: false }),
     ).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof ApiError &&
@@ -362,7 +367,10 @@ describe('createMockSecretsApi — окружение хоста и пакетн
         error.body.code === 'secret.import_nothing',
     )
     await expect(
-      secrets.importFromEnv({ items: [{ service: 'nope', env: 'X' }] }),
+      secrets.importFromEnv({
+        items: [{ service: 'nope', env: 'X' }],
+        force: false,
+      }),
     ).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof ApiError &&
@@ -375,6 +383,7 @@ describe('createMockSecretsApi — окружение хоста и пакетн
         { service: 'github', env: 'GITHUB_TOKEN' },
         { service: 'cursor', env: 'CURSOR_API_KEY' },
       ],
+      force: false,
     })
     expect(operation.title.code).toBe('op.secret.import_env')
     expect(operation.title.params).toEqual({ count: '2' })
@@ -388,7 +397,10 @@ describe('createMockSecretsApi — окружение хоста и пакетн
 
     // повтор без force — 409, с force — успех
     await expect(
-      secrets.importFromEnv({ items: [{ service: 'github', env: 'GITHUB_TOKEN' }] }),
+      secrets.importFromEnv({
+        items: [{ service: 'github', env: 'GITHUB_TOKEN' }],
+        force: false,
+      }),
     ).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof ApiError &&
@@ -415,7 +427,10 @@ describe('createMockSecretsApi — окружение хоста и пакетн
           stopOnError: false,
         }),
       () =>
-        secrets.importFromEnv({ items: [{ service: 'github', env: 'GH' }] }),
+        secrets.importFromEnv({
+          items: [{ service: 'github', env: 'GH' }],
+          force: false,
+        }),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -587,7 +602,13 @@ describe('createHttpSecretsApi', () => {
       undefined,
     )
     await secrets.setServiceSecret(
-      { service: 'openai', sandbox: 'demo', source: 'env', sourceName: 'OPENAI_API_KEY', force: true },
+      {
+        service: 'openai',
+        sandbox: 'demo',
+        source: 'env',
+        sourceName: 'OPENAI_API_KEY',
+        force: true,
+      },
       undefined,
     )
     await secrets.startServiceOauth({ service: 'openai' })

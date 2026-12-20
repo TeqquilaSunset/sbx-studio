@@ -341,7 +341,9 @@ function sourceMissingField(
 
 /** Хост не проходит проверку: пустой, с пробелом, со схемой или с путём */
 function badImportHost(host: string): boolean {
-  return host === '' || /\s/.test(host) || host.includes('://') || host.includes('/')
+  return (
+    host === '' || /\s/.test(host) || host.includes('://') || host.includes('/')
+  )
 }
 
 /** Запись предпросмотра, не разобравшаяся или не прошедшая проверку */
@@ -382,7 +384,11 @@ function parseImportEntry(
   }
   const env = rest.slice(0, eq)
   const hosts = hostsPart.split(',').filter((host) => host !== '')
-  if (hosts.length === 0 || hosts.some(badImportHost) || !ENV_NAME_RE.test(env)) {
+  if (
+    hosts.length === 0 ||
+    hosts.some(badImportHost) ||
+    !ENV_NAME_RE.test(env)
+  ) {
     return invalidImportEntry(lineNumber, 'secret.invalid_spec')
   }
   void rest.slice(eq + 1)
@@ -803,9 +809,12 @@ export function createMockSecretsApi(
       if (!interactive) return rejectUnavailable()
       const preview = mockImportPreview(request.content, state.custom)
       const chosen = request.entries
-        .map(
-          (index) =>
-            preview.entries.find((entry) => entry.index === index && (entry.status === 'new' || entry.status === 'update')),
+        .map((index) =>
+          preview.entries.find(
+            (entry) =>
+              entry.index === index &&
+              (entry.status === 'new' || entry.status === 'update'),
+          ),
         )
         .filter((entry) => entry !== undefined)
       if (chosen.length === 0) {
