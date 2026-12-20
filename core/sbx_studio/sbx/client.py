@@ -35,6 +35,7 @@ from sbx_studio.sbx.commands.maintenance_read import (
     MaintenanceReadCommands,
 )
 from sbx_studio.sbx.commands.maintenance_write import MaintenanceApi, MaintenanceCommands
+from sbx_studio.sbx.commands.mcp_oauth import McpOAuthApi, McpOAuthCommands
 from sbx_studio.sbx.commands.policies import PoliciesApi, PoliciesCommands
 from sbx_studio.sbx.commands.policy_inspect import PolicyInspectApi, PolicyInspectCommands
 from sbx_studio.sbx.commands.sandboxes import SandboxesApi, SandboxesCommands
@@ -134,6 +135,7 @@ class SbxApi(
     SandboxesApi,
     SecretsApi,
     SkillsApi,
+    McpOAuthApi,  # --- пакет 3.7: авторизация OAuth MCP-серверов ---
     VolumesApi,
     MaintenanceApi,  # --- пакет 3.6: выход, обновление, сброс ---
     Protocol,
@@ -202,6 +204,7 @@ class SbxClient(
     SandboxesCommands,
     SecretsCommands,
     SkillsCommands,
+    McpOAuthCommands,  # --- пакет 3.7: авторизация OAuth MCP-серверов ---
     VolumesCommands,
     MaintenanceCommands,  # --- пакет 3.6: выход, обновление, сброс ---
 ):

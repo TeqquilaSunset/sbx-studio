@@ -12,15 +12,19 @@ MCP-сервер — источник инструментов по проток
 
 from __future__ import annotations
 
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
-from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.mcp.oauth import DemoMcpOauthSource, McpOauthSource
+from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import Operation
 from sbx_studio.sbx.client import SbxApi
+from sbx_studio.sbx.commands.mcp_oauth import mcp_auth_args
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.text import Localized
 
 #: Вид регистрации: адрес (конечная точка, реестр, манифест, DHI-образ) или команда хоста.
 McpTransport = Literal["url", "command"]
@@ -237,20 +241,118 @@ class McpService:
 
 
 class McpOAuthService:
-    """Служба авторизации OAuth MCP-серверов; реализуется задачей T-3.7.7."""
+    """Служба авторизации OAuth MCP-серверов: состояние, вход, удаление (T-3.7.7)."""
 
-    def __init__(self, *, client: SbxApi | None, engine: OperationEngine) -> None:
+    def __init__(
+        self,
+        *,
+        client: SbxApi | None,
+        engine: OperationEngine,
+        oauth_source: McpOauthSource | None = None,
+    ) -> None:
         self._client = client
         self._engine = engine
+        self._oauth_source = oauth_source
+        # Одна авторизация на имя: повторная подача, пока операция идёт, — 409.
+        self._active: set[str] = set()
+
+    @property
+    def oauth_source(self) -> McpOauthSource | None:
+        return self._oauth_source
+
+    def set_oauth_source(self, source: McpOauthSource | None) -> None:
+        """Заменяет источник сеансов авторизации (сборка и тесты)."""
+        self._oauth_source = source
+
+    def require_client(self) -> SbxApi:
+        if self._client is None:
+            raise CodeError(ErrorBody(code="system.no_sbx", technical="sbx client is unavailable"))
+        return self._client
 
     def status(self, name: str) -> McpAuthStatusView:
-        raise _pending("T-3.7.7 mcp auth status")
+        """Состояние авторизации без запуска OAuth (``mcp auth status NAME --json``)."""
+        from sbx_studio.mcp.oauth_operations import auth_status_view
+
+        client = self.require_client()
+        try:
+            payload = client.mcp_auth_status(name)
+        except SbxError as error:
+            raise CodeError(
+                ErrorBody(
+                    code=AUTH_STATUS_UNAVAILABLE_CODE,
+                    params={"exitCode": error.exit_code},
+                    output=error.body.output,
+                    technical=f"mcp auth status for {name} failed: {error.body.technical}",
+                )
+            ) from error
+        if payload is None:
+            raise CodeError(
+                ErrorBody(
+                    code=NOT_FOUND_CODE,
+                    params={"name": name},
+                    technical=f"mcp server {name} is not registered",
+                )
+            )
+        return auth_status_view(payload)
 
     def submit_auth(self, name: str, scopes: list[str], no_scope: bool) -> Operation:
-        raise _pending("T-3.7.7 mcp auth")
+        """Операция ``mcp.auth``: OAuth или переавторизация в псевдотерминале."""
+        from sbx_studio.mcp.oauth_operations import require_registered_server, run_mcp_auth
+
+        client = self.require_client()
+        require_registered_server(client, name)
+        if name in self._active:
+            raise CodeError(
+                ErrorBody(
+                    code=AUTH_RUNNING_CODE,
+                    params={"name": name},
+                    technical=f"mcp authorization for {name} is already running",
+                )
+            )
+        if isinstance(self._oauth_source, DemoMcpOauthSource):
+            args = mcp_auth_args(name, scopes, no_scope)
+            raise SbxError(
+                "sbx.demo_no_record",
+                {"args": cast(JsonValue, list(args))},
+                f"fake sbx: mcp auth for {name} is unavailable in demo",
+            )
+        scope_list = list(scopes)
+        self._active.add(name)
+
+        async def handler(ctx: OperationContext) -> None:
+            try:
+                await run_mcp_auth(ctx, self, name=name, scopes=scope_list, no_scope=no_scope)
+            finally:
+                self._active.discard(name)
+
+        try:
+            return self._engine.submit(
+                handler,
+                type="mcp.auth",
+                title=Localized(code=AUTH_TITLE_CODE, params={"name": name}),
+                object=name,
+                cancellable=True,
+            )
+        except BaseException:
+            self._active.discard(name)
+            raise
 
     def submit_remove(self, name: str) -> Operation:
-        raise _pending("T-3.7.7 mcp auth rm")
+        """Операция ``mcp.auth_remove``: ``sbx mcp auth rm NAME --force``."""
+        from sbx_studio.mcp.oauth_operations import run_mcp_remove
+
+        self.require_client()
+
+        async def handler(ctx: OperationContext) -> None:
+            await run_mcp_remove(ctx, self, name=name)
+
+        return self._engine.submit(
+            handler,
+            type="mcp.auth_remove",
+            title=Localized(code=AUTH_REMOVE_TITLE_CODE, params={"name": name}),
+            object=name,
+            cancellable=True,
+        )
 
 
 def _pending(task: str) -> CodeError:
