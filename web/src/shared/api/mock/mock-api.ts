@@ -32,6 +32,8 @@ import { createMockSecretsApi } from '../domains/secrets'
 import { createMockSkillsApi } from '../domains/skills'
 // --- пакет 3.7: MCP-серверы ---
 import { createMockMcpApi } from '../domains/mcp'
+// --- пакет 3.3: встроенный терминал ---
+import { createMockPtyApi } from '../domains/pty'
 // --- пакет 3.6: настройки sbx ---
 import { createMockSbxSettingsApi } from './sbx-settings'
 import { createMockStoresApi } from '../domains/stores'
@@ -1404,6 +1406,9 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       interactive: editable,
       runOperation: runMockOperation,
     }),
+    // --- пакет 3.3: встроенный терминал ---
+    // Домен псевдотерминала: эхо-оболочка в памяти страницы
+    ...createMockPtyApi({ noSbx }),
     // Домен хранилищ образов: демо-хранилища, в демо правки недоступны
     ...storesMock,
     // Домен томов: запись volume-ls.json, удаление в демо недоступно
