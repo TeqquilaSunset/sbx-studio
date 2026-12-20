@@ -18,12 +18,17 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+// На странице две формы с полем «Значение» (ключ и сервисный ключ) — поля
+// ищутся в форме добавления ключа
+const keyForm = (page: Page) => page.getByRole('form', { name: 'Новый ключ' })
+
 async function addCustomKey(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Добавить ключ' }).click()
-  await page.getByLabel('Хосты').fill('api.example.com')
-  await page.getByLabel('Имя переменной').fill('E2E_KEY')
-  await page.getByLabel('Значение', { exact: true }).fill('sk-e2e-check-value')
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  const form = keyForm(page)
+  await form.getByLabel('Хосты').fill('api.example.com')
+  await form.getByLabel('Имя переменной').fill('E2E_KEY')
+  await form.getByLabel('Значение', { exact: true }).fill('sk-e2e-check-value')
+  await form.getByRole('button', { name: 'Сохранить', exact: true }).click()
   const row = page.getByRole('row', { name: /E2E_KEY/ })
   await expect(row).toBeVisible()
 }
@@ -88,8 +93,12 @@ test.describe('Проверка ключа — заглушка', () => {
       .getByRole('button', { name: 'Обновить значение ключа' })
       .click()
     await expect(checkDialog).not.toBeVisible()
-    await expect(page.getByLabel('Хосты')).toHaveValue('api.example.com')
-    await expect(page.getByLabel('Имя переменной')).toHaveValue('E2E_KEY')
+    await expect(keyForm(page).getByLabel('Хосты')).toHaveValue(
+      'api.example.com',
+    )
+    await expect(keyForm(page).getByLabel('Имя переменной')).toHaveValue(
+      'E2E_KEY',
+    )
   })
 
   test('шаг мастера «Ключ модели»: провайдеры, пропуск, «Добавить ключ»', async ({
