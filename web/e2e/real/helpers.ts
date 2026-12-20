@@ -167,7 +167,7 @@ export function t(key: string): string {
       providerAddKey: 'Добавить ключ',
       keysTitle: 'Ключи',
       keysDemo:
-        'Демо-режим: добавление и удаление ключей недоступны — данные приходят из записи sbx.',
+        'Демо-режим: запись ключей, импорт и OAuth недоступны — данные приходят из записи sbx.',
       keyFormTitle: 'Новый ключ',
       keyAddButton: 'Добавить ключ',
       sandboxCardTitle: 'Песочница: dotnet10',
@@ -313,7 +313,7 @@ export function t(key: string): string {
       profileNewTitle: 'New launch profile',
       profileImageLabel: 'Image',
       keysDemo:
-        'Demo mode: adding and removing secrets is unavailable — data comes from the sbx recording.',
+        'Demo mode: writing secrets, import and OAuth are unavailable — data comes from the sbx recording.',
       keyFormTitle: 'New secret',
       keyAddButton: 'Add secret',
       sandboxCardTitle: 'Sandbox: dotnet10',

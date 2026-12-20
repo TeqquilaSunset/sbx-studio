@@ -255,9 +255,7 @@ export function ServiceKeyPanel({ demo, sandboxNames }: ServiceKeyPanelProps) {
               </li>
             ))}
           </ul>
-          <p role="status" className="sbx-muted m-0 text-sm">
-            {t('keys.demo')}
-          </p>
+          {/* Пояснение демо-режима одно на страницу — его печатает SecretsPage */}
         </div>
       ) : (
         <form

@@ -23,6 +23,7 @@ const STRINGS = {
       telemetry: 'Телеметрия',
       library: 'Библиотека образов',
       image: 'Первый образ',
+      key: 'Ключ модели',
       profile: 'Первый профиль запуска',
     },
     skip: 'Пропустить шаг',
@@ -42,6 +43,7 @@ const STRINGS = {
       telemetry: 'Telemetry',
       library: 'Image library',
       image: 'First image',
+      key: 'Model key',
       profile: 'First launch profile',
     },
     skip: 'Skip step',
@@ -61,7 +63,8 @@ test('мастер первого запуска: шаги, пропуск, за
   const nav = page.getByRole('navigation', { name: strings.stepsLabel })
   await expect(nav).toBeVisible()
   const stepButtons = nav.locator('[data-step-id]')
-  await expect(stepButtons).toHaveCount(9)
+  // Девять шагов мастера и необязательный «Ключ модели» (FR-ONB-09) после образа
+  await expect(stepButtons).toHaveCount(10)
   for (const [id, label] of Object.entries(strings.steps)) {
     await expect(nav.locator(`[data-step-id="${id}"]`)).toContainText(label)
   }
