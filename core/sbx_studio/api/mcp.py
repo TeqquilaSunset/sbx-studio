@@ -104,7 +104,7 @@ def build_mcp_router(service: McpControl, oauth: McpOAuthControl) -> APIRouter:
     async def start_auth(name: str, body: McpAuthBody) -> Operation:
         """Операция `mcp.auth`: авторизация или переавторизация в псевдотерминале."""
         try:
-            return oauth.submit_auth(name, body.scopes, body.no_scope)
+            return await oauth.submit_auth(name, body.scopes, body.no_scope)
         except CodeError as error:
             raise _from_service(error) from error
 

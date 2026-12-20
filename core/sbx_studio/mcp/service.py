@@ -12,7 +12,8 @@ MCP-сервер — источник инструментов по проток
 
 from __future__ import annotations
 
-from typing import Literal, Protocol, cast
+import asyncio
+from typing import Any, Literal, Protocol, cast
 
 from pydantic import Field, JsonValue
 
@@ -207,7 +208,7 @@ class McpOAuthControl(Protocol):
     def status(self, name: str) -> McpAuthStatusView:
         """Состояние без запуска OAuth (``mcp auth status NAME --json``)."""
 
-    def submit_auth(self, name: str, scopes: list[str], no_scope: bool) -> Operation:
+    async def submit_auth(self, name: str, scopes: list[str], no_scope: bool) -> Operation:
         """Операция ``mcp.auth``: авторизация или переавторизация в псевдотерминале."""
 
     def submit_remove(self, name: str) -> Operation:
@@ -363,12 +364,13 @@ class McpOAuthService:
             )
         return auth_status_view(payload)
 
-    def submit_auth(self, name: str, scopes: list[str], no_scope: bool) -> Operation:
+    async def submit_auth(self, name: str, scopes: list[str], no_scope: bool) -> Operation:
         """Операция ``mcp.auth``: OAuth или переавторизация в псевдотерминале."""
         from sbx_studio.mcp.oauth_operations import require_registered_server, run_mcp_auth
 
         client = self.require_client()
-        require_registered_server(client, name)
+        # Список серверов читается командой CLI — в потоке: цикл событий не блокируется.
+        await asyncio.to_thread(require_registered_server, client, name)
         if name in self._active:
             raise CodeError(
                 ErrorBody(

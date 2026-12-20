@@ -90,9 +90,11 @@ class FakeSbx(
     SandboxesFake,
     SecretsFake,
     SkillsFake,
-    McpOAuthFake,  # --- пакет 3.7: авторизация OAuth MCP-серверов ---
     VolumesFake,
-    McpFake,  # --- пакет 3.7: MCP-серверы ---
+    # --- пакет 3.7: MCP-серверы; статус авторизации и его удаление объявлены
+    # в обеих примесях — действует первая по MRO (McpFake, полный статус) ---
+    McpFake,
+    McpOAuthFake,
     MaintenanceFake,  # --- пакет 3.6: выход, обновление, сброс ---
 ):
     """Отвечает как CLI из записей; конструктор повторяет настройки записи.

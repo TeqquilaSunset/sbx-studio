@@ -233,9 +233,14 @@ def test_client_remove_returns_text_and_checks_exit_code() -> None:
 def test_fake_statuses_and_remove_refusal() -> None:
     fake = FakeSbx(RecordStore(FIXTURES))
 
-    assert fake.mcp_auth_status("demo-remote") == {"status": "unauthorized"}
-    assert fake.mcp_auth_status("demo-fetch") == {"status": "not_required"}
-    assert fake.mcp_auth_status("demo-local") == {"status": "not_required"}
+    # В FakeSbx статус авторизации отдаёт примесь McpFake (идёт раньше по MRO):
+    # словарь полнее, чем у отдельной McpOAuthFake, — сверяем поле статуса.
+    remote = fake.mcp_auth_status("demo-remote")
+    fetch = fake.mcp_auth_status("demo-fetch")
+    local = fake.mcp_auth_status("demo-local")
+    assert remote is not None and remote["status"] == "unauthorized"
+    assert fetch is not None and fetch["status"] == "not_required"
+    assert local is not None and local["status"] == "not_required"
     assert fake.mcp_auth_status("unknown") is None
 
     with pytest.raises(SbxError) as caught:

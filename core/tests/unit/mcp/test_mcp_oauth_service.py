@@ -238,7 +238,7 @@ async def test_submit_auth_success_puts_url_into_start_step(tmp_path: Path) -> N
     source = FakeSource(authorize=_authorized(stub))
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, ["read"], False)
+    op = await service.submit_auth(SERVER, ["read"], False)
     assert op.type == "mcp.auth"
     assert op.title.code == "op.mcp.auth"
     assert op.title.params == {"name": SERVER}
@@ -261,7 +261,7 @@ async def test_submit_auth_passes_no_scope_and_empty_scopes(tmp_path: Path) -> N
     source = FakeSource(url=None, exit_code=0, authorize=_authorized(stub))
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, [], True)
+    op = await service.submit_auth(SERVER, [], True)
     done = await engine.wait_terminal(op.id, timeout=10.0)
     assert done.status is OperationStatus.SUCCEEDED
     assert source.calls == [{"name": SERVER, "scopes": [], "no_scope": True}]
@@ -273,7 +273,7 @@ async def test_submit_auth_not_found(tmp_path: Path) -> None:
     source = FakeSource()
     service, _stub, _engine = _service(tmp_path, stub, source=source)
     with pytest.raises(CodeError) as caught:
-        service.submit_auth(SERVER, [], False)
+        await service.submit_auth(SERVER, [], False)
     assert caught.value.body.code == "mcp.not_found"
     assert caught.value.body.params == {"name": SERVER}
     assert source.calls == []
@@ -284,10 +284,10 @@ async def test_submit_auth_already_running_and_released_after_cancel(tmp_path: P
     source = FakeSource(block=True)
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    first = service.submit_auth(SERVER, [], False)
+    first = await service.submit_auth(SERVER, [], False)
     await asyncio.to_thread(source.opened.wait, 2.0)
     with pytest.raises(CodeError) as caught:
-        service.submit_auth(SERVER, [], False)
+        await service.submit_auth(SERVER, [], False)
     assert caught.value.body.code == "mcp.auth_running"
     assert caught.value.body.params == {"name": SERVER}
 
@@ -299,7 +299,7 @@ async def test_submit_auth_already_running_and_released_after_cancel(tmp_path: P
     source.block = False
     source.release.set()
     stub.statuses[SERVER] = {"status": "authorized"}
-    second = service.submit_auth(SERVER, [], False)
+    second = await service.submit_auth(SERVER, [], False)
     done_second = await engine.wait_terminal(second.id, timeout=10.0)
     assert done_second.status is OperationStatus.SUCCEEDED
 
@@ -308,7 +308,7 @@ async def test_submit_auth_demo_refusal_before_submit(tmp_path: Path) -> None:
     stub = StubClient()
     service, _stub, engine = _service(tmp_path, stub, source=DemoMcpOauthSource())
     with pytest.raises(CodeError) as caught:
-        service.submit_auth(SERVER, ["read"], False)
+        await service.submit_auth(SERVER, ["read"], False)
     assert caught.value.body.code == "sbx.demo_no_record"
     assert caught.value.body.params["args"] == ["mcp", "auth", SERVER, "--scope", "read"]
     assert stub.status_calls == []
@@ -320,7 +320,7 @@ async def test_submit_auth_timeout_fails_wait_step(tmp_path: Path) -> None:
     source = FakeSource(url=OAUTH_URL, exit_code=None, reason="timeout")
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, [], False)
+    op = await service.submit_auth(SERVER, [], False)
     done = await engine.wait_terminal(op.id, timeout=10.0)
     assert done.status is OperationStatus.FAILED
     assert done.error is not None
@@ -337,7 +337,7 @@ async def test_submit_auth_timeout_without_url_fails_start_step(tmp_path: Path) 
     source = FakeSource(url=None, exit_code=None, reason="timeout")
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, [], False)
+    op = await service.submit_auth(SERVER, [], False)
     done = await engine.wait_terminal(op.id, timeout=10.0)
     assert done.status is OperationStatus.FAILED
     assert done.error is not None and done.error.params == {"reason": "timeout"}
@@ -350,7 +350,7 @@ async def test_submit_auth_cancelled_outcome_passes_sbx_cancelled(tmp_path: Path
     source = FakeSource(url=None, exit_code=None, reason="cancelled")
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, [], False)
+    op = await service.submit_auth(SERVER, [], False)
     done = await engine.wait_terminal(op.id, timeout=10.0)
     assert done.status is OperationStatus.FAILED
     assert done.error is not None
@@ -363,7 +363,7 @@ async def test_submit_auth_cancellation_sets_abort_and_closes(tmp_path: Path) ->
     source = FakeSource(block=True)
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, [], False)
+    op = await service.submit_auth(SERVER, [], False)
     await asyncio.to_thread(source.opened.wait, 2.0)
     engine.cancel(op.id)
     done = await engine.wait_terminal(op.id, timeout=10.0)
@@ -376,7 +376,7 @@ async def test_submit_auth_nonzero_exit_code_fails_with_reason(tmp_path: Path) -
     source = FakeSource(url=OAUTH_URL, exit_code=7)
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, [], False)
+    op = await service.submit_auth(SERVER, [], False)
     done = await engine.wait_terminal(op.id, timeout=10.0)
     assert done.status is OperationStatus.FAILED
     assert done.error is not None
@@ -392,7 +392,7 @@ async def test_submit_auth_not_authorized_after_session_fails_verify(tmp_path: P
     source = FakeSource(url=None, exit_code=0)
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, [], False)
+    op = await service.submit_auth(SERVER, [], False)
     done = await engine.wait_terminal(op.id, timeout=10.0)
     assert done.status is OperationStatus.FAILED
     assert done.error is not None
@@ -406,7 +406,7 @@ async def test_submit_auth_without_source_fails_start(tmp_path: Path) -> None:
     stub = StubClient()
     service, _stub, engine = _service(tmp_path, stub, source=None)
 
-    op = service.submit_auth(SERVER, [], False)
+    op = await service.submit_auth(SERVER, [], False)
     done = await engine.wait_terminal(op.id, timeout=10.0)
     assert done.status is OperationStatus.FAILED
     assert done.error is not None
@@ -420,7 +420,7 @@ async def test_submit_auth_source_error_fails_start(tmp_path: Path) -> None:
     source = FakeSource(raises=SbxError("sbx.demo_no_record", {"args": []}, "demo refusal"))
     service, _stub, engine = _service(tmp_path, stub, source=source)
 
-    op = service.submit_auth(SERVER, [], False)
+    op = await service.submit_auth(SERVER, [], False)
     done = await engine.wait_terminal(op.id, timeout=10.0)
     assert done.status is OperationStatus.FAILED
     assert done.error is not None
@@ -431,7 +431,7 @@ async def test_submit_auth_source_error_fails_start(tmp_path: Path) -> None:
 async def test_submit_auth_without_client(tmp_path: Path) -> None:
     service, *_ = _service(tmp_path, connect=False)
     with pytest.raises(CodeError) as caught:
-        service.submit_auth(SERVER, [], False)
+        await service.submit_auth(SERVER, [], False)
     assert caught.value.body.code == "system.no_sbx"
 
 
