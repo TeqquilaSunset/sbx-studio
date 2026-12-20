@@ -41,6 +41,9 @@ import { createHttpSkillsApi } from './domains/skills'
 import type { SkillsApi } from './domains/skills'
 import { createHttpMcpApi } from './domains/mcp'
 import type { McpApi } from './domains/mcp'
+// --- пакет 3.3: встроенный терминал ---
+import { createHttpPtyApi } from './domains/pty'
+import type { PtyApi } from './domains/pty'
 import { createHttpStoresApi } from './domains/stores'
 import type { StoresApi } from './domains/stores'
 import { createHttpVolumesApi } from './domains/volumes'
@@ -143,6 +146,8 @@ export interface SbxApi
     SkillsApi,
     // --- пакет 3.7: MCP-серверы ---
     McpApi,
+    // --- пакет 3.3: встроенный терминал ---
+    PtyApi,
     // --- пакет 3.6: настройки sbx ---
     SbxSettingsApi,
     StoresApi,
@@ -475,6 +480,8 @@ export function createHttpApi(): SbxApi {
     ...createHttpSkillsApi({ client, unwrap }),
     // Домен MCP-серверов: список, карточка, регистрация, подключение и OAuth
     ...createHttpMcpApi({ client, unwrap }),
+    // Домен встроенного терминала: сеансы песочницы и подключение по WebSocket
+    ...createHttpPtyApi({ client, unwrap }),
     // Домен хранилищ образов: список, документ, удаление и проверка соединения
     ...createHttpStoresApi({ client, unwrap }),
     // Домен томов: список, карточка и удаление
