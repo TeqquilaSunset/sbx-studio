@@ -11,27 +11,23 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { api } from '@/shared/api'
-import { resetMockLibrary } from '@/shared/api/mock/world'
+import { editExternalDocument, resetMockLibrary } from '@/shared/api/mock/world'
 
 import { ImageEditor } from './ImageEditor'
 
-function renderEditor() {
+async function openEnvTab() {
+  const user = userEvent.setup()
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <ImageEditor id="dotnet10" onBack={() => {}} />
     </QueryClientProvider>,
   )
-}
-
-async function openEnvTab() {
-  const user = userEvent.setup()
-  renderEditor()
   await screen.findByLabelText('Название')
   await user.click(screen.getByRole('tab', { name: 'Переменные' }))
-  return user
+  return { user, client, view }
 }
 
 beforeEach(() => {
@@ -40,7 +36,7 @@ beforeEach(() => {
 
 describe('ImageEditor: вкладка «Переменные» (T-3.11.8)', () => {
   it('вставка KEY=VALUE и сохранение образа вместе с переменными', async () => {
-    const user = await openEnvTab()
+    const { user } = await openEnvTab()
     expect(screen.getByLabelText('Имя переменной, строка 1')).toHaveValue(
       'DOTNET_CLI_TELEMETRY_OPTOUT',
     )
@@ -66,7 +62,7 @@ describe('ImageEditor: вкладка «Переменные» (T-3.11.8)', () =
   })
 
   it('дубликат в таблице блокирует сохранение всей формы и помечает вкладку', async () => {
-    const user = await openEnvTab()
+    const { user } = await openEnvTab()
     await user.click(
       screen.getByRole('button', { name: 'Добавить переменную' }),
     )
@@ -88,5 +84,70 @@ describe('ImageEditor: вкладка «Переменные» (T-3.11.8)', () =
       }),
     )
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled()
+  })
+
+  it('дубликат переживает уход с вкладки: сохранение недоступно, строки на месте', async () => {
+    const { user } = await openEnvTab()
+    // Две строки с одним именем и разными значениями — какая верная, решать
+    // пользователю; уход с вкладки не должен молча оставлять одну
+    await user.type(
+      screen.getByLabelText('Вставка строк KEY=VALUE'),
+      'APP_MODE=one{enter}APP_MODE=two',
+    )
+    await user.click(screen.getByRole('button', { name: 'Добавить строки' }))
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    await user.click(screen.getByRole('tab', { name: 'Основное' }))
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    // Вкладка помечена ошибкой — имя вкладки включает слово для диктора
+    await user.click(screen.getByRole('tab', { name: /Переменные/ }))
+    expect(screen.getByLabelText('Значение переменной, строка 2')).toHaveValue(
+      'one',
+    )
+    expect(screen.getByLabelText('Значение переменной, строка 3')).toHaveValue(
+      'two',
+    )
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    await user.clear(screen.getByLabelText('Имя переменной, строка 3'))
+    await user.type(
+      screen.getByLabelText('Имя переменной, строка 3'),
+      'APP_EXTRA',
+    )
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled()
+  })
+
+  it('после перезагрузки версии таблица строится заново: строк с ошибками больше нет', async () => {
+    const { user, client } = await openEnvTab()
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить переменную' }),
+    )
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    editExternalDocument('image', 'dotnet10', (doc) => {
+      doc['title'] = 'Внешняя версия'
+    })
+    await client.invalidateQueries({ queryKey: ['library'] })
+    await screen.findByText(/изменён вне приложения/)
+
+    await user.click(screen.getByRole('button', { name: 'Перезагрузить' }))
+    const dialog = screen.getByRole('dialog', {
+      name: 'Перезагрузить images/dotnet10.yaml?',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Перезагрузить' }),
+    )
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled(),
+    )
+    await user.click(screen.getByRole('tab', { name: 'Переменные' }))
+    expect(screen.getByLabelText('Имя переменной, строка 1')).toHaveValue(
+      'DOTNET_CLI_TELEMETRY_OPTOUT',
+    )
+    expect(
+      screen.queryByLabelText('Имя переменной, строка 2'),
+    ).not.toBeInTheDocument()
   })
 })

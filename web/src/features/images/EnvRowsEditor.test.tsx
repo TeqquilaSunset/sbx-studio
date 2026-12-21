@@ -1,7 +1,9 @@
 // Тесты редактора переменных образа (FR-ENV-01/02, T-3.11.8): таблица
 // строк поля env в черновике редактора — вставка KEY=VALUE с равенством в
 // значении, предупреждения, дубликат блокирует сохранение и подсвечивает
-// строку, перестановка меняет порядок, буфер добавляет строки.
+// строку, перестановка меняет порядок, буфер добавляет строки. Строки —
+// состояние редактора образа (холст теста держит их так же): ошибки строк
+// редактор образа решает проверкой validateEnvRows.
 
 import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
@@ -11,18 +13,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
+import { validateEnvRows, type EnvRow } from '@/features/environment/env-model'
+
 import { EnvRowsEditor } from './EnvRowsEditor'
 
 const INITIAL = { DOTNET_CLI_TELEMETRY_OPTOUT: '1' }
 
 function Harness({
   onChange,
-  onValidityChange,
+  onRowsChange,
 }: {
   onChange?: (env: Record<string, string>) => void
-  onValidityChange?: (hasErrors: boolean) => void
+  onRowsChange?: (rows: EnvRow[]) => void
 }) {
   const [env, setEnv] = useState<Record<string, string>>(INITIAL)
+  const [rows, setRows] = useState<EnvRow[] | null>(null)
   return (
     <EnvRowsEditor
       value={env}
@@ -30,9 +35,19 @@ function Harness({
         setEnv(next)
         onChange?.(next)
       }}
-      onValidityChange={onValidityChange}
+      rows={rows}
+      onRowsChange={(next) => {
+        setRows(next)
+        onRowsChange?.(next)
+      }}
     />
   )
+}
+
+/** Есть ли ошибки в строках после последней правки — как решает редактор образа */
+function rowsInvalid(onRowsChange: ReturnType<typeof vi.fn>): boolean {
+  const last = onRowsChange.mock.calls.at(-1)?.[0] as EnvRow[] | undefined
+  return last !== undefined && validateEnvRows(last).errors.length > 0
 }
 
 afterEach(() => {
@@ -46,8 +61,8 @@ describe('EnvRowsEditor (T-3.11.8)', () => {
   it('вставляет строки KEY=VALUE, показывает предупреждения и пишет поле env', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    const onValidityChange = vi.fn()
-    render(<Harness onChange={onChange} onValidityChange={onValidityChange} />)
+    const onRowsChange = vi.fn()
+    render(<Harness onChange={onChange} onRowsChange={onRowsChange} />)
 
     expect(screen.getByLabelText('Имя переменной, строка 1')).toHaveValue(
       'DOTNET_CLI_TELEMETRY_OPTOUT',
@@ -84,13 +99,13 @@ describe('EnvRowsEditor (T-3.11.8)', () => {
       EMPTY: '',
       PATH: '/out/bin:$PATH',
     })
-    expect(onValidityChange).toHaveBeenLastCalledWith(false)
+    expect(rowsInvalid(onRowsChange)).toBe(false)
   })
 
   it('дубликат имени без учёта регистра блокирует сохранение и подсвечивает строку', async () => {
     const user = userEvent.setup()
-    const onValidityChange = vi.fn()
-    render(<Harness onValidityChange={onValidityChange} />)
+    const onRowsChange = vi.fn()
+    render(<Harness onRowsChange={onRowsChange} />)
 
     await user.click(
       screen.getByRole('button', { name: 'Добавить переменную' }),
@@ -108,7 +123,7 @@ describe('EnvRowsEditor (T-3.11.8)', () => {
         )
       ).length,
     ).toBeGreaterThan(0)
-    expect(onValidityChange).toHaveBeenLastCalledWith(true)
+    expect(rowsInvalid(onRowsChange)).toBe(true)
     expect(document.querySelector('[data-env-row="1"]')).toHaveAttribute(
       'data-row-error',
     )
@@ -118,19 +133,19 @@ describe('EnvRowsEditor (T-3.11.8)', () => {
         name: 'Удалить переменную dotnet_cli_telemetry_optout',
       }),
     )
-    expect(onValidityChange).toHaveBeenLastCalledWith(false)
+    expect(rowsInvalid(onRowsChange)).toBe(false)
   })
 
   it('пустое имя новой строки — ошибка проверки: сохранение недоступно', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    const onValidityChange = vi.fn()
-    render(<Harness onChange={onChange} onValidityChange={onValidityChange} />)
+    const onRowsChange = vi.fn()
+    render(<Harness onChange={onChange} onRowsChange={onRowsChange} />)
 
     await user.click(
       screen.getByRole('button', { name: 'Добавить переменную' }),
     )
-    expect(onValidityChange).toHaveBeenLastCalledWith(true)
+    expect(rowsInvalid(onRowsChange)).toBe(true)
     // Новая строка уходит в поле env с пустым именем — как и прежде его
     // подсвечивает проверка имени у самого редактора
     expect(onChange).toHaveBeenLastCalledWith({

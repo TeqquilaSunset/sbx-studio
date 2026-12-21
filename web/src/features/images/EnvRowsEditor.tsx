@@ -1,13 +1,15 @@
 // Редактор переменных образа (FR-ENV-01/02, SC-09; T-3.11.8): таблица
 // ключ–значение поля env черновика с добавлением, удалением, перестановкой
 // и вставкой строк KEY=VALUE. Своего сохранения нет — образ сохраняет
-// редактор; ошибки проверки не дают сохранить (onValidityChange), ошибки
-// ядра подсвечивают строку, предупреждения стоят рядом с таблицей.
+// редактор; ошибки строк проверяет сам редактор образа (validateEnvRows) и
+// не даёт сохранить, ошибки ядра подсвечивают строку, предупреждения стоят
+// рядом с таблицей. Строки — состояние редактора образа, а не вкладки: с
+// ошибками в строках (дубликат имён) можно уйти с вкладки и вернуться.
 // Прежде такой же редактор стоял на «Окружении → Переменные»; теперь образ
 // редактируется только в «Образах». Словари редактора и коды env.* остались
 // в пространстве environment (FR-ENV).
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Plus, TriangleAlert, X } from 'lucide-react'
 
@@ -44,36 +46,31 @@ export interface EnvRowsEditorProps {
   onChange: (env: Record<string, string>) => void
   /** Ошибки сохранения ядра: имя переменной → код */
   serverEnv?: Map<string, string>
-  /** В строках есть ошибки проверки — сохранение образа недоступно.
-   *  Родитель монтирует редактор заново при смене загруженной версии */
-  onValidityChange?: (hasErrors: boolean) => void
+  /** Строки таблицы — состояние редактора образа: дубликат имён есть только
+   *  в строках (в поле env остаётся один ключ), и уход с вкладки не должен
+   *  его прятать. null — строки ещё не строились, берутся из поля env */
+  rows: EnvRow[] | null
+  onRowsChange: (rows: EnvRow[]) => void
 }
 
 export function EnvRowsEditor({
   value,
   onChange,
   serverEnv,
-  onValidityChange,
+  rows: liftedRows,
+  onRowsChange,
 }: EnvRowsEditorProps) {
   const { t, i18n } = useTranslation('environment')
-  // Строки живут своей копией: дубликат имён есть только в таблице (в поле
-  // env остаётся один ключ), поэтому ошибки проверки решают строки.
-  // Внешняя смена версии (сохранение, перезагрузка) перемонтирует редактор
-  const [rows, setRows] = useState<EnvRow[]>(() => rowsFromEnv(value))
+  const ownRows = useMemo(() => rowsFromEnv(value), [value])
+  const rows = liftedRows ?? ownRows
   const [pasteText, setPasteText] = useState('')
   const [pasteNotice, setPasteNotice] = useState<string | null>(null)
   const [clipboardFailed, setClipboardFailed] = useState(false)
 
   const validation = useMemo(() => validateEnvRows(rows), [rows])
-  const hasErrors = validation.errors.length > 0
-  useEffect(() => {
-    onValidityChange?.(hasErrors)
-    // Ушли с вкладки — ошибок строк в сохранении не видно
-    return () => onValidityChange?.(false)
-  }, [hasErrors, onValidityChange])
 
   const touchRows = (next: EnvRow[]) => {
-    setRows(next)
+    onRowsChange(next)
     onChange(envFromRows(next))
   }
 

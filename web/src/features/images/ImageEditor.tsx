@@ -25,6 +25,7 @@ import { Tabs } from '@/shared/ui/tabs'
 
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { issueText } from '@/features/network/issue-text'
+import { validateEnvRows, type EnvRow } from '@/features/environment/env-model'
 import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
 import { useExternalChange } from '@/features/library/use-external-change'
 import { PublicationsBlock } from '@/features/stores/PublicationsBlock'
@@ -62,6 +63,12 @@ import {
 } from './model'
 import { SourcePanel } from './SourcePanel'
 import { useImageState } from './use-image-states'
+
+/** Строки таблицы переменных с загруженной версией, по которой они построены */
+interface EnvRowsState {
+  key: string
+  rows: EnvRow[]
+}
 
 export interface ImageEditorProps {
   /** Имя файла образа (images/<имя>.yaml) */
@@ -279,9 +286,16 @@ function ImageForm({
     'duplicate' | 'rename' | 'delete' | null
   >(null)
   const [publishOpen, setPublishOpen] = useState(false)
-  // Ошибки строк таблицы переменных (пустое имя, дубликат) видны только
-  // на вкладке «Переменные», а сохранить с ними нельзя (FR-ENV-02)
-  const [envRowsInvalid, setEnvRowsInvalid] = useState(false)
+  // Строки таблицы переменных — состояние редактора, а не вкладки: с
+  // ошибками в строках (дубликат имён, пустое имя) можно уйти с вкладки и
+  // вернуться — строки остаются на месте, а сохранить с ними нельзя, пока
+  // ошибки не исправлены (FR-ENV-02). Ключ — загруженная версия: после
+  // сохранения, правки исходника или перезагрузки строки строятся заново
+  const [envRowsState, setEnvRowsState] = useState<EnvRowsState | null>(null)
+  const envRowsKey = baseHash ?? 'new'
+  const envRows = envRowsState?.key === envRowsKey ? envRowsState.rows : null
+  const envRowsInvalid =
+    envRows !== null && validateEnvRows(envRows).errors.length > 0
   const imageState = useImageState(isNew ? undefined : id)
 
   const sourcePath = `images/${id}.yaml`
@@ -660,11 +674,14 @@ function ImageForm({
                 // Ключ — загруженная версия: после сохранения или перезагрузки
                 // таблица переменных строится заново из документа
                 <EnvTab
-                  key={baseHash ?? 'new'}
+                  key={envRowsKey}
                   draft={draft}
                   patch={patch}
                   serverEnv={serverIssues?.env}
-                  onValidityChange={setEnvRowsInvalid}
+                  rows={envRows}
+                  onRowsChange={(rows) =>
+                    setEnvRowsState({ key: envRowsKey, rows })
+                  }
                 />
               ) : null}
               {tab === 'volumes' ? (

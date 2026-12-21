@@ -11,6 +11,7 @@ import { Input } from '@/shared/ui/input'
 import { Select } from '@/shared/ui/select'
 import { Switch } from '@/shared/ui/switch'
 
+import type { EnvRow } from '@/features/environment/env-model'
 import { listNetworkGroups } from '@/features/network/api'
 import { EffectiveHosts } from '@/features/network/EffectiveHosts'
 import { HostLines } from '@/features/network/HostLines'
@@ -326,15 +327,18 @@ export function NetworkTab({
 export interface EnvTabProps extends TabProps {
   /** Ошибки сохранения по именам переменных: env.<имя> → код */
   serverEnv?: Map<string, string>
-  /** В строках есть ошибки проверки — сохранение образа недоступно */
-  onValidityChange?: (hasErrors: boolean) => void
+  /** Строки таблицы — состояние редактора образа (переживают уход с вкладки);
+   *  null — строки ещё не строились, берутся из поля env */
+  rows: EnvRow[] | null
+  onRowsChange: (rows: EnvRow[]) => void
 }
 
 export function EnvTab({
   draft,
   patch,
   serverEnv,
-  onValidityChange,
+  rows,
+  onRowsChange,
 }: EnvTabProps) {
   const { t } = useTranslation('images')
   return (
@@ -344,7 +348,8 @@ export function EnvTab({
         value={draft.env}
         onChange={(env) => patch({ env })}
         serverEnv={serverEnv}
-        onValidityChange={onValidityChange}
+        rows={rows}
+        onRowsChange={onRowsChange}
       />
     </div>
   )
