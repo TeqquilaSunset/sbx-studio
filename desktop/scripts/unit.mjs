@@ -1,7 +1,8 @@
 // Модульные тесты логики оболочки без Electron: ядро оболочки
 // (desktop/src/core.ts), правило навигации (desktop/src/navigation.ts),
-// аргументы и меню трея (desktop/src/shell-options.ts) и сеанс главного
-// процесса с ядром (desktop/src/core-session.ts).
+// аргументы и меню трея (desktop/src/shell-options.ts), сеанс главного
+// процесса с ядром (desktop/src/core-session.ts) и мост системного диалога
+// папки (desktop/src/dialog-bridge.ts).
 // Сборка в отдельные CJS-файлы esbuild'ом, запуск через node:test.
 // Запуск: pnpm test
 import { build } from 'esbuild';
@@ -21,6 +22,7 @@ await build({
     navigation: 'src/navigation.ts',
     'shell-options': 'src/shell-options.ts',
     'core-session': 'src/core-session.ts',
+    'dialog-bridge': 'src/dialog-bridge.ts',
   },
   outdir: outDir,
   outExtension: { '.js': '.cjs' },
@@ -35,6 +37,7 @@ const core = await import(pathToFileURL(path.join(outDir, 'core.cjs')).href);
 const navigation = await import(pathToFileURL(path.join(outDir, 'navigation.cjs')).href);
 const shellOptions = await import(pathToFileURL(path.join(outDir, 'shell-options.cjs')).href);
 const coreSession = await import(pathToFileURL(path.join(outDir, 'core-session.cjs')).href);
+const dialogBridge = await import(pathToFileURL(path.join(outDir, 'dialog-bridge.cjs')).href);
 
 test('splitCommandLine разбирает команду с кавычками', () => {
   assert.deepEqual(core.splitCommandLine('python -I "C:/Program Files/x.py" serve'), [
@@ -563,6 +566,62 @@ test('core-session: ошибка выдачи билета приходит ко
       },
     );
   });
+});
+
+test('dialog-bridge: параметры диалога — только известные строки, остальное отбрасывается', () => {
+  const parse = dialogBridge.parseDirectoryDialogOptions;
+  assert.deepEqual(parse(undefined), {});
+  assert.deepEqual(parse(null), {});
+  assert.deepEqual(parse('C:/folder'), {});
+  assert.deepEqual(parse({ title: 'Папка', defaultPath: 'C:/work', properties: ['openFile'] }), {
+    title: 'Папка',
+    defaultPath: 'C:/work',
+  });
+  // Свойства диалога от интерфейса не проходят: только папка
+  assert.deepEqual(parse({ title: 42, defaultPath: ['C:/a'], multiSelections: true }), {});
+  assert.deepEqual(parse({ title: '' }), {});
+  assert.equal(parse({ title: 'x'.repeat(500) }).title.length, 200);
+});
+
+test('dialog-bridge: результат диалога — первый путь или null при отмене', () => {
+  const selected = dialogBridge.selectedDirectory;
+  assert.equal(selected(false, ['C:/chosen']), 'C:/chosen');
+  assert.equal(selected(true, ['C:/chosen']), null);
+  assert.equal(selected(false, []), null);
+});
+
+test('dialog-bridge: диалог доступен только главному фрейму главного окна на странице ядра', () => {
+  const allowed = dialogBridge.isDialogSenderAllowed;
+  const expected = { windowWebContentsId: 7, coreOrigin: 'http://127.0.0.1:52341/' };
+  const mainFrameOnCore = {
+    webContentsId: 7,
+    frameUrl: 'http://127.0.0.1:52341/settings',
+    isMainFrame: true,
+  };
+  assert.equal(allowed(mainFrameOnCore, expected), true);
+  // Чужое webContents (второе окно, вебвью)
+  assert.equal(allowed({ ...mainFrameOnCore, webContentsId: 8 }, expected), false);
+  // Дочерний фрейм
+  assert.equal(allowed({ ...mainFrameOnCore, isMainFrame: false }, expected), false);
+  // Фрейм уничтожен
+  assert.equal(
+    allowed({ webContentsId: 7, frameUrl: null, isMainFrame: null }, expected),
+    false,
+  );
+  // Страница состояния оболочки и адрес с тем же началом, но другой источник
+  assert.equal(
+    allowed({ ...mainFrameOnCore, frameUrl: 'file:///C:/app/out/restarting.html' }, expected),
+    false,
+  );
+  assert.equal(
+    allowed(
+      { ...mainFrameOnCore, frameUrl: 'http://127.0.0.1:52341@evil.example/' },
+      expected,
+    ),
+    false,
+  );
+  // Ядро ещё не готово
+  assert.equal(allowed(mainFrameOnCore, { ...expected, coreOrigin: null }), false);
 });
 
 process.on('exit', () => {

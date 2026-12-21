@@ -1,14 +1,19 @@
 // Браузер каталогов мастера (FR-SBX-03, TD-08): диски и папки ядра через
-// GET /browse. Папки с манифестом library.yaml помечаются — удобно открывать
+// GET /browse. Папки с манифестом library.yaml помечены — удобно открывать
 // существующую библиотеку; пустую папку можно создать на месте.
+//
+// В окне приложения папку выбирает системный диалог проводника (10.61):
+// вызов моста уходит один раз на открытие, свой диалог остаётся вкладке
+// браузера и запасом на случай отказа моста.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Folder, HardDrive } from 'lucide-react'
 
 import { ApiError, api } from '@/shared/api'
 import type { ErrorBody } from '@/shared/api/contracts'
+import { hasSystemFolderPicker, pickSystemFolder } from '@/shared/desktop'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { Button } from '@/shared/ui/button'
 import { Dialog } from '@/shared/ui/dialog'
@@ -37,11 +42,45 @@ export function FolderPicker({
   const { t } = useTranslation('onboarding')
   // Браузер монтируется на каждое открытие — старт с текущей папки поля
   const [path, setPath] = useState<string | null>(() => startPath(initialPath))
+  // Мост отказал — до закрытия выбора работает свой диалог
+  const [bridgeFailed, setBridgeFailed] = useState(false)
+  // Пока системный диалог открыт (он модален окну), свой не показывается
+  const systemPending = open && !bridgeFailed && hasSystemFolderPicker()
+  // Ответы родителя меняются на каждом рендере — эффект ждёт только открытие
+  const callbacksRef = useRef({ onClose, onChoose })
+  useEffect(() => {
+    callbacksRef.current = { onClose, onChoose }
+  })
+
+  useEffect(() => {
+    if (!open) return
+    const pick = pickSystemFolder({
+      title: t('library.picker.title'),
+      defaultPath: startPath(initialPath) ?? undefined,
+    })
+    if (pick === undefined) return
+    let cancelled = false
+    pick
+      .then((chosen) => {
+        if (cancelled) return
+        if (chosen === null) callbacksRef.current.onClose()
+        else callbacksRef.current.onChoose(chosen)
+      })
+      .catch(() => {
+        // Мост отказал — выбор остаётся возможным своим диалогом
+        if (!cancelled) setBridgeFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // Заголовок и стартовая папка читаются на открытии
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const listing = useQuery({
     queryKey: ['browse', path],
     queryFn: () => api.browseDirectories(path ?? undefined),
-    enabled: open,
+    enabled: open && !systemPending,
     staleTime: 0,
   })
 
@@ -50,6 +89,9 @@ export function FolderPicker({
   const entries = data?.entries ?? []
   const errorBody =
     listing.error instanceof ApiError ? listing.error.body : null
+
+  // Пока открыт системный диалог (он модален окну), свой не показывается
+  if (systemPending) return null
 
   return (
     <Dialog

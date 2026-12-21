@@ -1,5 +1,13 @@
-// Мост preload оболочки (desktop/src/types.ts): сведения о приложении.
-// В браузере объекта нет — настройки оболочки показываются с пояснением.
+// Мост preload оболочки (desktop/src/types.ts): сведения о приложении и
+// системный диалог выбора папки (10.61). В браузере объекта нет — настройки
+// оболочки показываются с пояснением, папку выбирает свой диалог.
+
+export interface DirectoryDialogOptions {
+  /** Заголовок диалога */
+  title?: string
+  /** Папка, на которой диалог открывается */
+  defaultPath?: string
+}
 
 export interface SbxDesktopApi {
   /** Версия приложения из package.json. */
@@ -8,6 +16,9 @@ export interface SbxDesktopApi {
   platform: string
   /** Версия Electron, на которой работает оболочка. */
   electronVersion: string
+  /** Системный диалог выбора папки: путь либо null — закрыт без выбора.
+   *  Метод необязательный: у сборок оболочки до 10.61 его нет */
+  selectDirectory?(options?: DirectoryDialogOptions): Promise<string | null>
 }
 
 declare global {
@@ -19,4 +30,22 @@ declare global {
 /** true — интерфейс открыт в приложении для рабочего стола (Electron). */
 export function isDesktopApp(): boolean {
   return typeof window !== 'undefined' && window.sbxDesktop !== undefined
+}
+
+/** true — папку можно выбрать системным диалогом (окно приложения с мостом 10.61) */
+export function hasSystemFolderPicker(): boolean {
+  const bridge = typeof window !== 'undefined' ? window.sbxDesktop : undefined
+  return typeof bridge?.selectDirectory === 'function'
+}
+
+/** Вызов системного диалога папки; undefined — он недоступен (вкладка
+ *  браузера или старая сборка оболочки), тогда выбирает свой диалог */
+export function pickSystemFolder(
+  options?: DirectoryDialogOptions,
+): Promise<string | null> | undefined {
+  const select =
+    typeof window !== 'undefined'
+      ? window.sbxDesktop?.selectDirectory
+      : undefined
+  return typeof select === 'function' ? select(options) : undefined
 }
