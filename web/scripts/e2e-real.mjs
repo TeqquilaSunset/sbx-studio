@@ -285,6 +285,11 @@ async function runLanguage(language) {
   try {
     // Фильтр сценариев — только на время правки; конвейер идёт без него
     const grep = process.env.SBX_E2E_REAL_GREP
+    if (grep) {
+      console.warn(
+        `[e2e-real] ВНИМАНИЕ: задан SBX_E2E_REAL_GREP — пройдут только подходящие сценарии, это не полный прогон: ${grep}`,
+      )
+    }
     const playwright = run(
       'pnpm',
       [

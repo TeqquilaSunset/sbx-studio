@@ -183,8 +183,9 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
       document.getElementById('disk-place'),
     )
 
-    // Блок уже смонтирован: якорь ушёл и вернулся — прокрутка повторяется
-    await router.navigate({ to: '/', hash: 'another' })
+    // Блок уже смонтирован: действие нажали снова на том же экране — адрес
+    // тот же, но переход новый (другой ключ записи истории) — прокрутка
+    // повторяется
     scrollIntoView.mockClear()
     await router.navigate({ to: '/', hash: 'disk' })
     await waitFor(() => {

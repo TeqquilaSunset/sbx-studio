@@ -177,10 +177,13 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
       daemonSubmit.mutate(target.action, {
         onSuccess: (op) => setDaemonOp({ action: target.action, id: op.id }),
       })
-    } else if (target.search) {
-      void navigate({ to: target.to, search: target.search })
     } else {
-      void navigate({ to: target.to })
+      // Якорь раздела на странице-приёмнике («Освободить место» — блок места)
+      void navigate({
+        to: target.to,
+        ...(target.search ? { search: target.search } : {}),
+        ...(target.hash ? { hash: target.hash } : {}),
+      })
     }
   }
 
