@@ -33,6 +33,7 @@ import { publicationKeys } from '@/features/stores/use-stores'
 
 import { readImage, readFileSource, saveImage } from './api'
 import { ChecksTab } from './ChecksTab'
+import { LifecycleTab } from './LifecycleTab'
 import { isVolumeIssueKey } from './volumes-model'
 import { VolumesTab } from './VolumesTab'
 import {
@@ -84,7 +85,11 @@ const TABS = [
   'checks',
 ] as const
 
-type TabId = (typeof TABS)[number]
+// Вкладка «Шаблон и тар» (T-3.10.10) — только у сохранённого образа:
+// у нового ни шаблона в хранилище sbx, ни тара в папке раздачи нет
+const SAVED_TABS = [...TABS, 'templateTar'] as const
+
+type TabId = (typeof SAVED_TABS)[number]
 
 /** Ошибки сохранения, привязанные к местам формы */
 interface ServerIssues {
@@ -374,6 +379,7 @@ function ImageForm({
       ['env', envInvalid],
       ['volumes', false],
       ['checks', false],
+      ['templateTar', false],
     ])
     return { hasErrors, flags, titleError: title, versionError: version }
   }, [draft, envRowsInvalid, t])
@@ -433,7 +439,7 @@ function ImageForm({
     return code ? issueText(i18n, { code }, ['images', 'network']) : null
   }
 
-  const tabItems = TABS.map((tabId) => ({
+  const tabItems = (isNew ? TABS : SAVED_TABS).map((tabId) => ({
     id: tabId,
     label: t(`tabs.${tabId}`),
     error:
@@ -674,6 +680,10 @@ function ImageForm({
                   onGoToLine={(line) => setHighlightLine(line)}
                   onOpenBuild={onOpenBuild}
                 />
+              ) : null}
+              {/* Жизненный цикл образа — только у сохранённого (T-3.10.10) */}
+              {!isNew && tab === 'templateTar' ? (
+                <LifecycleTab imageId={id} />
               ) : null}
             </Tabs>
           </div>

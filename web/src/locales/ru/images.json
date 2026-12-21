@@ -67,7 +67,31 @@
     "network": "Сеть",
     "env": "Переменные",
     "volumes": "Тома",
-    "checks": "Проверки"
+    "checks": "Проверки",
+    "templateTar": "Шаблон и тар"
+  },
+  "lifecycle": {
+    "templateTitle": "Шаблон",
+    "templateHint": "Шаблон образа в хранилище sbx: появляется после успешной сборки.",
+    "templateAbsent": "Шаблона в хранилище sbx нет",
+    "templateAbsentHint": "Соберите образ — шаблон появится в хранилище после успешной сборки.",
+    "deleteTemplate": "Удалить шаблон",
+    "tarTitle": "Тар",
+    "tarHint": "Файл <имя>-<версия>.tar в папке раздачи библиотеки.",
+    "tarAbsent": "Тара нет",
+    "tarAbsentHint": "Экспортируйте образ в тар — файл появится в папке раздачи библиотеки.",
+    "tarLoading": "Читаю тары…",
+    "tarName": "Имя",
+    "tarSize": "Размер",
+    "tarDate": "Дата",
+    "tarChecksum": "Сумма",
+    "tarPassport": "Паспорт",
+    "passportYes": "есть",
+    "passportNo": "нет",
+    "exportTar": "Экспортировать в тар…",
+    "copyTar": "Копировать в папку…",
+    "publishTar": "Опубликовать на GitHub…",
+    "demoHint": "Демо-режим: удаление шаблона и действия с таром недоступны."
   },
   "source": {
     "title": "Исходник",

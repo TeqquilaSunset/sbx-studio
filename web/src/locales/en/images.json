@@ -67,7 +67,31 @@
     "network": "Network",
     "env": "Variables",
     "volumes": "Volumes",
-    "checks": "Checks"
+    "checks": "Checks",
+    "templateTar": "Template and tar"
+  },
+  "lifecycle": {
+    "templateTitle": "Template",
+    "templateHint": "The image template in the sbx store: it appears after a successful build.",
+    "templateAbsent": "No template in the sbx store",
+    "templateAbsentHint": "Build the image — the template appears in the store after a successful build.",
+    "deleteTemplate": "Delete template",
+    "tarTitle": "Tarball",
+    "tarHint": "The <name>-<version>.tar file in the library distribution folder.",
+    "tarAbsent": "No tarball",
+    "tarAbsentHint": "Export the image to a tarball — the file will appear in the library distribution folder.",
+    "tarLoading": "Loading tarballs…",
+    "tarName": "Name",
+    "tarSize": "Size",
+    "tarDate": "Date",
+    "tarChecksum": "Checksum",
+    "tarPassport": "Passport",
+    "passportYes": "present",
+    "passportNo": "absent",
+    "exportTar": "Export to tarball…",
+    "copyTar": "Copy to folder…",
+    "publishTar": "Publish to GitHub…",
+    "demoHint": "Demo mode: template removal and tarball actions are unavailable."
   },
   "source": {
     "title": "Source",
