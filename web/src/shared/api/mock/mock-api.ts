@@ -142,7 +142,7 @@ function seedSettings(): Settings {
     logging: { level: 'info', retentionDays: 14, maxOperations: 200 },
     hiddenHosts: [],
     advancedMode: false,
-    // Упрощённый режим интерфейса (T-3.10.4): как в ядре, по умолчанию выключен
+    // Упрощённый режим интерфейса (T-3.11.4): как в ядре, по умолчанию выключен
     simpleInterface: false,
     demo: false,
     // Запускать демон sbx при старте приложения (T-3.6.1): как в ядре, по умолчанию включено
@@ -1222,7 +1222,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       mockProfileCount = count
     },
     // Запуск профиля создаёт песочницу: заглушка песочниц показывает её
-    // в списке, как это делает настоящее ядро (T-3.10.7)
+    // в списке, как это делает настоящее ядро (T-3.11.7)
     onSandboxLive: (name, agent) => {
       sandboxesMock.registerLaunched(name, agent)
     },

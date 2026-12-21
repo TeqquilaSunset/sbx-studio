@@ -58,7 +58,7 @@ afterEach(() => {
   delete window.sbxDesktop
 })
 
-describe('FolderPicker (T-3.10.3)', () => {
+describe('FolderPicker (T-3.11.3)', () => {
   it('без моста открывает свой браузер каталогов', async () => {
     const browse = mockBrowse()
     renderPicker()

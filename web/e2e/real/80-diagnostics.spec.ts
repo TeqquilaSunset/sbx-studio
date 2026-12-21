@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test'
 // «Доктор» (SC-18, T-2.1.10, T-2.1.11, FR-DIA-01..02): экран открывается по
 // /diagnostics, строки проверок таблицы 6.6 на месте, счётчики отчёта
 // sbx diagnose совпадают с записью fixtures/sbx/diagnose.json, «Проверить
-// снова» запускает полную проверку ядра. Уровень журнала демона с T-3.10.11
+// снова» запускает полную проверку ядра. Уровень журнала демона с T-3.11.11
 // меняется в «Настройках sbx» (SC-22) — там же проверяется карточка.
 
 import { lang, skipWithoutCore, t } from './helpers'
@@ -94,7 +94,7 @@ test('уровень журнала демона: карточка в «Наст
 
   await page.goto('/diagnostics')
   await expect(page.getByTestId('health-checks')).toBeVisible()
-  // Карточка «Журнал демона» переехала в «Настройки sbx» (T-3.10.11)
+  // Карточка «Журнал демона» переехала в «Настройки sbx» (T-3.11.11)
   await expect(page.getByTestId('log-level-card')).toHaveCount(0)
 
   // В «Настройках sbx» карточка на месте: уровни читаются (в демо —

@@ -119,7 +119,7 @@ test('состояние образа, правка исходника и диа
     page.getByRole('row', { name: new RegExp(text.copyId) }),
   ).toBeVisible()
 
-  // Копия открывается в редакторе: у неё нет ни шаблона, ни тара (T-3.10.10)
+  // Копия открывается в редакторе: у неё нет ни шаблона, ни тара (T-3.11.10)
   await page
     .getByRole('row', { name: new RegExp(text.copyId) })
     .getByRole('button', { name: text.open })

@@ -576,7 +576,7 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
   })
 })
 
-describe('Точка входа карточки образа (T-3.10.10)', () => {
+describe('Точка входа карточки образа (T-3.11.10)', () => {
   it('образ из initialImageId выбран заранее, экспорт доступен сразу', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listTars').mockResolvedValue([])

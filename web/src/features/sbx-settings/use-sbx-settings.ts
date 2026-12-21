@@ -11,7 +11,7 @@ import { api, applyOperation, queryKeys } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 
 /** Перечитать таблицу настроек sbx, «Доктора» (строки telemetry, proxy)
- *  и живые факты мастера (шаг телеметрии зеленеет по факту, T-3.10.11) */
+ *  и живые факты мастера (шаг телеметрии зеленеет по факту, T-3.11.11) */
 export function refreshSbxSettings(
   queryClient: ReturnType<typeof useQueryClient>,
 ): void {

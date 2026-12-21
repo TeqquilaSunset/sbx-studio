@@ -340,7 +340,7 @@ describe('SandboxCard — шапка и вкладки', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('вкладка «Сеть» показывает правила этой песочницы (T-3.10.9)', async () => {
+  it('вкладка «Сеть» показывает правила этой песочницы (T-3.11.9)', async () => {
     const user = userEvent.setup()
     const rule: RuleView = {
       id: 'rule-local',

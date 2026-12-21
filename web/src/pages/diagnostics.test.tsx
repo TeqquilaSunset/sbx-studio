@@ -74,7 +74,7 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     const list = await screen.findByTestId('health-checks')
     expect(within(list).getAllByRole('listitem')).toHaveLength(21)
 
-    // Уровень журнала демона — в «Настройках sbx» (T-3.10.11): карточки
+    // Уровень журнала демона — в «Настройках sbx» (T-3.11.11): карточки
     // «Журнал демона» на «Докторе» больше нет
     expect(screen.queryByTestId('log-level-card')).toBeNull()
 

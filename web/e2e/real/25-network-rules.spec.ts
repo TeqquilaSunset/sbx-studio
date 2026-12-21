@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 // Сеть: правила песочницы, журнал отсечённых, фильтр шума и политика
 // (T-2.6, FR-NET-04…07, FR-NET-10) на настоящем ядре в демо-режиме.
 // Записи policy-log.json и policy-ls.json — источник данных. Правила с
-// 21.12.2026 (T-3.10.9) открываются из карточки песочницы (вкладка «Сеть»):
+// 21.12.2026 (T-3.11.9) открываются из карточки песочницы (вкладка «Сеть»):
 // inspect сборщика китов — синтетическая запись inspect-sbx-kit-builder.json.
 
 import { lang, skipWithoutCore } from './helpers'
@@ -71,7 +71,7 @@ test('сеть: политика, правила песочницы, журна�
   await expect(page.getByText(strings.globalPolicy)).toBeVisible()
   await expect(page.getByText(strings.policyDenyAll)).toBeVisible()
 
-  // Правила песочницы с 21.12.2026 (T-3.10.9) — в карточке песочницы: на
+  // Правила песочницы с 21.12.2026 (T-3.11.9) — в карточке песочницы: на
   // «Сети» строка перехода открывает карточку сразу на вкладке «Сеть»
   const rulesSection = page.locator(
     'section[aria-labelledby="sandbox-rules-heading"]',

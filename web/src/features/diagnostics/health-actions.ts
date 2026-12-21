@@ -6,7 +6,7 @@
 // входящие разрешения), ведут на раздел, где о проблеме рассказано: настоящие
 // действия появятся в пакетах 3.2 и 3.6 (FR-DIA-05, FR-NET-08). Хранилища и
 // настройки sbx — заглушки разделов навигации. Настройки sbx держатся в одном
-// разделе (T-3.10.11): «Отключить телеметрию» ведёт в «Настройки sbx», где
+// разделе (T-3.11.11): «Отключить телеметрию» ведёт в «Настройки sbx», где
 // настройка меняется с собственным подтверждением и баннером перезапуска.
 
 import type { DaemonAction } from '@/shared/api/domains/diagnostics'
@@ -32,7 +32,7 @@ const TARGETS: Record<string, HealthActionTarget> = {
     to: '/onboarding',
   },
   'health.action.set_policy': { kind: 'navigate', to: '/network' },
-  // Телеметрия меняется в «Настройках sbx» (T-3.10.11), не в мастере
+  // Телеметрия меняется в «Настройках sbx» (T-3.11.11), не в мастере
   'health.action.disable_telemetry': { kind: 'navigate', to: '/settings/sbx' },
   'health.action.setup_ssh': { kind: 'navigate', to: '/onboarding' },
   'health.action.bootstrap_builder': { kind: 'navigate', to: '/images' },

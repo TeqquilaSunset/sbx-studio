@@ -2,7 +2,7 @@
 // GitHub CLI (нет gh, нет входа), выбор нескольких таров, тег по умолчанию,
 // поля релиза, операция с прогрессом, карточка release.asset_mismatch и
 // перезапись существующего тега с вводом тега для подтверждения. Точка
-// входа — вкладка «Шаблон и тар» карточки образа (T-3.10.10).
+// входа — вкладка «Шаблон и тар» карточки образа (T-3.11.10).
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
