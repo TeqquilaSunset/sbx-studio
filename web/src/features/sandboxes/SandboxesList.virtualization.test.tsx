@@ -100,7 +100,7 @@ function renderList() {
     }),
     createRoute({
       getParentRoute: () => rootRoute,
-      path: '/sandboxes/new',
+      path: '/runs/new',
       component: () => null,
     }),
     createRoute({

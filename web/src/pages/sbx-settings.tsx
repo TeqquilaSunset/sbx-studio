@@ -3,9 +3,12 @@
 // месте, проверка пути к реестру. Ограниченное окружение — баннерами
 // (EnvironmentNotice): без sbx и с остановленным демоном таблица скрыта,
 // у остановленного демона основное действие — «Запустить демон» (T-3.6.1).
+// Настройки sbx держатся в одном разделе (T-3.11.11): здесь же карточка
+// «Журнал демона» — уровень журнала перенесён с «Доктора» (10.50, SC-22).
 
 import { useTranslation } from 'react-i18next'
 
+import { LogLevelSection } from '@/features/diagnostics/log-level-section'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { LoadingState } from '@/features/shell/states'
@@ -45,7 +48,12 @@ export function SbxSettingsPage() {
       <p className="m-0 mb-6 max-w-[70ch] text-md text-fg-muted">
         {t('sbxSettings.subtitle')}
       </p>
-      <SbxSettingsSection />
+      <div className="flex flex-col gap-6">
+        <SbxSettingsSection />
+        {/* Уровень журнала демона — тоже настройка sbx: операция
+            system.log_level на месте, в демо-режиме применение скрыто */}
+        <LogLevelSection />
+      </div>
     </section>
   )
 }

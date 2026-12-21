@@ -12,11 +12,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
-import type {
-  OnboardingView,
-  Operation,
-  SystemStatus,
-} from '@/shared/api/contracts'
+import type { OnboardingView, SystemStatus } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderAt(path = '/onboarding') {
@@ -87,14 +83,18 @@ describe('OnboardingWizard: ход мастера', () => {
     const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
     expect(within(nav).getAllByRole('button')).toHaveLength(10)
     expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
-    expect(stepButton('sbx')).toHaveTextContent('текущий')
-    expect(stepButton('login')).toHaveTextContent('впереди')
+    // Цвет — по результату: sbx найден, шаг зеленеет сразу
+    expect(stepButton('sbx')).toHaveTextContent('выполнен')
+    // Шаг впереди с невыполненным условием — «впереди»
+    expect(stepButton('key')).toHaveTextContent('впереди')
 
     await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    // Пропущенный шаг с выполненным условием показан по результату: sbx
+    // найден — «выполнен», зелёный; сохранённый статус остаётся «пропущен»
     await waitFor(() =>
-      expect(stepButton('sbx')).toHaveAttribute('data-status', 'skipped'),
+      expect(stepButton('sbx')).toHaveAttribute('data-status', 'done'),
     )
-    expect(stepButton('sbx')).toHaveTextContent('пропущен')
+    expect(stepButton('sbx')).toHaveTextContent('выполнен')
     expect(stepButton('install')).toHaveAttribute('aria-current', 'step')
 
     await user.click(screen.getByRole('button', { name: 'Завершить' }))
@@ -138,6 +138,124 @@ describe('OnboardingWizard: ход мастера', () => {
       expect(router.state.location.pathname).toBe('/settings'),
     )
     expect(router.state.location.pathname).not.toBe('/onboarding')
+  })
+
+  it('упрощённый режим: шагов про образ, SSH и ключ нет, «Далее» перепрыгивает SSH (FR-APP-08)', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    let view = await unstartedView()
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    vi.spyOn(api, 'setOnboardingStep').mockImplementation(
+      async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId ? { ...step, status } : step,
+          ),
+        }
+        return view
+      },
+    )
+    renderAt()
+
+    const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    // Из десяти шагов скрыты «Первый образ», «SSH-доступ» и «Ключ модели»
+    expect(within(nav).getAllByRole('button')).toHaveLength(7)
+    expect(document.querySelector('[data-step-id="ssh"]')).toBeNull()
+    expect(document.querySelector('[data-step-id="image"]')).toBeNull()
+    expect(document.querySelector('[data-step-id="key"]')).toBeNull()
+    expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
+
+    // После входа в Docker следующий шаг — политика, а не SSH
+    await user.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(stepButton('install')).toHaveAttribute('aria-current', 'step')
+    await user.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(stepButton('login')).toHaveAttribute('aria-current', 'step')
+    await user.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(stepButton('policy')).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('перечень показывает результат: обязательный шаг без условия — красный, необязательный — серый', async () => {
+    const user = userEvent.setup()
+    let view = withStepData(await currentView(), 'login', 'not_authenticated')
+    view = withStepData(view, 'policy', 'allow-all')
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    vi.spyOn(api, 'setOnboardingStep').mockImplementation(
+      async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId ? { ...step, status } : step,
+          ),
+        }
+        return view
+      },
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    // «Вход в Docker» пропущен без авторизации: шаг обязателен — красный
+    await user.click(stepButton('login'))
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    await waitFor(() =>
+      expect(stepButton('login')).toHaveAttribute('data-status', 'failed'),
+    )
+    expect(stepButton('login')).toHaveTextContent('не выполнен')
+
+    // Шаг впереди с невыполненным условием — «впереди», а не красный
+    expect(stepButton('policy')).toHaveAttribute('data-status', 'pending')
+    expect(stepButton('policy')).toHaveTextContent('впереди')
+
+    // Необязательный «Ключ модели» пропущен — серый
+    await user.click(stepButton('key'))
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    await waitFor(() =>
+      expect(stepButton('key')).toHaveAttribute('data-status', 'skipped'),
+    )
+    expect(stepButton('key')).toHaveTextContent('пропущен')
+  })
+
+  it('сделанный раньше шаг, открытый снова, судится по факту: вход слетел — красный', async () => {
+    const user = userEvent.setup()
+    let view = withStepData(await currentView(), 'login', 'not_authenticated')
+    view = {
+      ...view,
+      steps: view.steps.map((step) =>
+        step.id === 'login' ? { ...step, status: 'done' } : step,
+      ),
+    }
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(view)
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    // Шаг был выполнен, но авторизация слетела: закрытый шаг красный…
+    expect(stepButton('login')).toHaveAttribute('data-status', 'failed')
+    // …и открытым он не зеленеет назло факту
+    await user.click(stepButton('login'))
+    expect(stepButton('login')).toHaveAttribute('data-status', 'failed')
+    expect(stepButton('login')).toHaveTextContent('не выполнен')
+  })
+
+  it('кнопки шага — слева, в порядке «Далее», «Пропустить шаг», «Завершить»; «Далее» — основная', async () => {
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    const next = screen.getByRole('button', { name: 'Далее' })
+    const row = next.parentElement as HTMLElement
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Далее', 'Пропустить шаг', 'Завершить'])
+    // Все три кнопки — в одном ряду, без отжатой вправо группы
+    expect(row.querySelector('.ml-auto')).toBeNull()
+    expect(next.className).toContain('bg-fg')
+    expect(
+      within(row).getByRole('button', { name: 'Завершить' }).className,
+    ).not.toContain('bg-fg')
   })
 })
 
@@ -316,14 +434,14 @@ describe('шаг политики', () => {
 })
 
 describe('шаг телеметрии', () => {
-  it('включена: предупреждение о перезапуске и отключение', async () => {
+  it('включена: объяснение, предупреждение о перезапуске и кнопка в «Настройки sbx»', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
       withStepData(base, 'telemetry', { disabled: false }),
     )
-    renderAt()
+    const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
     await user.click(stepButton('telemetry'))
     expect(
@@ -331,91 +449,52 @@ describe('шаг телеметрии', () => {
         'Нужно перезапустить демона, чтобы применить настройку. Запущенные песочницы остановятся',
       ),
     ).toBeInTheDocument()
+    // Шаг сам настройку не меняет (T-3.11.11): ведёт в «Настройки sbx»
     await user.click(
-      screen.getByRole('button', { name: 'Отключить телеметрию' }),
-    )
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Отключить телеметрию sbx?',
-    })
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Отключить телеметрию' }),
+      screen.getByRole('button', { name: 'Открыть настройки sbx' }),
     )
     await waitFor(() =>
-      expect(stepButton('telemetry')).toHaveAttribute('data-status', 'done'),
+      expect(router.state.location.pathname).toBe('/settings/sbx'),
     )
-    expect(
-      await screen.findByText('Телеметрия sbx отключена'),
-    ).toBeInTheDocument()
   })
 
-  it('замечание о перезапуске после успешной операции показывает команду', async () => {
+  it('в демо-режиме кнопки нет: настройки sbx только читаются', async () => {
     const user = userEvent.setup()
-    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
       withStepData(base, 'telemetry', { disabled: false }),
     )
-    const started = new Date().toISOString()
-    const operation: Operation = {
-      id: 'op-telemetry-restart',
-      type: 'settings.apply',
-      status: 'succeeded',
-      title: {
-        code: 'op.settings.apply',
-        params: { key: 'telemetry.disabled' },
-      },
-      object: 'telemetry.disabled',
-      queueClass: 'settings',
-      createdAt: started,
-      startedAt: started,
-      finishedAt: started,
-      steps: [
-        {
-          id: 'set',
-          title: {
-            code: 'step.settings.set',
-            params: { key: 'telemetry.disabled' },
-          },
-          status: 'succeeded',
-          detail: { requiresRestart: true },
-          startedAt: started,
-          finishedAt: started,
-        },
-        {
-          id: 'restart',
-          title: { code: 'step.settings.restart' },
-          status: 'skipped',
-          detail: { requiresRestart: true },
-          startedAt: null,
-          finishedAt: started,
-        },
-      ],
-      progress: null,
-      cancellable: false,
-      logSize: 0,
-      logLines: 0,
-      error: null,
-    }
-    vi.spyOn(api, 'disableOnboardingTelemetry').mockResolvedValue(operation)
-    vi.spyOn(api, 'getOperation').mockResolvedValue(operation)
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
     await user.click(stepButton('telemetry'))
-    await user.click(
-      await screen.findByRole('button', { name: 'Отключить телеметрию' }),
-    )
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Отключить телеметрию sbx?',
-    })
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Отключить телеметрию' }),
-    )
     expect(
-      await screen.findByText(
-        'Настройка применена. Чтобы она вступила в силу, перезапустите демона:',
-      ),
+      await screen.findByText('Демо-режим: настройки sbx не меняются'),
     ).toBeInTheDocument()
-    expect(screen.getByText('sbx daemon restart')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Открыть настройки sbx' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Отключить телеметрию' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('отключена: шаг выполнен по живому факту, своей операции у шага нет', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'telemetry', { disabled: true }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    // Зелёный без действий пользователя: факт из ответа ядра
+    expect(stepButton('telemetry')).toHaveAttribute('data-status', 'done')
+    await user.click(stepButton('telemetry'))
+    expect(
+      await screen.findByText('Телеметрия sbx отключена'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Отключить телеметрию' }),
+    ).not.toBeInTheDocument()
   })
 })
 
@@ -558,8 +637,9 @@ describe('шаг первого образа', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/distribution/tars'),
     )
+    // Экран раздачи после переработки (T-3.11.10) называется по импорту
     expect(
-      await screen.findByRole('heading', { name: 'Раздача' }),
+      await screen.findByRole('heading', { name: 'Импорт таров и шаблоны' }),
     ).toBeInTheDocument()
   })
 
@@ -735,5 +815,60 @@ describe('шаг первого профиля запуска', () => {
       expect(stepButton('profile')).toHaveAttribute('data-status', 'skipped'),
     )
     expect(stepButton('profile')).toHaveTextContent('пропущен')
+  })
+
+  it('без образов — «Открыть хранилища» ведёт в хранилища, подсказка называет оба пути', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'profile', { profiles: 0, images: 0 }),
+    )
+    const router = renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('profile'))
+
+    // Текст стоит и в подсказке, и в выключенном списке образов
+    expect(
+      (
+        await screen.findAllByText(
+          'В библиотеке нет образов — создайте образ в разделе «Образы» или импортируйте выпуск из хранилища',
+        )
+      ).length,
+    ).toBeGreaterThan(0)
+    const stores = screen.getByRole('button', { name: 'Открыть хранилища' })
+    expect(
+      screen.getByRole('button', { name: 'Создать профиль' }),
+    ).toBeDisabled()
+    await user.click(stores)
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/distribution/stores'),
+    )
+  })
+
+  it('без образов в упрощённом режиме подсказка не посылает в скрытые «Образы»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'profile', { profiles: 0, images: 0 }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('profile'))
+
+    expect(
+      (
+        await screen.findAllByText(
+          'В библиотеке нет образов — импорт выпуска из хранилища создаёт запись образа',
+        )
+      ).length,
+    ).toBeGreaterThan(0)
+    expect(screen.queryByText(/разделе «Образы»/)).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Открыть хранилища' }),
+    ).toBeInTheDocument()
   })
 })

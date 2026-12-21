@@ -181,6 +181,7 @@
     "importDone": "Release {{image}}:{{version}} imported",
     "importDoneHint": "The template is loaded on this machine and ready to run.",
     "openImage": "Open image",
+    "createProfile": "Create a launch profile",
     "operationLabel": "Importing release {{image}} {{version}}",
     "operationFailed": "The import operation failed",
     "interrupted": "The import was interrupted",

@@ -16270,6 +16270,11 @@
             "title": "Advancedmode",
             "default": false
           },
+          "simpleInterface": {
+            "type": "boolean",
+            "title": "Simpleinterface",
+            "default": false
+          },
           "demo": {
             "type": "boolean",
             "title": "Demo",
@@ -16453,6 +16458,17 @@
               }
             ],
             "title": "Advancedmode"
+          },
+          "simpleInterface": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simpleinterface"
           },
           "demo": {
             "anyOf": [

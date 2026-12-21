@@ -9,6 +9,8 @@
 
 import { expect, test, type Page } from '@playwright/test'
 
+import { createSandboxViaProfile } from './sandbox-via-profile'
+
 test.use({ locale: 'ru-RU' })
 
 test.beforeEach(async ({ page }) => {
@@ -58,17 +60,7 @@ test.describe('Проверка ключа — заглушка', () => {
     await expect(dialog).not.toBeVisible()
 
     // Создаём песочницу с именем-сценарием: badkey → вердикт invalid (401)
-    await page.getByRole('link', { name: 'Песочницы' }).click()
-    await page.getByRole('button', { name: 'Создать песочницу' }).click()
-    await page
-      .getByLabel('Шаблон')
-      .selectOption('docker.io/library/dotnet10:1.0.0')
-    await page.getByLabel('Имя песочницы').fill('e2e-badkey-check')
-    await page.getByLabel('Основная папка').fill('C:/work/proj')
-    await page.getByRole('button', { name: 'Создать', exact: true }).click()
-    await expect(page).toHaveURL(/\/sandboxes\/e2e-badkey-check$/, {
-      timeout: 10_000,
-    })
+    await createSandboxViaProfile(page, 'e2e-badkey-check')
 
     // Назад к ключам по ссылке раздела — без перезагрузки страницы
     await page.getByRole('link', { name: 'Ключи' }).click()

@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useRouter } from '@tanstack/react-router'
 
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import type { DiskUsage } from '@/shared/api/domains/diagnostics'
@@ -147,15 +148,27 @@ export function DiskSection() {
   const changed = submitChanged ?? operationChanged
 
   // Якорь действия «Освободить место» (health.action.free_space): блок
-  // в поле зрения, даже когда список проверок ещё доспевает
+  // в поле зрения, даже когда список проверок ещё доспевает. Повторное
+  // действие на самом «Докторе» адреса не меняет — поэтому слушаем
+  // завершение каждого перехода, а не только смену якоря
+  const router = useRouter()
   useEffect(() => {
-    if (window.location.hash !== '#disk') return
     const scroll = () =>
       document.getElementById('disk-place')?.scrollIntoView({ block: 'start' })
-    scroll()
-    const timer = window.setTimeout(scroll, 800)
-    return () => window.clearTimeout(timer)
-  }, [])
+    let timer: number | undefined
+    const scrollToDisk = () => {
+      if (router.state.location.hash !== 'disk') return
+      scroll()
+      window.clearTimeout(timer)
+      timer = window.setTimeout(scroll, 800)
+    }
+    scrollToDisk()
+    const unsubscribe = router.subscribe('onResolved', scrollToDisk)
+    return () => {
+      unsubscribe()
+      window.clearTimeout(timer)
+    }
+  }, [router])
 
   const candidates = preview.data?.candidates ?? []
   const cleanupDisabled = preview.isPending || candidates.length === 0

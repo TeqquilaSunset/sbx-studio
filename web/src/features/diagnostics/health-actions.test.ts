@@ -1,6 +1,7 @@
 // Таблица действий «Доктора» (SC-18, T-2.1.10): каждый код ядра ведёт на
 // свой маршрут, запускает повторную проверку или действие над демоном
 // (T-3.6.1, FR-DIA-07); неизвестный код безопасно обновляет проверку.
+// «Отключить телеметрию» ведёт в «Настройки sbx» (T-3.11.11).
 
 import { describe, expect, it } from 'vitest'
 
@@ -16,7 +17,8 @@ const EXPECTED: Record<string, HealthActionTarget> = {
     to: '/onboarding',
   },
   'health.action.set_policy': { kind: 'navigate', to: '/network' },
-  'health.action.disable_telemetry': { kind: 'navigate', to: '/onboarding' },
+  // Телеметрия меняется в «Настройках sbx» (T-3.11.11)
+  'health.action.disable_telemetry': { kind: 'navigate', to: '/settings/sbx' },
   'health.action.setup_ssh': { kind: 'navigate', to: '/onboarding' },
   'health.action.bootstrap_builder': { kind: 'navigate', to: '/images' },
   'health.action.open_sbx_settings': { kind: 'navigate', to: '/settings/sbx' },

@@ -48,8 +48,6 @@ export interface OnboardingApi {
   createOnboardingLibrary(path: string): Promise<LibraryRef>
   /** Операция `policy.apply`: запретить всё, что не разрешено явно */
   applyOnboardingPolicy(): Promise<Operation>
-  /** Операция `settings.apply`: отключить телеметрию sbx */
-  disableOnboardingTelemetry(): Promise<Operation>
   /** Операция `system.ssh_setup`: `sbx setup ssh` и проверка «Доктора» */
   setupOnboardingSsh(): Promise<Operation>
   /** Операция `system.ssh_remove`: `sbx setup ssh remove` и проверка «Доктора» */
@@ -112,12 +110,6 @@ export function createHttpOnboardingApi({
     applyOnboardingPolicy() {
       return unwrap<Operation>(() =>
         client.POST('/api/v1/onboarding/policy', REQUEST_INIT),
-      )
-    },
-
-    disableOnboardingTelemetry() {
-      return unwrap<Operation>(() =>
-        client.POST('/api/v1/onboarding/telemetry', REQUEST_INIT),
       )
     },
 
@@ -272,10 +264,6 @@ export function createMockOnboardingApi(
 
     async applyOnboardingPolicy() {
       return deps.createOperation('policy.apply')
-    },
-
-    async disableOnboardingTelemetry() {
-      return deps.createOperation('settings.apply', 'telemetry.disabled')
     },
 
     async setupOnboardingSsh() {

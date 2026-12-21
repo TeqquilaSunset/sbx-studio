@@ -135,7 +135,7 @@ function renderList() {
     }),
     createRoute({
       getParentRoute: () => rootRoute,
-      path: '/sandboxes/new',
+      path: '/runs/new',
       component: () => null,
     }),
     createRoute({
@@ -366,16 +366,18 @@ describe('SandboxesList — таблица и фильтры', () => {
     expect(await findRow('web')).toBeInTheDocument()
   })
 
-  it('пустой список показывает действие «Создать песочницу» и ведёт в мастер', async () => {
+  it('пустой список показывает «Создать профиль и запустить» и ведёт в форму профиля', async () => {
     const user = userEvent.setup()
     mockBase([])
     const { router } = renderList()
     expect(await screen.findByText('Песочниц пока нет')).toBeInTheDocument()
     await user.click(
-      screen.getAllByRole('button', { name: 'Создать песочницу' })[0]!,
+      screen.getAllByRole('button', {
+        name: 'Создать профиль и запустить',
+      })[0]!,
     )
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/sandboxes/new')
+      expect(router.state.location.pathname).toBe('/runs/new')
     })
   })
 

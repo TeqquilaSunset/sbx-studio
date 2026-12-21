@@ -84,4 +84,41 @@ test.describe('Образы', () => {
       page.getByRole('button', { name: /Dockerfile$/ }),
     ).toBeVisible()
   })
+
+  test('вкладка «Шаблон и тар»: состояние образа и демо-режим', async ({
+    page,
+  }) => {
+    await page.goto('/images')
+    await page
+      .getByRole('row', { name: /dotnet10/ })
+      .getByRole('button', { name: 'Открыть' })
+      .click()
+    await expect(
+      page.getByText('images/dotnet10.yaml', { exact: true }),
+    ).toBeVisible()
+
+    // Вкладка есть только у сохранённого образа (T-3.11.10)
+    await page.getByRole('tab', { name: 'Шаблон и тар' }).click()
+
+    // Шаблон из записей демо найден по образу (первая совпавшая запись)
+    await expect(page.getByText('127.0.0.1:8083/dotnet10:1.0.0')).toBeVisible()
+
+    // Таров в демо нет — состояние и пояснение вместо действий
+    await expect(page.getByText('Тара нет')).toBeVisible()
+    await expect(
+      page.getByText(/Демо-режим: удаление шаблона и действия с таром/),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Удалить шаблон' }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Экспортировать в тар…' }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Копировать в папку…' }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Опубликовать на GitHub…' }),
+    ).toHaveCount(0)
+  })
 })

@@ -181,6 +181,7 @@
     "importDone": "Выпуск {{image}}:{{version}} импортирован",
     "importDoneHint": "Шаблон загружен на этой машине и готов к запуску.",
     "openImage": "Открыть образ",
+    "createProfile": "Создать профиль запуска",
     "operationLabel": "Импорт выпуска {{image}} {{version}}",
     "operationFailed": "Операция импорта не выполнена",
     "interrupted": "Импорт прерван",

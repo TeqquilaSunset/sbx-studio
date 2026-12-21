@@ -1,9 +1,12 @@
 // Сквозной сценарий проверки TLS на режиме-заглушке (VITE_API_MODE=mock):
-// редактируемая заглушка создаёт работающую песочницу, операция cert.tls_check
-// даёт вердикт fix_sandbox, кнопка установки вызывает cert.install и после
-// установки приглашает повторить проверку.
+// редактируемая заглушка создаёт работающую песочницу профилем запуска
+// (мастер удалён, D-31), операция cert.tls_check даёт вердикт fix_sandbox,
+// кнопка установки вызывает cert.install и после установки приглашает
+// повторить проверку.
 
 import { expect, test } from '@playwright/test'
+
+import { createSandboxViaProfile } from './sandbox-via-profile'
 
 test.use({ locale: 'ru-RU' })
 
@@ -19,19 +22,18 @@ test.describe('Проверка TLS — заглушка', () => {
     page,
   }) => {
     await page.goto('/sandboxes')
-    await page.getByRole('button', { name: 'Создать песочницу' }).click()
+    await createSandboxViaProfile(page, 'e2e-tls-check')
+
+    // Запущенная песочница появляется в списке — строка открывает карточку
+    await page.getByRole('link', { name: 'Песочницы' }).click()
+    const table = page.getByTestId('sandboxes-list')
     await expect(
-      page.getByRole('heading', { name: 'Мастер создания песочницы' }),
+      table.locator('[data-sandbox-name="e2e-tls-check"]'),
     ).toBeVisible()
-    await page
-      .getByLabel('Шаблон')
-      .selectOption('docker.io/library/dotnet10:1.0.0')
-    await page.getByLabel('Имя песочницы').fill('e2e-tls-check')
-    await page.getByLabel('Основная папка').fill('C:/work/proj')
-    await page.getByRole('button', { name: 'Создать', exact: true }).click()
-    await expect(page).toHaveURL(/\/sandboxes\/e2e-tls-check$/, {
-      timeout: 10_000,
-    })
+    await table
+      .locator('[data-sandbox-name="e2e-tls-check"]')
+      .getByRole('link', { name: 'e2e-tls-check', exact: true })
+      .click()
     await expect(
       page.getByRole('heading', { name: 'Песочница: e2e-tls-check' }),
     ).toBeVisible()

@@ -87,6 +87,10 @@ class Settings(CamelModel):
     # Хосты, всегда скрытые в журнале отсечённых (FR-NET-06).
     hidden_hosts: list[str] = Field(default_factory=list)
     advanced_mode: bool = False
+    # Упрощённый режим интерфейса (FR-APP-08, T-3.11.4): скрыть разделы сборки
+    # образов и настройки окружения. Выключен — полный интерфейс; решение о
+    # режиме принимает интерфейс, ядро только хранит значение.
+    simple_interface: bool = False
     demo: bool = False
     onboarding: dict[str, JsonValue] = Field(default_factory=dict)
 

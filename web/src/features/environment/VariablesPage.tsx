@@ -1,10 +1,12 @@
-// Экран «Переменные окружения» (SC-15, FR-ENV-01…08): схема уровней
-// «образ → песочница → сеанс», эффективные переменные образа с редактором
-// поля env и фактические переменные песочницы. Переменные образа работают
+// Экран «Переменные окружения» (SC-15, FR-ENV-03/05/08): схема уровней
+// «образ → песочница → сеанс», эффективные переменные образа и фактические
+// переменные песочницы. Поле env образа редактируется только в «Образах»
+// (T-3.11.8) — здесь переход к редактору. Переменные образа работают
 // без sbx; раздел песочницы показывает EnvironmentNotice без клиента.
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { ApiError, api } from '@/shared/api'
@@ -22,7 +24,6 @@ import { Field } from '@/shared/ui/field'
 import { Select } from '@/shared/ui/select'
 
 import { EnvEntriesTable } from './EnvEntriesTable'
-import { ImageEnvEditor } from './ImageEnvEditor'
 import { SandboxEnvView } from './SandboxEnvView'
 
 function LevelCard({
@@ -119,19 +120,31 @@ function ImageSection() {
               </Button>
             </div>
           ) : (
-            <EnvEntriesTable
-              entries={effective.data ?? []}
-              kind="image"
-              ariaLabel={t('variables.imageSection.tableLabel', {
-                image: imageId,
-              })}
-              emptyTitle={t('variables.imageSection.empty')}
-              emptyHint={t('variables.imageSection.emptyHint')}
-            />
+            <>
+              <EnvEntriesTable
+                entries={effective.data ?? []}
+                kind="image"
+                ariaLabel={t('variables.imageSection.tableLabel', {
+                  image: imageId,
+                })}
+                emptyTitle={t('variables.imageSection.empty')}
+                emptyHint={t('variables.imageSection.emptyHint')}
+              />
+              {/* Образ редактируется только в «Образах» (T-3.11.8): здесь —
+                  эффективные значения и переход к редактору */}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="secondary" size="sm" asChild>
+                  <Link to="/images" search={{ image: imageId }}>
+                    {t('variables.imageSection.openEditor')}
+                  </Link>
+                </Button>
+                <span className="sbx-muted text-sm">
+                  {t('variables.imageSection.editHint')}
+                </span>
+              </div>
+            </>
           )}
         </div>
-
-        <ImageEnvEditor key={imageId} imageId={imageId} />
       </>
     )
   }

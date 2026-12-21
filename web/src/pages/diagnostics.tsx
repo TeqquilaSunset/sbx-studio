@@ -5,7 +5,8 @@
 // действия над ним; действие строки демона запускает операцию на месте.
 // Ниже — сворачиваемый «Отчёт sbx diagnose»: тексты sbx показываются как есть.
 // Состояния по 6.7: загрузка — скелет, ошибка — карточка, без sbx отчёт всё
-// равно открывается (строка «sbx в PATH» показывает проблему).
+// равно открывается (строка «sbx в PATH» показывает проблему). Уровень
+// журнала демона с T-3.11.11 меняется не здесь, а в «Настройках sbx» (SC-22).
 
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -36,10 +37,9 @@ import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
 // --- пакет 3.6: обслуживание ---
 import { MaintenanceSection } from '@/features/diagnostics/maintenance/MaintenanceSection'
-// --- пакет 3.6: место, скорость, журнал, архив ---
+// --- пакет 3.6: место, скорость, архив ---
 import { ArchiveSection } from '@/features/diagnostics/archive-section'
 import { DiskSection } from '@/features/diagnostics/disk-section'
-import { LogLevelSection } from '@/features/diagnostics/log-level-section'
 import { SpeedSection } from '@/features/diagnostics/speed-section'
 import type {
   DaemonAction,
@@ -353,14 +353,13 @@ export function DiagnosticsPage() {
         </>
       ) : null}
 
-      {/* --- пакет 3.6: место, скорость, журнал, архив --- */}
+      {/* --- пакет 3.6: место, скорость, архив --- */}
       <DiskSection />
       <SpeedSection />
-      <LogLevelSection />
       <ArchiveSection />
 
       {/* --- пакет 3.6: обслуживание --- (выход, обновление, сброс): опасные
-          действия — в конце экрана, после блоков места, скорости, журнала и архива */}
+          действия — в конце экрана, после блоков места, скорости и архива */}
       {health.data ? <MaintenanceSection health={health.data} /> : null}
 
       {/* Отчёт sbx diagnose открывается и без sbx: ядро отвечает кодом ошибки */}

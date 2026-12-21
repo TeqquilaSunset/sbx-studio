@@ -15,7 +15,13 @@ import type { Operation } from '@/shared/api/contracts'
 import { useTheme } from '@/shared/lib/theme-context'
 
 import { commandRegistry } from './commands'
-import { navLeaves } from './nav'
+import { navItems, navLeaves } from './nav'
+import {
+  SIMPLE_MODE_ACTIONS,
+  hiddenInSimpleMode,
+  navItemsForMode,
+  useInterfaceMode,
+} from './interface-mode'
 import {
   ConnectionLostBanner,
   ErrorState,
@@ -23,6 +29,7 @@ import {
   NotAuthorizedState,
 } from './states'
 import { messageText } from './message-text'
+import { SimpleModeNotice } from './SimpleModeNotice'
 import { SidebarNav } from './SidebarNav'
 import { TopBar } from './TopBar'
 import { OperationsPanel } from './OperationsPanel'
@@ -48,6 +55,14 @@ export function AppShell() {
   const authorized = session.data?.authorized ?? null
   const onboarding = useOnboarding(authorized === true)
   const firstLaunchHandledRef = useRef(false)
+  // Упрощённый режим (FR-APP-08): скрытый раздел по прямому адресу открывает
+  // пояснение вместо экрана. Пока настройки читаются, режим неизвестен —
+  // экран по скрытому адресу не монтируем, чтобы он не мелькнул
+  const mode = useInterfaceMode()
+  const simple = mode === 'simple'
+  const hiddenAddress = hiddenInSimpleMode(location.pathname)
+  const sectionHidden = simple && hiddenAddress
+  const sectionPending = mode === 'unknown' && hiddenAddress
 
   // Первый запуск (FR-ONB-01): если мастер не начат и не завершён —
   // один раз перенаправляем на /onboarding. На самом мастере не срабатывает,
@@ -117,8 +132,9 @@ export function AppShell() {
 
   // Команды палитры: разделы, операции, приложение
   useEffect(() => {
+    // Переходы палитры — только по видимым пунктам текущего режима
     const unregisterNav = commandRegistry.register('nav', () =>
-      navLeaves().map((leaf) => ({
+      navLeaves(navItemsForMode(navItems, simple)).map((leaf) => ({
         id: `nav:${leaf.id}`,
         groupKey: 'shell:commands.groupNavigation',
         label: t('commands.goto', { name: t(leaf.labelKey) }),
@@ -141,57 +157,63 @@ export function AppShell() {
           },
         })),
     )
-    // Действия ключевых сценариев F-01…F-05: открывают нужный экран
-    const unregisterFlows = commandRegistry.register('flows', () => [
-      {
-        id: 'action:launch-profile',
-        groupKey: 'shell:commands.groupActions',
-        label: t('commands.launchProfile'),
-        run: () => {
-          void navigate({ to: '/runs' })
+    // Действия ключевых сценариев F-01…F-05: открывают нужный экран;
+    // в упрощённом режиме — только те, что ведут в видимые разделы
+    const unregisterFlows = commandRegistry.register('flows', () => {
+      const flows = [
+        {
+          id: 'action:launch-profile',
+          groupKey: 'shell:commands.groupActions',
+          label: t('commands.launchProfile'),
+          run: () => {
+            void navigate({ to: '/runs' })
+          },
         },
-      },
-      {
-        id: 'action:allow-host',
-        groupKey: 'shell:commands.groupActions',
-        label: t('commands.allowHost'),
-        run: () => {
-          void navigate({ to: '/network' })
+        {
+          id: 'action:allow-host',
+          groupKey: 'shell:commands.groupActions',
+          label: t('commands.allowHost'),
+          run: () => {
+            void navigate({ to: '/network' })
+          },
         },
-      },
-      {
-        id: 'action:create-image',
-        groupKey: 'shell:commands.groupActions',
-        label: t('commands.createImage'),
-        run: () => {
-          void navigate({ to: '/images' })
+        {
+          id: 'action:create-image',
+          groupKey: 'shell:commands.groupActions',
+          label: t('commands.createImage'),
+          run: () => {
+            void navigate({ to: '/images' })
+          },
         },
-      },
-      {
-        id: 'action:build-image',
-        groupKey: 'shell:commands.groupActions',
-        label: t('commands.buildImage'),
-        run: () => {
-          void navigate({ to: '/images' })
+        {
+          id: 'action:build-image',
+          groupKey: 'shell:commands.groupActions',
+          label: t('commands.buildImage'),
+          run: () => {
+            void navigate({ to: '/images' })
+          },
         },
-      },
-      {
-        id: 'action:add-key',
-        groupKey: 'shell:commands.groupActions',
-        label: t('commands.addKey'),
-        run: () => {
-          void navigate({ to: '/environment/keys' })
+        {
+          id: 'action:add-key',
+          groupKey: 'shell:commands.groupActions',
+          label: t('commands.addKey'),
+          run: () => {
+            void navigate({ to: '/environment/keys' })
+          },
         },
-      },
-      {
-        id: 'action:delete-sandbox',
-        groupKey: 'shell:commands.groupActions',
-        label: t('commands.deleteSandbox'),
-        run: () => {
-          void navigate({ to: '/sandboxes' })
+        {
+          id: 'action:delete-sandbox',
+          groupKey: 'shell:commands.groupActions',
+          label: t('commands.deleteSandbox'),
+          run: () => {
+            void navigate({ to: '/sandboxes' })
+          },
         },
-      },
-    ])
+      ]
+      return simple
+        ? flows.filter((command) => SIMPLE_MODE_ACTIONS.has(command.id))
+        : flows
+    })
     const unregisterApp = commandRegistry.register('app', () => [
       // Тема — дизайн-система (useTheme); выбор сохраняется в настройках ядра
       latestRef.current.resolvedTheme === 'dark'
@@ -235,7 +257,7 @@ export function AppShell() {
       unregisterFlows()
       unregisterApp()
     }
-  }, [t, i18n, navigate])
+  }, [t, i18n, navigate, simple])
 
   return (
     <div className="sbx-shell">
@@ -274,6 +296,10 @@ export function AppShell() {
               code="auth.required"
               retry={() => void session.refetch()}
             />
+          ) : sectionHidden ? (
+            <SimpleModeNotice />
+          ) : sectionPending ? (
+            <LoadingState label={t('states.loading')} />
           ) : (
             <Outlet />
           )}

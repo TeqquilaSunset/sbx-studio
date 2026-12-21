@@ -20,7 +20,8 @@
     "pending": "ahead",
     "current": "current",
     "done": "done",
-    "skipped": "skipped"
+    "skipped": "skipped",
+    "failed": "not done"
   },
   "actions": {
     "skip": "Skip step",
@@ -29,7 +30,6 @@
     "recheck": "Recheck",
     "login": "Sign in",
     "applyPolicy": "Deny everything not explicitly allowed",
-    "disableTelemetry": "Disable telemetry",
     "setupSsh": "Set up",
     "removeSsh": "Remove setup",
     "chooseFolder": "Choose folder",
@@ -111,13 +111,7 @@
     "ok": "sbx telemetry is disabled",
     "why": "Telemetry sends usage information about sbx. Disabling it reduces the amount of shared data.",
     "warning": "The daemon must restart to apply the setting. Running sandboxes will stop",
-    "confirmTitle": "Disable sbx telemetry?",
-    "confirmText": "The telemetry.disabled setting will be set to true.",
-    "confirm": "Disable telemetry",
-    "running": "Disabling telemetry…",
-    "failed": "The setting was not applied",
-    "restartAfter": "The setting is applied. To take effect, restart the daemon:",
-    "restartCommandLabel": "Daemon restart command"
+    "openSettings": "Open sbx settings"
   },
   "library": {
     "connected": "Library connected: {{name}}",
@@ -159,8 +153,10 @@
     "intro": "Create the first launch profile with the chosen image so it can be launched in one click. This step is optional and can be skipped.",
     "imagesLabel": "Image",
     "imagesHint": "Library image the sandbox will be created from.",
-    "noImages": "The library has no images — create an image in the Images section",
+    "noImages": "The library has no images — create an image in the Images section or import a release from a store",
+    "noImagesSimple": "The library has no images — importing a release from a store creates an image entry",
     "createProfile": "Create profile",
+    "openStores": "Open stores",
     "profilesCount": "Launch profiles: {{count}}",
     "already": "A launch profile is already created — this step is done",
     "doneHint": "You can create another profile or go to the next step."

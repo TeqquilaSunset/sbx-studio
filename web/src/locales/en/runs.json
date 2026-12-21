@@ -148,7 +148,10 @@
       "hint": "Library image the sandbox is created from.",
       "placeholder": "Choose an image",
       "required": "Choose an image",
-      "empty": "The library has no images — create an image in the Images section",
+      "empty": "The library has no images.",
+      "emptySimple": "The library has no images — importing a release from a store creates an image entry.",
+      "createImage": "Create an image",
+      "openStores": "Open stores",
       "option": "{{title}} ({{id}})"
     },
     "imageVersion": {
@@ -165,7 +168,8 @@
     },
     "sandboxName": {
       "label": "Sandbox name",
-      "hint": "Sandbox name in sbx, 2–63 characters; defaults to the image name."
+      "hint": "Sandbox name in sbx, 2–63 characters; defaults to the image name.",
+      "taken": "Sandbox “{{name}}” already exists"
     },
     "mode": {
       "label": "Mode",
@@ -192,7 +196,12 @@
       "targetPlaceholder": "/home/agent/...",
       "readOnly": "Read only",
       "remove": "Remove folder {{number}}",
-      "add": "Add folder"
+      "add": "Add folder",
+      "warningNetworkTitle": "Network folder",
+      "warningNetworkText": "Folder {{path}} is on a network drive (UNC): the agent and builds may be slow, availability depends on the network.",
+      "warningCloudTitle": "Cloud-synced folder",
+      "warningCloudText": "Folder {{path}} is synced with cloud storage: the agent may be slow and files may change while it works.",
+      "warningContinue": "Continue"
     },
     "resources": {
       "cpusLabel": "CPU",
@@ -229,6 +238,7 @@
       "hostPlaceholder": "same as sandbox",
       "sandboxRequired": "Enter the sandbox port",
       "portInvalid": "Port must be an integer from 1 to 65535",
+      "hostBusy": "Port {{port}} on this machine is already in use by sandbox “{{sandbox}}”",
       "remove": "Remove port {{number}}",
       "add": "Add port"
     },

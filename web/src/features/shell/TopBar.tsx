@@ -2,6 +2,7 @@
 // и входа, входящие разрешения со счётчиком (T-3.2.1), кнопка операций
 // со счётчиком выполняющихся, кнопка палитры.
 
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Command, ListChecks } from 'lucide-react'
 import { useRouterState } from '@tanstack/react-router'
@@ -13,7 +14,8 @@ import {
 } from '@/shared/api/queries'
 import { ApprovalsIndicator } from '@/features/network/ApprovalsIndicator'
 
-import { sectionTitleKey } from './nav'
+import { navItemsForMode, useSimpleInterface } from './interface-mode'
+import { navItems, sectionTitleKey } from './nav'
 import { useShellUi } from './shell-ui-state'
 
 export function TopBar() {
@@ -24,6 +26,13 @@ export function TopBar() {
   const status = useSystemStatus()
   const session = useSession()
   const operations = useOperations()
+  // Название раздела — по пунктам текущего режима: в упрощённом «Хранилища»
+  // стали самостоятельным пунктом вместо группы «Раздача»
+  const simple = useSimpleInterface()
+  const navModeItems = useMemo(
+    () => navItemsForMode(navItems, simple),
+    [simple],
+  )
   const { setPanelOpen, setPaletteOpen, panelTriggerRef, panelOpen } =
     useShellUi()
 
@@ -56,7 +65,7 @@ export function TopBar() {
   return (
     <header className="sbx-topbar">
       <div className="min-w-0 flex-1 truncate text-sm font-medium">
-        {t(sectionTitleKey(pathname))}
+        {t(sectionTitleKey(pathname, navModeItems))}
       </div>
 
       {status.data?.demo ? (

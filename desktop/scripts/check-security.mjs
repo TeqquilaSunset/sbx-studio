@@ -113,22 +113,66 @@ function allOutJs() {
   check(4, 'setPermissionRequestHandler/CheckHandler отклоняют', ok, 'нет в src/main.ts');
 }
 
-// 5. Предзагрузка не отдаёт объекты с произвольными вызовами.
+// 5. Предзагрузка не отдаёт объекты с произвольными вызовами: строковые поля
+//    и ровно один типизированный метод — системный диалог папки (10.61).
+//    Один канал: единственный ipcRenderer.invoke в preload и единственный
+//    ipcMain.handle в main, с проверкой отправителя.
 {
   const preload = read('preload.ts');
   const types = read('types.ts');
-  const apiBlock = types.match(/export interface SbxDesktopApi \{([\s\S]*?)\}/)?.[1] ?? '';
-  const fieldTypes = [...apiBlock.matchAll(/^\s*\w+:\s*([^;]+);/gm)].map((m) => m[1].trim());
-  const onlyStrings = fieldTypes.length > 0 && fieldTypes.every((t) => t === 'string');
-  const dangerous =
-    /ipcRenderer|ipcMain|remote|eval\(|new Function|WebContents|BrowserWindow/.test(preload);
+  const main = read('main.ts');
+  const apiBlock = types.match(/export interface SbxDesktopApi \{([\s\S]*?)\n\}/)?.[1] ?? '';
+  // Поле или метод: имя, необязательность, тип
+  const members = [...apiBlock.matchAll(/^\s*(\w+)(\??)\s*(\([^)]*\))?:\s*([^;]+);/gm)].map(
+    (m) => ({ name: m[1], optional: m[2] === '?', args: m[3] ?? '', type: m[4].trim() }),
+  );
+  const isSelectDirectory = (member) =>
+    member.name === 'selectDirectory' &&
+      !member.optional &&
+      member.type === 'Promise<string | null>';
+  const onlyAllowed =
+    members.length === 4 &&
+    members.every((member) => member.type === 'string' || isSelectDirectory(member));
+  const singleMethod = members.filter((member) => member.args !== '').length === 1;
+  const oneInvoke = countMatches(preload, /ipcRenderer\.invoke\(/g) === 1;
+  // Сборка: вызов мог приехать из модуля, который импортирует preload, —
+  // считаем по собранным файлам, как в пунктах 3 и 6
+  const builtPreload = readOut('preload.js');
+  const builtMain = readOut('main.js');
+  const oneInvokeBuilt =
+    countMatches(builtPreload, /\.invoke\(/g) === 1 &&
+    countMatches(builtPreload, /ipcRenderer\./g) === 1 &&
+    countMatches(builtPreload, /\.(send|sendSync|postMessage|exposeInMainWorld)\(/g) === 1;
+  const oneHandlerBuilt =
+    countMatches(builtMain, /ipcMain\.(handle|on|once|handleOnce)\(/g) === 1 &&
+    countMatches(builtMain, /ipcMain\.handle\(/g) === 1;
+  const oneChannel =
+    countMatches(preload, /SELECT_DIRECTORY_CHANNEL/g) === 2 &&
+    countMatches(read('dialog-channel.ts'), /'dialog:select-directory'/g) === 1;
+  const dangerous = /ipcMain|remote|eval\(|new Function|WebContents|BrowserWindow|ipcRenderer\.(send|on|sendSync)/.test(
+    preload,
+  );
   const exposesOnce = countMatches(preload, /exposeInMainWorld/g) === 1;
-  const ok = onlyStrings && !dangerous && exposesOnce;
+  const oneHandler =
+    countMatches(main, /ipcMain\.handle\(/g) === 1 &&
+    /ipcMain\.handle\(\s*SELECT_DIRECTORY_CHANNEL/.test(main) &&
+    /isDialogSenderAllowed\(/.test(main) &&
+    /properties:\s*\[\s*'openDirectory'\s*,\s*'createDirectory'\s*\]/.test(main);
+  const ok =
+    onlyAllowed &&
+    singleMethod &&
+    oneInvoke &&
+    oneInvokeBuilt &&
+    oneChannel &&
+    !dangerous &&
+    exposesOnce &&
+    oneHandler &&
+    oneHandlerBuilt;
   check(
     5,
-    'мост exposeInMainWorld: только строковые поля, без ipcRenderer и вызовов',
+    'мост exposeInMainWorld: строковые поля и один метод selectDirectory; один канал invoke/handle (исходники и сборка), отправитель проверяется',
     ok,
-    `поля: ${fieldTypes.join(', ') || 'не найдены'}${dangerous ? '; опасные ссылки в preload' : ''}`,
+    `члены: ${members.map((m) => `${m.name}${m.args ? '()' : ''}: ${m.type}`).join(', ') || 'не найдены'}; invoke=${oneInvoke}; invoke в сборке=${oneInvokeBuilt}; канал=${oneChannel}; обработчик=${oneHandler}; обработчик в сборке=${oneHandlerBuilt}${dangerous ? '; опасные ссылки в preload' : ''}`,
   );
 }
 

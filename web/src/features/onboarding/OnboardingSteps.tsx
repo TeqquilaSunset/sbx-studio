@@ -5,20 +5,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleAlert, XCircle } from 'lucide-react'
 
 import { ApiError, api } from '@/shared/api'
 import type {
   ErrorBody,
   Issue,
   LoginStatus,
-  OnboardingStepStatus,
   OnboardingStepView,
 } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { issueText } from '@/features/network/issue-text'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { LoginTerminal } from '@/features/login/LoginTerminal'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import {
   imageListInfoKey,
   loadImageListInfo,
@@ -53,7 +53,6 @@ import {
 import {
   useApplyOnboardingPolicy,
   useCreateOnboardingLibrary,
-  useDisableOnboardingTelemetry,
   useOnboardingOperation,
   useOpenExistingLibrary,
   useRefreshOnboardingEnvironment,
@@ -431,21 +430,25 @@ export function PolicyStep({ step, isDemo, onDone }: StepProps) {
 
 // --- шаг 5: телеметрия --------------------------------------------------------
 
-export function TelemetryStep({ step, isDemo, onDone }: StepProps) {
+// Шаг не подаёт операцию сам (T-3.11.11): настройка sbx меняется в одном
+// разделе — «Настройках sbx» (SC-22), где у карточки телеметрии своё
+// подтверждение и баннер перезапуска демона. Шаг показывает живое состояние,
+// объяснение и предупреждение о перезапуске, зелёным его делает живой факт
+// (stepOutcomeOf: disabled === true). В демо-режиме «Настройки sbx» только
+// читаются — кнопки нет, показано замечание.
+
+export function TelemetryStep({
+  step,
+  isDemo,
+  onOpenSettings,
+}: {
+  step: OnboardingStepView
+  isDemo: boolean
+  /** Перейти в «Настройки sbx» — к карточке телеметрии */
+  onOpenSettings: () => void
+}) {
   const { t } = useTranslation('onboarding')
   const { disabled } = readTelemetryData(step.data)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const submit = useDisableOnboardingTelemetry()
-  const runner = useStepOperation('telemetry', onDone)
-  const submitError = errorBodyOf(submit.error)
-  const operation = runner.operation
-  const operationError = operation?.status === 'failed' ? operation.error : null
-  const running = submit.isPending || runner.running
-
-  const start = () => {
-    setConfirmOpen(false)
-    submit.mutate(undefined, { onSuccess: (op) => runner.track(op.id) })
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -486,59 +489,13 @@ export function TelemetryStep({ step, isDemo, onDone }: StepProps) {
             <p className="sbx-muted m-0 text-sm">{t('demoNote')}</p>
           ) : (
             <div>
-              <Button
-                variant="primary"
-                disabled={running}
-                loading={running}
-                onClick={() => setConfirmOpen(true)}
-              >
-                {t('actions.disableTelemetry')}
+              <Button variant="primary" onClick={onOpenSettings}>
+                {t('telemetry.openSettings')}
               </Button>
             </div>
           )}
         </>
       )}
-      {isDemo && disabled === true ? (
-        <p className="sbx-muted m-0 text-sm">{t('demoNote')}</p>
-      ) : null}
-      {running ? (
-        <p className="m-0 text-sm text-fg-muted" role="status">
-          {t('telemetry.running')}
-        </p>
-      ) : null}
-      {runner.restartRequired ? (
-        <div className="flex flex-col gap-2" role="status">
-          <p className="m-0 text-sm">{t('telemetry.restartAfter')}</p>
-          <CopyableRow
-            value="sbx daemon restart"
-            label={t('telemetry.restartCommandLabel')}
-          />
-        </div>
-      ) : null}
-      {submitError ? (
-        <ApiErrorCard
-          title={t('telemetry.failed')}
-          error={submitError}
-          namespaces={['onboarding', 'operations', 'common']}
-        />
-      ) : null}
-      {operationError ? (
-        <ApiErrorCard
-          title={t('telemetry.failed')}
-          error={operationError}
-          namespaces={['onboarding', 'operations', 'common']}
-        />
-      ) : null}
-      <ConfirmDialog
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={start}
-        title={t('telemetry.confirmTitle')}
-        description={t('telemetry.confirmText')}
-        consequences={[t('telemetry.warning')]}
-        confirmLabel={t('telemetry.confirm')}
-        cancelLabel={t('actions.cancel')}
-      />
     </div>
   )
 }
@@ -799,10 +756,14 @@ export function ImageStep({
 export function ProfileStep({
   step,
   onOpenForm,
+  onOpenStores,
 }: {
   step: OnboardingStepView
   /** Перейти к форме профиля с предвыбранным образом */
   onOpenForm: (imageId: string) => void
+  /** Образов в библиотеке нет — перейти в хранилища: импорт выпуска создаёт
+   *  запись образа (FR-REG-11); основной путь упрощённого режима (FR-APP-08) */
+  onOpenStores: () => void
 }) {
   const { t } = useTranslation('onboarding')
   const data = readProfileData(step.data)
@@ -814,6 +775,10 @@ export function ProfileStep({
   })
   const options = images.data ?? []
   const selected = selectedId || options[0]?.id || ''
+  // Без образов библиотеки: в полном интерфейсе их создают в «Образах», в
+  // упрощённом этот раздел скрыт (FR-APP-08) — импорт выпуска из хранилища
+  const simple = useSimpleInterface()
+  const noImagesText = t(simple ? 'profile.noImagesSimple' : 'profile.noImages')
   const noImages =
     data.images === 0 || (!images.isPending && options.length === 0)
 
@@ -837,7 +802,7 @@ export function ProfileStep({
       </p>
       <Field
         label={t('profile.imagesLabel')}
-        hint={noImages ? t('profile.noImages') : t('profile.imagesHint')}
+        hint={noImages ? noImagesText : t('profile.imagesHint')}
         className="max-w-xl"
       >
         <Select
@@ -846,7 +811,7 @@ export function ProfileStep({
           onChange={(event) => setSelectedId(event.target.value)}
         >
           {options.length === 0 ? (
-            <option value="">{t('profile.noImages')}</option>
+            <option value="">{noImagesText}</option>
           ) : null}
           {options.map((image) => (
             <option key={image.id} value={image.id}>
@@ -855,7 +820,7 @@ export function ProfileStep({
           ))}
         </Select>
       </Field>
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
           disabled={selected === '' || images.isPending}
@@ -865,15 +830,25 @@ export function ProfileStep({
         >
           {t('profile.createProfile')}
         </Button>
+        {noImages ? (
+          <Button variant="secondary" onClick={onOpenStores}>
+            {t('profile.openStores')}
+          </Button>
+        ) : null}
       </div>
     </div>
   )
 }
 
-// --- значок статуса шага ------------------------------------------------------
+// --- значок итога шага в перечне ---------------------------------------------
 
-export function StepStatusIcon({ status }: { status: OnboardingStepStatus }) {
-  if (status === 'done') return <CheckCircle2 size={16} aria-hidden />
-  if (status === 'skipped') return <XCircle size={16} aria-hidden />
-  return <CircleHelp size={16} aria-hidden />
+export function StepStatusIcon({
+  outcome,
+}: {
+  outcome: 'done' | 'skipped' | 'failed'
+}) {
+  if (outcome === 'done') return <CheckCircle2 size={16} aria-hidden />
+  // Пропущенный — серый крест, невыполненный обязательный — красное предупреждение
+  if (outcome === 'skipped') return <XCircle size={16} aria-hidden />
+  return <CircleAlert size={16} aria-hidden />
 }

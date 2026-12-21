@@ -27,7 +27,6 @@ import type {
 } from '@/shared/api/contracts'
 
 import { ExportDialog } from './ExportDialog'
-import { TarsSection } from './TarsSection'
 
 function status(demo: boolean): SystemStatus {
   return {
@@ -58,21 +57,23 @@ const TEMPLATE: TemplateView = {
   sandboxes: [],
 }
 
-function renderSection() {
+// Диалог открывается напрямую: с «Раздачи» таблицы таров больше нет,
+// точка входа — карточка образа (вкладка «Шаблон и тар»)
+function renderDialog(initialImageId?: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={client}>
-        <TarsSection />
+        <ExportDialog
+          open
+          initialImageId={initialImageId ?? null}
+          onClose={() => {}}
+          onStarted={() => {}}
+        />
       </QueryClientProvider>
     ),
-  })
-  const imagesRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/images',
-    component: () => null,
   })
   const imageBuildRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -91,7 +92,6 @@ function renderSection() {
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      imagesRoute,
       imageBuildRoute,
       operationRoute,
       storesRoute,
@@ -101,37 +101,7 @@ function renderSection() {
   render(<RouterProvider router={router} />)
 }
 
-function renderStandaloneDialog() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  })
-  const rootRoute = createRootRoute({
-    component: () => (
-      <QueryClientProvider client={client}>
-        <ExportDialog open onClose={() => {}} onStarted={() => {}} />
-      </QueryClientProvider>
-    ),
-  })
-  const operationRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/operations/$id',
-    component: () => null,
-  })
-  const storesRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/distribution/stores',
-    component: () => null,
-  })
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([operationRoute, storesRoute]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
-  })
-  render(<RouterProvider router={router} />)
-}
-
 async function openExportDialog(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByText('Таров пока нет')
-  await user.click(screen.getByRole('button', { name: 'Экспортировать тар' }))
   const dialog = await screen.findByRole('dialog', {
     name: 'Экспорт образа в тар',
   })
@@ -170,7 +140,7 @@ describe('Упаковка кита в zip (T-3.5.3)', () => {
       files: ['kit.yaml', 'Dockerfile'],
     }
     const zipKit = vi.spyOn(api, 'zipKit').mockResolvedValue(zip)
-    renderSection()
+    renderDialog()
 
     const dialog = await openExportDialog(user)
     const button = within(dialog).getByRole('button', {
@@ -221,7 +191,7 @@ describe('Упаковка кита в zip (T-3.5.3)', () => {
         output: '',
       }),
     )
-    renderSection()
+    renderDialog()
 
     const dialog = await openExportDialog(user)
     await user.click(
@@ -372,7 +342,7 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
       status: 'cancelling',
       cancellable: false,
     })
-    renderSection()
+    renderDialog()
 
     const dialog = await openExportDialog(user)
     expect(
@@ -476,7 +446,7 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
       )
       .mockResolvedValueOnce(done)
     vi.spyOn(api, 'getOperation').mockResolvedValue(done)
-    renderSection()
+    renderDialog()
 
     const dialog = await openExportDialog(user)
     await chooseOciStore(user, dialog)
@@ -532,7 +502,7 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
   it('нет OCI-хранилищ — подсказка со ссылкой на экран хранилищ', async () => {
     const user = userEvent.setup()
     mockPublishDialogBase([STORE_FILE])
-    renderSection()
+    renderDialog()
 
     const dialog = await openExportDialog(user)
     expect(
@@ -559,7 +529,7 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
         output: '',
       }),
     )
-    renderSection()
+    renderDialog()
 
     const dialog = await openExportDialog(user)
     await chooseOciStore(user, dialog)
@@ -595,7 +565,7 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
       },
     ])
     vi.spyOn(api, 'listStores').mockResolvedValue([STORE_OCI])
-    renderStandaloneDialog()
+    renderDialog()
 
     expect(
       await screen.findByText('Демо-режим: публикация кита недоступна.'),
@@ -603,5 +573,31 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
     expect(
       screen.queryByRole('button', { name: 'Опубликовать кит…' }),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('Точка входа карточки образа (T-3.11.10)', () => {
+  it('образ из initialImageId выбран заранее, экспорт доступен сразу', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([])
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE])
+    vi.spyOn(api, 'listImages').mockResolvedValue([
+      {
+        id: 'dotnet10',
+        title: '.NET 10',
+        hash: 'h1',
+        modifiedAt: '2026-12-16T10:00:00.000Z',
+      },
+    ])
+    renderDialog('dotnet10')
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Экспорт образа в тар',
+    })
+    const radio = await within(dialog).findByRole('radio', { name: /dotnet10/ })
+    expect(radio).toBeChecked()
+    expect(
+      within(dialog).getByRole('button', { name: 'Экспортировать' }),
+    ).toBeEnabled()
   })
 })

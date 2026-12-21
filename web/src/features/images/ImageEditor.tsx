@@ -25,6 +25,7 @@ import { Tabs } from '@/shared/ui/tabs'
 
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { issueText } from '@/features/network/issue-text'
+import { validateEnvRows, type EnvRow } from '@/features/environment/env-model'
 import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
 import { useExternalChange } from '@/features/library/use-external-change'
 import { PublicationsBlock } from '@/features/stores/PublicationsBlock'
@@ -33,6 +34,7 @@ import { publicationKeys } from '@/features/stores/use-stores'
 
 import { readImage, readFileSource, saveImage } from './api'
 import { ChecksTab } from './ChecksTab'
+import { LifecycleTab } from './LifecycleTab'
 import { isVolumeIssueKey } from './volumes-model'
 import { VolumesTab } from './VolumesTab'
 import {
@@ -62,6 +64,12 @@ import {
 import { SourcePanel } from './SourcePanel'
 import { useImageState } from './use-image-states'
 
+/** Строки таблицы переменных с загруженной версией, по которой они построены */
+interface EnvRowsState {
+  key: string
+  rows: EnvRow[]
+}
+
 export interface ImageEditorProps {
   /** Имя файла образа (images/<имя>.yaml) */
   id: string
@@ -84,7 +92,11 @@ const TABS = [
   'checks',
 ] as const
 
-type TabId = (typeof TABS)[number]
+// Вкладка «Шаблон и тар» (T-3.11.10) — только у сохранённого образа:
+// у нового ни шаблона в хранилище sbx, ни тара в папке раздачи нет
+const SAVED_TABS = [...TABS, 'templateTar'] as const
+
+type TabId = (typeof SAVED_TABS)[number]
 
 /** Ошибки сохранения, привязанные к местам формы */
 interface ServerIssues {
@@ -274,6 +286,16 @@ function ImageForm({
     'duplicate' | 'rename' | 'delete' | null
   >(null)
   const [publishOpen, setPublishOpen] = useState(false)
+  // Строки таблицы переменных — состояние редактора, а не вкладки: с
+  // ошибками в строках (дубликат имён, пустое имя) можно уйти с вкладки и
+  // вернуться — строки остаются на месте, а сохранить с ними нельзя, пока
+  // ошибки не исправлены (FR-ENV-02). Ключ — загруженная версия: после
+  // сохранения, правки исходника или перезагрузки строки строятся заново
+  const [envRowsState, setEnvRowsState] = useState<EnvRowsState | null>(null)
+  const envRowsKey = baseHash ?? 'new'
+  const envRows = envRowsState?.key === envRowsKey ? envRowsState.rows : null
+  const envRowsInvalid =
+    envRows !== null && validateEnvRows(envRows).errors.length > 0
   const imageState = useImageState(isNew ? undefined : id)
 
   const sourcePath = `images/${id}.yaml`
@@ -355,24 +377,26 @@ function ImageForm({
       (name) => !isValidEnvName(name),
     )
     const lists = networkListsHaveErrors(draft)
+    const envInvalid = badEnvNames || envRowsInvalid
     const hasErrors =
       title !== null ||
       version !== null ||
       !portValid ||
       duplicateTools ||
-      badEnvNames ||
+      envInvalid ||
       lists
     const flags = new Map<TabId, boolean>([
       ['general', title !== null || version !== null],
       ['agent', !portValid],
       ['tools', duplicateTools],
       ['network', lists],
-      ['env', badEnvNames],
+      ['env', envInvalid],
       ['volumes', false],
       ['checks', false],
+      ['templateTar', false],
     ])
     return { hasErrors, flags, titleError: title, versionError: version }
-  }, [draft, t])
+  }, [draft, envRowsInvalid, t])
 
   const save = async () => {
     setSaving(true)
@@ -429,7 +453,7 @@ function ImageForm({
     return code ? issueText(i18n, { code }, ['images', 'network']) : null
   }
 
-  const tabItems = TABS.map((tabId) => ({
+  const tabItems = (isNew ? TABS : SAVED_TABS).map((tabId) => ({
     id: tabId,
     label: t(`tabs.${tabId}`),
     error:
@@ -647,10 +671,17 @@ function ImageForm({
                 />
               ) : null}
               {tab === 'env' ? (
+                // Ключ — загруженная версия: после сохранения или перезагрузки
+                // таблица переменных строится заново из документа
                 <EnvTab
+                  key={envRowsKey}
                   draft={draft}
                   patch={patch}
                   serverEnv={serverIssues?.env}
+                  rows={envRows}
+                  onRowsChange={(rows) =>
+                    setEnvRowsState({ key: envRowsKey, rows })
+                  }
                 />
               ) : null}
               {tab === 'volumes' ? (
@@ -666,6 +697,10 @@ function ImageForm({
                   onGoToLine={(line) => setHighlightLine(line)}
                   onOpenBuild={onOpenBuild}
                 />
+              ) : null}
+              {/* Жизненный цикл образа — только у сохранённого (T-3.11.10) */}
+              {!isNew && tab === 'templateTar' ? (
+                <LifecycleTab imageId={id} />
               ) : null}
             </Tabs>
           </div>

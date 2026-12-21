@@ -73,3 +73,9 @@ if (typeof window.matchMedia !== 'function') {
 if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = () => {}
 }
+
+// Прокручивается область содержания каркаса (6.3): маршрутизатор при
+// переходе сбрасывает её вызовом element.scrollTo — в jsdom его нет
+if (typeof Element.prototype.scrollTo !== 'function') {
+  Element.prototype.scrollTo = () => {}
+}

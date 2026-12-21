@@ -40,7 +40,6 @@ import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
 import { ThemeProvider } from '@/shared/lib/theme-context'
-import { SandboxWizard } from '@/features/sandboxes/SandboxWizard'
 
 /** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
 function buildRouteTree() {
@@ -219,7 +218,8 @@ function buildRouteTree() {
     component: McpPage,
   })
 
-  // Песочницы (SC-05, SC-06, SC-07, пакет 2.5): список, карточка, мастер
+  // Песочницы (SC-05, SC-06, пакет 2.5): список и карточка; создание —
+  // только через профиль запуска (мастер удалён, D-31, T-3.11.7)
   // Запуски (SC-02, SC-04, пакет 2.4): список профилей, создание и правка
   const runsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -248,12 +248,6 @@ function buildRouteTree() {
     getParentRoute: () => rootRoute,
     path: '/sandboxes',
     component: SandboxesPage,
-  })
-
-  const sandboxNewRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/sandboxes/new',
-    component: SandboxWizard,
   })
 
   const sandboxDetailRoute = createRoute({
@@ -319,7 +313,6 @@ function buildRouteTree() {
     environmentVolumesRoute,
     integrationsMcpRoute,
     sandboxesRoute,
-    sandboxNewRoute,
     sandboxDetailRoute,
     diagnosticsRoute,
     daemonLogRoute,
@@ -328,9 +321,15 @@ function buildRouteTree() {
   ])
 }
 
-/** Свой экземпляр маршрутизатора; тесты передают историю в памяти */
+/** Свой экземпляр маршрутизатора; тесты передают историю в памяти.
+ *  Прокручивается область содержания каркаса, а не окно (6.3), поэтому
+ *  при переходе маршрутизатор сбрасывает прокрутку и её — как раньше окно */
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree: buildRouteTree(), history })
+  return createRouter({
+    routeTree: buildRouteTree(),
+    history,
+    scrollToTopSelectors: [() => document.getElementById('sbx-main')],
+  })
 }
 
 export const router = createAppRouter()

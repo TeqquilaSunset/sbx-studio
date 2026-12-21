@@ -1,9 +1,10 @@
 // Экран «Сеть» (T-1.8.2, T-2.6): шапка с режимом глобальной политики
-// (FR-NET-10), список и редактор сетевых групп, правила песочницы
-// (FR-NET-04), журнал отсечённых с действиями (FR-NET-05…07) и разделы
-// пакета 3.2: проверка «что если» (FR-NET-09) и профили управления
-// (FR-NET-11); у бейджа режима — смена режима и немедленное применение
-// (FR-NET-10).
+// (FR-NET-10), список и редактор сетевых групп, журнал отсечённых
+// с действиями (FR-NET-05…07) и разделы пакета 3.2: проверка «что если»
+// (FR-NET-09) и профили управления (FR-NET-11); у бейджа режима — смена
+// режима и немедленное применение (FR-NET-10). Правила одной песочницы
+// (FR-NET-04) с 21.12.2026 (T-3.11.9) живут в карточке песочницы — на
+// «Сети» осталась строка перехода к ним (SandboxRulesLink).
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,7 +18,7 @@ import { GroupList } from '@/features/network/GroupList'
 import { NewGroupDialog } from '@/features/network/NewGroupDialog'
 import { PolicyModeActions } from '@/features/network/PolicyModeActions'
 import { PolicyProfilesSection } from '@/features/network/PolicyProfilesSection'
-import { SandboxRulesPanel } from '@/features/network/SandboxRulesPanel'
+import { SandboxRulesLink } from '@/features/network/SandboxRulesLink'
 import { WhatIfCheck } from '@/features/network/WhatIfCheck'
 import { useGlobalPolicy } from '@/features/network/use-network'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
@@ -179,6 +180,8 @@ export function NetworkPage() {
             <WhatIfCheck />
           </section>
 
+          {/* Правила песочницы с 21.12.2026 — только в карточке (T-3.11.9):
+              здесь строка перехода к правилам выбранной песочницы */}
           <section
             aria-labelledby="sandbox-rules-heading"
             className="flex flex-col gap-3"
@@ -189,7 +192,7 @@ export function NetworkPage() {
             <p className="sbx-muted m-0 max-w-[70ch] text-md">
               {t('rules.subtitle')}
             </p>
-            <SandboxRulesPanel />
+            <SandboxRulesLink />
           </section>
 
           <section

@@ -172,9 +172,11 @@ export interface NavLeaf {
   path: string
 }
 
-export function navLeaves(): NavLeaf[] {
+/** Плоский список листьев с путями — для палитры команд; пункты можно
+ *  передать по режиму интерфейса (упрощённый скрывает часть разделов) */
+export function navLeaves(items: readonly NavItem[] = navItems): NavLeaf[] {
   const leaves: NavLeaf[] = []
-  for (const item of navItems) {
+  for (const item of items) {
     if (item.path) {
       leaves.push({ id: item.id, labelKey: item.labelKey, path: item.path })
     }
@@ -191,27 +193,67 @@ export function navLeaves(): NavLeaf[] {
   return leaves
 }
 
-/** Название раздела для верхней строки: самый длинный префикс пути;
- * у вложенного пункта показывается название раздела-владельца (6.3) */
-export function sectionTitleKey(pathname: string): string {
-  if (pathname.startsWith('/operations')) return 'nav.operations'
-  let best: { path: string; labelKey: string } | null = null
-  for (const item of navItems) {
+/** Лист навигации, подошедший адресу: сам пункт и раздел-владелец */
+interface NavLeafMatch {
+  id: string
+  path: string
+  ownerLabelKey: string
+}
+
+/** Адрес лежит в пути пункта: совпадение до границы сегмента
+ *  (/settings не подходит адресу /settingsx) */
+function pathContains(pathname: string, path: string): boolean {
+  if (path === '/') return pathname === '/'
+  return (
+    pathname.startsWith(path) &&
+    (pathname.length === path.length || pathname[path.length] === '/')
+  )
+}
+
+/** Лист с самым длинным путём-префиксом адреса. Вложенные адреса без своего
+ *  пункта (карточка песочницы, каталог хранилища) остаются за разделом;
+ *  когда адрес подходит двум пунктам (/settings и /settings/sbx), остаётся
+ *  более длинный — подсвечен ровно один */
+function longestPrefixLeaf(
+  pathname: string,
+  items: readonly NavItem[],
+): NavLeafMatch | null {
+  let best: NavLeafMatch | null = null
+  for (const item of items) {
     const leaves = item.path
-      ? [{ path: item.path, labelKey: item.labelKey }]
+      ? [{ id: item.id, path: item.path }]
       : (item.children ?? [])
           .filter((child) => child.path !== undefined)
-          .map((child) => ({
-            path: child.path as string,
-            labelKey: item.labelKey,
-          }))
+          .map((child) => ({ id: child.id, path: child.path as string }))
     for (const leaf of leaves) {
-      const matches =
-        leaf.path === '/' ? pathname === '/' : pathname.startsWith(leaf.path)
-      if (matches && (!best || leaf.path.length > best.path.length)) {
-        best = leaf
+      if (
+        pathContains(pathname, leaf.path) &&
+        (!best || leaf.path.length > best.path.length)
+      ) {
+        best = { id: leaf.id, path: leaf.path, ownerLabelKey: item.labelKey }
       }
     }
   }
-  return best?.labelKey ?? 'nav.overview'
+  return best
+}
+
+/** Название раздела для верхней строки: у вложенного пункта показывается
+ *  название раздела-владельца (6.3) */
+export function sectionTitleKey(
+  pathname: string,
+  items: readonly NavItem[] = navItems,
+): string {
+  if (pathname.startsWith('/operations')) return 'nav.operations'
+  return longestPrefixLeaf(pathname, items)?.ownerLabelKey ?? 'nav.overview'
+}
+
+/** Пункт, подсвеченный на адресе (боковая навигация); вне разделов — null.
+ *  Правило маршрутизатора «адрес начинается с пути» не подходит: оно
+ *  подсвечивает и /settings, и /settings/sbx на экране настроек sbx */
+export function activeNavId(
+  pathname: string,
+  items: readonly NavItem[] = navItems,
+): string | null {
+  if (pathname.startsWith('/operations')) return null
+  return longestPrefixLeaf(pathname, items)?.id ?? null
 }

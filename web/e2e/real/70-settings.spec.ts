@@ -106,3 +106,52 @@ test('библиотеки: создать, переименовать, сдел
   await expect(page.getByText(t('lastOneError'))).toBeVisible()
   await expect(lastRow).toBeVisible()
 })
+
+// Упрощённый режим (FR-APP-08, T-3.11.4): настройка хранится в ядре —
+// переживает перезагрузку страницы; скрытый раздел открывает пояснение.
+const SIMPLE = {
+  ru: {
+    toggle: 'Упрощённый режим',
+    stores: 'Хранилища',
+    images: 'Образы',
+    notice: 'Раздел скрыт в упрощённом режиме',
+    toFull: 'Перейти в полный интерфейс',
+  },
+  en: {
+    toggle: 'Simplified mode',
+    stores: 'Stores',
+    images: 'Images',
+    notice: 'Section hidden in simplified mode',
+    toFull: 'Switch to full interface',
+  },
+} as const
+
+test('упрощённый режим сохраняется ядром и переживает перезагрузку', async ({
+  page,
+}) => {
+  const s = SIMPLE[lang()]
+  const nav = page.getByRole('navigation', { name: 'sbx-studio' })
+  await page.goto('/settings')
+  const toggle = page.getByRole('switch', { name: s.toggle })
+  await expect(toggle).not.toBeChecked()
+
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect(nav.getByRole('link', { name: s.images })).toHaveCount(0)
+  await expect(nav.getByRole('link', { name: s.stores })).toBeVisible()
+
+  // Значение из настроек ядра: после перезагрузки режим тот же
+  await page.reload()
+  await expect(page.getByRole('switch', { name: s.toggle })).toBeChecked()
+  await page.goto('/images')
+  const notice = page.getByTestId('simple-mode-notice')
+  await expect(notice.getByRole('heading', { name: s.notice })).toBeVisible()
+
+  // Возврат в полный интерфейс — тоже настройкой ядра
+  await notice.getByRole('button', { name: s.toFull }).click()
+  await expect(
+    page.getByRole('heading', { name: s.images, level: 1 }),
+  ).toBeVisible()
+  await page.goto('/settings')
+  await expect(page.getByRole('switch', { name: s.toggle })).not.toBeChecked()
+})

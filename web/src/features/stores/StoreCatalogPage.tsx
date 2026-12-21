@@ -20,6 +20,7 @@ import type {
 import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
@@ -76,6 +77,9 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
   const queryClient = useQueryClient()
   const status = useSystemStatus()
   const demo = status.data?.demo === true
+  // В упрощённом режиме «Образы» скрыты (FR-APP-08): после импорта выпуска —
+  // сразу создание профиля запуска, а не карточка образа
+  const simple = useSimpleInterface()
   const stores = useStores()
   const store = stores.data?.find((item) => item.id === storeId) ?? null
   const catalog = useStoreCatalog(storeId)
@@ -475,9 +479,15 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
               description={t('catalog.importDoneHint')}
               action={
                 <Button variant="secondary" size="sm" asChild>
-                  <Link to="/images" search={{ image: active.item.image }}>
-                    {t('catalog.openImage')}
-                  </Link>
+                  {simple ? (
+                    <Link to="/runs/new" search={{ image: active.item.image }}>
+                      {t('catalog.createProfile')}
+                    </Link>
+                  ) : (
+                    <Link to="/images" search={{ image: active.item.image }}>
+                      {t('catalog.openImage')}
+                    </Link>
+                  )}
                 </Button>
               }
             />

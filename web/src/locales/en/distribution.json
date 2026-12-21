@@ -1,17 +1,20 @@
 {
-  "title": "Distribution",
-  "subtitle": "Library tarballs and templates in the sbx store: export, import and removal.",
+  "title": "Import tarballs and templates",
+  "subtitle": "Import a foreign tarball into the sbx store and the library templates. The image template and tarball state, build, export and publication live in the image card, on the “Template and tar” tab.",
+  "importSection": {
+    "title": "Tarball import",
+    "subtitle": "Load a ready tarball <name>-<version>.tar into the sbx store: the checksum is verified against a neighbouring <name>.tar.sha256 file, the passport is read when present.",
+    "demoHint": "Demo mode: importing tarballs is unavailable — data comes from demo records."
+  },
+  "orphanTars": {
+    "title": "Tars outside library images",
+    "subtitle": "Tars from the distribution folder that have no library image with the same name and version: earlier versions, images removed or renamed. Current tars live in the image card, on the “Template and tar” tab.",
+    "demoHint": "Demo mode: copying and publishing tars is unavailable — data comes from demo records.",
+    "copyAction": "Copy to folder…",
+    "publishAction": "Publish to GitHub…"
+  },
   "tars": {
-    "title": "Tarballs",
-    "subtitle": "Files <name>-<version>.tar in the library distribution folder next to the passport and sha256 checksum.",
-    "loading": "Loading tarballs…",
-    "empty": "No tarballs yet",
-    "emptyHint": "Export an image to a tarball or import an existing tarball so the template appears in the sbx store.",
-    "demoHint": "Demo mode: exporting and importing tarballs is unavailable — data comes from demo records.",
-    "export": "Export tarball",
     "import": "Import tarball",
-    "exportShort": "Export",
-    "importShort": "Import",
     "exportDialogTitle": "Export image to tarball",
     "exportDialogHint": "The tarball is taken from a clean sandbox created from the image template; the working sandbox is not used.",
     "exportLoading": "Loading images and templates…",
@@ -32,8 +35,6 @@
     "importConfirm": "Import",
     "importFailed": "Could not import",
     "importing": "Importing {{name}}",
-    "copyAction": "Copy to folder…",
-    "publishAction": "Publish to GitHub…",
     "copyDialogTitle": "Copying tarball to folder",
     "copyDialogHint": "The core copies the tarball, passport and checksum file, then verifies the copy checksum against the original.",
     "copyTarget": "Tarball: {{name}}",
@@ -132,18 +133,7 @@
     "kitPublishSteps": "Publication steps",
     "kitPublishOpenOperation": "Open operation",
     "operationFailed": "Operation failed",
-    "openLog": "Open operation log",
-    "columnName": "Name",
-    "columnSize": "Size",
-    "columnDate": "Date",
-    "columnChecksum": "Checksum",
-    "columnPassport": "Passport",
-    "columnTemplate": "Template",
-    "columnImage": "Image",
-    "columnActions": "Actions",
-    "passportYes": "present",
-    "passportNo": "absent",
-    "notLoaded": "not loaded"
+    "openLog": "Open operation log"
   },
   "templates": {
     "title": "sbx templates",

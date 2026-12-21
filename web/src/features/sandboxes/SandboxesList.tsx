@@ -366,7 +366,7 @@ export function SandboxesList() {
           <Button
             variant="secondary"
             onClick={() => {
-              void navigate({ to: '/sandboxes/new' })
+              void navigate({ to: '/runs/new' })
             }}
           >
             {t('list.create')}

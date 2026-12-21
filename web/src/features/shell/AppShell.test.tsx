@@ -16,6 +16,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
+import type { Settings } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderShell(path = '/') {
@@ -205,5 +206,90 @@ describe('AppShell (каркас)', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/onboarding')
     })
+  })
+
+  it('упрощённый режим: скрытый раздел заменён пояснением, полный интерфейс возвращается настройкой', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    const patch = vi.spyOn(api, 'patchSettings')
+    renderShell('/images')
+
+    const notice = await screen.findByTestId('simple-mode-notice')
+    expect(
+      within(notice).getByRole('heading', {
+        name: 'Раздел скрыт в упрощённом режиме',
+      }),
+    ).toBeInTheDocument()
+    // Сам раздел не открыт
+    expect(
+      screen.queryByRole('heading', { name: 'Образы', level: 1 }),
+    ).toBeNull()
+
+    await user.click(
+      within(notice).getByRole('button', {
+        name: 'Перейти в полный интерфейс',
+      }),
+    )
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith({ simpleInterface: false }),
+    )
+  })
+
+  it('упрощённый режим: пока настройки читаются, скрытый экран не мелькает', async () => {
+    const base = await api.getSettings()
+    let resolveSettings: ((value: Settings) => void) | undefined
+    vi.spyOn(api, 'getSettings').mockImplementation(
+      () =>
+        new Promise<Settings>((resolve) => {
+          resolveSettings = resolve
+        }),
+    )
+    renderShell('/images')
+    await screen.findByRole('navigation')
+
+    // Ни сам раздел, ни пояснение — экран по скрытому адресу не монтируется
+    expect(
+      screen.queryByRole('heading', { name: 'Образы', level: 1 }),
+    ).toBeNull()
+    expect(screen.queryByTestId('simple-mode-notice')).toBeNull()
+
+    resolveSettings?.({ ...base, simpleInterface: true })
+    expect(await screen.findByTestId('simple-mode-notice')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Образы', level: 1 }),
+    ).toBeNull()
+  })
+
+  it('упрощённый режим: в палитре команд нет скрытых разделов и их действий', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    renderShell('/runs')
+    await screen.findByRole('navigation')
+
+    await user.keyboard('{Control>}k')
+    const palette = await screen.findByRole('dialog', {
+      name: 'Открыть палитру команд',
+    })
+    fireEvent.change(within(palette).getByRole('combobox'), {
+      target: { value: 'образ' },
+    })
+    // Полный режим показал бы «Перейти: Образы», «Создать образ», «Собрать образ»
+    expect(
+      within(palette).queryAllByRole('option', { name: /образ/i }),
+    ).toHaveLength(0)
+
+    // Видимые разделы и действия на месте
+    fireEvent.change(within(palette).getByRole('combobox'), {
+      target: { value: 'Песочниц' },
+    })
+    expect(
+      within(palette).getByRole('option', { name: 'Удалить песочницу' }),
+    ).toBeInTheDocument()
   })
 })

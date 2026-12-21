@@ -1,6 +1,9 @@
-// Мастер первого запуска (SC-23, T-2.1.2): слева перечень шагов со статусами,
-// справа текущий шаг; «Пропустить шаг», «Далее» и «Завершить». Открывается на
-// первом незавершённом шаге (nextStep); статусы сохраняются в ядре.
+// Мастер первого запуска (SC-23, T-2.1.2): слева перечень шагов с итогом
+// по результату (зелёный — выполнен, серый — пропущен, красный — обязательный
+// шаг не выполнен), справа текущий шаг; внизу слева «Далее», «Пропустить шаг»
+// и «Завершить». Открывается на первом незавершённом шаге (nextStep);
+// статусы сохраняются в ядре, цвет решает живое состояние машины.
+// В упрощённом режиме интерфейса (FR-APP-08) шагов про образ, SSH и ключ нет.
 
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -11,15 +14,20 @@ import type { ErrorBody, OnboardingView } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import {
+  SIMPLE_MODE_HIDDEN_STEPS,
+  useSimpleInterface,
+} from '@/features/shell/interface-mode'
 import { cn } from '@/shared/lib/cn'
 import { Button } from '@/shared/ui/button'
 
 import {
   canAdvance,
   initialStepId,
-  nextStepId,
+  readSbxData,
   readVirtualizationData,
-  stepStatusOf,
+  stepOutcomeOf,
+  type StepOutcome,
 } from './model'
 import {
   ImageStep,
@@ -49,6 +57,11 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const navigate = useNavigate()
   const status = useSystemStatus()
   const isDemo = status.data?.demo === true
+  // Упрощённый режим (FR-APP-08): шагов про сборку образа, SSH и ключ модели
+  // нет — «Далее» их перепрыгивает, в сохранённом состоянии они остаются
+  const simple = useSimpleInterface()
+  const hidden = (stepId: string) =>
+    simple && SIMPLE_MODE_HIDDEN_STEPS.has(stepId)
   const setStep = useSetOnboardingStep()
   const finish = useFinishOnboarding()
   const [selectedId, setSelectedId] = useState<OnboardingStepId>(() =>
@@ -56,14 +69,36 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   )
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
 
-  const steps = view.steps
+  const steps = simple
+    ? view.steps.filter((step) => !hidden(step.id))
+    : view.steps
+  // Открытый шаг скрыт режимом (мастер открылся на нём до чтения настроек) —
+  // первый незавершённый из видимых
   const current =
-    steps.find((step) => step.id === selectedId) ?? steps[0] ?? null
+    steps.find((step) => step.id === selectedId) ??
+    steps.find((step) => step.status === 'pending') ??
+    steps[0] ??
+    null
   const currentId = (current?.id ?? selectedId) as OnboardingStepId
   const installStep = steps.find((step) => step.id === 'install')
   const virtualization = readVirtualizationData(installStep?.data)
+  const sbxFound = readSbxData(
+    steps.find((step) => step.id === 'sbx')?.data,
+  ).found
+  const currentIndex = steps.findIndex((step) => step.id === currentId)
   const busy = setStep.isPending || finish.isPending
   const advanceEnabled = canAdvance(current ?? undefined)
+
+  // Следующий шаг после текущего — минуя скрытые режимом
+  const followingStepId = (
+    source: OnboardingView,
+    from: OnboardingStepId,
+  ): OnboardingStepId | null => {
+    const index = source.steps.findIndex((step) => step.id === from)
+    if (index < 0) return null
+    const next = source.steps.slice(index + 1).find((step) => !hidden(step.id))
+    return next ? (next.id as OnboardingStepId) : null
+  }
 
   const markDone = (stepId: OnboardingStepId) => {
     setStep.mutate({ stepId, status: 'done' })
@@ -77,7 +112,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         status: 'skipped',
       })
       if (advance) {
-        const next = nextStepId(updated, currentId)
+        const next = followingStepId(updated, currentId)
         if (next) setSelectedId(next)
       }
     } catch (error) {
@@ -107,7 +142,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
           status: 'done',
         })
       }
-      const next = nextStepId(updated, currentId)
+      const next = followingStepId(updated, currentId)
       if (next) {
         setSelectedId(next)
       } else {
@@ -121,12 +156,13 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const stepLabel = (stepId: string) =>
     t(`steps.${stepId}`, { defaultValue: stepId })
 
-  const statusLabel = (step: (typeof steps)[number]) => {
-    const isCurrent = step.id === currentId
-    const status = stepStatusOf(step)
-    if (status === 'done') return t('stepStatus.done')
-    if (status === 'skipped') return t('stepStatus.skipped')
-    return isCurrent ? t('stepStatus.current') : t('stepStatus.pending')
+  const statusLabel = (outcome: StepOutcome) => {
+    if (outcome === 'done') return t('stepStatus.done')
+    if (outcome === 'skipped') return t('stepStatus.skipped')
+    if (outcome === 'failed') return t('stepStatus.failed')
+    return outcome === 'current'
+      ? t('stepStatus.current')
+      : t('stepStatus.pending')
   }
 
   const content = (() => {
@@ -144,7 +180,13 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         return <PolicyStep step={current} isDemo={isDemo} onDone={markDone} />
       case 'telemetry':
         return (
-          <TelemetryStep step={current} isDemo={isDemo} onDone={markDone} />
+          <TelemetryStep
+            step={current}
+            isDemo={isDemo}
+            onOpenSettings={() => {
+              void navigate({ to: '/settings/sbx' })
+            }}
+          />
         )
       case 'library':
         return <LibraryStep step={current} isDemo={isDemo} onDone={markDone} />
@@ -188,6 +230,10 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                 search: { image: imageId },
               })
             }}
+            // Образов в библиотеке нет — за ними в хранилище (упрощённый режим)
+            onOpenStores={() => {
+              void navigate({ to: '/distribution/stores' })
+            }}
           />
         )
       default:
@@ -196,20 +242,29 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   })()
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(220px,280px)_minmax(0,680px)]">
       <nav aria-label={t('stepsLabel')}>
         <ol className="m-0 flex list-none flex-col gap-1 p-0">
           {steps.map((step, index) => {
             const isCurrent = step.id === currentId
-            const status = stepStatusOf(step)
-            const done = status === 'done'
-            const skipped = status === 'skipped'
+            // Пройден — пользователь минул шаг кнопками или кликом по перечню
+            const passed = index < currentIndex || step.status !== 'pending'
+            const outcome = stepOutcomeOf(step, {
+              current: isCurrent,
+              passed,
+              sbxFound,
+            })
+            const done = outcome === 'done'
+            const skipped = outcome === 'skipped'
+            const failed = outcome === 'failed'
+            // Открытый шаг и шаги впереди — с номером
+            const numbered = outcome === 'current' || outcome === 'pending'
             return (
               <li key={step.id}>
                 <button
                   type="button"
                   data-step-id={step.id}
-                  data-status={status}
+                  data-status={outcome}
                   aria-current={isCurrent ? 'step' : undefined}
                   onClick={() => setSelectedId(step.id as OnboardingStepId)}
                   className={cn(
@@ -222,27 +277,29 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                       'flex size-5 flex-none items-center justify-center rounded-full border text-xs',
                       done && 'border-success bg-success text-surface',
                       skipped && 'border-border bg-surface-2 text-fg-muted',
-                      !done &&
-                        !skipped &&
-                        isCurrent &&
-                        'border-accent text-accent',
-                      !done &&
-                        !skipped &&
-                        !isCurrent &&
-                        'border-border text-fg-muted',
+                      failed && 'border-danger bg-danger-bg text-danger',
+                      numbered && isCurrent && 'border-accent text-accent',
+                      numbered && !isCurrent && 'border-border text-fg-muted',
                     )}
                   >
-                    {done || skipped ? (
-                      <StepStatusIcon status={status} />
-                    ) : (
+                    {numbered ? (
                       index + 1
+                    ) : (
+                      <StepStatusIcon outcome={outcome} />
                     )}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
                     {stepLabel(step.id)}
                   </span>
-                  <span className="sbx-subtle flex-none text-xs">
-                    {statusLabel(step)}
+                  <span
+                    className={cn(
+                      'flex-none text-xs',
+                      done && 'text-success',
+                      failed && 'text-danger',
+                      (skipped || numbered) && 'sbx-subtle',
+                    )}
+                  >
+                    {statusLabel(outcome)}
                   </span>
                 </button>
               </li>
@@ -251,7 +308,9 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         </ol>
       </nav>
 
-      <div className="flex min-w-0 flex-col gap-4">
+      {/* Колонка шага ограничена, как на «Настройках»: длинный текст и кнопки
+          не растягиваются на весь экран */}
+      <div className="flex min-w-0 max-w-[680px] flex-col gap-4">
         <h2 className="m-0 text-lg font-medium">
           {current ? stepLabel(current.id) : ''}
         </h2>
@@ -263,7 +322,19 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
             namespaces={['onboarding', 'operations', 'common']}
           />
         ) : null}
+        {/* Кнопки шага — слева, рядом с текстом шага: «Далее» первой (к ней
+            переходят сразу после чтения шага), за ней «Пропустить шаг» и
+            «Завершить»; цветом выделена частая «Далее» */}
         <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-4">
+          <Button
+            variant="primary"
+            disabled={!advanceEnabled || busy}
+            onClick={() => {
+              void goNext()
+            }}
+          >
+            {t('actions.next')}
+          </Button>
           <Button
             variant="secondary"
             loading={setStep.isPending}
@@ -274,27 +345,16 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
           >
             {t('actions.skip')}
           </Button>
-          <div className="ml-auto flex items-center gap-2">
-            <Button
-              variant="secondary"
-              disabled={!advanceEnabled || busy}
-              onClick={() => {
-                void goNext()
-              }}
-            >
-              {t('actions.next')}
-            </Button>
-            <Button
-              variant="primary"
-              loading={finish.isPending}
-              disabled={busy}
-              onClick={() => {
-                void finishNow()
-              }}
-            >
-              {t('actions.finish')}
-            </Button>
-          </div>
+          <Button
+            variant="secondary"
+            loading={finish.isPending}
+            disabled={busy}
+            onClick={() => {
+              void finishNow()
+            }}
+          >
+            {t('actions.finish')}
+          </Button>
         </div>
       </div>
     </div>

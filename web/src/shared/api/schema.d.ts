@@ -6631,6 +6631,11 @@ export interface components {
              */
             advancedMode: boolean;
             /**
+             * Simpleinterface
+             * @default false
+             */
+            simpleInterface: boolean;
+            /**
              * Demo
              * @default false
              */
@@ -6669,6 +6674,8 @@ export interface components {
             hiddenHosts?: string[] | null;
             /** Advancedmode */
             advancedMode?: boolean | null;
+            /** Simpleinterface */
+            simpleInterface?: boolean | null;
             /** Demo */
             demo?: boolean | null;
             /** Onboarding */

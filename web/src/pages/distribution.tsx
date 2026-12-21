@@ -1,10 +1,14 @@
-// Экран «Раздача» (SC-20, SC-11, T-2.3.6…10): тары библиотеки с экспортом и
-// импортом и шаблоны в хранилище sbx с удалением. Маршрут /distribution/tars.
+// Экран «Раздача» (SC-20, SC-11, T-2.3.6…10, T-3.11.10): импорт чужого тара
+// в хранилище sbx, шаблоны с удалением и тары, оставшиеся без образа
+// библиотеки. Таблицы таров здесь больше нет — тар образа и его действия
+// (экспорт, копирование, публикация) живут в карточке образа, на вкладке
+// «Шаблон и тар». Маршрут /distribution/tars.
 
 import { useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { TarsSection } from '@/features/distribution/TarsSection'
+import { ImportSection } from '@/features/distribution/ImportSection'
+import { OrphanTarsSection } from '@/features/distribution/OrphanTarsSection'
 import { TemplatesSection } from '@/features/distribution/TemplatesSection'
 
 export function DistributionPage() {
@@ -19,8 +23,9 @@ export function DistributionPage() {
         </h1>
         <p className="sbx-muted m-0 max-w-[70ch] text-md">{t('subtitle')}</p>
       </div>
-      <TarsSection initialImportOpen={openImport} />
+      <ImportSection initialImportOpen={openImport} />
       <TemplatesSection />
+      <OrphanTarsSection />
     </section>
   )
 }

@@ -3,6 +3,7 @@ import {
   app,
   BrowserWindow,
   dialog,
+  ipcMain,
   Menu,
   nativeImage,
   session,
@@ -26,6 +27,13 @@ import {
 } from './core';
 
 import { CoreRequestError, createCoreSession, type CoreSession } from './core-session';
+
+import {
+  isDialogSenderAllowed,
+  parseDirectoryDialogOptions,
+  SELECT_DIRECTORY_CHANNEL,
+  selectedDirectory,
+} from './dialog-bridge';
 
 import {
   isExternalUrl,
@@ -248,6 +256,37 @@ function showOperationPage(operationId: string): void {
 function denyPermissions(): void {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+}
+
+// Единственный вызов моста (10.61): системный диалог выбора папки. Отправитель
+// проверяется — главное окно, главный фрейм, страница ядра; остальным null.
+function installDialogBridge(): void {
+  ipcMain.handle(SELECT_DIRECTORY_CHANNEL, async (event, value: unknown) => {
+    const window = currentWindow();
+    if (window === null) {
+      return null;
+    }
+    const frame = event.senderFrame;
+    const allowed = isDialogSenderAllowed(
+      {
+        webContentsId: event.sender.id,
+        frameUrl: frame === null ? null : frame.url,
+        isMainFrame: frame === null ? null : frame === event.sender.mainFrame,
+      },
+      { windowWebContentsId: window.webContents.id, coreOrigin: coreOrigin() },
+    );
+    if (!allowed) {
+      console.error('directory dialog rejected: sender is not the core page of the main window');
+      return null;
+    }
+    const options = parseDirectoryDialogOptions(value);
+    const result = await dialog.showOpenDialog(window, {
+      title: options.title,
+      defaultPath: options.defaultPath,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return selectedDirectory(result.canceled, result.filePaths);
+  });
 }
 
 /** Команда запуска ядра: SBX_STUDIO_CORE (разработка), ресурсы сборки, dist. */
@@ -695,6 +734,7 @@ if (!hasLock) {
       Menu.setApplicationMenu(null);
     }
     denyPermissions();
+    installDialogBridge();
     createTray();
     launchCore();
     const shotPath = parseSmokeShotPath();

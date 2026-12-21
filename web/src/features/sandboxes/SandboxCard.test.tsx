@@ -22,6 +22,7 @@ import { ApiError, api } from '@/shared/api'
 import type {
   PortCheck,
   PortMapping,
+  RuleView,
   SandboxInfo,
   SandboxSummary,
   Settings,
@@ -337,6 +338,35 @@ describe('SandboxCard — шапка и вкладки', () => {
     expect(
       screen.queryByText(/Агент shell не запускает сервер агента/),
     ).not.toBeInTheDocument()
+  })
+
+  it('вкладка «Сеть» показывает правила этой песочницы (T-3.11.9)', async () => {
+    const user = userEvent.setup()
+    const rule: RuleView = {
+      id: 'rule-local',
+      decision: 'allow',
+      resources: ['api.nuget.org:443'],
+      source: 'local',
+      editable: true,
+      note: null,
+    }
+    mockBase()
+    const listRules = vi
+      .spyOn(api, 'listSandboxRules')
+      .mockResolvedValue([rule])
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+
+    await user.click(screen.getByRole('tab', { name: 'Сеть' }))
+
+    expect(
+      await screen.findByRole('table', {
+        name: 'Правила сети песочницы dotnet10',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('api.nuget.org:443')).toBeInTheDocument()
+    expect(screen.getByText('локально')).toBeInTheDocument()
+    expect(listRules).toHaveBeenCalledWith('dotnet10')
   })
 })
 

@@ -96,6 +96,29 @@
     "closeToTrayHint": "Closing the window hides it in the tray; the app keeps running",
     "browserNote": "These settings apply in the sbx-studio desktop app"
   },
+  "interfaceMode": {
+    "title": "Interface mode",
+    "toggle": "Simplified mode",
+    "hintFull": "Full interface: image builds, distribution, network and environment as usual.",
+    "hintSimple": "Simplified mode: only launching sandboxes from stores, diagnostics and settings. Applies immediately.",
+    "keptTitle": "Kept in simplified mode",
+    "kept": {
+      "overview": "Overview",
+      "runs": "Runs",
+      "sandboxes": "Sandboxes",
+      "stores": "Stores",
+      "diagnostics": "Diagnostics",
+      "settings": "Settings"
+    },
+    "hiddenTitle": "Hidden",
+    "hidden": {
+      "images": "Images",
+      "distribution": "Distribution: tar import and build history",
+      "network": "Network",
+      "environment": "Environment",
+      "mcp": "MCP servers"
+    }
+  },
   "advanced": {
     "title": "Advanced mode",
     "toggle": "Advanced mode",

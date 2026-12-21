@@ -1,6 +1,7 @@
-// Тесты экрана «Раздача» (SC-20, SC-11, T-2.3.6…10): маршрут
-// /distribution/tars открывает страницу с разделами «Тары» и «Шаблоны sbx»,
-// пустое состояние таров, записи шаблонов демо и пункт навигации.
+// Тесты экрана «Раздача» (SC-20, SC-11, T-2.3.6…10, T-3.11.10): маршрут
+// /distribution/tars открывает страницу с разделом импорта таров и
+// «Шаблонами sbx», в демо-режиме импорт недоступен с пояснением, записи
+// шаблонов демо на месте и пункт навигации переименован.
 
 import { render, screen, within } from '@testing-library/react'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
@@ -28,28 +29,32 @@ afterEach(async () => {
 })
 
 describe('DistributionPage (SC-20, SC-11)', () => {
-  it('открывает «Раздачу»: разделы таров и шаблонов, записи демо, пустые тары', async () => {
+  it('открывает «Раздачу»: импорт таров и шаблоны, записи демо', async () => {
     renderDistribution()
 
     expect(
-      await screen.findByRole('heading', { name: 'Раздача', level: 1 }),
+      await screen.findByRole('heading', {
+        name: 'Импорт таров и шаблоны',
+        level: 1,
+      }),
     ).toBeInTheDocument()
     expect(screen.queryByText('Экран в разработке')).not.toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Тары', level: 2 }),
+      screen.getByRole('heading', { name: 'Импорт тара', level: 2 }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('heading', { name: 'Шаблоны sbx', level: 2 }),
     ).toBeInTheDocument()
 
-    // Тары в демо пусты, меняющие кнопки не показываются — есть объяснение
-    expect(await screen.findByText('Таров пока нет')).toBeInTheDocument()
+    // Демо-режим: импорт недоступен с объяснением, меняющих кнопок нет
     expect(
-      screen.getByText(/Демо-режим: экспорт и импорт таров недоступны/),
+      await screen.findByText(/Демо-режим: импорт таров недоступен/),
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Экспортировать тар' }),
+      screen.queryByRole('button', { name: 'Импортировать тар' }),
     ).not.toBeInTheDocument()
+    // Таблицы таров на «Раздаче» больше нет — тар живёт в карточке образа
+    expect(screen.queryByText('Таров пока нет')).not.toBeInTheDocument()
 
     // Шаблоны приходят из записей демо
     const dotnet = await screen.findByText('docker.io/library/dotnet10:1.0.0')
@@ -66,11 +71,10 @@ describe('DistributionPage (SC-20, SC-11)', () => {
       within(templatesSection).queryByRole('button', { name: 'Удалить' }),
     ).not.toBeInTheDocument()
 
-    // Пункт навигации ведёт на страницу, а не на заглушку
+    // Пункт навигации ведёт на страницу и называется «Импорт таров»
     const nav = screen.getByRole('navigation', { name: 'sbx-studio' })
-    expect(within(nav).getByRole('link', { name: 'Тары' })).toHaveAttribute(
-      'href',
-      '/distribution/tars',
-    )
+    expect(
+      within(nav).getByRole('link', { name: 'Импорт таров' }),
+    ).toHaveAttribute('href', '/distribution/tars')
   })
 })

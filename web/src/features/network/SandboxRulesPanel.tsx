@@ -2,7 +2,9 @@
 // (кит, локальное, из разрешения), добавление разрешений и запретов
 // операцией `policy.rule`, удаление локального правила с подтверждением.
 // Неизменяемые правила помечены замком и пояснены. В демо-режиме правила
-// только читаются — интерфейс объясняет почему.
+// только читаются — интерфейс объясняет почему. С 21.12.2026 (T-3.11.9)
+// панель живёт только во вкладке «Сеть» карточки песочницы: имя приходит
+// обязательным пропом, выбора песочницы внутри нет.
 
 import { Lock } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
@@ -14,7 +16,6 @@ import type {
   RuleView,
 } from '@/shared/api/domains/network-rules'
 import { useSystemStatus } from '@/shared/api/queries'
-import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { checkHostEntry } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
@@ -63,30 +64,18 @@ function isHttpRule(rule: RuleView): boolean {
 }
 
 export interface SandboxRulesPanelProps {
-  /** Песочница зафиксирована (карточка): выбор песочницы скрыт */
-  sandbox?: string
+  /** Песочница, чьи правила показываются (карточка) */
+  sandbox: string
 }
 
-export function SandboxRulesPanel({
-  sandbox: fixedSandbox,
-}: SandboxRulesPanelProps = {}) {
+export function SandboxRulesPanel({ sandbox }: SandboxRulesPanelProps) {
   const { t, i18n } = useTranslation('network')
   const resourcesRef = useRef<HTMLInputElement>(null)
-  const sandboxes = useSandboxes()
   const status = useSystemStatus()
   const environment = useEnvironment()
   const demo = status.data?.demo ?? false
 
-  const [chosenSandbox, setChosenSandbox] = useState('')
-  const sandboxList = useMemo(() => sandboxes.data ?? [], [sandboxes.data])
-  const sandbox =
-    fixedSandbox !== undefined
-      ? fixedSandbox
-      : sandboxList.some((item) => item.name === chosenSandbox)
-        ? chosenSandbox
-        : (sandboxList[0]?.name ?? '')
-
-  const rules = useSandboxRules(sandbox || undefined)
+  const rules = useSandboxRules(sandbox)
   const createRule = useCreateSandboxRule()
   const removeRule = useRemoveSandboxRule()
   const [pendingOpId, setPendingOpId] = useState<string | null>(null)
@@ -120,7 +109,6 @@ export function SandboxRulesPanel({
       : undefined
   const canSubmit =
     !demo &&
-    sandbox !== '' &&
     parsedResources.length > 0 &&
     hostError === null &&
     !createRule.isPending
@@ -140,7 +128,7 @@ export function SandboxRulesPanel({
 
   const confirmRemove = () => {
     const target = deleteTarget
-    if (!target || sandbox === '') return
+    if (!target) return
     setDeleteTarget(null)
     removeRule.mutate(
       { sandbox, ruleId: target.id },
@@ -158,27 +146,6 @@ export function SandboxRulesPanel({
   if (environment.kind !== 'ok') {
     return <EnvironmentNotice kind={environment.kind} />
   }
-  if (fixedSandbox === undefined) {
-    if (sandboxes.isPending) {
-      return <LoadingState label={t('rules.loadingSandboxes')} />
-    }
-    if (sandboxes.isError) {
-      return (
-        <ErrorState
-          error={sandboxes.error}
-          retry={() => void sandboxes.refetch()}
-        />
-      )
-    }
-    if (sandboxList.length === 0) {
-      return (
-        <EmptyState
-          title={t('rules.noSandboxes')}
-          hint={t('rules.noSandboxesHint')}
-        />
-      )
-    }
-  }
 
   const mutationError =
     createRule.error instanceof ApiError
@@ -191,30 +158,11 @@ export function SandboxRulesPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-4">
-        {fixedSandbox === undefined ? (
-          <Field label={t('rules.sandboxLabel')} className="max-w-xs">
-            <Select
-              value={sandbox}
-              onChange={(event) => {
-                setChosenSandbox(event.target.value)
-                setDeleteTarget(null)
-              }}
-            >
-              {sandboxList.map((item) => (
-                <option key={item.name} value={item.name}>
-                  {item.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        ) : null}
-        {demo ? (
-          <p role="status" className="sbx-muted m-0 max-w-[60ch] text-md">
-            {t('rules.demoReadOnly')}
-          </p>
-        ) : null}
-      </div>
+      {demo ? (
+        <p role="status" className="sbx-muted m-0 max-w-[60ch] text-md">
+          {t('rules.demoReadOnly')}
+        </p>
+      ) : null}
 
       {mutationError ? (
         <ApiErrorCard
@@ -400,7 +348,7 @@ export function SandboxRulesPanel({
       <RuleDetailsDialog
         key={detailsRuleId ?? 'closed'}
         ruleId={detailsRuleId}
-        sandbox={sandbox || undefined}
+        sandbox={sandbox}
         onClose={() => setDetailsRuleId(null)}
       />
     </div>

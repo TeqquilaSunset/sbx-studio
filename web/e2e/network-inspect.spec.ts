@@ -66,7 +66,7 @@ test.describe('Проверка «что если»', () => {
 })
 
 test.describe('Карточка правила из таблицы', () => {
-  test('неизменяемое правило кита: пояснение без действия удаления', async ({
+  test('переход со «Сети» в карточку и неизменяемое правило кита: пояснение без действия удаления', async ({
     page,
   }) => {
     await page.goto('/network')
@@ -74,10 +74,23 @@ test.describe('Карточка правила из таблицы', () => {
       page.getByRole('heading', { name: 'Правила песочницы' }),
     ).toBeVisible()
 
-    // Селект песочницы раздела правил — не как у журнала и проверки
+    // Правила с 21.12.2026 живут в карточке песочницы (T-3.11.9): строка
+    // перехода открывает карточку сразу на вкладке «Сеть»
     const rulesRegion = page.getByRole('region', { name: 'Правила песочницы' })
+    const open = rulesRegion.getByRole('button', { name: 'Открыть правила' })
+    await expect(open).toBeDisabled()
     await rulesRegion.getByLabel('Песочница').selectOption('sbx-kit-builder')
-    const row = rulesRegion.getByRole('row', { name: /\*\*/ })
+    await open.click()
+    await expect(page).toHaveURL(/\/sandboxes\/sbx-kit-builder\?tab=network$/)
+    await expect(
+      page.getByRole('heading', { name: 'Песочница: sbx-kit-builder' }),
+    ).toBeVisible()
+    const table = page.getByRole('table', {
+      name: 'Правила сети песочницы sbx-kit-builder',
+    })
+    await expect(table).toBeVisible()
+
+    const row = table.getByRole('row', { name: /\*\*/ })
     await row.getByRole('button', { name: 'Подробности правила **' }).click()
 
     const card = page.getByRole('dialog', { name: /Правило kit:/ })
