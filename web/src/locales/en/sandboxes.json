@@ -6,8 +6,8 @@
     "loadFailed": "Could not read the sandbox list",
     "retry": "Retry",
     "empty": "No sandboxes yet",
-    "emptyHint": "Create the first sandbox from an image template — it will appear in the list",
-    "create": "Create sandbox",
+    "emptyHint": "Create a launch profile and run it — the sandbox will appear in the list",
+    "create": "Create profile and launch",
     "searchLabel": "Search by name",
     "searchPlaceholder": "Sandbox name",
     "filterStateLabel": "State",
@@ -283,142 +283,6 @@
       "unpublishFailed": "Could not unpublish the port",
       "checkFailed": "Port availability check failed",
       "demoHint": "Demo mode: publishing and unpublishing ports is unavailable — data comes from the demo records."
-    }
-  },
-  "wizard": {
-    "title": "Sandbox creation wizard",
-    "subtitle": "Wizard fields: source, name, working folders, resources, environment variables, ports, agent and mode.",
-    "back": "Back to list",
-    "create": "Create",
-    "cancel": "Cancel",
-    "creating": "Creating the sandbox…",
-    "operationStarted": "Sandbox creation started",
-    "operationFailed": "Sandbox was not created",
-    "openLog": "Open operation log",
-    "retry": "Retry",
-    "fixBeforeCreate": "Fix the errors: “Create” is unavailable until the fields pass validation.",
-    "demoHint": "Demo mode: creating sandboxes is unavailable — data comes from the demo records.",
-    "section": {
-      "source": "Source",
-      "main": "Sandbox",
-      "folders": "Working folders",
-      "resources": "Resources",
-      "env": "Environment variables",
-      "ports": "Ports",
-      "agentMode": "Agent and mode"
-    },
-    "source": {
-      "label": "Template",
-      "hint": "A template from the sbx store: the sandbox is created from it. Each template shows its library images; an image without a template is disabled.",
-      "placeholder": "Select a template",
-      "loading": "Reading templates…",
-      "loadFailed": "Could not read templates and images",
-      "optionWithImages": "{{reference}} — images: {{images}}",
-      "optionNoImages": "{{reference}} — no library images",
-      "optionNoTemplate": "{{image}} — Build the image first",
-      "images": "Library images: {{images}}",
-      "noImages": "This template has no library images",
-      "required": "Select a template",
-      "none": "No templates — build an image in the “Images” section first",
-      "separateHint": "Images without a template: build the image first"
-    },
-    "name": {
-      "label": "Sandbox name",
-      "hint": "2–63 characters: ASCII letters, digits, hyphens and dots; each dot-separated part starts and ends with a letter or digit; not default and not a Windows device name.",
-      "required": "Specify the sandbox name",
-      "taken": "Sandbox “{{name}}” already exists",
-      "reason": {
-        "length": "The name must be 2–63 characters long",
-        "characters": "The name may contain only ASCII letters, digits, hyphens and dots",
-        "part": "Each part between dots must start and end with a letter or digit",
-        "reserved": "The name is reserved (default or a Windows device name)"
-      }
-    },
-    "folders": {
-      "mainLabel": "Primary folder",
-      "mainHint": "The agent starts here; inside the sandbox it is available as a working folder.",
-      "noFolder": "No folder",
-      "choose": "Choose…",
-      "pathPlaceholder": "C:/work/proj",
-      "additionalTitle": "Additional folders",
-      "additionalHint": "Optional host folders; you can set the path inside the sandbox and read-only mode.",
-      "addAdditional": "Add folder",
-      "removeAdditional": "Remove folder {{number}}",
-      "pathLabel": "Path {{number}}",
-      "additionalPathPlaceholder": "C:/work/libs",
-      "targetLabel": "Path inside the sandbox {{number}}",
-      "targetHint": "For example /home/agent/libs",
-      "targetPlaceholder": "/home/agent/libs",
-      "readOnly": "Read only",
-      "chooseAdditional": "Choose folder {{number}}…",
-      "fixedNote": "The folder set is fixed at creation. Changing it requires a new sandbox.",
-      "warningNetworkTitle": "Network folder",
-      "warningNetworkText": "Folder {{path}} is on a network drive (UNC): the agent and builds may be slow, availability depends on the network.",
-      "warningCloudTitle": "Cloud-synced folder",
-      "warningCloudText": "Folder {{path}} is synced with cloud storage: the agent may be slow and files may change while it works.",
-      "warningContinue": "Continue"
-    },
-    "resources": {
-      "cpusLabel": "CPU",
-      "cpusHint": "Number of CPUs for the sandbox; empty means the sbx default.",
-      "cpusInvalid": "CPU must be a positive integer",
-      "memoryLabel": "Memory",
-      "memoryHint": "Binary units: for example 512m or 8g; minimum 512 MiB.",
-      "memoryInvalid": "Memory must be a number with m or g, for example 512m or 8g",
-      "memoryMin": "Minimum is 512 MiB (512m or 1g)"
-    },
-    "env": {
-      "hint": "Sandbox environment variables passed at creation. The core adds proxy variables and NO_PROXY itself.",
-      "add": "Add variable",
-      "keyLabel": "Variable name {{number}}",
-      "keyPlaceholder": "API_KEY",
-      "valueLabel": "Variable value {{number}}",
-      "valuePlaceholder": "value",
-      "remove": "Remove variable {{number}}",
-      "keyRequired": "Specify the variable name",
-      "columnKey": "Key",
-      "columnValue": "Value",
-      "columnActions": "Actions",
-      "duplicate": "Variable {{key}} is duplicated",
-      "empty": "No variables yet"
-    },
-    "ports": {
-      "hint": "Sandbox ports to publish on 127.0.0.1. Host port is optional: the sandbox port is used when empty.",
-      "add": "Add port",
-      "sandboxPortLabel": "Sandbox port {{number}}",
-      "hostPortLabel": "Host port {{number}}",
-      "remove": "Remove port {{number}}",
-      "portInvalid": "Port must be an integer from 1 to 65535",
-      "sandboxPortRequired": "Specify the sandbox port",
-      "columnSandboxPort": "Sandbox port",
-      "columnHostPort": "Host port",
-      "columnActions": "Actions",
-      "preview": "Publication: {{spec}}",
-      "empty": "No ports selected"
-    },
-    "agent": {
-      "label": "Agent",
-      "hint": "shell — shell only without an agent server; opencode — agent with a server.",
-      "shell": "shell",
-      "opencode": "opencode"
-    },
-    "skills": {
-      "label": "Skills access",
-      "hint": "How the sandbox can access the shared skills store on the host; by default sbx grants read-only access.",
-      "default": "sbx default (read-only)",
-      "off": "Off",
-      "readonly": "Read-only",
-      "readwrite": "Read and write"
-    },
-    "provider": {
-      "label": "Provider",
-      "hint": "In version 0.1 the provider is not selected at creation: it comes from the image or the launch profile.",
-      "default": "Default"
-    },
-    "mode": {
-      "label": "Mode",
-      "hint": "In version 0.1 the wizard only creates the sandbox and publishes the selected ports; launch and connection will come with launch profiles.",
-      "option": "Create and publish ports"
     }
   }
 }

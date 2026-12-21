@@ -6,6 +6,8 @@
 
 import { expect, test, type Page } from '@playwright/test'
 
+import { createSandboxViaProfile } from './sandbox-via-profile'
+
 test.use({ locale: 'ru-RU' })
 
 test.beforeEach(async ({ page }) => {
@@ -58,16 +60,7 @@ test.describe('Загрузка моделей — заглушка', () => {
   }) => {
     // Работающая песочница для запроса списка моделей
     await page.goto('/sandboxes')
-    await page.getByRole('button', { name: 'Создать песочницу' }).click()
-    await page
-      .getByLabel('Шаблон')
-      .selectOption('docker.io/library/dotnet10:1.0.0')
-    await page.getByLabel('Имя песочницы').fill('e2e-models-fetch')
-    await page.getByLabel('Основная папка').fill('C:/work/proj')
-    await page.getByRole('button', { name: 'Создать', exact: true }).click()
-    await expect(page).toHaveURL(/\/sandboxes\/e2e-models-fetch$/, {
-      timeout: 10_000,
-    })
+    await createSandboxViaProfile(page, 'e2e-models-fetch')
 
     await openDemoCloudEditor(page, true)
     await expect(page.getByLabel('Идентификатор модели, строка 1')).toHaveValue(

@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-// Песочницы на настоящем ядре в демо-режиме (SC-05, SC-06, SC-07, T-2.5):
+// Песочницы на настоящем ядре в демо-режиме (SC-05, SC-06, T-2.5):
 // список из записи ls.json, карточка dotnet10 с вкладками и портами из
-// записи port-ls.json, 404 несуществующей песочницы, мастер открывается и
-// показывает проверку имени. Действия в демо скрыты с пояснением.
+// записи port-ls.json, 404 несуществующей песочницы; создание песочницы —
+// только через профиль запуска (мастер удалён, D-31, T-3.10.7): кнопка
+// «Создать профиль и запустить» ведёт в форму профиля с подсказкой о
+// занятом имени. Действия в демо скрыты с пояснением.
 
 import { lang, skipWithoutCore } from './helpers'
 
@@ -28,11 +30,10 @@ const TEXT = {
     inactive: 'неактивна',
     notFound: 'Песочница не найдена',
     toList: 'К списку песочниц',
-    wizardTitle: 'Мастер создания песочницы',
+    createProfile: 'Создать профиль и запустить',
+    newTitle: 'Новый профиль запуска',
     nameLabel: 'Имя песочницы',
-    lengthError: 'Имя должно быть от 2 до 63 символов',
     takenError: 'Песочница «dotnet10» уже есть',
-    create: 'Создать',
   },
   en: {
     title: 'Sandboxes',
@@ -53,11 +54,10 @@ const TEXT = {
     inactive: 'inactive',
     notFound: 'Sandbox not found',
     toList: 'Back to sandboxes',
-    wizardTitle: 'Sandbox creation wizard',
+    createProfile: 'Create profile and launch',
+    newTitle: 'New launch profile',
     nameLabel: 'Sandbox name',
-    lengthError: 'The name must be 2–63 characters long',
     takenError: 'Sandbox “dotnet10” already exists',
-    create: 'Create',
   },
 } as const
 
@@ -130,25 +130,16 @@ test('несуществующая песочница: 404 sandbox.not_found', a
   await expect(page).toHaveURL(/\/sandboxes$/)
 })
 
-test('мастер открывается и показывает проверку имени', async ({ page }) => {
+test('создание — через профиль: кнопка ведёт в форму с подсказкой о занятом имени', async ({
+  page,
+}) => {
   const t = text()
-  await page.goto('/sandboxes/new')
-  await expect(
-    page.getByRole('heading', { name: t.wizardTitle, level: 1 }),
-  ).toBeVisible()
-  await expect(page.getByText(t.shellNote)).toHaveCount(0)
+  await page.goto('/sandboxes')
+  await page.getByRole('button', { name: t.createProfile }).first().click()
+  await expect(page).toHaveURL(/\/runs\/new$/)
+  await expect(page.getByRole('heading', { name: t.newTitle })).toBeVisible()
 
   const name = page.getByLabel(t.nameLabel)
-  await name.fill('x')
-  await expect(page.getByText(t.lengthError)).toBeVisible()
   await name.fill('dotnet10')
   await expect(page.getByText(t.takenError)).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: t.create, exact: true }),
-  ).toBeDisabled()
-  await expect(
-    page.getByText(
-      /Демо-режим: создание песочницы|Demo mode: creating sandboxes/,
-    ),
-  ).toBeVisible()
 })

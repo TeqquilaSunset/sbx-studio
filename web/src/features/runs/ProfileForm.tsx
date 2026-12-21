@@ -1,5 +1,10 @@
 // Форма профиля запуска (SC-04, FR-PRF-02, FR-GEN-08): создание и правка
 // всех параметров ProfileRequest с подсказками у полей и проверкой на лету.
+// С удалением мастера создания песочницы (D-31, T-3.10.7) это единственное
+// место создания песочницы, и форма получила его умения: предупреждения о
+// сетевых и облачных папках (FR-SBX-04) с продолжением — без них сохранить
+// нельзя, и некритичные подсказки о занятости имени и порта хоста другой
+// песочницей (блокирует только ядро — `launch.port_busy`).
 
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -19,7 +24,13 @@ import { useLibraries } from '@/shared/api/queries'
 import { normalizeImageDocument } from '@/features/images/model'
 import { FolderPicker } from '@/features/onboarding/FolderPicker'
 import { ErrorCard, LoadingState } from '@/features/shell/states'
-import { parseCpus, parsePort } from '@/features/sandboxes/model'
+import {
+  folderWarnings,
+  parseCpus,
+  parsePort,
+  type FolderWarningKind,
+} from '@/features/sandboxes/model'
+import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field } from '@/shared/ui/field'
@@ -52,8 +63,16 @@ import {
   useProviders,
   useUpdateProfile,
 } from './use-profiles'
+import { usePublishedPortOwners } from './use-port-owners'
 
 type PickerTarget = { kind: 'primary' } | { kind: 'additional'; id: number }
+
+/** Предупреждение FR-SBX-04 об одной папке формы */
+interface FolderWarningItem {
+  id: string
+  kind: FolderWarningKind
+  path: string
+}
 
 export interface ProfileFormProps {
   /** Идентификатор при правке; при создании не задан */
@@ -89,6 +108,9 @@ export function ProfileForm({
   const [picker, setPicker] = useState<PickerTarget | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
+  const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
+  const sandboxes = useSandboxes()
+  const portOwners = usePublishedPortOwners()
   const nextRowId = useRef(100)
   const createRowId = () => {
     const id = nextRowId.current
@@ -143,6 +165,25 @@ export function ProfileForm({
     (!initial && (libraries.isPending || images.isPending))
   ) {
     return <LoadingState label={t('form.loading')} />
+  }
+
+  // Предупреждения FR-SBX-04 по каждой папке формы; пока предупреждение не
+  // признано («Продолжить»), сохранение недоступно
+  const folderWarningItems: FolderWarningItem[] = []
+  const addFolderWarnings = (rowId: string, path: string) => {
+    const trimmed = path.trim()
+    if (trimmed === '') return
+    for (const kind of folderWarnings(trimmed)) {
+      folderWarningItems.push({
+        id: `${rowId}:${kind}:${trimmed}`,
+        kind,
+        path: trimmed,
+      })
+    }
+  }
+  addFolderWarnings('primary', form.primaryPath)
+  for (const row of form.additional) {
+    addFolderWarnings(`additional:${row.id}`, row.path)
   }
 
   const patch = (changes: Partial<ProfileFormState>) => {
@@ -212,6 +253,35 @@ export function ProfileForm({
       ? t('form.server.portInvalid')
       : undefined
 
+  const pendingWarnings = folderWarningItems.filter(
+    (warning) => !acknowledged.has(warning.id),
+  )
+  const acknowledgeWarning = (id: string) => {
+    setAcknowledged((previous) => {
+      const next = new Set(previous)
+      next.add(id)
+      return next
+    })
+  }
+
+  // Занятость имени и порта хоста — некритичные подсказки: имя песочницы,
+  // которую создаст запуск, и порт хоста может совпадать с чужой песочницей
+  const sandboxNameTrimmed = form.sandboxName.trim()
+  const ownSandboxName = initial?.sandbox?.name ?? ''
+  const sandboxNameTaken =
+    sandboxNameTrimmed !== '' &&
+    sandboxNameTrimmed !== ownSandboxName &&
+    (sandboxes.data ?? []).some(
+      (sandbox) => sandbox.name === sandboxNameTrimmed,
+    )
+  const busyPortHint = (port: number): string | undefined => {
+    const owner = portOwners.get(port)
+    if (owner === undefined || owner === sandboxNameTrimmed) return undefined
+    return t('form.ports.hostBusy', { port, sandbox: owner })
+  }
+  const serverPortBusyHint =
+    serverPortValue === null ? undefined : busyPortHint(serverPortValue)
+
   const hasErrors =
     idError !== undefined ||
     imageError !== undefined ||
@@ -219,7 +289,8 @@ export function ProfileForm({
     memoryErrorText !== undefined ||
     envComputed.issues.size > 0 ||
     portsComputed.issues.size > 0 ||
-    serverPortError !== undefined
+    serverPortError !== undefined ||
+    pendingWarnings.length > 0
 
   const canSubmit = !submitting && !hasErrors
 
@@ -454,6 +525,11 @@ export function ProfileForm({
               onChange={(event) => patch({ sandboxName: event.target.value })}
             />
           </Field>
+          {sandboxNameTaken ? (
+            <p role="status" className="m-0 max-w-[70ch] text-sm text-warning">
+              {t('form.sandboxName.taken', { name: sandboxNameTrimmed })}
+            </p>
+          ) : null}
           <Field
             label={t('form.mode.label')}
             hint={t('form.mode.hint')}
@@ -677,6 +753,37 @@ export function ProfileForm({
               </Button>
             </div>
           </div>
+
+          {pendingWarnings.map((warning) => (
+            <div
+              key={warning.id}
+              role="alert"
+              className="sbx-banner flex max-w-3xl flex-col items-start gap-1"
+              data-tone="warning"
+            >
+              <p className="m-0 font-medium">
+                {warning.kind === 'network'
+                  ? t('form.folders.warningNetworkTitle')
+                  : t('form.folders.warningCloudTitle')}
+              </p>
+              <p className="sbx-muted m-0 text-sm">
+                {warning.kind === 'network'
+                  ? t('form.folders.warningNetworkText', {
+                      path: warning.path,
+                    })
+                  : t('form.folders.warningCloudText', {
+                      path: warning.path,
+                    })}
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => acknowledgeWarning(warning.id)}
+              >
+                {t('form.folders.warningContinue')}
+              </Button>
+            </div>
+          ))}
         </section>
 
         <section className="flex flex-col gap-3">
@@ -896,6 +1003,14 @@ export function ProfileForm({
                     const hostError = issue?.host
                       ? t('form.ports.portInvalid')
                       : undefined
+                    // Пустой порт хоста публикуется на порт песочницы
+                    const effectiveHost =
+                      parsePort(row.hostPort.trim()) ??
+                      parsePort(row.sandboxPort.trim())
+                    const hostBusyHint =
+                      hostError === undefined && effectiveHost !== null
+                        ? busyPortHint(effectiveHost)
+                        : undefined
                     return (
                       <TableRow key={row.id}>
                         <TableCell>
@@ -970,6 +1085,14 @@ export function ProfileForm({
                               className="mt-1 mb-0 text-sm text-danger"
                             >
                               {hostError}
+                            </p>
+                          ) : null}
+                          {hostBusyHint ? (
+                            <p
+                              role="status"
+                              className="mt-1 mb-0 text-sm text-warning"
+                            >
+                              {hostBusyHint}
                             </p>
                           ) : null}
                         </TableCell>
@@ -1120,6 +1243,11 @@ export function ProfileForm({
               onChange={(event) => patch({ serverPort: event.target.value })}
             />
           </Field>
+          {serverPortBusyHint ? (
+            <p role="status" className="m-0 max-w-[70ch] text-sm text-warning">
+              {serverPortBusyHint}
+            </p>
+          ) : null}
           <Field
             label={t('form.server.credentialLabel')}
             hint={`${t('form.server.credentialHint')} ${credentialHint}`}

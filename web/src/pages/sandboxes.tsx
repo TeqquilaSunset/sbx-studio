@@ -1,5 +1,6 @@
-// Экран «Песочницы» (SC-05, T-2.5.2, FR-SBX-01): список песочниц с
-// фильтрами, действиями и переходом в мастера создания. Маршрут /sandboxes.
+// Экран «Песочницы» (SC-05, T-2.5.2, FR-SBX-01): список песочниц с фильтрами
+// и действиями; создание — через профиль запуска (мастер удалён, D-31).
+// Маршрут /sandboxes.
 
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +20,7 @@ export function SandboxesPage() {
         <Button
           variant="primary"
           onClick={() => {
-            void navigate({ to: '/sandboxes/new' })
+            void navigate({ to: '/runs/new' })
           }}
         >
           {t('list.create')}
