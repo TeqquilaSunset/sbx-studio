@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 
 // Сеть: правила песочницы, журнал отсечённых, фильтр шума и политика
 // (T-2.6, FR-NET-04…07, FR-NET-10) на настоящем ядре в демо-режиме.
-// Записи policy-log.json и policy-ls.json — источник данных.
+// Записи policy-log.json и policy-ls.json — источник данных. Правила с
+// 21.12.2026 (T-3.10.9) открываются из карточки песочницы (вкладка «Сеть»):
+// inspect сборщика китов — синтетическая запись inspect-sbx-kit-builder.json.
 
 import { lang, skipWithoutCore } from './helpers'
 
@@ -16,7 +18,10 @@ const strings =
         policyDenyAll: 'deny by default',
         rulesTitle: 'Sandbox rules',
         sandboxLabel: 'Sandbox',
-        resources: 'api.nuget.org:443',
+        openRules: 'Open the rules',
+        builderCard: 'Sandbox: sbx-kit-builder',
+        builderTable: 'Network rules of sandbox sbx-kit-builder',
+        anyResource: /\*\*/,
         immutable: /rule is immutable/i,
         addRule: 'Add rule',
         rulesDemoReadOnly:
@@ -37,7 +42,10 @@ const strings =
         policyDenyAll: 'запрет по умолчанию',
         rulesTitle: 'Правила песочницы',
         sandboxLabel: 'Песочница',
-        resources: 'api.nuget.org:443',
+        openRules: 'Открыть правила',
+        builderCard: 'Песочница: sbx-kit-builder',
+        builderTable: 'Правила сети песочницы sbx-kit-builder',
+        anyResource: /\*\*/,
         immutable: /Правило неизменяемо/,
         addRule: 'Добавить правило',
         rulesDemoReadOnly:
@@ -63,26 +71,38 @@ test('сеть: политика, правила песочницы, журна�
   await expect(page.getByText(strings.globalPolicy)).toBeVisible()
   await expect(page.getByText(strings.policyDenyAll)).toBeVisible()
 
-  // Правила песочницы: записи из policy-ls.json, неизменяемое правило кита
+  // Правила песочницы с 21.12.2026 (T-3.10.9) — в карточке песочницы: на
+  // «Сети» строка перехода открывает карточку сразу на вкладке «Сеть»
   const rulesSection = page.locator(
     'section[aria-labelledby="sandbox-rules-heading"]',
   )
   await expect(
     rulesSection.getByRole('heading', { name: strings.rulesTitle }),
   ).toBeVisible()
-  await expect(rulesSection.getByText(strings.resources).first()).toBeVisible()
-  await expect(rulesSection.getByText(strings.rulesDemoReadOnly)).toBeVisible()
+  const openRules = rulesSection.getByRole('button', {
+    name: strings.openRules,
+  })
+  await expect(openRules).toBeDisabled()
+  await rulesSection
+    .getByLabel(strings.sandboxLabel, { exact: true })
+    .selectOption('sbx-kit-builder')
+  await openRules.click()
+  await expect(page).toHaveURL(/\/sandboxes\/sbx-kit-builder\?tab=network$/)
   await expect(
-    rulesSection.getByRole('button', { name: strings.addRule }),
+    page.getByRole('heading', { name: strings.builderCard }),
+  ).toBeVisible()
+
+  // Записи из policy-ls.json: неизменяемое сетевое правило «**» сборщика китов
+  const rulesTable = page.getByRole('table', { name: strings.builderTable })
+  await expect(rulesTable.getByText(strings.anyResource)).toBeVisible()
+  await expect(rulesTable.getByText(strings.immutable)).toBeVisible()
+  await expect(page.getByText(strings.rulesDemoReadOnly)).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: strings.addRule }),
   ).toBeDisabled()
 
-  const sandboxSelect = rulesSection.getByLabel(strings.sandboxLabel, {
-    exact: true,
-  })
-  await sandboxSelect.selectOption('sbx-kit-builder')
-  await expect(rulesSection.getByText(strings.immutable)).toBeVisible()
-
-  // Журнал отсечённых: записи из policy-log.json, шум скрыт по умолчанию
+  // Назад на «Сеть»: журнал отсечённых — записи из policy-log.json, шум скрыт
+  await page.goBack()
   const logSection = page.locator(
     'section[aria-labelledby="blocked-log-heading"]',
   )

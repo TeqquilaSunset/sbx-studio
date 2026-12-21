@@ -1,7 +1,8 @@
-// Тесты экрана «Сеть» (SC-12/SC-13, T-2.6.7): состав разделов и показ
-// режима глобальной политики из GET /api/v1/network/policy.
+// Тесты экрана «Сеть» (SC-12/SC-13, T-2.6.7, T-3.10.9): состав разделов,
+// показ режима глобальной политики из GET /api/v1/network/policy и строка
+// перехода к правилам песочницы (сами правила — в карточке, вкладка «Сеть»).
 
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +11,11 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
-import type { SystemStatus } from '@/shared/api/contracts'
+import type {
+  SandboxInfo,
+  SandboxSummary,
+  SystemStatus,
+} from '@/shared/api/contracts'
 import type {
   EnvironmentHealth,
   HealthCheck,
@@ -50,6 +55,56 @@ function systemStatus(overrides: Partial<SystemStatus> = {}): SystemStatus {
     warning: null,
     devOrigin: null,
     ...overrides,
+  }
+}
+
+function sandboxSummary(name: string): SandboxSummary {
+  return {
+    name,
+    id: `${name}-id`,
+    agent: 'shell',
+    status: 'stopped',
+    lastUsedAt: '2026-12-14T10:00:00.000Z',
+    mounts: [],
+    workspaces: [],
+    createdAt: '2026-12-14T09:00:00.000Z',
+    detached: false,
+    cpus: null,
+    memory: null,
+    memoryMib: null,
+  }
+}
+
+function sandboxInfo(): SandboxInfo {
+  return {
+    id: '883df483',
+    createdAt: '2026-12-13T21:57:23+07:00',
+    name: 'dotnet10',
+    agent: 'shell',
+    kits: [],
+    state: 'stopped',
+    createdVersion: 'v0.56.0',
+    uptime: null,
+    image: 'sandbox-kit-assembled:f077195d569e4632',
+    imageDigest: 'sha256:0b8efc4b0495e63e',
+    cpus: 2,
+    memory: '2g',
+    workspace: '',
+    additionalWorkspaces: [],
+    network: 'dotnet10',
+    networkPolicy: { scope: 'sandbox' },
+    proxy: {},
+    detached: false,
+    mcpGateway: null,
+    mcpMode: 'dynamic',
+    mcpServers: [],
+    runtimeMounts: [],
+    sessions: 0,
+    daemonVersion: 'v0.56.0',
+    daemonUptime: null,
+    hostMounts: [],
+    workingDir: '',
+    effectiveWorkingDir: '',
   }
 }
 
@@ -126,6 +181,16 @@ describe('NetworkPage — глобальная политика (T-2.6.7)', () =
     ).toBeInTheDocument()
     expect(await screen.findByText('запрет по умолчанию')).toBeInTheDocument()
     expect(screen.getByText('Глобальная политика:')).toBeInTheDocument()
+
+    // Правил на «Сети» больше нет (T-3.10.9): строка перехода без песочниц —
+    // подпись «Песочниц нет», кнопка выключена
+    const rulesSection = screen.getByRole('region', {
+      name: 'Правила песочницы',
+    })
+    expect(
+      within(rulesSection).getByRole('button', { name: 'Открыть правила' }),
+    ).toBeDisabled()
+    await within(rulesSection).findByText('Песочниц нет')
   })
 
   it.each([
@@ -155,6 +220,43 @@ describe('NetworkPage — глобальная политика (T-2.6.7)', () =
         { timeout: 4_000 },
       ),
     ).toBeInTheDocument()
+  })
+})
+
+describe('NetworkPage — переход к правилам песочницы (T-3.10.9)', () => {
+  it('выбор песочницы и «Открыть правила» ведут в карточку на вкладке «Сеть»', async () => {
+    const user = userEvent.setup()
+    mockEmptyPage()
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+      sandboxSummary('dotnet10'),
+    ])
+    vi.spyOn(api, 'getSandbox').mockResolvedValue(sandboxInfo())
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
+    vi.spyOn(api, 'listSandboxRules').mockResolvedValue([])
+    const router = renderNetwork()
+
+    const rulesSection = await screen.findByRole('region', {
+      name: 'Правила песочницы',
+    })
+    const open = within(rulesSection).getByRole('button', {
+      name: 'Открыть правила',
+    })
+    // Пока песочница не выбрана, кнопка ведёт неизвестно куда — выключена
+    expect(open).toBeDisabled()
+
+    // Список песочниц прочитан — выбираем и открываем
+    await within(rulesSection).findByRole('option', { name: 'dotnet10' })
+    await user.selectOptions(
+      within(rulesSection).getByLabelText('Песочница'),
+      'dotnet10',
+    )
+    expect(open).toBeEnabled()
+    await user.click(open)
+
+    await vi.waitFor(() => {
+      expect(router.state.location.pathname).toBe('/sandboxes/dotnet10')
+      expect(router.state.location.search).toEqual({ tab: 'network' })
+    })
   })
 })
 
