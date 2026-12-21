@@ -24,8 +24,10 @@
     monospace
   );
 
+  /* Высота — ровно по окну: прокручивается только содержание, меню
+     и верхняя строка остаются на месте (6.3) */
   display: flex;
-  min-height: 100dvh;
+  height: 100dvh;
   background: var(--bg, #f4f4f6);
   color: var(--fg, #17171b);
 }
@@ -129,6 +131,7 @@
 }
 
 .sbx-topbar {
+  flex: none;
   height: 48px;
   display: flex;
   align-items: center;
@@ -138,10 +141,14 @@
   border-bottom: 1px solid var(--border-subtle, #e6e6e9);
 }
 
+/* Собственная прокрутка содержания: min-height: 0 разрешает колонке
+   сжиматься до высоты окна, scroll-padding держит отступ у якорей */
 .sbx-content {
   flex: 1;
+  min-height: 0;
   padding: 24px;
   overflow-y: auto;
+  scroll-padding-block: 24px;
 }
 
 .sbx-muted {

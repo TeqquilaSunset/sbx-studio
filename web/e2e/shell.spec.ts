@@ -69,3 +69,49 @@ test('палитра команд: Ctrl+K открывает, Esc закрыва
     page.getByRole('heading', { name: 'Запуски', level: 1 }),
   ).toBeVisible()
 })
+
+test('каркас: прокручивается только содержание, меню и верхняя строка на месте', async ({
+  page,
+}) => {
+  // Низкое окно: места не хватает ни содержанию, ни меню
+  await page.setViewportSize({ width: 1280, height: 480 })
+  await page.goto('/runs')
+  await expect(
+    page.getByRole('heading', { name: 'Запуски', level: 1 }),
+  ).toBeVisible()
+
+  const sidebar = page.getByRole('navigation', { name: 'sbx-studio' })
+  const topbar = page.locator('.sbx-topbar')
+  const main = page.locator('#sbx-main')
+  const sidebarBefore = await sidebar.boundingBox()
+  const topbarBefore = await topbar.boundingBox()
+
+  // Содержание длиннее окна
+  await main.evaluate((element) => {
+    const filler = document.createElement('div')
+    filler.style.height = '3000px'
+    element.appendChild(filler)
+    element.scrollTop = 1200
+  })
+
+  // Прокрутилась область содержания, окно осталось на месте
+  expect(await main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  expect(await sidebar.boundingBox()).toEqual(sidebarBefore)
+  expect(await topbar.boundingBox()).toEqual(topbarBefore)
+
+  // Меню при нехватке высоты прокручивается само
+  expect(
+    await sidebar.evaluate((element) => {
+      element.scrollTop = 80
+      return element.scrollTop
+    }),
+  ).toBeGreaterThan(0)
+
+  // Переход в другой раздел открывает его с начала
+  await sidebar.getByRole('link', { name: 'Обзор' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Обзор', level: 1 }),
+  ).toBeVisible()
+  await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBe(0)
+})

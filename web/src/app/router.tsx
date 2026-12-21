@@ -328,9 +328,15 @@ function buildRouteTree() {
   ])
 }
 
-/** Свой экземпляр маршрутизатора; тесты передают историю в памяти */
+/** Свой экземпляр маршрутизатора; тесты передают историю в памяти.
+ *  Прокручивается область содержания каркаса, а не окно (6.3), поэтому
+ *  при переходе маршрутизатор сбрасывает прокрутку и её — как раньше окно */
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree: buildRouteTree(), history })
+  return createRouter({
+    routeTree: buildRouteTree(),
+    history,
+    scrollToTopSelectors: [() => document.getElementById('sbx-main')],
+  })
 }
 
 export const router = createAppRouter()

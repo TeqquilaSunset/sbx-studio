@@ -139,7 +139,7 @@ function daemonNotRunning(): ApiError {
   })
 }
 
-function renderSection() {
+function renderSection(path = '/') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -151,14 +151,14 @@ function renderSection() {
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([indexRoute]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: [path] }),
   })
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return client
+  return router
 }
 
 afterEach(async () => {
@@ -167,6 +167,31 @@ afterEach(async () => {
 })
 
 describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
+  it('якорь #disk прокручивает блок в поле зрения — при входе и при повторном действии на месте', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getDiskUsage').mockResolvedValue(USAGE)
+    vi.spyOn(api, 'getCleanupPreview').mockResolvedValue(preview([]))
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation(() => {})
+    const router = renderSection('/#disk')
+
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    })
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      document.getElementById('disk-place'),
+    )
+
+    // Блок уже смонтирован: якорь ушёл и вернулся — прокрутка повторяется
+    await router.navigate({ to: '/', hash: 'another' })
+    scrollIntoView.mockClear()
+    await router.navigate({ to: '/', hash: 'disk' })
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    })
+  })
+
   it('показывает сводки, том и «неизвестно» вместо null', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
     vi.spyOn(api, 'getDiskUsage').mockResolvedValue(USAGE)
