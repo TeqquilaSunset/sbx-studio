@@ -36,6 +36,31 @@ const ENV_STRINGS = {
   },
 } as const
 
+// Вкладка «Шаблон и тар» (T-3.10.10, FR-IMG-09): состояние шаблона и тара
+// сохранённого образа; в демо-режиме меняющие действия скрыты с пояснением
+const LIFECYCLE_STRINGS = {
+  ru: {
+    tab: 'Шаблон и тар',
+    templateAbsent: 'Шаблона в хранилище sbx нет',
+    tarAbsent: 'Тара нет',
+    demoHint: /Демо-режим: удаление шаблона и действия с таром/,
+    deleteTemplate: 'Удалить шаблон',
+    exportTar: 'Экспортировать в тар…',
+    copyTar: 'Копировать в папку…',
+    publishTar: 'Опубликовать на GitHub…',
+  },
+  en: {
+    tab: 'Template and tar',
+    templateAbsent: 'No template in the sbx store',
+    tarAbsent: 'No tarball',
+    demoHint: /Demo mode: template removal and tarball actions/,
+    deleteTemplate: 'Delete template',
+    exportTar: 'Export to tarball…',
+    copyTar: 'Copy to folder…',
+    publishTar: 'Publish to GitHub…',
+  },
+} as const
+
 async function openImage(
   page: import('@playwright/test').Page,
   id: string,
@@ -86,6 +111,22 @@ test('вкладка «Переменные»: вставка KEY=VALUE сохр
   // После сохранения таблица построена из сохранённого документа
   await expect(page.getByLabel(s.nameRow(1))).toHaveValue('E2E_FLAG')
   await expect(page.getByLabel(s.valueRow(1))).toHaveValue('one=two')
+})
+
+test('вкладка «Шаблон и тар»: состояние без шаблона и тара, демо-действия скрыты', async ({
+  page,
+}) => {
+  const s = LIFECYCLE_STRINGS[lang()]
+  await openImage(page, demo.shell)
+  await page.getByRole('tab', { name: s.tab }).click()
+
+  // В демо-библиотеке у образов нет ни шаблона, ни тара
+  await expect(page.getByText(s.templateAbsent)).toBeVisible()
+  await expect(page.getByText(s.tarAbsent)).toBeVisible()
+  await expect(page.getByText(s.demoHint)).toBeVisible()
+  for (const name of [s.deleteTemplate, s.exportTar, s.copyTar, s.publishTar]) {
+    await expect(page.getByRole('button', { name })).toHaveCount(0)
+  }
 })
 
 test('«Проверить»: исправный образ проходит, сломанный показывает ошибки', async ({
