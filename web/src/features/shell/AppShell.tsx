@@ -20,7 +20,7 @@ import {
   SIMPLE_MODE_ACTIONS,
   hiddenInSimpleMode,
   navItemsForMode,
-  useSimpleInterface,
+  useInterfaceMode,
 } from './interface-mode'
 import {
   ConnectionLostBanner,
@@ -56,9 +56,13 @@ export function AppShell() {
   const onboarding = useOnboarding(authorized === true)
   const firstLaunchHandledRef = useRef(false)
   // Упрощённый режим (FR-APP-08): скрытый раздел по прямому адресу открывает
-  // пояснение вместо экрана
-  const simple = useSimpleInterface()
-  const sectionHidden = simple && hiddenInSimpleMode(location.pathname)
+  // пояснение вместо экрана. Пока настройки читаются, режим неизвестен —
+  // экран по скрытому адресу не монтируем, чтобы он не мелькнул
+  const mode = useInterfaceMode()
+  const simple = mode === 'simple'
+  const hiddenAddress = hiddenInSimpleMode(location.pathname)
+  const sectionHidden = simple && hiddenAddress
+  const sectionPending = mode === 'unknown' && hiddenAddress
 
   // Первый запуск (FR-ONB-01): если мастер не начат и не завершён —
   // один раз перенаправляем на /onboarding. На самом мастере не срабатывает,
@@ -294,6 +298,8 @@ export function AppShell() {
             />
           ) : sectionHidden ? (
             <SimpleModeNotice />
+          ) : sectionPending ? (
+            <LoadingState label={t('states.loading')} />
           ) : (
             <Outlet />
           )}

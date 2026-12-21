@@ -16,6 +16,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
+import type { Settings } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderShell(path = '/') {
@@ -235,6 +236,31 @@ describe('AppShell (каркас)', () => {
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith({ simpleInterface: false }),
     )
+  })
+
+  it('упрощённый режим: пока настройки читаются, скрытый экран не мелькает', async () => {
+    const base = await api.getSettings()
+    let resolveSettings: ((value: Settings) => void) | undefined
+    vi.spyOn(api, 'getSettings').mockImplementation(
+      () =>
+        new Promise<Settings>((resolve) => {
+          resolveSettings = resolve
+        }),
+    )
+    renderShell('/images')
+    await screen.findByRole('navigation')
+
+    // Ни сам раздел, ни пояснение — экран по скрытому адресу не монтируется
+    expect(
+      screen.queryByRole('heading', { name: 'Образы', level: 1 }),
+    ).toBeNull()
+    expect(screen.queryByTestId('simple-mode-notice')).toBeNull()
+
+    resolveSettings?.({ ...base, simpleInterface: true })
+    expect(await screen.findByTestId('simple-mode-notice')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Образы', level: 1 }),
+    ).toBeNull()
   })
 
   it('упрощённый режим: в палитре команд нет скрытых разделов и их действий', async () => {

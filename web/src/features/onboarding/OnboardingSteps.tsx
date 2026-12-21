@@ -18,6 +18,7 @@ import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { issueText } from '@/features/network/issue-text'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { LoginTerminal } from '@/features/login/LoginTerminal'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import {
   imageListInfoKey,
   loadImageListInfo,
@@ -774,6 +775,10 @@ export function ProfileStep({
   })
   const options = images.data ?? []
   const selected = selectedId || options[0]?.id || ''
+  // Без образов библиотеки: в полном интерфейсе их создают в «Образах», в
+  // упрощённом этот раздел скрыт (FR-APP-08) — импорт выпуска из хранилища
+  const simple = useSimpleInterface()
+  const noImagesText = t(simple ? 'profile.noImagesSimple' : 'profile.noImages')
   const noImages =
     data.images === 0 || (!images.isPending && options.length === 0)
 
@@ -797,7 +802,7 @@ export function ProfileStep({
       </p>
       <Field
         label={t('profile.imagesLabel')}
-        hint={noImages ? t('profile.noImages') : t('profile.imagesHint')}
+        hint={noImages ? noImagesText : t('profile.imagesHint')}
         className="max-w-xl"
       >
         <Select
@@ -806,7 +811,7 @@ export function ProfileStep({
           onChange={(event) => setSelectedId(event.target.value)}
         >
           {options.length === 0 ? (
-            <option value="">{t('profile.noImages')}</option>
+            <option value="">{noImagesText}</option>
           ) : null}
           {options.map((image) => (
             <option key={image.id} value={image.id}>

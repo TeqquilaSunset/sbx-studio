@@ -431,4 +431,28 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
       expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled(),
     )
   })
+
+  it('без образов библиотеки подсказка ведёт в «Образы» — создать образ', async () => {
+    vi.spyOn(api, 'listImages').mockResolvedValue([])
+    renderAt('/runs/new')
+
+    const link = await screen.findByRole('link', { name: 'Создать образ' })
+    expect(link).toHaveAttribute('href', '/images')
+    expect(screen.getByText('В библиотеке нет образов.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Образ')).toBeDisabled()
+  })
+
+  it('без образов в упрощённом режиме подсказка ведёт в хранилища: раздел «Образы» скрыт', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    vi.spyOn(api, 'listImages').mockResolvedValue([])
+    renderAt('/runs/new')
+
+    const link = await screen.findByRole('link', { name: 'Открыть хранилища' })
+    expect(link).toHaveAttribute('href', '/distribution/stores')
+    expect(screen.queryByRole('link', { name: 'Создать образ' })).toBeNull()
+    expect(screen.queryByText(/разделе «Образы»/)).toBeNull()
+  })
 })

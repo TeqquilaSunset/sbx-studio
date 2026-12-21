@@ -148,7 +148,10 @@
       "hint": "Library image the sandbox is created from.",
       "placeholder": "Choose an image",
       "required": "Choose an image",
-      "empty": "The library has no images — create an image in the Images section",
+      "empty": "The library has no images.",
+      "emptySimple": "The library has no images — importing a release from a store creates an image entry.",
+      "createImage": "Create an image",
+      "openStores": "Open stores",
       "option": "{{title}} ({{id}})"
     },
     "imageVersion": {
@@ -261,7 +264,6 @@
       "portHintWithPort": "Empty means the image port ({{port}}).",
       "portPlaceholder": "From image",
       "portInvalid": "Port must be an integer from 1 to 65535",
-      "portBusy": "Port {{port}} on this machine is already in use by sandbox “{{sandbox}}”",
       "credentialLabel": "Password storage",
       "credentialHint": "Where to keep the agent server password.",
       "credential": {

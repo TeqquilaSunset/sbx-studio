@@ -91,8 +91,21 @@ export function navItemsForMode(
   return result
 }
 
+/** Режим интерфейса по настройкам ядра; `unknown` — настройки ещё читаются */
+export type InterfaceMode = 'simple' | 'full' | 'unknown'
+
+/** Режим интерфейса. Пока настройки читаются, режим неизвестен: экран,
+ *  скрытый в упрощённом режиме, не монтируют и не подменяют пояснением —
+ *  иначе он мелькнёт. Настройки недоступны (ошибка запроса) — полный */
+export function useInterfaceMode(): InterfaceMode {
+  const settings = useSettings()
+  if (settings.data !== undefined) {
+    return settings.data.simpleInterface === true ? 'simple' : 'full'
+  }
+  return settings.isError ? 'full' : 'unknown'
+}
+
 /** true — включён упрощённый режим интерфейса */
 export function useSimpleInterface(): boolean {
-  const settings = useSettings()
-  return settings.data?.simpleInterface === true
+  return useInterfaceMode() === 'simple'
 }

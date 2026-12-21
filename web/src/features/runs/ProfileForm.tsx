@@ -23,6 +23,7 @@ import type {
 import { useLibraries } from '@/shared/api/queries'
 import { normalizeImageDocument } from '@/features/images/model'
 import { FolderPicker } from '@/features/onboarding/FolderPicker'
+import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { ErrorCard, LoadingState } from '@/features/shell/states'
 import {
   folderWarnings,
@@ -90,6 +91,7 @@ export function ProfileForm({
 }: ProfileFormProps) {
   const { t } = useTranslation('runs')
   const navigate = useNavigate()
+  const simple = useSimpleInterface()
   const editing = profileId !== undefined && initial !== undefined
   const libraries = useLibraries()
   const providers = useProviders()
@@ -212,10 +214,23 @@ export function ProfileForm({
         : undefined
   const imageError =
     form.image.trim() === '' ? t('form.image.required') : undefined
+  // Образов в библиотеке нет: в полном интерфейсе образ создают в «Образах»,
+  // в упрощённом этот раздел скрыт (FR-APP-08) — остаётся импорт выпуска
+  // из хранилища; ссылка ведёт туда, где образ появится
   const imageHint =
-    images.data !== undefined && imageOptions.length === 0
-      ? t('form.image.empty')
-      : t('form.image.hint')
+    images.data !== undefined && imageOptions.length === 0 ? (
+      <>
+        {t(simple ? 'form.image.emptySimple' : 'form.image.empty')}{' '}
+        <Link
+          to={simple ? '/distribution/stores' : '/images'}
+          className="underline underline-offset-2"
+        >
+          {t(simple ? 'form.image.openStores' : 'form.image.createImage')}
+        </Link>
+      </>
+    ) : (
+      t('form.image.hint')
+    )
 
   const imageVersionHint = imageDocument.data?.version
     ? t('form.imageVersion.hintWithVersion', {

@@ -192,6 +192,12 @@ function renderPage(storeId = 'corp-nexus') {
       }),
       createRoute({
         getParentRoute: () => rootRoute,
+        path: '/runs/new',
+        validateSearch: (search: Record<string, unknown>) => search,
+        component: () => null,
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
         path: '/operations/$id',
         component: () => null,
       }),
@@ -526,5 +532,45 @@ describe('StoreCatalogPage — импорт', () => {
     await waitFor(() => {
       expect(catalogSpy.mock.calls.length).toBeGreaterThanOrEqual(2)
     })
+  })
+
+  it('в упрощённом режиме после импорта ведёт к профилю запуска — раздел «Образы» скрыт', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'catalog').mockResolvedValue(catalog())
+    const succeeded = operation('op-fetch-simple', 'succeeded', {
+      steps: [step('download', 'succeeded'), step('verify', 'succeeded')],
+      cancellable: false,
+    })
+    vi.spyOn(api, 'fetchFromStore').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    renderPage()
+
+    await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
+    await user.click(
+      within(row('dotnet10:0.9.0')).getByRole('button', {
+        name: 'Импортировать',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импортировать выпуск dotnet10 0.9.0?',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Импортировать' }),
+    )
+
+    const panel = await screen.findByTestId('catalog-operation-status')
+    const link = await within(panel).findByRole('link', {
+      name: 'Создать профиль запуска',
+    })
+    expect(link).toHaveAttribute('href', '/runs/new?image=dotnet10')
+    expect(
+      within(panel).queryByRole('link', { name: 'Открыть образ' }),
+    ).toBeNull()
   })
 })
