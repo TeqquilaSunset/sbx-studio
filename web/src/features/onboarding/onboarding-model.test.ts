@@ -227,7 +227,11 @@ describe('итог шага в перечне — по результату (FR-
     expect(current(step('login', 'done', 'unknown'))).toBe('done')
     // Факт отстаёт (телеметрия вступает после перезапуска демона) — по статусу
     expect(current(step('telemetry', 'done', { disabled: false }))).toBe('done')
-    // Открытый обязательный шаг не бывает красным, даже если пропущен
+    // Сделанный раньше шаг, открытый снова, судится по факту: авторизация
+    // слетела — красный; необязательный шаг — серый
+    expect(current(step('login', 'done', 'not_authenticated'))).toBe('failed')
+    expect(current(step('ssh', 'done', { configured: false }))).toBe('skipped')
+    // Шаг, который только пропустили, открытым остаётся нейтральным
     expect(current(step('policy', 'skipped', 'allow-all'))).toBe('current')
     // Последний шаг после пропуска остаётся открытым — серый и на месте
     expect(

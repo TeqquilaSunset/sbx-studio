@@ -254,7 +254,10 @@ export type StepOutcome = 'current' | 'done' | 'skipped' | 'failed' | 'pending'
  * Когда состояние неизвестно, остаётся сохранённый статус.
  * Открытый шаг («текущий») зеленеет сразу, как условие выполнено или действие
  * на нём завершено; пропущенный необязательный шаг серый и на месте (последний
- * шаг после пропуска остаётся открытым). Красным бывает только пройденный шаг.
+ * шаг после пропуска остаётся открытым). Красным бывает пройденный шаг —
+ * в том числе сделанный раньше и открытый снова, если условие к этому моменту
+ * не выполнено; шаг, который ещё не проходили, открытым бывает только
+ * нейтральным. Исключение — телеметрия: её факт отстаёт от статуса.
  */
 export function stepOutcomeOf(
   step: OnboardingStepView,
@@ -262,10 +265,15 @@ export function stepOutcomeOf(
 ): StepOutcome {
   const live = stepLiveState(step, options.sbxFound)
   if (live === 'fulfilled') return 'done'
-  // На открытом шаге факт может отставать (телеметрия вступает после
-  // перезапуска демона) — верим статусу; пройденный шаг судится по факту
   if (options.current) {
-    if (step.status === 'done') return 'done'
+    if (step.status === 'done') {
+      // Сделанный раньше шаг, открытый снова: авторизация слетела — красный.
+      // Телеметрия вступает после перезапуска демона — верим статусу
+      if (live === 'unfulfilled' && step.id !== 'telemetry') {
+        return isRequiredStep(step.id) ? 'failed' : 'skipped'
+      }
+      return 'done'
+    }
     return step.status === 'skipped' && !isRequiredStep(step.id)
       ? 'skipped'
       : 'current'

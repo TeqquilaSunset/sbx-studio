@@ -218,6 +218,27 @@ describe('OnboardingWizard: ход мастера', () => {
     expect(stepButton('key')).toHaveTextContent('пропущен')
   })
 
+  it('сделанный раньше шаг, открытый снова, судится по факту: вход слетел — красный', async () => {
+    const user = userEvent.setup()
+    let view = withStepData(await currentView(), 'login', 'not_authenticated')
+    view = {
+      ...view,
+      steps: view.steps.map((step) =>
+        step.id === 'login' ? { ...step, status: 'done' } : step,
+      ),
+    }
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(view)
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    // Шаг был выполнен, но авторизация слетела: закрытый шаг красный…
+    expect(stepButton('login')).toHaveAttribute('data-status', 'failed')
+    // …и открытым он не зеленеет назло факту
+    await user.click(stepButton('login'))
+    expect(stepButton('login')).toHaveAttribute('data-status', 'failed')
+    expect(stepButton('login')).toHaveTextContent('не выполнен')
+  })
+
   it('кнопки шага — слева, в порядке «Далее», «Пропустить шаг», «Завершить»; «Далее» — основная', async () => {
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -794,5 +815,60 @@ describe('шаг первого профиля запуска', () => {
       expect(stepButton('profile')).toHaveAttribute('data-status', 'skipped'),
     )
     expect(stepButton('profile')).toHaveTextContent('пропущен')
+  })
+
+  it('без образов — «Открыть хранилища» ведёт в хранилища, подсказка называет оба пути', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'profile', { profiles: 0, images: 0 }),
+    )
+    const router = renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('profile'))
+
+    // Текст стоит и в подсказке, и в выключенном списке образов
+    expect(
+      (
+        await screen.findAllByText(
+          'В библиотеке нет образов — создайте образ в разделе «Образы» или импортируйте выпуск из хранилища',
+        )
+      ).length,
+    ).toBeGreaterThan(0)
+    const stores = screen.getByRole('button', { name: 'Открыть хранилища' })
+    expect(
+      screen.getByRole('button', { name: 'Создать профиль' }),
+    ).toBeDisabled()
+    await user.click(stores)
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/distribution/stores'),
+    )
+  })
+
+  it('без образов в упрощённом режиме подсказка не посылает в скрытые «Образы»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'profile', { profiles: 0, images: 0 }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('profile'))
+
+    expect(
+      (
+        await screen.findAllByText(
+          'В библиотеке нет образов — импорт выпуска из хранилища создаёт запись образа',
+        )
+      ).length,
+    ).toBeGreaterThan(0)
+    expect(screen.queryByText(/разделе «Образы»/)).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Открыть хранилища' }),
+    ).toBeInTheDocument()
   })
 })
