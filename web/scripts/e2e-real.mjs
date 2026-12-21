@@ -13,7 +13,9 @@
 // настройки одного прохода не влияют на другой). Переменные:
 //   SBX_E2E_REAL_PORT   — порт ядра (по умолчанию 5190);
 //   E2E_LANG            — один проход вместо обоих (ru | en);
-//   SBX_E2E_SKIP_BUILD  — 1: не пересобирать интерфейс (уже собран).
+//   SBX_E2E_SKIP_BUILD  — 1: не пересобирать интерфейс (уже собран);
+//   SBX_E2E_REAL_GREP   — выполнить только сценарии по фильтру (playwright
+//                         --grep), на время правки; конвейер идёт без него.
 //
 // Запуск из web/: `pnpm e2e:real`.
 
@@ -281,9 +283,18 @@ async function runLanguage(language) {
   }
 
   try {
+    // Фильтр сценариев — только на время правки; конвейер идёт без него
+    const grep = process.env.SBX_E2E_REAL_GREP
     const playwright = run(
       'pnpm',
-      ['exec', 'playwright', 'test', '--config', 'playwright.real.config.ts'],
+      [
+        'exec',
+        'playwright',
+        'test',
+        '--config',
+        'playwright.real.config.ts',
+        ...(grep ? ['--grep', grep] : []),
+      ],
       { cwd: webDir, env: testEnv },
     )
     if (playwright.status !== 0 || playwright.error !== undefined) {
