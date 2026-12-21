@@ -81,6 +81,7 @@
     "columnNote": "Note",
     "systemProtected": "system — protected",
     "protected": "cannot be selected",
+    "nothingRemovable": "Nothing to clean up: every stopped sandbox is a system sandbox and is protected.",
     "selected": "Selected: {{count}}",
     "confirmButton": "Clean up",
     "confirmTitle": "Clean up stopped sandboxes ({{count}})?",

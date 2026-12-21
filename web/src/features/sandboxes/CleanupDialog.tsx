@@ -149,19 +149,26 @@ export function CleanupDialog({
           ) : null}
           {preview.isSuccess && items.length > 0 ? (
             <>
-              <Checkbox
-                label={t('cleanup.selectAll')}
-                inputProps={{
-                  checked: allSelected,
-                  disabled: removable.length === 0,
-                  onChange: (event) =>
-                    setSelected(
-                      event.target.checked
-                        ? removable.map((item) => item.name)
-                        : [],
-                    ),
-                }}
-              />
+              {/* Выбирать нечего: все остановленные — системные. Прежде здесь
+                  стоял молча выключенный флажок — выглядело как «не нажимается» */}
+              {removable.length === 0 ? (
+                <p role="status" className="m-0 text-md text-fg">
+                  {t('cleanup.nothingRemovable')}
+                </p>
+              ) : (
+                <Checkbox
+                  label={t('cleanup.selectAll')}
+                  inputProps={{
+                    checked: allSelected,
+                    onChange: (event) =>
+                      setSelected(
+                        event.target.checked
+                          ? removable.map((item) => item.name)
+                          : [],
+                      ),
+                  }}
+                />
+              )}
               <div className="overflow-x-auto">
                 <Table dense aria-label={t('cleanup.tableLabel')}>
                   <TableHeader>
@@ -189,46 +196,72 @@ export function CleanupDialog({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {items.map((item) => (
-                      <TableRow key={item.name} data-cleanup-name={item.name}>
-                        <TableCell>
-                          <Checkbox
-                            label={
-                              <span className="sr-only">
-                                {t('cleanup.select', { name: item.name })}
-                              </span>
+                    {items.map((item) => {
+                      const checked = selected.includes(item.name)
+                      return (
+                        <TableRow
+                          key={item.name}
+                          data-cleanup-name={item.name}
+                          selected={checked}
+                          // Доступная строка переключается кликом по любому месту:
+                          // сам флажок мал (16 px). Клик по флажку и его подписи
+                          // уже переключил — иначе получится двойное переключение
+                          onClick={(event) => {
+                            if (!item.removable) return
+                            if (
+                              (event.target as HTMLElement).closest(
+                                'label, input, button, a',
+                              ) !== null
+                            ) {
+                              return
                             }
-                            inputProps={{
-                              checked: selected.includes(item.name),
-                              disabled: !item.removable,
-                              onChange: (event) =>
-                                toggle(item.name, event.target.checked),
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell className="sbx-mono">{item.name}</TableCell>
-                        <TableCell className="sbx-mono">
-                          {item.agent || '—'}
-                        </TableCell>
-                        <TableCell>{statusLabel(item, t)}</TableCell>
-                        <TableCell className="sbx-mono break-all">
-                          {item.image || '—'}
-                        </TableCell>
-                        <TableCell>
-                          {item.system ? (
-                            <StatusBadge tone="neutral" variant="pill">
-                              {t('cleanup.systemProtected')}
-                            </StatusBadge>
-                          ) : !item.removable ? (
-                            <span className="sbx-muted text-sm">
-                              {item.reason
-                                ? messageText(i18n, item.reason)
-                                : t('cleanup.protected')}
-                            </span>
-                          ) : null}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                            toggle(item.name, !checked)
+                          }}
+                          className={
+                            item.removable ? 'cursor-pointer' : undefined
+                          }
+                        >
+                          <TableCell>
+                            <Checkbox
+                              label={
+                                <span className="sr-only">
+                                  {t('cleanup.select', { name: item.name })}
+                                </span>
+                              }
+                              inputProps={{
+                                checked,
+                                disabled: !item.removable,
+                                onChange: (event) =>
+                                  toggle(item.name, event.target.checked),
+                              }}
+                            />
+                          </TableCell>
+                          <TableCell className="sbx-mono">
+                            {item.name}
+                          </TableCell>
+                          <TableCell className="sbx-mono">
+                            {item.agent || '—'}
+                          </TableCell>
+                          <TableCell>{statusLabel(item, t)}</TableCell>
+                          <TableCell className="sbx-mono break-all">
+                            {item.image || '—'}
+                          </TableCell>
+                          <TableCell>
+                            {item.system ? (
+                              <StatusBadge tone="neutral" variant="pill">
+                                {t('cleanup.systemProtected')}
+                              </StatusBadge>
+                            ) : !item.removable ? (
+                              <span className="sbx-muted text-sm">
+                                {item.reason
+                                  ? messageText(i18n, item.reason)
+                                  : t('cleanup.protected')}
+                              </span>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
               </div>

@@ -138,6 +138,72 @@ describe('CleanupDialog (T-3.9.10)', () => {
     expect(screen.getByRole('button', { name: 'Очистить' })).toBeDisabled()
   })
 
+  it('«Выбрать все доступные» выбирает доступных; строка переключается кликом по любому месту', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'cleanupPreview').mockResolvedValue(PREVIEW)
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Очистка остановленных песочниц',
+    })
+    await within(dialog).findByText('dotnet10')
+    const removableCheckbox = within(dialog).getByRole('checkbox', {
+      name: 'Выбрать песочницу dotnet10',
+    })
+    const systemCheckbox = within(dialog).getByRole('checkbox', {
+      name: 'Выбрать песочницу sbx-kit-builder',
+    })
+
+    // «Выбрать все доступные» — системная остаётся невыбранной
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Выбрать все доступные' }),
+    )
+    expect(removableCheckbox).toBeChecked()
+    expect(systemCheckbox).not.toBeChecked()
+    expect(within(dialog).getByText('Выбрано: 1')).toBeInTheDocument()
+
+    // Клик по строке (не по флажку) снимает выбор — одно переключение
+    const row = within(dialog)
+      .getByText('dotnet10')
+      .closest('tr') as HTMLElement
+    await user.click(within(row).getByText('shell'))
+    expect(removableCheckbox).not.toBeChecked()
+    expect(within(dialog).getByText('Выбрано: 0')).toBeInTheDocument()
+
+    // Клик по флажку — тоже одно переключение
+    await user.click(removableCheckbox)
+    expect(removableCheckbox).toBeChecked()
+
+    // Строка системной песочницы кликом не выбирается
+    const systemRow = within(dialog)
+      .getAllByText('sbx-kit-builder')[0]
+      ?.closest('tr') as HTMLElement
+    await user.click(within(systemRow).getByText('системная — защищена'))
+    expect(systemCheckbox).not.toBeChecked()
+  })
+
+  it('только системные остановленные: пояснение вместо молча выключенного «Выбрать все доступные»', async () => {
+    vi.spyOn(api, 'cleanupPreview').mockResolvedValue({
+      items: [PREVIEW.items[1] as (typeof PREVIEW.items)[number]],
+    })
+    renderDialog()
+
+    expect(
+      await screen.findByText(
+        'Удалять нечего: все остановленные песочницы — системные, они защищены.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('checkbox', { name: 'Выбрать все доступные' }),
+    ).toBeNull()
+    expect(
+      screen.getByRole('checkbox', {
+        name: 'Выбрать песочницу sbx-kit-builder',
+      }),
+    ).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Очистить' })).toBeDisabled()
+  })
+
   it('ошибка sandbox.cleanup_failed показывается карточкой и оставляет предпросмотр', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'cleanupPreview').mockResolvedValue(PREVIEW)

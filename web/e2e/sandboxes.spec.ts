@@ -72,4 +72,53 @@ test.describe('Песочницы', () => {
 
     await expect(row).toHaveCount(0, { timeout: 10_000 })
   })
+
+  test('очистка остановленных: флажки нажимаются, «Выбрать все доступные» выбирает доступных', async ({
+    page,
+  }) => {
+    await page.goto('/sandboxes')
+    await page.getByRole('button', { name: 'Очистить остановленные…' }).click()
+    const dialog = page.getByRole('dialog', {
+      name: 'Очистка остановленных песочниц',
+    })
+    await expect(dialog).toBeVisible()
+
+    const dotnet = dialog.getByRole('checkbox', {
+      name: 'Выбрать песочницу dotnet10',
+    })
+    const system = dialog.getByRole('checkbox', {
+      name: 'Выбрать песочницу sbx-kit-builder',
+    })
+    const all = dialog.getByRole('checkbox', {
+      name: 'Выбрать все доступные',
+    })
+
+    // Системная песочница защищена — флажок выключен с пометкой
+    await expect(system).toBeDisabled()
+    await expect(dialog.getByText('системная — защищена')).toBeVisible()
+
+    // Клик по флажку мышью включается и выключается
+    await dotnet.click()
+    await expect(dotnet).toBeChecked()
+    await expect(dialog.getByText('Выбрано: 1')).toBeVisible()
+    await dotnet.click()
+    await expect(dotnet).not.toBeChecked()
+    await expect(dialog.getByText('Выбрано: 0')).toBeVisible()
+
+    // «Выбрать все доступные» — кликом по подписи
+    await dialog.getByText('Выбрать все доступные').click()
+    await expect(all).toBeChecked()
+    await expect(dotnet).toBeChecked()
+    await expect(system).not.toBeChecked()
+    await expect(dialog.getByText('Выбрано: 1')).toBeVisible()
+
+    const cleanup = dialog.getByRole('button', { name: 'Очистить' })
+    await expect(cleanup).toBeEnabled()
+    await cleanup.click()
+    await expect(
+      page.getByRole('dialog', {
+        name: 'Очистить остановленные песочницы (1)?',
+      }),
+    ).toBeVisible()
+  })
 })
