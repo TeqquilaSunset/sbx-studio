@@ -29,6 +29,9 @@ const TEXT = {
     copyId: 'e2e-copy',
     copyTitle: 'E2E копия',
     backToList: 'К списку',
+    lifecycleTab: 'Шаблон и тар',
+    templateAbsent: 'Шаблона в хранилище sbx нет',
+    tarAbsent: 'Тара нет',
   },
   en: {
     images: 'Images',
@@ -49,6 +52,9 @@ const TEXT = {
     copyId: 'e2e-copy',
     copyTitle: 'E2E copy',
     backToList: 'Back to list',
+    lifecycleTab: 'Template and tar',
+    templateAbsent: 'No template in the sbx store',
+    tarAbsent: 'No tarball',
   },
 } as const
 
@@ -112,6 +118,19 @@ test('состояние образа, правка исходника и диа
   await expect(
     page.getByRole('row', { name: new RegExp(text.copyId) }),
   ).toBeVisible()
+
+  // Копия открывается в редакторе: у неё нет ни шаблона, ни тара (T-3.10.10)
+  await page
+    .getByRole('row', { name: new RegExp(text.copyId) })
+    .getByRole('button', { name: text.open })
+    .click()
+  await expect(
+    page.getByText(`images/${text.copyId}.yaml`, { exact: true }),
+  ).toBeVisible()
+  await page.getByRole('tab', { name: text.lifecycleTab }).click()
+  await expect(page.getByText(text.templateAbsent)).toBeVisible()
+  await expect(page.getByText(text.tarAbsent)).toBeVisible()
+  await page.getByRole('button', { name: text.backToList }).click()
 
   // Удаление копии: ввод идентификатора и исчезновение строки
   await page

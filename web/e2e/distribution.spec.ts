@@ -1,5 +1,5 @@
 // Сквозные сценарии раздачи на режиме-заглушке (VITE_API_MODE=mock):
-// экран «Раздача» с шаблонами из записей демо и пустыми тарами; список
+// экран «Раздача» с импортом таров и шаблонами из записей демо; список
 // образов с новыми колонками, поиском и фильтром по шаблону.
 
 import { expect, test } from '@playwright/test'
@@ -7,28 +7,32 @@ import { expect, test } from '@playwright/test'
 test.use({ locale: 'ru-RU' })
 
 test.describe('Раздача', () => {
-  test('маршрут /distribution/tars открывает разделы таров и шаблонов', async ({
+  test('маршрут /distribution/tars открывает импорт таров и шаблоны', async ({
     page,
   }) => {
     await page.goto('/distribution/tars')
     await expect(
-      page.getByRole('heading', { name: 'Раздача', level: 1 }),
+      page.getByRole('heading', {
+        name: 'Импорт таров и шаблоны',
+        level: 1,
+      }),
     ).toBeVisible()
     await expect(page.getByText('Экран в разработке')).toHaveCount(0)
     await expect(
-      page.getByRole('heading', { name: 'Тары', level: 2 }),
+      page.getByRole('heading', { name: 'Импорт тара', level: 2 }),
     ).toBeVisible()
     await expect(
       page.getByRole('heading', { name: 'Шаблоны sbx', level: 2 }),
     ).toBeVisible()
 
-    await expect(page.getByText('Таров пока нет')).toBeVisible()
+    // Демо-режим: импорт недоступен с объяснением, таблицы таров нет
     await expect(
-      page.getByText(/Демо-режим: экспорт и импорт таров недоступны/),
+      page.getByText(/Демо-режим: импорт таров недоступен/),
     ).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Экспортировать тар' }),
+      page.getByRole('button', { name: 'Импортировать тар' }),
     ).toHaveCount(0)
+    await expect(page.getByText('Таров пока нет')).toHaveCount(0)
 
     const templates = page.getByRole('table', { name: 'Шаблоны sbx' })
     await expect(templates).toBeVisible()

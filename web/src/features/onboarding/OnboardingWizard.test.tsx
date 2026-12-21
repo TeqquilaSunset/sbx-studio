@@ -616,8 +616,9 @@ describe('шаг первого образа', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/distribution/tars'),
     )
+    // Экран раздачи после переработки (T-3.10.10) называется по импорту
     expect(
-      await screen.findByRole('heading', { name: 'Раздача' }),
+      await screen.findByRole('heading', { name: 'Импорт таров и шаблоны' }),
     ).toBeInTheDocument()
   })
 

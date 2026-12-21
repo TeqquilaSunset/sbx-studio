@@ -1,7 +1,8 @@
 // Тесты диалога публикации релиза на GitHub (T-3.5.2, FR-DST-05): статус
 // GitHub CLI (нет gh, нет входа), выбор нескольких таров, тег по умолчанию,
 // поля релиза, операция с прогрессом, карточка release.asset_mismatch и
-// перезапись существующего тега с вводом тега для подтверждения.
+// перезапись существующего тега с вводом тега для подтверждения. Точка
+// входа — вкладка «Шаблон и тар» карточки образа (T-3.10.10).
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -20,8 +21,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { api } from '@/shared/api'
 import type { Operation, SystemStatus, TarView } from '@/shared/api/contracts'
-
-import { TarsSection } from './TarsSection'
+import { LifecycleTab } from '@/features/images/LifecycleTab'
 
 const TAR_DOTNET = 'dotnet10-1.0.0.tar'
 const TAR_OPENCODE = 'opencode-0.1.0.tar'
@@ -86,19 +86,9 @@ function renderSection() {
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={client}>
-        <TarsSection />
+        <LifecycleTab imageId="dotnet10" />
       </QueryClientProvider>
     ),
-  })
-  const imagesRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/images',
-    component: () => null,
-  })
-  const imageBuildRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/images/$imageId/build',
-    component: () => null,
   })
   const operationRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -106,11 +96,7 @@ function renderSection() {
     component: () => null,
   })
   const router = createRouter({
-    routeTree: rootRoute.addChildren([
-      imagesRoute,
-      imageBuildRoute,
-      operationRoute,
-    ]),
+    routeTree: rootRoute.addChildren([operationRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   render(<RouterProvider router={router} />)
@@ -120,15 +106,8 @@ function renderSection() {
 async function openPublishDialog(
   user: ReturnType<typeof userEvent.setup>,
 ): Promise<HTMLElement> {
-  const row = await waitFor(() => {
-    const found = document.querySelector<HTMLElement>(
-      `[data-tar-name="${TAR_DOTNET}"]`,
-    )
-    if (!found) throw new Error('no tar row')
-    return found
-  })
   await user.click(
-    within(row).getByRole('button', { name: 'Опубликовать на GitHub…' }),
+    await screen.findByRole('button', { name: 'Опубликовать на GitHub…' }),
   )
   return screen.findByRole('dialog', {
     name: 'Публикация релиза на GitHub',
@@ -144,6 +123,7 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
   it('нет gh — пояснение с командой установки; нет входа — пояснение и повторная проверка', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
     vi.spyOn(api, 'listTars').mockResolvedValue([
       tar(TAR_DOTNET, 'dotnet10'),
       tar(TAR_OPENCODE, 'opencode'),
@@ -186,6 +166,7 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
   it('несколько таров, тег по умолчанию, поля релиза, операция с прогрессом', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
     vi.spyOn(api, 'listTars').mockResolvedValue([
       tar(TAR_DOTNET, 'dotnet10'),
       tar(TAR_OPENCODE, 'opencode'),
@@ -250,6 +231,7 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
   it('существующий тег: блок «Перезаписать релиз», ввод тега и повтор с replace', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
     vi.spyOn(api, 'listTars').mockResolvedValue([tar(TAR_DOTNET, 'dotnet10')])
     vi.spyOn(api, 'releaseStatus').mockResolvedValue({
       available: true,
@@ -344,6 +326,7 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
   it('ошибка release.asset_mismatch в операции — карточка с ресурсом', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
     vi.spyOn(api, 'listTars').mockResolvedValue([tar(TAR_DOTNET, 'dotnet10')])
     vi.spyOn(api, 'releaseStatus').mockResolvedValue({
       available: true,

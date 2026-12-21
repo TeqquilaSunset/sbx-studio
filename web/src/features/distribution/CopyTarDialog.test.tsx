@@ -1,7 +1,8 @@
-// Тесты диалога копирования тара в папку (T-3.5.1, FR-DST-04): действие в
-// таблице таров, выбор папки браузером каталогов, предупреждение для
-// синхронизируемой с облаком папки (текст по виду) и повтор с confirmed: true,
-// карточка прочих ошибок, строка операции с прогрессом по байтам.
+// Тесты диалога копирования тара в папку (T-3.5.1, FR-DST-04): действие
+// во вкладке «Шаблон и тар» карточки образа (T-3.10.10), выбор папки
+// браузером каталогов, предупреждение для синхронизируемой с облаком папки
+// (текст по виду) и повтор с confirmed: true, карточка прочих ошибок,
+// строка операции с прогрессом по байтам.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -20,8 +21,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
 import type { Operation, SystemStatus, TarView } from '@/shared/api/contracts'
-
-import { TarsSection } from './TarsSection'
+import { LifecycleTab } from '@/features/images/LifecycleTab'
 
 const TAR_NAME = 'dotnet10-1.0.0.tar'
 
@@ -104,19 +104,9 @@ function renderSection() {
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={client}>
-        <TarsSection />
+        <LifecycleTab imageId="dotnet10" />
       </QueryClientProvider>
     ),
-  })
-  const imagesRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/images',
-    component: () => null,
-  })
-  const imageBuildRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/images/$imageId/build',
-    component: () => null,
   })
   const operationRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -124,11 +114,7 @@ function renderSection() {
     component: () => null,
   })
   const router = createRouter({
-    routeTree: rootRoute.addChildren([
-      imagesRoute,
-      imageBuildRoute,
-      operationRoute,
-    ]),
+    routeTree: rootRoute.addChildren([operationRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   render(<RouterProvider router={router} />)
@@ -160,16 +146,11 @@ function mockBrowse() {
 }
 
 async function openCopyDialog(user: ReturnType<typeof userEvent.setup>) {
-  const row = await waitFor(() => {
-    const found = document.querySelector<HTMLElement>(
-      `[data-tar-name="${TAR_NAME}"]`,
-    )
-    if (!found) throw new Error('no tar row')
-    return found
+  // Действие тара живёт во вкладке «Шаблон и тар» карточки образа
+  const button = await screen.findByRole('button', {
+    name: 'Копировать в папку…',
   })
-  await user.click(
-    within(row).getByRole('button', { name: 'Копировать в папку…' }),
-  )
+  await user.click(button)
   return screen.findByRole('dialog', { name: 'Копирование тара в папку' })
 }
 
@@ -193,6 +174,7 @@ describe('Копирование тара в папку (T-3.5.1)', () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listTars').mockResolvedValue([TAR_FULL])
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
     mockBrowse()
     const copyOp = operation('op-copy')
     copyOp.progress = { done: 2048, total: 4096, unit: 'bytes', rate: 1024 }
@@ -262,6 +244,7 @@ describe('Копирование тара в папку (T-3.5.1)', () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listTars').mockResolvedValue([TAR_FULL])
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
     mockBrowse()
     const copyOp = operation('op-copy-slow')
     let finishCopy: ((op: Operation) => void) | null = null
@@ -319,6 +302,7 @@ describe('Копирование тара в папку (T-3.5.1)', () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listTars').mockResolvedValue([TAR_FULL])
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
     mockBrowse()
     vi.spyOn(api, 'copyTar').mockRejectedValue(
       new ApiError(

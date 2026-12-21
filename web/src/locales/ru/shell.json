@@ -17,7 +17,7 @@
     "skills": "Навыки",
     "volumes": "Тома",
     "distribution": "Раздача",
-    "distributionTars": "Тары",
+    "distributionTars": "Импорт таров",
     "dist-builds": "История сборок",
     "distributionStores": "Хранилища",
     "diagnostics": "Диагностика",

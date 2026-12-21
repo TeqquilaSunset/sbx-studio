@@ -53,6 +53,8 @@ export interface ExportDialogProps {
   onClose: () => void
   /** Операция подана: показать строку «Экспортирую …» со статусом */
   onStarted: (operation: Operation, imageId: string) => void
+  /** Образ, с которого открыт диалог: выбран заранее (карточка образа) */
+  initialImageId?: string | null
 }
 
 interface KitPublishResult {
@@ -89,7 +91,12 @@ function templateFor(
   return templates?.find((item) => item.images.includes(imageId)) ?? null
 }
 
-export function ExportDialog({ open, onClose, onStarted }: ExportDialogProps) {
+export function ExportDialog({
+  open,
+  onClose,
+  onStarted,
+  initialImageId = null,
+}: ExportDialogProps) {
   const { t, i18n } = useTranslation(['distribution', 'common'])
   const status = useSystemStatus()
   const demo = status.data?.demo === true
@@ -104,7 +111,7 @@ export function ExportDialog({ open, onClose, onStarted }: ExportDialogProps) {
   const zipKit = useZipKit()
   const publishKit = usePublishKit()
   const cancelOperation = useCancelOperation()
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(initialImageId)
   const [error, setError] = useState<ErrorBody | null>(null)
   const [zipResult, setZipResult] = useState<KitZipView | null>(null)
   const [zipError, setZipError] = useState<ErrorBody | null>(null)

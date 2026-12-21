@@ -17,7 +17,7 @@
     "skills": "Skills",
     "volumes": "Volumes",
     "distribution": "Distribution",
-    "distributionTars": "Tars",
+    "distributionTars": "Import tars",
     "dist-builds": "Build history",
     "distributionStores": "Stores",
     "diagnostics": "Diagnostics",
