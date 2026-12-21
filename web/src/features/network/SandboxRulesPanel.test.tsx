@@ -13,31 +13,9 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
-import type {
-  Operation,
-  RuleView,
-  SandboxSummary,
-  SystemStatus,
-} from '@/shared/api/contracts'
+import type { Operation, RuleView, SystemStatus } from '@/shared/api/contracts'
 
 import { SandboxRulesPanel } from './SandboxRulesPanel'
-
-function sandbox(name: string): SandboxSummary {
-  return {
-    name,
-    id: `${name}-id`,
-    agent: 'shell',
-    status: 'stopped',
-    lastUsedAt: '2026-12-14T10:00:00.000Z',
-    mounts: [],
-    workspaces: [],
-    createdAt: '2026-12-14T09:00:00.000Z',
-    detached: false,
-    cpus: null,
-    memory: null,
-    memoryMib: null,
-  }
-}
 
 function rule(overrides: Partial<RuleView> = {}): RuleView {
   return {
@@ -71,14 +49,14 @@ function operation(id = 'op-rule'): Operation {
   }
 }
 
-function renderPanel() {
+function renderPanel(sandbox = 'dotnet10') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={client}>
-        <SandboxRulesPanel />
+        <SandboxRulesPanel sandbox={sandbox} />
       </QueryClientProvider>
     ),
   })
@@ -90,10 +68,6 @@ function renderPanel() {
 }
 
 function mockBase(rules: RuleView[], options: { demo?: boolean } = {}) {
-  vi.spyOn(api, 'listSandboxes').mockResolvedValue([
-    sandbox('dotnet10'),
-    sandbox('sbx-kit-builder'),
-  ])
   vi.spyOn(api, 'systemStatus').mockResolvedValue({
     demo: options.demo ?? false,
   } as SystemStatus)
@@ -143,6 +117,12 @@ describe('SandboxRulesPanel — источники и изменяемость',
     ).toBeInTheDocument()
     // Удалить можно только изменяемые правила (два), у кита — замок
     expect(screen.getAllByRole('button', { name: 'Удалить' })).toHaveLength(2)
+    // Песочница зафиксирована (карточка): таблица подписана её именем,
+    // выбора песочницы внутри панели нет
+    expect(
+      screen.getByRole('table', { name: 'Правила сети песочницы dotnet10' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Песочница')).not.toBeInTheDocument()
   })
 })
 
@@ -272,7 +252,12 @@ describe('SandboxRulesPanel — форма', () => {
   })
 
   it('без sbx показывает объяснение и действие вместо ошибки 503', async () => {
-    vi.spyOn(api, 'listSandboxes').mockRejectedValue(
+    vi.spyOn(api, 'systemStatus').mockResolvedValue({
+      demo: false,
+      sbx: null,
+      warning: { code: 'sbx.not_found', params: {} },
+    } as SystemStatus)
+    vi.spyOn(api, 'listSandboxRules').mockRejectedValue(
       new ApiError(503, {
         code: 'system.no_sbx',
         params: {},
@@ -282,12 +267,6 @@ describe('SandboxRulesPanel — форма', () => {
         output: '',
       }),
     )
-    vi.spyOn(api, 'systemStatus').mockResolvedValue({
-      demo: false,
-      sbx: null,
-      warning: { code: 'sbx.not_found', params: {} },
-    } as SystemStatus)
-    vi.spyOn(api, 'listSandboxRules').mockResolvedValue([])
     vi.spyOn(api, 'getOperation').mockResolvedValue(operation())
     renderPanel()
 
