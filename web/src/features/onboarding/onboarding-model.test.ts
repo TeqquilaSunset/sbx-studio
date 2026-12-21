@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import type { OnboardingView } from '@/shared/api/contracts'
+import type { OnboardingStepView, OnboardingView } from '@/shared/api/contracts'
 import {
   createMockOnboardingApi,
   defaultMockOnboardingState,
@@ -12,13 +12,14 @@ import {
 import {
   canAdvance,
   initialStepId,
+  isRequiredStep,
   nextStepId,
   readKeyData,
   readProfileData,
   readSbxData,
   readSshData,
   readTelemetryData,
-  stepStatusOf,
+  stepOutcomeOf,
 } from './model'
 import {
   detectOs,
@@ -199,23 +200,141 @@ describe('порядок шагов и nextStep', () => {
       images: 3,
     })
     expect(readProfileData(null)).toEqual({ profiles: 0, images: 0 })
-    expect(
-      stepStatusOf({
-        id: 'profile',
-        status: 'pending',
-        data: { profiles: 1, images: 3 },
-      }),
-    ).toBe('done')
-    expect(
-      stepStatusOf({
-        id: 'profile',
-        status: 'pending',
-        data: { profiles: 0, images: 3 },
-      }),
-    ).toBe('pending')
     expect(readSshData({ configured: true })).toEqual({ configured: true })
     expect(readSshData({ configured: false })).toEqual({ configured: false })
     expect(readSshData(null)).toEqual({ configured: null })
+  })
+})
+
+describe('итог шага в перечне — по результату (FR-ONB-01)', () => {
+  const step = (
+    id: string,
+    status: OnboardingStepView['status'],
+    data: unknown,
+  ): OnboardingStepView => ({ id, status, data })
+  const outcome = (view: OnboardingStepView, passed = true, sbxFound = true) =>
+    stepOutcomeOf(view, { current: false, passed, sbxFound })
+
+  it('открытый шаг: условие выполнено — сразу зелёный, иначе «текущий»', () => {
+    const current = (view: OnboardingStepView) =>
+      stepOutcomeOf(view, { current: true, passed: false, sbxFound: true })
+    expect(current(step('login', 'pending', 'not_authenticated'))).toBe(
+      'current',
+    )
+    // Условие выполнено — зелёный, не дожидаясь перехода
+    expect(current(step('login', 'pending', 'authenticated'))).toBe('done')
+    // Действие на шаге выполнено, факт ещё не прочитан — по статусу
+    expect(current(step('login', 'done', 'unknown'))).toBe('done')
+    // Факт отстаёт (телеметрия вступает после перезапуска демона) — по статусу
+    expect(current(step('telemetry', 'done', { disabled: false }))).toBe('done')
+    // Открытый обязательный шаг не бывает красным, даже если пропущен
+    expect(current(step('policy', 'skipped', 'allow-all'))).toBe('current')
+    // Последний шаг после пропуска остаётся открытым — серый и на месте
+    expect(
+      current(step('profile', 'skipped', { profiles: 0, images: 3 })),
+    ).toBe('skipped')
+  })
+
+  it('зелёный: условие выполнено по живому факту — даже если шаг пропущен', () => {
+    expect(outcome(step('sbx', 'skipped', { found: true }))).toBe('done')
+    expect(outcome(step('login', 'skipped', 'authenticated'))).toBe('done')
+    expect(outcome(step('policy', 'pending', 'deny-all'))).toBe('done')
+    expect(outcome(step('telemetry', 'done', { disabled: true }))).toBe('done')
+    expect(
+      outcome(
+        step('library', 'pending', { connected: true, id: 'a', name: 'A' }),
+      ),
+    ).toBe('done')
+    expect(
+      outcome(step('profile', 'skipped', { profiles: 1, images: 3 })),
+    ).toBe('done')
+    expect(
+      outcome(
+        step('key', 'pending', {
+          providers: [{ name: 'a', title: 'A', keyPresent: true }],
+          total: 1,
+          withKey: 1,
+        }),
+      ),
+    ).toBe('done')
+  })
+
+  it('красный: обязательный шаг пройден, а условие не выполнено — красный важнее серого', () => {
+    // «Вход в Docker»: отмечен выполненным раньше, а авторизация слетела
+    expect(outcome(step('login', 'done', 'not_authenticated'))).toBe('failed')
+    expect(outcome(step('login', 'skipped', 'not_authenticated'))).toBe(
+      'failed',
+    )
+    expect(outcome(step('policy', 'skipped', 'allow-all'))).toBe('failed')
+    expect(outcome(step('telemetry', 'skipped', { disabled: false }))).toBe(
+      'failed',
+    )
+    expect(
+      outcome(
+        step('library', 'skipped', { connected: false, id: null, name: null }),
+      ),
+    ).toBe('failed')
+    expect(outcome(step('sbx', 'skipped', { found: false }), true, false)).toBe(
+      'failed',
+    )
+    // Установка: платформа гипервизора выключена или sbx нет
+    expect(outcome(step('install', 'done', false))).toBe('failed')
+    expect(outcome(step('install', 'done', true), true, false)).toBe('failed')
+    // Гипервизор доступен или состояние неизвестно — установка в порядке
+    expect(outcome(step('install', 'done', true))).toBe('done')
+    expect(outcome(step('install', 'done', null))).toBe('done')
+  })
+
+  it('серый: необязательный шаг пропущен или отложен', () => {
+    expect(outcome(step('ssh', 'skipped', { configured: false }))).toBe(
+      'skipped',
+    )
+    expect(outcome(step('image', 'skipped', { count: 3 }))).toBe('skipped')
+    expect(
+      outcome(
+        step('key', 'skipped', {
+          providers: [{ name: 'a', title: 'A', keyPresent: false }],
+          total: 1,
+          withKey: 0,
+        }),
+      ),
+    ).toBe('skipped')
+    expect(
+      outcome(step('profile', 'skipped', { profiles: 0, images: 3 })),
+    ).toBe('skipped')
+  })
+
+  it('состояние неизвестно — по сохранённому статусу; первый образ знает только статус', () => {
+    expect(outcome(step('login', 'done', 'unknown'))).toBe('done')
+    expect(outcome(step('telemetry', 'skipped', { disabled: null }))).toBe(
+      'skipped',
+    )
+    expect(outcome(step('telemetry', 'pending', { disabled: null }))).toBe(
+      'skipped',
+    )
+    expect(outcome(step('image', 'done', { count: 3 }))).toBe('done')
+    // Минули кликом по перечню, не откладывая
+    expect(outcome(step('image', 'pending', { count: 0 }))).toBe('skipped')
+  })
+
+  it('непройденный шаг с невыполненным условием — «впереди»', () => {
+    expect(outcome(step('login', 'pending', 'not_authenticated'), false)).toBe(
+      'pending',
+    )
+    expect(outcome(step('key', 'pending', null), false)).toBe('pending')
+    // Выполненное условие видно и впереди
+    expect(
+      outcome(step('profile', 'pending', { profiles: 1, images: 3 }), false),
+    ).toBe('done')
+  })
+
+  it('обязательные шаги — все, кроме SSH-доступа, первого образа, ключа и первого профиля', () => {
+    expect(ONBOARDING_STEP_IDS.filter((id) => !isRequiredStep(id))).toEqual([
+      'ssh',
+      'image',
+      'key',
+      'profile',
+    ])
   })
 })
 

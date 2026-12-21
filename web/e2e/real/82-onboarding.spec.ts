@@ -27,9 +27,10 @@ const STRINGS = {
       profile: 'Первый профиль запуска',
     },
     skip: 'Пропустить шаг',
+    next: 'Далее',
     finish: 'Завершить',
     overview: 'Обзор',
-    skipped: 'пропущен',
+    done: 'выполнен',
   },
   en: {
     title: 'First-run wizard',
@@ -47,9 +48,10 @@ const STRINGS = {
       profile: 'First launch profile',
     },
     skip: 'Skip step',
+    next: 'Next',
     finish: 'Finish',
     overview: 'Overview',
-    skipped: 'skipped',
+    done: 'done',
   },
 } as const
 
@@ -73,15 +75,14 @@ test('мастер первого запуска: шаги, пропуск, за
     'step',
   )
 
-  // «Пропустить шаг» отмечает шаг пропущенным и двигает вперёд
+  // «Пропустить шаг» двигает вперёд; цвет шага решает результат: sbx найден,
+  // поэтому пропущенный шаг показан выполненным, а не пропущенным
   await page.getByRole('button', { name: strings.skip }).click()
   await expect(nav.locator('[data-step-id="sbx"]')).toHaveAttribute(
     'data-status',
-    'skipped',
+    'done',
   )
-  await expect(nav.locator('[data-step-id="sbx"]')).toContainText(
-    strings.skipped,
-  )
+  await expect(nav.locator('[data-step-id="sbx"]')).toContainText(strings.done)
   await expect(nav.locator('[data-step-id="install"]')).toHaveAttribute(
     'aria-current',
     'step',
@@ -89,6 +90,25 @@ test('мастер первого запуска: шаги, пропуск, за
   await expect(
     page.getByRole('heading', { name: strings.steps.install }),
   ).toBeVisible()
+
+  // Кнопки шага сгруппированы слева, у текста шага: «Далее», «Пропустить
+  // шаг», «Завершить». Окно сценария — 1280 px: колонка шага начинается
+  // после перечня шагов и ограничена 680 px, ряд не доходит до правого края
+  const next = await page
+    .getByRole('button', { name: strings.next })
+    .boundingBox()
+  const skip = await page
+    .getByRole('button', { name: strings.skip })
+    .boundingBox()
+  const finish = await page
+    .getByRole('button', { name: strings.finish })
+    .boundingBox()
+  expect(next && skip && finish).not.toBeNull()
+  expect(next!.x).toBeGreaterThan(500)
+  expect(next!.x).toBeLessThan(600)
+  expect(skip!.x).toBeGreaterThan(next!.x)
+  expect(finish!.x).toBeGreaterThan(skip!.x)
+  expect(finish!.x + finish!.width).toBeLessThan(1000)
 
   // «Завершить» завершает мастер и возвращает на обзор
   await page.getByRole('button', { name: strings.finish }).click()

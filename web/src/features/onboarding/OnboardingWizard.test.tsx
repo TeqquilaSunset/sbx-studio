@@ -87,14 +87,18 @@ describe('OnboardingWizard: ход мастера', () => {
     const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
     expect(within(nav).getAllByRole('button')).toHaveLength(10)
     expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
-    expect(stepButton('sbx')).toHaveTextContent('текущий')
-    expect(stepButton('login')).toHaveTextContent('впереди')
+    // Цвет — по результату: sbx найден, шаг зеленеет сразу
+    expect(stepButton('sbx')).toHaveTextContent('выполнен')
+    // Шаг впереди с невыполненным условием — «впереди»
+    expect(stepButton('key')).toHaveTextContent('впереди')
 
     await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    // Пропущенный шаг с выполненным условием показан по результату: sbx
+    // найден — «выполнен», зелёный; сохранённый статус остаётся «пропущен»
     await waitFor(() =>
-      expect(stepButton('sbx')).toHaveAttribute('data-status', 'skipped'),
+      expect(stepButton('sbx')).toHaveAttribute('data-status', 'done'),
     )
-    expect(stepButton('sbx')).toHaveTextContent('пропущен')
+    expect(stepButton('sbx')).toHaveTextContent('выполнен')
     expect(stepButton('install')).toHaveAttribute('aria-current', 'step')
 
     await user.click(screen.getByRole('button', { name: 'Завершить' }))
@@ -138,6 +142,65 @@ describe('OnboardingWizard: ход мастера', () => {
       expect(router.state.location.pathname).toBe('/settings'),
     )
     expect(router.state.location.pathname).not.toBe('/onboarding')
+  })
+
+  it('перечень показывает результат: обязательный шаг без условия — красный, необязательный — серый', async () => {
+    const user = userEvent.setup()
+    let view = withStepData(await currentView(), 'login', 'not_authenticated')
+    view = withStepData(view, 'policy', 'allow-all')
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    vi.spyOn(api, 'setOnboardingStep').mockImplementation(
+      async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId ? { ...step, status } : step,
+          ),
+        }
+        return view
+      },
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    // «Вход в Docker» пропущен без авторизации: шаг обязателен — красный
+    await user.click(stepButton('login'))
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    await waitFor(() =>
+      expect(stepButton('login')).toHaveAttribute('data-status', 'failed'),
+    )
+    expect(stepButton('login')).toHaveTextContent('не выполнен')
+
+    // Шаг впереди с невыполненным условием — «впереди», а не красный
+    expect(stepButton('policy')).toHaveAttribute('data-status', 'pending')
+    expect(stepButton('policy')).toHaveTextContent('впереди')
+
+    // Необязательный «Ключ модели» пропущен — серый
+    await user.click(stepButton('key'))
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+    await waitFor(() =>
+      expect(stepButton('key')).toHaveAttribute('data-status', 'skipped'),
+    )
+    expect(stepButton('key')).toHaveTextContent('пропущен')
+  })
+
+  it('кнопки шага — слева, в порядке «Далее», «Пропустить шаг», «Завершить»; «Далее» — основная', async () => {
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    const next = screen.getByRole('button', { name: 'Далее' })
+    const row = next.parentElement as HTMLElement
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Далее', 'Пропустить шаг', 'Завершить'])
+    // Все три кнопки — в одном ряду, без отжатой вправо группы
+    expect(row.querySelector('.ml-auto')).toBeNull()
+    expect(next.className).toContain('bg-fg')
+    expect(
+      within(row).getByRole('button', { name: 'Завершить' }).className,
+    ).not.toContain('bg-fg')
   })
 })
 

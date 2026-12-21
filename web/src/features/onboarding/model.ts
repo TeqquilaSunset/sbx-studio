@@ -1,11 +1,8 @@
 // Логика шагов мастера: чтение живых фактов из ответа ядра, выбор текущего
-// шага и условие перехода «Далее» (FR-ONB-01, FR-ONB-10, SC-23).
+// шага, условие перехода «Далее» и итог шага в перечне по результату
+// (FR-ONB-01, FR-ONB-10, SC-23).
 
-import type {
-  OnboardingStepStatus,
-  OnboardingStepView,
-  OnboardingView,
-} from '@/shared/api/contracts'
+import type { OnboardingStepView, OnboardingView } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 
 export interface SbxStepData {
@@ -154,16 +151,131 @@ export function readProfileData(value: unknown): ProfileStepData {
   }
 }
 
+/** Живое состояние условия шага: выполнено, не выполнено или неизвестно */
+export type StepLiveState = 'fulfilled' | 'unfulfilled' | 'unknown'
+
 /**
- * Статус шага для показа: шаг первого профиля считается выполненным, когда
- * в библиотеке уже есть профиль запуска (живой факт), даже если в состоянии
- * мастера он ещё не отмечен.
+ * Условие шага по живому факту из ответа ядра — то же, что открывает «Далее».
+ * Установка сделана, когда sbx на месте, а платформа гипервизора не выключена;
+ * у первого образа факта нет: число образов библиотеки не говорит о сборке.
  */
-export function stepStatusOf(step: OnboardingStepView): OnboardingStepStatus {
-  if (step.id === 'profile' && readProfileData(step.data).profiles > 0) {
-    return 'done'
+export function stepLiveState(
+  step: OnboardingStepView,
+  sbxFound: boolean,
+): StepLiveState {
+  // Без факта состояние неизвестно; для установки факта и не нужно —
+  // она решается наличием sbx
+  const noData = step.data === null || step.data === undefined
+  if (noData && step.id !== 'install') return 'unknown'
+  switch (step.id) {
+    case 'sbx':
+      return readSbxData(step.data).found ? 'fulfilled' : 'unfulfilled'
+    case 'install':
+      return sbxFound && readVirtualizationData(step.data) !== false
+        ? 'fulfilled'
+        : 'unfulfilled'
+    case 'login': {
+      const auth = readAuthData(step.data)
+      return auth === 'authenticated'
+        ? 'fulfilled'
+        : auth === 'unknown'
+          ? 'unknown'
+          : 'unfulfilled'
+    }
+    case 'ssh': {
+      const { configured } = readSshData(step.data)
+      return configured === null
+        ? 'unknown'
+        : configured
+          ? 'fulfilled'
+          : 'unfulfilled'
+    }
+    case 'policy': {
+      const mode = readPolicyData(step.data)
+      return mode === 'unknown'
+        ? 'unknown'
+        : mode === 'deny-all'
+          ? 'fulfilled'
+          : 'unfulfilled'
+    }
+    case 'telemetry': {
+      const { disabled } = readTelemetryData(step.data)
+      return disabled === null
+        ? 'unknown'
+        : disabled
+          ? 'fulfilled'
+          : 'unfulfilled'
+    }
+    case 'library':
+      return readLibraryData(step.data).connected ? 'fulfilled' : 'unfulfilled'
+    case 'image':
+      return 'unknown'
+    case 'key': {
+      const data = readKeyData(step.data)
+      if (data.withKey > 0) return 'fulfilled'
+      // Без клиента sbx состояние каждого ключа неизвестно
+      return data.providers.some((provider) => provider.keyPresent !== null)
+        ? 'unfulfilled'
+        : 'unknown'
+    }
+    case 'profile':
+      return readProfileData(step.data).profiles > 0
+        ? 'fulfilled'
+        : 'unfulfilled'
+    default:
+      return 'unknown'
   }
-  return step.status
+}
+
+/** Необязательные шаги: пропуск — норма. Первый профиль можно пропустить
+ *  по тексту самого шага; первый образ — отложить */
+const OPTIONAL_STEPS: ReadonlySet<string> = new Set([
+  'ssh',
+  'image',
+  'key',
+  'profile',
+])
+
+/** Шаг обязателен: без его условия окружение не работает */
+export function isRequiredStep(stepId: string): boolean {
+  return !OPTIONAL_STEPS.has(stepId)
+}
+
+/** Итог шага в перечне мастера: зелёный — выполнен, серый — пропущен,
+ *  красный — обязательный шаг не выполнен, «впереди» — ещё не пройден,
+ *  «текущий» — открыт */
+export type StepOutcome = 'current' | 'done' | 'skipped' | 'failed' | 'pending'
+
+/**
+ * Итог шага по результату (FR-ONB-01): цвет решает живое состояние машины,
+ * а не сохранённый статус — после перезагрузки «Вход в Docker» сам станет
+ * красным, если авторизация слетела. Пройденным (`passed`) шаг считается,
+ * когда пользователь его минул; у обязательного шага красный важнее серого.
+ * Когда состояние неизвестно, остаётся сохранённый статус.
+ * Открытый шаг («текущий») зеленеет сразу, как условие выполнено или действие
+ * на нём завершено; пропущенный необязательный шаг серый и на месте (последний
+ * шаг после пропуска остаётся открытым). Красным бывает только пройденный шаг.
+ */
+export function stepOutcomeOf(
+  step: OnboardingStepView,
+  options: { current: boolean; passed: boolean; sbxFound: boolean },
+): StepOutcome {
+  const live = stepLiveState(step, options.sbxFound)
+  if (live === 'fulfilled') return 'done'
+  // На открытом шаге факт может отставать (телеметрия вступает после
+  // перезапуска демона) — верим статусу; пройденный шаг судится по факту
+  if (options.current) {
+    if (step.status === 'done') return 'done'
+    return step.status === 'skipped' && !isRequiredStep(step.id)
+      ? 'skipped'
+      : 'current'
+  }
+  if (!options.passed) return 'pending'
+  if (live === 'unfulfilled') {
+    return isRequiredStep(step.id) ? 'failed' : 'skipped'
+  }
+  // Состояние неизвестно — остаётся сохранённый статус
+  return step.status === 'done' ? 'done' : 'skipped'
 }
 
 /** Шаг, на котором открывается мастер: nextStep, иначе первый pending/первый */

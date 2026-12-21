@@ -5,14 +5,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react'
+import { CheckCircle2, CircleAlert, XCircle } from 'lucide-react'
 
 import { ApiError, api } from '@/shared/api'
 import type {
   ErrorBody,
   Issue,
   LoginStatus,
-  OnboardingStepStatus,
   OnboardingStepView,
 } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
@@ -870,10 +869,15 @@ export function ProfileStep({
   )
 }
 
-// --- значок статуса шага ------------------------------------------------------
+// --- значок итога шага в перечне ---------------------------------------------
 
-export function StepStatusIcon({ status }: { status: OnboardingStepStatus }) {
-  if (status === 'done') return <CheckCircle2 size={16} aria-hidden />
-  if (status === 'skipped') return <XCircle size={16} aria-hidden />
-  return <CircleHelp size={16} aria-hidden />
+export function StepStatusIcon({
+  outcome,
+}: {
+  outcome: 'done' | 'skipped' | 'failed'
+}) {
+  if (outcome === 'done') return <CheckCircle2 size={16} aria-hidden />
+  // Пропущенный — серый крест, невыполненный обязательный — красное предупреждение
+  if (outcome === 'skipped') return <XCircle size={16} aria-hidden />
+  return <CircleAlert size={16} aria-hidden />
 }

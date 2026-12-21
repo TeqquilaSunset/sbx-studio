@@ -20,7 +20,8 @@
     "pending": "ahead",
     "current": "current",
     "done": "done",
-    "skipped": "skipped"
+    "skipped": "skipped",
+    "failed": "not done"
   },
   "actions": {
     "skip": "Skip step",
