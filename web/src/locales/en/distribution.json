@@ -6,6 +6,13 @@
     "subtitle": "Load a ready tarball <name>-<version>.tar into the sbx store: the checksum is verified against a neighbouring <name>.tar.sha256 file, the passport is read when present.",
     "demoHint": "Demo mode: importing tarballs is unavailable — data comes from demo records."
   },
+  "orphanTars": {
+    "title": "Tars outside library images",
+    "subtitle": "Tars from the distribution folder that have no library image with the same name and version: earlier versions, images removed or renamed. Current tars live in the image card, on the “Template and tar” tab.",
+    "demoHint": "Demo mode: copying and publishing tars is unavailable — data comes from demo records.",
+    "copyAction": "Copy to folder…",
+    "publishAction": "Publish to GitHub…"
+  },
   "tars": {
     "import": "Import tarball",
     "exportDialogTitle": "Export image to tarball",
