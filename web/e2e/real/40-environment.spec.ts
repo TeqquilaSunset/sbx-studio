@@ -1,8 +1,9 @@
 // Окружение на настоящем ядре в демо-режиме (SC-15, SC-16, SC-25,
 // FR-ENV, FR-SEC, FR-CRT): импорт и удаление тестового сертификата через
 // хранилище библиотеки, список и карточка сертификата, переменные образа
-// с редактором и вставкой KEY=VALUE, вкладки «Переменные» и «Сертификаты»
-// карточки песочницы. Действия с ключами в демо скрыты с пояснением.
+// (эффективные значения и переход к редактору — сам редактор в «Образах»,
+// 30-images.spec.ts), вкладки «Переменные» и «Сертификаты» карточки
+// песочницы. Действия с ключами в демо скрыты с пояснением.
 
 import { expect, test } from '@playwright/test'
 
@@ -54,11 +55,7 @@ const TEXT = {
     effectiveTable: 'Эффективные переменные образа demo-agent-tools',
     toolSource: 'инструмент dotnet',
     pasteLabel: 'Вставка строк KEY=VALUE',
-    addLines: 'Добавить строки',
-    nameRow: 'Имя переменной, строка 1',
-    valueRow: 'Значение переменной, строка 1',
-    saveVariables: 'Сохранить переменные',
-    variablesSaved: /Переменные образа сохранены/,
+    openEditor: 'Открыть в редакторе образа',
     sandboxLabel: 'Песочница',
     stoppedEnv: /Песочница «dotnet10» остановлена/,
     keys: 'Ключи',
@@ -94,11 +91,7 @@ const TEXT = {
     effectiveTable: 'Effective variables of image demo-agent-tools',
     toolSource: 'tool dotnet',
     pasteLabel: 'Paste KEY=VALUE lines',
-    addLines: 'Add lines',
-    nameRow: 'Variable name, row 1',
-    valueRow: 'Variable value, row 1',
-    saveVariables: 'Save variables',
-    variablesSaved: /Image variables saved/,
+    openEditor: 'Open in image editor',
     sandboxLabel: 'Sandbox',
     stoppedEnv: /Sandbox “dotnet10” is stopped/,
     keys: 'Secrets',
@@ -160,7 +153,7 @@ test('сертификаты: список demo-ca, импорт тестово�
   await expect(page.getByText(t.deleted)).toBeVisible()
 })
 
-test('переменные: схема уровней, эффективные переменные, редактор KEY=VALUE и песочница', async ({
+test('переменные: схема уровней, эффективные переменные, переход к редактору и песочница', async ({
   page,
 }) => {
   const t = text()
@@ -178,15 +171,14 @@ test('переменные: схема уровней, эффективные п
   await expect(table).toContainText('DOTNET_NOLOGO')
   await expect(table).toContainText(t.toolSource)
 
-  await page.getByLabel(t.pasteLabel).fill('E2E_FLAG=one=two')
-  await page.getByRole('button', { name: t.addLines }).click()
-  await expect(page.getByLabel(t.nameRow)).toHaveValue('E2E_FLAG')
-  await expect(page.getByLabel(t.valueRow)).toHaveValue('one=two')
-  await page.getByRole('button', { name: t.saveVariables }).click()
-  await expect(page.getByText(t.variablesSaved)).toBeVisible({
-    timeout: 10_000,
-  })
-  await expect(table).toContainText('E2E_FLAG', { timeout: 10_000 })
+  // Образ редактируется только в «Образах» (10.62): свой редактор здесь
+  // не открывается — только переход к редактору образа с выбранным образом
+  await expect(page.getByLabel(t.pasteLabel)).toHaveCount(0)
+  const openEditor = page.getByRole('link', { name: t.openEditor })
+  await expect(openEditor).toHaveAttribute(
+    'href',
+    /\/images\?image=demo-agent-tools/,
+  )
 
   await page
     .getByLabel(t.sandboxLabel, { exact: true })

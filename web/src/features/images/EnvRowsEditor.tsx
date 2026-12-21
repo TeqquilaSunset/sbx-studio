@@ -1,24 +1,28 @@
-// Редактор переменных образа (SC-15, FR-ENV-01/02, T-2.7.4): таблица
-// ключ–значение поля env выбранного образа с добавлением, удалением,
-// перестановкой и вставкой строк KEY=VALUE. Сохранение — тем же вызовом
-// saveImage, что у редактора образа; ошибки проверки не дают сохранить и
-// подсвечивают строку, предупреждения показываются рядом с таблицей.
+// Редактор переменных образа (FR-ENV-01/02, SC-09; T-3.10.8): таблица
+// ключ–значение поля env черновика с добавлением, удалением, перестановкой
+// и вставкой строк KEY=VALUE. Своего сохранения нет — образ сохраняет
+// редактор; ошибки проверки не дают сохранить (onValidityChange), ошибки
+// ядра подсвечивают строку, предупреждения стоят рядом с таблицей.
+// Прежде такой же редактор стоял на «Окружении → Переменные»; теперь образ
+// редактируется только в «Образах». Словари редактора и коды env.* остались
+// в пространстве environment (FR-ENV).
 
-import { useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Plus, TriangleAlert, X } from 'lucide-react'
 
-import { ApiError } from '@/shared/api'
-import type { DocumentEnvelope, ErrorBody, Issue } from '@/shared/api/contracts'
-import { readImage, saveImage } from '@/features/images/api'
-import { normalizeImageDocument } from '@/features/images/model'
-import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import {
+  envFromRows,
+  moveRow,
+  parseEnvLines,
+  rowsFromEnv,
+  validateEnvRows,
+  type EnvRow,
+} from '@/features/environment/env-model'
 import { issueText } from '@/features/network/issue-text'
-import { ErrorState, LoadingState } from '@/features/shell/states'
+import { TextArea } from '@/features/images/TextArea'
 import { readTextFromClipboard } from '@/shared/lib/clipboard'
 import { formatNumber } from '@/shared/lib/format'
-import { TextArea } from '@/features/images/TextArea'
 import { Button } from '@/shared/ui/button'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
@@ -31,101 +35,46 @@ import {
   TableRow,
 } from '@/shared/ui/table'
 
-import {
-  envFromRows,
-  moveRow,
-  parseEnvLines,
-  rowsFromEnv,
-  validateEnvRows,
-  type EnvRow,
-} from './env-model'
-
 const ISSUE_NAMESPACES = ['environment', 'images', 'common']
 
-function errorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
+export interface EnvRowsEditorProps {
+  /** Поле env черновика редактора образа */
+  value: Record<string, string>
+  /** Записать поле env черновика; порядок строк сохраняется */
+  onChange: (env: Record<string, string>) => void
+  /** Ошибки сохранения ядра: имя переменной → код */
+  serverEnv?: Map<string, string>
+  /** В строках есть ошибки проверки — сохранение образа недоступно.
+   *  Родитель монтирует редактор заново при смене загруженной версии */
+  onValidityChange?: (hasErrors: boolean) => void
 }
 
-export interface ImageEnvEditorProps {
-  imageId: string
-}
-
-/** Загрузка документа образа; форма получает готовый конверт и живёт своей копией строк */
-export function ImageEnvEditor({ imageId }: ImageEnvEditorProps) {
-  const { t } = useTranslation('environment')
-  const query = useQuery({
-    queryKey: ['library', 'images', 'image', imageId],
-    queryFn: () => readImage(imageId),
-  })
-
-  if (query.isPending) {
-    return <LoadingState label={t('variables.editor.loading')} />
-  }
-  if (query.isError) {
-    return (
-      <div className="flex flex-col items-start gap-2">
-        {query.error instanceof ApiError ? (
-          <ApiErrorCard
-            title={t('variables.editor.loadFailed')}
-            error={query.error.body}
-            namespaces={ISSUE_NAMESPACES}
-          />
-        ) : (
-          <ErrorState error={query.error} retry={() => void query.refetch()} />
-        )}
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => void query.refetch()}
-        >
-          {t('common:actions.retry')}
-        </Button>
-      </div>
-    )
-  }
-  return <ImageEnvEditorForm imageId={imageId} envelope={query.data} />
-}
-
-interface ImageEnvEditorFormProps {
-  imageId: string
-  envelope: DocumentEnvelope
-}
-
-function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
+export function EnvRowsEditor({
+  value,
+  onChange,
+  serverEnv,
+  onValidityChange,
+}: EnvRowsEditorProps) {
   const { t, i18n } = useTranslation('environment')
-  const queryClient = useQueryClient()
-  const initialDocument = normalizeImageDocument(envelope.document)
-
-  const [rows, setRows] = useState<EnvRow[]>(() =>
-    rowsFromEnv(initialDocument.env),
-  )
-  const [baseHash, setBaseHash] = useState<string | undefined>(envelope.hash)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<ErrorBody | null>(null)
-  const [serverWarnings, setServerWarnings] = useState<Issue[]>(
-    envelope.warnings ?? [],
-  )
-  const [saved, setSaved] = useState(false)
+  // Строки живут своей копией: дубликат имён есть только в таблице (в поле
+  // env остаётся один ключ), поэтому ошибки проверки решают строки.
+  // Внешняя смена версии (сохранение, перезагрузка) перемонтирует редактор
+  const [rows, setRows] = useState<EnvRow[]>(() => rowsFromEnv(value))
   const [pasteText, setPasteText] = useState('')
   const [pasteNotice, setPasteNotice] = useState<string | null>(null)
   const [clipboardFailed, setClipboardFailed] = useState(false)
 
   const validation = useMemo(() => validateEnvRows(rows), [rows])
   const hasErrors = validation.errors.length > 0
+  useEffect(() => {
+    onValidityChange?.(hasErrors)
+    // Ушли с вкладки — ошибок строк в сохранении не видно
+    return () => onValidityChange?.(false)
+  }, [hasErrors, onValidityChange])
 
   const touchRows = (next: EnvRow[]) => {
     setRows(next)
-    setSaved(false)
-    setSaveError(null)
-    setServerWarnings([])
+    onChange(envFromRows(next))
   }
 
   const updateRow = (index: number, changes: Partial<EnvRow>) => {
@@ -136,31 +85,18 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
     )
   }
 
-  const removeRow = (index: number) => {
-    touchRows(rows.filter((_, current) => current !== index))
-  }
-
-  const reorder = (index: number, delta: -1 | 1) => {
-    touchRows(moveRow(rows, index, delta))
-  }
-
   const appendParsed = (text: string) => {
     const parsed = parseEnvLines(text)
-    if (parsed.length > 0) {
-      touchRows([...rows, ...parsed])
-    }
+    if (parsed.length > 0) touchRows([...rows, ...parsed])
+    const count = formatNumber(parsed.length, { lang: i18n.language })
+    setPasteNotice(t('variables.editor.pasteAdded', { count }))
     return parsed.length
   }
 
   const applyPaste = () => {
-    const count = appendParsed(pasteText)
+    appendParsed(pasteText)
     setClipboardFailed(false)
     setPasteText('')
-    setPasteNotice(
-      t('variables.editor.pasteAdded', {
-        count: formatNumber(count, { lang: i18n.language }),
-      }),
-    )
   }
 
   const pasteFromClipboard = async () => {
@@ -170,82 +106,23 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
       setPasteNotice(null)
       return
     }
-    const count = appendParsed(text)
     setClipboardFailed(false)
-    setPasteNotice(
-      t('variables.editor.pasteAdded', {
-        count: formatNumber(count, { lang: i18n.language }),
-      }),
-    )
-  }
-
-  const save = async () => {
-    if (hasErrors || saving) return
-    setSaving(true)
-    setSaveError(null)
-    setSaved(false)
-    try {
-      const result = await saveImage(
-        imageId,
-        { ...initialDocument, env: envFromRows(rows) },
-        baseHash,
-      )
-      const savedRows = rowsFromEnv(normalizeImageDocument(result.document).env)
-      setRows(savedRows)
-      setBaseHash(result.hash)
-      setServerWarnings(result.warnings ?? [])
-      setSaved(true)
-      queryClient.setQueryData(['library', 'images', 'image', imageId], result)
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ['library', 'images', 'list'],
-        }),
-        queryClient.invalidateQueries({
-          queryKey: ['environment', 'image-env', imageId],
-        }),
-      ])
-    } catch (error) {
-      setSaveError(errorBody(error))
-    } finally {
-      setSaving(false)
-    }
+    appendParsed(text)
   }
 
   const warningTexts = new Set<string>()
   for (const issue of validation.warnings) {
     warningTexts.add(issueText(i18n, issue, ISSUE_NAMESPACES))
   }
-  for (const issue of serverWarnings) {
-    warningTexts.add(issueText(i18n, issue, ISSUE_NAMESPACES))
-  }
-  const warnings = [...warningTexts]
 
   return (
     <section
       aria-label={t('variables.editor.title')}
       className="flex flex-col gap-3 rounded-sm border border-border p-3"
     >
-      <div className="flex flex-col gap-1">
-        <h3 className="m-0 text-md font-medium">
-          {t('variables.editor.title')}
-        </h3>
-        <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-          {t('variables.editor.hint')}
-        </p>
-      </div>
-
-      {saveError ? (
-        <ApiErrorCard
-          title={t('variables.editor.saveFailed')}
-          error={saveError}
-          namespaces={ISSUE_NAMESPACES}
-        />
-      ) : null}
-      {saved ? (
-        <p role="status" className="m-0 text-sm text-success">
-          {t('variables.editor.saved')}
-        </p>
-      ) : null}
+      <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+        {t('variables.editor.hint')}
+      </p>
 
       {rows.length === 0 ? (
         <p className="sbx-muted m-0 text-md">
@@ -270,7 +147,9 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
             <TableBody>
               {rows.map((row, index) => {
                 const rowIssues = validation.rowErrors.get(index) ?? []
-                const invalid = rowIssues.length > 0
+                const serverCode =
+                  row.key === '' ? undefined : serverEnv?.get(row.key)
+                const invalid = rowIssues.length > 0 || serverCode !== undefined
                 const label = row.key === '' ? `#${index + 1}` : row.key
                 return (
                   <TableRow
@@ -303,6 +182,18 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
                           {issueText(i18n, issue, ISSUE_NAMESPACES)}
                         </p>
                       ))}
+                      {serverCode !== undefined ? (
+                        <p
+                          role="alert"
+                          className="m-0 mt-1 text-sm text-danger"
+                        >
+                          {issueText(
+                            i18n,
+                            { code: serverCode, params: { name: row.key } },
+                            ['images', 'network'],
+                          )}
+                        </p>
+                      ) : null}
                     </TableCell>
                     <TableCell className="align-top">
                       <Input
@@ -328,7 +219,7 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
                           aria-label={t('variables.editor.moveUp', {
                             name: label,
                           })}
-                          onClick={() => reorder(index, -1)}
+                          onClick={() => touchRows(moveRow(rows, index, -1))}
                         >
                           <ArrowUp aria-hidden />
                         </Button>
@@ -339,7 +230,7 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
                           aria-label={t('variables.editor.moveDown', {
                             name: label,
                           })}
-                          onClick={() => reorder(index, 1)}
+                          onClick={() => touchRows(moveRow(rows, index, 1))}
                         >
                           <ArrowDown aria-hidden />
                         </Button>
@@ -349,7 +240,11 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
                           aria-label={t('variables.editor.remove', {
                             name: label,
                           })}
-                          onClick={() => removeRow(index)}
+                          onClick={() =>
+                            touchRows(
+                              rows.filter((_, current) => current !== index),
+                            )
+                          }
                         >
                           <X aria-hidden />
                         </Button>
@@ -386,7 +281,7 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
         </div>
       ) : null}
 
-      {warnings.length > 0 ? (
+      {warningTexts.size > 0 ? (
         <div
           aria-label={t('variables.editor.warningsTitle')}
           role="status"
@@ -396,7 +291,7 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
             {t('variables.editor.warningsTitle')}
           </p>
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-            {warnings.map((warning) => (
+            {[...warningTexts].map((warning) => (
               <li key={warning} className="flex items-start gap-2">
                 <TriangleAlert
                   aria-hidden
@@ -409,7 +304,7 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div>
         <Button
           variant="secondary"
           size="sm"
@@ -417,15 +312,6 @@ function ImageEnvEditorForm({ imageId, envelope }: ImageEnvEditorFormProps) {
         >
           <Plus aria-hidden />
           {t('variables.editor.add')}
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={hasErrors || saving}
-          loading={saving}
-          onClick={() => void save()}
-        >
-          {saving ? t('variables.editor.saving') : t('variables.editor.save')}
         </Button>
       </div>
 

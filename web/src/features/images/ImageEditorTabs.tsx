@@ -4,9 +4,7 @@
 
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, X } from 'lucide-react'
 
-import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
@@ -17,8 +15,8 @@ import { listNetworkGroups } from '@/features/network/api'
 import { EffectiveHosts } from '@/features/network/EffectiveHosts'
 import { HostLines } from '@/features/network/HostLines'
 import { checkHostService, type HostRule } from '@/features/network/host-entry'
-import { issueText } from '@/features/network/issue-text'
-import { isValidEnvName, type ImageDocument } from './model'
+import type { ImageDocument } from './model'
+import { EnvRowsEditor } from './EnvRowsEditor'
 import { TextArea } from './TextArea'
 import { ToolsEditor } from './ToolsEditor'
 
@@ -322,98 +320,32 @@ export function NetworkTab({
 }
 
 // --- Переменные окружения ---
+// Полный редактор поля env (FR-ENV-01/02) — таблица, порядок, вставка
+// KEY=VALUE; раньше он был и на «Окружении», теперь только здесь (T-3.10.8)
 
 export interface EnvTabProps extends TabProps {
   /** Ошибки сохранения по именам переменных: env.<имя> → код */
   serverEnv?: Map<string, string>
+  /** В строках есть ошибки проверки — сохранение образа недоступно */
+  onValidityChange?: (hasErrors: boolean) => void
 }
 
-export function EnvTab({ draft, patch, serverEnv }: EnvTabProps) {
-  const { t, i18n } = useTranslation('images')
-  const names = Object.keys(draft.env)
-
+export function EnvTab({
+  draft,
+  patch,
+  serverEnv,
+  onValidityChange,
+}: EnvTabProps) {
+  const { t } = useTranslation('images')
   return (
-    <div className="flex max-w-xl flex-col gap-4">
+    <div className="flex max-w-3xl flex-col gap-4">
       <p className="sbx-muted m-0 text-md">{t('editor.envHint')}</p>
-      <div className="flex flex-col gap-2">
-        {names.map((name) => {
-          const badName = !isValidEnvName(name)
-          const server = serverEnv?.get(name)
-          return (
-            <div key={name} className="flex items-start gap-2">
-              <Field
-                label={
-                  <span className="sr-only">{t('editor.envNameLabel')}</span>
-                }
-                error={
-                  badName
-                    ? t('editor.envNameInvalid', { name })
-                    : server
-                      ? issueText(i18n, { code: server, params: { name } }, [
-                          'images',
-                          'network',
-                        ])
-                      : undefined
-                }
-                className="w-56 flex-none"
-              >
-                <Input
-                  mono
-                  value={name}
-                  aria-invalid={badName ? true : undefined}
-                  onChange={(event) => {
-                    const next = event.target.value
-                    const env: Record<string, string> = {}
-                    for (const [key, value] of Object.entries(draft.env)) {
-                      env[key === name ? next : key] = value
-                    }
-                    patch({ env })
-                  }}
-                />
-              </Field>
-              <Field
-                label={
-                  <span className="sr-only">{t('editor.envValueLabel')}</span>
-                }
-                className="flex-1"
-              >
-                <Input
-                  mono
-                  value={draft.env[name] ?? ''}
-                  onChange={(event) =>
-                    patch({ env: { ...draft.env, [name]: event.target.value } })
-                  }
-                />
-              </Field>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-1"
-                onClick={() => {
-                  const env: Record<string, string> = { ...draft.env }
-                  delete env[name]
-                  patch({ env })
-                }}
-              >
-                <X aria-hidden />
-                <span className="sr-only">
-                  {t('editor.envRemove', { name })}
-                </span>
-              </Button>
-            </div>
-          )
-        })}
-      </div>
-      <div>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => patch({ env: { ...draft.env, '': '' } })}
-        >
-          <Plus aria-hidden />
-          {t('editor.envAdd')}
-        </Button>
-      </div>
+      <EnvRowsEditor
+        value={draft.env}
+        onChange={(env) => patch({ env })}
+        serverEnv={serverEnv}
+        onValidityChange={onValidityChange}
+      />
     </div>
   )
 }

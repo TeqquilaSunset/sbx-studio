@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test'
 import {
   baseUrl,
   demo,
+  lang,
   markNoReload,
   noReloadKept,
   t,
@@ -15,6 +16,25 @@ import {
 
 // Режим-заглушка собирает весь каталог e2e: без ядра сценарий пропускается
 skipWithoutCore(test)
+
+// Вкладка «Переменные» редактора образа — единственный редактор поля env
+// (FR-ENV-01, 10.62); редактора на «Окружении» больше нет
+const ENV_STRINGS = {
+  ru: {
+    envTab: 'Переменные',
+    pasteLabel: 'Вставка строк KEY=VALUE',
+    addLines: 'Добавить строки',
+    nameRow: (number: number) => `Имя переменной, строка ${number}`,
+    valueRow: (number: number) => `Значение переменной, строка ${number}`,
+  },
+  en: {
+    envTab: 'Variables',
+    pasteLabel: 'Paste KEY=VALUE lines',
+    addLines: 'Add lines',
+    nameRow: (number: number) => `Variable name, row ${number}`,
+    valueRow: (number: number) => `Variable value, row ${number}`,
+  },
+} as const
 
 async function openImage(
   page: import('@playwright/test').Page,
@@ -46,7 +66,26 @@ test('открыть образ, изменить и сохранить: фор�
   await expect(source).toContainText(demo.shellTitle)
   await page.getByRole('button', { name: t('save'), exact: true }).click()
   await expect(source).toContainText(`${demo.shellTitle} (e2e)`)
-  await expect(await noReloadKept(page)).toBe(true)
+  expect(await noReloadKept(page)).toBe(true)
+})
+
+test('вкладка «Переменные»: вставка KEY=VALUE сохраняется вместе с образом', async ({
+  page,
+}) => {
+  const s = ENV_STRINGS[lang()]
+  await openImage(page, demo.agentTools)
+  await page.getByRole('tab', { name: s.envTab }).click()
+
+  // Значение со знаком равенства разбирается по первому «=»
+  await page.getByLabel(s.pasteLabel).fill('E2E_FLAG=one=two')
+  await page.getByRole('button', { name: s.addLines }).click()
+  await expect(page.getByLabel(s.nameRow(1))).toHaveValue('E2E_FLAG')
+  await expect(page.getByLabel(s.valueRow(1))).toHaveValue('one=two')
+
+  await page.getByRole('button', { name: t('save'), exact: true }).click()
+  // После сохранения таблица построена из сохранённого документа
+  await expect(page.getByLabel(s.nameRow(1))).toHaveValue('E2E_FLAG')
+  await expect(page.getByLabel(s.valueRow(1))).toHaveValue('one=two')
 })
 
 test('«Проверить»: исправный образ проходит, сломанный показывает ошибки', async ({

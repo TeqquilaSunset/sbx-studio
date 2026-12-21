@@ -274,6 +274,9 @@ function ImageForm({
     'duplicate' | 'rename' | 'delete' | null
   >(null)
   const [publishOpen, setPublishOpen] = useState(false)
+  // Ошибки строк таблицы переменных (пустое имя, дубликат) видны только
+  // на вкладке «Переменные», а сохранить с ними нельзя (FR-ENV-02)
+  const [envRowsInvalid, setEnvRowsInvalid] = useState(false)
   const imageState = useImageState(isNew ? undefined : id)
 
   const sourcePath = `images/${id}.yaml`
@@ -355,24 +358,25 @@ function ImageForm({
       (name) => !isValidEnvName(name),
     )
     const lists = networkListsHaveErrors(draft)
+    const envInvalid = badEnvNames || envRowsInvalid
     const hasErrors =
       title !== null ||
       version !== null ||
       !portValid ||
       duplicateTools ||
-      badEnvNames ||
+      envInvalid ||
       lists
     const flags = new Map<TabId, boolean>([
       ['general', title !== null || version !== null],
       ['agent', !portValid],
       ['tools', duplicateTools],
       ['network', lists],
-      ['env', badEnvNames],
+      ['env', envInvalid],
       ['volumes', false],
       ['checks', false],
     ])
     return { hasErrors, flags, titleError: title, versionError: version }
-  }, [draft, t])
+  }, [draft, envRowsInvalid, t])
 
   const save = async () => {
     setSaving(true)
@@ -647,10 +651,14 @@ function ImageForm({
                 />
               ) : null}
               {tab === 'env' ? (
+                // Ключ — загруженная версия: после сохранения или перезагрузки
+                // таблица переменных строится заново из документа
                 <EnvTab
+                  key={baseHash ?? 'new'}
                   draft={draft}
                   patch={patch}
                   serverEnv={serverIssues?.env}
+                  onValidityChange={setEnvRowsInvalid}
                 />
               ) : null}
               {tab === 'volumes' ? (
