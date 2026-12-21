@@ -115,3 +115,20 @@ test('каркас: прокручивается только содержани
   ).toBeVisible()
   await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBe(0)
 })
+
+test('боковое меню: подсвечен ровно один пункт — открытый', async ({
+  page,
+}) => {
+  const sidebar = page.getByRole('navigation', { name: 'sbx-studio' })
+  const highlighted = sidebar.locator('a[data-active="true"]')
+
+  // Вложенный адрес раньше подсвечивал и верхний пункт («Приложения»)
+  await page.goto('/settings/sbx')
+  await expect(highlighted).toHaveText(['sbx'])
+  await page.goto('/diagnostics/logs')
+  await expect(highlighted).toHaveText(['Журнал демона'])
+
+  // Адрес без своего пункта подсвечивает раздел-владелец
+  await page.goto('/sandboxes')
+  await expect(highlighted).toHaveText(['Песочницы'])
+})
