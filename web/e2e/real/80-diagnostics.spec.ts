@@ -5,7 +5,8 @@ import { expect, test } from '@playwright/test'
 // «Доктор» (SC-18, T-2.1.10, T-2.1.11, FR-DIA-01..02): экран открывается по
 // /diagnostics, строки проверок таблицы 6.6 на месте, счётчики отчёта
 // sbx diagnose совпадают с записью fixtures/sbx/diagnose.json, «Проверить
-// снова» запускает полную проверку ядра.
+// снова» запускает полную проверку ядра. Уровень журнала демона с T-3.10.11
+// меняется в «Настройках sbx» (SC-22) — там же проверяется карточка.
 
 import { lang, skipWithoutCore, t } from './helpers'
 
@@ -84,4 +85,35 @@ test('доктор: проверки на месте, отчёт diagnose сов
   const refreshed = (await response.json()) as { cached: boolean }
   expect(refreshed.cached).toBe(false)
   await expect(checks.locator('li')).toHaveCount(22)
+})
+
+test('уровень журнала демона: карточка в «Настройках sbx», на «Докторе» её нет', async ({
+  page,
+}) => {
+  const ru = lang() === 'ru'
+
+  await page.goto('/diagnostics')
+  await expect(page.getByTestId('health-checks')).toBeVisible()
+  // Карточка «Журнал демона» переехала в «Настройки sbx» (T-3.10.11)
+  await expect(page.getByTestId('log-level-card')).toHaveCount(0)
+
+  // В «Настройках sbx» карточка на месте: уровни читаются (в демо —
+  // модельные), применение скрыто с пояснением
+  await page.goto('/settings/sbx')
+  const card = page.getByTestId('log-level-card')
+  await expect(card).toBeVisible()
+  await expect(
+    card.getByText(ru ? 'Общий журнал' : 'General log'),
+  ).toBeVisible()
+  await expect(card.getByText(ru ? 'Журнал прокси' : 'Proxy log')).toBeVisible()
+  await expect(
+    card.getByText(
+      ru
+        ? /В демо-режиме уровень журнала демона изменить нельзя/
+        : /The daemon log level cannot be changed in demo mode/,
+    ),
+  ).toBeVisible()
+  await expect(
+    card.getByRole('button', { name: ru ? 'Применить' : 'Apply' }),
+  ).toHaveCount(0)
 })

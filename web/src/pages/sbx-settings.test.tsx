@@ -1,8 +1,9 @@
 // Тесты страницы «Настройки sbx»: с остановленным демоном таблица скрыта
 // и показан баннер окружения с «Запустить демон»; в рабочем окружении —
-// секция настроек.
+// секция настроек и карточка «Журнал демона» (T-3.10.11 — перенесена
+// с «Доктора»), в демо-режиме применение уровня скрыто.
 
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   RouterProvider,
@@ -133,7 +134,7 @@ describe('SbxSettingsPage', () => {
     expect(getTable).not.toHaveBeenCalled()
   })
 
-  it('окружение в порядке: заголовок и секция настроек', async () => {
+  it('окружение в порядке: заголовок, секция настроек и карточка «Журнал демона»', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS_OK)
     vi.spyOn(api, 'getHealth').mockResolvedValue(health(false))
     vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue({
@@ -152,5 +153,36 @@ describe('SbxSettingsPage', () => {
     ).toBeInTheDocument()
     // Подпись экрана объясняет, чьи настройки и что менять нельзя
     expect(screen.getByText(/Настройки демона sbx/)).toBeInTheDocument()
+
+    // Карточка «Журнал демона» — на той же странице (T-3.10.11), уровни
+    // читаются, «Применить» выключена, пока выбор не изменился
+    const card = await screen.findByTestId('log-level-card')
+    expect(within(card).getByText('Общий журнал')).toBeInTheDocument()
+    expect(within(card).getByText('Журнал прокси')).toBeInTheDocument()
+    expect(
+      within(card).getByRole('button', { name: 'Применить' }),
+    ).toBeDisabled()
+  })
+
+  it('демо-режим: карточка «Журнал демона» без применения, с пояснением', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue({
+      ...STATUS_OK,
+      demo: true,
+    })
+    vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue({
+      checkedAt: '2026-12-19T10:00:00.000Z',
+      cards: [],
+      entries: [],
+    })
+
+    renderPage()
+
+    const card = await screen.findByTestId('log-level-card')
+    expect(
+      await within(card).findByText(
+        /В демо-режиме уровень журнала демона изменить нельзя/,
+      ),
+    ).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Применить' })).toBeNull()
   })
 })

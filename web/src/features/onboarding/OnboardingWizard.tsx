@@ -180,7 +180,13 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         return <PolicyStep step={current} isDemo={isDemo} onDone={markDone} />
       case 'telemetry':
         return (
-          <TelemetryStep step={current} isDemo={isDemo} onDone={markDone} />
+          <TelemetryStep
+            step={current}
+            isDemo={isDemo}
+            onOpenSettings={() => {
+              void navigate({ to: '/settings/sbx' })
+            }}
+          />
         )
       case 'library':
         return <LibraryStep step={current} isDemo={isDemo} onDone={markDone} />

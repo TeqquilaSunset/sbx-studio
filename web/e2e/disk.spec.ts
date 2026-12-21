@@ -2,7 +2,8 @@
 // T-3.6.2, T-3.6.3, T-3.6.4, T-3.6.7) на режиме-заглушке: сводки места
 // в демо-режиме (очистка скрыта), замер скорости, диалог очистки до
 // подтверждения и после (сценарии `disk` и `disk_changed`), смена
-// уровня журнала демона, диагностический архив с итогом.
+// уровня журнала демона (с T-3.10.11 карточка в «Настройках sbx»),
+// диагностический архив с итогом.
 
 import { expect, test, type Page } from '@playwright/test'
 
@@ -61,7 +62,8 @@ test.describe('Место, скорость, журнал, архив (паке�
   test('уровень журнала: в демо применение скрыто с пояснением', async ({
     page,
   }) => {
-    await page.goto('/diagnostics')
+    // Карточка «Журнал демона» живёт в «Настройках sbx» (T-3.10.11)
+    await page.goto('/settings/sbx')
 
     const card = page.getByTestId('log-level-card')
     await expect(card.getByText('Общий журнал')).toBeVisible()
@@ -133,7 +135,8 @@ test.describe('Место, скорость, журнал, архив (паке�
   test('уровень журнала: смена прокси на debug применяется', async ({
     page,
   }) => {
-    await withScenario(page, '/diagnostics', 'disk')
+    // Карточка «Журнал демона» живёт в «Настройках sbx» (T-3.10.11)
+    await withScenario(page, '/settings/sbx', 'disk')
 
     const card = page.getByTestId('log-level-card')
     const selects = card.getByRole('combobox')

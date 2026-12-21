@@ -30,7 +30,6 @@
     "recheck": "Recheck",
     "login": "Sign in",
     "applyPolicy": "Deny everything not explicitly allowed",
-    "disableTelemetry": "Disable telemetry",
     "setupSsh": "Set up",
     "removeSsh": "Remove setup",
     "chooseFolder": "Choose folder",
@@ -112,13 +111,7 @@
     "ok": "sbx telemetry is disabled",
     "why": "Telemetry sends usage information about sbx. Disabling it reduces the amount of shared data.",
     "warning": "The daemon must restart to apply the setting. Running sandboxes will stop",
-    "confirmTitle": "Disable sbx telemetry?",
-    "confirmText": "The telemetry.disabled setting will be set to true.",
-    "confirm": "Disable telemetry",
-    "running": "Disabling telemetry…",
-    "failed": "The setting was not applied",
-    "restartAfter": "The setting is applied. To take effect, restart the daemon:",
-    "restartCommandLabel": "Daemon restart command"
+    "openSettings": "Open sbx settings"
   },
   "library": {
     "connected": "Library connected: {{name}}",

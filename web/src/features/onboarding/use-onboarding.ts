@@ -1,7 +1,8 @@
 // Хуки мастера первого запуска (SC-23): состояние шагов, живые факты,
-// стартовая библиотека и операции политики, телеметрии и SSH-доступа. Кеш
+// стартовая библиотека и операции политики и SSH-доступа. Кеш
 // серверного состояния — TanStack Query; после изменений инвалидируются
-// связанные запросы «Доктора», библиотеки и операций.
+// связанные запросы «Доктора», библиотеки и операций. Телеметрия с
+// T-3.10.11 меняется в «Настройках sbx» — своей операции у мастера нет.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
@@ -147,15 +148,6 @@ export function useApplyOnboardingPolicy() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => api.applyOnboardingPolicy(),
-    onSuccess: (operation) => rememberOperation(queryClient, operation),
-  })
-}
-
-/** Операция `settings.apply`: отключить телеметрию sbx */
-export function useDisableOnboardingTelemetry() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => api.disableOnboardingTelemetry(),
     onSuccess: (operation) => rememberOperation(queryClient, operation),
   })
 }
