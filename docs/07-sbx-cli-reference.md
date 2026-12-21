@@ -20,7 +20,7 @@
 |---|---|---|---|
 | `sbx attach` | Attach to a cloud sandbox, starting it first if it is stopped | Облачные песочницы | потом |
 | `sbx cp` | Copy files or directories between a sandbox and the host | Файлы песочницы: выгрузка и загрузка | 0.2 |
-| `sbx create` | Create a sandbox for an agent | Сборка образа — операция `image.build`, экран `/images/$imageId/build`; мастер создания песочницы — `/sandboxes/new`, операция `sandbox.create`; запуск профиля — операция `profile.launch` | 0.1 |
+| `sbx create` | Create a sandbox for an agent | Сборка образа — операция `image.build`, экран `/images/$imageId/build`; из интерфейса песочница создаётся запуском профиля — операция `profile.launch`; прямое создание — операция `sandbox.create` через API ядра (мастер `/sandboxes/new` удалён 21.12.2026 — D-31, T-3.10.7) | 0.1 |
 | `sbx exec` | Execute a command inside a sandbox | Служебные команды операций: `profile.launch`, `provider.switch`, `cert.install`, `cert.uninstall`, `cert.check`; вкладки «Файлы» (просмотр) и «Журнал» карточки песочницы — `/sandboxes/$name`; сеанс оболочки — вкладка «Терминал» | 0.1 |
 | `sbx inspect` | Show details for a sandbox | Карточка песочницы — `/sandboxes/$name` | 0.1 |
 | `sbx ls` | List sandboxes | Список песочниц — `/sandboxes`; обзор — `/` | 0.1 |
