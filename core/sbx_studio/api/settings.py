@@ -38,6 +38,8 @@ class SettingsPatch(CamelModel):
     approval_system_notifications: bool | None = None
     hidden_hosts: list[str] | None = None
     advanced_mode: bool | None = None
+    # Упрощённый режим интерфейса (FR-APP-08): применяется сразу.
+    simple_interface: bool | None = None
     demo: bool | None = None
     onboarding: dict[str, JsonValue] | None = None
 

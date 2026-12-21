@@ -798,10 +798,14 @@ export function ImageStep({
 export function ProfileStep({
   step,
   onOpenForm,
+  onOpenStores,
 }: {
   step: OnboardingStepView
   /** Перейти к форме профиля с предвыбранным образом */
   onOpenForm: (imageId: string) => void
+  /** Образов в библиотеке нет — перейти в хранилища: импорт выпуска создаёт
+   *  запись образа (FR-REG-11); основной путь упрощённого режима (FR-APP-08) */
+  onOpenStores: () => void
 }) {
   const { t } = useTranslation('onboarding')
   const data = readProfileData(step.data)
@@ -854,7 +858,7 @@ export function ProfileStep({
           ))}
         </Select>
       </Field>
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
           disabled={selected === '' || images.isPending}
@@ -864,6 +868,11 @@ export function ProfileStep({
         >
           {t('profile.createProfile')}
         </Button>
+        {noImages ? (
+          <Button variant="secondary" onClick={onOpenStores}>
+            {t('profile.openStores')}
+          </Button>
+        ) : null}
       </div>
     </div>
   )

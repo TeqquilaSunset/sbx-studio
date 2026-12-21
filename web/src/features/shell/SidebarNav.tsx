@@ -1,12 +1,15 @@
 // Боковая навигация по разделам (6.2, 6.3): сворачивается, состояние
 // запоминается. Пункты без готовых экранов ведут на заглушку. Подсвечен
 // ровно один пункт — с самым длинным путём-префиксом адреса (activeNavId).
+// В упрощённом режиме интерфейса остаются только пункты запуска, хранилищ,
+// диагностики и настроек (FR-APP-08, interface-mode).
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 
+import { navItemsForMode, useSimpleInterface } from './interface-mode'
 import { activeNavId, navItems } from './nav'
 
 const COLLAPSE_KEY = 'sbx.nav.collapsed'
@@ -19,7 +22,9 @@ export function SidebarNav() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
-  const activeId = activeNavId(pathname)
+  const simple = useSimpleInterface()
+  const items = useMemo(() => navItemsForMode(navItems, simple), [simple])
+  const activeId = activeNavId(pathname, items)
 
   useEffect(() => {
     window.localStorage.setItem(COLLAPSE_KEY, String(collapsed))
@@ -61,7 +66,7 @@ export function SidebarNav() {
         )}
       </button>
       <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-        {navItems.map((item) => (
+        {items.map((item) => (
           <li key={item.id}>
             {item.path ? (
               <Link

@@ -89,6 +89,7 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     logging: { level: 'info', retentionDays: 30, maxOperations: 200 },
     hiddenHosts: [],
     advancedMode: false,
+    simpleInterface: false,
     daemonAutoStart: true,
     // Системные уведомления о запросах доступа (T-3.2.1): по умолчанию выключено
     approvalSystemNotifications: false,

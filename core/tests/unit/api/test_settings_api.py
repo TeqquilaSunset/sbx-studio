@@ -45,6 +45,7 @@ def test_get_settings_defaults_in_camel_case(client: TestClient) -> None:
     assert body["shell"] == {"autostart": False, "closeToTray": True}
     assert body["logging"] == {"level": "info", "retentionDays": 30, "maxOperations": 200}
     assert body["advancedMode"] is False
+    assert body["simpleInterface"] is False
     assert body["demo"] is False
     assert body["approvalSystemNotifications"] is False
 
@@ -140,6 +141,35 @@ def test_patch_approval_system_notifications_persisted(
     assert response.json()["daemonAutoStart"] is True
     raw = json.loads(state.settings.path.read_text(encoding="utf-8"))
     assert raw["approvalSystemNotifications"] is True
+
+
+def test_patch_simple_interface_persisted(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    """Упрощённый режим интерфейса (FR-APP-08): хранится в настройках, по умолчанию выключен."""
+    state = make_state()
+    client = make_client(state)
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+
+    response = client.patch(
+        "/api/v1/settings", json={"simpleInterface": True}, headers=PATCH_HEADERS
+    )
+    assert response.status_code == 200
+    assert response.json()["simpleInterface"] is True
+    # Опасный «Расширенный режим» — другая настройка и не меняется.
+    assert response.json()["advancedMode"] is False
+    raw = json.loads(state.settings.path.read_text(encoding="utf-8"))
+    assert raw["simpleInterface"] is True
+    assert SettingsStore(state.settings.path).data.simple_interface is True
+
+    # Неверный тип отвергается, файл остаётся прежним (строки «yes»/«no» Pydantic
+    # понимает как логическое значение — поэтому здесь неподходящее слово).
+    rejected = client.patch(
+        "/api/v1/settings", json={"simpleInterface": "maybe"}, headers=PATCH_HEADERS
+    )
+    assert rejected.status_code == 400
+    assert SettingsStore(state.settings.path).data.simple_interface is True
 
 
 def test_patch_port_applies_on_next_start_note(

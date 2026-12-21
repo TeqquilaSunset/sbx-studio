@@ -3,6 +3,7 @@
 // шаг не выполнен), справа текущий шаг; внизу слева «Далее», «Пропустить шаг»
 // и «Завершить». Открывается на первом незавершённом шаге (nextStep);
 // статусы сохраняются в ядре, цвет решает живое состояние машины.
+// В упрощённом режиме интерфейса (FR-APP-08) шагов про образ, SSH и ключ нет.
 
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -13,13 +14,16 @@ import type { ErrorBody, OnboardingView } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import {
+  SIMPLE_MODE_HIDDEN_STEPS,
+  useSimpleInterface,
+} from '@/features/shell/interface-mode'
 import { cn } from '@/shared/lib/cn'
 import { Button } from '@/shared/ui/button'
 
 import {
   canAdvance,
   initialStepId,
-  nextStepId,
   readSbxData,
   readVirtualizationData,
   stepOutcomeOf,
@@ -53,6 +57,11 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const navigate = useNavigate()
   const status = useSystemStatus()
   const isDemo = status.data?.demo === true
+  // Упрощённый режим (FR-APP-08): шагов про сборку образа, SSH и ключ модели
+  // нет — «Далее» их перепрыгивает, в сохранённом состоянии они остаются
+  const simple = useSimpleInterface()
+  const hidden = (stepId: string) =>
+    simple && SIMPLE_MODE_HIDDEN_STEPS.has(stepId)
   const setStep = useSetOnboardingStep()
   const finish = useFinishOnboarding()
   const [selectedId, setSelectedId] = useState<OnboardingStepId>(() =>
@@ -60,9 +69,16 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   )
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
 
-  const steps = view.steps
+  const steps = simple
+    ? view.steps.filter((step) => !hidden(step.id))
+    : view.steps
+  // Открытый шаг скрыт режимом (мастер открылся на нём до чтения настроек) —
+  // первый незавершённый из видимых
   const current =
-    steps.find((step) => step.id === selectedId) ?? steps[0] ?? null
+    steps.find((step) => step.id === selectedId) ??
+    steps.find((step) => step.status === 'pending') ??
+    steps[0] ??
+    null
   const currentId = (current?.id ?? selectedId) as OnboardingStepId
   const installStep = steps.find((step) => step.id === 'install')
   const virtualization = readVirtualizationData(installStep?.data)
@@ -72,6 +88,17 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const currentIndex = steps.findIndex((step) => step.id === currentId)
   const busy = setStep.isPending || finish.isPending
   const advanceEnabled = canAdvance(current ?? undefined)
+
+  // Следующий шаг после текущего — минуя скрытые режимом
+  const followingStepId = (
+    source: OnboardingView,
+    from: OnboardingStepId,
+  ): OnboardingStepId | null => {
+    const index = source.steps.findIndex((step) => step.id === from)
+    if (index < 0) return null
+    const next = source.steps.slice(index + 1).find((step) => !hidden(step.id))
+    return next ? (next.id as OnboardingStepId) : null
+  }
 
   const markDone = (stepId: OnboardingStepId) => {
     setStep.mutate({ stepId, status: 'done' })
@@ -85,7 +112,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         status: 'skipped',
       })
       if (advance) {
-        const next = nextStepId(updated, currentId)
+        const next = followingStepId(updated, currentId)
         if (next) setSelectedId(next)
       }
     } catch (error) {
@@ -115,7 +142,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
           status: 'done',
         })
       }
-      const next = nextStepId(updated, currentId)
+      const next = followingStepId(updated, currentId)
       if (next) {
         setSelectedId(next)
       } else {
@@ -196,6 +223,10 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                 to: '/runs/new',
                 search: { image: imageId },
               })
+            }}
+            // Образов в библиотеке нет — за ними в хранилище (упрощённый режим)
+            onOpenStores={() => {
+              void navigate({ to: '/distribution/stores' })
             }}
           />
         )

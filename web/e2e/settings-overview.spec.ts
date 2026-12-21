@@ -149,3 +149,43 @@ test('настройки: полный проход клавиатурой с в
   expect(path).toContain('Папка')
   expect(path).toContain('Создать новую')
 })
+
+test('упрощённый режим: меню без сборки и окружения, скрытый раздел — пояснение, полный интерфейс возвращается', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  const nav = page.getByRole('navigation', { name: 'sbx-studio' })
+  await expect(nav.getByRole('link', { name: 'Образы' })).toBeVisible()
+
+  await page.getByRole('switch', { name: 'Упрощённый режим' }).click()
+  // Скрытые разделы пропали из меню; хранилища стали самостоятельным пунктом
+  await expect(nav.getByRole('link', { name: 'Образы' })).toHaveCount(0)
+  await expect(nav.getByRole('link', { name: 'Сеть' })).toHaveCount(0)
+  await expect(nav.getByRole('link', { name: 'Ключи' })).toHaveCount(0)
+  await expect(nav.getByRole('link', { name: 'Хранилища' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Песочницы' })).toBeVisible()
+
+  // Прямой адрес скрытого раздела открывает пояснение вместо экрана.
+  // Переход внутри приложения: настройки заглушки живут в памяти страницы,
+  // полная перезагрузка их сбросила бы (хранение ядром — сценарий на настоящем
+  // ядре, 70-settings.spec.ts)
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/images')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  const notice = page.getByTestId('simple-mode-notice')
+  await expect(notice).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Образы', level: 1 }),
+  ).toHaveCount(0)
+
+  // Полный интерфейс возвращается одной кнопкой — раздел открывается
+  await notice
+    .getByRole('button', { name: 'Перейти в полный интерфейс' })
+    .click()
+  await expect(notice).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { name: 'Образы', level: 1 }),
+  ).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Образы' })).toBeVisible()
+})

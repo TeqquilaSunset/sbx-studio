@@ -144,6 +144,44 @@ describe('OnboardingWizard: ход мастера', () => {
     expect(router.state.location.pathname).not.toBe('/onboarding')
   })
 
+  it('упрощённый режим: шагов про образ, SSH и ключ нет, «Далее» перепрыгивает SSH (FR-APP-08)', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      simpleInterface: true,
+    })
+    let view = await unstartedView()
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    vi.spyOn(api, 'setOnboardingStep').mockImplementation(
+      async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId ? { ...step, status } : step,
+          ),
+        }
+        return view
+      },
+    )
+    renderAt()
+
+    const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    // Из десяти шагов скрыты «Первый образ», «SSH-доступ» и «Ключ модели»
+    expect(within(nav).getAllByRole('button')).toHaveLength(7)
+    expect(document.querySelector('[data-step-id="ssh"]')).toBeNull()
+    expect(document.querySelector('[data-step-id="image"]')).toBeNull()
+    expect(document.querySelector('[data-step-id="key"]')).toBeNull()
+    expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
+
+    // После входа в Docker следующий шаг — политика, а не SSH
+    await user.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(stepButton('install')).toHaveAttribute('aria-current', 'step')
+    await user.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(stepButton('login')).toHaveAttribute('aria-current', 'step')
+    await user.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(stepButton('policy')).toHaveAttribute('aria-current', 'step')
+  })
+
   it('перечень показывает результат: обязательный шаг без условия — красный, необязательный — серый', async () => {
     const user = userEvent.setup()
     let view = withStepData(await currentView(), 'login', 'not_authenticated')

@@ -54,6 +54,32 @@ describe('SettingsPage (T-1.8.1)', () => {
     expect(screen.getByRole('heading', { name: 'Журнал' })).toBeInTheDocument()
     // Библиотека из настроек заглушки в таблице
     expect(await screen.findByText('Демо-библиотека')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Режим интерфейса' }),
+    ).toBeInTheDocument()
+  })
+
+  it('упрощённый режим включается и выключается переключателем без подтверждения (FR-APP-08)', async () => {
+    const user = userEvent.setup()
+    const patch = vi.spyOn(api, 'patchSettings')
+    renderPage()
+    const toggle = await screen.findByRole('switch', {
+      name: 'Упрощённый режим',
+    })
+    expect(toggle).not.toBeChecked()
+    expect(
+      screen.getByText(
+        'Полный интерфейс: сборка образов, раздача, сеть и окружение — как обычно.',
+      ),
+    ).toBeInTheDocument()
+
+    await user.click(toggle)
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith({ simpleInterface: true }),
+    )
+    // Опасный «Расширенный режим» — другой переключатель, его не трогали
+    expect(patch).toHaveBeenCalledTimes(1)
+    expect(api.patchSettings).not.toHaveBeenCalledWith({ advancedMode: true })
   })
 
   it('тема и акцент применяются сразу и сохраняются в настройках', async () => {

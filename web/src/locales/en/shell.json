@@ -51,6 +51,13 @@
     "starting": "Daemon starting",
     "unavailable": "Daemon unavailable"
   },
+  "simpleMode": {
+    "title": "Section hidden in simplified mode",
+    "text": "Simplified mode keeps launching sandboxes from stores, diagnostics and settings; images, distribution, network, environment and MCP servers are hidden.",
+    "hint": "The full interface is restored in “Settings”, section “Interface mode”.",
+    "switchToFull": "Switch to full interface",
+    "toOverview": "Go to overview"
+  },
   "panel": {
     "title": "Operations",
     "open": "Show operations panel",

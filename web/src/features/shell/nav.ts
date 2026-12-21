@@ -172,9 +172,11 @@ export interface NavLeaf {
   path: string
 }
 
-export function navLeaves(): NavLeaf[] {
+/** Плоский список листьев с путями — для палитры команд; пункты можно
+ *  передать по режиму интерфейса (упрощённый скрывает часть разделов) */
+export function navLeaves(items: readonly NavItem[] = navItems): NavLeaf[] {
   const leaves: NavLeaf[] = []
-  for (const item of navItems) {
+  for (const item of items) {
     if (item.path) {
       leaves.push({ id: item.id, labelKey: item.labelKey, path: item.path })
     }
@@ -212,9 +214,12 @@ function pathContains(pathname: string, path: string): boolean {
  *  пункта (карточка песочницы, каталог хранилища) остаются за разделом;
  *  когда адрес подходит двум пунктам (/settings и /settings/sbx), остаётся
  *  более длинный — подсвечен ровно один */
-function longestPrefixLeaf(pathname: string): NavLeafMatch | null {
+function longestPrefixLeaf(
+  pathname: string,
+  items: readonly NavItem[],
+): NavLeafMatch | null {
   let best: NavLeafMatch | null = null
-  for (const item of navItems) {
+  for (const item of items) {
     const leaves = item.path
       ? [{ id: item.id, path: item.path }]
       : (item.children ?? [])
@@ -234,15 +239,21 @@ function longestPrefixLeaf(pathname: string): NavLeafMatch | null {
 
 /** Название раздела для верхней строки: у вложенного пункта показывается
  *  название раздела-владельца (6.3) */
-export function sectionTitleKey(pathname: string): string {
+export function sectionTitleKey(
+  pathname: string,
+  items: readonly NavItem[] = navItems,
+): string {
   if (pathname.startsWith('/operations')) return 'nav.operations'
-  return longestPrefixLeaf(pathname)?.ownerLabelKey ?? 'nav.overview'
+  return longestPrefixLeaf(pathname, items)?.ownerLabelKey ?? 'nav.overview'
 }
 
 /** Пункт, подсвеченный на адресе (боковая навигация); вне разделов — null.
  *  Правило маршрутизатора «адрес начинается с пути» не подходит: оно
  *  подсвечивает и /settings, и /settings/sbx на экране настроек sbx */
-export function activeNavId(pathname: string): string | null {
+export function activeNavId(
+  pathname: string,
+  items: readonly NavItem[] = navItems,
+): string | null {
   if (pathname.startsWith('/operations')) return null
-  return longestPrefixLeaf(pathname)?.id ?? null
+  return longestPrefixLeaf(pathname, items)?.id ?? null
 }
