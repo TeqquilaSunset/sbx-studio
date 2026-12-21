@@ -5,6 +5,8 @@
 
 import { expect, test } from '@playwright/test'
 
+import { createSandboxViaProfile } from './sandbox-via-profile'
+
 test.use({ locale: 'ru-RU' })
 
 test.beforeEach(async ({ page }) => {
@@ -128,27 +130,21 @@ test.describe('Провайдеры — заглушка', () => {
       timeout: 10_000,
     })
 
-    // Работающая песочница с агентом opencode (переход внутри приложения,
-    // чтобы провайдеры в памяти заглушки сохранились)
-    await page
-      .getByRole('navigation', { name: 'sbx-studio' })
-      .getByRole('link', { name: 'Песочницы' })
-      .click()
-    await expect(page).toHaveURL(/\/sandboxes$/)
-    await page.getByRole('button', { name: 'Создать песочницу' }).click()
+    // Работающая песочница с агентом opencode: профиль запуска создаёт её
+    // запуском (мастер удалён, D-31); переход внутри приложения, чтобы
+    // провайдеры в памяти заглушки сохранились
+    await createSandboxViaProfile(page, 'e2e-provider-sandbox')
+
+    // Строка списка открывает карточку запущенной песочницы
+    await page.getByRole('link', { name: 'Песочницы' }).click()
+    const table = page.getByTestId('sandboxes-list')
     await expect(
-      page.getByRole('heading', { name: 'Мастер создания песочницы' }),
+      table.locator('[data-sandbox-name="e2e-provider-sandbox"]'),
     ).toBeVisible()
-    await page
-      .getByLabel('Шаблон')
-      .selectOption('docker.io/library/dotnet10:1.0.0')
-    await page.getByLabel('Имя песочницы').fill('e2e-provider-sandbox')
-    await page.getByLabel('Основная папка').fill('C:/work/proj')
-    await page.getByLabel('Агент').selectOption('opencode')
-    await page.getByRole('button', { name: 'Создать', exact: true }).click()
-    await expect(page).toHaveURL(/\/sandboxes\/e2e-provider-sandbox$/, {
-      timeout: 10_000,
-    })
+    await table
+      .locator('[data-sandbox-name="e2e-provider-sandbox"]')
+      .getByRole('link', { name: 'e2e-provider-sandbox', exact: true })
+      .click()
     await expect(
       page.getByRole('heading', { name: 'Песочница: e2e-provider-sandbox' }),
     ).toBeVisible()

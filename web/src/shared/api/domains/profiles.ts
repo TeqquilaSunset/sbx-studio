@@ -331,6 +331,12 @@ export interface MockProfilesDeps {
   imageExists?: (image: string) => Promise<boolean> | boolean
   /** Изменилось число профилей (живой факт шага мастера в заглушке) */
   onProfilesChanged?: (count: number) => void
+  /**
+   * Запуск довёл песочницу профиля до работающей (редактируемая заглушка):
+   * заглушка песочниц добавляет её в список, чтобы диалоги, читающие
+   * список песочниц, видели её так же, как видит настоящее ядро
+   */
+  onSandboxLive?: (name: string, agent: string) => void
 }
 
 function generatePassword(): string {
@@ -982,6 +988,7 @@ export function createMockProfilesApi(
       agent: mode === 'server' ? 'opencode' : 'shell',
       address,
     })
+    deps.onSandboxLive?.(sandboxName, mode === 'server' ? 'opencode' : 'shell')
     log(`profile ${profile.id} launched`)
     emit()
   }

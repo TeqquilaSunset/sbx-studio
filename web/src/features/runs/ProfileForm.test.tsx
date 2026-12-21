@@ -1,5 +1,8 @@
 // Тесты формы профиля запуска: создание со всеми полями ProfileRequest,
-// правка, проверка на лету, выбор папки, выключенный провайдер без списка.
+// правка, проверка на лету, выбор папки, выключенный провайдер без списка;
+// умения мастера после его удаления (D-31, T-3.10.7): предупреждения о
+// сетевой и облачной папках с продолжением, подсказки о занятом имени
+// песочницы и занятом порте хоста (некритичные — сохранение не блокируют).
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -11,6 +14,10 @@ import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
 import type { ProfileRequest } from '@/shared/api/contracts'
+import type {
+  PortMapping,
+  SandboxSummary,
+} from '@/shared/api/domains/sandboxes'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderAt(path: string) {
@@ -275,5 +282,153 @@ describe('ProfileForm', () => {
       await screen.findByText('Порт — целое число от 1 до 65535'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+  })
+})
+
+describe('ProfileForm — умения мастера (D-31, T-3.10.7)', () => {
+  // Работающая песочница «busy» с опубликованным портом 4096: источник
+  // подсказок о занятости имени и порта
+  function mockOccupied() {
+    const busy: SandboxSummary = {
+      name: 'busy',
+      id: 'sbx-busy',
+      agent: 'shell',
+      status: 'running',
+      lastUsedAt: '2026-12-20T20:29:06Z',
+      mounts: [],
+      workspaces: [],
+      createdAt: '2026-12-20T14:57:23Z',
+      detached: false,
+      cpus: null,
+      memory: null,
+      memoryMib: null,
+    }
+    const ports: PortMapping[] = [
+      {
+        hostIp: '127.0.0.1',
+        hostPort: 4096,
+        sandboxPort: 4096,
+        protocol: 'tcp4',
+        inactive: false,
+      },
+    ]
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([busy])
+    vi.spyOn(api, 'listSandboxPorts').mockResolvedValue(ports)
+  }
+
+  it('предупреждает о сетевой и облачной папках и требует продолжения', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const create = vi.spyOn(api, 'createProfile').mockResolvedValue(base)
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await user.type(screen.getByLabelText('Идентификатор'), 'warn-profile')
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+
+    await user.type(
+      screen.getByLabelText('Основная папка'),
+      '\\\\server\\share',
+    )
+    expect(await screen.findByText('Сетевая папка')).toBeInTheDocument()
+    expect(screen.getByText(/находится на сетевом диске/)).toBeInTheDocument()
+    expect(save).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    await waitFor(() =>
+      expect(screen.queryByText('Сетевая папка')).not.toBeInTheDocument(),
+    )
+
+    await user.clear(screen.getByLabelText('Основная папка'))
+    await user.type(
+      screen.getByLabelText('Основная папка'),
+      'C:/work/OneDrive/proj',
+    )
+    expect(
+      await screen.findByText('Папка в облачной синхронизации'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/синхронизируется с облаком/)).toBeInTheDocument()
+    expect(save).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    await waitFor(() => expect(save).toBeEnabled())
+
+    await user.click(save)
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    const request = create.mock.calls[0]?.[0] as ProfileRequest
+    expect(request.sandbox?.workspaces?.primary).toBe('C:/work/OneDrive/proj')
+  })
+
+  it('подсказывает о занятом имени песочницы и не блокирует сохранение', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const create = vi.spyOn(api, 'createProfile').mockResolvedValue(base)
+    // Занятое имя совпадает с именем по умолчанию (имя образа)
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+      {
+        name: 'opencode',
+        id: 'sbx-oc',
+        agent: 'opencode',
+        status: 'stopped',
+        lastUsedAt: '2026-12-20T20:29:06Z',
+        mounts: [],
+        workspaces: [],
+        createdAt: '2026-12-20T14:57:23Z',
+        detached: false,
+        cpus: null,
+        memory: null,
+        memoryMib: null,
+      },
+    ])
+    vi.spyOn(api, 'listSandboxPorts').mockResolvedValue([])
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    await user.type(screen.getByLabelText('Идентификатор'), 'taken-profile')
+    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
+    expect(
+      await screen.findByText('Песочница «opencode» уже есть'),
+    ).toBeInTheDocument()
+    // Подсказка некритичная: сохранение доступно
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+
+    // Свободное имя убирает подсказку
+    await user.type(screen.getByLabelText('Имя песочницы'), '{selectAll}own')
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Песочница «opencode» уже есть'),
+      ).not.toBeInTheDocument(),
+    )
+    await user.click(save)
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+  })
+
+  it('называет песочницу, занявшую порт хоста: строка портов и порт сервера', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    vi.spyOn(api, 'createProfile').mockResolvedValue(base)
+    mockOccupied()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await user.type(screen.getByLabelText('Идентификатор'), 'busy-port')
+
+    await user.click(screen.getByRole('button', { name: 'Добавить порт' }))
+    await user.type(screen.getByLabelText('Порт песочницы 1'), '4096')
+    expect(
+      await screen.findByText(
+        'Порт 4096 на этой машине уже занят песочницей «busy»',
+      ),
+    ).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Порт сервера'), '4096')
+    expect(
+      screen.getAllByText(
+        'Порт 4096 на этой машине уже занят песочницей «busy»',
+      ),
+    ).toHaveLength(2)
+    // Подсказки некритичные: сохранение доступно
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled(),
+    )
   })
 })

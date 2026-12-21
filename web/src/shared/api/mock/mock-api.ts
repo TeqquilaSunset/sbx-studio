@@ -1219,6 +1219,11 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     onProfilesChanged: (count) => {
       mockProfileCount = count
     },
+    // Запуск профиля создаёт песочницу: заглушка песочниц показывает её
+    // в списке, как это делает настоящее ядро (T-3.10.7)
+    onSandboxLive: (name, agent) => {
+      sandboxesMock.registerLaunched(name, agent)
+    },
     recordOperation: (operation, lines) => {
       store.set(operation.id, {
         op: cloneOp(operation),

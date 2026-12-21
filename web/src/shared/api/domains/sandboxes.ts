@@ -547,7 +547,10 @@ function notFoundBody(name: string): Operation['error'] {
 /** Домен песочниц без ядра: записи `ls.json`, `inspect.json`, `port-ls.json` */
 export function createMockSandboxesApi(
   options: MockSandboxesOptions = {},
-): SandboxesApi {
+): SandboxesApi & {
+  /** Запуск профиля создал песочницу: добавить/поднять её в списке (e2e) */
+  registerLaunched(name: string, agent: string): void
+} {
   const noSbx = options.noSbx ?? false
   const interactive = options.interactive === true && !noSbx
   const rejectUnavailable = (): Promise<never> =>
@@ -657,6 +660,53 @@ export function createMockSandboxesApi(
     async listSandboxes() {
       if (noSbx) throw noSbxError()
       return summaries.map(cloneSummary)
+    },
+
+    // Запуск профиля в заглушке создаёт настоящую песочницу — отражаем это
+    // в списке: без этого диалоги, читающие список песочниц (проверка
+    // ключа, подключение MCP), не видят песочницу запущенного профиля
+    registerLaunched(name, agent) {
+      if (!interactive) return
+      const now = new Date().toISOString()
+      const summary = summaries.find((item) => item.name === name)
+      if (summary) {
+        summary.status = 'running'
+        summary.lastUsedAt = now
+      } else {
+        summaries.push({
+          name,
+          id: `mock-${name}`,
+          agent,
+          status: 'running',
+          lastUsedAt: now,
+          mounts: [],
+          workspaces: [],
+          createdAt: now,
+          detached: false,
+          cpus: null,
+          memory: null,
+          memoryMib: null,
+        })
+      }
+      const info = infos.get(name)
+      if (info) {
+        info.state = 'running'
+        info.uptime = '0s'
+        return
+      }
+      const launched = summaries.find((item) => item.name === name)
+      if (launched) {
+        infos.set(name, {
+          ...fallbackInfo(launched),
+          state: 'running',
+          uptime: '0s',
+          image: 'sandbox-kit:mock',
+          imageDigest: '',
+          daemonVersion: 'v0.56.0',
+          daemonUptime: '1h',
+          createdVersion: 'v0.56.0',
+        })
+      }
     },
 
     async getSandbox(name) {

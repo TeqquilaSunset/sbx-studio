@@ -7,6 +7,8 @@
 
 import { expect, test, type Page } from '@playwright/test'
 
+import { createSandboxViaProfile } from './sandbox-via-profile'
+
 test.use({ locale: 'ru-RU' })
 
 test.describe('MCP-серверы — демо-заглушка', () => {
@@ -77,22 +79,14 @@ test.describe('MCP-серверы — редактируемая заглушк�
     })
   })
 
+  // Работающая песочница для подключения: профиль запуска создаёт её
+  // запуском (мастер создания песочницы удалён, D-31)
   async function createSandbox(page: Page, name: string): Promise<void> {
-    await page.getByRole('link', { name: 'Песочницы' }).click()
-    await expect(page).toHaveURL(/\/sandboxes$/)
-    await page.getByRole('button', { name: 'Создать песочницу' }).click()
+    await createSandboxViaProfile(page, name)
+    await page.getByRole('link', { name: 'MCP-серверы' }).click()
     await expect(
-      page.getByRole('heading', { name: 'Мастер создания песочницы' }),
+      page.getByRole('heading', { name: 'MCP-серверы', level: 1 }),
     ).toBeVisible()
-    await page
-      .getByLabel('Шаблон')
-      .selectOption('docker.io/library/dotnet10:1.0.0')
-    await page.getByLabel('Имя песочницы').fill(name)
-    await page.getByLabel('Основная папка').fill('C:/work/proj')
-    await page.getByRole('button', { name: 'Создать', exact: true }).click()
-    await expect(page).toHaveURL(new RegExp(`/sandboxes/${name}$`), {
-      timeout: 10_000,
-    })
   }
 
   test('регистрация → подключение к песочнице → отключение → удаление', async ({
@@ -120,10 +114,9 @@ test.describe('MCP-серверы — редактируемая заглушк�
       page.getByText('MCP-сервер «e2e-mcp» зарегистрирован'),
     ).toBeVisible()
 
-    // Нужна работающая песочница: создаём её мастером, затем возвращаемся
-    // в раздел MCP по ссылке боковой навигации (состояние заглушки живёт в памяти)
+    // Нужна работающая песочница: профиль запуска создаёт её запуском,
+    // затем возврат в раздел MCP по ссылке боковой навигации
     await createSandbox(page, 'e2e-mcp-sandbox')
-    await page.getByRole('link', { name: 'MCP-серверы' }).click()
     await expect(
       page.getByRole('heading', { name: 'MCP-серверы', level: 1 }),
     ).toBeVisible()
