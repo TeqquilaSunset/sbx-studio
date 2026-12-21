@@ -8,12 +8,9 @@
     "json"
   ],
   "exitCode": 0,
-  "durationMs": 118,
-  "stdout": "{\n  \"id\": \"dd9ebc1c-9139-4335-b07e-8426cbdcd1d9\",\n  \"created_at\": \"2026-12-13T06:06:10Z\",\n  \"name\": \"sbx-kit-builder\",\n  \"agent\": \"sbx-kit-builder\",\n  \"kits\": [\n    \"docker.io/sbx/shell@sha256:8a4da3740230f64897f6830595428bba6adc26b14b6cf15d7489ff58c3e000c6\"\n  ],\n  \"state\": \"stopped\",\n  \"created_version\": \"v0.56.0\",\n  \"image\": \"sandbox-kit-assembled:f077195d569e4632\",\n  \"image_digest\": \"sha256:0b8efc4b0495e63e64cf536f0d1f1b20370646ffd2a99fd604f9d21d5ee66bb8\",\n  \"workspace\": \"C:\\\\Users\\\\User\\\\Documents\\\\sbx-workspaces\\\\dotnet10\",\n  \"network\": \"dotnet10\",\n  \"network_policy\": {\n    \"scope\": \"sandbox\"\n  },\n  \"proxy\": \"[REDACTED:ip]:3128\",\n  \"detached\": true,\n  \"mcp_gateway\": false,\n  \"mcp_mode\": \"dynamic\",\n  \"runtime_mounts\": [],\n  \"sessions\": 0,\n  \"daemon_version\": \"v0.56.0\",\n  \"daemon_uptime\": \"1h\",\n  \"host_mounts\": [\n    {\n      \"container_target\": \"/c/Users/User/Documents/sbx-workspaces/dotnet10\",\n      \"host_path\": \"C:\\\\Users\\\\User\\\\Documents\\\\sbx-workspaces\\\\dotnet10\",\n      \"read_only\": false\n    }\n  ],\n  \"working_dir\": \"\",\n  \"effective_working_dir\": \"/c/Users/User/Documents/sbx-workspaces/dotnet10\",\n  \"cpus\": 4,\n  \"memory\": \"8192m\"\n}",
+  "durationMs": 120,
+  "stdout": "{\n  \"id\": \"dd9ebc1c-9139-4335-b07e-8426cbdcd1d9\",\n  \"created_at\": \"2026-12-13T06:06:10Z\",\n  \"name\": \"sbx-kit-builder\",\n  \"agent\": \"sbx-kit-builder\",\n  \"kits\": [\n    \"docker.io/docker/sbx-kit-builder:1\"\n  ],\n  \"state\": \"stopped\",\n  \"created_version\": \"v0.56.0\",\n  \"image\": \"sbx-kit-builder-assembled:0f1e710d991d\",\n  \"image_digest\": \"sha256:b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1\",\n  \"workspace\": \"\",\n  \"network\": \"sbx-kit-builder\",\n  \"network_policy\": {\n    \"scope\": \"sandbox\"\n  },\n  \"detached\": true,\n  \"mcp_gateway\": false,\n  \"mcp_mode\": \"dynamic\",\n  \"runtime_mounts\": [],\n  \"sessions\": 0,\n  \"daemon_version\": \"v0.56.0\",\n  \"daemon_uptime\": \"1h\",\n  \"host_mounts\": [],\n  \"working_dir\": \"\",\n  \"effective_working_dir\": \"\",\n  \"cpus\": 4,\n  \"memory\": \"8192m\"\n}\n",
   "stderr": "",
-  "recordedAt": "2026-12-14T16:44:21Z",
-  "redactions": [
-    "home",
-    "ip"
-  ]
+  "recordedAt": "2026-12-21T10:00:00Z",
+  "redactions": []
 }
