@@ -16,6 +16,8 @@ export interface DirectoryDialogOptions {
 
 /** Предел для строк от интерфейса: заголовок диалога длинче не бывает */
 const MAX_TITLE_LENGTH = 200;
+/** Предел пути: длиннее в Windows не бывает даже с длинными путями */
+const MAX_PATH_LENGTH = 1000;
 
 /** Параметры от интерфейса: только известные строки, остальное отбрасывается. */
 export function parseDirectoryDialogOptions(value: unknown): DirectoryDialogOptions {
@@ -27,8 +29,16 @@ export function parseDirectoryDialogOptions(value: unknown): DirectoryDialogOpti
   if (typeof record.title === 'string' && record.title !== '') {
     options.title = record.title.slice(0, MAX_TITLE_LENGTH);
   }
-  if (typeof record.defaultPath === 'string' && record.defaultPath !== '') {
-    options.defaultPath = record.defaultPath;
+  // Сетевой путь (UNC) не передаётся: диалог проводника по нему ходил бы
+  // в сеть от имени главного процесса — сетевые папки открывают в самом диалоге
+  const defaultPath = record.defaultPath;
+  if (
+    typeof defaultPath === 'string' &&
+    defaultPath !== '' &&
+    defaultPath.length <= MAX_PATH_LENGTH &&
+    !/^[\\/]{2}/.test(defaultPath)
+  ) {
+    options.defaultPath = defaultPath;
   }
   return options;
 }

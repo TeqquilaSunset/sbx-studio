@@ -581,6 +581,12 @@ test('dialog-bridge: параметры диалога — только изве
   assert.deepEqual(parse({ title: 42, defaultPath: ['C:/a'], multiSelections: true }), {});
   assert.deepEqual(parse({ title: '' }), {});
   assert.equal(parse({ title: 'x'.repeat(500) }).title.length, 200);
+  // Сетевой путь и сверхдлинный не передаются: диалог не ходит в сеть по пути
+  // от интерфейса
+  assert.deepEqual(parse({ defaultPath: '\\\\server\\share' }), {});
+  assert.deepEqual(parse({ defaultPath: '//server/share' }), {});
+  assert.deepEqual(parse({ defaultPath: 'C:/'.padEnd(1001, 'x') }), {});
+  assert.equal(parse({ defaultPath: 'C:/'.padEnd(1000, 'x') }).defaultPath.length, 1000);
 });
 
 test('dialog-bridge: результат диалога — первый путь или null при отмене', () => {

@@ -135,6 +135,17 @@ function allOutJs() {
     members.every((member) => member.type === 'string' || isSelectDirectory(member));
   const singleMethod = members.filter((member) => member.args !== '').length === 1;
   const oneInvoke = countMatches(preload, /ipcRenderer\.invoke\(/g) === 1;
+  // Сборка: вызов мог приехать из модуля, который импортирует preload, —
+  // считаем по собранным файлам, как в пунктах 3 и 6
+  const builtPreload = readOut('preload.js');
+  const builtMain = readOut('main.js');
+  const oneInvokeBuilt =
+    countMatches(builtPreload, /\.invoke\(/g) === 1 &&
+    countMatches(builtPreload, /ipcRenderer\./g) === 1 &&
+    countMatches(builtPreload, /\.(send|sendSync|postMessage|exposeInMainWorld)\(/g) === 1;
+  const oneHandlerBuilt =
+    countMatches(builtMain, /ipcMain\.(handle|on|once|handleOnce)\(/g) === 1 &&
+    countMatches(builtMain, /ipcMain\.handle\(/g) === 1;
   const oneChannel =
     countMatches(preload, /SELECT_DIRECTORY_CHANNEL/g) === 2 &&
     countMatches(read('dialog-channel.ts'), /'dialog:select-directory'/g) === 1;
@@ -147,12 +158,21 @@ function allOutJs() {
     /ipcMain\.handle\(\s*SELECT_DIRECTORY_CHANNEL/.test(main) &&
     /isDialogSenderAllowed\(/.test(main) &&
     /properties:\s*\[\s*'openDirectory'\s*,\s*'createDirectory'\s*\]/.test(main);
-  const ok = onlyAllowed && singleMethod && oneInvoke && oneChannel && !dangerous && exposesOnce && oneHandler;
+  const ok =
+    onlyAllowed &&
+    singleMethod &&
+    oneInvoke &&
+    oneInvokeBuilt &&
+    oneChannel &&
+    !dangerous &&
+    exposesOnce &&
+    oneHandler &&
+    oneHandlerBuilt;
   check(
     5,
-    'мост exposeInMainWorld: строковые поля и один метод selectDirectory; один канал invoke/handle, отправитель проверяется',
+    'мост exposeInMainWorld: строковые поля и один метод selectDirectory; один канал invoke/handle (исходники и сборка), отправитель проверяется',
     ok,
-    `члены: ${members.map((m) => `${m.name}${m.args ? '()' : ''}: ${m.type}`).join(', ') || 'не найдены'}; invoke=${oneInvoke}; канал=${oneChannel}; обработчик=${oneHandler}${dangerous ? '; опасные ссылки в preload' : ''}`,
+    `члены: ${members.map((m) => `${m.name}${m.args ? '()' : ''}: ${m.type}`).join(', ') || 'не найдены'}; invoke=${oneInvoke}; invoke в сборке=${oneInvokeBuilt}; канал=${oneChannel}; обработчик=${oneHandler}; обработчик в сборке=${oneHandlerBuilt}${dangerous ? '; опасные ссылки в preload' : ''}`,
   );
 }
 
