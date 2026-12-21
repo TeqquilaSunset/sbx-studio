@@ -52,7 +52,6 @@ import {
 import {
   useApplyOnboardingPolicy,
   useCreateOnboardingLibrary,
-  useDisableOnboardingTelemetry,
   useOnboardingOperation,
   useOpenExistingLibrary,
   useRefreshOnboardingEnvironment,
@@ -430,21 +429,25 @@ export function PolicyStep({ step, isDemo, onDone }: StepProps) {
 
 // --- шаг 5: телеметрия --------------------------------------------------------
 
-export function TelemetryStep({ step, isDemo, onDone }: StepProps) {
+// Шаг не подаёт операцию сам (T-3.10.11): настройка sbx меняется в одном
+// разделе — «Настройках sbx» (SC-22), где у карточки телеметрии своё
+// подтверждение и баннер перезапуска демона. Шаг показывает живое состояние,
+// объяснение и предупреждение о перезапуске, зелёным его делает живой факт
+// (stepOutcomeOf: disabled === true). В демо-режиме «Настройки sbx» только
+// читаются — кнопки нет, показано замечание.
+
+export function TelemetryStep({
+  step,
+  isDemo,
+  onOpenSettings,
+}: {
+  step: OnboardingStepView
+  isDemo: boolean
+  /** Перейти в «Настройки sbx» — к карточке телеметрии */
+  onOpenSettings: () => void
+}) {
   const { t } = useTranslation('onboarding')
   const { disabled } = readTelemetryData(step.data)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const submit = useDisableOnboardingTelemetry()
-  const runner = useStepOperation('telemetry', onDone)
-  const submitError = errorBodyOf(submit.error)
-  const operation = runner.operation
-  const operationError = operation?.status === 'failed' ? operation.error : null
-  const running = submit.isPending || runner.running
-
-  const start = () => {
-    setConfirmOpen(false)
-    submit.mutate(undefined, { onSuccess: (op) => runner.track(op.id) })
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -485,59 +488,13 @@ export function TelemetryStep({ step, isDemo, onDone }: StepProps) {
             <p className="sbx-muted m-0 text-sm">{t('demoNote')}</p>
           ) : (
             <div>
-              <Button
-                variant="primary"
-                disabled={running}
-                loading={running}
-                onClick={() => setConfirmOpen(true)}
-              >
-                {t('actions.disableTelemetry')}
+              <Button variant="primary" onClick={onOpenSettings}>
+                {t('telemetry.openSettings')}
               </Button>
             </div>
           )}
         </>
       )}
-      {isDemo && disabled === true ? (
-        <p className="sbx-muted m-0 text-sm">{t('demoNote')}</p>
-      ) : null}
-      {running ? (
-        <p className="m-0 text-sm text-fg-muted" role="status">
-          {t('telemetry.running')}
-        </p>
-      ) : null}
-      {runner.restartRequired ? (
-        <div className="flex flex-col gap-2" role="status">
-          <p className="m-0 text-sm">{t('telemetry.restartAfter')}</p>
-          <CopyableRow
-            value="sbx daemon restart"
-            label={t('telemetry.restartCommandLabel')}
-          />
-        </div>
-      ) : null}
-      {submitError ? (
-        <ApiErrorCard
-          title={t('telemetry.failed')}
-          error={submitError}
-          namespaces={['onboarding', 'operations', 'common']}
-        />
-      ) : null}
-      {operationError ? (
-        <ApiErrorCard
-          title={t('telemetry.failed')}
-          error={operationError}
-          namespaces={['onboarding', 'operations', 'common']}
-        />
-      ) : null}
-      <ConfirmDialog
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={start}
-        title={t('telemetry.confirmTitle')}
-        description={t('telemetry.confirmText')}
-        consequences={[t('telemetry.warning')]}
-        confirmLabel={t('telemetry.confirm')}
-        cancelLabel={t('actions.cancel')}
-      />
     </div>
   )
 }

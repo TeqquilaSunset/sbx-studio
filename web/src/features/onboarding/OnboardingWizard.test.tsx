@@ -12,11 +12,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
-import type {
-  OnboardingView,
-  Operation,
-  SystemStatus,
-} from '@/shared/api/contracts'
+import type { OnboardingView, SystemStatus } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 function renderAt(path = '/onboarding') {
@@ -379,14 +375,14 @@ describe('шаг политики', () => {
 })
 
 describe('шаг телеметрии', () => {
-  it('включена: предупреждение о перезапуске и отключение', async () => {
+  it('включена: объяснение, предупреждение о перезапуске и кнопка в «Настройки sbx»', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
       withStepData(base, 'telemetry', { disabled: false }),
     )
-    renderAt()
+    const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
     await user.click(stepButton('telemetry'))
     expect(
@@ -394,91 +390,52 @@ describe('шаг телеметрии', () => {
         'Нужно перезапустить демона, чтобы применить настройку. Запущенные песочницы остановятся',
       ),
     ).toBeInTheDocument()
+    // Шаг сам настройку не меняет (T-3.10.11): ведёт в «Настройки sbx»
     await user.click(
-      screen.getByRole('button', { name: 'Отключить телеметрию' }),
-    )
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Отключить телеметрию sbx?',
-    })
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Отключить телеметрию' }),
+      screen.getByRole('button', { name: 'Открыть настройки sbx' }),
     )
     await waitFor(() =>
-      expect(stepButton('telemetry')).toHaveAttribute('data-status', 'done'),
+      expect(router.state.location.pathname).toBe('/settings/sbx'),
     )
-    expect(
-      await screen.findByText('Телеметрия sbx отключена'),
-    ).toBeInTheDocument()
   })
 
-  it('замечание о перезапуске после успешной операции показывает команду', async () => {
+  it('в демо-режиме кнопки нет: настройки sbx только читаются', async () => {
     const user = userEvent.setup()
-    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
       withStepData(base, 'telemetry', { disabled: false }),
     )
-    const started = new Date().toISOString()
-    const operation: Operation = {
-      id: 'op-telemetry-restart',
-      type: 'settings.apply',
-      status: 'succeeded',
-      title: {
-        code: 'op.settings.apply',
-        params: { key: 'telemetry.disabled' },
-      },
-      object: 'telemetry.disabled',
-      queueClass: 'settings',
-      createdAt: started,
-      startedAt: started,
-      finishedAt: started,
-      steps: [
-        {
-          id: 'set',
-          title: {
-            code: 'step.settings.set',
-            params: { key: 'telemetry.disabled' },
-          },
-          status: 'succeeded',
-          detail: { requiresRestart: true },
-          startedAt: started,
-          finishedAt: started,
-        },
-        {
-          id: 'restart',
-          title: { code: 'step.settings.restart' },
-          status: 'skipped',
-          detail: { requiresRestart: true },
-          startedAt: null,
-          finishedAt: started,
-        },
-      ],
-      progress: null,
-      cancellable: false,
-      logSize: 0,
-      logLines: 0,
-      error: null,
-    }
-    vi.spyOn(api, 'disableOnboardingTelemetry').mockResolvedValue(operation)
-    vi.spyOn(api, 'getOperation').mockResolvedValue(operation)
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
     await user.click(stepButton('telemetry'))
-    await user.click(
-      await screen.findByRole('button', { name: 'Отключить телеметрию' }),
-    )
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Отключить телеметрию sbx?',
-    })
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Отключить телеметрию' }),
-    )
     expect(
-      await screen.findByText(
-        'Настройка применена. Чтобы она вступила в силу, перезапустите демона:',
-      ),
+      await screen.findByText('Демо-режим: настройки sbx не меняются'),
     ).toBeInTheDocument()
-    expect(screen.getByText('sbx daemon restart')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Открыть настройки sbx' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Отключить телеметрию' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('отключена: шаг выполнен по живому факту, своей операции у шага нет', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      withStepData(base, 'telemetry', { disabled: true }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    // Зелёный без действий пользователя: факт из ответа ядра
+    expect(stepButton('telemetry')).toHaveAttribute('data-status', 'done')
+    await user.click(stepButton('telemetry'))
+    expect(
+      await screen.findByText('Телеметрия sbx отключена'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Отключить телеметрию' }),
+    ).not.toBeInTheDocument()
   })
 })
 
