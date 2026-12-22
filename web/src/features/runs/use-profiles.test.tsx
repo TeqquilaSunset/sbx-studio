@@ -43,7 +43,7 @@ function profileView(id: string, running = false): ProfileView {
         desktopApp: null,
         workspaceLink: true,
       },
-      server: { port: 4096, credentialRef: 'keyring' },
+      server: { port: 4096 },
       autostart: false,
     },
     sandbox: running ? { name: id, state: 'running', agent: 'opencode' } : null,

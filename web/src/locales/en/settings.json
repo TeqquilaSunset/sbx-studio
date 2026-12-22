@@ -81,6 +81,23 @@
     "toggle": "Start the sbx daemon when the application starts",
     "toggleHint": "At the core startup, if sbx is installed and the daemon does not respond, the application starts it — no terminal command needed"
   },
+  "passwordStore": {
+    "title": "Agent server password",
+    "label": "Password storage",
+    "hints": {
+      "keyring": "The password is kept in the OS credential store; it does not go into the profile file.",
+      "memory": "The password lives in app memory until restart; after it a new one is created.",
+      "file": "The password is stored in the profile file on disk."
+    },
+    "fileWarning": "The server password is written to the profile file on disk in plain text.",
+    "applyHint": "The setting is shared by all launch profiles. Saved passwords move to the new place the first time they are needed.",
+    "stores": {
+      "keyring": "OS credential store",
+      "memory": "Memory only",
+      "file": "Profile file"
+    },
+    "save": "Save"
+  },
   "approvals": {
     "systemNotifications": "System notifications for access requests",
     "systemNotificationsHint": "When a new access request arrives, a system notification appears — clicking it opens the «Incoming approvals» section on the «Network» screen",
@@ -112,7 +129,7 @@
     },
     "hiddenTitle": "Hidden",
     "hidden": {
-      "images": "Images",
+      "images": "Images and the whole library",
       "distribution": "Distribution: tar import and build history",
       "network": "Network",
       "environment": "Environment",

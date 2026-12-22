@@ -1,6 +1,7 @@
 // Экран «Настройки → Приложения» (T-1.8.1, FR-APP-01/02/04, 12.10):
 // группы «Оформление», «Библиотеки», «Рабочие папки», «Сервер», «Демон sbx»,
-// «Приложение», «Режим интерфейса» (FR-APP-08), «Расширенный режим», «Журнал»;
+// «Пароль сервера агента» (FR-PRF-06), «Приложение», «Режим интерфейса»
+// (FR-APP-08), «Расширенный режим», «Журнал»;
 // строка «подпись слева, элемент справа». Язык, тема и акцент применяются
 // сразу, без перезагрузки.
 
@@ -15,6 +16,7 @@ import { DaemonSection } from '@/features/settings/DaemonSection'
 import { InterfaceModeSection } from '@/features/settings/InterfaceModeSection'
 import { LibrariesSection } from '@/features/settings/LibrariesSection'
 import { LoggingSection } from '@/features/settings/LoggingSection'
+import { PasswordStoreSection } from '@/features/settings/PasswordStoreSection'
 import { PortSection } from '@/features/settings/PortSection'
 import { ShellSection } from '@/features/settings/ShellSection'
 import { WorkspacesSection } from '@/features/settings/WorkspacesSection'
@@ -44,6 +46,7 @@ export function SettingsPage() {
           <WorkspacesSection settings={settings.data} />
           <PortSection settings={settings.data} />
           <DaemonSection settings={settings.data} />
+          <PasswordStoreSection settings={settings.data} />
           <ShellSection settings={settings.data} />
           <InterfaceModeSection settings={settings.data} />
           <AdvancedSection settings={settings.data} />

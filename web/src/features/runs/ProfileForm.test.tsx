@@ -120,10 +120,11 @@ describe('ProfileForm', () => {
     )
 
     await user.type(screen.getByLabelText('Порт сервера'), '4098')
-    await user.selectOptions(screen.getByLabelText('Хранение пароля'), 'file')
+    // Место пароля сервера — настройка приложения (T-3.11.14): в профиле его не выбирают
+    expect(screen.queryByLabelText('Хранение пароля')).toBeNull()
     expect(
-      await screen.findByText(
-        'Режим «Файл профиля» хранит пароль сервера в файле профиля на диске.',
+      screen.getByText(
+        'Пароль сервера агента генерируется при первом запуске и хранится в хранилище учётных данных ОС — это общая настройка приложения.',
       ),
     ).toBeInTheDocument()
 
@@ -161,11 +162,49 @@ describe('ProfileForm', () => {
         openClient: 'none',
         workspaceLink: true,
       },
-      server: { port: 4098, credentialRef: 'file' },
+      server: { port: 4098 },
       autostart: false,
     })
+    expect(request.server).toEqual({ port: 4098 })
     expect(request.library).not.toBeNull()
     await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+  })
+
+  it('место пароля — настройка приложения: файл профиля сопровождается предупреждением', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getSettings').mockResolvedValue({
+      ...(await api.getSettings()),
+      serverPasswordStore: 'file',
+    })
+    const base = await api.readProfile('demo-opencode')
+    const create = vi.spyOn(api, 'createProfile').mockResolvedValue(base)
+    renderAt('/runs/new')
+
+    expect(
+      await screen.findByText(
+        'Пароль сервера агента генерируется при первом запуске и хранится в файле профиля — это общая настройка приложения.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Место хранения «Файл профиля» записывает пароль сервера в файл профиля на диске.',
+      ),
+    ).toHaveAttribute('role', 'alert')
+    // Настройка меняется в «Настройках» — оттуда же ведёт ссылка
+    expect(screen.getByRole('link', { name: 'Изменить' })).toHaveAttribute(
+      'href',
+      '/settings',
+    )
+
+    await user.type(screen.getByLabelText('Идентификатор'), 'file-profile')
+    await user.type(screen.getByLabelText('Порт сервера'), '4098')
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    const request = create.mock.calls[0]?.[0] as ProfileRequest
+    // В запросе профиля места хранения нет — его знает настройка
+    expect(request.server).toEqual({ port: 4098 })
   })
 
   it('правит профиль: идентификатор неизменяем, сохраняется PUT с тем же id', async () => {

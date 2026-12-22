@@ -43,7 +43,7 @@ const BASE_REQUEST: ProfileRequest = {
     desktopApp: null,
     workspaceLink: true,
   },
-  server: { port: 4096, credentialRef: 'keyring' },
+  server: { port: 4096 },
   autostart: false,
 }
 
@@ -141,7 +141,11 @@ describe('createMockProfilesApi', () => {
   })
 
   it('генерирует, показывает и заменяет пароль сервера в выбранном месте', async () => {
-    const profiles = createMockProfilesApi({ now: () => NOW })
+    let store: 'keyring' | 'memory' | 'file' = 'keyring'
+    const profiles = createMockProfilesApi({
+      now: () => NOW,
+      passwordStore: () => store,
+    })
 
     const first = await profiles.ensurePassword('demo-opencode')
     expect(first).toEqual({ source: 'keyring', generated: true, warning: null })
@@ -166,12 +170,9 @@ describe('createMockProfilesApi', () => {
       warning: null,
     })
 
-    await profiles.createProfile(
-      request({
-        id: 'memory-profile',
-        server: { port: 4096, credentialRef: 'memory' },
-      }),
-    )
+    // Место пароля — настройка приложения, общая для всех профилей
+    store = 'memory'
+    await profiles.createProfile(request({ id: 'memory-profile' }))
     await expect(profiles.showPassword('memory-profile')).rejects.toSatisfy(
       (error: unknown) => {
         expectApiError(error, 404, 'profile.password_missing')
@@ -184,18 +185,31 @@ describe('createMockProfilesApi', () => {
       warning: null,
     })
 
-    await profiles.createProfile(
-      request({
-        id: 'file-profile',
-        server: { port: 4096, credentialRef: 'file' },
-      }),
-    )
+    store = 'file'
+    await profiles.createProfile(request({ id: 'file-profile' }))
     expect(await profiles.ensurePassword('file-profile')).toEqual({
       source: 'file',
       generated: true,
       warning: null,
     })
     expect((await profiles.showPassword('file-profile')).source).toBe('file')
+
+    // Смена места хранения переносит пароль существующего профиля — как в ядре
+    const before = await profiles.showPassword('demo-opencode')
+    store = 'memory'
+    expect(await profiles.ensurePassword('demo-opencode')).toEqual({
+      source: 'memory',
+      generated: false,
+      warning: null,
+    })
+    store = 'file'
+    const moved = await profiles.showPassword('demo-opencode')
+    expect([moved.source, moved.value]).toEqual(['file', before.value])
+    store = 'keyring'
+    expect((await profiles.showPassword('demo-opencode')).value).toBe(
+      before.value,
+    )
+    store = 'file'
 
     await profiles.deleteProfile('file-profile')
     await expect(profiles.showPassword('file-profile')).rejects.toSatisfy(
@@ -377,7 +391,11 @@ describe('createMockProfilesApi', () => {
   })
 
   it('дублирует профиль с новым id, без песочницы и пароля', async () => {
-    const profiles = createMockProfilesApi({ now: () => NOW })
+    // Пароль источника — в файле профиля (место хранения — настройка приложения)
+    const profiles = createMockProfilesApi({
+      now: () => NOW,
+      passwordStore: () => 'file',
+    })
     await profiles.createProfile(
       request({
         id: 'source',
@@ -394,7 +412,7 @@ describe('createMockProfilesApi', () => {
           clone: false,
           ephemeral: false,
         },
-        server: { port: 4096, credentialRef: 'file' },
+        server: { port: 4096 },
       }),
     )
     await profiles.replacePassword('source', 'secret-password')
@@ -519,7 +537,11 @@ describe('createMockProfilesApi', () => {
   })
 
   it('при импорте игнорирует пароль из файла', async () => {
-    const profiles = createMockProfilesApi({ now: () => NOW })
+    // Даже когда файл профиля — место хранения пароля
+    const profiles = createMockProfilesApi({
+      now: () => NOW,
+      passwordStore: () => 'file',
+    })
     const document = await profiles.exportProfile('demo-opencode')
     const withPassword = {
       ...document,
@@ -528,7 +550,6 @@ describe('createMockProfilesApi', () => {
         id: 'with-password',
         server: {
           port: 4096,
-          credentialRef: 'file' as const,
           password: 'secret-from-file',
         },
       },

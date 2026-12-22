@@ -42,9 +42,6 @@ test.describe('Песочницы', () => {
     await page
       .getByLabel('Основная папка', { exact: true })
       .fill('C:/work/proj')
-    await page
-      .getByLabel('Хранение пароля', { exact: true })
-      .selectOption('memory')
     await page.getByRole('button', { name: 'Сохранить' }).click()
 
     // Профиль сохранён и запускается одной кнопкой

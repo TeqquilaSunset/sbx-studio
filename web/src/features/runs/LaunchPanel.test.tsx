@@ -100,7 +100,7 @@ const PROFILE: Profile = {
     desktopApp: null,
     workspaceLink: true,
   },
-  server: { port: 4096, credentialRef: 'keyring' },
+  server: { port: 4096 },
   autostart: false,
 }
 

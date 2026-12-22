@@ -12,6 +12,7 @@ import type {
   Operation,
   OperationStep,
   PasswordInfo,
+  PasswordSource,
   PasswordValue,
   Profile,
   ProfileDuplicateBody,
@@ -304,7 +305,7 @@ const DEMO_PROFILE_REQUEST: ProfileRequest = {
     desktopApp: null,
     workspaceLink: true,
   },
-  server: { port: 4096, credentialRef: 'keyring' },
+  server: { port: 4096 },
   autostart: false,
 }
 
@@ -331,6 +332,8 @@ export interface MockProfilesDeps {
   imageExists?: (image: string) => Promise<boolean> | boolean
   /** Изменилось число профилей (живой факт шага мастера в заглушке) */
   onProfilesChanged?: (count: number) => void
+  /** Место хранения пароля сервера — настройка приложения, общая для профилей */
+  passwordStore?: () => PasswordSource
   /**
    * Запуск довёл песочницу профиля до работающей (редактируемая заглушка):
    * заглушка песочниц добавляет её в список, чтобы диалоги, читающие
@@ -443,7 +446,6 @@ function profileRequestOf(profile: Profile): ProfileExport['profile'] {
       : undefined,
     server: {
       port: profile.server?.port ?? null,
-      credentialRef: profile.server?.credentialRef ?? 'keyring',
     },
     autostart: profile.autostart ?? false,
   }
@@ -579,7 +581,6 @@ function toStoredProfile(
     },
     server: {
       port: request.server?.port ?? null,
-      credentialRef: request.server?.credentialRef ?? 'keyring',
     },
     autostart: request.autostart ?? false,
     createdAt: existing?.createdAt ?? timestamp,
@@ -587,11 +588,9 @@ function toStoredProfile(
   }
 }
 
-function passwordSource(profile: Profile): 'keyring' | 'memory' | 'file' {
-  const ref = profile.server?.credentialRef ?? 'keyring'
-  if (ref === 'file') return 'file'
-  if (ref === 'memory') return 'memory'
-  return 'keyring'
+function passwordStore(deps: MockProfilesDeps): PasswordSource {
+  // Как в ядре: место пароля — одна настройка приложения на все профили
+  return deps.passwordStore?.() ?? 'keyring'
 }
 
 const LAUNCH_STEP_IDS = [
@@ -800,10 +799,37 @@ export function createMockProfilesApi(
     }
   }
 
+  // Как в ядре: при обращении к паролю значение остаётся в месте из настройки,
+  // если оно там уже есть, иначе переносится из прежнего места; прежние копии
+  // стираются после записи
+  const reconcilePassword = (
+    profileId: string,
+  ): { source: PasswordSource; value: string | undefined } => {
+    const source = passwordStore(deps)
+    const value = passwords[source].get(profileId)
+    if (value !== undefined) return { source, value }
+    const order: PasswordSource[] = ['file', 'memory', 'keyring']
+    for (const place of order) {
+      if (place === source) continue
+      const found = passwords[place].get(profileId)
+      if (found !== undefined) {
+        passwords[source].set(profileId, found)
+        passwords[place].delete(profileId)
+        return { source, value: found }
+      }
+    }
+    return { source, value: undefined }
+  }
+
+  const eraseOtherPlaces = (profileId: string, source: PasswordSource) => {
+    for (const place of ['file', 'memory', 'keyring'] as const) {
+      if (place !== source) passwords[place].delete(profileId)
+    }
+  }
+
   const ensurePasswordValue = (profile: Profile): PasswordInfo => {
-    const source = passwordSource(profile)
-    const existing = passwords[source].get(profile.id)
-    if (existing !== undefined) {
+    const { source, value } = reconcilePassword(profile.id)
+    if (value !== undefined) {
       return { source, generated: false, warning: null }
     }
     passwords[source].set(profile.id, generatePassword())
@@ -1018,10 +1044,7 @@ export function createMockProfilesApi(
       }
       const stored = toStoredProfile(request, now().toISOString())
       profiles.set(profileId, stored)
-      if (
-        request.server?.credentialRef === 'file' &&
-        request.server.password != null
-      ) {
+      if (passwordStore(deps) === 'file' && request.server?.password != null) {
         passwords.file.set(profileId, request.server.password)
       }
       deps.onProfilesChanged?.(profiles.size)
@@ -1039,11 +1062,7 @@ export function createMockProfilesApi(
         existing,
       )
       profiles.set(profileId, stored)
-      if (
-        request.server?.credentialRef === 'file' &&
-        request.server.password !== undefined &&
-        request.server.password !== null
-      ) {
+      if (passwordStore(deps) === 'file' && request.server?.password != null) {
         passwords.file.set(profileId, request.server.password)
       }
       return viewOf(stored)
@@ -1066,9 +1085,8 @@ export function createMockProfilesApi(
     },
 
     async showPassword(profileId) {
-      const profile = requireProfile(profileId)
-      const source = passwordSource(profile)
-      const value = passwords[source].get(profileId)
+      requireProfile(profileId)
+      const { source, value } = reconcilePassword(profileId)
       if (value === undefined) {
         throw mockError(404, 'profile.password_missing', { id: profileId })
       }
@@ -1076,11 +1094,12 @@ export function createMockProfilesApi(
     },
 
     async replacePassword(profileId, value) {
-      const profile = requireProfile(profileId)
-      const source = passwordSource(profile)
+      requireProfile(profileId)
+      const source = passwordStore(deps)
       const generated = value === undefined || value === null
       const nextValue = generated ? generatePassword() : value
       passwords[source].set(profileId, nextValue)
+      eraseOtherPlaces(profileId, source)
       return { source, generated, warning: null }
     },
 
@@ -1217,7 +1236,6 @@ export function createMockProfilesApi(
         sandbox: base.sandbox ? { ...base.sandbox, name: null } : undefined,
         server: {
           port: base.server?.port ?? null,
-          credentialRef: base.server?.credentialRef ?? 'keyring',
         },
       }
       const stored = toStoredProfile(request, now().toISOString())
@@ -1307,7 +1325,6 @@ export function createMockProfilesApi(
         library,
         server: {
           port: document.profile.server?.port ?? null,
-          credentialRef: document.profile.server?.credentialRef ?? 'keyring',
         },
       }
       const stored = toStoredProfile(request, now().toISOString())
