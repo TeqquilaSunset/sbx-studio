@@ -3,7 +3,13 @@
 // подсвечивались и «Приложения», и «sbx». Свёрнутое меню (T-3.11.13): значок
 // группы — кнопка, открывающая рядом список пунктов группы.
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider } from '@tanstack/react-router'
 import { createMemoryHistory } from '@tanstack/react-router'
@@ -155,13 +161,116 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
       expect(router.state.location.pathname).toBe('/settings/sbx'),
     )
     // Выбор закрывает список; значок группы подсвечен — открыт её пункт
+    // (со сменой адреса группа перемонтируется — значок новый)
     await waitFor(() =>
       expect(screen.queryByRole('list', { name: 'Настройки' })).toBeNull(),
     )
-    expect(groups[4]).toHaveAttribute('aria-expanded', 'false')
-    expect(groups[4]).toHaveAttribute('data-active', 'true')
+    const settings = within(nav).getByRole('button', { name: 'Настройки' })
+    expect(settings).toHaveAttribute('aria-expanded', 'false')
+    expect(settings).toHaveAttribute('data-active', 'true')
     // Другие группы не подсвечены
-    expect(groups[0]).not.toHaveAttribute('data-active')
+    expect(
+      within(nav).getByRole('button', { name: 'Диагностика' }),
+    ).not.toHaveAttribute('data-active')
+  })
+
+  it('Escape с фокусом в другом месте список не трогает и фокус не уводит', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderCollapsed('/')
+    const group = within(nav).getByRole('button', { name: 'Диагностика' })
+    await user.click(group)
+    await screen.findByRole('list', { name: 'Диагностика' })
+
+    // Escape предназначен диалогу или панели операций: фокус не в списке
+    const elsewhere = within(nav).getByRole('button', {
+      name: 'Развернуть меню',
+    })
+    elsewhere.focus()
+    await user.keyboard('{Escape}')
+    expect(
+      screen.getByRole('list', { name: 'Диагностика' }),
+    ).toBeInTheDocument()
+    expect(elsewhere).toHaveFocus()
+  })
+
+  it('прокрутка содержания не закрывает список; прокрутка меню и размер окна закрывают', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderCollapsed('/diagnostics/logs')
+    const group = within(nav).getByRole('button', { name: 'Диагностика' })
+
+    await user.click(group)
+    const list = await screen.findByRole('list', { name: 'Диагностика' })
+    // Журнал демона автопрокручивается на каждую порцию строк
+    fireEvent.scroll(document.getElementById('sbx-main') as HTMLElement)
+    fireEvent.scroll(document.body)
+    expect(screen.getByRole('list', { name: 'Диагностика' })).toBe(list)
+
+    // Прокрутка самого меню смещает значок — список закрывается
+    fireEvent.scroll(nav)
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Диагностика' })).toBeNull(),
+    )
+
+    // Смена размера окна: фокус был в списке — возвращается значку
+    await user.click(group)
+    const reopened = await screen.findByRole('list', {
+      name: 'Диагностика',
+    })
+    within(reopened).getByRole('link', { name: 'Журнал демона' }).focus()
+    fireEvent(window, new Event('resize'))
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Диагностика' })).toBeNull(),
+    )
+    expect(group).toHaveFocus()
+  })
+
+  it('смена адреса без клика закрывает список; на возврате он не открывается сам', async () => {
+    const user = userEvent.setup()
+    const { nav, router } = await renderCollapsed('/settings')
+    const group = within(nav).getByRole('button', { name: 'Настройки' })
+    await user.click(group)
+    await screen.findByRole('list', { name: 'Настройки' })
+
+    // Палитра команд, ссылка верхней строки, «Назад» — без щелчка по списку
+    await router.navigate({ to: '/runs' })
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Настройки' })).toBeNull(),
+    )
+    router.history.back()
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/settings'),
+    )
+    expect(screen.queryByRole('list', { name: 'Настройки' })).toBeNull()
+    expect(
+      within(nav).getByRole('button', { name: 'Настройки' }),
+    ).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('под значком не помещается — список открывается над ним; выше окна — прокручивается', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderCollapsed('/')
+    const group = within(nav).getByRole('button', {
+      name: 'Окружение',
+    }) as HTMLElement
+    vi.spyOn(group, 'getBoundingClientRect').mockReturnValue({
+      top: window.innerHeight - 28,
+      bottom: window.innerHeight - 4,
+      left: 8,
+      x: 8,
+      y: window.innerHeight - 28,
+      width: 40,
+      height: 24,
+      right: 48,
+      toJSON: () => ({}),
+    })
+    await user.click(group)
+    const list = await screen.findByRole('list', { name: 'Окружение' })
+    // Привязан к нижнему краю значка, растёт вверх и не выше поля окна:
+    // отступ от края 4 px и поле 8 px (jsdom записывает calc иначе)
+    expect(list.style.bottom).toBe('4px')
+    expect(list.style.top).toBe('')
+    expect(list.style.maxHeight).toMatch(/12px/)
+    expect(list).toHaveClass('overflow-y-auto')
   })
 
   it('Escape закрывает список и возвращает фокус значку; клик мимо закрывает', async () => {

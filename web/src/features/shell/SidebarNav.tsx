@@ -6,7 +6,7 @@
 // В свёрнутом виде группа с вложенными пунктами — кнопка с тем же значком:
 // открывает рядом список своих пунктов (T-3.11.13).
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
@@ -16,76 +16,103 @@ import { activeNavId, navItems, type NavItem } from './nav'
 
 const COLLAPSE_KEY = 'sbx.nav.collapsed'
 
+/** Строка пункта с просветом и поле до края окна — прикидка, поместится ли
+ *  список под значком (строка `.sbx-nav-item` — 32 px) */
+const ITEM_HEIGHT = 34
+const PAGE_MARGIN = 8
+
 /** Свёрнутая группа: значок-кнопка и рядом список её пунктов. Список
  *  позиционируется фиксированно по значку: меню прокручивается и обрезало бы
- *  абсолютный список за своей границей. Закрывается выбором пункта, кликом
- *  мимо, Escape, прокруткой и сменой размера окна */
+ *  абсолютный список за своей границей. Под значком не помещается —
+ *  открывается над ним; выше окна — прокручивается сам. Закрывается выбором
+ *  пункта, кликом мимо, Escape при фокусе на значке или в списке, прокруткой
+ *  самого меню и сменой размера окна; фокус при этом возвращается значку.
+ *  Прокрутка содержания список не смещает и не закрывает (журнал демона
+ *  автопрокручивается на каждую порцию строк — список не должен гаснуть).
+ *  Смену адреса группа не отслеживает: каркас перемонтирует её с новым адресом */
 function CollapsedGroup({
   item,
   active,
-  pathname,
   linkProps,
 }: {
   item: NavItem
   /** Открыт пункт этой группы — значок подсвечен */
   active: boolean
-  /** Смена адреса закрывает список */
-  pathname: string
   linkProps: (id: string) => ReturnType<typeof navLinkProps>
 }) {
   const { t } = useTranslation('shell')
   const listId = useId()
   const buttonRef = useRef<HTMLButtonElement>(null)
-  // Адрес, на котором список открыт: сменился — список закрыт
+  // Отступ списка от края окна со стороны значка и его левый край
   const [opened, setOpened] = useState<{
-    top: number
+    side: 'top' | 'bottom'
+    offset: number
     left: number
-    pathname: string
   } | null>(null)
-  const position =
-    opened !== null && opened.pathname === pathname ? opened : null
-  const open = position !== null
+  const open = opened !== null
 
-  const close = (focusButton: boolean) => {
+  const isFocusInside = useCallback(() => {
+    const focused = document.activeElement
+    if (!(focused instanceof Node)) return false
+    return (
+      buttonRef.current?.contains(focused) === true ||
+      document.getElementById(listId)?.contains(focused) === true
+    )
+  }, [listId])
+
+  const close = useCallback(() => {
+    // Фокус на значке или в списке — возвращается значку, иначе он ушёл бы
+    // в тело страницы
+    if (isFocusInside()) buttonRef.current?.focus()
     setOpened(null)
-    if (focusButton) buttonRef.current?.focus()
-  }
+  }, [isFocusInside])
 
   const toggle = () => {
     if (open) {
-      close(false)
+      close()
       return
     }
     const rect = buttonRef.current?.getBoundingClientRect()
     if (rect === undefined) return
-    setOpened({ top: rect.top, left: rect.right + 4, pathname })
+    const height = (item.children?.length ?? 0) * ITEM_HEIGHT + 2 * PAGE_MARGIN
+    const below = window.innerHeight - rect.top
+    const downward = below >= height || rect.bottom <= below
+    setOpened({
+      side: downward ? 'top' : 'bottom',
+      offset: downward ? rect.top : window.innerHeight - rect.bottom,
+      left: rect.right + 4,
+    })
   }
 
   useEffect(() => {
     if (!open) return
+    const list = document.getElementById(listId)
     const onPointerDown = (event: Event) => {
       const target = event.target
       if (!(target instanceof Node)) return
       if (buttonRef.current?.contains(target)) return
-      if (document.getElementById(listId)?.contains(target)) return
-      close(false)
+      if (list?.contains(target)) return
+      close()
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      close(true)
+      // Escape принадлежит списку, только когда фокус на значке или в нём;
+      // иначе им закрывают диалог или панель операций
+      if (event.key === 'Escape' && isFocusInside()) close()
     }
-    const dismiss = () => close(false)
+    // Прокрутка самого меню (событие не всплывает — слушаем меню) и смена
+    // размера окна смещают значок, а фиксированный список — нет
+    const nav = buttonRef.current?.closest('nav')
+    nav?.addEventListener('scroll', close)
+    window.addEventListener('resize', close)
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown)
-    window.addEventListener('resize', dismiss)
-    window.addEventListener('scroll', dismiss, true)
     return () => {
+      nav?.removeEventListener('scroll', close)
+      window.removeEventListener('resize', close)
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('resize', dismiss)
-      window.removeEventListener('scroll', dismiss, true)
     }
-  })
+  }, [open, listId, close, isFocusInside])
 
   return (
     <>
@@ -102,11 +129,15 @@ function CollapsedGroup({
       >
         <item.icon size={16} aria-hidden="true" />
       </button>
-      {position !== null ? (
+      {opened !== null ? (
         <ul
           id={listId}
-          className="fixed z-40 m-0 flex min-w-56 list-none flex-col gap-0.5 rounded-sm border border-border bg-surface p-1 shadow-layer"
-          style={{ top: position.top, left: position.left }}
+          className="fixed z-40 m-0 flex min-w-56 list-none flex-col gap-0.5 overflow-y-auto rounded-sm border border-border bg-surface p-1 shadow-layer"
+          style={{
+            [opened.side]: opened.offset,
+            left: opened.left,
+            maxHeight: `calc(100vh - ${opened.offset + PAGE_MARGIN}px)`,
+          }}
           role="list"
           aria-label={t(item.labelKey)}
         >
@@ -115,7 +146,7 @@ function CollapsedGroup({
               <Link
                 to={child.path ?? '/'}
                 {...linkProps(child.id)}
-                onClick={() => close(false)}
+                onClick={close}
               >
                 <child.icon size={16} aria-hidden="true" />
                 {t(child.labelKey)}
@@ -198,12 +229,15 @@ export function SidebarNav() {
                 {collapsed ? null : t(item.labelKey)}
               </Link>
             ) : collapsed ? (
+              // Ключ с адресом: смена адреса перемонтирует группу — список
+              // закрывается по-настоящему (иначе на «Назад» он открылся бы сам,
+              // со старыми координатами)
               <CollapsedGroup
+                key={`${item.id}@${pathname}`}
                 item={item}
                 active={
                   item.children?.some((child) => child.id === activeId) === true
                 }
-                pathname={pathname}
                 linkProps={linkProps}
               />
             ) : (
