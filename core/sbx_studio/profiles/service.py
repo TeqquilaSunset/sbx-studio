@@ -6,11 +6,14 @@
 Ошибки CLI не роняют список профилей: живые факты остаются пустыми (FR-PRF-01).
 
 Пароль сервера (FR-PRF-06) хранится по ключу `server_password_key(<sandbox.name>)`
-в месте, указанном `server.credentialRef`: хранилище ОС (`keyring`), память
-службы (`memory`) или файл профиля (`file`). При недоступном хранилище ОС
-режим `keyring` держит пароль в памяти службы и возвращает предупреждение
-`profile.keyring_unavailable`. Значение пароля не пишется в журналы, ошибки и
-историю операций.
+в месте, выбранном настройкой приложения `serverPasswordStore`: хранилище ОС
+(`keyring`), память службы (`memory`) или файл профиля (`file`). При недоступном
+хранилище ОС режим `keyring` держит пароль в памяти службы и возвращает
+предупреждение `profile.keyring_unavailable`. Профили прежних версий несут
+устаревшее `server.credentialRef`, а смена настройки меняет место у всех
+профилей: при обращении к паролю значение переносится туда, где оно ещё есть
+(`_reconcile_store`). Значение пароля не пишется в журналы, ошибки и историю
+операций.
 """
 
 from __future__ import annotations
@@ -77,6 +80,9 @@ class ProfileService:
         self._credentials = credentials
         self._library = library
         self._memory_passwords: dict[str, str] = {}
+        # Ключи, чьё старое значение осталось в хранилище ОС: его не удалось стереть,
+        # пока хранилище было недоступно
+        self._stale_keyring: set[str] = set()
         self._lock = threading.RLock()
 
     # --- чтение и запись профилей --------------------------------------------
@@ -107,6 +113,10 @@ class ProfileService:
         with self._lock:
             prepared = self._prepare_profile(profile)
             saved = self._store.create(prepared)
+            if saved.server.password is not None:
+                # Пароль задан телом запроса, файл — место хранения: как замена,
+                # он стирает копии из остальных мест
+                saved = self._erase_other_places(saved, "file")
         return self._view_of(saved, self._live_sandboxes())
 
     def update(self, profile: ProfileRequest) -> ProfileView:
@@ -117,27 +127,32 @@ class ProfileService:
             if existing is None:
                 raise _error("profile.not_found", {"id": profile.id})
             prepared = self._prepare_profile(profile, existing=existing)
-            # Пароль файла в ответах не показывается: правка без нового пароля
-            # сохраняет прежнее значение, пока режим хранения остаётся `file`.
-            if (
-                prepared.server.credential_ref == "file"
-                and prepared.server.password is None
-                and existing.server.credential_ref == "file"
-                and existing.server.password is not None
-            ):
-                server = prepared.server.model_copy(update={"password": existing.server.password})
-                prepared = prepared.model_copy(update={"server": server})
             saved = self._store.update(prepared)
+            if (
+                prepared.server.password is not None
+                and prepared.server.password != existing.server.password
+            ):
+                # Новый пароль из тела запроса записан в файл: копии в остальных
+                # местах стираются, как при замене
+                saved = self._erase_other_places(saved, "file")
         return self._view_of(saved, self._live_sandboxes())
 
     def delete(self, profile_id: str) -> bool:
-        """Удаляет профиль и сохранённый пароль сервера из хранилища учётных данных."""
+        """Удаляет профиль и его сохранённый пароль сервера.
+
+        Пароль в памяти службы и хранилище ОС общий у профилей с одним именем
+        песочницы: пока такой профиль пользуется им, запись не трогается. Файл
+        профиля удаляется первым — при его ошибке пароль остаётся на месте.
+        Значение, которое хранилище не дало стереть, помечается устаревшим: его
+        сотрёт следующее обращение к паролю с тем же ключом.
+        """
         with self._lock:
             profile = self._require_profile(profile_id)
+            deleted = self._store.delete(profile_id)
             key = self._password_key(profile)
-            self._delete_keyring(key, profile_id)
-            self._memory_passwords.pop(key, None)
-            return self._store.delete(profile_id)
+            if not self._shared_value_in_use(profile_id, key):
+                self._forget_password(key, profile_id)
+            return deleted
 
     # --- дублирование, экспорт и импорт ---------------------------------------
 
@@ -256,12 +271,10 @@ class ProfileService:
     def ensure_password(self, profile_id: str) -> PasswordInfo:
         """Возвращает существующий пароль или генерирует новый в выбранном месте."""
         with self._lock:
-            profile = self._require_profile(profile_id)
-            source, warning = self._effective_source(profile)
-            existing = self._read_password(profile, source)
+            profile, source, warning, existing = self._reconcile_store(
+                self._require_profile(profile_id)
+            )
             if existing is not None:
-                if source == "keyring" and profile.server.password is not None:
-                    self._update_file_password(profile, None)
                 return PasswordInfo(source=source, generated=False, warning=warning)
             value = generate_password()
             self._store_password(profile, source, value)
@@ -270,9 +283,9 @@ class ProfileService:
     def show_password(self, profile_id: str) -> PasswordValue:
         """Значение пароля для показа и копирования; пароля нет - `profile.password_missing`."""
         with self._lock:
-            profile = self._require_profile(profile_id)
-            source, _warning = self._effective_source(profile)
-            value = self._read_password(profile, source)
+            _profile, source, _warning, value = self._reconcile_store(
+                self._require_profile(profile_id)
+            )
             if value is None:
                 raise _error("profile.password_missing", {"id": profile_id})
             return PasswordValue(value=value, source=source)
@@ -280,8 +293,9 @@ class ProfileService:
     def replace_password(self, profile_id: str, value: str | None) -> PasswordInfo:
         """Ставит новое значение (или генерирует его); старое стирается из других мест."""
         with self._lock:
-            profile = self._require_profile(profile_id)
-            source, warning = self._effective_source(profile)
+            profile, source, warning, _existing = self._reconcile_store(
+                self._require_profile(profile_id)
+            )
             new_value = generate_password() if value is None else value
             self._store_password(profile, source, new_value)
             return PasswordInfo(source=source, generated=value is None, warning=warning)
@@ -311,8 +325,31 @@ class ProfileService:
         sandbox_name = profile.sandbox.name or profile.image or profile.id
         sandbox = profile.sandbox.model_copy(update={"name": sandbox_name})
         server = profile.server
-        if server.credential_ref != "file":
-            server = server.model_copy(update={"password": None})
+        file_store = self._password_store() == "file"
+        if existing is None:
+            # Новый профиль: устаревшее поле запроса не принимается, пароль
+            # кладётся в файл, только когда файл — место хранения
+            server = server.model_copy(
+                update={
+                    "credential_ref": None,
+                    "password": server.password if file_store else None,
+                }
+            )
+        else:
+            # Пароль файла в ответах не показывается: правка без нового пароля
+            # сохраняет прежние значение и устаревшее поле файла прежней версии —
+            # их перенесёт первое обращение к паролю.
+            # Новое значение из запроса принимается, только когда файл — место
+            # хранения: иначе пароль не должен попадать в файл профиля
+            password = existing.server.password
+            if file_store and server.password is not None:
+                password = server.password
+            server = server.model_copy(
+                update={
+                    "password": password,
+                    "credential_ref": existing.server.credential_ref,
+                }
+            )
         return profile.model_copy(
             update={
                 "title": title,
@@ -406,15 +443,134 @@ class ProfileService:
             _logger.warning("credential store availability check failed: %s", type(error).__name__)
             return False
 
-    def _effective_source(self, profile: Profile) -> tuple[PasswordSource, Localized | None]:
-        ref = profile.server.credential_ref
+    def _password_store(self) -> PasswordSource:
+        """Место хранения пароля из настроек приложения — общее для всех профилей."""
+        return self._settings.data.server_password_store
+
+    def _source_by(self, ref: PasswordSource) -> tuple[PasswordSource, Localized | None]:
         if ref == "keyring":
             if self._keyring_available():
                 return "keyring", None
             return "memory", Localized(code="profile.keyring_unavailable")
-        if ref == "memory":
-            return "memory", None
-        return "file", None
+        return ref, None
+
+    def _reconcile_store(
+        self, profile: Profile
+    ) -> tuple[Profile, PasswordSource, Localized | None, str | None]:
+        """Приводит место пароля профиля к настройке приложения (T-3.11.14).
+
+        Возвращает профиль, место пароля для этого обращения, предупреждение и
+        само значение (`None` — пароля нет). Место берётся один раз: настройка,
+        сменившаяся посреди обращения, не разводит перенос и чтение по разным
+        местам.
+
+        Место хранения — одна настройка на все профили; прежние версии писали
+        его в сам профиль (`credentialRef`). Значение остаётся в месте из
+        настройки, если оно там уже есть, иначе переносится из прежнего места —
+        файла профиля, памяти службы или хранилища ОС; устаревшее поле и лишний
+        пароль в файле убираются. Постоянный пароль файла не переезжает в память
+        службы, пока хранилище ОС недоступно: память живёт до перезапуска, и
+        пароль работающей песочницы был бы потерян — обращение читает его из
+        файла, перенос ждёт доступного хранилища. Вызывается под `lock`; ошибка
+        переноса оставляет прежние места нетронутыми — перенос повторится при
+        следующем обращении.
+        """
+        configured = self._password_store()
+        target, warning = self._source_by(configured)
+        self._erase_stale_keyring(profile)
+        # Значение хранилища, заменённое, но не стёртое, не читается
+        keyring_suspect = self._password_key(profile) in self._stale_keyring
+        legacy = profile.server.credential_ref
+        in_file = profile.server.password
+        value: str | None = None
+        if target == "file":
+            value = in_file
+        elif target == "keyring":
+            if not keyring_suspect:
+                try:
+                    value = self._read_password(profile, "keyring")
+                except CodeError as error:
+                    if in_file is None:
+                        raise  # читать неоткуда: ошибка хранилища видна вызывающему
+                    _logger.warning(
+                        "credential store read failed for profile %s: %s",
+                        profile.id,
+                        error.body.code,
+                    )
+                    return profile, "file", None, in_file
+        elif configured == "keyring" and in_file is not None:
+            # Настройка — хранилище ОС, а оно недоступно: запасная память службы
+            # не место для постоянного пароля
+            return profile, "file", None, in_file
+        else:
+            value = self._read_password(profile, target)
+        moved = False
+        if value is None:
+            for place in self._previous_places(profile, target):
+                try:
+                    value = self._read_password(profile, place)
+                except CodeError as error:
+                    # Прежнее место не читается (запертое хранилище ОС): значение
+                    # там остаётся, ищем в следующем месте
+                    _logger.warning(
+                        "password store %s unreadable for profile %s: %s",
+                        place,
+                        profile.id,
+                        error.body.code,
+                    )
+                    value = None
+                if value is not None:
+                    moved = True
+                    break
+        file_stale = legacy is not None or (in_file is not None and target != "file")
+        if not moved and not file_stale:
+            return profile, target, warning, value
+        server = profile.server.model_copy(update={"credential_ref": None, "password": None})
+        profile = profile.model_copy(update={"server": server})
+        if value is not None:
+            profile = self._store_password(profile, target, value)
+        # Файл переписывается, только когда его содержание должно измениться; при
+        # хранении в файле это уже сделал `_store_password`
+        if file_stale and not (target == "file" and value is not None):
+            profile = self._store.update(profile)
+        return profile, target, warning, value
+
+    def _erase_stale_keyring(self, profile: Profile) -> None:
+        """Стирает из хранилища ОС значение, заменённое, пока оно было недоступно.
+
+        Без этого с возвращением хранилища первым читалось бы устаревшее значение.
+        Стереть не вышло — значение остаётся в очереди и не читается.
+        """
+        key = self._password_key(profile)
+        if key not in self._stale_keyring or not self._keyring_available():
+            return
+        if self._delete_keyring(key, profile.id):
+            self._stale_keyring.discard(key)
+
+    def _previous_places(self, profile: Profile, target: PasswordSource) -> list[PasswordSource]:
+        """Где пароль мог остаться: место устаревшего поля, файл, память, хранилище ОС.
+
+        Недоступное хранилище ОС и не стёртое устаревшее значение в нём не
+        читаются — их пропуск не мешает переносу из остальных мест и не роняет
+        обращение к паролю.
+        """
+        legacy = profile.server.credential_ref
+        order: tuple[PasswordSource, ...] = (
+            *((legacy,) if legacy is not None else ()),
+            "file",
+            "memory",
+            "keyring",
+        )
+        places: list[PasswordSource] = []
+        for place in order:
+            if place == target or place in places:
+                continue
+            if place == "keyring" and (
+                not self._keyring_available() or self._password_key(profile) in self._stale_keyring
+            ):
+                continue
+            places.append(place)
+        return places
 
     def _read_password(self, profile: Profile, source: PasswordSource) -> str | None:
         if source == "keyring":
@@ -427,13 +583,12 @@ class ProfileService:
         return profile.server.password
 
     def _store_password(self, profile: Profile, source: PasswordSource, value: str) -> Profile:
+        """Укладывает значение в `source`, затем стирает прежние копии из остальных мест.
+
+        Запись идёт первой: сбой хранилища не оставляет профиль без пароля —
+        прежние места остаются нетронутыми до успешной записи.
+        """
         key = self._password_key(profile)
-        if source != "file" and profile.server.password is not None:
-            profile = self._update_file_password(profile, None)
-        if source != "memory":
-            self._memory_passwords.pop(key, None)
-        if source != "keyring":
-            self._delete_keyring(key, profile.id)
         if source == "keyring":
             credentials = self._credentials
             if credentials is None:
@@ -443,21 +598,74 @@ class ProfileService:
                     technical="credential store is unavailable",
                 )
             credentials.set(key, value)
-            return profile
-        if source == "memory":
+            # Запись перекрыла и устаревшее значение, если оно оставалось
+            self._stale_keyring.discard(key)
+        elif source == "memory":
             self._memory_passwords[key] = value
+        else:
+            profile = self._update_file_password(profile, value)
+        return self._erase_other_places(profile, source)
+
+    def _erase_other_places(self, profile: Profile, keep: PasswordSource) -> Profile:
+        """Стирает копии пароля из мест, кроме `keep` — после записи значения в него.
+
+        Значения в памяти службы и хранилище ОС общие у профилей с одним именем
+        песочницы. При хранении в файле каждый профиль несёт свою копию, поэтому
+        общее значение не стирается, пока другой профиль с тем же ключом не
+        забрал его в свой файл. Значение, которое хранилище не дало стереть,
+        помечается устаревшим: оно не читается и стирается при следующем обращении.
+        """
+        key = self._password_key(profile)
+        if keep != "file" and profile.server.password is not None:
+            profile = self._update_file_password(profile, None)
+        if keep == "keyring":
+            self._memory_passwords.pop(key, None)
             return profile
-        return self._update_file_password(profile, value)
+        if keep == "memory":
+            if not self._delete_keyring(key, profile.id):
+                self._stale_keyring.add(key)
+            return profile
+        if self._shared_value_in_use(profile.id, key):
+            return profile
+        self._forget_password(key, profile.id)
+        return profile
+
+    def _shared_value_in_use(self, profile_id: str, key: str) -> bool:
+        """Другой профиль с тем же ключом ещё пользуется общим значением: своей
+        копии в файле у него нет. Список профилей не читается — считаем, что
+        пользуется: общее значение не трогаем."""
+        try:
+            others = self._store.list()
+        except CodeError as error:
+            _logger.warning("profiles unreadable, shared password kept: %s", error.body.code)
+            return True
+        return any(
+            item.id != profile_id
+            and self._password_key(item) == key
+            and item.server.password is None
+            for item in others
+        )
+
+    def _forget_password(self, key: str, profile_id: str) -> None:
+        """Стирает пароль из памяти службы и хранилища ОС."""
+        self._memory_passwords.pop(key, None)
+        if self._delete_keyring(key, profile_id):
+            self._stale_keyring.discard(key)
+        else:
+            self._stale_keyring.add(key)
 
     def _update_file_password(self, profile: Profile, value: str | None) -> Profile:
         server = profile.server.model_copy(update={"password": value})
         updated = profile.model_copy(update={"server": server})
         return self._store.update(updated)
 
-    def _delete_keyring(self, key: str, profile_id: str) -> None:
+    def _delete_keyring(self, key: str, profile_id: str) -> bool:
+        """Стирает значение из хранилища ОС; истина — значения там нет (стёрто или не было)."""
         credentials = self._credentials
-        if credentials is None or not self._keyring_available():
-            return
+        if credentials is None:
+            return True
+        if not self._keyring_available():
+            return False
         try:
             existing = credentials.get(key)
         except Exception as error:
@@ -466,9 +674,9 @@ class ProfileService:
                 profile_id,
                 type(error).__name__,
             )
-            return
+            return False
         if existing is None:
-            return
+            return True
         try:
             credentials.delete(key)
         except Exception as error:
@@ -477,6 +685,8 @@ class ProfileService:
                 profile_id,
                 type(error).__name__,
             )
+            return False
+        return True
 
 
 def _request_of(profile: Profile) -> ProfileRequest:

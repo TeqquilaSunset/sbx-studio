@@ -1,0 +1,102 @@
+{
+  "title": "Library",
+  "library": {
+    "loading": "Reading the library…",
+    "switch": "Switch library"
+  },
+  "contents": {
+    "title": "Library contents"
+  },
+  "sections": {
+    "images": "Images",
+    "groups": "Network groups",
+    "providers": "Providers",
+    "certificates": "Certificates",
+    "stores": "Stores"
+  },
+  "count_one": "{{count}} item",
+  "count_other": "{{count}} items",
+  "open": "Open",
+  "loading": "Reading…",
+  "unknown": "Unknown",
+  "notUsed": "Not used by images",
+  "images": {
+    "empty": "No images. Create one in the Images section.",
+    "columns": {
+      "image": "Image",
+      "template": "Template",
+      "checks": "Checks",
+      "modified": "Modified"
+    },
+    "nameVersion": "{{id}}:{{version}}",
+    "template": {
+      "present": "Present",
+      "missing": "Missing"
+    },
+    "checks": {
+      "never": "Never built",
+      "summary": "{{passed}} passed, {{failed}} failed, {{skipped}} skipped"
+    }
+  },
+  "groups": {
+    "empty": "No network groups. Create one in the Network section.",
+    "columns": {
+      "group": "Group",
+      "hosts": "Hosts",
+      "images": "Images"
+    }
+  },
+  "providers": {
+    "empty": "No providers. Add one in the Environment section.",
+    "columns": {
+      "provider": "Provider",
+      "endpoint": "Endpoint",
+      "models": "Models",
+      "key": "Key"
+    },
+    "key": {
+      "notNeeded": "Not needed",
+      "present": "Set",
+      "missing": "Missing"
+    }
+  },
+  "certificates": {
+    "empty": "No certificates. Import one in the Environment section.",
+    "columns": {
+      "name": "Certificate",
+      "expires": "Valid until",
+      "state": "State"
+    },
+    "state": {
+      "problem": "Problem",
+      "expired": "Expired",
+      "expiresSoon": "Expires soon",
+      "valid": "Valid"
+    }
+  },
+  "stores": {
+    "empty": "No stores. Connect one in the Distribution section.",
+    "columns": {
+      "store": "Store",
+      "kind": "Kind",
+      "endpoint": "Endpoint",
+      "auth": "Sign-in",
+      "publications": "Publications"
+    },
+    "kind": {
+      "oci": "OCI registry",
+      "file": "File store"
+    },
+    "auth": {
+      "credentials": "Credentials",
+      "anonymous": "Anonymous"
+    }
+  },
+  "validate": {
+    "button": "Validate library",
+    "running": "Validating…",
+    "error": "Validation did not run",
+    "ok": "No errors",
+    "failed": "Errors found: {{count}}"
+  }
+}

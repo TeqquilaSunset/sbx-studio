@@ -85,6 +85,40 @@ test('настройки: библиотека добавляется в спи�
   ).toBeVisible()
 })
 
+test('настройки: место пароля сервера агента — одна настройка на все профили (T-3.11.14)', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  const section = page.getByRole('region', { name: 'Пароль сервера агента' })
+  const select = section.getByLabel('Хранение пароля')
+  await expect(select).toHaveValue('keyring')
+  const save = section.getByRole('button', { name: 'Сохранить' })
+  await expect(save).toBeDisabled()
+
+  // Предупреждение о файле видно до сохранения
+  await select.selectOption('file')
+  await expect(
+    section.getByText(
+      'Пароль сервера записывается в файл профиля на диске в открытом виде.',
+    ),
+  ).toBeVisible()
+  await save.click()
+  await expect(save).toBeDisabled()
+
+  // Форма профиля места не выбирает — только называет его и ведёт в настройки
+  // (после перезагрузки страницы заглушка настроек снова с умолчанием)
+  await page.goto('/runs/new')
+  await expect(
+    page.getByText(
+      'Пароль сервера агента генерируется при первом запуске и хранится в хранилище учётных данных ОС — это общая настройка приложения.',
+    ),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Изменить' })).toHaveAttribute(
+    'href',
+    '/settings',
+  )
+})
+
 test('обзор: клик по операции открывает журнал', async ({ page }) => {
   await page.goto('/')
   await expect(

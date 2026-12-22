@@ -264,17 +264,14 @@
       "portHintWithPort": "Empty means the image port ({{port}}).",
       "portPlaceholder": "From image",
       "portInvalid": "Port must be an integer from 1 to 65535",
-      "credentialLabel": "Password storage",
-      "credentialHint": "Where to keep the agent server password.",
-      "credential": {
-        "keyring": "OS credential store",
-        "memory": "Memory only",
-        "file": "Profile file"
-      },
-      "credentialHintKeyring": "The password is kept in the OS credential store; it does not go into the profile file.",
-      "credentialHintMemory": "The password lives in app memory until restart; it does not go into the profile file.",
-      "credentialHintFile": "The password is stored in the profile file on disk — the only mode where the value is written to disk.",
-      "fileWarning": "The “Profile file” mode stores the server password in the profile file on disk."
+      "fileWarning": "The “Profile file” store writes the server password to the profile file on disk.",
+      "passwordHint": "The agent server password is generated on first launch and kept {{store}} — an application-wide setting.",
+      "passwordSettings": "Change",
+      "store": {
+        "keyring": "in the OS credential store",
+        "memory": "in app memory until it restarts",
+        "file": "in the profile file"
+      }
     }
   },
   "password": {

@@ -21,6 +21,7 @@ import { DistributionBuildsPage } from '@/pages/distribution-builds'
 import { GalleryPage } from '@/pages/gallery'
 import { ImageBuildPage } from '@/pages/image-build'
 import { ImagesPage } from '@/pages/images'
+import { LibraryRoute } from '@/pages/library'
 import { LoginPage } from '@/pages/login'
 import { McpPage } from '@/pages/mcp'
 import { NetworkPage } from '@/pages/network'
@@ -105,6 +106,13 @@ function buildRouteTree() {
       return typeof image === 'string' && image !== '' ? { image } : {}
     },
     component: ImagesPage,
+  })
+
+  // Библиотека целиком одним видом, только чтение (SC-33, T-3.11.15)
+  const libraryRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/library',
+    component: LibraryRoute,
   })
 
   // Экран сборки образа (SC-10, T-2.3.11); необязательный `op` — операция
@@ -294,6 +302,7 @@ function buildRouteTree() {
     operationsRoute,
     operationDetailRoute,
     networkRoute,
+    libraryRoute,
     imagesRoute,
     distributionRoute,
     distributionBuildsRoute,

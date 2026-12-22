@@ -47,7 +47,7 @@ def test_create_writes_header_and_fields_in_table_order(tmp_path: Path) -> None:
                 "desktopApp": {"exe": "code.exe", "args": ["--new"], "env": {"B": "2"}},
                 "workspaceLink": False,
             },
-            "server": {"port": 4096, "credentialRef": "keyring"},
+            "server": {"port": 4096},
             "autostart": True,
         }
     )
@@ -80,7 +80,6 @@ def test_create_writes_header_and_fields_in_table_order(tmp_path: Path) -> None:
         "buildIfMissing: false",
         "openClient: desktop_app",
         "workspaceLink: false",
-        "credentialRef: keyring",
     ):
         assert key in text
     assert saved.created_at is not None and saved.updated_at == saved.created_at
@@ -141,7 +140,7 @@ def test_defaults_title_and_sandbox_name(tmp_path: Path) -> None:
     assert saved.launch.open_client == "browser"
     assert saved.launch.build_if_missing is True
     assert saved.launch.workspace_link is True
-    assert saved.server.credential_ref == "keyring"
+    assert saved.server.credential_ref is None
     assert saved.autostart is False
     assert saved.schema == 1
 
@@ -237,31 +236,45 @@ def test_open_client_unknown_value_is_rejected() -> None:
         )
 
 
-def test_password_is_written_only_for_file_credential_ref(tmp_path: Path) -> None:
+def test_password_and_legacy_field_follow_the_model(tmp_path: Path) -> None:
+    """Хранилище пишет пароль и устаревшее `credentialRef` ровно как в модели:
+    когда файл — место хранения пароля, решает служба по настройке приложения."""
     store = ProfileStore(tmp_path)
     marker = "MARKER-only-file-mode-0123456789"
+
+    store.create(Profile(id="plain-demo", image="opencode", server=ProfileServer(port=4096)))
+    plain_text = (tmp_path / "profiles" / "plain-demo.yaml").read_text(encoding="utf-8")
+    assert marker not in plain_text
+    assert "credentialRef" not in plain_text
+    assert "password" not in plain_text
+
+    # Пароль в файле — место хранения по настройке приложения; поля о месте нет
     store.create(
         Profile(
-            id="keyring-demo",
+            id="stored-demo",
             image="opencode",
-            server=ProfileServer(credential_ref="keyring", password=marker),
+            server=ProfileServer(port=4096, password=marker),
         )
     )
-    keyring_text = (tmp_path / "profiles" / "keyring-demo.yaml").read_text(encoding="utf-8")
-    assert marker not in keyring_text
-    loaded_keyring = store.get("keyring-demo")
-    assert loaded_keyring is not None
-    assert loaded_keyring.server.password is None
+    stored_text = (tmp_path / "profiles" / "stored-demo.yaml").read_text(encoding="utf-8")
+    assert marker in stored_text
+    assert "credentialRef" not in stored_text
+    loaded_stored = store.get("stored-demo")
+    assert loaded_stored is not None
+    assert loaded_stored.server.password == marker
 
+    # Файл прежней версии читается и переписывается как есть — до переноса пароля
     store.create(
         Profile(
-            id="file-demo",
+            id="legacy-demo",
             image="opencode",
             server=ProfileServer(credential_ref="file", password=marker),
         )
     )
-    file_text = (tmp_path / "profiles" / "file-demo.yaml").read_text(encoding="utf-8")
-    assert marker in file_text
-    loaded_file = store.get("file-demo")
-    assert loaded_file is not None
-    assert loaded_file.server.password == marker
+    legacy_text = (tmp_path / "profiles" / "legacy-demo.yaml").read_text(encoding="utf-8")
+    assert "credentialRef: file" in legacy_text
+    assert marker in legacy_text
+    loaded_legacy = store.get("legacy-demo")
+    assert loaded_legacy is not None
+    assert loaded_legacy.server.credential_ref == "file"
+    assert loaded_legacy.server.password == marker

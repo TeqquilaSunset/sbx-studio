@@ -3,7 +3,6 @@
 // портов, ресурсов.
 
 import type {
-  CredentialRef,
   OpenClient,
   Profile,
   ProfilePort,
@@ -61,7 +60,6 @@ export interface ProfileFormState {
   buildIfMissing: boolean
   workspaceLink: boolean
   serverPort: string
-  credentialRef: CredentialRef
   autostart: boolean
   skills: SkillsMode | null
   clone: boolean
@@ -92,7 +90,6 @@ export function emptyProfileForm(
     buildIfMissing: true,
     workspaceLink: true,
     serverPort: '',
-    credentialRef: 'keyring',
     autostart: false,
     skills: null,
     clone: false,
@@ -139,7 +136,6 @@ export function profileToForm(profile: Profile): ProfileFormState {
     buildIfMissing: launch?.buildIfMissing ?? true,
     workspaceLink: launch?.workspaceLink ?? true,
     serverPort: server?.port != null ? String(server.port) : '',
-    credentialRef: server?.credentialRef ?? 'keyring',
     autostart: profile.autostart ?? false,
     skills: sandbox?.skills ?? null,
     clone: sandbox?.clone ?? false,
@@ -291,9 +287,9 @@ export function buildProfileRequest(
       desktopApp: null,
       workspaceLink: form.workspaceLink,
     },
+    // Место хранения пароля сервера — настройка приложения, не поле профиля
     server: {
       port: values.serverPort,
-      credentialRef: form.credentialRef,
     },
     autostart: form.autostart,
   }

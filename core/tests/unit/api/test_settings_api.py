@@ -172,6 +172,37 @@ def test_patch_simple_interface_persisted(
     assert SettingsStore(state.settings.path).data.simple_interface is True
 
 
+def test_patch_server_password_store_persisted(
+    make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
+) -> None:
+    """Место пароля сервера агента (FR-PRF-06, T-3.11.14): общая настройка на все профили."""
+    state = make_state()
+    client = make_client(state)
+    ticket = client.post("/api/v1/auth/tickets", headers=STATE_HEADERS).json()["ticket"]
+    client.post("/api/v1/auth/session", json={"ticket": ticket}, headers=STATE_HEADERS)
+
+    read = client.get("/api/v1/settings", headers=STATE_HEADERS)
+    assert read.status_code == 200
+    assert read.json()["serverPasswordStore"] == "keyring"
+
+    response = client.patch(
+        "/api/v1/settings", json={"serverPasswordStore": "file"}, headers=PATCH_HEADERS
+    )
+    assert response.status_code == 200
+    assert response.json()["serverPasswordStore"] == "file"
+    raw = json.loads(state.settings.path.read_text(encoding="utf-8"))
+    assert raw["serverPasswordStore"] == "file"
+    assert SettingsStore(state.settings.path).data.server_password_store == "file"
+
+    # Неизвестное место отвергается проверкой тела запроса, файл остаётся прежним.
+    rejected = client.patch(
+        "/api/v1/settings", json={"serverPasswordStore": "usb-token"}, headers=PATCH_HEADERS
+    )
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["code"] == "request.invalid"
+    assert SettingsStore(state.settings.path).data.server_password_store == "file"
+
+
 def test_patch_port_applies_on_next_start_note(
     make_state: Callable[..., AppState], make_client: Callable[..., TestClient]
 ) -> None:

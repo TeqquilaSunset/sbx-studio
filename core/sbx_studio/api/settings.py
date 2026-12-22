@@ -40,6 +40,9 @@ class SettingsPatch(CamelModel):
     advanced_mode: bool | None = None
     # Упрощённый режим интерфейса (FR-APP-08): применяется сразу.
     simple_interface: bool | None = None
+    # Место хранения пароля сервера агента (FR-PRF-06): общая для всех профилей;
+    # уже сохранённые пароли переносятся при первом обращении к ним.
+    server_password_store: Literal["keyring", "memory", "file"] | None = None
     demo: bool | None = None
     onboarding: dict[str, JsonValue] | None = None
 

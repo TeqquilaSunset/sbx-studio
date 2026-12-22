@@ -39,12 +39,18 @@ PROFILES_DIRNAME = "profiles"
 
 HEADER_COMMENT = (
     "Профиль запуска — файл этой машины: пути в нём машинные, а не общие.\n"
-    "Пароль сервера в файл попадает только при credentialRef: file."
+    "Пароль сервера попадает в файл, только если он выбран местом хранения "
+    "в настройках приложения."
 )
 
 
 class ProfileStore:
-    """Читает и пишет профили в `<data_dir>/profiles/`; запись атомарная."""
+    """Читает и пишет профили в `<data_dir>/profiles/`; запись атомарная.
+
+    Пароль сервера и устаревшее `credentialRef` попадают в файл ровно в том
+    виде, в каком они были в модели: когда файл — место хранения пароля,
+    решает служба профилей по настройке приложения.
+    """
 
     def __init__(self, data_dir: Path) -> None:
         self._dir = data_dir / PROFILES_DIRNAME
@@ -86,9 +92,7 @@ class ProfileStore:
             if path.exists():
                 raise _error("profile.already_exists", {"id": profile.id})
             now = _now()
-            stored = _normalize_password(
-                profile.model_copy(update={"created_at": now, "updated_at": now})
-            )
+            stored = profile.model_copy(update={"created_at": now, "updated_at": now})
             self._write(stored, path)
             return stored
 
@@ -99,13 +103,11 @@ class ProfileStore:
             existing = self.get(profile.id)
             if existing is None:
                 raise _error("profile.not_found", {"id": profile.id})
-            stored = _normalize_password(
-                profile.model_copy(
-                    update={
-                        "created_at": existing.created_at,
-                        "updated_at": _now(),
-                    }
-                )
+            stored = profile.model_copy(
+                update={
+                    "created_at": existing.created_at,
+                    "updated_at": _now(),
+                }
             )
             self._write(stored, self.path_for(profile.id))
             return stored
@@ -158,7 +160,7 @@ class ProfileStore:
             raise _file_invalid(
                 profile_id, _validation_reason(error), technical="profile schema validation failed"
             ) from None
-        return _normalize_password(profile)
+        return profile
 
     def _write(self, profile: Profile, path: Path) -> None:
         node = _profile_document(profile)
@@ -172,27 +174,18 @@ def _now() -> datetime:
     return current.replace(microsecond=(current.microsecond // 1000) * 1000)
 
 
-def _normalize_password(profile: Profile) -> Profile:
-    """Значение пароля остаётся в модели только при хранении в файле профиля."""
-    if profile.server.credential_ref == "file":
-        return profile
-    if profile.server.password is None:
-        return profile
-    server = profile.server.model_copy(update={"password": None})
-    return profile.model_copy(update={"server": server})
-
-
 def _profile_document(profile: Profile) -> CommentedMap:
     """Дерево YAML в порядке полей таблицы 5.3; `None`-поля не пишутся."""
     created_at = profile.created_at
     updated_at = profile.updated_at
     if created_at is None or updated_at is None:
         raise ValueError("profile timestamps are not set")
-    server: dict[str, Any] = {
-        "port": profile.server.port,
-        "credentialRef": profile.server.credential_ref,
-    }
-    if profile.server.credential_ref == "file" and profile.server.password is not None:
+    server: dict[str, Any] = {"port": profile.server.port}
+    # Устаревшее `credentialRef` остаётся в файле прежней версии, пока служба не
+    # перенесла пароль в место из настроек приложения (T-3.11.14)
+    if profile.server.credential_ref is not None:
+        server["credentialRef"] = profile.server.credential_ref
+    if profile.server.password is not None:
         server["password"] = profile.server.password
     desktop_app = profile.launch.desktop_app
     data: dict[str, Any] = {

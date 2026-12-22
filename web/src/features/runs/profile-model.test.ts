@@ -44,7 +44,7 @@ const PROFILE: Profile = {
     desktopApp: null,
     workspaceLink: false,
   },
-  server: { port: 4098, credentialRef: 'memory' },
+  server: { port: 4098 },
   autostart: true,
   createdAt: '2026-12-16T10:00:00.000Z',
   updatedAt: '2026-12-16T10:00:00.000Z',
@@ -136,7 +136,7 @@ describe('profile-model', () => {
         desktopApp: null,
         workspaceLink: false,
       },
-      server: { port: 4098, credentialRef: 'memory' },
+      server: { port: 4098 },
       autostart: true,
     })
   })
@@ -172,6 +172,6 @@ describe('profile-model', () => {
       env: { A: ' v ' },
       ports: [],
     })
-    expect(request.server).toEqual({ port: null, credentialRef: 'keyring' })
+    expect(request.server).toEqual({ port: null })
   })
 })

@@ -79,7 +79,7 @@ export async function seedDotnetProfile(
           workspaceLink: true,
         },
         // Порт далёк от занятого на машине разработки 4096 — проверка его не задевает
-        server: { port: 46913, credentialRef: 'keyring' },
+        server: { port: 46913 },
         autostart: false,
       },
     },

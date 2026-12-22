@@ -6,6 +6,7 @@ from typing import Any, cast
 
 from sbx_studio.platform.credentials import CredentialStore
 from sbx_studio.profiles.models import (
+    CredentialRef,
     Profile,
     ProfileLaunch,
     ProfileSandbox,
@@ -101,9 +102,11 @@ def make_profile(
     image: str = "opencode",
     sandbox_name: str | None = None,
     server_port: int | None = 4096,
-    credential_ref: str = "keyring",
+    credential_ref: CredentialRef | None = None,
     password: str | None = None,
 ) -> Profile:
+    """Профиль по умолчанию без устаревшего поля; `credential_ref` — файл
+    прежней версии, где место пароля выбиралось в профиле."""
     return Profile(
         id=profile_id,
         title=f"Profile {profile_id}",
@@ -116,7 +119,7 @@ def make_profile(
         launch=ProfileLaunch(),
         server=ProfileServer(
             port=server_port,
-            credential_ref=credential_ref,  # type: ignore[arg-type]
+            credential_ref=credential_ref,
             password=password,
         ),
     )

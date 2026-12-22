@@ -167,6 +167,7 @@
   },
   "sandbox": {
     "connect": "Load MCP server…",
+    "registryLink": "Register and authorize MCP servers in the Integrations section",
     "unload": "Unload",
     "dialogTitle": "Load MCP server into sandbox “{{sandbox}}”",
     "serverLabel": "MCP server",

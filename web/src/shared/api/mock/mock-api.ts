@@ -144,6 +144,8 @@ function seedSettings(): Settings {
     advancedMode: false,
     // Упрощённый режим интерфейса (T-3.11.4): как в ядре, по умолчанию выключен
     simpleInterface: false,
+    // Место пароля сервера агента (T-3.11.14): как в ядре, по умолчанию хранилище ОС
+    serverPasswordStore: 'keyring',
     demo: false,
     // Запускать демон sbx при старте приложения (T-3.6.1): как в ядре, по умолчанию включено
     daemonAutoStart: true,
@@ -1210,6 +1212,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
   const profilesMock = createMockProfilesApi({
     interactive: editable,
     noSbx,
+    passwordStore: () => settingsStore.serverPasswordStore ?? 'keyring',
     seedDemoProfile: !editable,
     libraryName: (id) =>
       (settingsStore.libraries ?? []).find((library) => library.id === id)

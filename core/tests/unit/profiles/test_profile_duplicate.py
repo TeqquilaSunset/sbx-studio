@@ -105,12 +105,13 @@ def test_duplicate_does_not_copy_password_and_generates_new_on_launch(
     tmp_path: Path,
 ) -> None:
     credentials = FakeCredentials()
-    service, store, _settings = make_service(tmp_path, credentials=credentials)
+    service, store, settings = make_service(tmp_path, credentials=credentials)
+    # Пароль источника лежит в файле профиля — так выбрано настройкой приложения
+    settings.update(lambda data: setattr(data, "server_password_store", "file"))
     store.create(
         make_profile(
             "source",
             sandbox_name="sbx1",
-            credential_ref="file",
             password=MARKER,
         )
     )
@@ -119,7 +120,7 @@ def test_duplicate_does_not_copy_password_and_generates_new_on_launch(
 
     copy = store.get("copy")
     assert copy is not None
-    assert copy.server.credential_ref == "file"
+    assert copy.server.credential_ref is None
     assert copy.server.password is None
     copy_file = tmp_path / "data" / "profiles" / "copy.yaml"
     assert MARKER not in copy_file.read_text(encoding="utf-8")

@@ -33,9 +33,6 @@ test.describe('Запуски', () => {
     await page.getByLabel('Название', { exact: true }).fill('E2E запуск')
     await page.getByLabel('Образ', { exact: true }).selectOption('opencode')
     await page.getByLabel('Основная папка', { exact: true }).fill('C:/work/e2e')
-    await page
-      .getByLabel('Хранение пароля', { exact: true })
-      .selectOption('memory')
     await page.getByRole('button', { name: 'Сохранить' }).click()
 
     await expect(page).toHaveURL(/\/runs$/)

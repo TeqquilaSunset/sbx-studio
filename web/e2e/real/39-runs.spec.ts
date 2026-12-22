@@ -18,7 +18,7 @@ const TEXT = {
     title: 'Название',
     image: 'Образ',
     primaryFolder: 'Основная папка',
-    credential: 'Хранение пароля',
+    passwordHint: /общая настройка приложения/,
     save: 'Сохранить',
     edit: 'Изменить',
     editTitle: /Профиль: /,
@@ -42,7 +42,7 @@ const TEXT = {
     title: 'Title',
     image: 'Image',
     primaryFolder: 'Primary folder',
-    credential: 'Password storage',
+    passwordHint: /application-wide setting/,
     save: 'Save',
     edit: 'Edit',
     editTitle: /Profile: /,
@@ -84,7 +84,9 @@ test('список профилей, создание, правка, обзор 
   await page.getByLabel(t.title, { exact: true }).fill(profileTitle)
   await page.getByLabel(t.image, { exact: true }).selectOption('demo-shell')
   await page.getByLabel(t.primaryFolder, { exact: true }).fill('C:/work/e2e')
-  await page.getByLabel(t.credential, { exact: true }).selectOption('memory')
+  // Место хранения пароля — настройка приложения (T-3.11.14): форма его не
+  // выбирает, только называет и ведёт в настройки
+  await expect(page.getByText(t.passwordHint)).toBeVisible()
   await page.getByRole('button', { name: t.save }).click()
 
   await expect(page).toHaveURL(/\/runs$/)

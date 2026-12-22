@@ -215,6 +215,23 @@ def test_daemon_auto_start_round_trip(tmp_path: Path) -> None:
     assert SettingsStore(store.path).data.daemon_auto_start is False
 
 
+def test_server_password_store_default_and_round_trip(tmp_path: Path) -> None:
+    """Место пароля сервера агента (FR-PRF-06, T-3.11.14): хранилище ОС по умолчанию."""
+    store = _store(tmp_path)
+    assert store.data.server_password_store == "keyring"
+    store_path = tmp_path / "data" / "settings.json"
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    store_path.write_text(json.dumps({"version": 1, "theme": "dark"}), encoding="utf-8")
+    assert SettingsStore(store_path).data.server_password_store == "keyring"
+
+    updated = store.update(lambda s: setattr(s, "server_password_store", "file"))
+
+    assert updated.server_password_store == "file"
+    raw = json.loads(store.path.read_text(encoding="utf-8"))
+    assert raw["serverPasswordStore"] == "file"
+    assert SettingsStore(store.path).data.server_password_store == "file"
+
+
 def test_approval_system_notifications_default_is_off(tmp_path: Path) -> None:
     store = _store(tmp_path)
 

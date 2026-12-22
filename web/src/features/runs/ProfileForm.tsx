@@ -13,14 +13,13 @@ import { useTranslation } from 'react-i18next'
 
 import { api } from '@/shared/api'
 import type {
-  CredentialRef,
   ErrorBody,
   OpenClient,
   Profile,
   SandboxMode,
   SkillsMode,
 } from '@/shared/api/contracts'
-import { useLibraries } from '@/shared/api/queries'
+import { useLibraries, useSettings } from '@/shared/api/queries'
 import { normalizeImageDocument } from '@/features/images/model'
 import { FolderPicker } from '@/features/onboarding/FolderPicker'
 import { useSimpleInterface } from '@/features/shell/interface-mode'
@@ -112,6 +111,7 @@ export function ProfileForm({
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
   const sandboxes = useSandboxes()
+  const settings = useSettings()
   const portOwners = usePublishedPortOwners()
   const nextRowId = useRef(100)
   const createRowId = () => {
@@ -346,12 +346,8 @@ export function ProfileForm({
         ? form.primaryPath
         : (form.additional.find((row) => row.id === picker.id)?.path ?? '')
 
-  const credentialHint =
-    form.credentialRef === 'memory'
-      ? t('form.server.credentialHintMemory')
-      : form.credentialRef === 'file'
-        ? t('form.server.credentialHintFile')
-        : t('form.server.credentialHintKeyring')
+  // Место хранения пароля сервера — настройка приложения, общая для всех профилей
+  const passwordStore = settings.data?.serverPasswordStore ?? 'keyring'
 
   return (
     <section
@@ -1263,30 +1259,17 @@ export function ProfileForm({
               {serverPortBusyHint}
             </p>
           ) : null}
-          <Field
-            label={t('form.server.credentialLabel')}
-            hint={`${t('form.server.credentialHint')} ${credentialHint}`}
-            className="max-w-xl"
-          >
-            <Select
-              value={form.credentialRef}
-              disabled={submitting}
-              onChange={(event) =>
-                patch({
-                  credentialRef: event.target.value as CredentialRef,
-                })
-              }
-            >
-              <option value="keyring">
-                {t('form.server.credential.keyring')}
-              </option>
-              <option value="memory">
-                {t('form.server.credential.memory')}
-              </option>
-              <option value="file">{t('form.server.credential.file')}</option>
-            </Select>
-          </Field>
-          {form.credentialRef === 'file' ? (
+          <div className="flex max-w-[70ch] flex-col gap-2">
+            <p className="m-0 text-sm tracking-[0.01em] text-fg-muted">
+              {t('form.server.passwordHint', {
+                store: t(`form.server.store.${passwordStore}`),
+              })}{' '}
+              <Link to="/settings" className="underline underline-offset-2">
+                {t('form.server.passwordSettings')}
+              </Link>
+            </p>
+          </div>
+          {passwordStore === 'file' ? (
             <p
               role="alert"
               className="m-0 max-w-[70ch] rounded-sm border border-warning bg-surface-2 p-3 text-sm text-warning"

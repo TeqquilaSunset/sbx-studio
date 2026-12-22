@@ -65,7 +65,7 @@ def create_demo(service: ProfileService) -> None:
                 mode="server",
                 workspaces=ProfileWorkspaces(primary="C:/work/demo"),
             ),
-            server=ProfileServer(port=4096, credential_ref="file"),
+            server=ProfileServer(port=4096),
         )
     )
 
@@ -88,7 +88,9 @@ def document_for(
 def test_export_contains_profile_without_password_and_with_library_ref(
     tmp_path: Path,
 ) -> None:
-    service, _store, _settings, _library, library_id = make_service(tmp_path)
+    service, _store, settings, _library, library_id = make_service(tmp_path)
+    # Пароль лежит в файле профиля — так выбрано настройкой приложения
+    settings.update(lambda data: setattr(data, "server_password_store", "file"))
     create_demo(service)
     service.replace_password("demo", MARKER)
     profile_file = tmp_path / "data" / "profiles" / "demo.yaml"
@@ -107,13 +109,13 @@ def test_export_contains_profile_without_password_and_with_library_ref(
     assert exported.profile.image == "opencode"
     assert exported.profile.sandbox.name == "sbx1"
     assert exported.profile.server.password is None
-    assert exported.profile.server.credential_ref == "file"
+    assert exported.profile.server.credential_ref is None
     payload = exported.model_dump_json(by_alias=True)
     assert MARKER not in payload
     assert "password" not in payload
     data = exported.model_dump(mode="json", by_alias=True)
     assert set(data) == {"schema", "exportedAt", "appVersion", "library", "profile"}
-    assert set(data["profile"]["server"]) == {"port", "credentialRef"}
+    assert set(data["profile"]["server"]) == {"port"}
 
     with pytest.raises(CodeError) as missing:
         service.export("absent")
@@ -235,12 +237,15 @@ def test_import_warns_when_library_and_image_are_missing(tmp_path: Path) -> None
 
 
 def test_import_never_accepts_password_from_file(tmp_path: Path) -> None:
-    service, store, _settings, _library, _library_id = make_service(tmp_path)
+    service, store, settings, _library, _library_id = make_service(tmp_path)
+    # Даже когда файл профиля — место хранения пароля, пароль из файла экспорта
+    # не принимается
+    settings.update(lambda data: setattr(data, "server_password_store", "file"))
     profile = ProfileRequest(
         id="with-password",
         title="С паролем",
         image="opencode",
-        server=ProfileServer(port=4096, credential_ref="file", password=MARKER),
+        server=ProfileServer(port=4096, password=MARKER),
     )
     assert profile.server.password == MARKER
     document = document_for(profile=profile)

@@ -1,6 +1,9 @@
 // Вкладка «Состояние» карточки песочницы (FR-SBX-06): все сведения песочницы
 // из `sbx inspect` — идентификатор, версии, ресурсы, папки, сеть, MCP.
+// Подключённые к песочнице MCP-серверы — состояние экземпляра; реестр серверов
+// машины (регистрация, авторизация) живёт в «Интеграциях», туда ведёт ссылка.
 
+import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -203,6 +206,13 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
           </Button>
         </span>
       )}
+      {/* Реестр серверов машины — другой уровень: регистрация и авторизация там */}
+      <Link
+        to="/integrations/mcp"
+        className="text-sm underline underline-offset-2"
+      >
+        {t('mcp:sandbox.registryLink')}
+      </Link>
     </div>,
   )
 

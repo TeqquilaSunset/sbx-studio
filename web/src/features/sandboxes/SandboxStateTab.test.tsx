@@ -234,6 +234,12 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
     expect(
       screen.getByRole('button', { name: 'Подключить MCP-сервер…' }),
     ).toBeInTheDocument()
+    // Реестр серверов машины — другой уровень: из карточки туда ведёт ссылка
+    expect(
+      screen.getByRole('link', {
+        name: 'Регистрация и авторизация MCP-серверов — в разделе «Интеграции»',
+      }),
+    ).toHaveAttribute('href', '/integrations/mcp')
     expect(
       screen.getByText('Монтирования времени выполнения'),
     ).toBeInTheDocument()

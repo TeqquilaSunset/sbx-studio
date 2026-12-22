@@ -91,6 +91,7 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     advancedMode: false,
     simpleInterface: false,
     daemonAutoStart: true,
+    serverPasswordStore: 'keyring',
     // Системные уведомления о запросах доступа (T-3.2.1): по умолчанию выключено
     approvalSystemNotifications: false,
     demo: false,
