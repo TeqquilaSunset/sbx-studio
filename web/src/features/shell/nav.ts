@@ -10,6 +10,7 @@ import {
   History,
   KeyRound,
   LayoutDashboard,
+  Library,
   Network,
   Play,
   Plug,
@@ -42,6 +43,8 @@ export const navItems: NavItem[] = [
   },
   { id: 'runs', labelKey: 'nav.runs', path: '/runs', icon: Play },
   { id: 'sandboxes', labelKey: 'nav.sandboxes', path: '/sandboxes', icon: Box },
+  // Библиотека целиком одним видом — только чтение (SC-33, T-3.11.15)
+  { id: 'library', labelKey: 'nav.library', path: '/library', icon: Library },
   { id: 'images', labelKey: 'nav.images', path: '/images', icon: HardDrive },
   { id: 'network', labelKey: 'nav.network', path: '/network', icon: Network },
   {
