@@ -120,7 +120,7 @@ def profile_body(profile_id: str = "demo", **overrides: object) -> dict[str, obj
             "mode": "server",
             "workspaces": {"primary": "C:/work/demo"},
         },
-        "server": {"port": 4096, "credentialRef": "keyring"},
+        "server": {"port": 4096},
     }
     body.update(overrides)
     return body
@@ -300,11 +300,13 @@ def test_password_routes_and_body_is_not_reflected(tmp_path: Path) -> None:
 
 def test_duplicate_route_contract(tmp_path: Path) -> None:
     with Harness(tmp_path) as h:
+        # Файл профиля — место хранения пароля сервера (настройка приложения)
+        h.settings.update(lambda data: setattr(data, "server_password_store", "file"))
         created = h.http.post(
             f"{PREFIX}/profiles",
             json=profile_body(
                 "demo",
-                server={"port": 4096, "credentialRef": "file"},
+                server={"port": 4096},
             ),
             headers=STATE_HEADER_ONLY,
         )
@@ -379,11 +381,13 @@ def test_duplicate_route_contract(tmp_path: Path) -> None:
 
 def test_sbxenv_route_contract(tmp_path: Path) -> None:
     with Harness(tmp_path) as h:
+        # Файл профиля — место хранения пароля сервера (настройка приложения)
+        h.settings.update(lambda data: setattr(data, "server_password_store", "file"))
         created = h.http.post(
             f"{PREFIX}/profiles",
             json=profile_body(
                 "demo",
-                server={"port": 4096, "credentialRef": "file"},
+                server={"port": 4096},
             ),
             headers=STATE_HEADER_ONLY,
         )
@@ -456,11 +460,13 @@ def test_sbxenv_route_contract(tmp_path: Path) -> None:
 
 def test_export_and_import_routes_contract(tmp_path: Path) -> None:
     with Harness(tmp_path) as h:
+        # Файл профиля — место хранения пароля сервера (настройка приложения)
+        h.settings.update(lambda data: setattr(data, "server_password_store", "file"))
         created = h.http.post(
             f"{PREFIX}/profiles",
             json=profile_body(
                 "demo",
-                server={"port": 4096, "credentialRef": "file"},
+                server={"port": 4096},
             ),
             headers=STATE_HEADER_ONLY,
         )
@@ -480,7 +486,8 @@ def test_export_and_import_routes_contract(tmp_path: Path) -> None:
         assert document["library"]["id"] == h.library_id
         assert document["library"]["name"] == "lib"
         assert document["profile"]["id"] == "demo"
-        assert set(document["profile"]["server"]) == {"port", "credentialRef"}
+        # Место хранения пароля — настройка приложения: профиль его не называет
+        assert set(document["profile"]["server"]) == {"port"}
         assert MARKER not in exported.text
         assert "password" not in exported.text
 

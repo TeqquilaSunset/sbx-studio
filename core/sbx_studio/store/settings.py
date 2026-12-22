@@ -91,6 +91,11 @@ class Settings(CamelModel):
     # образов и настройки окружения. Выключен — полный интерфейс; решение о
     # режиме принимает интерфейс, ядро только хранит значение.
     simple_interface: bool = False
+    # Где хранить пароль сервера агента профилей запуска (FR-PRF-06, T-3.11.14):
+    # одна настройка на все профили — место хранения свойственно машине, а не
+    # профилю. `keyring` — хранилище учётных данных ОС, `memory` — память ядра
+    # до его перезапуска, `file` — файл профиля.
+    server_password_store: Literal["keyring", "memory", "file"] = "keyring"
     demo: bool = False
     onboarding: dict[str, JsonValue] = Field(default_factory=dict)
 

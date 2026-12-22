@@ -3,7 +3,8 @@
 Профиль машинно-локальный: файл `profiles/<id>.yaml` в каталоге данных хранит
 пути этой машины. Неизвестные поля запрещены (CamelModel); значения по умолчанию
 взяты из таблицы 5.3. Значение пароля сервера (`server.password`) в ответы API не
-попадает: оно сериализуется только в файл профиля при `credentialRef: file`.
+попадает: оно сериализуется только в файл профиля, когда файл — место хранения
+пароля по настройке приложения.
 """
 
 from __future__ import annotations
@@ -90,15 +91,20 @@ class ProfileLaunch(CamelModel):
 
 
 class ProfileServer(CamelModel):
-    """Сервер агента: порт и место хранения пароля.
+    """Сервер агента: порт и — при хранении в файле профиля — пароль.
 
-    `password` в ответы и дампы модели не попадает (`exclude=True`); хранилище
-    профиля читает атрибут напрямую и пишет его в файл только для `file`.
+    Место хранения пароля — настройка приложения `serverPasswordStore`,
+    общая для всех профилей (FR-PRF-06). Оба поля в ответы и дампы модели не
+    попадают (`exclude=True`); хранилище профилей читает их напрямую: пароль
+    пишет в файл только когда файл — место хранения, `credentialRef` — только
+    пока он остался в файле прежней версии.
     """
 
     port: int | None = Field(default=None, ge=1, le=65535)
-    credential_ref: CredentialRef = "keyring"
     password: str | None = Field(default=None, exclude=True, repr=False)
+    # Устаревшее поле файлов прежних версий: место хранения выбиралось в самом
+    # профиле. Читается, чтобы перенести уже сохранённый пароль (T-3.11.14).
+    credential_ref: CredentialRef | None = Field(default=None, exclude=True, repr=False)
 
 
 class ProfileLibraryRef(CamelModel):

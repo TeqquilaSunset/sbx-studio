@@ -5468,31 +5468,34 @@ export interface components {
         };
         /**
          * ProfileServer
-         * @description Сервер агента: порт и место хранения пароля.
+         * @description Сервер агента: порт и — при хранении в файле профиля — пароль.
          *
-         *     `password` в ответы и дампы модели не попадает (`exclude=True`); хранилище
-         *     профиля читает атрибут напрямую и пишет его в файл только для `file`.
+         *     Место хранения пароля — настройка приложения `serverPasswordStore`,
+         *     общая для всех профилей (FR-PRF-06). Оба поля в ответы и дампы модели не
+         *     попадают (`exclude=True`); хранилище профилей читает их напрямую: пароль
+         *     пишет в файл только когда файл — место хранения, `credentialRef` — только
+         *     пока он остался в файле прежней версии.
          */
         "ProfileServer-Input": {
             /** Port */
             port?: number | null;
-            /** @default keyring */
-            credentialRef: components["schemas"]["CredentialRef"];
             /** Password */
             password?: string | null;
+            credentialRef?: components["schemas"]["CredentialRef"] | null;
         };
         /**
          * ProfileServer
-         * @description Сервер агента: порт и место хранения пароля.
+         * @description Сервер агента: порт и — при хранении в файле профиля — пароль.
          *
-         *     `password` в ответы и дампы модели не попадает (`exclude=True`); хранилище
-         *     профиля читает атрибут напрямую и пишет его в файл только для `file`.
+         *     Место хранения пароля — настройка приложения `serverPasswordStore`,
+         *     общая для всех профилей (FR-PRF-06). Оба поля в ответы и дампы модели не
+         *     попадают (`exclude=True`); хранилище профилей читает их напрямую: пароль
+         *     пишет в файл только когда файл — место хранения, `credentialRef` — только
+         *     пока он остался в файле прежней версии.
          */
         "ProfileServer-Output": {
             /** Port */
             port?: number | null;
-            /** @default keyring */
-            credentialRef: components["schemas"]["CredentialRef"];
         };
         /**
          * ProfileView
@@ -6636,6 +6639,12 @@ export interface components {
              */
             simpleInterface: boolean;
             /**
+             * Serverpasswordstore
+             * @default keyring
+             * @enum {string}
+             */
+            serverPasswordStore: "keyring" | "memory" | "file";
+            /**
              * Demo
              * @default false
              */
@@ -6676,6 +6685,8 @@ export interface components {
             advancedMode?: boolean | null;
             /** Simpleinterface */
             simpleInterface?: boolean | null;
+            /** Serverpasswordstore */
+            serverPasswordStore?: ("keyring" | "memory" | "file") | null;
             /** Demo */
             demo?: boolean | null;
             /** Onboarding */

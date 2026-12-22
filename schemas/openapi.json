@@ -13256,10 +13256,6 @@
             ],
             "title": "Port"
           },
-          "credentialRef": {
-            "$ref": "#/components/schemas/CredentialRef",
-            "default": "keyring"
-          },
           "password": {
             "anyOf": [
               {
@@ -13270,12 +13266,22 @@
               }
             ],
             "title": "Password"
+          },
+          "credentialRef": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CredentialRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "ProfileServer",
-        "description": "Сервер агента: порт и место хранения пароля.\n\n`password` в ответы и дампы модели не попадает (`exclude=True`); хранилище\nпрофиля читает атрибут напрямую и пишет его в файл только для `file`."
+        "description": "Сервер агента: порт и — при хранении в файле профиля — пароль.\n\nМесто хранения пароля — настройка приложения `serverPasswordStore`,\nобщая для всех профилей (FR-PRF-06). Оба поля в ответы и дампы модели не\nпопадают (`exclude=True`); хранилище профилей читает их напрямую: пароль\nпишет в файл только когда файл — место хранения, `credentialRef` — только\nпока он остался в файле прежней версии."
       },
       "ProfileServer-Output": {
         "properties": {
@@ -13291,16 +13297,12 @@
               }
             ],
             "title": "Port"
-          },
-          "credentialRef": {
-            "$ref": "#/components/schemas/CredentialRef",
-            "default": "keyring"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "ProfileServer",
-        "description": "Сервер агента: порт и место хранения пароля.\n\n`password` в ответы и дампы модели не попадает (`exclude=True`); хранилище\nпрофиля читает атрибут напрямую и пишет его в файл только для `file`."
+        "description": "Сервер агента: порт и — при хранении в файле профиля — пароль.\n\nМесто хранения пароля — настройка приложения `serverPasswordStore`,\nобщая для всех профилей (FR-PRF-06). Оба поля в ответы и дампы модели не\nпопадают (`exclude=True`); хранилище профилей читает их напрямую: пароль\nпишет в файл только когда файл — место хранения, `credentialRef` — только\nпока он остался в файле прежней версии."
       },
       "ProfileView": {
         "properties": {
@@ -16275,6 +16277,16 @@
             "title": "Simpleinterface",
             "default": false
           },
+          "serverPasswordStore": {
+            "type": "string",
+            "enum": [
+              "keyring",
+              "memory",
+              "file"
+            ],
+            "title": "Serverpasswordstore",
+            "default": "keyring"
+          },
           "demo": {
             "type": "boolean",
             "title": "Demo",
@@ -16469,6 +16481,22 @@
               }
             ],
             "title": "Simpleinterface"
+          },
+          "serverPasswordStore": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "keyring",
+                  "memory",
+                  "file"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serverpasswordstore"
           },
           "demo": {
             "anyOf": [
