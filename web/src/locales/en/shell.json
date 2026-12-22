@@ -60,13 +60,16 @@
   },
   "panel": {
     "title": "Operations",
-    "open": "Show operations panel",
     "close": "Close operations panel",
     "finished": "Finished",
     "empty": "No operations yet",
     "emptyHint": "Builds, runs and downloads will appear here",
     "loading": "Reading operations…",
     "loadError": "Cannot read operations"
+  },
+  "sidebar": {
+    "collapse": "Collapse menu",
+    "expand": "Expand menu"
   },
   "palette": {
     "open": "Open command palette",
