@@ -1,8 +1,10 @@
-// Тесты выделения в боковой навигации: подсвечен ровно один пункт —
-// с самым длинным путём-префиксом адреса. Дефект «двойное выделение»:
-// на /settings/sbx подсвечивались и «Приложения», и «sbx».
+// Тесты боковой навигации. Выделение: подсвечен ровно один пункт — с самым
+// длинным путём-префиксом адреса; дефект «двойное выделение»: на /settings/sbx
+// подсвечивались и «Приложения», и «sbx». Свёрнутое меню (T-3.11.13): значок
+// группы — кнопка, открывающая рядом список пунктов группы.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { RouterProvider } from '@tanstack/react-router'
 import { createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -97,5 +99,123 @@ describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
         .filter((link) => link.getAttribute('data-active') === 'true')
         .map((link) => (link.textContent ?? '').trim()),
     ).toEqual(['Хранилища'])
+  })
+})
+
+/** Каркас со свёрнутым меню: состояние берётся из localStorage */
+async function renderCollapsed(path: string) {
+  window.localStorage.setItem('sbx.nav.collapsed', 'true')
+  const router = createAppRouter(
+    createMemoryHistory({ initialEntries: [path] }),
+  )
+  render(<RouterProvider router={router} />)
+  const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
+  return { nav, router }
+}
+
+/** Имя ссылки: подпись для диктора (свёрнутое меню) или видимый текст */
+const linkName = (link: HTMLElement) =>
+  (link.getAttribute('aria-label') ?? link.textContent ?? '').trim()
+
+describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
+  it('группы с вложенными пунктами — кнопки-значки; список пунктов открывается и ведёт адресом', async () => {
+    const user = userEvent.setup()
+    const { nav, router } = await renderCollapsed('/')
+
+    // Прежде группа в свёрнутом меню была значком без ссылки — пункты
+    // «Окружения», «Раздачи», «Диагностики», «Интеграций» и «Настроек»
+    // были недоступны
+    const groups = within(nav).getAllByRole('button', { expanded: false })
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
+      'Окружение',
+      'Раздача',
+      'Диагностика',
+      'Интеграции',
+      'Настройки',
+    ])
+    // Листья остаются ссылками, подписанными для диктора
+    expect(within(nav).getAllByRole('link').map(linkName)).toEqual([
+      'Обзор',
+      'Запуски',
+      'Песочницы',
+      'Образы',
+      'Сеть',
+    ])
+    await user.click(groups[4] as HTMLElement)
+    expect(groups[4]).toHaveAttribute('aria-expanded', 'true')
+    const list = await screen.findByRole('list', { name: 'Настройки' })
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((link) => link.textContent?.trim()),
+    ).toEqual(['Приложения', 'sbx'])
+
+    await user.click(within(list).getByRole('link', { name: 'sbx' }))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/settings/sbx'),
+    )
+    // Выбор закрывает список; значок группы подсвечен — открыт её пункт
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Настройки' })).toBeNull(),
+    )
+    expect(groups[4]).toHaveAttribute('aria-expanded', 'false')
+    expect(groups[4]).toHaveAttribute('data-active', 'true')
+    // Другие группы не подсвечены
+    expect(groups[0]).not.toHaveAttribute('data-active')
+  })
+
+  it('Escape закрывает список и возвращает фокус значку; клик мимо закрывает', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderCollapsed('/')
+    const group = within(nav).getByRole('button', { name: 'Диагностика' })
+
+    await user.click(group)
+    await screen.findByRole('list', { name: 'Диагностика' })
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Диагностика' })).toBeNull(),
+    )
+    expect(group).toHaveFocus()
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(group)
+    await screen.findByRole('list', { name: 'Диагностика' })
+    await user.click(document.body)
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Диагностика' })).toBeNull(),
+    )
+  })
+
+  it('кнопка сворачивания названа по делу и разворачивает меню с группами списком', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderCollapsed('/')
+    // Прежде кнопка называлась «Показать панель операций» — подпись панели
+    const toggle = within(nav).getByRole('button', { name: 'Развернуть меню' })
+    await user.click(toggle)
+    expect(
+      within(nav).getByRole('button', { name: 'Свернуть меню' }),
+    ).toBeInTheDocument()
+    expect(within(nav).getByText('Настройки')).toBeInTheDocument()
+    expect(within(nav).getAllByRole('link').map(linkName)).toEqual([
+      'Обзор',
+      'Запуски',
+      'Песочницы',
+      'Образы',
+      'Сеть',
+      'Переменные',
+      'Ключи',
+      'Провайдеры',
+      'Сертификаты',
+      'Навыки',
+      'Тома',
+      'Импорт таров',
+      'История сборок',
+      'Хранилища',
+      'Доктор',
+      'Журнал демона',
+      'MCP-серверы',
+      'Приложения',
+      'sbx',
+    ])
   })
 })

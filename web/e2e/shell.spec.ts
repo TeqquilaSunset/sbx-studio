@@ -132,3 +132,41 @@ test('боковое меню: подсвечен ровно один пункт
   await page.goto('/sandboxes')
   await expect(highlighted).toHaveText(['Песочницы'])
 })
+
+test('свёрнутое меню: значок группы открывает рядом список своих пунктов (T-3.11.13)', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  const sidebar = page.getByRole('navigation', { name: 'sbx-studio' })
+  await sidebar.getByRole('button', { name: 'Свернуть меню' }).click()
+
+  // Прежде группа в свёрнутом меню была значком без ссылки: пункты
+  // «Настроек», «Диагностики» и прочих групп были недоступны
+  const group = sidebar.getByRole('button', { name: 'Настройки' })
+  await expect(group).toHaveAttribute('aria-expanded', 'false')
+  await group.click()
+  const list = page.getByRole('list', { name: 'Настройки' })
+  await expect(list).toBeVisible()
+  await expect(list.getByRole('link')).toHaveText(['Приложения', 'sbx'])
+
+  // Список — справа от значка, за границей свёрнутого меню, и не обрезан
+  const groupBox = await group.boundingBox()
+  const listBox = await list.boundingBox()
+  expect(groupBox).not.toBeNull()
+  expect(listBox).not.toBeNull()
+  expect(listBox!.x).toBeGreaterThanOrEqual(groupBox!.x + groupBox!.width)
+  expect(listBox!.x + listBox!.width).toBeGreaterThan(120)
+
+  // Выбор пункта ведёт адресом и закрывает список; значок группы подсвечен
+  await list.getByRole('link', { name: 'sbx' }).click()
+  await expect(page).toHaveURL(/\/settings\/sbx$/)
+  await expect(list).toBeHidden()
+  await expect(group).toHaveAttribute('data-active', 'true')
+
+  // Escape закрывает список и возвращает фокус значку
+  await group.click()
+  await expect(list).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+  await expect(group).toBeFocused()
+})
