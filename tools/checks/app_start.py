@@ -4,7 +4,8 @@
 (`--source`, команда `pnpm start`) в демо-режиме с временным каталогом данных,
 читает метки времени оболочки `SBX-STUDIO-TS` из stderr, считает медиану и
 максимум по трём холодным и пяти тёплым запускам и завершает приложение без
-сирот. Только стандартная библиотека Python.
+сирот. В каталоге данных выключается сворачивание в трей: со сворачиванием
+закрытие окна не завершает приложение. Только стандартная библиотека Python.
 
 Запуск:
     python tools/checks/app_start.py <путь к портативному exe>
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import json
 import os
 import re
 import shutil
@@ -283,6 +285,19 @@ def _profile_env(profile_dir: Path) -> dict[str, str]:
     }
 
 
+def _disable_close_to_tray(data_dir: Path) -> None:
+    """Выключает в каталоге данных сворачивание в трей (FR-PRF-10).
+
+    Со сворачиванием (включено по умолчанию с версии 0.2) закрытие окна скрывает
+    его в трей, а процесс остаётся жить — замер ждёт выхода. Файл настроек не
+    трогается, если он уже есть.
+    """
+    settings_path = data_dir / "settings.json"
+    if settings_path.exists():
+        return
+    settings_path.write_text(json.dumps({"shell": {"closeToTray": False}}), encoding="utf-8")
+
+
 def run_once(
     *,
     label: str,
@@ -293,6 +308,7 @@ def run_once(
     timeout_s: float,
 ) -> RunResult:
     data_dir.mkdir(parents=True, exist_ok=True)
+    _disable_close_to_tray(data_dir)
     env = os.environ.copy()
     # Ядро запускается без подмены: в сборке из ресурсов, из исходников из dist.
     env.pop("SBX_STUDIO_CORE", None)
