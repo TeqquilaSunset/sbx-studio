@@ -396,9 +396,7 @@ export function SecretsPage() {
         <section className="flex flex-col gap-2">
           <h2 className="m-0 text-md font-medium">{t('keys.sectionCustom')}</h2>
           {view.custom.length === 0 ? (
-            <p className="sbx-muted m-0 text-sm">
-              {t('keys.customEmpty')}. {t('keys.customEmptyHint')}
-            </p>
+            <p className="sbx-muted m-0 text-sm">{t('keys.customEmpty')}</p>
           ) : (
             <div className="overflow-x-auto">
               <Table aria-label={t('keys.sectionCustom')}>
@@ -523,11 +521,7 @@ export function SecretsPage() {
         </p>
       ) : null}
 
-      <Field
-        label={t('keys.filterSandboxLabel')}
-        hint={t('keys.filterHint')}
-        className="max-w-xs"
-      >
+      <Field label={t('keys.filterSandboxLabel')} className="max-w-xs">
         <Select
           value={
             sandboxList.some((item) => item.name === filterSandbox)
@@ -554,10 +548,7 @@ export function SecretsPage() {
             submit()
           }}
         >
-          <div className="flex flex-col gap-1">
-            <h2 className="m-0 text-md font-medium">{t('keys.form.title')}</h2>
-            <p className="sbx-muted m-0 text-sm">{t('keys.form.intro')}</p>
-          </div>
+          <h2 className="m-0 text-md font-medium">{t('keys.form.title')}</h2>
           <Field
             label={t('keys.form.hostsLabel')}
             hint={t('keys.form.hostsHint')}
