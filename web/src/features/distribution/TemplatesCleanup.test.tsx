@@ -1,7 +1,8 @@
-// Тесты очистки неиспользуемых шаблонов в TemplatesSection (T-3.9.11,
-// FR-IMG-14): диалог со списком шаблонов без образов и песочниц, флажки,
-// подтверждение, последовательное удаление существующим removeTemplate и
-// результат списком; в демо-режиме действие скрыто.
+// Тесты выбора и удаления шаблонов в TemplatesSection (T-3.9.11, T-3.12.14,
+// FR-IMG-14): «Отметить неиспользуемые» отмечает шаблоны без образов и
+// песочниц, диалога-списка нет, подтверждение с числом выбранных,
+// последовательное удаление существующим removeTemplate и результат списком;
+// в демо-режиме действие и выбор скрыты.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -142,8 +143,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('TemplatesSection — очистка неиспользуемых шаблонов (T-3.9.11)', () => {
-  it('выбирает только шаблоны без образов и песочниц, удаляет последовательно и показывает результат', async () => {
+describe('TemplatesSection — выбор и удаление неиспользуемых шаблонов (T-3.12.14)', () => {
+  it('«Отметить неиспользуемые» выбирает только шаблоны без образов и песочниц, удаляет последовательно и показывает результат', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
     vi.spyOn(api, 'getHealth').mockResolvedValue(health())
@@ -173,33 +174,29 @@ describe('TemplatesSection — очистка неиспользуемых ша�
 
     await screen.findByText('docker.io/library/dotnet10:1.0')
     await user.click(
-      screen.getByRole('button', { name: 'Очистить неиспользуемые' }),
+      screen.getByRole('button', { name: 'Отметить неиспользуемые' }),
     )
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Очистка неиспользуемых шаблонов',
+    // Диалога-списка больше нет: выбор сразу в таблице
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('checkbox', {
+        name: 'Отметить шаблон docker.io/library/old:1.0',
+      }),
+    ).toBeChecked()
+    expect(
+      screen.getByRole('checkbox', {
+        name: 'Отметить шаблон docker.io/library/old2:1.0',
+      }),
+    ).toBeChecked()
+    // Шаблон с образом и песочницей не отмечается и выключен
+    const used = screen.getByRole('checkbox', {
+      name: 'Отметить шаблон docker.io/library/dotnet10:1.0',
     })
-    expect(
-      within(dialog).getByRole('checkbox', {
-        name: 'docker.io/library/old:1.0',
-      }),
-    ).toBeInTheDocument()
-    expect(
-      within(dialog).getByRole('checkbox', {
-        name: 'docker.io/library/old2:1.0',
-      }),
-    ).toBeInTheDocument()
-    // Шаблон с образом в списке очистки не показывается
-    expect(
-      within(dialog).queryByRole('checkbox', {
-        name: 'docker.io/library/dotnet10:1.0',
-      }),
-    ).not.toBeInTheDocument()
+    expect(used).not.toBeChecked()
+    expect(used).toBeDisabled()
+    expect(screen.getByText('Выбрано: 2')).toBeInTheDocument()
 
-    await user.click(
-      within(dialog).getByRole('checkbox', { name: 'Выбрать все' }),
-    )
-    expect(within(dialog).getByText('Выбрано: 2')).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
     const confirm = await screen.findByRole('dialog', {
       name: 'Удалить неиспользуемые шаблоны (2)?',
     })
@@ -228,6 +225,9 @@ describe('TemplatesSection — очистка неиспользуемых ша�
         'Не удалён: docker.io/library/old2:1.0 — Шаблон docker.io/library/old2:1.0 используется песочницами: sbx-1',
       ),
     ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByText('Выбрано: 2')).not.toBeInTheDocument(),
+    )
   })
 
   it('упавшая операция не считается удалением: итог «Не удалён» и причина из operation.error', async () => {
@@ -255,17 +255,16 @@ describe('TemplatesSection — очистка неиспользуемых ша�
 
     await screen.findByText('docker.io/library/dotnet10:1.0')
     await user.click(
-      screen.getByRole('button', { name: 'Очистить неиспользуемые' }),
+      screen.getByRole('button', { name: 'Отметить неиспользуемые' }),
     )
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Очистка неиспользуемых шаблонов',
-    })
+    // Снимаем второй шаблон — остаётся один выбранный
     await user.click(
-      within(dialog).getByRole('checkbox', {
-        name: 'docker.io/library/old:1.0',
+      screen.getByRole('checkbox', {
+        name: 'Отметить шаблон docker.io/library/old2:1.0',
       }),
     )
-    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    expect(screen.getByText('Выбрано: 1')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
     const confirm = await screen.findByRole('dialog', {
       name: 'Удалить неиспользуемые шаблоны (1)?',
     })
@@ -287,7 +286,7 @@ describe('TemplatesSection — очистка неиспользуемых ша�
     expect(getOperation).toHaveBeenCalledWith('op-remove-1')
   })
 
-  it('в демо-режиме действие скрыто', async () => {
+  it('в демо-режиме действие и выбор строк скрыты', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(true))
     vi.spyOn(api, 'getHealth').mockResolvedValue(health())
     vi.spyOn(api, 'listTemplates').mockResolvedValue(TEMPLATES)
@@ -295,7 +294,8 @@ describe('TemplatesSection — очистка неиспользуемых ша�
 
     await screen.findByText('docker.io/library/dotnet10:1.0')
     expect(
-      screen.queryByRole('button', { name: 'Очистить неиспользуемые' }),
+      screen.queryByRole('button', { name: 'Отметить неиспользуемые' }),
     ).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 })

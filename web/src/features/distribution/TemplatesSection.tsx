@@ -1,9 +1,10 @@
-// Раздел «Шаблоны sbx» (SC-11, T-2.3.6, FR-IMG-14): таблица шаблонов
-// хранилища sbx, соответствие образам и песочницам, удаление с проверкой
-// использования. Шаблон с песочницами удалить нельзя — кнопка недоступна с
-// пояснением; удаление свободного шаблона — подтверждение второго класса.
+// Раздел «Шаблоны sbx» (SC-11, T-2.3.6, FR-IMG-14, T-3.12.14): таблица шаблонов
+// хранилища sbx, соответствие образам и песочницам, удаление по одному и
+// выбранных строк. Шаблон с песочницами отметить и удалить нельзя — флажок и
+// кнопка недоступны с пояснением; удаление — подтверждение второго класса,
+// по одному запросу на шаблон с итогом списком.
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -19,9 +20,12 @@ import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
-import { Checkbox } from '@/shared/ui/checkbox'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
-import { Dialog } from '@/shared/ui/dialog'
+import {
+  SelectionBar,
+  SelectionCell,
+  useRowSelection,
+} from '@/shared/ui/row-selection'
 import {
   Table,
   TableBody,
@@ -71,8 +75,6 @@ export function TemplatesSection() {
   const [deleteTarget, setDeleteTarget] = useState<TemplateView | null>(null)
   const [active, setActive] = useState<ActiveRemove | null>(null)
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
-  const [cleanupOpen, setCleanupOpen] = useState(false)
-  const [cleanupSelected, setCleanupSelected] = useState<string[]>([])
   const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false)
   const [cleanupRunning, setCleanupRunning] = useState(false)
   const cleanupRunningRef = useRef(false)
@@ -80,30 +82,27 @@ export function TemplatesSection() {
   const [cleanupResults, setCleanupResults] = useState<CleanupResult[] | null>(
     null,
   )
+  const selectAllRef = useRef<HTMLInputElement>(null)
   const tracked = useDistributionOperation(active?.operation.id ?? null)
   const current = active ? (tracked.data ?? active.operation) : null
 
   const lang = i18n.language
   const rows = templates.data ?? []
-  const unusedTemplates = rows.filter(
-    (item) => item.images.length === 0 && item.sandboxes.length === 0,
-  )
-  const allUnusedSelected =
-    unusedTemplates.length > 0 &&
-    unusedTemplates.every((item) => cleanupSelected.includes(item.reference))
+  const byReference = new Map(rows.map((item) => [item.reference, item]))
+  const selection = useRowSelection({
+    ids: rows.map((item) => item.reference),
+    isDisabled: (reference) =>
+      (byReference.get(reference)?.sandboxes.length ?? 0) > 0,
+  })
 
-  const toggleCleanup = (reference: string, checked: boolean) => {
-    setCleanupSelected((selected) =>
-      checked
-        ? selected.includes(reference)
-          ? selected
-          : [...selected, reference]
-        : selected.filter((item) => item !== reference),
-    )
-  }
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = selection.someSelected
+    }
+  }, [selection.someSelected])
 
   const startCleanup = async () => {
-    const references = cleanupSelected.slice()
+    const references = selection.selected.slice()
     if (references.length === 0 || cleanupRunningRef.current) return
     cleanupRunningRef.current = true
     setCleanupConfirmOpen(false)
@@ -147,7 +146,7 @@ export function TemplatesSection() {
       cleanupRunningRef.current = false
       setCleanupCurrent(null)
       setCleanupRunning(false)
-      setCleanupSelected([])
+      selection.clear()
       await queryClient.invalidateQueries({
         queryKey: distributionKeys.templates,
       })
@@ -195,12 +194,15 @@ export function TemplatesSection() {
             variant="secondary"
             disabled={cleanupRunning}
             onClick={() => {
-              setCleanupSelected([])
-              setCleanupResults(null)
-              setCleanupOpen(true)
+              selection.clear()
+              for (const item of rows) {
+                if (item.images.length === 0 && item.sandboxes.length === 0) {
+                  selection.toggle(item.reference)
+                }
+              }
             }}
           >
-            {t('templates.cleanup.open')}
+            {t('templates.selectUnused')}
           </Button>
         ) : null}
       </div>
@@ -285,6 +287,25 @@ export function TemplatesSection() {
         </section>
       ) : null}
 
+      {!demo ? (
+        <SelectionBar
+          count={selection.selected.length}
+          onClear={selection.clear}
+        >
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={cleanupRunning}
+            onClick={() => {
+              setCleanupResults(null)
+              setCleanupConfirmOpen(true)
+            }}
+          >
+            {t('templates.removeSelected')}
+          </Button>
+        </SelectionBar>
+      ) : null}
+
       {envKind ? (
         <EnvironmentNotice kind={envKind} />
       ) : templates.isPending ? (
@@ -311,9 +332,30 @@ export function TemplatesSection() {
         />
       ) : (
         <div className="overflow-x-auto">
-          <Table aria-label={t('templates.title')}>
+          <Table
+            aria-label={t('templates.title')}
+            data-row-selection={
+              selection.selected.length > 0 ? 'active' : undefined
+            }
+            onKeyDown={selection.onKeyDown}
+          >
             <TableHeader>
               <TableRow>
+                {demo ? null : (
+                  <TableHead scope="col" className="w-10">
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      className="size-4 cursor-pointer accent-accent-solid"
+                      aria-label={t('ui:selection.selectAll', { ns: 'ui' })}
+                      checked={selection.allSelected}
+                      onChange={(event) => {
+                        if (event.target.checked) selection.selectAll()
+                        else selection.clear()
+                      }}
+                    />
+                  </TableHead>
+                )}
                 <TableHead scope="col">
                   {t('templates.columnReference')}
                 </TableHead>
@@ -336,6 +378,25 @@ export function TemplatesSection() {
                     key={item.reference}
                     data-template-ref={item.reference}
                   >
+                    {demo ? null : (
+                      <SelectionCell
+                        checked={selection.isSelected(item.reference)}
+                        disabled={inUse}
+                        disabledReason={
+                          inUse
+                            ? t('templates.inUse', {
+                                sandboxes: item.sandboxes.join(', '),
+                              })
+                            : undefined
+                        }
+                        label={t('templates.selectName', {
+                          reference: item.reference,
+                        })}
+                        onToggle={(modifiers) => {
+                          selection.toggle(item.reference, modifiers)
+                        }}
+                      />
+                    )}
                     <TableCell className="sbx-mono">{item.reference}</TableCell>
                     <TableCell className="whitespace-nowrap">
                       {item.size != null
@@ -429,91 +490,16 @@ export function TemplatesSection() {
         confirmLabel={t('templates.delete')}
       />
 
-      <Dialog
-        open={cleanupOpen && !cleanupConfirmOpen}
-        onClose={() => setCleanupOpen(false)}
-        title={t('templates.cleanup.title')}
-        size="md"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setCleanupOpen(false)}>
-              {t('actions.cancel', { ns: 'common' })}
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={cleanupSelected.length === 0}
-              onClick={() => {
-                setCleanupOpen(false)
-                setCleanupConfirmOpen(true)
-              }}
-            >
-              {t('templates.cleanup.confirmButton')}
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-3">
-          <p className="sbx-muted m-0 text-md">
-            {t('templates.cleanup.description')}
-          </p>
-          {unusedTemplates.length === 0 ? (
-            <EmptyState
-              title={t('templates.cleanup.empty')}
-              hint={t('templates.cleanup.emptyHint')}
-            />
-          ) : (
-            <>
-              <Checkbox
-                label={t('templates.cleanup.selectAll')}
-                inputProps={{
-                  checked: allUnusedSelected,
-                  onChange: (event) =>
-                    setCleanupSelected(
-                      event.target.checked
-                        ? unusedTemplates.map((item) => item.reference)
-                        : [],
-                    ),
-                }}
-              />
-              <ul
-                aria-label={t('templates.cleanup.listLabel')}
-                className="m-0 flex list-none flex-col gap-2 p-0"
-              >
-                {unusedTemplates.map((item) => (
-                  <li key={item.reference}>
-                    <Checkbox
-                      label={<span className="sbx-mono">{item.reference}</span>}
-                      inputProps={{
-                        checked: cleanupSelected.includes(item.reference),
-                        onChange: (event) =>
-                          toggleCleanup(item.reference, event.target.checked),
-                      }}
-                    />
-                  </li>
-                ))}
-              </ul>
-              <p role="status" className="m-0 text-md font-medium">
-                {t('templates.cleanup.selected', {
-                  count: formatNumber(cleanupSelected.length, {
-                    lang: locale,
-                  }),
-                })}
-              </p>
-            </>
-          )}
-        </div>
-      </Dialog>
-
       <ConfirmDialog
         open={cleanupConfirmOpen}
         onClose={() => setCleanupConfirmOpen(false)}
         onConfirm={() => void startCleanup()}
         destructive
         title={t('templates.cleanup.confirmTitle', {
-          count: formatNumber(cleanupSelected.length, { lang: locale }),
+          count: formatNumber(selection.selected.length, { lang: locale }),
         })}
         description={t('templates.cleanup.confirmDescription', {
-          count: formatNumber(cleanupSelected.length, { lang: locale }),
+          count: formatNumber(selection.selected.length, { lang: locale }),
         })}
         consequences={[t('templates.cleanup.confirmConsequence')]}
         confirmLabel={t('templates.cleanup.confirmAction')}

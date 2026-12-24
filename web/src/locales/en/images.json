@@ -95,6 +95,7 @@
     "exportTar": "Export to tarball…",
     "copyTar": "Copy to folder…",
     "publishTar": "Publish to GitHub…",
+    "tarRemove": "Delete",
     "demoHint": "Demo mode: template removal and tarball actions are unavailable."
   },
   "source": {

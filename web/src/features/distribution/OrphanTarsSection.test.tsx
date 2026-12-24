@@ -1,8 +1,10 @@
-// Тесты раздела «Тары вне образов библиотеки» (T-3.11.10, FR-DST-04/05):
-// показываются только тары без образа библиотеки; копирование в папку и
-// публикация на GitHub открывают те же диалоги, что и карточка образа;
-// без таких таров раздела нет; в демо-режиме действия скрыты с пояснением;
-// публикация с существующим тегом повторяется перезаписью релиза.
+// Тесты раздела «Тары вне образов библиотеки» (T-3.11.10, T-3.12.14,
+// FR-DST-04/05, FR-DST-09): показываются только тары без образа библиотеки;
+// таблица с колонками и выбором строк; копирование и публикация открывают те
+// же диалоги, что и карточка образа; удаление выбранных и по одному с
+// подтверждением, итогом и причиной сбоя; без таких таров раздела нет; в
+// демо-режиме действий и выбора нет; публикация с существующим тегом
+// повторяется перезаписью релиза.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -18,8 +20,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
-import { api } from '@/shared/api'
-import type { Operation, SystemStatus, TarView } from '@/shared/api/contracts'
+import { ApiError, api } from '@/shared/api'
+import type {
+  ErrorBody,
+  Operation,
+  SystemStatus,
+  TarView,
+} from '@/shared/api/contracts'
 
 import { OrphanTarsSection } from './OrphanTarsSection'
 
@@ -58,6 +65,20 @@ const REMOVED_IMAGE: TarView = {
   ...LINKED,
   name: 'corp-oc-1.0.0.tar',
   image: null,
+}
+
+function errorBody(
+  code: string,
+  params: Record<string, string> = {},
+): ErrorBody {
+  return {
+    code,
+    params,
+    technical: code,
+    details: [],
+    hints: [],
+    output: '',
+  }
 }
 
 function operation(
@@ -107,6 +128,12 @@ function renderSection() {
   return render(<RouterProvider router={router} />)
 }
 
+function orphanRow(name: string): HTMLElement {
+  const row = document.querySelector<HTMLElement>(`[data-orphan-tar="${name}"]`)
+  if (!row) throw new Error(`no orphan tar row ${name}`)
+  return row
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -124,7 +151,7 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
     view.unmount()
   })
 
-  it('показывает только тары без образа; действия открывают диалоги карточки образа', async () => {
+  it('таблица показывает только тары без образа; действия открывают диалоги карточки образа', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listTars').mockResolvedValue([
@@ -141,6 +168,16 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
       }),
     ).toBeInTheDocument()
     expect(
+      within(section).getByRole('table', {
+        name: 'Тары вне образов библиотеки',
+      }),
+    ).toBeInTheDocument()
+    for (const column of ['Тар', 'Размер', 'Действия']) {
+      expect(
+        within(section).getByRole('columnheader', { name: column }),
+      ).toBeInTheDocument()
+    }
+    expect(
       section.querySelector('[data-orphan-tar="dotnet10-1.0.0.tar"]'),
     ).toBeNull()
     expect(
@@ -150,14 +187,15 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
       section.querySelector('[data-orphan-tar="corp-oc-1.0.0.tar"]'),
     ).not.toBeNull()
     expect(screen.queryByText(/Демо-режим/)).toBeNull()
+    expect(
+      within(orphanRow(OLD_VERSION.name)).getByText(/2\s*КБ/),
+    ).toBeInTheDocument()
 
     // Копирование тара прошлой версии — диалог с именем этого тара
     await user.click(
-      within(
-        section.querySelector(
-          '[data-orphan-tar="dotnet10-0.9.0.tar"]',
-        ) as HTMLElement,
-      ).getByRole('button', { name: 'Копировать в папку…' }),
+      within(orphanRow(OLD_VERSION.name)).getByRole('button', {
+        name: 'Копировать в папку…',
+      }),
     )
     const copy = await screen.findByRole('dialog', {
       name: 'Копирование тара в папку',
@@ -174,11 +212,9 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
 
     // Публикация — диалог релиза с выбранным таром
     await user.click(
-      within(
-        section.querySelector(
-          '[data-orphan-tar="corp-oc-1.0.0.tar"]',
-        ) as HTMLElement,
-      ).getByRole('button', { name: 'Опубликовать на GitHub…' }),
+      within(orphanRow(REMOVED_IMAGE.name)).getByRole('button', {
+        name: 'Опубликовать на GitHub…',
+      }),
     )
     const publish = await screen.findByRole('dialog', {
       name: 'Публикация релиза на GitHub',
@@ -190,7 +226,7 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
     ).toBeChecked()
   })
 
-  it('в демо-режиме действия скрыты, есть пояснение', async () => {
+  it('в демо-режиме действия и выбор строк скрыты, есть пояснение', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(true))
     vi.spyOn(api, 'listTars').mockResolvedValue([OLD_VERSION])
     renderSection()
@@ -202,6 +238,7 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
       ),
     ).toBeInTheDocument()
     expect(within(section).queryByRole('button')).toBeNull()
+    expect(within(section).queryByRole('checkbox')).toBeNull()
   })
 
   it('тег занят: карточка ошибки, «Перезаписать релиз» повторяет с тем же черновиком', async () => {
@@ -297,5 +334,169 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
         name: 'Публикую dotnet10-0.9.0.tar на GitHub',
       }),
     ).toHaveAttribute('href', '/operations/op-orphan-ok')
+  })
+})
+
+describe('OrphanTarsSection — удаление таров (T-3.12.14)', () => {
+  it('выбрать два → «Удалить выбранные» → подтверждение → один запрос с обоими именами и итог', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([
+      LINKED,
+      OLD_VERSION,
+      REMOVED_IMAGE,
+    ])
+    const removeTars = vi.spyOn(api, 'removeTars').mockResolvedValue([
+      { name: OLD_VERSION.name, removed: true, error: null },
+      { name: REMOVED_IMAGE.name, removed: true, error: null },
+    ])
+    renderSection()
+
+    await screen.findByTestId('orphan-tars')
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: `Отметить тар ${OLD_VERSION.name}`,
+      }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: `Отметить тар ${REMOVED_IMAGE.name}`,
+      }),
+    )
+    const bar = screen.getByRole('toolbar', {
+      name: 'Действия над выбранными',
+    })
+    expect(within(bar).getByText('Выбрано: 2')).toBeInTheDocument()
+    await user.click(
+      within(bar).getByRole('button', { name: 'Удалить выбранные' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить тары? (2)',
+    })
+    expect(
+      within(dialog).getByText(
+        'Удаляются файлы таров, файлы сумм и паспорты в папке раздачи библиотеки. Шаблон в хранилище sbx и образ не затрагиваются. Действие нельзя отменить.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText(OLD_VERSION.name)).toBeInTheDocument()
+    expect(within(dialog).getByText(REMOVED_IMAGE.name)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() =>
+      expect(removeTars).toHaveBeenCalledWith([
+        OLD_VERSION.name,
+        REMOVED_IMAGE.name,
+      ]),
+    )
+    expect(await screen.findByText('Удалено таров: 2')).toBeInTheDocument()
+    // После ответа выбор снят
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('toolbar', { name: 'Действия над выбранными' }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it('при removed: false у одного — уведомление со строкой имени и причины', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([OLD_VERSION, REMOVED_IMAGE])
+    vi.spyOn(api, 'removeTars').mockResolvedValue([
+      { name: OLD_VERSION.name, removed: true, error: null },
+      {
+        name: REMOVED_IMAGE.name,
+        removed: false,
+        error: errorBody('tar.not_found', {
+          path: '/home/demo/dist/corp-oc-1.0.0.tar',
+        }),
+      },
+    ])
+    renderSection()
+
+    await screen.findByTestId('orphan-tars')
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: `Отметить тар ${OLD_VERSION.name}`,
+      }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: `Отметить тар ${REMOVED_IMAGE.name}`,
+      }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить тары? (2)',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    expect(
+      await screen.findByText('Удалить тары не удалось'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'corp-oc-1.0.0.tar: Тар не найден: /home/demo/dist/corp-oc-1.0.0.tar',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('«Удалить» в строке — подтверждение с одним таром и один запрос с одним именем', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([OLD_VERSION, REMOVED_IMAGE])
+    const removeTars = vi
+      .spyOn(api, 'removeTars')
+      .mockResolvedValue([
+        { name: OLD_VERSION.name, removed: true, error: null },
+      ])
+    renderSection()
+
+    await screen.findByTestId('orphan-tars')
+    await user.click(
+      within(orphanRow(OLD_VERSION.name)).getByRole('button', {
+        name: 'Удалить',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить тары? (1)',
+    })
+    expect(within(dialog).getByText(OLD_VERSION.name)).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(REMOVED_IMAGE.name),
+    ).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() =>
+      expect(removeTars).toHaveBeenCalledWith([OLD_VERSION.name]),
+    )
+    expect(await screen.findByText('Удалено таров: 1')).toBeInTheDocument()
+  })
+
+  it('ошибка запроса целиком показывается карточкой ошибки', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([OLD_VERSION])
+    vi.spyOn(api, 'removeTars').mockRejectedValue(
+      new ApiError(500, errorBody('api.unknown')),
+    )
+    renderSection()
+
+    await screen.findByTestId('orphan-tars')
+    await user.click(
+      within(orphanRow(OLD_VERSION.name)).getByRole('button', {
+        name: 'Удалить',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить тары? (1)',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    expect(
+      await screen.findByText('Удалить тары не удалось'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
   })
 })
