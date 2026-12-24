@@ -43,8 +43,6 @@ export interface RowSelection {
   clear: () => void
   /** Повесить на контейнер таблицы (onKeyDown): Esc при непустом выборе снимает его */
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
-  /** Синоним onKeyDown из постановки задачи (T-3.12.17) */
-  escapeToClear: (event: KeyboardEvent<HTMLElement>) => void
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -161,7 +159,6 @@ export function useRowSelection({
     selectAll,
     clear,
     onKeyDown: escapeToClear,
-    escapeToClear,
   }
 }
 
