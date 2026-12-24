@@ -1,9 +1,9 @@
 // Сеть пакета 3.2 на настоящем ядре в демо-режиме (FR-NET-09, FR-NET-04,
-// FR-NET-08, FR-NET-11, FR-NET-10): проверка «что если» отвечает записями
-// CLI — отказ по умолчанию и разрешение с идентификатором сработавшего
-// правила; ссылка открывает карточку правила; входящие разрешения читаются
-// из демо-данных ядра (ответ в демо недоступен), индикатор показывает счётчик;
-// без удалённого управления профили пусты; смена режима в демо недоступна.
+// FR-NET-08, FR-NET-11, FR-NET-10): проверка «что если» и входящие
+// разрешения — на вкладке «Доступ» (?tab=access); ответ в демо недоступен,
+// индикатор показывает счётчик; профили управления — на вкладке «Группы»
+// (?tab=groups), без удалённого управления пусты; смена режима в демо
+// недоступна.
 
 import { expect, test } from '@playwright/test'
 
@@ -53,7 +53,7 @@ test('сеть в демо: проверка «что если» по запис
   page,
 }) => {
   const t = STRINGS[lang()]
-  await page.goto('/network')
+  await page.goto('/network?tab=access')
   const widget = page.getByRole('group', { name: t.checkTitle })
   await expect(widget).toBeVisible()
   const result = page.getByTestId('what-if-result')
@@ -82,7 +82,7 @@ test('сеть в демо: входящие разрешения, профил�
   page,
 }) => {
   const t = STRINGS[lang()]
-  await page.goto('/network')
+  await page.goto('/network?tab=access')
 
   // Демо-данные ядра: два ожидающих запроса, в индикаторе верхней строки — счётчик
   await expect(page.getByTestId('approvals-indicator')).toContainText('2')
@@ -103,7 +103,10 @@ test('сеть в демо: входящие разрешения, профил�
     dialog.getByRole('button', { name: /Разрешить|Allow/ }),
   ).toHaveCount(0)
 
-  // Без удалённого управления профили пусты; режим в демо не меняется
+  // Профили управления — на вкладке «Группы»: без удалённого управления
+  // пусты; режим в демо не меняется (виден в шапке на любой вкладке)
+  await expect(page.getByText(t.modeDemo)).toBeVisible()
+  await page.goto('/network?tab=groups')
   await expect(page.getByText(t.profilesEmpty)).toBeVisible()
   await expect(page.getByText(t.modeDemo)).toBeVisible()
 })

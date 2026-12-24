@@ -38,7 +38,7 @@ test.describe('Входящие разрешения (T-3.2.1, FR-NET-08)', () =
   test('событие приносит запрос: индикатор → карточка → ответ «Разрешить»', async ({
     page,
   }) => {
-    await openApprovalsScenario(page, '/network')
+    await openApprovalsScenario(page, '/network?tab=access')
 
     // Старт: список пуст, индикатора нет
     await expect(
@@ -92,6 +92,8 @@ test.describe('Входящие разрешения (T-3.2.1, FR-NET-08)', () =
     const indicator = page.getByTestId('approvals-indicator')
     await expect(indicator).toBeVisible()
     await indicator.click()
+    await expect(page).toHaveURL(/\/network$/)
+    await page.getByRole('tab', { name: 'Доступ' }).click()
     await expect(
       page.getByRole('heading', { name: 'Входящие разрешения' }),
     ).toBeVisible()
@@ -109,6 +111,8 @@ test.describe('Входящие разрешения (T-3.2.1, FR-NET-08)', () =
       'Ожидает разрешения: 2 — открыть раздел сети',
     )
     await indicator.click()
+    await expect(page).toHaveURL(/\/network$/)
+    await page.getByRole('tab', { name: 'Доступ' }).click()
     await expect(
       page.getByRole('heading', { name: 'Входящие разрешения' }),
     ).toBeVisible()

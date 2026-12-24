@@ -3,8 +3,9 @@ import { expect, test } from '@playwright/test'
 // Сеть: правила песочницы, журнал отсечённых, фильтр шума и политика
 // (T-2.6, FR-NET-04…07, FR-NET-10) на настоящем ядре в демо-режиме.
 // Записи policy-log.json и policy-ls.json — источник данных. Правила с
-// 21.12.2026 (T-3.11.9) открываются из карточки песочницы (вкладка «Сеть»):
-// inspect сборщика китов — синтетическая запись inspect-sbx-kit-builder.json.
+// 21.12.2026 (T-3.11.9) открываются в карточке песочницы (вкладка «Сеть»,
+// T-3.12.29 убрал переход со «Сети»): inspect сборщика китов — синтетическая
+// запись inspect-sbx-kit-builder.json; журнал — на вкладке «Журнал» (?tab=log).
 
 import { lang, skipWithoutCore } from './helpers'
 
@@ -16,9 +17,6 @@ const strings =
         pageTitle: 'Network',
         globalPolicy: 'Global policy:',
         policyDenyAll: 'deny by default',
-        rulesTitle: 'Sandbox rules',
-        sandboxLabel: 'Sandbox',
-        openRules: 'Open the rules',
         builderCard: 'Sandbox: sbx-kit-builder',
         builderTable: 'Network rules of sandbox sbx-kit-builder',
         anyResource: /\*\*/,
@@ -40,9 +38,6 @@ const strings =
         pageTitle: 'Сеть',
         globalPolicy: 'Глобальная политика:',
         policyDenyAll: 'запрет по умолчанию',
-        rulesTitle: 'Правила песочницы',
-        sandboxLabel: 'Песочница',
-        openRules: 'Открыть правила',
         builderCard: 'Песочница: sbx-kit-builder',
         builderTable: 'Правила сети песочницы sbx-kit-builder',
         anyResource: /\*\*/,
@@ -71,23 +66,9 @@ test('сеть: политика, правила песочницы, журна�
   await expect(page.getByText(strings.globalPolicy)).toBeVisible()
   await expect(page.getByText(strings.policyDenyAll)).toBeVisible()
 
-  // Правила песочницы с 21.12.2026 (T-3.11.9) — в карточке песочницы: на
-  // «Сети» строка перехода открывает карточку сразу на вкладке «Сеть»
-  const rulesSection = page.locator(
-    'section[aria-labelledby="sandbox-rules-heading"]',
-  )
-  await expect(
-    rulesSection.getByRole('heading', { name: strings.rulesTitle }),
-  ).toBeVisible()
-  const openRules = rulesSection.getByRole('button', {
-    name: strings.openRules,
-  })
-  await expect(openRules).toBeDisabled()
-  await rulesSection
-    .getByLabel(strings.sandboxLabel, { exact: true })
-    .selectOption('sbx-kit-builder')
-  await openRules.click()
-  await expect(page).toHaveURL(/\/sandboxes\/sbx-kit-builder\?tab=network$/)
+  // Правила песочницы с 21.12.2026 (T-3.11.9) — в карточке песочницы на
+  // вкладке «Сеть»; перехода со «Сети» с 22.12.2026 (T-3.12.29) нет
+  await page.goto('/sandboxes/sbx-kit-builder?tab=network')
   await expect(
     page.getByRole('heading', { name: strings.builderCard }),
   ).toBeVisible()
@@ -101,8 +82,9 @@ test('сеть: политика, правила песочницы, журна�
     page.getByRole('button', { name: strings.addRule }),
   ).toBeDisabled()
 
-  // Назад на «Сеть»: журнал отсечённых — записи из policy-log.json, шум скрыт
-  await page.goBack()
+  // Журнал отсечённых — вкладка «Журнал» экрана «Сеть»: записи из
+  // policy-log.json, шум скрыт
+  await page.goto('/network?tab=log')
   const logSection = page.locator(
     'section[aria-labelledby="blocked-log-heading"]',
   )

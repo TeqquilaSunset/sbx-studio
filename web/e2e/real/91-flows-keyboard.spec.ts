@@ -85,6 +85,19 @@ test('F-02 с клавиатуры: Tab до раздела «Сеть», жур
     page.getByRole('heading', { name: t('navNetwork'), level: 1 }),
   ).toBeVisible()
 
+  // Вкладки «Сети» (T-3.12.29): Tab до активной вкладки «Группы» и стрелки
+  // до вкладки «Журнал» — адрес и содержимое следуют за выбором
+  const groupsTab = page.getByRole('tab', { name: t('tabGroups') })
+  await actor.tabTo(groupsTab)
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/\/network\?tab=access$/)
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/\/network\?tab=log$/)
+  await expect(page.getByRole('tab', { name: t('tabLog') })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+
   const logSection = page.locator(
     'section[aria-labelledby="blocked-log-heading"]',
   )
