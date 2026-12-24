@@ -1,18 +1,13 @@
 // Реестр сохранений разделов настроек (T-3.12.40): разделы с явным
 // сохранением регистрируют правки и действие, страница показывает общую
-// кнопку «Сохранить». Провайдер и хуки — в одном файле по контракту задачи.
-/* eslint-disable react-refresh/only-export-components */
+// кнопку «Сохранить». Контекст и хуки — без компонентов (react-refresh);
+// провайдер — в settings-save-context.tsx.
 
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
-  useMemo,
-  useRef,
-  useState,
   useSyncExternalStore,
-  type ReactNode,
 } from 'react'
 
 export interface SettingsSaveRegistration {
@@ -32,7 +27,7 @@ interface SaveStore {
   remove: (key: string) => void
 }
 
-function createSaveStore(): SaveStore {
+export function createSaveStore(): SaveStore {
   const store: SaveStore = {
     entries: new Map(),
     version: 0,
@@ -72,55 +67,21 @@ function bump(store: SaveStore): void {
   for (const listener of [...store.listeners]) listener()
 }
 
-interface SettingsSaveContextValue {
+export interface SettingsSaveContextValue {
   store: SaveStore
   saving: boolean
   saveAll: () => Promise<void>
 }
 
-const SettingsSaveContext = createContext<SettingsSaveContextValue | null>(null)
+export const SettingsSaveContext =
+  createContext<SettingsSaveContextValue | null>(null)
 
-function useSaveContext(hook: string): SettingsSaveContextValue {
+export function useSaveContext(hook: string): SettingsSaveContextValue {
   const value = useContext(SettingsSaveContext)
   if (!value) {
     throw new Error(`${hook} используется вне SettingsSaveProvider`)
   }
   return value
-}
-
-export function SettingsSaveProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(createSaveStore)
-  const [saving, setSaving] = useState(false)
-  const savingRef = useRef(false)
-
-  const saveAll = useCallback(async () => {
-    if (savingRef.current) return
-    savingRef.current = true
-    setSaving(true)
-    try {
-      const pending = [...store.entries.entries()].filter(
-        ([, entry]) => entry.dirty,
-      )
-      for (const [, entry] of pending) {
-        try {
-          await entry.save()
-        } catch {
-          // Ошибку показывает сам раздел (SaveErrorCard); остальные
-          // разделы сохраняются до конца
-        }
-      }
-    } finally {
-      savingRef.current = false
-      setSaving(false)
-    }
-  }, [store])
-
-  const value = useMemo<SettingsSaveContextValue>(
-    () => ({ store, saving, saveAll }),
-    [store, saving, saveAll],
-  )
-
-  return <SettingsSaveContext value={value}>{children}</SettingsSaveContext>
 }
 
 /** Раздел регистрируется на всё время монтирования */

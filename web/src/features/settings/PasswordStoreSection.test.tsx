@@ -16,7 +16,8 @@ import { useSettings } from '@/shared/api/queries'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 import { PasswordStoreSection } from './PasswordStoreSection'
-import { SettingsSaveProvider, useSettingsSaves } from './settings-save'
+import { useSettingsSaves } from './settings-save'
+import { SettingsSaveProvider } from './settings-save-context'
 
 function SaveAllButton() {
   const { saveAll } = useSettingsSaves()

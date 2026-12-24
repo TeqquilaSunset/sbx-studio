@@ -21,10 +21,8 @@ import { LibrariesSection } from '@/features/settings/LibrariesSection'
 import { LoggingSection } from '@/features/settings/LoggingSection'
 import { PasswordStoreSection } from '@/features/settings/PasswordStoreSection'
 import { PortSection } from '@/features/settings/PortSection'
-import {
-  SettingsSaveProvider,
-  useSettingsSaves,
-} from '@/features/settings/settings-save'
+import { useSettingsSaves } from '@/features/settings/settings-save'
+import { SettingsSaveProvider } from '@/features/settings/settings-save-context'
 import { ShellSection } from '@/features/settings/ShellSection'
 import { WorkspacesSection } from '@/features/settings/WorkspacesSection'
 import { ErrorState, LoadingState } from '@/features/shell/states'

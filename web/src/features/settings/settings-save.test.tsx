@@ -5,11 +5,8 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import {
-  SettingsSaveProvider,
-  useRegisterSettingsSave,
-  useSettingsSaves,
-} from './settings-save'
+import { useRegisterSettingsSave, useSettingsSaves } from './settings-save'
+import { SettingsSaveProvider } from './settings-save-context'
 
 function Section({
   id,
