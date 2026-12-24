@@ -46,7 +46,8 @@
     "authOk": "Signed in",
     "authNone": "Not signed in",
     "statusLoading": "Reading core status…",
-    "approvalsAria": "Awaiting approval: {{count}} — open the network section"
+    "approvalsAria": "Awaiting approval: {{count}} — open the network section",
+    "unsaved": "has unsaved changes"
   },
   "demo": "Demo: no real sbx",
   "daemon": {
@@ -73,7 +74,13 @@
   },
   "sidebar": {
     "collapse": "Collapse menu",
-    "expand": "Expand menu"
+    "expand": "Expand menu",
+    "unsaved": "has unsaved changes"
+  },
+  "dirtyNotice": {
+    "title": "Changes are not saved",
+    "text": "The draft is kept until the tab is closed — you can continue where you left off.",
+    "close": "Close"
   },
   "palette": {
     "open": "Open command palette",
