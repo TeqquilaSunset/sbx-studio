@@ -1359,3 +1359,11 @@ MCP-сервер — источник инструментов по проток
 - `LibrariesSection.tsx`: форма «Новая библиотека» — в `Dialog`, открывается кнопкой «Добавить библиотеку…».
 
 Тесты: `features/settings/settings-save.test.tsx`, тесты четырёх разделов, `pages/settings.test.tsx`.
+
+## 10.76 Мастер первого запуска без каркаса и автопереход к первому несделанному шагу (T-3.12.42)
+
+- `features/shell/AppShell.tsx`: признак `frameless` для `/onboarding` и `/login` — рендерится только область содержания (`sbx-shell` с `data-frameless`, `main.sbx-content` растягивается по высоте); логика первого запуска и обмена билета общая.
+- `features/onboarding/model.ts`: чистая `firstOpenStep(outcomes)` — первый шаг с итогом `pending` или `failed`, иначе `null`. `OnboardingWizard.tsx`: после успешного чтения состояния машины, если пользователь ещё не переключал шаг сам (флаг `userNavigated` — выбор шага, «Далее», «Пропустить»), выделение переносится на `firstOpenStep`; шаги до него с итогом «выполнен» и сохранённым статусом `pending` отмечаются `done` через `setOnboardingStep`. Обязательность шагов, кнопки и `canAdvance` не менялись.
+- Словарь мастера: удалены неиспользуемые обещания версии (`image.disabledHint`, `image.unavailable`).
+
+Тесты: `features/onboarding/onboarding-model.test.ts`, `OnboardingWizard.test.tsx`, `features/shell/AppShell.test.tsx`.
