@@ -133,7 +133,7 @@ const TEMPLATE: TemplateView = {
   sandboxes: ['dotnet10'],
 }
 
-function renderCard(name = 'dotnet10') {
+function renderCard(name = 'dotnet10', entry = '/') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -185,7 +185,7 @@ function renderCard(name = 'dotnet10') {
   ]
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: [entry] }),
   })
   render(<RouterProvider router={router} />)
   return { client, router }
@@ -231,6 +231,8 @@ function mockBase() {
   vi.spyOn(api, 'listSandboxes').mockResolvedValue([summary()])
   vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE])
   vi.spyOn(api, 'getSandbox').mockResolvedValue(info())
+  // Блок томов в «Подробностях» грузится отдельно: здесь он не нужен
+  vi.spyOn(api, 'listVolumes').mockReturnValue(new Promise(() => {}))
   const listPorts = vi
     .spyOn(api, 'listSandboxPorts')
     .mockResolvedValue([{ ...PORT }])
@@ -353,6 +355,9 @@ describe('SandboxCard — шапка и вкладки', () => {
     const header = folders.closest('header')
     expect(header).not.toBeNull()
     expect(header?.textContent).not.toContain(path)
+    // В «Обзоре» путь напечатан один раз — без повтора точек монтирования
+    const article = screen.getByRole('article', { name: 'Песочница: dotnet10' })
+    expect(article.textContent?.split(path)).toHaveLength(2)
   })
 
   it('для opencode вкладка провайдера показывает провайдера песочницы', async () => {
@@ -411,6 +416,93 @@ describe('SandboxCard — шапка и вкладки', () => {
     expect(screen.getByText('api.nuget.org:443')).toBeInTheDocument()
     expect(screen.getByText('локально')).toBeInTheDocument()
     expect(listRules).toHaveBeenCalledWith('dotnet10')
+  })
+})
+
+describe('SandboxCard — «Обзор» и «Подробности»', () => {
+  it('верхняя часть «Обзора»: образ, шаблон, папки, дата и сеть; «Подробности» свёрнуты', async () => {
+    mockBase()
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+
+    const panel = screen.getByRole('tabpanel')
+    for (const label of [
+      'Образ',
+      'Шаблон',
+      'Рабочие папки',
+      'Создана',
+      'Сеть',
+    ]) {
+      expect(
+        within(panel).getByText(label, { exact: true }),
+      ).toBeInTheDocument()
+    }
+    // Агент и ресурсы — в шапке, а не в «Обзоре»
+    expect(screen.getByText('Агент: shell')).toBeInTheDocument()
+    expect(screen.getAllByText(/2\s*CPU/).length).toBeGreaterThan(0)
+
+    const details = screen.getByTestId('sandbox-details')
+    expect(details).not.toHaveAttribute('open')
+    expect(within(panel).getByText('Подробности')).toBeVisible()
+    expect(within(panel).getByText('sha256:0b8efc4b0495e63e')).not.toBeVisible()
+  })
+
+  it('раскрывает «Подробности»: digest, идентификатор, версии, политика сети и прокси строками', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'getSandbox').mockResolvedValue(
+      info({ proxy: { http_proxy: 'http://proxy:8080' } }),
+    )
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+
+    await user.click(screen.getByText('Подробности'))
+    const details = screen.getByTestId('sandbox-details')
+    await waitFor(() => expect(details).toHaveAttribute('open'))
+
+    expect(
+      await within(details).findByText('sha256:0b8efc4b0495e63e'),
+    ).toBeVisible()
+    expect(within(details).getByText('883df483')).toBeVisible()
+    expect(within(details).getByText('Идентификатор')).toBeVisible()
+    expect(within(details).getByText('Digest')).toBeVisible()
+    expect(within(details).getByText('Версия создания')).toBeVisible()
+    expect(within(details).getByText('Версия демона')).toBeVisible()
+    expect(
+      within(details).getByText('Область: правила песочницы'),
+    ).toBeVisible()
+    expect(within(details).queryByText(/\{"scope"/)).not.toBeInTheDocument()
+    expect(
+      within(details).getByText('http_proxy: http://proxy:8080'),
+    ).toBeVisible()
+    expect(within(details).getByText('Прокси')).toBeVisible()
+  })
+
+  it('адрес ?tab=state открывает «Обзор» с раскрытыми «Подробностями»', async () => {
+    mockBase()
+    renderCard('dotnet10', '/?tab=state')
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+
+    expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    const details = screen.getByTestId('sandbox-details')
+    expect(details).toHaveAttribute('open')
+    expect(within(details).getByText('sha256:0b8efc4b0495e63e')).toBeVisible()
+  })
+
+  it('адрес ?tab=files у остановленной песочницы открывает «Обзор»', async () => {
+    mockBase()
+    renderCard('dotnet10', '/?tab=files')
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+
+    expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.queryByRole('tab', { name: 'Файлы' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('sandbox-details')).not.toHaveAttribute('open')
   })
 })
 

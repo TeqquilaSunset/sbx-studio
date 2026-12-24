@@ -1,8 +1,7 @@
 // Провайдеры на настоящем ядре в демо-режиме (SC-17, FR-PRV-01/02):
 // список провайдеров библиотеки, создание и правка документа - работают
-// без sbx; карточка песочницы в демо показывает пояснение для агента shell
-// (вкладка провайдера скрыта), а маршрут провайдера песочницы отвечает
-// списком кандидатов.
+// без sbx; карточка песочницы в демо для агента shell не показывает вкладку
+// провайдера, а маршрут провайдера песочницы отвечает списком кандидатов.
 
 import { expect, test } from '@playwright/test'
 
@@ -31,7 +30,6 @@ const TEXT = {
     back: 'К списку',
     local: 'на этой машине',
     keyAbsent: 'ключ не записан: DEMO_CLOUD_API_KEY',
-    shellNote: /вкладки «Провайдер» и «Сервер» скрыты/,
     cardTitle: 'Песочница: dotnet10',
     providerTab: 'Провайдер',
     demoCloudTitle: 'Демо-облако',
@@ -71,7 +69,6 @@ const TEXT = {
     back: 'Back to list',
     local: 'on this machine',
     keyAbsent: 'key not saved: DEMO_CLOUD_API_KEY',
-    shellNote: /Provider.*and.*Server.*tabs are hidden/,
     cardTitle: 'Sandbox: dotnet10',
     providerTab: 'Provider',
     demoCloudTitle: 'Демо-облако',
@@ -170,7 +167,7 @@ test('провайдеры: список демо-библиотеки, созд
   ).toContainText('E2E Provider Updated')
 })
 
-test('карточка песочницы в демо: вкладка провайдера скрыта для shell с пояснением', async ({
+test('карточка песочницы в демо: вкладка провайдера скрыта для shell', async ({
   page,
 }) => {
   const t = text()
@@ -178,7 +175,6 @@ test('карточка песочницы в демо: вкладка прова
   await expect(
     page.getByRole('heading', { name: t.cardTitle, level: 1 }),
   ).toBeVisible()
-  await expect(page.getByText(t.shellNote)).toBeVisible()
   await expect(page.getByRole('tab', { name: t.providerTab })).toHaveCount(0)
 
   // Маршрут провайдера песочницы в демо отвечает списком провайдеров

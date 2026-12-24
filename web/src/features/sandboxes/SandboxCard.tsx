@@ -7,6 +7,7 @@
 // «Файлы» - содержимое папки, «Журнал» - хвост журнала сервера агента,
 // «Терминал» - внешнее окно терминала. Вкладки сервера агента видны только
 // у работающей песочницы; для агента shell «Провайдер» скрыт (FR-AGT-02).
+// Технические сведения inspect — в свёрнутом блоке «Подробности» на «Обзоре».
 
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
@@ -24,7 +25,6 @@ import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { formatDateTime, formatNumber } from '@/shared/lib/format'
-import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
 import { Tabs } from '@/shared/ui/tabs'
@@ -35,6 +35,7 @@ import { SandboxActions } from './SandboxActions'
 import { SandboxFilesTab } from './SandboxFilesTab'
 import { SandboxJournalTab } from './SandboxJournalTab'
 import { SandboxPortsTab } from './SandboxPortsTab'
+import { SandboxStateTab } from './SandboxStateTab'
 import { SandboxTerminalTab } from './SandboxTerminalTab'
 import { useSandbox } from './use-sandboxes'
 
@@ -134,11 +135,17 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function OverviewTab({ info }: { info: SandboxInfo }) {
+function OverviewTab({
+  info,
+  openDetails = false,
+}: {
+  info: SandboxInfo
+  openDetails?: boolean
+}) {
   const { t, i18n } = useTranslation('sandboxes')
-  const locale = useLocale()
   const templates = useTemplates()
   const lang = i18n.language
+  const [detailsOpen, setDetailsOpen] = useState(openDetails)
   const matched =
     templates.data === undefined
       ? null
@@ -146,116 +153,69 @@ function OverviewTab({ info }: { info: SandboxInfo }) {
           name: info.name,
           image: info.image,
         })
+  const folders = folderEntries(info)
   return (
-    <dl className="m-0 grid max-w-3xl grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-      <Row label={t('card.overview.image')}>
-        <span className="sbx-mono">{info.image || '—'}</span>
-      </Row>
-      <Row label={t('card.overview.digest')}>
-        <span className="sbx-mono break-all">{info.imageDigest || '—'}</span>
-      </Row>
-      <Row label={t('card.overview.template')}>
-        {templates.isPending ? (
-          <span className="sbx-muted">
-            {t('card.overview.templateReading')}
-          </span>
-        ) : templates.isError ? (
-          '—'
-        ) : matched ? (
-          <span className="sbx-mono">{matched.reference}</span>
-        ) : (
-          <span className="sbx-muted">{t('card.overview.templateNone')}</span>
-        )}
-      </Row>
-      <Row label={t('card.overview.kits')}>
-        {info.kits.length === 0 ? (
-          <span className="sbx-muted">{t('card.overview.kitsNone')}</span>
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-            {info.kits.map((kit) => (
-              <li key={kit} className="sbx-mono break-all">
-                {kit}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Row>
-      <Row label={t('card.overview.workspaces')}>
-        {!info.workspace &&
-        info.additionalWorkspaces.length === 0 &&
-        info.hostMounts.length === 0 ? (
-          <span className="sbx-muted">{t('card.overview.workspacesNone')}</span>
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-            {info.workspace ? (
-              <li className="sbx-mono break-all">{info.workspace}</li>
-            ) : null}
-            {info.additionalWorkspaces.map((mount) => (
-              <li key={`${mount.dir}:${mount.target}`} className="sbx-mono">
-                {mount.dir}
-                {mount.target ? ` → ${mount.target}` : ''}
-                {mount.readOnly ? (
-                  <span className="sbx-muted">
-                    {' '}
-                    ({t('card.overview.readOnly')})
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Row>
-      <Row label={t('card.overview.mounts')}>
-        {info.hostMounts.length === 0 ? (
-          <span className="sbx-muted">{t('card.overview.mountsNone')}</span>
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-            {info.hostMounts.map((mount) => (
-              <li
-                key={`${mount.hostPath}:${mount.containerTarget}`}
-                className="sbx-mono break-all"
-              >
-                {mount.hostPath} → {mount.containerTarget}
-                {mount.readOnly ? (
-                  <span className="sbx-muted">
-                    {' '}
-                    ({t('card.overview.readOnly')})
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Row>
-      <Row label={t('card.overview.createdAt')}>
-        {overviewDate(info.createdAt, lang)}
-      </Row>
-      <Row label={t('card.overview.daemonVersion')}>
-        <span className="sbx-mono">{info.daemonVersion || '—'}</span>
-      </Row>
-      <Row label={t('card.overview.createdVersion')}>
-        <span className="sbx-mono">{info.createdVersion || '—'}</span>
-      </Row>
-      <Row label={t('card.overview.agent')}>
-        <span className="sbx-mono">{info.agent || '—'}</span>
-      </Row>
-      <Row label={t('card.overview.resources')}>
-        {resourcesText(info.cpus, info.memory, locale, t)}
-      </Row>
-      <Row label={t('card.overview.network')}>
-        <span className="sbx-mono">{info.network || '—'}</span>
-      </Row>
-      {info.workingDir ? (
-        <Row label={t('card.overview.workingDir')}>
-          <span className="sbx-mono">{info.workingDir}</span>
+    <>
+      <dl className="m-0 grid max-w-3xl grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <Row label={t('card.overview.image')}>
+          <span className="sbx-mono">{info.image || '—'}</span>
         </Row>
-      ) : null}
-      {info.sessions != null ? (
-        <Row label={t('card.overview.sessions')}>
-          {formatNumber(info.sessions, { lang: locale })}
+        <Row label={t('card.overview.template')}>
+          {templates.isPending ? (
+            <span className="sbx-muted">
+              {t('card.overview.templateReading')}
+            </span>
+          ) : templates.isError ? (
+            '—'
+          ) : matched ? (
+            <span className="sbx-mono">{matched.reference}</span>
+          ) : (
+            <span className="sbx-muted">{t('card.overview.templateNone')}</span>
+          )}
         </Row>
-      ) : null}
-    </dl>
+        <Row label={t('card.overview.workspaces')}>
+          {folders.length === 0 ? (
+            <span className="sbx-muted">
+              {t('card.overview.workspacesNone')}
+            </span>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+              {folders.map((folder) => (
+                <li key={folder.host} className="sbx-mono break-all">
+                  {folder.host}
+                  {folder.targets.length > 0
+                    ? ` → ${folder.targets.join(', ')}`
+                    : ''}
+                  {folder.readOnly ? (
+                    <span className="sbx-muted">
+                      {' '}
+                      ({t('card.overview.readOnly')})
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Row>
+        <Row label={t('card.overview.createdAt')}>
+          {overviewDate(info.createdAt, lang)}
+        </Row>
+        <Row label={t('card.overview.network')}>
+          <span className="sbx-mono">{info.network || '—'}</span>
+        </Row>
+      </dl>
+      <details
+        className="mt-4 rounded-sm border border-border bg-surface p-3"
+        data-testid="sandbox-details"
+        open={detailsOpen}
+        onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer font-medium">
+          {t('card.overview.details')}
+        </summary>
+        <SandboxStateTab info={info} />
+      </details>
+    </>
   )
 }
 
@@ -449,7 +409,10 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
         onChange={selectTab}
         ariaLabel={t('card.tabs.aria')}
       >
-        {activeTab === 'overview' ? <OverviewTab info={data} /> : null}
+        {activeTab === 'overview' ? (
+          // Старые ссылки ?tab=state открывают «Подробности» раскрытыми
+          <OverviewTab info={data} openDetails={search.tab === 'state'} />
+        ) : null}
         {activeTab === 'ports' ? <SandboxPortsTab name={name} /> : null}
         {activeTab === 'network' ? <SandboxRulesPanel sandbox={name} /> : null}
         {activeTab === 'env' ? (
