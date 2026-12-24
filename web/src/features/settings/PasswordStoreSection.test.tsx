@@ -1,9 +1,10 @@
-// Раздел «Пароль сервера агента» (T-3.11.14, FR-PRF-06): место хранения
-// выбирается из трёх вариантов, предупреждение о файле видно до сохранения,
-// ошибка сохранения показывается карточкой.
+// Раздел «Пароль сервера агента» (T-3.11.14, FR-PRF-06, T-3.12.40): место
+// хранения выбирается из трёх вариантов, предупреждение о файле видно до
+// сохранения, ошибка сохранения показывается карточкой; своей кнопки
+// «Сохранить» у раздела нет — сохранение общее через реестр страницы.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,10 +16,26 @@ import { useSettings } from '@/shared/api/queries'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 import { PasswordStoreSection } from './PasswordStoreSection'
+import { SettingsSaveProvider, useSettingsSaves } from './settings-save'
+
+function SaveAllButton() {
+  const { saveAll } = useSettingsSaves()
+  return (
+    <button type="button" onClick={() => void saveAll()}>
+      Сохранить всё
+    </button>
+  )
+}
 
 function Harness() {
   const settings = useSettings()
-  return <PasswordStoreSection settings={settings.data as Settings} />
+  if (!settings.data) return null
+  return (
+    <SettingsSaveProvider>
+      <PasswordStoreSection settings={settings.data} />
+      <SaveAllButton />
+    </SettingsSaveProvider>
+  )
 }
 
 async function renderSection(
@@ -45,12 +62,15 @@ afterEach(async () => {
 })
 
 describe('PasswordStoreSection', () => {
-  it('показывает сохранённое место и его подсказку; „Сохранить“ недоступна без изменений', async () => {
+  it('показывает сохранённое место и его подсказку; своей кнопки «Сохранить» нет', async () => {
     await renderSection('keyring')
 
     expect(
       screen.getByRole('heading', { name: 'Пароль сервера агента' }),
     ).toBeInTheDocument()
+    const section = screen.getByRole('region', {
+      name: 'Пароль сервера агента',
+    })
     const select = screen.getByLabelText('Хранение пароля')
     expect(select).toHaveValue('keyring')
     expect(
@@ -67,7 +87,9 @@ describe('PasswordStoreSection', () => {
         'Пароль хранится в хранилище учётных данных ОС; в файл профиля не попадает.',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    expect(
+      within(section).queryByRole('button', { name: 'Сохранить' }),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByText(
         'Пароль сервера записывается в файл профиля на диске в открытом виде.',
@@ -82,7 +104,6 @@ describe('PasswordStoreSection', () => {
       .spyOn(api, 'patchSettings')
       .mockResolvedValue({ ...settings, serverPasswordStore: 'file' })
     const select = screen.getByLabelText('Хранение пароля')
-    const save = screen.getByRole('button', { name: 'Сохранить' })
 
     await user.selectOptions(select, 'file')
 
@@ -91,15 +112,13 @@ describe('PasswordStoreSection', () => {
         'Пароль сервера записывается в файл профиля на диске в открытом виде.',
       ),
     ).toBeInTheDocument()
-    expect(save).toBeEnabled()
     expect(patch).not.toHaveBeenCalled()
 
-    await user.click(save)
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
 
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1))
     expect(patch).toHaveBeenCalledWith({ serverPasswordStore: 'file' })
-    await waitFor(() => expect(save).toBeDisabled())
-    expect(select).toHaveValue('file')
+    await waitFor(() => expect(select).toHaveValue('file'))
   })
 
   it('ответ сохранения не затирает правку, начатую до его прихода', async () => {
@@ -112,11 +131,10 @@ describe('PasswordStoreSection', () => {
           answer = resolve
         }),
     )
-    const save = screen.getByRole('button', { name: 'Сохранить' })
     const select = screen.getByLabelText('Хранение пароля')
 
     await user.selectOptions(select, 'file')
-    await user.click(save)
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
     // Сохранение в полёте: пользователь выбрал другое место
     await user.selectOptions(select, 'memory')
     // Приходит ответ первого сохранения — как сделала бы страница, перечитав настройки
@@ -127,7 +145,6 @@ describe('PasswordStoreSection', () => {
     })
 
     await waitFor(() => expect(select).toHaveValue('memory'))
-    await waitFor(() => expect(save).toBeEnabled())
   })
 
   it('ошибка сохранения показывается карточкой SaveErrorCard', async () => {
@@ -146,7 +163,7 @@ describe('PasswordStoreSection', () => {
     const select = screen.getByLabelText('Хранение пароля')
 
     await user.selectOptions(select, 'memory')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
 
     expect(
       await screen.findByText('Изменение не сохранено'),

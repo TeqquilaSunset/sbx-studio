@@ -1,18 +1,19 @@
-// Раздел «Журнал» (FR-OPS-07, FR-APP-05): уровень журнала ядра, срок
+// Раздел «Журнал» (FR-OPS-07, FR-APP-05, T-3.12.40): уровень журнала ядра, срок
 // хранения журналов и число операций в журнале. Значения сохраняются одним
-// PATCH и применяются сразу; черновик живёт в полях и не теряется при ошибке.
+// PATCH общей кнопкой страницы и применяются сразу; черновик живёт в полях
+// и не теряется при ошибке.
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { Settings } from '@/shared/api/contracts'
 import { useUpdateSettings } from '@/shared/api/queries'
-import { Button } from '@/shared/ui/button'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 import { Select } from '@/shared/ui/select'
 
 import { SaveErrorCard } from './SaveErrorCard'
+import { useRegisterSettingsSave } from './settings-save'
 
 type LogLevel = Settings['logging']['level']
 
@@ -74,7 +75,7 @@ export function LoggingSection({ settings }: { settings: Settings }) {
     retention !== String(logging.retentionDays) ||
     maxOperations !== String(logging.maxOperations)
 
-  const submit = () => {
+  const save = async () => {
     if (retentionValue === null) {
       setInvalid('retention')
       return
@@ -85,14 +86,20 @@ export function LoggingSection({ settings }: { settings: Settings }) {
     }
     setInvalid(null)
     if (!dirty) return
-    update.mutate({
-      logging: {
-        level,
-        retentionDays: retentionValue,
-        maxOperations: maxOperationsValue,
-      },
-    })
+    try {
+      await update.mutateAsync({
+        logging: {
+          level,
+          retentionDays: retentionValue,
+          maxOperations: maxOperationsValue,
+        },
+      })
+    } catch {
+      // Ошибка в состоянии мутации — карточка SaveErrorCard ниже
+    }
   }
+
+  useRegisterSettingsSave('logging', { dirty, save })
 
   const titleId = 'settings-logging-title'
 
@@ -105,7 +112,7 @@ export function LoggingSection({ settings }: { settings: Settings }) {
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
-          submit()
+          void save()
         }}
       >
         <Field
@@ -166,15 +173,6 @@ export function LoggingSection({ settings }: { settings: Settings }) {
             }}
           />
         </Field>
-        <div>
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={!dirty || update.isPending}
-          >
-            {t('logging.save')}
-          </Button>
-        </div>
       </form>
       {update.error ? <SaveErrorCard error={update.error} /> : null}
     </section>

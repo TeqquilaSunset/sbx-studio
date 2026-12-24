@@ -1,5 +1,8 @@
 {
   "title": "Application settings",
+  "instantTitle": "Applied immediately",
+  "explicitTitle": "Saved with the Save button",
+  "saveAll": "Save",
   "appearance": {
     "title": "Appearance",
     "language": "Language",
@@ -108,15 +111,15 @@
   "shell": {
     "title": "Application",
     "autostart": "Start with the system",
-    "autostartHint": "Launch sbx-studio at sign-in — the window stays in the tray",
+    "autostartHint": "Launch sbx-studio at sign-in — the window stays in the tray. Applies immediately.",
     "closeToTray": "Minimize to tray on close",
-    "closeToTrayHint": "Closing the window hides it in the tray; the app keeps running",
+    "closeToTrayHint": "Closing the window hides it in the tray; the app keeps running. Applies immediately.",
     "browserNote": "These settings apply in the sbx-studio desktop app"
   },
   "interfaceMode": {
     "title": "Interface mode",
     "toggle": "Simplified mode",
-    "hintFull": "Full interface: image builds, distribution, network and environment as usual.",
+    "hintFull": "Full interface: image builds, distribution, network and environment as usual. Applies immediately.",
     "hintSimple": "Simplified mode: only launching sandboxes from stores, diagnostics and settings. Applies immediately.",
     "keptTitle": "Kept in simplified mode",
     "kept": {

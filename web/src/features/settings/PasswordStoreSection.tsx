@@ -1,19 +1,20 @@
-// Раздел «Пароль сервера агента» (T-3.11.14, FR-PRF-06): где хранить пароль
-// сервера агента профилей запуска — одна настройка приложения на все профили;
-// прежде место выбиралось в каждом профиле. Значение сохраняется одним PATCH;
-// уже сохранённые пароли переносятся в новое место при первом обращении к ним.
-// Черновик живёт в поле: предупреждение о файле видно до сохранения.
+// Раздел «Пароль сервера агента» (T-3.11.14, FR-PRF-06, T-3.12.40): где хранить
+// пароль сервера агента профилей запуска — одна настройка приложения на все
+// профили; прежде место выбиралось в каждом профиле. Значение сохраняется одним
+// PATCH общей кнопкой страницы; уже сохранённые пароли переносятся в новое
+// место при первом обращении к ним. Черновик живёт в поле: предупреждение
+// о файле видно до сохранения.
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { Settings } from '@/shared/api/contracts'
 import { useUpdateSettings } from '@/shared/api/queries'
-import { Button } from '@/shared/ui/button'
 import { Field } from '@/shared/ui/field'
 import { Select } from '@/shared/ui/select'
 
 import { SaveErrorCard } from './SaveErrorCard'
+import { useRegisterSettingsSave } from './settings-save'
 
 type PasswordStore = Settings['serverPasswordStore']
 
@@ -39,6 +40,18 @@ export function PasswordStoreSection({ settings }: { settings: Settings }) {
   }
 
   const dirty = draft !== saved
+
+  const save = async () => {
+    if (!dirty) return
+    try {
+      await update.mutateAsync({ serverPasswordStore: draft })
+    } catch {
+      // Ошибка в состоянии мутации — карточка SaveErrorCard ниже
+    }
+  }
+
+  useRegisterSettingsSave('password-store', { dirty, save })
+
   const titleId = 'settings-password-store-title'
 
   return (
@@ -50,7 +63,7 @@ export function PasswordStoreSection({ settings }: { settings: Settings }) {
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (dirty) update.mutate({ serverPasswordStore: draft })
+          void save()
         }}
       >
         <Field
@@ -78,15 +91,6 @@ export function PasswordStoreSection({ settings }: { settings: Settings }) {
         <p className="m-0 max-w-[70ch] text-sm tracking-[0.01em] text-fg-muted">
           {t('passwordStore.applyHint')}
         </p>
-        <div>
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={!dirty || update.isPending}
-          >
-            {t('passwordStore.save')}
-          </Button>
-        </div>
       </form>
       {update.error ? <SaveErrorCard error={update.error} /> : null}
     </section>

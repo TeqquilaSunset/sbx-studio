@@ -1,6 +1,7 @@
-// Тесты экрана настроек (T-1.8.1): группы, мгновенное применение
-// оформления, библиотеки (добавить, сделать текущей, переименовать, убрать),
-// ошибка сохранения — карточка и введённое не теряется.
+// Тесты экрана настроек (T-1.8.1, T-3.12.40): части «Применяются сразу» и
+// «Сохраняются кнопкой «Сохранить»», одна общая кнопка «Сохранить»,
+// мгновенное применение оформления, библиотеки (добавить, сделать текущей,
+// переименовать, убрать), ошибка сохранения — карточка и введённое не теряется.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -35,14 +36,20 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-describe('SettingsPage (T-1.8.1)', () => {
-  it('показывает группы: оформление, библиотеки, сервер', async () => {
+describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
+  it('показывает группы и обе части экрана', async () => {
     renderPage()
     expect(
       screen.getByRole('heading', { name: 'Настройки приложения' }),
     ).toBeInTheDocument()
     expect(
       await screen.findByRole('heading', { name: 'Оформление' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Применяются сразу' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Сохраняются кнопкой «Сохранить»' }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('heading', { name: 'Библиотеки образов' }),
@@ -62,6 +69,50 @@ describe('SettingsPage (T-1.8.1)', () => {
     ).toBeInTheDocument()
   })
 
+  it('одна кнопка «Сохранить» в полосе действий: без правок выключена, сохранение показывает «Сохранено»', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    const bar = await screen.findByRole('region', { name: 'Действия формы' })
+    const buttons = screen.getAllByRole('button', { name: 'Сохранить' })
+    expect(buttons).toHaveLength(1)
+    const save = within(bar).getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
+
+    const section = screen.getByRole('region', { name: 'Рабочие папки' })
+    const field = within(section).getByLabelText(
+      'Корневая папка новых рабочих папок',
+    )
+    expect(field).toHaveValue('')
+
+    await user.type(field, 'C:/sbx/workspaces')
+    await waitFor(() => expect(save).toBeEnabled())
+    expect(
+      within(section).queryByRole('button', { name: 'Сохранить' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(save)
+    await waitFor(async () => {
+      expect((await api.getSettings()).workspacesRoot).toBe('C:/sbx/workspaces')
+    })
+    await waitFor(() => expect(save).toBeDisabled())
+    expect(await screen.findByText('Сохранено')).toBeInTheDocument()
+
+    // Новая правка снимает отметку «Сохранено» и снова включает кнопку
+    await user.clear(field)
+    await waitFor(() => expect(save).toBeEnabled())
+    await waitFor(() =>
+      expect(screen.queryByText('Сохранено')).not.toBeInTheDocument(),
+    )
+
+    // Пустое поле — «по умолчанию»: в настройках null
+    await user.click(save)
+    await waitFor(async () => {
+      expect((await api.getSettings()).workspacesRoot).toBeNull()
+    })
+    await waitFor(() => expect(save).toBeDisabled())
+  })
+
   it('упрощённый режим включается и выключается переключателем без подтверждения (FR-APP-08)', async () => {
     const user = userEvent.setup()
     const patch = vi.spyOn(api, 'patchSettings')
@@ -72,7 +123,7 @@ describe('SettingsPage (T-1.8.1)', () => {
     expect(toggle).not.toBeChecked()
     expect(
       screen.getByText(
-        'Полный интерфейс: сборка образов, раздача, сеть и окружение — как обычно.',
+        'Полный интерфейс: сборка образов, раздача, сеть и окружение — как обычно. Применяется сразу.',
       ),
     ).toBeInTheDocument()
 
@@ -118,7 +169,7 @@ describe('SettingsPage (T-1.8.1)', () => {
     })
   })
 
-  it('корневая папка рабочих папок сохраняется; пустое значение — по умолчанию (FR-APP-02)', async () => {
+  it('корневая папка рабочих папок сохраняется общей кнопкой; пустое значение — по умолчанию (FR-APP-02)', async () => {
     const user = userEvent.setup()
     renderPage()
 
@@ -130,10 +181,11 @@ describe('SettingsPage (T-1.8.1)', () => {
     )
     // По умолчанию поле пустое
     expect(field).toHaveValue('')
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
 
     await user.type(field, 'C:/sbx/workspaces')
-    const save = within(section).getByRole('button', { name: 'Сохранить' })
-    expect(save).toBeEnabled()
+    await waitFor(() => expect(save).toBeEnabled())
     await user.click(save)
     await waitFor(async () => {
       expect((await api.getSettings()).workspacesRoot).toBe('C:/sbx/workspaces')

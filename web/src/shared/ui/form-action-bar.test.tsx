@@ -46,6 +46,16 @@ describe('FormActionBar', () => {
     expect(onBack).toHaveBeenCalledOnce()
   })
 
+  it('без onBack кнопки «Назад» нет', () => {
+    renderBar({ onBack: undefined })
+    expect(
+      screen.queryByRole('button', { name: /Назад/ }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Сохранить' }),
+    ).toBeInTheDocument()
+  })
+
   it('disabled: основное действие выключено и не срабатывает', async () => {
     const user = userEvent.setup()
     const { onSubmit } = renderBar({ disabled: true })
