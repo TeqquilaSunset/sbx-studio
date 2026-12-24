@@ -141,6 +141,42 @@ describe('McpServerDialog', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('URL равен адресу и следующий шаг совпадает с полем — поля не дублируются', async () => {
+    vi.spyOn(api, 'readServer').mockResolvedValue(
+      detail({
+        transport: 'command',
+        endpoint: 'npx',
+        url: 'npx',
+        command: 'npx',
+        nextStep: 'npx',
+      }),
+    )
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'MCP-сервер: demo-remote',
+    })
+    expect(await within(dialog).findByText('Требует OAuth')).toBeInTheDocument()
+    expect(within(dialog).queryByText('URL')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('Следующий шаг')).not.toBeInTheDocument()
+    expect(within(dialog).getAllByText('npx').length).toBeGreaterThan(0)
+  })
+
+  it('URL отличается от адреса — поле URL показывается', async () => {
+    vi.spyOn(api, 'readServer').mockResolvedValue(
+      detail({ url: 'https://other.example.test/mcp' }),
+    )
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'MCP-сервер: demo-remote',
+    })
+    expect(await within(dialog).findByText('URL')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('https://other.example.test/mcp'),
+    ).toBeInTheDocument()
+  })
+
   it('сбрасывает раскрытие при закрытии и при смене сервера', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'readServer').mockImplementation(async (name) =>

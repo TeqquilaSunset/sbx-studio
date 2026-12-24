@@ -223,6 +223,46 @@ describe('SecretsPage', () => {
     await waitFor(() => expect(list).toHaveBeenCalledWith('dotnet10'))
   })
 
+  it('не показывает убранные подсказки и повторы', async () => {
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(view({ custom: [] }))
+    vi.spyOn(api, 'listServices').mockResolvedValue({ services: [] })
+    vi.spyOn(api, 'listEnvCandidates').mockResolvedValue({ entries: [] })
+    renderPage()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Ключи', level: 1 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Ключ встроенного сервиса: песочницы получают его через прокси sbx.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText('Пользовательских ключей нет'),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText('Подходящих переменных нет'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('Показывать ключи выбранной области.'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Встроенные сервисы из справки sbx secret set.'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Нажмите «Добавить ключ»/),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Значение в приложении не сохраняется.'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/В окружении хоста нет переменных/),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getAllByText(/Значения в приложении не сохраняются/),
+    ).toHaveLength(1)
+  })
+
   it('добавляет ключ операцией secret.set, очищает значение и не светит его', async () => {
     const user = userEvent.setup()
     const initial = view({ custom: [] })

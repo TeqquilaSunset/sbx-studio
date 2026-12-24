@@ -64,6 +64,28 @@ export function McpServerDialog({
     ) => {
       fields.push({ key, label, value, empty, mono })
     }
+    const args = detail.args ?? []
+    const headers = detail.headers ?? []
+    const scopes = detail.scopes ?? []
+    // URL не дублирует адрес или команду, следующий шаг не повторяет другое поле
+    const showUrl = detail.url !== detail.endpoint
+    const nextStepRepeats =
+      !isEmptyText(detail.nextStep) &&
+      [
+        detail.name,
+        detail.endpoint,
+        detail.url,
+        detail.command,
+        args.length > 0 ? args.join(' ') : null,
+        detail.workingDir,
+        detail.description,
+        detail.sandbox,
+        detail.source,
+        detail.oauthAuthorizationServer,
+        detail.clientId,
+        scopes.length > 0 ? scopes.join(', ') : null,
+        detail.resource,
+      ].includes(detail.nextStep)
     add(
       'name',
       t('card.name'),
@@ -84,7 +106,9 @@ export function McpServerDialog({
       isEmptyText(detail.endpoint),
       true,
     )
-    add('url', t('card.url'), text(detail.url), isEmptyText(detail.url), true)
+    if (showUrl) {
+      add('url', t('card.url'), text(detail.url), isEmptyText(detail.url), true)
+    }
     add(
       'command',
       t('card.command'),
@@ -92,7 +116,6 @@ export function McpServerDialog({
       isEmptyText(detail.command),
       true,
     )
-    const args = detail.args ?? []
     add(
       'args',
       t('card.args'),
@@ -135,14 +158,15 @@ export function McpServerDialog({
           : t('usable.unknown'),
       false,
     )
-    add(
-      'nextStep',
-      t('card.nextStep'),
-      text(detail.nextStep),
-      isEmptyText(detail.nextStep),
-      true,
-    )
-    const headers = detail.headers ?? []
+    if (!nextStepRepeats) {
+      add(
+        'nextStep',
+        t('card.nextStep'),
+        text(detail.nextStep),
+        isEmptyText(detail.nextStep),
+        true,
+      )
+    }
     add(
       'headers',
       t('card.headers'),
@@ -197,7 +221,6 @@ export function McpServerDialog({
       isEmptyText(detail.clientId),
       true,
     )
-    const scopes = detail.scopes ?? []
     add(
       'scopes',
       t('card.scopes'),
