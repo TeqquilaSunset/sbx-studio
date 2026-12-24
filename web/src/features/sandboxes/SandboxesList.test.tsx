@@ -358,9 +358,10 @@ describe('SandboxesList — таблица и фильтры', () => {
 
     const builder = await findRow('sbx-kit-builder')
     expect(within(builder).getByText('системная')).toBeInTheDocument()
-    expect(
-      within(builder).getByText('docker.io/library/other:1.0.0'),
-    ).toBeInTheDocument()
+    // Префикс реестра по умолчанию скрыт, полная ссылка шаблона — в подсказке
+    const reference = within(builder).getByText('other:1.0.0')
+    expect(reference).toBeInTheDocument()
+    expect(reference).toHaveAttribute('title', 'docker.io/library/other:1.0.0')
     expect(within(builder).getByText(/4\s*CPU/)).toBeInTheDocument()
 
     const web = await findRow('web')

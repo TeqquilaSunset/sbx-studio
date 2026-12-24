@@ -181,7 +181,7 @@ function TemplateCell({ sandbox }: { sandbox: SandboxSummary }) {
             to="/images"
             search={{ image }}
             aria-label={t('list.imageLink', { image })}
-            className="font-mono underline underline-offset-2 hover:text-fg-muted"
+            className="font-mono break-all underline underline-offset-2 hover:text-fg-muted"
           >
             {image}
           </Link>
@@ -189,7 +189,18 @@ function TemplateCell({ sandbox }: { sandbox: SandboxSummary }) {
       </span>
     )
   }
-  return <span className="sbx-mono text-sm">{match.reference}</span>
+  // Префикс реестра по умолчанию скрыт, полная ссылка — в подсказке: длинная
+  // ссылка не растягивает колонку за край области содержания
+  return (
+    <span className="sbx-mono text-sm break-all" title={match.reference}>
+      {shortTemplateRef(match.reference)}
+    </span>
+  )
+}
+
+/** Короткое имя шаблона: без `docker.io/library/` (реестр по умолчанию) */
+function shortTemplateRef(reference: string): string {
+  return reference.replace(/^docker\.io\/(library\/)?/, '')
 }
 
 function FoldersCell({ sandbox }: { sandbox: SandboxSummary }) {

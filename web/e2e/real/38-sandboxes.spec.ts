@@ -76,7 +76,10 @@ test('список песочниц из записи ls.json и карточк�
   const builder = table.locator('[data-sandbox-name="sbx-kit-builder"]')
   await expect(dotnet).toContainText('dotnet10')
   await expect(dotnet).toContainText(t.stopped)
-  await expect(dotnet).toContainText(t.template)
+  // Префикс реестра по умолчанию скрыт, полная ссылка шаблона — в подсказке
+  // ячейки (T-3.12.22)
+  const reference = dotnet.getByText('dotnet10:1.0.0', { exact: true })
+  await expect(reference).toHaveAttribute('title', t.template)
   await expect(builder).toContainText('sbx-kit-builder')
   await expect(builder).toContainText(t.system)
   await expect(builder).toContainText(t.outside)
