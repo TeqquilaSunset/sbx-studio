@@ -11,6 +11,7 @@ import {
 } from '@/shared/api/domains/onboarding'
 import {
   canAdvance,
+  firstOpenStep,
   initialStepId,
   isRequiredStep,
   nextStepId,
@@ -339,6 +340,38 @@ describe('итог шага в перечне — по результату (FR-
       'key',
       'profile',
     ])
+  })
+})
+
+describe('первый открываемый шаг (T-3.12.42)', () => {
+  it('возвращает первый шаг с итогом «впереди» или «не выполнен»', () => {
+    expect(
+      firstOpenStep([
+        { id: 'sbx', outcome: 'done' },
+        { id: 'install', outcome: 'skipped' },
+        { id: 'login', outcome: 'failed' },
+        { id: 'policy', outcome: 'pending' },
+      ]),
+    ).toBe('login')
+    expect(
+      firstOpenStep([
+        { id: 'sbx', outcome: 'done' },
+        { id: 'ssh', outcome: 'skipped' },
+        { id: 'image', outcome: 'pending' },
+      ]),
+    ).toBe('image')
+  })
+
+  it('выполненные и пропущенные шаги считаются пройденными; когда открывать нечего — null', () => {
+    expect(
+      firstOpenStep([
+        { id: 'sbx', outcome: 'done' },
+        { id: 'install', outcome: 'done' },
+        { id: 'ssh', outcome: 'skipped' },
+        { id: 'profile', outcome: 'skipped' },
+      ]),
+    ).toBeNull()
+    expect(firstOpenStep([])).toBeNull()
   })
 })
 

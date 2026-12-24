@@ -5,7 +5,7 @@
 // статусы сохраняются в ядре, цвет решает живое состояние машины.
 // В упрощённом режиме интерфейса (FR-APP-08) шагов про образ, SSH и ключ нет.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
@@ -23,6 +23,7 @@ import { Button } from '@/shared/ui/button'
 
 import {
   canAdvance,
+  firstOpenStep,
   initialStepId,
   readSbxData,
   readVirtualizationData,
@@ -68,6 +69,10 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
     initialStepId(view),
   )
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
+  // Пользователь сам переключил шаг (перечень, «Далее», «Пропустить») —
+  // автопереход по живым данным больше не выполняется (T-3.12.42)
+  const userNavigated = useRef(false)
+  const autoOpened = useRef(false)
 
   const steps = simple
     ? view.steps.filter((step) => !hidden(step.id))
@@ -89,6 +94,37 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const busy = setStep.isPending || finish.isPending
   const advanceEnabled = canAdvance(current ?? undefined)
 
+  // Автопереход по живым данным: один раз за открытие мастера (после чтения
+  // данных) открыть первый шаг, где условие ещё не выполнено или нарушено;
+  // выполненные шаги до него с сохранённым статусом pending отметить
+  // выполненными — как кнопка «Далее» (T-3.12.42)
+  useEffect(() => {
+    if (autoOpened.current) return
+    if (!status.isSuccess) return
+    autoOpened.current = true
+    if (userNavigated.current) return
+    const outcomes = steps.map((step, index) => ({
+      id: step.id as OnboardingStepId,
+      outcome: stepOutcomeOf(step, {
+        current: false,
+        passed: index < currentIndex || step.status !== 'pending',
+        sbxFound,
+      }),
+    }))
+    const openId = firstOpenStep(outcomes)
+    if (openId === null) return
+    if (openId !== currentId) {
+      queueMicrotask(() => setSelectedId(openId))
+    }
+    for (const entry of outcomes) {
+      if (entry.id === openId) break
+      const step = steps.find((item) => item.id === entry.id)
+      if (step?.status === 'pending' && entry.outcome === 'done') {
+        setStep.mutate({ stepId: entry.id, status: 'done' })
+      }
+    }
+  }, [status.isSuccess, steps, currentIndex, currentId, sbxFound, setStep])
+
   // Следующий шаг после текущего — минуя скрытые режимом
   const followingStepId = (
     source: OnboardingView,
@@ -105,6 +141,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   }
 
   const skipCurrent = async (advance: boolean) => {
+    userNavigated.current = true
     setActionError(null)
     try {
       const updated = await setStep.mutateAsync({
@@ -133,6 +170,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
 
   const goNext = async () => {
     if (!current) return
+    userNavigated.current = true
     setActionError(null)
     try {
       let updated = view
@@ -266,7 +304,10 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                   data-step-id={step.id}
                   data-status={outcome}
                   aria-current={isCurrent ? 'step' : undefined}
-                  onClick={() => setSelectedId(step.id as OnboardingStepId)}
+                  onClick={() => {
+                    userNavigated.current = true
+                    setSelectedId(step.id as OnboardingStepId)
+                  }}
                   className={cn(
                     'flex w-full cursor-pointer items-center gap-2 rounded-xs px-2 py-1.5 text-left text-md transition-colors duration-120 hover:bg-surface-2',
                     isCurrent && 'bg-surface-3 font-medium',

@@ -45,6 +45,30 @@ function withStepData(
   }
 }
 
+type StepStatus = OnboardingView['steps'][number]['status']
+
+/** Все шаги мастера отмечены выполненными (кроме перечисленных): автопереход
+ *  по живым данным (T-3.12.42) не переписывает статусы подменённого ответа */
+function allStepsDone(
+  view: OnboardingView,
+  overrides: Record<string, StepStatus> = {},
+): OnboardingView {
+  const statusOf = (id: string): StepStatus => overrides[id] ?? 'done'
+  return {
+    ...view,
+    state: {
+      ...view.state,
+      steps: Object.fromEntries(
+        view.steps.map((step) => [
+          step.id,
+          { status: statusOf(step.id), at: null },
+        ]),
+      ),
+    },
+    steps: view.steps.map((step) => ({ ...step, status: statusOf(step.id) })),
+  }
+}
+
 function sshOperation(
   type: 'system.ssh_setup' | 'system.ssh_remove',
   status: Operation['status'] = 'succeeded',
@@ -107,7 +131,9 @@ describe('шаг SSH: порядок и живой факт', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValueOnce(
-      withStepData(base, 'ssh', { configured: false }),
+      allStepsDone(withStepData(base, 'ssh', { configured: false }), {
+        ssh: 'pending',
+      }),
     )
     renderAt()
 
@@ -166,7 +192,7 @@ describe('шаг SSH: порядок и живой факт', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValueOnce(
-      withStepData(base, 'ssh', null),
+      allStepsDone(withStepData(base, 'ssh', null), { ssh: 'pending' }),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -183,8 +209,16 @@ describe('шаг SSH: операции', () => {
     const base = await currentView()
     const operation = sshOperation('system.ssh_setup')
     vi.spyOn(api, 'getOnboarding')
-      .mockResolvedValueOnce(withStepData(base, 'ssh', { configured: false }))
-      .mockResolvedValue(withStepData(base, 'ssh', { configured: true }))
+      .mockResolvedValueOnce(
+        allStepsDone(withStepData(base, 'ssh', { configured: false }), {
+          ssh: 'pending',
+        }),
+      )
+      .mockResolvedValue(
+        allStepsDone(withStepData(base, 'ssh', { configured: true }), {
+          ssh: 'pending',
+        }),
+      )
     const setupSpy = vi
       .spyOn(api, 'setupOnboardingSsh')
       .mockResolvedValue(operation)
@@ -213,8 +247,16 @@ describe('шаг SSH: операции', () => {
     const base = await currentView()
     const operation = sshOperation('system.ssh_remove')
     vi.spyOn(api, 'getOnboarding')
-      .mockResolvedValueOnce(withStepData(base, 'ssh', { configured: true }))
-      .mockResolvedValue(withStepData(base, 'ssh', { configured: false }))
+      .mockResolvedValueOnce(
+        allStepsDone(withStepData(base, 'ssh', { configured: true }), {
+          ssh: 'pending',
+        }),
+      )
+      .mockResolvedValue(
+        allStepsDone(withStepData(base, 'ssh', { configured: false }), {
+          ssh: 'pending',
+        }),
+      )
     const removeSpy = vi
       .spyOn(api, 'removeOnboardingSsh')
       .mockResolvedValue(operation)
@@ -258,7 +300,9 @@ describe('шаг SSH: операции', () => {
       output: '',
     })
     vi.spyOn(api, 'getOnboarding').mockResolvedValueOnce(
-      withStepData(base, 'ssh', { configured: false }),
+      allStepsDone(withStepData(base, 'ssh', { configured: false }), {
+        ssh: 'pending',
+      }),
     )
     vi.spyOn(api, 'setupOnboardingSsh').mockResolvedValue(failed)
     vi.spyOn(api, 'getOperation').mockResolvedValue(failed)
