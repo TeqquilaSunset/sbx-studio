@@ -73,6 +73,8 @@ export function OperationsPanel() {
   const finished = all
     .filter((item) => !isActive(item))
     .slice(0, FINISHED_LIMIT)
+  // Пустое состояние одно на всю панель, когда нет ни идущих, ни завершённых
+  const isEmpty = active.length === 0 && finished.length === 0
 
   return (
     <>
@@ -116,26 +118,30 @@ export function OperationsPanel() {
               retry={() => void operations.refetch()}
             />
           ) : null}
-          {operations.isSuccess && all.length === 0 ? (
+          {operations.isSuccess && isEmpty ? (
             <EmptyState title={t('panel.empty')} hint={t('panel.emptyHint')} />
           ) : null}
-          {active.map((item) => (
-            <OperationListItem
-              key={item.id}
-              operation={item}
-              onOpen={openLog}
-            />
-          ))}
-          {active.length > 0 && finished.length > 0 ? (
-            <div className="sbx-nav-group-label">{t('panel.finished')}</div>
+          {!isEmpty ? (
+            <>
+              {active.map((item) => (
+                <OperationListItem
+                  key={item.id}
+                  operation={item}
+                  onOpen={openLog}
+                />
+              ))}
+              {active.length > 0 && finished.length > 0 ? (
+                <div className="sbx-nav-group-label">{t('panel.finished')}</div>
+              ) : null}
+              {finished.map((item) => (
+                <OperationListItem
+                  key={item.id}
+                  operation={item}
+                  onOpen={openLog}
+                />
+              ))}
+            </>
           ) : null}
-          {finished.map((item) => (
-            <OperationListItem
-              key={item.id}
-              operation={item}
-              onOpen={openLog}
-            />
-          ))}
         </div>
       </aside>
     </>
