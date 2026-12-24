@@ -332,7 +332,7 @@ function SandboxCells({
         className="whitespace-nowrap font-mono"
         title={sandbox.agent || undefined}
       >
-        <span className="block max-w-[8rem] truncate">
+        <span className="block max-w-[6.5rem] truncate">
           {sandbox.agent || '—'}
         </span>
       </SandboxCell>
@@ -548,9 +548,19 @@ export function SandboxesList() {
     { key: 'name', label: t('list.columnName') },
     { key: 'agent', label: t('list.columnAgent') },
     { key: 'state', label: t('list.columnState') },
-    { key: 'image', label: t('list.columnImage') },
+    // Длинные подписи переносятся: ширина колонок — по данным, таблица
+    // помещается в область содержания 1000 px
+    {
+      key: 'image',
+      label: t('list.columnImage'),
+      className: 'whitespace-normal',
+    },
     { key: 'ports', label: t('list.columnPorts') },
-    { key: 'folders', label: t('card.overview.workspaces') },
+    {
+      key: 'folders',
+      label: t('card.overview.workspaces'),
+      className: 'whitespace-normal',
+    },
     { key: 'resources', label: t('list.columnResources') },
     {
       key: 'dates',

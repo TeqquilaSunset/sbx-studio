@@ -310,7 +310,7 @@ describe('SandboxesList — таблица и фильтры', () => {
       'Порты',
       'Рабочие папки',
       'Ресурсы',
-      'Создана / использована',
+      'Даты',
       'Действия',
     ]) {
       expect(
@@ -336,7 +336,7 @@ describe('SandboxesList — таблица и фильтры', () => {
     expect(await within(dotnet).findByText('1')).toBeInTheDocument()
 
     // Действия строки: главная кнопка и меню «Ещё» в закреплённой колонке
-    const more = within(dotnet).getByRole('button', { name: 'Ещё' })
+    const more = within(dotnet).getByRole('button', { name: /^Ещё/ })
     expect(more).toBeInTheDocument()
     expect(
       within(dotnet).getByRole('button', { name: 'Запустить' }),
@@ -509,7 +509,7 @@ describe('SandboxesList — действия и классы опасности'
     expect(
       within(row).getByRole('button', { name: 'Остановить' }),
     ).toBeInTheDocument()
-    await user.click(within(row).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(row).getByRole('button', { name: /^Ещё/ }))
     const menu = await screen.findByRole('menu', {
       name: 'Действия с песочницей «web»',
     })
@@ -530,7 +530,7 @@ describe('SandboxesList — действия и классы опасности'
     ).toBeInTheDocument()
 
     // Пока операция отслеживается, в меню есть переход к её журналу
-    await user.click(within(row).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(row).getByRole('button', { name: /^Ещё/ }))
     const secondMenu = await screen.findByRole('menu', {
       name: 'Действия с песочницей «web»',
     })
@@ -568,7 +568,7 @@ describe('SandboxesList — действия и классы опасности'
     expect(
       within(row).getByRole('button', { name: 'Запустить' }),
     ).toBeInTheDocument()
-    await user.click(within(row).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(row).getByRole('button', { name: /^Ещё/ }))
     const menu = await screen.findByRole('menu', {
       name: 'Действия с песочницей «dotnet10»',
     })
@@ -619,7 +619,7 @@ describe('SandboxesList — действия и классы опасности'
       )
     renderList()
     const row = await findRow('web')
-    await user.click(within(row).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(row).getByRole('button', { name: /^Ещё/ }))
     const menu = await screen.findByRole('menu', {
       name: 'Действия с песочницей «web»',
     })
@@ -651,7 +651,7 @@ describe('SandboxesList — действия и классы опасности'
     expect(
       within(row).getByTitle(/разрешите опасные действия в настройках/),
     ).toBeInTheDocument()
-    await user.click(within(row).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(row).getByRole('button', { name: /^Ещё/ }))
     const menu = await screen.findByRole('menu', {
       name: 'Действия с песочницей «sbx-kit-builder»',
     })
@@ -681,10 +681,10 @@ describe('SandboxesList — действия и классы опасности'
     const row = await findRow('sbx-kit-builder')
     await waitFor(() => {
       expect(
-        within(row).getByRole('button', { name: 'Ещё' }),
+        within(row).getByRole('button', { name: /^Ещё/ }),
       ).toBeInTheDocument()
     })
-    await user.click(within(row).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(row).getByRole('button', { name: /^Ещё/ }))
     const menu = await screen.findByRole('menu', {
       name: 'Действия с песочницей «sbx-kit-builder»',
     })
@@ -754,7 +754,7 @@ describe('SandboxesList — действия и классы опасности'
       screen.queryByRole('button', { name: 'Запустить' }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Ещё' }),
+      screen.queryByRole('button', { name: /^Ещё/ }),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Удалить выбранные' }),

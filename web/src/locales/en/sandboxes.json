@@ -22,7 +22,7 @@
     "columnImage": "Image or template",
     "columnPorts": "Ports",
     "columnResources": "Resources",
-    "columnDates": "Created / used",
+    "columnDates": "Dates",
     "columnActions": "Actions",
     "foldersCount_one": "{{count}} folder",
     "foldersCount_few": "{{count}} folders",

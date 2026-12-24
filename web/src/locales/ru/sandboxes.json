@@ -22,7 +22,7 @@
     "columnImage": "Образ или шаблон",
     "columnPorts": "Порты",
     "columnResources": "Ресурсы",
-    "columnDates": "Создана / использована",
+    "columnDates": "Даты",
     "columnActions": "Действия",
     "foldersCount_one": "{{count}} папка",
     "foldersCount_few": "{{count}} папки",

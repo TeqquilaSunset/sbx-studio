@@ -36,6 +36,8 @@ export interface ActionMenuProps {
   size?: 'sm' | 'md' | 'lg'
   /** К какому краю кнопки прижат список */
   align?: 'start' | 'end'
+  /** Только значок: для строки таблицы, где ширина ограничена (доступное имя — «Ещё: <label>») */
+  compact?: boolean
   className?: string
 }
 
@@ -65,6 +67,7 @@ export function ActionMenu({
   variant = 'secondary',
   size = 'sm',
   align = 'end',
+  compact = false,
   className,
 }: ActionMenuProps) {
   const { t } = useTranslation('ui')
@@ -210,10 +213,17 @@ export function ActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        aria-label={compact ? `${t('menu.more')}: ${label}` : undefined}
+        title={label}
+        className={compact ? 'px-2' : undefined}
         onClick={() => setOpen((value) => !value)}
       >
         <MoreHorizontal size={16} aria-hidden="true" />
-        {t('menu.more')}
+        {compact ? (
+          <span className="sr-only">{t('menu.more')}</span>
+        ) : (
+          t('menu.more')
+        )}
       </Button>
       {open ? (
         <div

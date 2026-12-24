@@ -255,7 +255,7 @@ describe('SandboxesList — виртуализация', () => {
     expect(
       within(firstRow).getByRole('button', { name: 'Запустить' }),
     ).toBeInTheDocument()
-    const more = within(firstRow).getByRole('button', { name: 'Ещё' })
+    const more = within(firstRow).getByRole('button', { name: /^Ещё/ })
     expect(more).toBeInTheDocument()
     expect(
       within(firstRow).queryByRole('button', { name: 'Удалить' }),

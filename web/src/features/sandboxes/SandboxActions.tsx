@@ -161,11 +161,14 @@ export function SandboxActions({
     },
   ]
 
+  // Меню строки списка — только значок: ширина колонки ограничена, доступное
+  // имя кнопки уточняет, чьи это действия. В карточке меню нет — там кнопки
   const menu = (
     <ActionMenu
       label={t('actions.menuAria', { name })}
       items={menuItems}
       align="end"
+      compact
     />
   )
 
