@@ -282,6 +282,7 @@
     "volumeLinks": "links: {{count}}",
     "reclaimable": "reclaimable",
     "activeOf": "{{active}} of {{total}} active",
+    "summaryLine": "{{name}}: {{size}}",
     "type": {
       "Images": "Images",
       "Containers": "Containers",

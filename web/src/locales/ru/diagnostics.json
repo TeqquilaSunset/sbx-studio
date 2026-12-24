@@ -284,6 +284,7 @@
     "volumeLinks": "ссылок: {{count}}",
     "reclaimable": "освобождаемо",
     "activeOf": "активно {{active}} из {{total}}",
+    "summaryLine": "{{name}}: {{size}}",
     "type": {
       "Images": "Образы",
       "Containers": "Контейнеры",
