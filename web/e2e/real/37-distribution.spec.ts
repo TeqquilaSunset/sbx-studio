@@ -70,15 +70,15 @@ test('раздача: импорт таров и шаблоны, записи д
 const LIST_TEXT = {
   ru: {
     images: 'Образы',
-    columns: ['Шаблон', 'Тар', 'Последние проверки', 'Валидность', 'Песочницы'],
+    columns: ['Шаблон sbx', 'Тар', 'В хранилищах', 'Состояние'],
   },
   en: {
     images: 'Images',
-    columns: ['Template', 'Tarball', 'Last checks', 'Validity', 'Sandboxes'],
+    columns: ['sbx template', 'Tarball', 'In stores', 'State'],
   },
 } as const
 
-test('образы: список показывает колонки шаблона, тара, проверок, валидности и песочниц', async ({
+test('образы: список показывает колонки шаблона sbx, тара, хранилищ и состояния', async ({
   page,
 }) => {
   const text = LIST_TEXT[lang()]
