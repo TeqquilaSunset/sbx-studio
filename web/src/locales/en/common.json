@@ -105,7 +105,7 @@
   "sandbox.already_exists": "Sandbox “{{name}}” already exists",
   "sandbox.folder_not_found": "Workspace folder not found: {{path}}",
   "sandbox.not_running": "The sandbox is not running.",
-  "sandbox.system_protected": "Sandbox \"{{name}}\" is a system sandbox: it can be removed only when dangerous actions are allowed",
+  "sandbox.system_protected": "Sandbox “{{name}}” is a system sandbox: it can be removed only when dangerous actions are allowed",
   "sandbox.name_mismatch": "The confirmation name does not match sandbox “{{name}}”",
   "sandbox.not_removed": "Sandbox “{{name}}” was not removed — it is still in the list",
   "group.not_found": "Group “{{value}}” is not in the library",
