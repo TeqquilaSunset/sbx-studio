@@ -264,7 +264,6 @@
       "button": "Publish to store…"
     },
     "duplicate": {
-      "button": "Duplicate",
       "menu": "Duplicate…",
       "title": "Duplicate image {{id}}?",
       "description": "A copy of the document and network groups gets a new identifier; the build report and cache are not copied.",
@@ -273,7 +272,6 @@
       "failed": "Could not duplicate the image"
     },
     "rename": {
-      "button": "Rename",
       "menu": "Rename…",
       "title": "Rename image {{id}}?",
       "note": "After renaming, the build directory and report move to the new name, tarballs are renamed, and profile references are updated; the template stays with the old name, so the image must be built again.",
@@ -282,7 +280,6 @@
       "same": "The new identifier matches the current one"
     },
     "delete": {
-      "button": "Delete",
       "menu": "Delete…",
       "title": "Delete image {{id}}?",
       "description": "Image {{id}} will be deleted from the library. This action cannot be undone.",
