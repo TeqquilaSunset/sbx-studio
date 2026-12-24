@@ -46,7 +46,11 @@ const TARGETS: Record<string, HealthActionTarget> = {
     hash: 'disk',
   },
   'health.action.open_sandboxes': { kind: 'navigate', to: '/sandboxes' },
-  'health.action.open_approvals': { kind: 'navigate', to: '/network' },
+  'health.action.open_approvals': {
+    kind: 'navigate',
+    to: '/network',
+    search: { tab: 'access' },
+  },
   'health.action.open_certificates': {
     kind: 'navigate',
     to: '/environment/certificates',

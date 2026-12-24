@@ -92,8 +92,7 @@ test.describe('Входящие разрешения (T-3.2.1, FR-NET-08)', () =
     const indicator = page.getByTestId('approvals-indicator')
     await expect(indicator).toBeVisible()
     await indicator.click()
-    await expect(page).toHaveURL(/\/network$/)
-    await page.getByRole('tab', { name: 'Доступ' }).click()
+    await expect(page).toHaveURL(/\/network\?tab=access$/)
     await expect(
       page.getByRole('heading', { name: 'Входящие разрешения' }),
     ).toBeVisible()
@@ -111,8 +110,7 @@ test.describe('Входящие разрешения (T-3.2.1, FR-NET-08)', () =
       'Ожидает разрешения: 2 — открыть раздел сети',
     )
     await indicator.click()
-    await expect(page).toHaveURL(/\/network$/)
-    await page.getByRole('tab', { name: 'Доступ' }).click()
+    await expect(page).toHaveURL(/\/network\?tab=access$/)
     await expect(
       page.getByRole('heading', { name: 'Входящие разрешения' }),
     ).toBeVisible()

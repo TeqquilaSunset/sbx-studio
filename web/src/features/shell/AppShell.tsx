@@ -174,7 +174,7 @@ export function AppShell() {
           groupKey: 'shell:commands.groupActions',
           label: t('commands.allowHost'),
           run: () => {
-            void navigate({ to: '/network' })
+            void navigate({ to: '/network', search: { tab: 'access' } })
           },
         },
         {

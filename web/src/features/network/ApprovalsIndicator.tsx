@@ -32,7 +32,9 @@ export function ApprovalsIndicator() {
     <button
       type="button"
       className="sbx-icon-btn"
-      onClick={() => void navigate({ to: '/network' })}
+      onClick={() =>
+        void navigate({ to: '/network', search: { tab: 'access' } })
+      }
       aria-label={ariaLabel}
       title={ariaLabel}
       data-testid="approvals-indicator"
