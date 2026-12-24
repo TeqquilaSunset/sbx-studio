@@ -18,6 +18,8 @@ export interface TabItem {
   id: string
   label: ReactNode
   error?: boolean
+  /** Вкладка, где менялись поля, — точка несохранённых изменений */
+  dirty?: boolean
 }
 
 export function Tabs({
@@ -36,6 +38,7 @@ export function Tabs({
   className?: string
 }) {
   const { t } = useTranslation('common')
+  const { t: tUi } = useTranslation('ui')
   const baseId = useId()
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -100,6 +103,16 @@ export function Tabs({
                 <>
                   <CircleAlert aria-hidden className="size-4" />
                   <span className="sr-only">{t('states.error')}</span>
+                </>
+              )}
+              {item.dirty && (
+                <>
+                  <span
+                    className="sbx-dot"
+                    data-tone="accent"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">{tUi('tabs.dirty')}</span>
                 </>
               )}
             </button>

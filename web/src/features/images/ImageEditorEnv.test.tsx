@@ -122,7 +122,11 @@ describe('ImageEditor: вкладка «Переменные» (T-3.11.8)', () =
         name: 'Удалить переменную dotnet_cli_telemetry_optout',
       }),
     )
-    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled()
+    // Правок не осталось — «Сохранить» выключена, пометка ошибки снята
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    expect(
+      screen.getByRole('tab', { name: /Переменные/ }).querySelector('svg'),
+    ).toBeNull()
   })
 
   it('дубликат переживает уход с вкладки: сохранение недоступно, строки на месте', async () => {

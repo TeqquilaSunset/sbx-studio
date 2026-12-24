@@ -189,7 +189,8 @@
     "log": "Log",
     "logError": "Log: error",
     "panelSettings": "Sandbox settings",
-    "panelNetwork": "Sandbox network rules"
+    "panelNetwork": "Sandbox network rules",
+    "dirty": "has unsaved changes"
   },
   "keyValue": {
     "version": "Version",

@@ -34,6 +34,7 @@ import { useExternalChange } from '@/features/library/use-external-change'
 import { PublicationsBlock } from '@/features/stores/PublicationsBlock'
 import { PublishToStoreDialog } from '@/features/stores/PublishToStoreDialog'
 import { publicationKeys } from '@/features/stores/use-stores'
+import { useDraftForm } from '@/features/shell/use-draft-form'
 
 import { readImage, readFileSource, saveImage } from './api'
 import { ChecksTab } from './ChecksTab'
@@ -291,7 +292,16 @@ function ImageForm({
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as Record<string, unknown>
 
-  const [draft, setDraft] = useState<ImageDocument>(initial)
+  const draftForm = useDraftForm<ImageDocument>({
+    formKey: 'image-edit',
+    draftKey: isNew ? 'new' : id,
+    saved: isNew ? null : initial,
+    initial: isNew ? emptyImageDocument('') : initial,
+    ready: true,
+  })
+  const draft = draftForm.value
+  const dirty = draftForm.dirty
+  const saving = draftForm.saving
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
   // Хеш только что сохранённой формы: пока родитель не перечитал документ
   // (в его пропсах старый хеш), форма не должна принять его за внешнее
@@ -320,9 +330,11 @@ function ImageForm({
       replace: true,
     })
   }
-  const [saving, setSaving] = useState(false)
-  const [dirty, setDirty] = useState(false)
   const [savedNow, setSavedNow] = useState(false)
+  // Вкладки, где менялись поля: точка несохранённых изменений у вкладки
+  const [touchedTabs, setTouchedTabs] = useState<ReadonlySet<TabId>>(
+    () => new Set<TabId>(),
+  )
   const [serverIssues, setServerIssues] = useState<ServerIssues | null>(null)
   const [saveError, setSaveError] = useState<ErrorBody | null>(null)
   const [highlightLine, setHighlightLine] = useState<number | null>(null)
@@ -373,14 +385,14 @@ function ImageForm({
     currentSource: initialSource,
     dirty,
     onLoadVersion: (version) => {
-      setDraft(
+      draftForm.markSaved(
         normalizeImageDocument(
           version.document as unknown as Record<string, unknown>,
         ),
       )
       setBaseHash(version.hash)
       setBaseText(version.source?.content ?? null)
-      setDirty(false)
+      setTouchedTabs(new Set<TabId>())
       setSavedNow(false)
       setServerIssues(null)
     },
@@ -394,9 +406,14 @@ function ImageForm({
   })
 
   const patch = (changes: Partial<ImageDocument>) => {
-    setDirty(true)
     setSavedNow(false)
-    setDraft((current) => ({ ...current, ...changes }))
+    setTouchedTabs((previous) => {
+      if (previous.has(tab)) return previous
+      const next = new Set(previous)
+      next.add(tab)
+      return next
+    })
+    draftForm.set(changes)
     setServerIssues(null)
     setWarnings([])
   }
@@ -407,11 +424,11 @@ function ImageForm({
       const envelope = await readImage(id)
       setOwnHash({ from: initialHash, to: envelope.hash })
       markLoaded(envelope.hash)
-      setDraft(normalizeImageDocument(envelope.document))
+      draftForm.markSaved(normalizeImageDocument(envelope.document))
       setBaseHash(envelope.hash)
       setWarnings(envelope.warnings ?? [])
       setBaseText(saved.content)
-      setDirty(false)
+      setTouchedTabs(new Set<TabId>())
       setSavedNow(true)
       setServerIssues(null)
       setSaveError(null)
@@ -469,7 +486,7 @@ function ImageForm({
 
   const save = async (): Promise<boolean> => {
     if (saving) return false
-    setSaving(true)
+    draftForm.setSaving(true)
     setSaveError(null)
     try {
       const saved = await saveImage(
@@ -498,10 +515,10 @@ function ImageForm({
       await queryClient.invalidateQueries({ queryKey: ['library'] })
       await queryClient.invalidateQueries({ queryKey: publicationKeys.all })
       setBaseText(savedSource?.content ?? null)
-      setDraft(normalizeImageDocument(saved.document))
+      draftForm.markSaved(normalizeImageDocument(saved.document))
       setBaseHash(saved.hash)
       setWarnings(saved.warnings ?? [])
-      setDirty(false)
+      setTouchedTabs(new Set<TabId>())
       setSavedNow(true)
       setServerIssues(null)
       return true
@@ -525,7 +542,7 @@ function ImageForm({
       }
       return false
     } finally {
-      setSaving(false)
+      draftForm.setSaving(false)
     }
   }
 
@@ -573,6 +590,7 @@ function ImageForm({
     error:
       (clientErrors.flags.get(tabId) ?? false) ||
       (tabId === 'volumes' && (serverIssues?.volumes.length ?? 0) > 0),
+    dirty: dirty && touchedTabs.has(tabId),
   }))
 
   return (

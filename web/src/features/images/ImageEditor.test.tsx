@@ -18,6 +18,7 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
 import { editExternalDocument, resetMockLibrary } from '@/shared/api/mock/world'
+import { librariesKey } from '@/shared/api/queries'
 import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 import { ImageEditor } from './ImageEditor'
 
@@ -61,8 +62,8 @@ function renderWithClient(
     routeTree: rootRoute.addChildren([imagesRoute]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
   })
-  render(<RouterProvider router={router} />)
-  return { client, router }
+  const view = render(<RouterProvider router={router} />)
+  return { client, router, view }
 }
 
 function renderEditor(
@@ -153,6 +154,60 @@ describe('ImageEditor — форма и исходник', () => {
       'aria-selected',
       'true',
     )
+  })
+
+  it('точка у вкладки после правки и её исчезновение после сохранения', async () => {
+    const user = userEvent.setup()
+    renderEditor()
+    const title = await screen.findByLabelText('Название')
+    const generalTab = screen.getByRole('tab', { name: /Основное/ })
+    expect(
+      within(generalTab).queryByText('есть несохранённые изменения'),
+    ).not.toBeInTheDocument()
+
+    await user.clear(title)
+    await user.type(title, 'Правка в основном')
+    expect(
+      within(screen.getByRole('tab', { name: /Основное/ })).getByText(
+        'есть несохранённые изменения',
+      ),
+    ).toHaveClass('sr-only')
+    expect(
+      screen.getByRole('tab', { name: /Основное/ }).querySelector('.sbx-dot'),
+    ).not.toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(await screen.findByText('Сохранено')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('tab', { name: /Основное/ })).queryByText(
+        'есть несохранённые изменения',
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('tab', { name: /Основное/ }).querySelector('.sbx-dot'),
+    ).toBeNull()
+  })
+
+  it('черновик переживает размонтирование редактора', async () => {
+    const user = userEvent.setup()
+    const { client, view } = renderEditor()
+    const title = await screen.findByLabelText('Название')
+    await waitFor(() =>
+      expect(client.getQueryState(librariesKey)?.status).toBe('success'),
+    )
+    await user.clear(title)
+    await user.type(title, 'Несохранённый черновик')
+
+    view.unmount()
+
+    renderEditor()
+    await waitFor(() =>
+      expect(screen.getByLabelText('Название')).toHaveValue(
+        'Несохранённый черновик',
+      ),
+    )
+    const bar = screen.getByTestId('form-action-bar')
+    expect(within(bar).getByRole('button', { name: 'Сохранить' })).toBeEnabled()
   })
 })
 
