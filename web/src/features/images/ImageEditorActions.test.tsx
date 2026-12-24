@@ -122,7 +122,7 @@ describe('ImageEditor — расхождение с прежней сборко�
     ])
     const onOpenBuild = vi.fn()
     renderEditor({ onOpenBuild })
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     const bannerTitle = await screen.findByText('Образ изменён после сборки')
     const banner = bannerTitle.closest('section') as HTMLElement
@@ -133,7 +133,7 @@ describe('ImageEditor — расхождение с прежней сборко�
       ),
     ).toBeInTheDocument()
 
-    const version = screen.getByLabelText('Версия')
+    const version = screen.getByLabelText(/^Версия/)
     expect(version).toHaveValue('1.0.0')
     await user.click(within(banner).getByRole('button', { name: 'Минор' }))
     expect(version).toHaveValue('1.1.0')
@@ -149,7 +149,7 @@ describe('ImageEditor — расхождение с прежней сборко�
   it('без расхождения баннера нет', async () => {
     vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
     await waitFor(() =>
       expect(
         screen.queryByText('Образ изменён после сборки'),
@@ -165,7 +165,7 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
     const user = userEvent.setup()
     vi.spyOn(api, 'listImageStates').mockResolvedValue([])
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await user.click(screen.getByRole('button', { name: 'Ещё' }))
     const menu = screen.getByRole('menu', {
@@ -191,7 +191,7 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
     const user = userEvent.setup()
     vi.spyOn(api, 'listImageStates').mockResolvedValue([])
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await openActions(user, 'Дублировать…')
     const dialog = await screen.findByRole('dialog', {
@@ -211,7 +211,7 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
       .mockResolvedValue(envelope('dotnet11'))
     const onRenamed = vi.fn()
     renderEditor({ onRenamed })
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await openActions(user, 'Переименовать…')
     const dialog = await screen.findByRole('dialog', {
@@ -235,7 +235,7 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
     const remove = vi.spyOn(api, 'deleteImage').mockResolvedValue(undefined)
     const onBack = vi.fn()
     renderEditor({ onBack })
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await openActions(user, 'Удалить…')
     const dialog = await screen.findByRole('dialog', {
@@ -261,7 +261,7 @@ describe('ImageEditor — полоса действий, баннер сборк
       state({ built: false }),
     ])
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     const title = await screen.findByText('Образ ещё не собран')
     const banner = title.closest('section') as HTMLElement
@@ -279,7 +279,7 @@ describe('ImageEditor — полоса действий, баннер сборк
   it('у собранного образа баннера «Образ ещё не собран» нет', async () => {
     vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
     await waitFor(() =>
       expect(screen.queryByText('Образ ещё не собран')).not.toBeInTheDocument(),
     )
@@ -306,7 +306,7 @@ describe('ImageEditor — полоса действий, баннер сборк
     const user = userEvent.setup()
     vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
     renderEditor()
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/^Название/)
     const bar = screen.getByTestId('form-action-bar')
     const save = within(bar).getByRole('button', { name: 'Сохранить' })
     expect(save).toBeDisabled()
@@ -326,7 +326,7 @@ describe('ImageEditor — полоса действий, баннер сборк
     const saveImage = vi.spyOn(api, 'saveImage')
     const preflight = vi.spyOn(api, 'preflightImage')
     renderEditor()
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/^Название/)
     const bar = screen.getByTestId('form-action-bar')
 
     await user.clear(title)
@@ -351,7 +351,7 @@ describe('ImageEditor — полоса действий, баннер сборк
     vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
     const saveImage = vi.spyOn(api, 'saveImage')
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
     const bar = screen.getByTestId('form-action-bar')
     await user.click(within(bar).getByRole('button', { name: 'Собрать' }))
 

@@ -198,13 +198,14 @@ test('F-03 с клавиатуры: мастер образа, предпров�
   await expect(
     page.getByText(`images/${imageId}.yaml`, { exact: true }),
   ).toBeVisible()
+  await actor.activate(page.getByRole('tab', { name: t('sourceTab') }))
   const source = page.locator('div[role="document"]')
   await expect(source).toContainText('F-03 образ')
   await expect(source).toContainText('dotnet')
   await expect(source).toContainText('10.0.405')
   await expect(source).toContainText('flow3-provider')
 
-  // Шаг 2: проверки, рендер и «Проверить перед сборкой»
+  // Шаг 2: проверки, рендер и «Собрать» в полосе действий (предпроверка)
   await actor.activate(page.getByRole('tab', { name: t('checksTab') }))
   await actor.activate(
     page.getByRole('button', { name: t('validate'), exact: true }),
@@ -216,11 +217,10 @@ test('F-03 с клавиатуры: мастер образа, предпров�
   await expect(page.getByText(t('renderFiles'))).toBeVisible({
     timeout: 60_000,
   })
-  const preflightButton = page.getByRole('button', {
-    name: t('preflight'),
-    exact: true,
-  })
-  await actor.activate(preflightButton)
+  const buildButton = page
+    .getByTestId('form-action-bar')
+    .getByRole('button', { name: t('build'), exact: true })
+  await actor.activate(buildButton)
   const dialog = page.getByRole('dialog', { name: t('preflightTitle') })
   await expect(dialog).toBeVisible()
   const assetsTable = dialog.getByRole('table', { name: t('assetsTitle') })
@@ -234,13 +234,19 @@ test('F-03 с клавиатуры: мастер образа, предпров�
   // Диалог закрывается Escape, фокус возвращается на открывшую кнопку
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await actor.expectVisibleFocus(preflightButton)
+  await actor.expectVisibleFocus(buildButton)
 
   // Шаг 3: сборка из четырёх стадий (в демо шаблон появляется после
   // имитации сборки; шаги 4–5 — проверки по строкам и готовый шаблон)
-  await actor.activate(
-    page.getByRole('button', { name: t('build'), exact: true }),
-  )
+  await actor.activate(buildButton)
+  const again = page.getByRole('dialog', { name: t('preflightTitle') })
+  await expect(again).toBeVisible()
+  const dialogBuild = again.getByRole('button', {
+    name: t('build'),
+    exact: true,
+  })
+  await expect(dialogBuild).toBeEnabled({ timeout: 20_000 })
+  await actor.activate(dialogBuild)
   await expect(page).toHaveURL(new RegExp(`/images/${imageId}/build`))
   await expect(
     page.getByRole('heading', {

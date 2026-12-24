@@ -2,7 +2,13 @@
 // список проверок с переходом к строке, предпросмотр рендера (FR-IMG-03/05/06),
 // внешнее изменение файла при несохранённых правках (FR-LIB-06).
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -87,7 +93,7 @@ describe('ImageEditor — форма и исходник', () => {
   it('исходник — отдельная вкладка: показывает сохранённый документ и обновляется после записи', async () => {
     const user = userEvent.setup()
     renderEditor()
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/^Название/)
     expect(title).toHaveValue('.NET 10 SDK + OpenCode')
     // По умолчанию открыто «Основное», исходник закрыт
     expect(screen.queryByRole('document')).not.toBeInTheDocument()
@@ -100,7 +106,7 @@ describe('ImageEditor — форма и исходник', () => {
 
     // Форма и исходник — один документ: правка попадает в исходник после сохранения
     await user.click(screen.getByRole('tab', { name: 'Основное' }))
-    const editableTitle = screen.getByLabelText('Название')
+    const editableTitle = screen.getByLabelText(/^Название/)
     await user.clear(editableTitle)
     await user.type(editableTitle, 'Обновлённый образ')
     await user.click(screen.getByRole('tab', { name: 'Исходник' }))
@@ -142,9 +148,9 @@ describe('ImageEditor — форма и исходник', () => {
   it('неверная версия показывает ошибку у поля и блокирует сохранение', async () => {
     const user = userEvent.setup()
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
-    const version = screen.getByLabelText('Версия')
+    const version = screen.getByLabelText(/^Версия/)
     await user.clear(version)
     await user.type(version, 'beta')
     expect(screen.getByText(/Версия — три числа/)).toBeInTheDocument()
@@ -159,7 +165,7 @@ describe('ImageEditor — форма и исходник', () => {
   it('точка у вкладки после правки и её исчезновение после сохранения', async () => {
     const user = userEvent.setup()
     renderEditor()
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/^Название/)
     const generalTab = screen.getByRole('tab', { name: /Основное/ })
     expect(
       within(generalTab).queryByText('есть несохранённые изменения'),
@@ -191,7 +197,7 @@ describe('ImageEditor — форма и исходник', () => {
   it('черновик переживает размонтирование редактора', async () => {
     const user = userEvent.setup()
     const { client, view } = renderEditor()
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/^Название/)
     await waitFor(() =>
       expect(client.getQueryState(librariesKey)?.status).toBe('success'),
     )
@@ -202,7 +208,7 @@ describe('ImageEditor — форма и исходник', () => {
 
     renderEditor()
     await waitFor(() =>
-      expect(screen.getByLabelText('Название')).toHaveValue(
+      expect(screen.getByLabelText(/^Название/)).toHaveValue(
         'Несохранённый черновик',
       ),
     )
@@ -215,7 +221,7 @@ describe('ImageEditor — проверки', () => {
   it('список проблем с переходом к строке исходника', async () => {
     const user = userEvent.setup()
     renderEditor({ id: 'legacy' })
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await user.click(screen.getByRole('tab', { name: /Проверки/ }))
     await user.click(screen.getByRole('button', { name: 'Проверить' }))
@@ -245,7 +251,7 @@ describe('ImageEditor — проверки', () => {
   it('предпросмотр рендера: файлы кита из документа', async () => {
     const user = userEvent.setup()
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await user.click(screen.getByRole('tab', { name: /Проверки/ }))
     await user.click(
@@ -278,14 +284,14 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
 
   it('чистая форма тихо подгружает изменённый файл, баннера нет', async () => {
     const client = renderExternal().client
-    expect(await screen.findByLabelText('Название')).toHaveValue(
+    expect(await screen.findByLabelText(/^Название/)).toHaveValue(
       '.NET 10 SDK + OpenCode',
     )
 
     await editOutside(client, 'Внешняя версия')
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
+      expect(screen.getByLabelText(/^Название/)).toHaveValue('Внешняя версия'),
     )
     expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
   })
@@ -293,7 +299,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
   it('при несохранённых правках баннер показывается, правки не тронуты', async () => {
     const user = userEvent.setup()
     const client = renderExternal().client
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/^Название/)
     await user.clear(title)
     await user.type(title, 'Моя правка')
 
@@ -302,14 +308,14 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
     expect(
       await screen.findByText(/изменён вне приложения/),
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('Название')).toHaveValue('Моя правка')
+    expect(screen.getByLabelText(/^Название/)).toHaveValue('Моя правка')
   })
 
   it('«Показать различия» открывает диалог с удалёнными и добавленными строками', async () => {
     const user = userEvent.setup()
     const client = renderExternal().client
-    await user.clear(await screen.findByLabelText('Название'))
-    await user.type(screen.getByLabelText('Название'), 'Моя правка')
+    await user.clear(await screen.findByLabelText(/^Название/))
+    await user.type(screen.getByLabelText(/^Название/), 'Моя правка')
     await editOutside(client, 'Внешняя версия')
     await screen.findByText(/изменён вне приложения/)
 
@@ -331,8 +337,8 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
   it('«Перезагрузить» после подтверждения загружает версию из файла', async () => {
     const user = userEvent.setup()
     const client = renderExternal().client
-    await user.clear(await screen.findByLabelText('Название'))
-    await user.type(screen.getByLabelText('Название'), 'Моя правка')
+    await user.clear(await screen.findByLabelText(/^Название/))
+    await user.type(screen.getByLabelText(/^Название/), 'Моя правка')
     await editOutside(client, 'Внешняя версия')
     await screen.findByText(/изменён вне приложения/)
 
@@ -345,7 +351,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
     )
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
+      expect(screen.getByLabelText(/^Название/)).toHaveValue('Внешняя версия'),
     )
     expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -354,8 +360,8 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
   it('«Оставить мои правки» закрывает баннер; сохранение даёт 409 library.file_changed', async () => {
     const user = userEvent.setup()
     const client = renderExternal().client
-    await user.clear(await screen.findByLabelText('Название'))
-    await user.type(screen.getByLabelText('Название'), 'Моя правка')
+    await user.clear(await screen.findByLabelText(/^Название/))
+    await user.type(screen.getByLabelText(/^Название/), 'Моя правка')
     await editOutside(client, 'Внешняя версия')
     await screen.findByText(/изменён вне приложения/)
 
@@ -367,7 +373,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
         screen.queryByText(/изменён вне приложения/),
       ).not.toBeInTheDocument(),
     )
-    expect(screen.getByLabelText('Название')).toHaveValue('Моя правка')
+    expect(screen.getByLabelText(/^Название/)).toHaveValue('Моя правка')
 
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
     expect(
@@ -375,6 +381,142 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
         /Файл images\/dotnet10\.yaml изменён вне приложения/,
       ),
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('Название')).toHaveValue('Моя правка')
+    expect(screen.getByLabelText(/^Название/)).toHaveValue('Моя правка')
+  })
+})
+
+describe('ImageEditor — ошибки после ввода, счётчик и пометки (T-3.12.20/21/33)', () => {
+  it('ошибка поля появляется после ввода, счётчик в полосе ведёт к полю на другой вкладке', async () => {
+    const user = userEvent.setup()
+    renderEditor()
+    const title = await screen.findByLabelText(/^Название/)
+    expect(screen.queryByText('Название не заполнено')).not.toBeInTheDocument()
+
+    await user.clear(title)
+    expect(screen.getByText('Название не заполнено')).toBeInTheDocument()
+    const bar = screen.getByTestId('form-action-bar')
+    expect(
+      within(bar).getByRole('button', { name: 'Сохранить' }),
+    ).toBeDisabled()
+    expect(
+      within(bar).getByRole('button', { name: 'Ошибка: 1' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Исходник' }))
+    await user.click(within(bar).getByRole('button', { name: 'Ошибка: 1' }))
+    expect(
+      await screen.findByRole('tab', { name: /Основное/ }),
+    ).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText(/^Название/)).toHaveFocus()
+    expect(screen.getByText('Название не заполнено')).toBeInTheDocument()
+  })
+
+  it('неверный порт показывает ошибку у поля и блокирует сохранение', async () => {
+    const user = userEvent.setup()
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+    await user.click(screen.getByRole('tab', { name: /Агент/ }))
+
+    const port = screen.getByLabelText(/^Порт сервера агента/)
+    await user.clear(port)
+    expect(
+      screen.getByText('Порт: целое число от 1 до 65535'),
+    ).toBeInTheDocument()
+    expect(port).toHaveAttribute('aria-invalid', 'true')
+    const bar = screen.getByTestId('form-action-bar')
+    expect(
+      within(bar).getByRole('button', { name: 'Ошибка: 1' }),
+    ).toBeInTheDocument()
+    expect(
+      within(bar).getByRole('button', { name: 'Сохранить' }),
+    ).toBeDisabled()
+  })
+
+  it('у legacy ошибки скрыты до ввода, но посчитаны в полосе и помечают вкладки', async () => {
+    const user = userEvent.setup()
+    renderEditor({ id: 'legacy' })
+    await screen.findByLabelText(/^Название/)
+
+    expect(
+      screen.queryByText(/Схема в записи не нужна/),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Исправьте ошибки: «Сохранить» недоступно/),
+    ).not.toBeInTheDocument()
+    const bar = screen.getByTestId('form-action-bar')
+    expect(
+      within(bar).getByRole('button', { name: 'Ошибки: 3' }),
+    ).toBeInTheDocument()
+    for (const name of [/Инструменты/, /Сеть/, /Переменные/]) {
+      expect(
+        screen.getByRole('tab', { name }).querySelector('svg'),
+      ).not.toBeNull()
+    }
+    expect(
+      screen.getByRole('tab', { name: /Основное/ }).querySelector('svg'),
+    ).toBeNull()
+
+    await user.click(screen.getByRole('tab', { name: /Сеть/ }))
+    expect(
+      screen.queryByText(/Схема в записи не нужна/),
+    ).not.toBeInTheDocument()
+    const firstHost = within(
+      screen.getByRole('group', { name: 'Разрешить' }),
+    ).getByLabelText('Хост, строка 1')
+    await user.click(firstHost)
+    await user.tab()
+    expect(
+      screen.getAllByText(/Схема в записи не нужна/).length,
+    ).toBeGreaterThan(0)
+  })
+
+  it('после попытки сохранить ошибки показаны у всех полей', async () => {
+    const user = userEvent.setup()
+    renderEditor({ id: 'legacy' })
+    const title = await screen.findByLabelText(/^Название/)
+    const form = title.closest('form') as HTMLFormElement
+    fireEvent.submit(form)
+
+    await user.click(screen.getByRole('tab', { name: /Инструменты/ }))
+    expect(
+      await screen.findByText('Инструмент python уже есть в списке'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Переменные/ }))
+    expect(
+      (await screen.findAllByText(/Имя переменной «2BAD_NAME» не подходит/))
+        .length,
+    ).toBeGreaterThan(0)
+  })
+
+  it('оговорка о сборке — одна над полями вкладки «Сеть»', async () => {
+    const user = userEvent.setup()
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+    await user.click(screen.getByRole('tab', { name: /Сеть/ }))
+
+    expect(
+      screen.getAllByText('Применяется после сохранения и сборки образа.'),
+    ).toHaveLength(1)
+    expect(
+      screen.queryByText(
+        /Группы из библиотеки; их хосты доступны образу\. Применяется/,
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Доступ к службам машины: localhost:порт.'),
+    ).toBeInTheDocument()
+  })
+
+  it('пометки полей: обязательные и необязательные на «Основном» и «Агенте»', async () => {
+    const user = userEvent.setup()
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+
+    expect(screen.getAllByText('*')).toHaveLength(2)
+    expect(screen.getAllByText(/^Необязательно\./)).toHaveLength(3)
+
+    await user.click(screen.getByRole('tab', { name: /Агент/ }))
+    expect(screen.getAllByText('*')).toHaveLength(1)
+    expect(screen.getAllByText(/^Необязательно\./)).toHaveLength(2)
   })
 })

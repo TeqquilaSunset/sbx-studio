@@ -105,7 +105,7 @@ describe('кнопки сборки в редакторе образа', () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getHealth').mockResolvedValue(healthWith(true))
     renderEditor()
-    expect(await screen.findByLabelText('Название')).toBeInTheDocument()
+    expect(await screen.findByLabelText(/^Название/)).toBeInTheDocument()
     await waitFor(() => expect(buildButton()).toBeEnabled())
     await user.click(buildButton())
 
@@ -133,7 +133,7 @@ describe('кнопки сборки в редакторе образа', () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getHealth').mockResolvedValue(healthWith(false))
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await waitFor(() => expect(buildButton()).toBeDisabled())
     await user.click(buildButton())

@@ -82,13 +82,18 @@ test('открыть образ, изменить и сохранить: фор�
   await openImage(page, demo.shell)
   await markNoReload(page)
 
-  const title = page.getByLabel(t('titleLabel'))
+  // Исходник — отдельная вкладка, по умолчанию открыто «Основное»
+  await page.getByRole('tab', { name: t('sourceTab') }).click()
   const source = page.locator('div[role="document"]')
   await expect(source).toContainText(demo.shellTitle)
 
+  await page.getByRole('tab', { name: t('generalTab') }).click()
+  const title = page.getByLabel(t('titleLabel'))
   // Правка названия появляется в исходнике только после сохранения
   await title.fill(`${demo.shellTitle} (e2e)`)
+  await page.getByRole('tab', { name: t('sourceTab') }).click()
   await expect(source).toContainText(demo.shellTitle)
+  await expect(source).not.toContainText('(e2e)')
   await page.getByRole('button', { name: t('save'), exact: true }).click()
   await expect(source).toContainText(`${demo.shellTitle} (e2e)`)
   expect(await noReloadKept(page)).toBe(true)
@@ -205,6 +210,7 @@ test('мастер создания образа: файл создаётся, �
   await expect(
     page.getByText('images/e2e-wizard.yaml', { exact: true }),
   ).toBeVisible()
+  await page.getByRole('tab', { name: t('sourceTab') }).click()
   const source = page.locator('div[role="document"]')
   await expect(source).toContainText('E2E wizard image')
   await expect(source).toContainText('2.5.0')

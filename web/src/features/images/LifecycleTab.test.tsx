@@ -200,6 +200,15 @@ describe('LifecycleTab — шаблон образа', () => {
     expect(
       await screen.findByText('docker.io/library/dotnet10:1.0.0'),
     ).toBeInTheDocument()
+    // Под заголовками нет абзацев-описаний (T-3.12.33): только состояние
+    expect(
+      screen.queryByText(
+        'Шаблон образа в хранилище sbx: появляется после успешной сборки.',
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Файл <имя>-<версия>.tar в папке раздачи библиотеки.'),
+    ).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Удалить шаблон' }))
 
     const dialog = await screen.findByRole('dialog', {

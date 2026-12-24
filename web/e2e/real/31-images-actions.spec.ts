@@ -14,6 +14,8 @@ const TEXT = {
     images: 'Образы',
     open: 'Открыть',
     sourceTitle: 'Исходник',
+    sourceTab: 'Исходник',
+    generalTab: 'Основное',
     edit: 'Изменить',
     sourceSave: 'Сохранить',
     sourceLabel: 'Текст исходника',
@@ -28,7 +30,7 @@ const TEXT = {
     nameLabel: 'Введите идентификатор образа e2e-copy для подтверждения',
     copyId: 'e2e-copy',
     copyTitle: 'E2E копия',
-    backToList: 'К списку',
+    backToList: 'Назад к образам',
     lifecycleTab: 'Шаблон и тар',
     templateAbsent: 'Шаблона в хранилище sbx нет',
     tarAbsent: 'Тара нет',
@@ -37,6 +39,8 @@ const TEXT = {
     images: 'Images',
     open: 'Open',
     sourceTitle: 'Source',
+    sourceTab: 'Source',
+    generalTab: 'General',
     edit: 'Edit',
     sourceSave: 'Save',
     sourceLabel: 'Source text',
@@ -51,7 +55,7 @@ const TEXT = {
     nameLabel: 'Type the image identifier e2e-copy to confirm',
     copyId: 'e2e-copy',
     copyTitle: 'E2E copy',
-    backToList: 'Back to list',
+    backToList: 'Back to images',
     lifecycleTab: 'Template and tar',
     templateAbsent: 'No template in the sbx store',
     tarAbsent: 'No tarball',
@@ -92,6 +96,7 @@ test('состояние образа, правка исходника и диа
     .getByRole('row', { name: new RegExp(demo.shell) })
     .getByRole('button', { name: text.open })
     .click()
+  await page.getByRole('tab', { name: text.sourceTab }).click()
   const panel = page.getByRole('complementary', { name: text.sourceTitle })
   await panel.getByRole('button', { name: text.edit }).click()
   const textarea = panel.getByLabel(text.sourceLabel)
@@ -99,6 +104,7 @@ test('состояние образа, правка исходника и диа
   const newTitle = `${text.copyTitle} (source)`
   await textarea.fill(original.replace(/^title:.*$/m, `title: ${newTitle}`))
   await panel.getByRole('button', { name: text.sourceSave }).click()
+  await page.getByRole('tab', { name: text.generalTab }).click()
   await expect(page.getByLabel(text.titleLabel)).toHaveValue(newTitle)
 
   // Возврат к списку и дублирование образа

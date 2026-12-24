@@ -68,7 +68,7 @@ function renderEditor() {
 }
 
 async function openSourceTab(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByLabelText('Название')
+  await screen.findByLabelText(/^Название/)
   await user.click(screen.getByRole('tab', { name: 'Исходник' }))
   return sourcePanel()
 }
@@ -113,7 +113,7 @@ describe('ImageEditor — правка исходника (T-3.9.1)', () => {
     ).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Основное' }))
     await waitFor(() =>
-      expect(screen.getByLabelText('Название')).toHaveValue(
+      expect(screen.getByLabelText(/^Название/)).toHaveValue(
         'Образ из исходника',
       ),
     )

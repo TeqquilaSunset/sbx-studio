@@ -6,7 +6,7 @@
 // с различиями (FR-LIB-06).
 
 import { ArrowLeft, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -25,10 +25,19 @@ import { ErrorState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Tabs } from '@/shared/ui/tabs'
+import { useTouchedFields } from '@/shared/lib/use-touched-fields'
 
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import {
+  checkHostService,
+  collectHostIssues,
+} from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
-import { validateEnvRows, type EnvRow } from '@/features/environment/env-model'
+import {
+  rowsFromEnv,
+  validateEnvRows,
+  type EnvRow,
+} from '@/features/environment/env-model'
 import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
 import { useExternalChange } from '@/features/library/use-external-change'
 import { PublicationsBlock } from '@/features/stores/PublicationsBlock'
@@ -56,9 +65,7 @@ import {
 import {
   bumpImageVersion,
   emptyImageDocument,
-  isValidEnvName,
   isValidImageVersion,
-  networkListsHaveErrors,
   normalizeImageDocument,
   normalizeImageDocumentForSave,
   toolEntryName,
@@ -118,6 +125,42 @@ function tabFromSearch(search: Record<string, unknown>, isNew: boolean): TabId {
   if (!isTabId(value)) return 'general'
   if (isNew && value === 'templateTar') return 'general'
   return value
+}
+
+const TAB_ORDER = new Map<TabId, number>(
+  ALL_TABS.map((tabId, index) => [tabId, index]),
+)
+
+const HOST_WARNING_CODES = new Set(['host.duplicate', 'host.covered'])
+
+/** Ошибка формы: вкладка, ключ поля для показа и фокуса */
+interface ErrorEntry {
+  tab: TabId
+  key: string
+  /** Ключ поля для фокуса (если отличается от ключа ошибки) */
+  focusKey?: string
+}
+
+/** Вкладка ошибки сохранения ядра по ключу поля документа */
+function serverFieldLocation(key: string): { tab: TabId; focusKey?: string } {
+  if (key === 'title') return { tab: 'general', focusKey: 'title' }
+  if (key === 'version') return { tab: 'general', focusKey: 'version' }
+  if (key === 'provider') return { tab: 'general', focusKey: 'provider' }
+  if (key === 'certificates' || key === 'instructions') {
+    return { tab: 'general' }
+  }
+  if (key === 'server.port') return { tab: 'agent', focusKey: 'port' }
+  if (
+    key === 'agent' ||
+    key === 'agent.kind' ||
+    key === 'agent.release' ||
+    key === 'server.autostart'
+  ) {
+    return { tab: 'agent' }
+  }
+  if (key === 'tools' || key.startsWith('tools.')) return { tab: 'tools' }
+  if (key.startsWith('network.')) return { tab: 'network' }
+  return { tab: 'general' }
 }
 
 /** Ошибки сохранения, привязанные к местам формы */
@@ -231,9 +274,14 @@ export function ImageEditor({
     return (
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={onBack}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            aria-label={t('editor.backAria')}
+          >
             <ArrowLeft aria-hidden />
-            {t('editor.back')}
+            {t('ui:formBar.back')}
           </Button>
         </div>
         {query.error instanceof ApiError ? (
@@ -291,6 +339,7 @@ function ImageForm({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as Record<string, unknown>
+  const fields = useTouchedFields()
 
   const draftForm = useDraftForm<ImageDocument>({
     formKey: 'image-edit',
@@ -351,10 +400,19 @@ function ImageForm({
   const [envRowsState, setEnvRowsState] = useState<EnvRowsState | null>(null)
   const envRowsKey = baseHash ?? 'new'
   const envRows = envRowsState?.key === envRowsKey ? envRowsState.rows : null
-  const envRowsInvalid =
-    envRows !== null && validateEnvRows(envRows).errors.length > 0
   const imageState = useImageState(isNew ? undefined : id)
   const build = useImageBuild(id, { onOpenBuild })
+
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const versionInputRef = useRef<HTMLInputElement>(null)
+  const providerInputRef = useRef<HTMLInputElement>(null)
+  const portInputRef = useRef<HTMLInputElement>(null)
+  const allowInputsRef = useRef<(HTMLInputElement | null)[]>([])
+  const denyInputsRef = useRef<(HTMLInputElement | null)[]>([])
+  const serviceInputsRef = useRef<(HTMLInputElement | null)[]>([])
+  const envInputsRef = useRef<(HTMLInputElement | null)[]>([])
+  const [focusTick, setFocusTick] = useState(0)
+  const pendingFocus = useRef<{ tab: TabId; key: string } | null>(null)
 
   const sourcePath = `images/${id}.yaml`
 
@@ -395,6 +453,7 @@ function ImageForm({
       setTouchedTabs(new Set<TabId>())
       setSavedNow(false)
       setServerIssues(null)
+      fields.reset()
     },
   })
 
@@ -406,6 +465,14 @@ function ImageForm({
   })
 
   const patch = (changes: Partial<ImageDocument>) => {
+    if ('title' in changes) fields.touch('title')
+    if ('version' in changes) fields.touch('version')
+    if (
+      changes.server !== undefined &&
+      changes.server.port !== draft.server.port
+    ) {
+      fields.touch('port')
+    }
     setSavedNow(false)
     setTouchedTabs((previous) => {
       if (previous.has(tab)) return previous
@@ -432,6 +499,7 @@ function ImageForm({
       setSavedNow(true)
       setServerIssues(null)
       setSaveError(null)
+      fields.reset()
       void queryClient.invalidateQueries({ queryKey: publicationKeys.all })
     } catch {
       // Запросы уже инвалидированы правкой; форма обновится при следующем чтении
@@ -445,47 +513,178 @@ function ImageForm({
 
   const outdatedState = isNew ? null : imageState?.outdated ? imageState : null
 
-  // Проверка при вводе (FR-IMG-05): форматы, дубликаты, недопустимые имена
+  // Проверка при вводе (FR-IMG-05): форматы, дубликаты, недопустимые имена.
+  // Ошибки считаются по всем полям (для счётчика в полосе и пометок вкладок),
+  // показываются после ввода/ухода или попытки сохранить.
   const clientErrors = useMemo(() => {
+    const entries: ErrorEntry[] = []
     const title = draft.title.trim() === '' ? t('editor.titleRequired') : null
+    if (title !== null) entries.push({ tab: 'general', key: 'title' })
     const version = isValidImageVersion(draft.version.trim())
       ? null
       : t('editor.versionInvalid')
+    if (version !== null) entries.push({ tab: 'general', key: 'version' })
     const portValid =
       Number.isInteger(draft.server.port) &&
       draft.server.port >= 1 &&
       draft.server.port <= 65535
+    const port = portValid ? null : t('editor.portInvalid')
+    if (port !== null) entries.push({ tab: 'agent', key: 'port' })
     const toolNames = draft.tools.map(toolEntryName)
-    const duplicateTools = toolNames.some(
-      (name, index) => name !== '' && toolNames.indexOf(name) !== index,
-    )
-    const badEnvNames = Object.keys(draft.env).some(
-      (name) => !isValidEnvName(name),
-    )
-    const lists = networkListsHaveErrors(draft)
-    const envInvalid = badEnvNames || envRowsInvalid
-    const hasErrors =
-      title !== null ||
-      version !== null ||
-      !portValid ||
-      duplicateTools ||
-      envInvalid ||
-      lists
-    const flags = new Map<TabId, boolean>([
-      ['general', title !== null || version !== null],
-      ['agent', !portValid],
-      ['tools', duplicateTools],
-      ['network', lists],
-      ['env', envInvalid],
-      ['volumes', false],
-      ['checks', false],
-      ['templateTar', false],
-    ])
-    return { hasErrors, flags, titleError: title, versionError: version }
-  }, [draft, envRowsInvalid, t])
+    toolNames.forEach((name, index) => {
+      if (name !== '' && toolNames.indexOf(name) !== index) {
+        entries.push({ tab: 'tools', key: `tools.${index}` })
+      }
+    })
+    const addHostListErrors = (
+      list: 'allow' | 'deny',
+      issues: ReturnType<typeof collectHostIssues>,
+    ) => {
+      for (const [index, rules] of issues.byIndex) {
+        for (const rule of rules) {
+          if (!HOST_WARNING_CODES.has(rule.code)) {
+            entries.push({ tab: 'network', key: `network.${list}.${index}` })
+          }
+        }
+      }
+    }
+    addHostListErrors('allow', collectHostIssues(draft.network.allow))
+    addHostListErrors('deny', collectHostIssues(draft.network.deny))
+    draft.network.hostServices.forEach((entry, index) => {
+      if (checkHostService(entry) !== null) {
+        entries.push({
+          tab: 'network',
+          key: `network.hostServices.${index}`,
+        })
+      }
+    })
+    const envValidation = validateEnvRows(envRows ?? rowsFromEnv(draft.env))
+    for (const issue of envValidation.errors) {
+      entries.push({ tab: 'env', key: `env.${issue.row}` })
+    }
+    const flags = new Map<TabId, boolean>()
+    for (const entry of entries) flags.set(entry.tab, true)
+    return {
+      entries,
+      hasErrors: entries.length > 0,
+      flags,
+      titleError: title,
+      versionError: version,
+      portError: port,
+    }
+  }, [draft, envRows, t])
+
+  const serverErrorEntries: ErrorEntry[] = []
+  if (serverIssues !== null) {
+    for (const key of serverIssues.fields.keys()) {
+      const location = serverFieldLocation(key)
+      serverErrorEntries.push({
+        tab: location.tab,
+        key: `server.${key}`,
+        focusKey: location.focusKey,
+      })
+    }
+    const effectiveEnvRows = envRows ?? rowsFromEnv(draft.env)
+    for (const name of serverIssues.env.keys()) {
+      const index = effectiveEnvRows.findIndex((row) => row.key === name)
+      serverErrorEntries.push({
+        tab: 'env',
+        key: `server.env.${name}`,
+        focusKey: index >= 0 ? `env.${index}` : undefined,
+      })
+    }
+    for (const index of serverIssues.allow.keys()) {
+      serverErrorEntries.push({
+        tab: 'network',
+        key: `server.network.allow.${index}`,
+        focusKey: `network.allow.${index}`,
+      })
+    }
+    for (const index of serverIssues.deny.keys()) {
+      serverErrorEntries.push({
+        tab: 'network',
+        key: `server.network.deny.${index}`,
+        focusKey: `network.deny.${index}`,
+      })
+    }
+    for (const index of serverIssues.services.keys()) {
+      serverErrorEntries.push({
+        tab: 'network',
+        key: `server.network.hostServices.${index}`,
+        focusKey: `network.hostServices.${index}`,
+      })
+    }
+    for (const issue of serverIssues.volumes) {
+      serverErrorEntries.push({
+        tab: 'volumes',
+        key: `server.volume.${issue.key ?? issue.code}`,
+      })
+    }
+  }
+
+  const errorEntries = [...clientErrors.entries, ...serverErrorEntries].sort(
+    (left, right) =>
+      (TAB_ORDER.get(left.tab) ?? 0) - (TAB_ORDER.get(right.tab) ?? 0),
+  )
+
+  const focusErrorKey = useCallback((key: string) => {
+    if (key === 'title') {
+      titleInputRef.current?.focus()
+      return
+    }
+    if (key === 'version') {
+      versionInputRef.current?.focus()
+      return
+    }
+    if (key === 'provider') {
+      providerInputRef.current?.focus()
+      return
+    }
+    if (key === 'port') {
+      portInputRef.current?.focus()
+      return
+    }
+    const host = /^network\.(allow|deny|hostServices)\.(\d+)$/.exec(key)
+    if (host) {
+      const list = host[1]
+      const index = Number(host[2])
+      const ref =
+        list === 'allow'
+          ? allowInputsRef
+          : list === 'deny'
+            ? denyInputsRef
+            : serviceInputsRef
+      ref.current[index]?.focus()
+      return
+    }
+    const env = /^env\.(\d+)$/.exec(key)
+    if (env) {
+      envInputsRef.current[Number(env[1])]?.focus()
+      return
+    }
+    document.querySelector<HTMLElement>('[role="tabpanel"]')?.focus()
+  }, [])
+
+  useEffect(() => {
+    const pending = pendingFocus.current
+    if (pending === null || pending.tab !== tab) return
+    pendingFocus.current = null
+    focusErrorKey(pending.key)
+  }, [focusErrorKey, focusTick, tab])
+
+  const focusFirstError = () => {
+    const first = errorEntries[0]
+    if (first === undefined) return
+    fields.markSubmitted()
+    pendingFocus.current = { tab: first.tab, key: first.focusKey ?? first.key }
+    if (first.tab !== tab) setTab(first.tab)
+    setFocusTick((tick) => tick + 1)
+  }
 
   const save = async (): Promise<boolean> => {
+    fields.markSubmitted()
     if (saving) return false
+    if (clientErrors.hasErrors) return false
     draftForm.setSaving(true)
     setSaveError(null)
     try {
@@ -521,6 +720,7 @@ function ImageForm({
       setTouchedTabs(new Set<TabId>())
       setSavedNow(true)
       setServerIssues(null)
+      fields.reset()
       return true
     } catch (error) {
       setSavedNow(false)
@@ -587,9 +787,7 @@ function ImageForm({
   const tabItems = availableTabs.map((tabId) => ({
     id: tabId,
     label: t(`tabs.${tabId}`),
-    error:
-      (clientErrors.flags.get(tabId) ?? false) ||
-      (tabId === 'volumes' && (serverIssues?.volumes.length ?? 0) > 0),
+    error: errorEntries.some((entry) => entry.tab === tabId),
     dirty: dirty && touchedTabs.has(tabId),
   }))
 
@@ -599,7 +797,7 @@ function ImageForm({
         className="flex min-h-full flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!clientErrors.hasErrors && !saving) void save()
+          void save()
         }}
       >
         <div className="flex flex-wrap items-center gap-3">
@@ -732,11 +930,6 @@ function ImageForm({
             </ul>
           </div>
         ) : null}
-        {clientErrors.hasErrors ? (
-          <p role="status" className="m-0 text-md text-warning">
-            {t('editor.fixBeforeSave')}
-          </p>
-        ) : null}
         {!isNew ? <PublicationsBlock imageId={id} /> : null}
 
         <Tabs
@@ -752,13 +945,34 @@ function ImageForm({
               draft={draft}
               patch={patch}
               errors={{
-                title: clientErrors.titleError ?? fieldError('title'),
-                version: clientErrors.versionError ?? fieldError('version'),
+                title:
+                  (fields.showError('title')
+                    ? clientErrors.titleError
+                    : null) ?? fieldError('title'),
+                version:
+                  (fields.showError('version')
+                    ? clientErrors.versionError
+                    : null) ?? fieldError('version'),
                 provider: fieldError('provider'),
               }}
+              titleInputRef={titleInputRef}
+              versionInputRef={versionInputRef}
+              providerInputRef={providerInputRef}
             />
           ) : null}
-          {tab === 'agent' ? <AgentTab draft={draft} patch={patch} /> : null}
+          {tab === 'agent' ? (
+            <AgentTab
+              draft={draft}
+              patch={patch}
+              errors={{
+                port:
+                  (fields.showError('port') ? clientErrors.portError : null) ??
+                  fieldError('server.port') ??
+                  fieldError('port'),
+              }}
+              portInputRef={portInputRef}
+            />
+          ) : null}
           {tab === 'tools' ? <ToolsTab draft={draft} patch={patch} /> : null}
           {tab === 'network' ? (
             <NetworkTab
@@ -770,6 +984,15 @@ function ImageForm({
                 deny: serverIssues?.deny,
                 services: serverIssues?.services,
               }}
+              showLineError={(list, index) =>
+                fields.showError(`network.${list}.${index}`)
+              }
+              onLineTouched={(list, index) =>
+                fields.touch(`network.${list}.${index}`)
+              }
+              allowInputsRef={allowInputsRef}
+              denyInputsRef={denyInputsRef}
+              serviceInputsRef={serviceInputsRef}
             />
           ) : null}
           {tab === 'env' ? (
@@ -784,6 +1007,9 @@ function ImageForm({
               onRowsChange={(rows) =>
                 setEnvRowsState({ key: envRowsKey, rows })
               }
+              showError={(index) => fields.showError(`env.${index}`)}
+              onRowTouched={(index) => fields.touch(`env.${index}`)}
+              rowInputsRef={envInputsRef}
             />
           ) : null}
           {tab === 'volumes' ? (
@@ -838,12 +1064,8 @@ function ImageForm({
           disabled={!dirty}
           loading={saving}
           saved={savedNow}
-          errorCount={clientErrors.hasErrors ? 1 : 0}
-          onErrorClick={() => {
-            const flags = clientErrors.flags
-            const first = ALL_TABS.find((tabId) => flags.get(tabId))
-            if (first) setTab(first)
-          }}
+          errorCount={errorEntries.length}
+          onErrorClick={focusFirstError}
         >
           <Button
             variant="secondary"

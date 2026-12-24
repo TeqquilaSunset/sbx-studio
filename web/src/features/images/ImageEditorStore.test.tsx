@@ -167,7 +167,7 @@ describe('ImageEditor — хранилища и публикации', () => {
     vi.spyOn(api, 'publishPreview').mockResolvedValue(PREVIEW)
     renderEditor()
 
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/^Название/)
     expect(title).toHaveValue('.NET 10 SDK + OpenCode')
 
     const block = await screen.findByTestId('publications-block')

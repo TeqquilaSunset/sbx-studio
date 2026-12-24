@@ -205,7 +205,7 @@ describe('ImageEditor — вкладка «Тома»', () => {
   it('открывает вкладку, добавляет том и сохраняет его в документ', async () => {
     const user = userEvent.setup()
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await user.click(screen.getByRole('tab', { name: 'Тома' }))
     await user.click(screen.getByRole('button', { name: 'Новый том' }))

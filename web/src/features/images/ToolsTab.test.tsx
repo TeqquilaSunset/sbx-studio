@@ -258,7 +258,7 @@ describe('ImageEditor — вкладка «Инструменты» сохран
   it('своя версия dotnet попадает в файл, python и node остаются именами', async () => {
     const user = userEvent.setup()
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     await user.click(screen.getByRole('tab', { name: /Инструменты/ }))
     await waitCatalog()

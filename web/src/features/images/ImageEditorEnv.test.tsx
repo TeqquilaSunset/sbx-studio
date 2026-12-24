@@ -62,7 +62,7 @@ async function openEnvTab() {
     }),
   })
   const view = render(<RouterProvider router={router} />)
-  await screen.findByLabelText('Название')
+  await screen.findByLabelText(/^Название/)
   await user.click(screen.getByRole('tab', { name: 'Переменные' }))
   return { user, client, view }
 }
@@ -127,6 +127,25 @@ describe('ImageEditor: вкладка «Переменные» (T-3.11.8)', () =
     expect(
       screen.getByRole('tab', { name: /Переменные/ }).querySelector('svg'),
     ).toBeNull()
+  })
+
+  it('новая пустая строка не показывает ошибку до ввода; клик по счётчику показывает и фокусирует её', async () => {
+    const { user } = await openEnvTab()
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить переменную' }),
+    )
+    const name = screen.getByLabelText('Имя переменной, строка 2')
+    expect(screen.queryByText(/Имя переменной «»/)).not.toBeInTheDocument()
+    const bar = screen.getByTestId('form-action-bar')
+    const errorButton = within(bar).getByRole('button', {
+      name: 'Ошибка: 1',
+    })
+
+    await user.click(errorButton)
+    expect(name).toHaveFocus()
+    expect(
+      (await screen.findAllByText(/Имя переменной «» не подходит/)).length,
+    ).toBeGreaterThan(0)
   })
 
   it('дубликат переживает уход с вкладки: сохранение недоступно, строки на месте', async () => {

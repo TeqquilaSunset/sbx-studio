@@ -17,7 +17,6 @@ const STRINGS = {
     checksTab: /Проверки/,
     renderPreview: 'Предпросмотр рендера',
     renderFiles: 'Файлы кита',
-    preflight: 'Проверить перед сборкой',
     preflightTitle: 'Проверка перед сборкой',
     assetsTitle: 'Ассеты',
     downloadSummary: /Будет скачано/,
@@ -42,7 +41,6 @@ const STRINGS = {
     checksTab: /Checks/,
     renderPreview: 'Render preview',
     renderFiles: 'Kit files',
-    preflight: 'Check before build',
     preflightTitle: 'Pre-build check',
     assetsTitle: 'Assets',
     downloadSummary: /Will be downloaded/,
@@ -88,8 +86,11 @@ test('demo-shell: предпроверка, сборка из четырёх с�
     timeout: 60_000,
   })
 
-  // «Проверить перед сборкой»: ассеты и итог загрузки
-  await page.getByRole('button', { name: strings.preflight }).click()
+  // «Собрать» в закреплённой полосе действий: диалог предпроверки с ассетами
+  const actionBar = page.getByTestId('form-action-bar')
+  await actionBar
+    .getByRole('button', { name: strings.build, exact: true })
+    .click()
   const dialog = page.getByRole('dialog', { name: strings.preflightTitle })
   await expect(dialog).toBeVisible()
   await expect(
