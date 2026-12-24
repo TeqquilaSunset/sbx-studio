@@ -383,7 +383,7 @@ describe('LifecycleTab — тар образа', () => {
     await screen.findByText('dotnet10-1.0.0.tar')
     await user.click(screen.getByRole('button', { name: 'Удалить' }))
     const dialog = await screen.findByRole('dialog', {
-      name: 'Удалить тары? (1)',
+      name: 'Удалить тар «dotnet10-1.0.0.tar»?',
     })
     expect(
       within(dialog).getByText(
@@ -425,7 +425,7 @@ describe('LifecycleTab — тар образа', () => {
     await screen.findByText('dotnet10-1.0.0.tar')
     await user.click(screen.getByRole('button', { name: 'Удалить' }))
     const dialog = await screen.findByRole('dialog', {
-      name: 'Удалить тары? (1)',
+      name: 'Удалить тар «dotnet10-1.0.0.tar»?',
     })
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 

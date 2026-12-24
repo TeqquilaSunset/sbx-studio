@@ -234,7 +234,7 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
     const section = await screen.findByTestId('orphan-tars')
     expect(
       await within(section).findByText(
-        'Демо-режим: копирование и публикация таров недоступны — данные приходят из записей демо.',
+        'Демо-режим: копирование, публикация и удаление таров недоступны — данные приходят из записей демо.',
       ),
     ).toBeInTheDocument()
     expect(within(section).queryByRole('button')).toBeNull()

@@ -198,7 +198,7 @@ describe('TemplatesSection — выбор и удаление неиспольз
 
     await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
     const confirm = await screen.findByRole('dialog', {
-      name: 'Удалить неиспользуемые шаблоны (2)?',
+      name: 'Удалить выбранные шаблоны (2)?',
     })
     await user.click(within(confirm).getByRole('button', { name: 'Удалить' }))
 
@@ -266,7 +266,7 @@ describe('TemplatesSection — выбор и удаление неиспольз
     expect(screen.getByText('Выбрано: 1')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
     const confirm = await screen.findByRole('dialog', {
-      name: 'Удалить неиспользуемые шаблоны (1)?',
+      name: 'Удалить выбранные шаблоны (1)?',
     })
     await user.click(within(confirm).getByRole('button', { name: 'Удалить' }))
 

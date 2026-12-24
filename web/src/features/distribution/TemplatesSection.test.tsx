@@ -422,7 +422,7 @@ describe('TemplatesSection — удаление выбранных', () => {
       within(bar).getByRole('button', { name: 'Удалить выбранные' }),
     )
     const dialog = await screen.findByRole('dialog', {
-      name: 'Удалить неиспользуемые шаблоны (2)?',
+      name: 'Удалить выбранные шаблоны (2)?',
     })
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 

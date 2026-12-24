@@ -96,7 +96,8 @@
     "copyTar": "Copy to folder…",
     "publishTar": "Publish to GitHub…",
     "tarRemove": "Delete",
-    "demoHint": "Demo mode: template removal and tarball actions are unavailable."
+    "demoHint": "Demo mode: template removal and tarball actions are unavailable.",
+    "tarRemoveTitle": "Delete tar \"{{name}}\"?"
   },
   "source": {
     "title": "Source",

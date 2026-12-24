@@ -26,7 +26,7 @@ import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
 import { messageText } from '@/features/shell/message-text'
 import { ErrorState, LoadingState } from '@/features/shell/states'
-import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
+import { formatDate, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { CopyableRow } from '@/shared/ui/copyable-row'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -504,10 +504,7 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
         onClose={() => setTarRemoveOpen(false)}
         onConfirm={() => void confirmTarRemove()}
         destructive
-        title={t('orphanTars.removeTitle', {
-          ns: 'distribution',
-          count: formatNumber(1, { lang }),
-        })}
+        title={t('lifecycle.tarRemoveTitle', { name: tar?.name ?? '' })}
         description={t('orphanTars.removeDescription', { ns: 'distribution' })}
         consequences={tar !== null ? [tar.name] : []}
         confirmLabel={t('orphanTars.removeConfirm', { ns: 'distribution' })}
