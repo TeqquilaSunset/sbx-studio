@@ -102,9 +102,15 @@ function stepExplanation(
 export interface StoreCheckDialogProps {
   store: StoreSummary
   onClose: () => void
+  /** Перейти к правке хранилища; без обработчика кнопки нет */
+  onEdit?: (store: StoreSummary) => void
 }
 
-export function StoreCheckDialog({ store, onClose }: StoreCheckDialogProps) {
+export function StoreCheckDialog({
+  store,
+  onClose,
+  onEdit,
+}: StoreCheckDialogProps) {
   const { t, i18n } = useTranslation(['stores', 'common'])
   const queryClient = useQueryClient()
   const [operation, setOperation] = useState<Operation | null>(null)
@@ -197,6 +203,15 @@ export function StoreCheckDialog({ store, onClose }: StoreCheckDialogProps) {
       size="md"
       footer={
         <>
+          {onEdit ? (
+            <Button
+              variant="secondary"
+              className="mr-auto"
+              onClick={() => onEdit(store)}
+            >
+              {t('list.edit')}
+            </Button>
+          ) : null}
           <Button variant="secondary" onClick={onClose}>
             {t('check.close')}
           </Button>

@@ -323,9 +323,19 @@ export function StoresSection() {
           store={formTarget.store}
           onClose={() => setFormTarget(null)}
           onSaved={(saved) => {
+            const isNew = formTarget.store === null
             setFormTarget(null)
             setDeleteError(null)
             setNotice({ kind: 'saved', title: saved.title })
+            if (!isNew) return
+            // Новое хранилище проверяется после сохранения — когда список уже обновлён
+            void (async () => {
+              await queryClient.invalidateQueries({ queryKey: storeKeys.list })
+              const savedStore = queryClient
+                .getQueryData<StoreSummary[]>(storeKeys.list)
+                ?.find((item) => item.id === saved.id)
+              if (savedStore) setCheckTarget(savedStore)
+            })()
           }}
         />
       ) : null}
@@ -335,6 +345,12 @@ export function StoresSection() {
           key={checkTarget.id}
           store={checkTarget}
           onClose={() => setCheckTarget(null)}
+          onEdit={(target) => {
+            setCheckTarget(null)
+            setNotice(null)
+            setDeleteError(null)
+            setFormTarget({ store: target })
+          }}
         />
       ) : null}
 

@@ -1,12 +1,13 @@
-// Диалог добавления и правки хранилища (SC-31, T-3.1.11, FR-REG-01…03/10):
-// идентификатор (только при создании), название, вид, адрес, пространство имён,
-// pathPrefix, способ входа с маскированным ключом, сертификат из certs/ и блок
-// файлового хранилища. Ключ передаётся только при заполненном поле; при правке
-// поле пустое — «новый ключ» заменяет сохранённый. Ошибки library.validation_failed
-// подсвечиваются у полей и карточкой; library.file_changed — баннер с
-// перечитыванием; store.secret_invalid / store.credential_failed — карточкой.
+// Диалог добавления и правки хранилища (SC-31, T-3.1.11, T-3.12.16,
+// FR-REG-01…03/10): при создании — простая форма с типом Nexus по умолчанию,
+// названием, адресом одной строкой и входом, остальное — в «Расширенных»;
+// при правке — полная форма, как раньше. Идентификатор нового хранилища
+// генерируется из названия. Ключ передаётся только при заполненном поле.
+// Ошибки library.validation_failed подсвечиваются у полей и карточкой;
+// library.file_changed — баннер с перечитыванием; store.secret_invalid /
+// store.credential_failed — карточкой.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FileWarning } from 'lucide-react'
@@ -37,8 +38,12 @@ import {
   buildStoreDocument,
   emptyStoreForm,
   isValidStoreId,
+  parseNexusAddress,
+  slugFromTitle,
   storeFormFromDocument,
+  uniqueStoreId,
   type StoreFormState,
+  type StorePreset,
 } from './model'
 import { storeKeys } from './use-stores'
 
@@ -191,12 +196,39 @@ function StoreFormContent({
   const [reloading, setReloading] = useState(false)
   const [reloadError, setReloadError] = useState<ErrorBody | null>(null)
   const [idTaken, setIdTaken] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const takenRef = useRef<string[] | null>(null)
 
   const certificatesQuery = useQuery({
     queryKey: ['certificates', 'list'],
     queryFn: () => api.listCertificates(),
     staleTime: 5_000,
   })
+
+  // Занятые идентификаторы для генерации имени нового хранилища читаются один раз
+  useEffect(() => {
+    if (!isNew) return
+    let cancelled = false
+    const apply = (ids: string[]) => {
+      if (cancelled) return
+      takenRef.current = ids
+      setForm((previous) =>
+        previous.idTouched
+          ? previous
+          : {
+              ...previous,
+              id: uniqueStoreId(slugFromTitle(previous.title), ids),
+            },
+      )
+    }
+    api.listStores().then(
+      (stores) => apply(stores.map((store) => store.id)),
+      () => apply([]),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [isNew])
 
   const touch = () => {
     setSaveError(null)
@@ -208,6 +240,51 @@ function StoreFormContent({
     touch()
     if (changes.id !== undefined) setIdTaken(false)
     setForm((previous) => ({ ...previous, ...changes }))
+  }
+
+  const handleTitleChange = (value: string) => {
+    if (isNew && !form.idTouched) {
+      patch({
+        title: value,
+        id: uniqueStoreId(slugFromTitle(value), takenRef.current ?? []),
+      })
+      return
+    }
+    patch({ title: value })
+  }
+
+  const handlePresetChange = (preset: StorePreset) => {
+    if (preset === 'nexus') {
+      const parsed = parseNexusAddress(form.address)
+      if (parsed) {
+        patch({
+          preset,
+          kind: parsed.kind,
+          endpoint: parsed.endpoint,
+          pathPrefix: parsed.pathPrefix,
+          repository: parsed.repository,
+          ...(parsed.fileType ? { fileType: parsed.fileType } : {}),
+        })
+        return
+      }
+    }
+    patch({ preset })
+  }
+
+  const handleAddressChange = (value: string) => {
+    const parsed = parseNexusAddress(value)
+    if (!parsed) {
+      patch({ address: value })
+      return
+    }
+    patch({
+      address: value,
+      kind: parsed.kind,
+      endpoint: parsed.endpoint,
+      pathPrefix: parsed.pathPrefix,
+      repository: parsed.repository,
+      ...(parsed.fileType ? { fileType: parsed.fileType } : {}),
+    })
   }
 
   const fieldError = (key: string): string | undefined => {
@@ -231,6 +308,16 @@ function StoreFormContent({
       : form.title.trim().length > 120
         ? t('editor.titleTooLong')
         : undefined
+  const parsedAddress =
+    isNew && form.preset === 'nexus' ? parseNexusAddress(form.address) : null
+  const addressClientError =
+    isNew && form.preset === 'nexus'
+      ? form.address.trim() === ''
+        ? t('editor.endpointRequired')
+        : parsedAddress === null
+          ? t('editor.addressInvalid')
+          : undefined
+      : undefined
   const endpointClientError =
     form.endpoint.trim() === '' ? t('editor.endpointRequired') : undefined
   const namespaceClientError =
@@ -242,6 +329,10 @@ function StoreFormContent({
 
   const idError = idClientError ?? (isNew ? fieldError('id') : undefined)
   const titleError = titleClientError ?? fieldError('title')
+  const addressError =
+    isNew && form.preset === 'nexus'
+      ? (addressClientError ?? fieldError('endpoint'))
+      : undefined
   const endpointError = endpointClientError ?? fieldError('endpoint')
   const namespaceError = namespaceClientError ?? fieldError('namespace')
   const repositoryError = repositoryClientError ?? fieldError('file.repository')
@@ -249,6 +340,7 @@ function StoreFormContent({
   const hasClientErrors = Boolean(
     idClientError ??
     titleClientError ??
+    addressClientError ??
     endpointClientError ??
     namespaceClientError ??
     repositoryClientError,
@@ -368,6 +460,319 @@ function StoreFormContent({
         title: form.title || titleFallback || storeId,
       })
 
+  const idField = (
+    <Field
+      label={t('editor.idLabel')}
+      hint={
+        isNew
+          ? t('editor.idHint')
+          : `${t('editor.idReadonlyHint')} ${t('editor.filePath', { id: storeId })}`
+      }
+      error={idError}
+    >
+      <Input
+        mono
+        autoComplete="off"
+        spellCheck={false}
+        value={isNew ? form.id : storeId}
+        disabled={!isNew || saving}
+        aria-invalid={idError ? true : undefined}
+        onChange={(event) => patch({ id: event.target.value, idTouched: true })}
+      />
+    </Field>
+  )
+
+  const titleField = (
+    <Field
+      label={t('editor.titleLabel')}
+      required={isNew}
+      hint={t('editor.titleHint')}
+      error={titleError}
+    >
+      <Input
+        autoComplete="off"
+        maxLength={120}
+        value={form.title}
+        disabled={saving}
+        aria-invalid={titleError ? true : undefined}
+        onChange={(event) => handleTitleChange(event.target.value)}
+      />
+    </Field>
+  )
+
+  const kindField = (
+    <Field
+      label={t('editor.kindLabel')}
+      hint={t('editor.kindHint')}
+      error={fieldError('kind')}
+    >
+      <Select
+        value={form.kind}
+        disabled={saving || (isNew && form.preset === 'nexus')}
+        onChange={(event) => patch({ kind: event.target.value as StoreKind })}
+      >
+        <option value="oci">{t('kinds.oci')}</option>
+        <option value="file">{t('kinds.file')}</option>
+      </Select>
+    </Field>
+  )
+
+  const endpointField = (
+    <Field
+      label={t('editor.endpointLabel')}
+      required={isNew}
+      hint={
+        form.kind === 'file'
+          ? t('editor.endpointHintFile')
+          : t('editor.endpointHintOci')
+      }
+      error={endpointError}
+    >
+      <Input
+        mono
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={
+          form.kind === 'file'
+            ? 'https://nexus.corp.local'
+            : 'nexus.corp.local:8443'
+        }
+        value={form.endpoint}
+        disabled={saving}
+        aria-invalid={endpointError ? true : undefined}
+        onChange={(event) => patch({ endpoint: event.target.value })}
+      />
+    </Field>
+  )
+
+  const addressSummary =
+    parsedAddress === null
+      ? null
+      : parsedAddress.kind === 'file'
+        ? t('editor.addressParsed.file', {
+            endpoint: parsedAddress.endpoint,
+            repository: parsedAddress.repository,
+          })
+        : t('editor.addressParsed.registry', {
+            endpoint: parsedAddress.endpoint,
+          })
+
+  const addressField = (
+    <>
+      <Field
+        label={t('editor.endpointLabel')}
+        required
+        hint={t('editor.addressHint')}
+        error={addressError}
+      >
+        <Input
+          mono
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={t('editor.addressPlaceholder')}
+          value={form.address}
+          disabled={saving}
+          aria-invalid={addressError ? true : undefined}
+          onChange={(event) => handleAddressChange(event.target.value)}
+        />
+      </Field>
+      {addressSummary ? (
+        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-sm">
+          {addressSummary}
+        </p>
+      ) : null}
+    </>
+  )
+
+  const namespaceField = (
+    <Field
+      label={t('editor.namespaceLabel')}
+      hint={
+        form.kind === 'file'
+          ? t('editor.namespaceHintFile')
+          : t('editor.namespaceHintOci')
+      }
+      error={namespaceError}
+    >
+      <Input
+        mono
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="sbx"
+        value={form.namespace}
+        disabled={saving}
+        aria-invalid={namespaceError ? true : undefined}
+        onChange={(event) => patch({ namespace: event.target.value })}
+      />
+    </Field>
+  )
+
+  const pathPrefixField = (
+    <Field
+      label={t('editor.pathPrefixLabel')}
+      hint={t('editor.pathPrefixHint')}
+      error={fieldError('pathPrefix')}
+    >
+      <Input
+        mono
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="/repository/sbx-templates"
+        value={form.pathPrefix}
+        disabled={saving}
+        aria-invalid={fieldError('pathPrefix') ? true : undefined}
+        onChange={(event) => patch({ pathPrefix: event.target.value })}
+      />
+    </Field>
+  )
+
+  const fileTypeField = (
+    <Field
+      label={t('editor.fileTypeLabel')}
+      hint={t('editor.fileTypeHint')}
+      error={fieldError('file.type')}
+    >
+      <Select
+        value={form.fileType}
+        disabled={saving || (isNew && form.preset === 'nexus')}
+        onChange={(event) =>
+          patch({ fileType: event.target.value as StoreFileType })
+        }
+      >
+        {STORE_FILE_TYPES.map((type) => (
+          <option key={type} value={type}>
+            {t(`kinds.fileType.${type}`)}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  )
+
+  const repositoryField = (
+    <Field
+      label={t('editor.repositoryLabel')}
+      hint={t('editor.repositoryHint')}
+      error={repositoryError}
+    >
+      <Input
+        mono
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="sbx-images"
+        value={form.repository}
+        disabled={saving}
+        aria-invalid={repositoryError ? true : undefined}
+        onChange={(event) => patch({ repository: event.target.value })}
+      />
+    </Field>
+  )
+
+  const caField = (
+    <Field
+      label={t('editor.caLabel')}
+      hint={
+        certificatesQuery.isPending
+          ? t('editor.caLoading')
+          : certificatesQuery.isError
+            ? `${t('editor.caLoadFailed')} ${t('editor.caHint')}`
+            : t('editor.caHint')
+      }
+      error={fieldError('ca')}
+    >
+      {certificatesQuery.isError ? (
+        <Input
+          mono
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="corp-root-ca"
+          value={form.ca}
+          disabled={saving}
+          onChange={(event) => patch({ ca: event.target.value })}
+        />
+      ) : (
+        <Select
+          value={form.ca}
+          disabled={saving || certificatesQuery.isPending}
+          onChange={(event) => patch({ ca: event.target.value })}
+        >
+          <option value="">{t('editor.caNone')}</option>
+          {caOptions.map((name) => (
+            <option key={name} value={name}>
+              {knownCertificates.includes(name)
+                ? name
+                : t('editor.caMissing', { name })}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
+  )
+
+  const authFields = (
+    <>
+      <Field
+        label={t('editor.authMethodLabel')}
+        hint={t('editor.authMethodHint')}
+        error={fieldError('auth.method')}
+      >
+        <Select
+          value={form.authMethod}
+          disabled={saving}
+          onChange={(event) => {
+            const method = event.target.value as StoreAuthMethod
+            patch({
+              authMethod: method,
+              username: method === 'anonymous' ? '' : form.username,
+              secret: method === 'anonymous' ? '' : form.secret,
+            })
+          }}
+        >
+          <option value="credentials">
+            {t('editor.authMethods.credentials')}
+          </option>
+          <option value="anonymous">{t('editor.authMethods.anonymous')}</option>
+        </Select>
+      </Field>
+      {form.authMethod === 'credentials' ? (
+        <>
+          <Field
+            label={t('editor.usernameLabel')}
+            hint={t('editor.usernameHint')}
+            error={fieldError('auth.username')}
+          >
+            <Input
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              value={form.username}
+              disabled={saving}
+              onChange={(event) => patch({ username: event.target.value })}
+            />
+          </Field>
+          <Field
+            label={isNew ? t('editor.secretLabel') : t('editor.secretNewLabel')}
+            hint={isNew ? t('editor.secretHint') : t('editor.secretEditHint')}
+            error={fieldError('secret')}
+          >
+            <Input
+              type="password"
+              mono
+              autoComplete="new-password"
+              spellCheck={false}
+              value={form.secret}
+              disabled={saving}
+              onChange={(event) => patch({ secret: event.target.value })}
+            />
+          </Field>
+        </>
+      ) : (
+        <p role="note" className="sbx-muted m-0 max-w-[70ch] text-sm">
+          {t('editor.secretAnonymousNote')}
+        </p>
+      )}
+    </>
+  )
+
   return (
     <Dialog
       open
@@ -426,275 +831,101 @@ function StoreFormContent({
           />
         ) : null}
 
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">
-            {t('editor.section.main')}
-          </h2>
-          <Field
-            label={t('editor.idLabel')}
-            hint={
-              isNew
-                ? t('editor.idHint')
-                : `${t('editor.idReadonlyHint')} ${t('editor.filePath', { id: storeId })}`
-            }
-            error={idError}
-          >
-            <Input
-              mono
-              autoComplete="off"
-              spellCheck={false}
-              value={isNew ? form.id : storeId}
-              disabled={!isNew || saving}
-              aria-invalid={idError ? true : undefined}
-              onChange={(event) => patch({ id: event.target.value })}
-            />
-          </Field>
-          <Field
-            label={t('editor.titleLabel')}
-            hint={t('editor.titleHint')}
-            error={titleError}
-          >
-            <Input
-              autoComplete="off"
-              maxLength={120}
-              value={form.title}
-              disabled={saving}
-              aria-invalid={titleError ? true : undefined}
-              onChange={(event) => patch({ title: event.target.value })}
-            />
-          </Field>
-          <Field
-            label={t('editor.kindLabel')}
-            hint={t('editor.kindHint')}
-            error={fieldError('kind')}
-          >
-            <Select
-              value={form.kind}
-              disabled={saving}
-              onChange={(event) =>
-                patch({ kind: event.target.value as StoreKind })
-              }
-            >
-              <option value="oci">{t('kinds.oci')}</option>
-              <option value="file">{t('kinds.file')}</option>
-            </Select>
-          </Field>
-          <Field
-            label={t('editor.endpointLabel')}
-            hint={
-              form.kind === 'file'
-                ? t('editor.endpointHintFile')
-                : t('editor.endpointHintOci')
-            }
-            error={endpointError}
-          >
-            <Input
-              mono
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={
-                form.kind === 'file'
-                  ? 'https://nexus.corp.local'
-                  : 'nexus.corp.local:8443'
-              }
-              value={form.endpoint}
-              disabled={saving}
-              aria-invalid={endpointError ? true : undefined}
-              onChange={(event) => patch({ endpoint: event.target.value })}
-            />
-          </Field>
-          <Field
-            label={t('editor.namespaceLabel')}
-            hint={
-              form.kind === 'file'
-                ? t('editor.namespaceHintFile')
-                : t('editor.namespaceHintOci')
-            }
-            error={namespaceError}
-          >
-            <Input
-              mono
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="sbx"
-              value={form.namespace}
-              disabled={saving}
-              aria-invalid={namespaceError ? true : undefined}
-              onChange={(event) => patch({ namespace: event.target.value })}
-            />
-          </Field>
-          <Field
-            label={t('editor.pathPrefixLabel')}
-            hint={t('editor.pathPrefixHint')}
-            error={fieldError('pathPrefix')}
-          >
-            <Input
-              mono
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="/repository/sbx-templates"
-              value={form.pathPrefix}
-              disabled={saving}
-              aria-invalid={fieldError('pathPrefix') ? true : undefined}
-              onChange={(event) => patch({ pathPrefix: event.target.value })}
-            />
-          </Field>
-        </section>
-
-        {form.kind === 'file' ? (
-          <section className="flex flex-col gap-3">
-            <h2 className="m-0 text-lg font-medium">
-              {t('editor.fileSection')}
-            </h2>
-            <Field
-              label={t('editor.fileTypeLabel')}
-              hint={t('editor.fileTypeHint')}
-              error={fieldError('file.type')}
-            >
-              <Select
-                value={form.fileType}
-                disabled={saving}
-                onChange={(event) =>
-                  patch({ fileType: event.target.value as StoreFileType })
-                }
-              >
-                {STORE_FILE_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {t(`kinds.fileType.${type}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              label={t('editor.repositoryLabel')}
-              hint={t('editor.repositoryHint')}
-              error={repositoryError}
-            >
-              <Input
-                mono
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="sbx-images"
-                value={form.repository}
-                disabled={saving}
-                aria-invalid={repositoryError ? true : undefined}
-                onChange={(event) => patch({ repository: event.target.value })}
-              />
-            </Field>
-          </section>
-        ) : null}
-
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">{t('editor.authSection')}</h2>
-          <Field
-            label={t('editor.authMethodLabel')}
-            hint={t('editor.authMethodHint')}
-            error={fieldError('auth.method')}
-          >
-            <Select
-              value={form.authMethod}
-              disabled={saving}
-              onChange={(event) => {
-                const method = event.target.value as StoreAuthMethod
-                patch({
-                  authMethod: method,
-                  username: method === 'anonymous' ? '' : form.username,
-                  secret: method === 'anonymous' ? '' : form.secret,
-                })
-              }}
-            >
-              <option value="credentials">
-                {t('editor.authMethods.credentials')}
-              </option>
-              <option value="anonymous">
-                {t('editor.authMethods.anonymous')}
-              </option>
-            </Select>
-          </Field>
-          {form.authMethod === 'credentials' ? (
-            <>
-              <Field
-                label={t('editor.usernameLabel')}
-                hint={t('editor.usernameHint')}
-                error={fieldError('auth.username')}
-              >
-                <Input
-                  mono
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={form.username}
+        {isNew ? (
+          <>
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('editor.section.main')}
+              </h2>
+              <Field label={t('editor.presetLabel')}>
+                <Select
+                  value={form.preset}
                   disabled={saving}
-                  onChange={(event) => patch({ username: event.target.value })}
-                />
+                  onChange={(event) =>
+                    handlePresetChange(event.target.value as StorePreset)
+                  }
+                >
+                  <option value="nexus">{t('editor.preset.nexus')}</option>
+                  <option value="other">{t('editor.preset.other')}</option>
+                </Select>
               </Field>
-              <Field
-                label={
-                  isNew ? t('editor.secretLabel') : t('editor.secretNewLabel')
-                }
-                hint={
-                  isNew ? t('editor.secretHint') : t('editor.secretEditHint')
-                }
-                error={fieldError('secret')}
-              >
-                <Input
-                  type="password"
-                  mono
-                  autoComplete="new-password"
-                  spellCheck={false}
-                  value={form.secret}
-                  disabled={saving}
-                  onChange={(event) => patch({ secret: event.target.value })}
-                />
-              </Field>
-            </>
-          ) : (
-            <p role="note" className="sbx-muted m-0 max-w-[70ch] text-sm">
-              {t('editor.secretAnonymousNote')}
-            </p>
-          )}
-        </section>
+              {titleField}
+              {form.preset === 'nexus' ? (
+                addressField
+              ) : (
+                <>
+                  {kindField}
+                  {endpointField}
+                </>
+              )}
+              {authFields}
+            </section>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">{t('editor.caSection')}</h2>
-          <Field
-            label={t('editor.caLabel')}
-            hint={
-              certificatesQuery.isPending
-                ? t('editor.caLoading')
-                : certificatesQuery.isError
-                  ? `${t('editor.caLoadFailed')} ${t('editor.caHint')}`
-                  : t('editor.caHint')
-            }
-            error={fieldError('ca')}
-          >
-            {certificatesQuery.isError ? (
-              <Input
-                mono
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="corp-root-ca"
-                value={form.ca}
-                disabled={saving}
-                onChange={(event) => patch({ ca: event.target.value })}
-              />
-            ) : (
-              <Select
-                value={form.ca}
-                disabled={saving || certificatesQuery.isPending}
-                onChange={(event) => patch({ ca: event.target.value })}
+            <details
+              className="rounded-sm border border-border p-3"
+              open={advancedOpen}
+            >
+              <summary
+                className="cursor-pointer text-sm font-medium"
+                onClick={(event) => {
+                  event.preventDefault()
+                  setAdvancedOpen((previous) => !previous)
+                }}
               >
-                <option value="">{t('editor.caNone')}</option>
-                {caOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {knownCertificates.includes(name)
-                      ? name
-                      : t('editor.caMissing', { name })}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        </section>
+                {t('editor.section.advanced')}
+              </summary>
+              {advancedOpen ? (
+                <div className="mt-3 flex flex-col gap-3">
+                  {form.preset === 'nexus' ? kindField : null}
+                  {form.kind === 'file' ? fileTypeField : null}
+                  {namespaceField}
+                  {pathPrefixField}
+                  {form.kind === 'file' ? repositoryField : null}
+                  {caField}
+                  {idField}
+                </div>
+              ) : null}
+            </details>
+          </>
+        ) : (
+          <>
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('editor.section.main')}
+              </h2>
+              {idField}
+              {titleField}
+              {kindField}
+              {endpointField}
+              {namespaceField}
+              {pathPrefixField}
+            </section>
+
+            {form.kind === 'file' ? (
+              <section className="flex flex-col gap-3">
+                <h2 className="m-0 text-lg font-medium">
+                  {t('editor.fileSection')}
+                </h2>
+                {fileTypeField}
+                {repositoryField}
+              </section>
+            ) : null}
+
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('editor.authSection')}
+              </h2>
+              {authFields}
+            </section>
+
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('editor.caSection')}
+              </h2>
+              {caField}
+            </section>
+          </>
+        )}
 
         {saveError ? (
           <ApiErrorCard
