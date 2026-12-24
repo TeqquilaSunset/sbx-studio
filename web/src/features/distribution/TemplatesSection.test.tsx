@@ -68,6 +68,7 @@ function template(
 }
 
 const TEMPLATE_FREE = template(REF_DOTNET, ['dotnet10'], [])
+const TEMPLATE_NODE = template('docker.io/library/node22:1.0.0', [], [])
 const TEMPLATE_USED = template(
   '127.0.0.1:8083/bigclean:2',
   [],
@@ -331,5 +332,122 @@ describe('TemplatesSection — удаление', () => {
       await screen.findByText('sbx не найден на этой машине'),
     ).toBeInTheDocument()
     expect(screen.queryByText('system.no_sbx')).not.toBeInTheDocument()
+  })
+})
+
+describe('TemplatesSection — выбор строк', () => {
+  it('отмечает строки, Shift — диапазон, «Выбрать все» — доступные; у занятого флажок выключен с причиной', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([
+      TEMPLATE_FREE,
+      TEMPLATE_NODE,
+      TEMPLATE_USED,
+    ])
+    renderSection()
+
+    await screen.findByText(REF_DOTNET)
+    const first = screen.getByRole('checkbox', {
+      name: `Отметить шаблон ${REF_DOTNET}`,
+    })
+    const second = screen.getByRole('checkbox', {
+      name: 'Отметить шаблон docker.io/library/node22:1.0.0',
+    })
+    const used = screen.getByRole('checkbox', {
+      name: 'Отметить шаблон 127.0.0.1:8083/bigclean:2',
+    })
+    expect(used).toBeDisabled()
+    expect(used).toHaveAttribute(
+      'title',
+      'Используется песочницами: dotnet10, sbx-kit-builder',
+    )
+
+    await user.click(first)
+    await user.keyboard('{Shift>}')
+    await user.click(second)
+    await user.keyboard('{/Shift}')
+    expect(first).toBeChecked()
+    expect(second).toBeChecked()
+    expect(used).not.toBeChecked()
+
+    const selectAll = screen.getByRole('checkbox', { name: 'Выбрать все' })
+    expect(selectAll).toBeChecked()
+    expect(selectAll).not.toBePartiallyChecked()
+    await user.click(selectAll)
+    expect(first).not.toBeChecked()
+    expect(second).not.toBeChecked()
+    await user.click(selectAll)
+    expect(first).toBeChecked()
+    expect(second).toBeChecked()
+    expect(used).not.toBeChecked()
+    expect(
+      screen.getByRole('toolbar', { name: 'Действия над выбранными' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('TemplatesSection — удаление выбранных', () => {
+  it('«Выбрано: 2» → подтверждение с числом 2 → по запросу на шаблон, итог списком', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([
+      TEMPLATE_FREE,
+      TEMPLATE_NODE,
+      TEMPLATE_USED,
+    ])
+    const remove = vi
+      .spyOn(api, 'removeTemplate')
+      .mockImplementation(async (reference) => ({
+        ...operation('op-remove', 'succeeded'),
+        id: `op-${reference}`,
+        object: reference,
+        title: { code: 'op.template.remove', params: { reference } },
+      }))
+    renderSection()
+
+    await screen.findByText(REF_DOTNET)
+    await user.click(
+      screen.getByRole('checkbox', { name: `Отметить шаблон ${REF_DOTNET}` }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: 'Отметить шаблон docker.io/library/node22:1.0.0',
+      }),
+    )
+    const bar = screen.getByRole('toolbar', {
+      name: 'Действия над выбранными',
+    })
+    expect(within(bar).getByText('Выбрано: 2')).toBeInTheDocument()
+    await user.click(
+      within(bar).getByRole('button', { name: 'Удалить выбранные' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить неиспользуемые шаблоны (2)?',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() =>
+      expect(remove.mock.calls.map((call) => call[0])).toEqual([
+        REF_DOTNET,
+        'docker.io/library/node22:1.0.0',
+      ]),
+    )
+    const results = await screen.findByTestId(
+      'templates-cleanup-results',
+      {},
+      { timeout: 3000 },
+    )
+    expect(
+      await within(results).findByText(
+        `Удалён: ${REF_DOTNET}`,
+        {},
+        {
+          timeout: 3000,
+        },
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(results).getByText('Удалён: docker.io/library/node22:1.0.0'),
+    ).toBeInTheDocument()
   })
 })

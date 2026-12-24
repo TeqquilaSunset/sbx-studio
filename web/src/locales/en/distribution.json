@@ -8,7 +8,7 @@
   },
   "orphanTars": {
     "title": "Tars outside library images",
-    "subtitle": "Tars from the distribution folder that have no library image with the same name and version: earlier versions, images removed or renamed. Current tars live in the image card, on the “Template and tar” tab.",
+    "subtitle": "Tars in the distribution folder with no library image of the same name and version.",
     "demoHint": "Demo mode: copying and publishing tars is unavailable — data comes from demo records.",
     "copyAction": "Copy to folder…",
     "publishAction": "Publish to GitHub…"
@@ -137,7 +137,7 @@
   },
   "templates": {
     "title": "sbx templates",
-    "subtitle": "Templates in the sbx store: matching images, sandboxes and removal.",
+    "subtitle": "Templates in the sbx store and the images and sandboxes that use them.",
     "loading": "Loading templates…",
     "empty": "No templates",
     "emptyHint": "Build an image — the template appears in the sbx store after a successful build.",
@@ -150,6 +150,9 @@
     "columnSandboxes": "Sandboxes",
     "columnActions": "Actions",
     "delete": "Delete",
+    "selectName": "Select template {{reference}}",
+    "removeSelected": "Delete selected",
+    "selectUnused": "Select unused",
     "inUse": "Used by sandboxes: {{sandboxes}}",
     "deleteTitle": "Delete template {{reference}}",
     "deleteDescription": "The template will be removed from the sbx store; the tarball in the distribution folder stays.",
@@ -157,15 +160,6 @@
     "operationFailed": "Operation failed",
     "openLog": "Open operation log",
     "cleanup": {
-      "open": "Clean up unused",
-      "title": "Clean up unused templates",
-      "description": "Templates with no library images or sandboxes. Select templates to remove from the sbx store.",
-      "empty": "No unused templates",
-      "emptyHint": "All templates are linked to images or sandboxes.",
-      "selectAll": "Select all",
-      "listLabel": "Unused templates",
-      "selected": "Selected: {{count}}",
-      "confirmButton": "Delete",
       "confirmTitle": "Delete unused templates ({{count}})?",
       "confirmDescription": "Selected templates will be removed: {{count}}. Tarballs in the distribution folder stay.",
       "confirmConsequence": "The templates will disappear from the sbx store and cannot be restored.",
