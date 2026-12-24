@@ -40,6 +40,8 @@ describe('AppShell (каркас)', () => {
     renderShell('/')
     const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
     expect(within(nav).getByRole('link', { name: 'Обзор' })).toBeInTheDocument()
+    // Группы по умолчанию свёрнуты: «Ключи» открываются кнопкой группы
+    fireEvent.click(within(nav).getByRole('button', { name: 'Окружение' }))
     expect(within(nav).getByRole('link', { name: 'Ключи' })).toBeInTheDocument()
 
     // Демо-режим из SystemStatus демо-заглушки: в верхней строке и на обзоре

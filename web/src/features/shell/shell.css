@@ -107,6 +107,30 @@
   white-space: nowrap;
 }
 
+/* Группа развёрнутого меню сворачивается кнопкой-названием (T-3.12.23):
+   отступы и цвет как у подписи группы, поведение — как у пункта меню */
+.sbx-nav-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 12px 10px 2px;
+  border: 0;
+  border-radius: var(--sbx-radius-xs);
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  color: var(--fg-subtle, #6a6a74);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sbx-nav-group-toggle:hover {
+  background: var(--surface-2, #f4f4f6);
+}
+
 .sbx-nav-children {
   margin-left: 14px;
   border-left: 1px solid var(--border-subtle, #e6e6e9);

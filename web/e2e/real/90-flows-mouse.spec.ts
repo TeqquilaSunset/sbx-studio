@@ -253,6 +253,8 @@ test('F-04: ключ модели — провайдер передаёт имя
     'FLOW4_API_KEY',
   )
   await page.goto('/')
+  // Группа «Окружение» по умолчанию свёрнута — открываем её
+  await page.getByRole('button', { name: t('navEnvironment') }).click()
   await page.getByRole('link', { name: t('navProviders') }).click()
   await expect(
     page.getByRole('heading', { name: t('providersTitle'), level: 1 }),

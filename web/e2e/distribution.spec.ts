@@ -13,7 +13,7 @@ test.describe('Раздача', () => {
     await page.goto('/distribution/tars')
     await expect(
       page.getByRole('heading', {
-        name: 'Импорт таров и шаблоны',
+        name: 'Шаблоны и тары',
         level: 1,
       }),
     ).toBeVisible()

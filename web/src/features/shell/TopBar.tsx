@@ -1,6 +1,6 @@
-// Верхняя строка (6.3): название раздела, метка демо, индикаторы демона
-// и входа, входящие разрешения со счётчиком (T-3.2.1), кнопка операций
-// со счётчиком выполняющихся, кнопка палитры.
+// Верхняя строка (6.3): путь к экрану (раздел › пункт › хвост, T-3.12.24),
+// метка демо, индикаторы демона и входа, входящие разрешения со счётчиком
+// (T-3.2.1), кнопка операций со счётчиком выполняющихся, кнопка палитры.
 
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +15,7 @@ import {
 import { ApprovalsIndicator } from '@/features/network/ApprovalsIndicator'
 
 import { navItemsForMode, useSimpleInterface } from './interface-mode'
-import { navItems, sectionTitleKey } from './nav'
+import { navItems, sectionTrail } from './nav'
 import { useShellUi } from './shell-ui-state'
 
 export function TopBar() {
@@ -35,6 +35,27 @@ export function TopBar() {
   )
   const { setPanelOpen, setPaletteOpen, panelTriggerRef, panelOpen } =
     useShellUi()
+
+  const trail = sectionTrail(pathname, navModeItems)
+  const owner = trail.ownerKey === null ? null : t(trail.ownerKey)
+  const leaf = trail.leafKey === null ? null : t(trail.leafKey)
+  const tail = trail.tailKey === null ? trail.tail : t(trail.tailKey)
+  // Страница верхнего уровня без вложенного адреса названия не показывает:
+  // заголовок страницы остаётся один. Исключение — журнал операций
+  const topLevel =
+    trail.ownerKey === null &&
+    trail.leafKey !== 'nav.operations' &&
+    trail.tailKey === null &&
+    trail.tail === null
+  // Владелец не нужен, когда название пункта начинается с него же
+  const ownerHidden = owner !== null && leaf !== null && leaf.startsWith(owner)
+  const parts: string[] = []
+  if (!topLevel) {
+    if (owner !== null && !ownerHidden) parts.push(owner)
+    if (leaf !== null) parts.push(leaf)
+    if (tail !== null) parts.push(tail)
+  }
+  const trailText = parts.join(' › ')
 
   const running = (operations.data ?? []).filter(
     (item) => item.status === 'running' || item.status === 'cancelling',
@@ -64,8 +85,11 @@ export function TopBar() {
 
   return (
     <header className="sbx-topbar">
-      <div className="min-w-0 flex-1 truncate text-sm font-medium">
-        {t(sectionTitleKey(pathname, navModeItems))}
+      <div
+        className="min-w-0 flex-1 truncate text-sm font-medium"
+        aria-label={trailText === '' ? undefined : trailText}
+      >
+        {trailText === '' ? null : trailText}
       </div>
 
       {status.data?.demo ? (

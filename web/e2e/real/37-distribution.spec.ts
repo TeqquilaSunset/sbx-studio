@@ -11,7 +11,7 @@ skipWithoutCore(test)
 
 const TEXT = {
   ru: {
-    distribution: 'Импорт таров и шаблоны',
+    distribution: 'Шаблоны и тары',
     importSection: 'Импорт тара',
     templates: 'Шаблоны sbx',
     importDemo: /Демо-режим: импорт таров недоступен/,
@@ -21,7 +21,7 @@ const TEXT = {
     templateBigclean: '127.0.0.1:8083/bigclean:2',
   },
   en: {
-    distribution: 'Import tarballs and templates',
+    distribution: 'Templates and tars',
     importSection: 'Tarball import',
     templates: 'sbx templates',
     importDemo: /Demo mode: importing tarballs is unavailable/,
