@@ -64,7 +64,7 @@ afterEach(async () => {
 })
 
 describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
-  it('показывает 21 строку проверок со статусами, пояснениями и сводкой', async () => {
+  it('показывает проверки по важности: проблемы открыты, «не проверялось» и «в норме» свёрнуты', async () => {
     const base = await api.getHealth()
     renderDiagnostics()
 
@@ -72,11 +72,23 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
       await screen.findByRole('heading', { name: 'Доктор' }),
     ).toBeInTheDocument()
     const list = await screen.findByTestId('health-checks')
-    expect(within(list).getAllByRole('listitem')).toHaveLength(21)
+    // В открытом списке только предупреждения и неизвестные; предупреждение — первым
+    const openRows = within(list).getAllByRole('listitem')
+    expect(openRows.map((item) => item.getAttribute('data-check-id'))).toEqual([
+      'approvals',
+      'builder',
+      'registry',
+      'proxy',
+    ])
+    expect(within(list).queryByText('sbx в PATH')).toBeNull()
 
     // Уровень журнала демона — в «Настройках sbx» (T-3.11.11): карточки
     // «Журнал демона» на «Докторе» больше нет
     expect(screen.queryByTestId('log-level-card')).toBeNull()
+    // Кнопка полной проверки — одна, в шапке
+    expect(
+      screen.getAllByRole('button', { name: 'Проверить снова' }),
+    ).toHaveLength(1)
 
     const summary = screen.getByTestId('health-summary')
     expect(summary).toHaveTextContent(`в норме${base.summary.ok}`)
@@ -84,16 +96,6 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     expect(summary).toHaveTextContent(`сбои${base.summary.fail}`)
     expect(summary).toHaveTextContent(`неизвестно${base.summary.unknown}`)
     expect(summary).toHaveTextContent(`пропущено${base.summary.skipped}`)
-
-    // Норма: значок статуса и значение
-    const pathRow = row('sbx-path')
-    expect(within(pathRow).getByText('sbx в PATH')).toBeInTheDocument()
-    expect(
-      within(pathRow).getByRole('img', { name: 'в норме' }),
-    ).toBeInTheDocument()
-    expect(
-      within(pathRow).getByText(/Найден: C:\/sbx-demo\/bin\/sbx\.exe/),
-    ).toBeInTheDocument()
 
     // Предупреждение: что не в норме и кнопка действия
     const approvals = row('approvals')
@@ -107,15 +109,45 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
       within(approvals).getByRole('button', { name: 'Открыть' }),
     ).toBeInTheDocument()
 
-    // Пропущенная и неизвестная строки
-    expect(
-      within(row('profile-ports')).getByRole('img', { name: 'пропущено' }),
-    ).toBeInTheDocument()
+    // Неизвестная строка с действием «Проверить»
     expect(
       within(row('registry')).getByRole('img', { name: 'неизвестно' }),
     ).toBeInTheDocument()
     expect(
-      within(row('registry')).getByRole('button', { name: 'Проверить снова' }),
+      within(row('registry')).getByRole('button', { name: 'Проверить' }),
+    ).toBeInTheDocument()
+
+    // «Не проверялось» — свёрнутый блок со счётчиком; раскрытие показывает строки
+    const skipped = screen.getByTestId('health-skipped')
+    expect(skipped).not.toHaveAttribute('open')
+    expect(
+      within(skipped).getByText(`Не проверялось: ${base.summary.skipped}`),
+    ).toBeInTheDocument()
+    fireEvent.click(skipped.querySelector('summary') as HTMLElement)
+    expect(skipped).toHaveAttribute('open')
+    expect(
+      within(row('profile-ports')).getByRole('img', { name: 'пропущено' }),
+    ).toBeInTheDocument()
+    expect(
+      within(skipped).getAllByText('Не входит в эту версию.'),
+    ).toHaveLength(3)
+    expect(screen.queryByText(/появится/)).toBeNull()
+
+    // «В норме» — свёрнутый блок со счётчиком; раскрытие показывает строки
+    const ok = screen.getByTestId('health-ok')
+    expect(ok).not.toHaveAttribute('open')
+    expect(
+      within(ok).getByText(`В норме: ${base.summary.ok}`),
+    ).toBeInTheDocument()
+    fireEvent.click(ok.querySelector('summary') as HTMLElement)
+    expect(ok).toHaveAttribute('open')
+    const pathRow = row('sbx-path')
+    expect(within(pathRow).getByText('sbx в PATH')).toBeInTheDocument()
+    expect(
+      within(pathRow).getByRole('img', { name: 'в норме' }),
+    ).toBeInTheDocument()
+    expect(
+      within(pathRow).getByText(/Найден: C:\/sbx-demo\/bin\/sbx\.exe/),
     ).toBeInTheDocument()
   })
 
@@ -129,15 +161,14 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     const router = renderDiagnostics()
     await screen.findByTestId('health-checks')
 
-    // Кнопка в шапке и действие строки registry запускают refresh
-    const headerRefresh = screen.getAllByRole('button', {
+    // Кнопка в шапке и действие строки registry («Проверить») запускают refresh
+    const headerRefresh = screen.getByRole('button', {
       name: 'Проверить снова',
-    })[0]
-    if (!headerRefresh) throw new Error('no refresh button')
+    })
     await user.click(headerRefresh)
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
     await user.click(
-      within(row('registry')).getByRole('button', { name: 'Проверить снова' }),
+      within(row('registry')).getByRole('button', { name: 'Проверить' }),
     )
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2))
 
