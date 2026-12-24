@@ -91,10 +91,15 @@ function buildRouteTree() {
     component: OperationDetailPage,
   })
 
-  // Сетевые группы (T-1.8.2) и образы (T-1.8.3)
+  // Сетевые группы (T-1.8.2) и вкладки «Сети» (T-3.12.29): groups | access | log
   const networkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/network',
+    validateSearch: (search: Record<string, unknown>): { tab?: string } =>
+      typeof search.tab === 'string' &&
+      ['groups', 'access', 'log'].includes(search.tab)
+        ? { tab: search.tab }
+        : {},
     component: NetworkPage,
   })
 

@@ -72,8 +72,10 @@ test('F-02: разрешить домен — журнал отсечённых,
     page.getByRole('heading', { name: t('navNetwork'), level: 1 }),
   ).toBeVisible()
 
-  // Шаг 2: «Сеть → Журнал отсечённых» — строка с хостом, числом обращений,
-  // временем и песочницей
+  // Шаг 2: «Сеть → вкладка «Журнал» → Журнал отсечённых» — строка с хостом,
+  // числом обращений, временем и песочницей (T-3.12.29: журнал на вкладке)
+  await page.getByRole('tab', { name: t('tabLog') }).click()
+  await expect(page).toHaveURL(/\/network\?tab=log$/)
   const logSection = page.locator(
     'section[aria-labelledby="blocked-log-heading"]',
   )
