@@ -746,6 +746,10 @@ describe('SandboxesList — действия и классы опасности'
     expect(
       screen.queryByRole('button', { name: 'Ещё' }),
     ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Удалить выбранные' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 })
 
@@ -815,5 +819,237 @@ describe('SandboxesList — очистка остановленных (T-3.9.10)
     expect(
       screen.getByText(/Демо-режим: очистка песочниц недоступна/),
     ).toBeInTheDocument()
+  })
+})
+
+const SELECTION_ROWS: SandboxSummary[] = [
+  summary({ name: 'clean-a', status: 'stopped', workspaces: [], mounts: [] }),
+  summary({ name: 'clean-b', status: 'stopped', workspaces: [], mounts: [] }),
+  summary({ name: 'clean-c', status: 'stopped', workspaces: [], mounts: [] }),
+  summary({ name: 'busy', status: 'running', workspaces: [], mounts: [] }),
+  summary({
+    name: 'with-folders',
+    status: 'stopped',
+    workspaces: ['C:/work/proj'],
+    mounts: [],
+  }),
+  summary({
+    name: 'with-mounts',
+    status: 'stopped',
+    workspaces: [],
+    mounts: ['C:/data'],
+  }),
+  summary({
+    name: 'sbx-kit-builder',
+    agent: 'sbx-kit-builder',
+    status: 'stopped',
+    workspaces: [],
+    mounts: [],
+  }),
+]
+
+describe('SandboxesList — выбор строк и удаление выбранных (T-3.12.17)', () => {
+  it('флажок доступен только у остановленной не системной песочницы без папок', async () => {
+    mockBase(SELECTION_ROWS)
+    renderList()
+    await findRow('clean-a')
+
+    const available = screen.getByRole('checkbox', {
+      name: 'Отметить песочницу clean-a',
+    })
+    expect(available).toBeEnabled()
+    expect(available).not.toHaveAttribute('title')
+
+    const running = screen.getByRole('checkbox', {
+      name: 'Отметить песочницу busy',
+    })
+    expect(running).toBeDisabled()
+    expect(running).toHaveAttribute(
+      'title',
+      'Работающая песочница: сначала остановите её',
+    )
+
+    const system = screen.getByRole('checkbox', {
+      name: 'Отметить песочницу sbx-kit-builder',
+    })
+    expect(system).toBeDisabled()
+    expect(system).toHaveAttribute('title', 'Системная песочница — защищена')
+
+    const workspacesReason =
+      'Есть рабочие папки: удалите через «Очистить остановленные…» или по одной'
+    const folders = screen.getByRole('checkbox', {
+      name: 'Отметить песочницу with-folders',
+    })
+    expect(folders).toBeDisabled()
+    expect(folders).toHaveAttribute('title', workspacesReason)
+
+    const mounts = screen.getByRole('checkbox', {
+      name: 'Отметить песочницу with-mounts',
+    })
+    expect(mounts).toBeDisabled()
+    expect(mounts).toHaveAttribute('title', workspacesReason)
+  })
+
+  it('две отмеченные: одно подтверждение с именами, удаление по одному и итог', async () => {
+    const user = userEvent.setup()
+    mockBase(SELECTION_ROWS)
+    const remove = vi
+      .spyOn(api, 'removeSandbox')
+      .mockImplementation(async (name) =>
+        operation(`op-${name}`, 'sandbox.remove', 'op.sandbox.remove', name),
+      )
+    renderList()
+    await findRow('clean-a')
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-a' }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-b' }),
+    )
+    expect(screen.getByText('Выбрано: 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить остановленные песочницы? (2)',
+    })
+    expect(
+      within(dialog).getByText(
+        'Песочницы удаляются из хранилища sbx по одной. Действие нельзя отменить.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('clean-a')).toBeInTheDocument()
+    expect(within(dialog).getByText('clean-b')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('образ и шаблон в хранилище sbx'),
+    ).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(2))
+    expect(remove).toHaveBeenNthCalledWith(1, 'clean-a', {})
+    expect(remove).toHaveBeenNthCalledWith(2, 'clean-b', {})
+    expect(await screen.findByText('Удалено песочниц: 2')).toBeInTheDocument()
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-a' }),
+    ).not.toBeChecked()
+    expect(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-b' }),
+    ).not.toBeChecked()
+  })
+
+  it('сбой одной: остальные удалены, в уведомлении имя и причина', async () => {
+    const user = userEvent.setup()
+    mockBase(SELECTION_ROWS)
+    const remove = vi
+      .spyOn(api, 'removeSandbox')
+      .mockImplementation(async (name) => {
+        if (name === 'clean-b') {
+          throw new ApiError(409, {
+            code: 'sandbox.not_removed',
+            params: { name },
+            technical: 'sandbox was not removed',
+            details: [],
+            hints: [],
+            output: '',
+          })
+        }
+        return operation(
+          `op-${name}`,
+          'sandbox.remove',
+          'op.sandbox.remove',
+          name,
+        )
+      })
+    renderList()
+    await findRow('clean-a')
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-a' }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-b' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить остановленные песочницы? (2)',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    expect(await screen.findByText('Удалено песочниц: 1')).toBeInTheDocument()
+    expect(remove).toHaveBeenCalledTimes(2)
+    expect(remove).toHaveBeenNthCalledWith(1, 'clean-a', {})
+    expect(remove).toHaveBeenNthCalledWith(2, 'clean-b', {})
+    expect(
+      screen.getByText(
+        'clean-b: Песочница «clean-b» не удалена — она всё ещё в списке',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  it('Shift-клик отмечает диапазон, «Выбрать все» — только доступные', async () => {
+    const user = userEvent.setup()
+    mockBase(SELECTION_ROWS)
+    renderList()
+    await findRow('clean-a')
+
+    const first = screen.getByRole('checkbox', {
+      name: 'Отметить песочницу clean-a',
+    })
+    const third = screen.getByRole('checkbox', {
+      name: 'Отметить песочницу clean-c',
+    })
+    await user.click(first)
+    await user.keyboard('{Shift>}')
+    await user.click(third)
+    await user.keyboard('{/Shift}')
+    expect(first).toBeChecked()
+    expect(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-b' }),
+    ).toBeChecked()
+    expect(third).toBeChecked()
+    expect(screen.getByText('Выбрано: 3')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Снять выбор' }))
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+
+    const selectAll = screen.getByRole('checkbox', { name: 'Выбрать все' })
+    await user.click(selectAll)
+    expect(selectAll).toBeChecked()
+    for (const name of ['clean-a', 'clean-b', 'clean-c']) {
+      expect(
+        screen.getByRole('checkbox', { name: `Отметить песочницу ${name}` }),
+      ).toBeChecked()
+    }
+    for (const name of [
+      'busy',
+      'with-folders',
+      'with-mounts',
+      'sbx-kit-builder',
+    ]) {
+      expect(
+        screen.getByRole('checkbox', { name: `Отметить песочницу ${name}` }),
+      ).not.toBeChecked()
+    }
+    await user.click(selectAll)
+    expect(selectAll).not.toBeChecked()
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  it('Esc снимает выбор', async () => {
+    const user = userEvent.setup()
+    mockBase(SELECTION_ROWS)
+    renderList()
+    await findRow('clean-a')
+    const first = screen.getByRole('checkbox', {
+      name: 'Отметить песочницу clean-a',
+    })
+    await user.click(first)
+    expect(first).toBeChecked()
+    await user.keyboard('{Escape}')
+    expect(first).not.toBeChecked()
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
   })
 })
