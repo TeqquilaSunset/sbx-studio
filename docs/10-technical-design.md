@@ -1343,3 +1343,10 @@ MCP-сервер — источник инструментов по проток
 - `features/stores/StoresSection.tsx`: после сохранения нового хранилища список перечитывается и открывается `StoreCheckDialog` с кнопкой возврата к правке (`onEdit`).
 
 Ядро, схема и `_store_rules` не менялись. Тесты: `features/stores/store-form-model.test.ts`, `StoreForm.test.tsx`, `StoresPage.test.tsx`.
+
+## 10.74 «Настройки sbx»: таблица остальных настроек и словарь описаний (T-3.12.31)
+
+- `features/sbx-settings/setting-description.ts`: `settingDescriptionKey(key)` — ключ словаря `sbxSettings.descriptions.<ключ настройки>` (все знаки, кроме латиницы, цифр, `_` и `-`, заменяются на `_`: i18next трактует точку как вложенность); `settingDescription(t, key, fallback)` — перевод или описание из API для неизвестного ключа. Словарь — 70 описаний в `ru/settings.json` и `en/settings.json` (62 ключа записи `fixtures/sbx/settings-ls.json` и 8 ключей заглушки).
+- `SbxSettingsTableView.tsx`: строки таблицы фильтруются — ключ, показанный в карточке (`table.cards[].keys`), в таблице не повторяется; поиск по ключу и описанию (из API и по словарю); колонки без «Типа», «Действия» закреплены справа. `SettingRow.tsx` печатает описание через `settingDescription`. `setting-view.ts`: массив простых значений — перечислением через запятую, объект и вложенный массив — как раньше, раскрытием JSON; `PLAINTEXT_CARDS` — только `proxy`.
+
+Тесты: `features/sbx-settings/setting-description.test.ts`, `SbxSettingsTableView.test.tsx`, `SbxSettingsSection.test.tsx`.
