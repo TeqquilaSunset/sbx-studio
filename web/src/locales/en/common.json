@@ -278,6 +278,8 @@
   "template.not_removed": "Template {{reference}} was not removed — it is still in the store",
   "template.not_loaded": "Template {{reference}} did not appear in the store after import",
   "tar.not_found": "Tarball not found: {{path}}",
+  "tar.busy": "Tar \"{{name}}\" is busy with a running operation — wait until it finishes",
+  "tar.failed": "Failed to delete tar \"{{name}}\": {{reason}}",
   "tar.checksum_mismatch": "Tarball checksum mismatch: expected {{expected}}, got {{actual}}",
   "tar.destination_invalid": "Destination folder “{{path}}” is invalid: an existing absolute directory different from the distribution folder is required",
   "tar.destination_exists": "Destination file already exists: {{path}}",

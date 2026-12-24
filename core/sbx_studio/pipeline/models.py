@@ -14,7 +14,7 @@ from pydantic import Field
 from sbx_studio.render.sources import SourceInputs
 from sbx_studio.sbx.commands.build import CheckResult
 from sbx_studio.shared.models import CamelModel, UtcDateTime
-from sbx_studio.shared.problems import Issue
+from sbx_studio.shared.problems import ErrorBody, Issue
 
 
 class BuildReport(CamelModel):
@@ -141,6 +141,14 @@ class KitZipView(CamelModel):
     files: list[str]
 
 
+class TarRemoveResult(CamelModel):
+    """Итог удаления тара раздачи: имя файла, признак удаления и ошибка (T-3.12.14)."""
+
+    name: str
+    removed: bool
+    error: ErrorBody | None
+
+
 __all__ = [
     "BuildAsset",
     "BuildReport",
@@ -148,6 +156,7 @@ __all__ = [
     "PreflightReport",
     "ReleaseStatus",
     "TarPassport",
+    "TarRemoveResult",
     "TarView",
     "TemplateView",
 ]

@@ -90,6 +90,7 @@ describe('createMockDistributionApi', () => {
         }),
       () => dist.zipKit('demo'),
       () => dist.publishKit('demo', { store: 'corp', replace: false }),
+      () => dist.removeTars(['demo-1.0.0.tar']),
     ]
     for (const call of calls) {
       await expect(call()).rejects.toSatisfy(
@@ -136,18 +137,32 @@ describe('createHttpDistributionApi', () => {
       POST: async (path: string, init?: Call['init']): Promise<CallResult> => {
         calls.push({ method: 'POST', path, init })
         const data =
-          path === '/api/v1/images/{image_id}/kit/zip'
-            ? {
-                name: 'demo-1.0.0-kit.zip',
-                path: 'C:/lib/.studio/dist/demo-1.0.0-kit.zip',
-                size: 2048,
-                sha256: 'a'.repeat(64),
-                createdAt: '2026-12-16T10:00:00.000Z',
-                image: 'demo',
-                version: '1.0.0',
-                files: ['kit.yaml', 'Dockerfile'],
-              }
-            : OPERATION
+          path === '/api/v1/tars/remove'
+            ? [
+                { name: 'demo-1.0.0.tar', removed: true, error: null },
+                {
+                  name: 'ghost.tar',
+                  removed: false,
+                  error: {
+                    code: 'tar.not_found',
+                    params: { path: 'ghost.tar' },
+                    technical: '',
+                    output: '',
+                  },
+                },
+              ]
+            : path === '/api/v1/images/{image_id}/kit/zip'
+              ? {
+                  name: 'demo-1.0.0-kit.zip',
+                  path: 'C:/lib/.studio/dist/demo-1.0.0-kit.zip',
+                  size: 2048,
+                  sha256: 'a'.repeat(64),
+                  createdAt: '2026-12-16T10:00:00.000Z',
+                  image: 'demo',
+                  version: '1.0.0',
+                  files: ['kit.yaml', 'Dockerfile'],
+                }
+              : OPERATION
         return { data, response: new Response() }
       },
     } as unknown as Client<paths>
@@ -247,5 +262,32 @@ describe('createHttpDistributionApi', () => {
     })
     expect(publish.id).toBe('op_1')
     expect(publish.type).toBe('template.remove')
+  })
+
+  it('удаление таров шлёт POST /tars/remove и возвращает результаты', async () => {
+    const { client, calls, unwrap } = makeClient()
+    const dist = createHttpDistributionApi({ client, unwrap })
+
+    const results = await dist.removeTars(['demo-1.0.0.tar', 'ghost.tar'])
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'POST /api/v1/tars/remove',
+    ])
+    expect(calls[0]?.init?.body).toEqual({
+      names: ['demo-1.0.0.tar', 'ghost.tar'],
+    })
+    expect(results).toEqual([
+      { name: 'demo-1.0.0.tar', removed: true, error: null },
+      {
+        name: 'ghost.tar',
+        removed: false,
+        error: {
+          code: 'tar.not_found',
+          params: { path: 'ghost.tar' },
+          technical: '',
+          output: '',
+        },
+      },
+    ])
   })
 })

@@ -1,28 +1,44 @@
 """Маршруты шаблонов и таров: списки, удаление, экспорт, импорт, копирование,
-релиз GitHub и zip кита (T-2.3.6..10, T-3.5.1..3).
+релиз GitHub и zip кита (T-2.3.6..10, T-3.5.1..3, T-3.12.14).
 
 Роутер без префикса; версию ``/api/v1`` добавляет корень композиции. Логики
-здесь нет: служба раздачи отдаёт списки, подаёт операции, сообщает статус `gh`
-и упаковывает кит. Без клиента ``sbx`` отвечают 503 ``system.no_sbx`` маршруты,
-которым нужен ``sbx``; список таров, копирование, публикация, статус `gh` и zip
-кита работают из библиотеки и локальных средств.
+здесь нет: служба раздачи отдаёт списки, подаёт операции, удаляет тары, сообщает
+статус `gh` и упаковывает кит. Без клиента ``sbx`` отвечают 503 ``system.no_sbx``
+маршруты, которым нужен ``sbx``; список таров, удаление, копирование, публикация,
+статус `gh` и zip кита работают из библиотеки и локальных средств. Удаление таров
+в демо-режиме — 409 ``system.demo``.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import Field
 
+from sbx_studio.api.deps import StateDep
 from sbx_studio.api.errors import ApiError, not_found
 from sbx_studio.api.library import translate_error
-from sbx_studio.distribution.service import DistributionService
-from sbx_studio.ops.models import Operation
-from sbx_studio.pipeline.models import KitZipView, ReleaseStatus, TarView, TemplateView
+from sbx_studio.distribution.passport import parse_tar_name
+from sbx_studio.distribution.service import MAX_PUBLISH_TARS, DistributionService
+from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.models import ACTIVE_STATUSES, Operation
+from sbx_studio.pipeline.models import (
+    KitZipView,
+    ReleaseStatus,
+    TarRemoveResult,
+    TarView,
+    TemplateView,
+)
 from sbx_studio.shared.models import CamelModel
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.problems import CodeError, Issue
+
+#: Типы операций, работающие с тарами раздачи (T-3.12.14): пока идут, тар занят.
+TAR_OPERATION_TYPES = frozenset({"image.export", "dist.copy", "dist.publish", "dist.push"})
+#: Предел просмотра активных операций одного статуса при проверке занятости.
+ACTIVE_OPERATION_SCAN_LIMIT = 1_000
 
 
 class TemplateRemoveBody(CamelModel):
@@ -42,6 +58,19 @@ class TarCopyBody(CamelModel):
 
     destination: str = Field(min_length=1)
     confirmed: bool = False
+
+
+class TarRemoveBody(CamelModel):
+    """Тело POST удаления таров: имена файлов таров (1…MAX_PUBLISH_TARS)."""
+
+    names: list[str] = Field(
+        default_factory=list,
+        json_schema_extra={
+            "minItems": 1,
+            "maxItems": MAX_PUBLISH_TARS,
+            "items": {"type": "string", "minLength": 1, "maxLength": 255},
+        },
+    )
 
 
 class TarPublishBody(CamelModel):
@@ -124,6 +153,98 @@ async def _submit_async(action: Callable[[], Awaitable[Operation]]) -> Operation
         raise _translate_submit(error) from error
 
 
+def _ensure_not_demo(state: Any, action: str) -> None:
+    """Демо-режим: действие недоступно — 409 system.demo, как у хранилищ."""
+    if state.demo:
+        raise ApiError(
+            409,
+            "system.demo",
+            params={"action": action},
+            technical=f"distribution action {action} is unavailable in demo mode",
+        )
+
+
+def _validate_remove_names(names: list[str]) -> None:
+    """Проверка списка имён таров: 1…MAX_PUBLISH_TARS, каждое 1…255 символов — 422."""
+    details: list[Issue] = []
+    if not 1 <= len(names) <= MAX_PUBLISH_TARS:
+        too_many = len(names) > MAX_PUBLISH_TARS
+        details.append(
+            Issue(
+                key="names",
+                code="request.invalid_field",
+                params={
+                    "reason": "too_long" if too_many else "too_short",
+                    "message": (
+                        f"List should have at most {MAX_PUBLISH_TARS} items"
+                        if too_many
+                        else "List should have at least 1 item"
+                    ),
+                },
+            )
+        )
+    for index, name in enumerate(names):
+        if not 1 <= len(name) <= 255:
+            too_long = len(name) > 255
+            details.append(
+                Issue(
+                    key=f"names.{index}",
+                    code="request.invalid_field",
+                    params={
+                        "reason": "string_too_long" if too_long else "string_too_short",
+                        "message": (
+                            "String should have at most 255 characters"
+                            if too_long
+                            else "String should have at least 1 character"
+                        ),
+                    },
+                )
+            )
+    if details:
+        raise ApiError(
+            422,
+            "request.invalid",
+            technical="request validation failed",
+            details=details,
+        )
+
+
+def _operation_tar_refs(operation: Operation) -> set[str]:
+    """Имена таров, на которые ссылаются объект и параметры операции."""
+    refs: set[str] = set()
+    if operation.object:
+        refs.update(part.strip() for part in operation.object.split(",") if part.strip())
+    params = operation.params or {}
+    name = params.get("name")
+    if isinstance(name, str):
+        refs.add(name)
+    names = params.get("names")
+    if isinstance(names, list):
+        refs.update(item for item in names if isinstance(item, str))
+    return refs
+
+
+def _operation_touches_tar(operation: Operation, name: str) -> bool:
+    """Работает ли операция с таром `name`: по имени файла или имени образа."""
+    stem = name[:-4] if name.endswith(".tar") else name
+    refs = _operation_tar_refs(operation)
+    if name in refs or stem in refs:
+        return True
+    parsed = parse_tar_name(name)
+    return (
+        operation.type in ("image.export", "dist.push") and parsed is not None and parsed[0] in refs
+    )
+
+
+def _tar_is_busy(engine: OperationEngine, name: str) -> bool:
+    """Есть ли активная операция, занимающая тар `name` (T-3.12.14)."""
+    for status in ACTIVE_STATUSES:
+        for operation in engine.list(limit=ACTIVE_OPERATION_SCAN_LIMIT, status=status):
+            if operation.type in TAR_OPERATION_TYPES and _operation_touches_tar(operation, name):
+                return True
+    return False
+
+
 def build_dist_router(service: DistributionService) -> APIRouter:
     """Роутер шаблонов и таров; зависимости готовые — логики в api нет."""
     router = APIRouter()
@@ -175,6 +296,19 @@ def build_dist_router(service: DistributionService) -> APIRouter:
         """Список таров текущей библиотеки; без sbx тоже работает."""
         return await asyncio.to_thread(_service_call, service.tars)
 
+    @router.post("/tars/remove", response_model=list[TarRemoveResult])
+    async def remove_tars(request: TarRemoveBody, state: StateDep) -> list[TarRemoveResult]:
+        """Удалить выбранные тары раздачи с суммами и паспортами (FR-DST-09)."""
+        _validate_remove_names(request.names)
+        _ensure_not_demo(state, "remove_tars")
+        return await asyncio.to_thread(
+            _service_call,
+            lambda: service.remove_tars(
+                list(request.names),
+                lambda name: _tar_is_busy(service.engine, name),
+            ),
+        )
+
     @router.get("/release/status", response_model=ReleaseStatus)
     async def release_status() -> ReleaseStatus:
         """Наличие `gh` и вход в GitHub; сети не требует."""
@@ -201,9 +335,12 @@ def build_dist_router(service: DistributionService) -> APIRouter:
 
 
 __all__ = [
+    "ACTIVE_OPERATION_SCAN_LIMIT",
+    "TAR_OPERATION_TYPES",
     "KitPublishBody",
     "TarCopyBody",
     "TarPublishBody",
+    "TarRemoveBody",
     "TemplateImportBody",
     "TemplateRemoveBody",
     "build_dist_router",
