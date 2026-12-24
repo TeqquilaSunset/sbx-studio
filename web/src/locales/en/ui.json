@@ -39,6 +39,13 @@
   "menu": {
     "more": "More"
   },
+  "formBar": {
+    "region": "Form actions",
+    "back": "Back",
+    "saved": "Saved",
+    "errors_one": "Error: {{count}}",
+    "errors_other": "Errors: {{count}}"
+  },
   "field": {
     "label": "Sandbox address",
     "hint": "Changes the client address; applies after restart",
