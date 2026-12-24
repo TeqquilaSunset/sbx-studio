@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 // Действия, недоступные в демо-режиме, отмечены так же, как в мышином проходе.
 
 import { ensureProvider, seedDotnetProfile } from './flows'
-import { t, skipWithoutCore } from './helpers'
+import { labelRe, skipWithoutCore, t } from './helpers'
 import { KeyboardActor } from './keyboard'
 
 skipWithoutCore(test)
@@ -156,10 +156,7 @@ test('F-03 с клавиатуры: мастер образа, предпров�
   await actor.fill(page.getByLabel(t('fileName')), imageId)
   await actor.fill(page.getByLabel(t('titleLabel')), 'F-03 образ')
   // Подпись с начала строки: «Выпуск агента» и «Порт сервера агента» не подходят
-  await actor.select(
-    page.getByLabel(new RegExp(`^${t('agentLabel')}`)),
-    'OpenCode',
-  )
+  await actor.select(page.getByLabel(labelRe(t('agentLabel'))), 'OpenCode')
 
   // «Дополнительно» раскрывается с клавиатуры (свёрнуто до этого)
   const extraSummary = page.locator('[data-testid="wizard-extra"] summary')

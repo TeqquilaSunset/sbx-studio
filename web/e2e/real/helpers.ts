@@ -338,6 +338,14 @@ export function t(key: string): string {
 }
 
 /** Названия демо-образов — данные библиотеки, от языка не зависят */
+/** Точная подпись поля с учётом пометки обязательного (T-3.12.21): в доступное
+ *  имя после названия добавляется слово «обязательно» / "required". Начало
+ *  строки без конца не годится: «Image» находится и в «Image version». */
+export function labelRe(text: string): RegExp {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^${escaped}(\\s+(обязательно|required))?$`)
+}
+
 export const demo = {
   shell: 'demo-shell',
   shellTitle: 'Демо: только оболочка',

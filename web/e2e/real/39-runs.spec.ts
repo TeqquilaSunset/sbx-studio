@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 // пустой список, создание и правка профиля, карточка на обзоре и запуск без
 // sbx — уведомление system.no_sbx (ответ маршрута запуска имитируется 503).
 
-import { lang, skipWithoutCore } from './helpers'
+import { labelRe, lang, skipWithoutCore } from './helpers'
 
 skipWithoutCore(test)
 
@@ -84,7 +84,7 @@ test('список профилей, создание, правка, обзор 
   await expect(page.getByRole('heading', { name: t.newTitle })).toBeVisible()
   await page.getByLabel(t.id, { exact: true }).fill('e2e-profile')
   await page.getByLabel(t.title, { exact: true }).fill(profileTitle)
-  await page.getByLabel(new RegExp(`^${t.image}`)).selectOption('demo-shell')
+  await page.getByLabel(labelRe(t.image)).selectOption('demo-shell')
   await page.getByLabel(t.primaryFolder, { exact: true }).fill('C:/work/e2e')
   // Место хранения пароля — настройка приложения (T-3.11.14): форма его не
   // выбирает, только называет и ведёт в настройки; блок — в «Дополнительно»

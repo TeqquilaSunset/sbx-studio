@@ -7,7 +7,7 @@ import { openNavGroup } from '../nav-groups'
 // Существующие спецификации, покрывающие отдельные шаги, указаны в комментариях.
 
 import { ensureProvider, seedDotnetProfile } from './flows'
-import { t, skipWithoutCore } from './helpers'
+import { labelRe, skipWithoutCore, t } from './helpers'
 
 skipWithoutCore(test)
 
@@ -144,9 +144,7 @@ test('F-03: новый образ — мастер, предпроверка, с
   await page.getByLabel(t('fileName')).fill(imageId)
   await page.getByLabel(t('titleLabel')).fill('F-03 образ')
   // Подпись с начала строки: «Выпуск агента» и «Порт сервера агента» не подходят
-  await page
-    .getByLabel(new RegExp(`^${t('agentLabel')}`))
-    .selectOption('opencode')
+  await page.getByLabel(labelRe(t('agentLabel'))).selectOption('opencode')
   // Инструменты, сеть, провайдер и сервер — в «Дополнительно»
   await page.getByText(t('extraTitle')).click()
   await page.getByRole('button', { name: t('toolAdd'), exact: true }).click()
@@ -238,9 +236,9 @@ test('F-03: новый образ — мастер, предпроверка, с
   await expect(
     page.getByRole('heading', { name: t('profileNewTitle'), level: 1 }),
   ).toBeVisible()
-  await expect(
-    page.getByLabel(new RegExp(`^${t('profileImageLabel')}`)),
-  ).toHaveValue(imageId)
+  await expect(page.getByLabel(labelRe(t('profileImageLabel')))).toHaveValue(
+    imageId,
+  )
 })
 
 test('F-04: ключ модели — провайдер передаёт имя переменной в форму ключа, в демо ввод скрыт', async ({
