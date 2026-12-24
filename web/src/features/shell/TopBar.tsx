@@ -1,8 +1,10 @@
 // Верхняя строка (6.3): путь к экрану (раздел › пункт › хвост, T-3.12.24),
 // метка демо, индикаторы демона и входа, входящие разрешения со счётчиком
 // (T-3.2.1), кнопка операций со счётчиком выполняющихся, кнопка палитры.
+// Несохранённые изменения формы — «●» перед путём и в заголовке вкладки
+// браузера / окна (T-3.12.20).
 
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Command, ListChecks } from 'lucide-react'
 import { useRouterState } from '@tanstack/react-router'
@@ -14,6 +16,7 @@ import {
 } from '@/shared/api/queries'
 import { ApprovalsIndicator } from '@/features/network/ApprovalsIndicator'
 
+import { useAnyDirtyForm } from './form-state'
 import { navItemsForMode, useSimpleInterface } from './interface-mode'
 import { navItems, sectionTrail } from './nav'
 import { useShellUi } from './shell-ui-state'
@@ -35,6 +38,7 @@ export function TopBar() {
   )
   const { setPanelOpen, setPaletteOpen, panelTriggerRef, panelOpen } =
     useShellUi()
+  const anyDirty = useAnyDirtyForm()
 
   const trail = sectionTrail(pathname, navModeItems)
   const owner = trail.ownerKey === null ? null : t(trail.ownerKey)
@@ -56,6 +60,16 @@ export function TopBar() {
     if (tail !== null) parts.push(tail)
   }
   const trailText = parts.join(' › ')
+
+  // Заголовок вкладки браузера / окна приложения: «●» — есть несохранённые
+  // изменения, путь экрана — тот же, что в верхней строке
+  useEffect(() => {
+    const path = trailText === '' ? '' : `${trailText} — `
+    document.title = `${anyDirty ? '● ' : ''}${path}${t('app.title')}`
+    return () => {
+      document.title = t('app.title')
+    }
+  }, [anyDirty, trailText, t])
 
   const running = (operations.data ?? []).filter(
     (item) => item.status === 'running' || item.status === 'cancelling',
@@ -89,6 +103,14 @@ export function TopBar() {
         className="min-w-0 flex-1 truncate text-sm font-medium"
         aria-label={trailText === '' ? undefined : trailText}
       >
+        {anyDirty ? (
+          <>
+            <span className="text-warning" aria-hidden="true">
+              {'●'}
+            </span>{' '}
+            <span className="sr-only">{t('topbar.unsaved')}</span>
+          </>
+        ) : null}
         {trailText === '' ? null : trailText}
       </div>
 

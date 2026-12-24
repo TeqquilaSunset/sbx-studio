@@ -1,6 +1,7 @@
 // Тесты каркаса: роли, клавиатура, панель операций, палитра команд
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -18,6 +19,8 @@ import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
 import type { Settings } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
+
+import { clearFormState, getFormStates, setFormState } from './form-state'
 
 function renderShell(path = '/') {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -331,5 +334,57 @@ describe('AppShell (каркас)', () => {
     expect(
       within(palette).getByRole('option', { name: 'Удалить песочницу' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('AppShell: несохранённые изменения формы (T-3.12.20)', () => {
+  afterEach(() => {
+    act(() => {
+      for (const key of [...getFormStates().keys()]) clearFormState(key)
+    })
+  })
+
+  it('без правок в шапке нет пометки, заголовок — путь и имя приложения', async () => {
+    renderShell('/environment/keys')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
+    const banner = await screen.findByRole('banner')
+    expect(
+      within(banner).queryByText('есть несохранённые изменения'),
+    ).toBeNull()
+    expect(document.title).toBe('Окружение › Ключи — sbx-studio')
+  })
+
+  it('при несохранённой форме в шапке «●» и подпись, заголовок — с пометкой', async () => {
+    renderShell('/environment/keys')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
+    const banner = await screen.findByRole('banner')
+
+    act(() => {
+      setFormState('provider', { dirty: true, saving: false })
+    })
+    expect(within(banner).getByText('●')).toBeInTheDocument()
+    expect(
+      within(banner).getByText('есть несохранённые изменения'),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('● Окружение › Ключи — sbx-studio')
+
+    act(() => {
+      setFormState('provider', { dirty: false, saving: false })
+    })
+    expect(within(banner).queryByText('●')).toBeNull()
+    expect(document.title).toBe('Окружение › Ключи — sbx-studio')
+  })
+
+  it('на обзоре без пути заголовок — имя приложения, с правками — с «●»', async () => {
+    renderShell('/')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
+    const banner = await screen.findByRole('banner')
+    expect(document.title).toBe('sbx-studio')
+
+    act(() => {
+      setFormState('profile', { dirty: true, saving: false })
+    })
+    expect(within(banner).getByText('●')).toBeInTheDocument()
+    expect(document.title).toBe('● sbx-studio')
   })
 })
