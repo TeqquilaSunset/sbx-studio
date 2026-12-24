@@ -36,6 +36,38 @@ afterEach(async () => {
 })
 
 describe('AppShell (каркас)', () => {
+  it('на обзоре есть боковое меню и верхняя строка', async () => {
+    renderShell('/')
+    expect(
+      await screen.findByRole('navigation', { name: 'sbx-studio' }),
+    ).toBeInTheDocument()
+    expect(document.querySelector('header')).not.toBeNull()
+  })
+
+  it('мастер первого запуска — отдельный экран без меню, шапки и палитры', async () => {
+    const user = userEvent.setup()
+    renderShell('/onboarding')
+    expect(
+      await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'sbx-studio' })).toBeNull()
+    expect(document.querySelector('header')).toBeNull()
+    expect(screen.queryByTestId('operations-toggle')).toBeNull()
+    await user.keyboard('{Control>}k')
+    expect(
+      screen.queryByRole('dialog', { name: 'Открыть палитру команд' }),
+    ).toBeNull()
+  })
+
+  it('вход в Docker — отдельный экран без меню и шапки', async () => {
+    renderShell('/login')
+    expect(
+      await screen.findByRole('heading', { name: 'Вход в Docker' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'sbx-studio' })).toBeNull()
+    expect(document.querySelector('header')).toBeNull()
+  })
+
   it('показывает навигацию, метку демо и кнопку операций', async () => {
     renderShell('/')
     const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
@@ -208,6 +240,12 @@ describe('AppShell (каркас)', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/onboarding')
     })
+    // Мастер — без каркаса: полосы ограниченного режима и меню нет
+    expect(
+      await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('limited-mode-strip')).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'sbx-studio' })).toBeNull()
   })
 
   it('упрощённый режим: скрытый раздел заменён пояснением, полный интерфейс возвращается настройкой', async () => {
