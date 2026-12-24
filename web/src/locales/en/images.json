@@ -235,7 +235,7 @@
     "unchanged": "Re-render: no changes",
     "writeSummary": "Written: {{written}} · unchanged: {{unchanged}}",
     "unavailable": "Render preview is not available in this build",
-    "unavailableHint": "The render endpoint ships with the image build package; the described files are produced at build time.",
+    "unavailableHint": "This sbx version does not support the render preview; the described files are built when the image is built.",
     "failed": "Render preview failed"
   },
   "actions": {
