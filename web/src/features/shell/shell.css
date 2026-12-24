@@ -464,6 +464,32 @@
   }
 }
 
+/* --- Значок операции в списке: кольцо — идущей, значок результата — законченной (12.8) --- */
+.sbx-op-mark {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.sbx-op-mark[data-tone='success'] {
+  color: var(--sbx-success);
+}
+.sbx-op-mark[data-tone='danger'] {
+  color: var(--sbx-danger);
+}
+.sbx-op-mark[data-tone='warning'] {
+  color: var(--sbx-warning);
+}
+.sbx-op-mark[data-tone='accent'] {
+  color: var(--sbx-accent);
+}
+.sbx-op-mark[data-tone='muted'] {
+  color: var(--fg-subtle, #6a6a74);
+}
+
 /* --- Палитра команд --- */
 .sbx-palette-backdrop {
   position: fixed;

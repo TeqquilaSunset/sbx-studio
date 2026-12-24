@@ -46,7 +46,7 @@ export function ProgressRing({
           strokeDasharray={CIRCUMFERENCE}
           strokeDashoffset={CIRCUMFERENCE * (1 - clamped)}
         />
-      ) : (
+      ) : indeterminate ? (
         <circle
           cx={SIZE / 2}
           cy={SIZE / 2}
@@ -58,7 +58,7 @@ export function ProgressRing({
           strokeDasharray={CIRCUMFERENCE * 0.25}
           strokeDashoffset={CIRCUMFERENCE * 0.1}
         />
-      )}
+      ) : null}
     </svg>
   )
 }
