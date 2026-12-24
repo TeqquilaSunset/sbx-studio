@@ -62,7 +62,9 @@ test.describe('Проверка ключа — заглушка', () => {
     // Создаём песочницу с именем-сценарием: badkey → вердикт invalid (401)
     await createSandboxViaProfile(page, 'e2e-badkey-check')
 
-    // Назад к ключам по ссылке раздела — без перезагрузки страницы
+    // Назад к ключам по ссылке раздела — без перезагрузки страницы.
+    // Группа «Окружение» по умолчанию свёрнута — открываем её
+    await page.getByRole('button', { name: 'Окружение' }).click()
     await page.getByRole('link', { name: 'Ключи' }).click()
     await page.getByRole('button', { name: 'Проверить' }).click()
     const checkDialog = page.getByRole('dialog', {

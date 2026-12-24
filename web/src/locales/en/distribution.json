@@ -1,5 +1,5 @@
 {
-  "title": "Import tarballs and templates",
+  "title": "Templates and tars",
   "subtitle": "Import a foreign tarball into the sbx store and the library templates. The image template and tarball state, build, export and publication live in the image card, on the “Template and tar” tab.",
   "importSection": {
     "title": "Tarball import",

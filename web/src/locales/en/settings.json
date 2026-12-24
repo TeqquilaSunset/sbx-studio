@@ -130,7 +130,7 @@
     "hiddenTitle": "Hidden",
     "hidden": {
       "images": "Images and the whole library",
-      "distribution": "Distribution: tar import and build history",
+      "distribution": "Distribution: templates, tars and build history",
       "network": "Network",
       "environment": "Environment",
       "mcp": "MCP servers"

@@ -83,6 +83,8 @@ test.describe('MCP-серверы — редактируемая заглушк�
   // запуском (мастер создания песочницы удалён, D-31)
   async function createSandbox(page: Page, name: string): Promise<void> {
     await createSandboxViaProfile(page, name)
+    // Группа «Интеграции» по умолчанию свёрнута — открываем её
+    await page.getByRole('button', { name: 'Интеграции' }).click()
     await page.getByRole('link', { name: 'MCP-серверы' }).click()
     await expect(
       page.getByRole('heading', { name: 'MCP-серверы', level: 1 }),

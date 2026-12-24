@@ -337,7 +337,7 @@
     "failedTitle": "Speed measurement failed"
   },
   "logLevel": {
-    "title": "Daemon log",
+    "title": "Daemon log level",
     "hint": "Verbosity of the sbx daemon log per category; a change applies almost immediately.",
     "loading": "Reading log levels…",
     "apply": "Apply",

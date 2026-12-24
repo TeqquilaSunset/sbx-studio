@@ -639,7 +639,7 @@ describe('шаг первого образа', () => {
     )
     // Экран раздачи после переработки (T-3.11.10) называется по импорту
     expect(
-      await screen.findByRole('heading', { name: 'Импорт таров и шаблоны' }),
+      await screen.findByRole('heading', { name: 'Шаблоны и тары' }),
     ).toBeInTheDocument()
   })
 
