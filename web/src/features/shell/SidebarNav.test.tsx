@@ -1,6 +1,6 @@
 // Тесты боковой навигации. Выделение: подсвечен ровно один пункт — с самым
 // длинным путём-префиксом адреса; дефект «двойное выделение»: на /settings/sbx
-// подсвечивались и «Приложения», и «sbx». Свёрнутое меню (T-3.11.13): значок
+// подсвечивались и «Настройки приложения», и «Настройки sbx». Свёрнутое меню (T-3.11.13): значок
 // группы — кнопка, открывающая рядом список пунктов группы.
 
 import {
@@ -44,7 +44,7 @@ afterEach(async () => {
 
 describe('SidebarNav: одно выделение', () => {
   it('вложенный адрес подсвечивает только вложенный пункт', async () => {
-    expect(await highlighted('/settings/sbx')).toEqual(['sbx'])
+    expect(await highlighted('/settings/sbx')).toEqual(['Настройки sbx'])
     expect(await highlighted('/diagnostics/logs')).toEqual(['Журнал демона'])
   })
 
@@ -112,8 +112,8 @@ describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
       'Хранилища',
       'Доктор',
       'Журнал демона',
-      'Приложения',
-      'sbx',
+      'Настройки приложения',
+      'Настройки sbx',
     ])
     // На адресе хранилищ подсвечен он сам
     expect(
@@ -169,7 +169,9 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     const { nav } = await renderAt('/settings/sbx')
     const group = within(nav).getByRole('button', { name: 'Настройки' })
     await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'true'))
-    expect(within(nav).getByRole('link', { name: 'sbx' })).toBeInTheDocument()
+    expect(
+      within(nav).getByRole('link', { name: 'Настройки sbx' }),
+    ).toBeInTheDocument()
     // Остальные группы остались свёрнутыми
     expect(
       within(nav).getByRole('button', { name: 'Окружение' }),
@@ -199,7 +201,9 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'true'))
     await user.click(group)
     expect(group).toHaveAttribute('aria-expanded', 'false')
-    expect(within(nav).queryByRole('link', { name: 'sbx' })).toBeNull()
+    expect(
+      within(nav).queryByRole('link', { name: 'Настройки sbx' }),
+    ).toBeNull()
 
     // Смена адреса на пункт той же группы разворачивает её снова
     await router.navigate({ to: '/settings' })
@@ -273,9 +277,9 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
       within(list)
         .getAllByRole('link')
         .map((link) => link.textContent?.trim()),
-    ).toEqual(['Приложения', 'sbx'])
+    ).toEqual(['Настройки приложения', 'Настройки sbx'])
 
-    await user.click(within(list).getByRole('link', { name: 'sbx' }))
+    await user.click(within(list).getByRole('link', { name: 'Настройки sbx' }))
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/settings/sbx'),
     )

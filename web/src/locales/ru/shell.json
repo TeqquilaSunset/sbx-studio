@@ -6,14 +6,17 @@
   "nav": {
     "overview": "Обзор",
     "runs": "Запуски",
+    "runNew": "Новый профиль",
     "sandboxes": "Песочницы",
     "library": "Библиотека",
     "images": "Образы",
+    "imageNew": "Новый образ",
     "network": "Сеть",
     "environment": "Окружение",
     "environmentVariables": "Переменные",
     "environmentKeys": "Ключи",
     "environmentProviders": "Провайдеры",
+    "providerNew": "Новый провайдер",
     "environmentCertificates": "Сертификаты",
     "skills": "Навыки",
     "volumes": "Тома",
@@ -28,8 +31,8 @@
     "integrationsMcp": "MCP-серверы",
     "integrationsSkills": "Навыки агентов",
     "settings": "Настройки",
-    "settingsApp": "Приложения",
-    "settingsSbx": "sbx",
+    "settingsApp": "Настройки приложения",
+    "settingsSbx": "Настройки sbx",
     "operations": "Операции"
   },
   "topbar": {
