@@ -1350,3 +1350,12 @@ MCP-сервер — источник инструментов по проток
 - `SbxSettingsTableView.tsx`: строки таблицы фильтруются — ключ, показанный в карточке (`table.cards[].keys`), в таблице не повторяется; поиск по ключу и описанию (из API и по словарю); колонки без «Типа», «Действия» закреплены справа. `SettingRow.tsx` печатает описание через `settingDescription`. `setting-view.ts`: массив простых значений — перечислением через запятую, объект и вложенный массив — как раньше, раскрытием JSON; `PLAINTEXT_CARDS` — только `proxy`.
 
 Тесты: `features/sbx-settings/setting-description.test.ts`, `SbxSettingsTableView.test.tsx`, `SbxSettingsSection.test.tsx`.
+
+## 10.75 «Настройки приложения»: реестр сохранений и одна кнопка «Сохранить» (T-3.12.40)
+
+- `features/settings/settings-save.ts` (контекст и хуки, без компонентов): хранилище регистраций разделов (`Map`, версия для `useSyncExternalStore`); `useRegisterSettingsSave(key, { dirty, save })` — раздел регистрируется на всё время монтирования, запись обновляется после каждого рендера (замыкание `save` видит свежие значения), уведомление уходит только при смене `dirty`; `useSettingsSaves()` — `dirty`, `saving`, `saveAll`. Провайдер — `features/settings/settings-save-context.tsx`: `saveAll` последовательно вызывает `save()` разделов с правками в порядке регистрации, сбой одного раздела не останавливает остальные (ошибку показывает сам раздел).
+- Разделы с явным сохранением (`WorkspacesSection`, `PortSection`, `PasswordStoreSection`, `LoggingSection`) не рисуют собственной кнопки; Enter в поле сохраняет раздел напрямую.
+- `pages/settings.tsx`: две части экрана («Применяются сразу», «Сохраняются кнопкой «Сохранить»») и `FormActionBar` без возврата (`onBack` в полосе необязателен с этой задачи).
+- `LibrariesSection.tsx`: форма «Новая библиотека» — в `Dialog`, открывается кнопкой «Добавить библиотеку…».
+
+Тесты: `features/settings/settings-save.test.tsx`, тесты четырёх разделов, `pages/settings.test.tsx`.
