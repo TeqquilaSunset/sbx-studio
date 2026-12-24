@@ -252,8 +252,28 @@ describe('SandboxesList — виртуализация', () => {
       ),
     ).not.toBeNull()
     expect(
-      within(firstRow).getByRole('button', { name: 'Удалить' }),
+      within(firstRow).getByRole('button', { name: 'Запустить' }),
     ).toBeInTheDocument()
+    const more = within(firstRow).getByRole('button', { name: 'Ещё' })
+    expect(more).toBeInTheDocument()
+    expect(
+      within(firstRow).queryByRole('button', { name: 'Удалить' }),
+    ).toBeNull()
+
+    // Колонка действий закреплена справа и в заголовке, и в строке
+    const actionsCell = more.closest('.sticky')
+    expect(actionsCell).not.toBeNull()
+    expect(actionsCell).toHaveClass(
+      'sticky',
+      'right-0',
+      'z-10',
+      'bg-surface',
+      'group-hover:bg-surface-2',
+    )
+    const actionsHeader = within(container).getByRole('columnheader', {
+      name: 'Действия',
+    })
+    expect(actionsHeader).toHaveClass('sticky', 'right-0', 'z-10', 'bg-surface')
 
     // Клик по строке открывает карточку
     firstRow.click()
