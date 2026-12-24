@@ -3,7 +3,7 @@
 // Используется в редакторе группы и во вкладке «Сеть» образа.
 
 import { Plus, X } from 'lucide-react'
-import { useId } from 'react'
+import { useId, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/shared/ui/button'
@@ -28,9 +28,17 @@ export interface HostLinesProps {
   serverErrors?: Map<number, string>
   /** Имя для aria-метки группы */
   ariaLabel?: string
+  /** Показывать ли сообщение строки: по умолчанию все сообщения видны */
+  showError?: (index: number) => boolean
+  /** Ввод в строку или уход из неё — например, отметить строку тронутой */
+  onLineTouched?: (index: number) => void
+  /** Ссылки на поля строк по индексу: редактор переводит фокус к первой ошибке */
+  lineInputsRef?: RefObject<(HTMLInputElement | null)[]>
 }
 
 const WARNING_CODES = new Set(['host.duplicate', 'host.covered'])
+
+const SHOW_ALL = () => true
 
 export function HostLines({
   entries,
@@ -41,6 +49,9 @@ export function HostLines({
   validateEntry,
   serverErrors,
   ariaLabel,
+  showError = SHOW_ALL,
+  onLineTouched,
+  lineInputsRef,
 }: HostLinesProps) {
   const { t, i18n } = useTranslation('network')
   const groupId = useId()
@@ -69,8 +80,14 @@ export function HostLines({
       <div className="flex flex-col gap-2">
         {entries.map((entry, index) => {
           const rules = rulesFor(index)
-          const error = rules.find((rule) => !WARNING_CODES.has(rule.code))
-          const warning = rules.find((rule) => WARNING_CODES.has(rule.code))
+          const serverError = serverErrors?.get(index)
+          const show = serverError !== undefined || showError(index)
+          const error = show
+            ? rules.find((rule) => !WARNING_CODES.has(rule.code))
+            : undefined
+          const warning = show
+            ? rules.find((rule) => WARNING_CODES.has(rule.code))
+            : undefined
           const key = `${groupId}-${index}`
           return (
             <div key={key} className="flex items-start gap-2">
@@ -85,6 +102,13 @@ export function HostLines({
                 className="flex-1"
               >
                 <Input
+                  ref={
+                    lineInputsRef
+                      ? (element) => {
+                          lineInputsRef.current[index] = element
+                        }
+                      : undefined
+                  }
                   mono
                   value={entry}
                   placeholder={placeholder}
@@ -92,8 +116,10 @@ export function HostLines({
                   onChange={(event) => {
                     const next = [...entries]
                     next[index] = event.target.value
+                    onLineTouched?.(index)
                     onChange(next)
                   }}
+                  onBlur={() => onLineTouched?.(index)}
                 />
               </Field>
               <Button

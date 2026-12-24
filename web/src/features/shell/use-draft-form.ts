@@ -98,7 +98,8 @@ function createModel<T extends object>(args: {
   }
 }
 
-function useCurrentScope(): string {
+/** Идентификатор текущей библиотеки — область черновиков форм и баннеров правок */
+export function useDraftScope(): string {
   const libraries = useLibraries()
   const current = libraries.data?.find((library) => library.isCurrent)
   return current?.id ?? ''
@@ -109,7 +110,7 @@ export function useDraftForm<T extends object>(
 ): DraftForm<T> {
   const { formKey, draftKey, saved, initial, secrets } = options
   const ready = options.ready ?? true
-  const scope = useCurrentScope()
+  const scope = useDraftScope()
   const storageKey = `${formKey}:${draftKey}`
   const identity = `${scope}\u0000${formKey}\u0000${draftKey}\u0000${ready ? '1' : '0'}`
   const savedSignature = stableStringify(saved)
@@ -233,7 +234,7 @@ export function useDraftForm<T extends object>(
 
 /** Есть ли черновик формы с таким ключом (для баннера «Есть незаконченный …») */
 export function useDraftExists(formKey: string, draftKey = 'new'): boolean {
-  const scope = useCurrentScope()
+  const scope = useDraftScope()
   const keys = useDraftKeys(scope)
   return scope !== '' && keys.includes(`${formKey}:${draftKey}`)
 }

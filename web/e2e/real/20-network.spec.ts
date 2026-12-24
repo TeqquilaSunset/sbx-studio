@@ -11,6 +11,13 @@ import { markNoReload, noReloadKept, t, skipWithoutCore } from './helpers'
 // Режим-заглушка собирает весь каталог e2e: без ядра сценарий пропускается
 skipWithoutCore(test)
 
+// Возврат к списку — кнопка в полосе действий с доступным именем editor.backAria
+const backToGroups = /^(Назад к списку групп|Back to groups)$/
+
+function actionBar(page: import('@playwright/test').Page) {
+  return page.getByTestId('form-action-bar')
+}
+
 async function createGroup(
   page: import('@playwright/test').Page,
   id: string,
@@ -33,21 +40,27 @@ test('создание группы с ошибкой у поля, исправ�
   await createGroup(page, 'e2e-net-real', 'Сквозная группа (e2e)')
   await markNoReload(page)
 
+  // Пустая строка хоста ещё не тронута — ошибка не показывается
+  await expect(page.getByText(/Запись пустая|Entry is empty/)).toHaveCount(0)
+
   // Ошибка хоста со схемой видна у поля, сохранение заблокировано
   const host = page.getByLabel(t('hostLine'))
+  const save = actionBar(page).getByRole('button', {
+    name: t('save'),
+    exact: true,
+  })
   await host.fill('https://bad.example')
   await expect(page.getByText(t('hostSchemeError'))).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: t('save'), exact: true }),
-  ).toBeDisabled()
+  await expect(save).toBeDisabled()
 
   // Исправление: сохранение разблокируется и сохраняет
   await host.fill('e2e-real.example')
   await expect(page.getByText(t('hostSchemeError'))).toHaveCount(0)
-  await page.getByRole('button', { name: t('save'), exact: true }).click()
+  await expect(save).toBeEnabled()
+  await save.click()
 
   // Группа в списке
-  await page.getByRole('button', { name: t('backToList') }).click()
+  await page.getByRole('button', { name: backToGroups }).click()
   await expect(page.getByRole('cell', { name: /e2e-net-real/ })).toBeVisible()
   await expect(await noReloadKept(page)).toBe(true)
 })
@@ -58,8 +71,13 @@ test('неиспользуемая группа удаляется', async ({ pa
   await createGroup(page, 'e2e-del-real', 'Группа для удаления')
   const host = page.getByLabel(t('hostLine'))
   await host.fill('del-real.example')
-  await page.getByRole('button', { name: t('save'), exact: true }).click()
-  await page.getByRole('button', { name: t('backToList') }).click()
+  const save = actionBar(page).getByRole('button', {
+    name: t('save'),
+    exact: true,
+  })
+  await expect(save).toBeEnabled()
+  await save.click()
+  await page.getByRole('button', { name: backToGroups }).click()
   await page
     .getByRole('row', { name: /e2e-del-real/ })
     .getByRole('button', { name: t('open') })

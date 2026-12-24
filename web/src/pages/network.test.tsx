@@ -3,7 +3,7 @@
 // политики из GET /api/v1/network/policy; правила песочницы — только в её
 // карточке.
 
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,11 @@ import type {
   HealthCheck,
 } from '@/shared/api/domains/diagnostics'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
+import {
+  __resetDraftStorageForTests,
+  hasDraft,
+  writeDraft,
+} from '@/shared/lib/draft-store'
 
 function renderNetwork(path = '/network') {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -396,4 +401,80 @@ describe('NetworkPage — ограниченный режим (T-2.1.15)', () =>
       }
     },
   )
+})
+
+describe('NetworkPage — баннер незаконченной правки группы (T-3.12.18)', () => {
+  // Текущая библиотека заглушки (см. seedSettings в mock-api)
+  const SCOPE = 'lib-1a2b3c4d'
+  const DRAFT_TITLE = 'Есть незаконченная правка сетевой группы'
+
+  beforeEach(() => {
+    __resetDraftStorageForTests()
+    window.sessionStorage.clear()
+  })
+
+  afterEach(() => {
+    __resetDraftStorageForTests()
+    window.sessionStorage.clear()
+  })
+
+  it('без черновика баннера нет', async () => {
+    mockEmptyPage()
+    renderNetwork()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Сетевые группы' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Сетевых групп ещё нет')).toBeInTheDocument()
+    expect(screen.queryByText(DRAFT_TITLE)).not.toBeInTheDocument()
+  })
+
+  it('с черновиком показывает баннер, «Продолжить» открывает редактор с правкой', async () => {
+    const user = userEvent.setup()
+    mockEmptyPage()
+    writeDraft(SCOPE, 'network-group:opencode', { title: 'Черновая группа' })
+    renderNetwork()
+
+    expect(await screen.findByText(DRAFT_TITLE)).toBeInTheDocument()
+    expect(
+      screen.getByText('Введённое сохранено до конца сеанса вкладки.'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+
+    expect(await screen.findByText('groups/opencode.yaml')).toBeInTheDocument()
+    expect(await screen.findByLabelText(/Название/)).toHaveValue(
+      'Черновая группа',
+    )
+  })
+
+  it('«Продолжить» для черновика новой группы открывает создание группы', async () => {
+    const user = userEvent.setup()
+    mockEmptyPage()
+    writeDraft(SCOPE, 'network-group:new', { title: 'Новая черновая' })
+    renderNetwork()
+
+    expect(await screen.findByText(DRAFT_TITLE)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    expect(
+      await screen.findByRole('dialog', { name: 'Новая сетевая группа' }),
+    ).toBeInTheDocument()
+  })
+
+  it('«Отбросить» удаляет все черновики группы, чужие черновики остаются', async () => {
+    const user = userEvent.setup()
+    mockEmptyPage()
+    writeDraft(SCOPE, 'network-group:opencode', { title: 'Черновик 1' })
+    writeDraft(SCOPE, 'network-group:nuget', { title: 'Черновик 2' })
+    writeDraft(SCOPE, 'image-new:new', { title: 'Правка образа' })
+    renderNetwork()
+
+    expect(await screen.findByText(DRAFT_TITLE)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Отбросить' }))
+    await waitFor(() =>
+      expect(screen.queryByText(DRAFT_TITLE)).not.toBeInTheDocument(),
+    )
+    expect(hasDraft(SCOPE, 'network-group:opencode')).toBe(false)
+    expect(hasDraft(SCOPE, 'network-group:nuget')).toBe(false)
+    expect(hasDraft(SCOPE, 'image-new:new')).toBe(true)
+  })
 })
