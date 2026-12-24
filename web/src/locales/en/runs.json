@@ -120,7 +120,6 @@
     "notFound": "Profile not found",
     "notFoundHint": "Profile “{{id}}” was not found: it may have been deleted or the identifier is mistyped.",
     "toList": "Back to launches",
-    "fixBeforeSave": "Fix the errors: “Save” is unavailable until the fields pass validation.",
     "section": {
       "main": "General",
       "sandbox": "Sandbox",
@@ -251,14 +250,10 @@
       "openClientHint": "What to open once the server is ready.",
       "browser": "Browser",
       "none": "Do not open",
-      "unsupported": "{{client}} — will appear in the next version",
-      "disabledHint": "Other clients will appear in the next version.",
       "buildIfMissing": "Build image when the template is missing",
       "buildIfMissingHint": "If neither a template nor a tarball exists, the launch reports it and suggests building the image.",
       "workspaceLink": "Link the workspace folder",
       "workspaceLinkHint": "The /home/agent/ws link in the sandbox points to the primary project folder.",
-      "clientDesktop": "OpenCode Desktop — will appear in the next version",
-      "clientEmbedded": "Embedded tab — will appear in the next version",
       "terminal": "Terminal with agent",
       "terminalHint": "Once the server is ready, an external terminal window opens with the agent."
     },

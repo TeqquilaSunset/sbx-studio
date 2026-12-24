@@ -84,7 +84,7 @@ test('дублирование, экспорт в sbxenv.yaml, экспорт и
   await expect(page.getByRole('heading', { name: t.newTitle })).toBeVisible()
   await page.getByLabel(t.id, { exact: true }).fill('e2e-export')
   await page.getByLabel(t.title, { exact: true }).fill(t.profileTitle)
-  await page.getByLabel(t.image, { exact: true }).selectOption('demo-shell')
+  await page.getByLabel(new RegExp(`^${t.image}`)).selectOption('demo-shell')
   await page
     .getByLabel(t.primaryFolder, { exact: true })
     .fill('C:/work/e2e-export')

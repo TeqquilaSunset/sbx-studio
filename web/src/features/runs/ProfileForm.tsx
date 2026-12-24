@@ -92,6 +92,17 @@ type ErrorTarget =
     }
   | { key: string; inExtra: true; kind: 'serverPort' }
 
+const SUPPORTED_OPEN_CLIENTS: readonly OpenClient[] = [
+  'browser',
+  'terminal',
+  'none',
+]
+
+/** Клиент после запуска из поддерживаемых; убранные значения — «не открывать» */
+function supportedOpenClient(client: OpenClient): OpenClient {
+  return SUPPORTED_OPEN_CLIENTS.includes(client) ? client : 'none'
+}
+
 export interface ProfileFormProps {
   /** Идентификатор при правке; при создании не задан */
   profileId?: string
@@ -130,10 +141,11 @@ export function ProfileForm({
     ''
   const presetImage =
     initialImage !== undefined && initialImage !== '' ? initialImage : ''
-  const savedForm = useMemo(
-    () => (editing && initial ? profileToForm(initial) : null),
-    [editing, initial],
-  )
+  const savedForm = useMemo(() => {
+    if (!editing || !initial) return null
+    const saved = profileToForm(initial)
+    return { ...saved, openClient: supportedOpenClient(saved.openClient) }
+  }, [editing, initial])
   const draft = useDraftForm<ProfileFormState>({
     formKey: 'profile',
     draftKey: editing && initial ? initial.id : 'new',
@@ -235,10 +247,11 @@ export function ProfileForm({
 
   // «Дополнительно» раскрыто, если в нём что-то задано, кроме значений
   // по умолчанию; пользователь может свернуть его сам
+  const openClient = supportedOpenClient(form.openClient)
   const extraHasValues =
     form.envRows.length > 0 ||
     form.portRows.length > 0 ||
-    form.openClient !== 'browser' ||
+    openClient !== 'browser' ||
     !form.buildIfMissing ||
     !form.workspaceLink ||
     form.serverPort.trim() !== ''
@@ -502,8 +515,9 @@ export function ProfileForm({
     fields.markSubmitted()
     if (!canSubmit) return
     setSubmitError(null)
-    const values = parseProfileValues(form)
-    const request = buildProfileRequest(form, values)
+    const normalizedForm = { ...form, openClient }
+    const values = parseProfileValues(normalizedForm)
+    const request = buildProfileRequest(normalizedForm, values)
     setSubmitting(true)
     const action = editing
       ? updateProfile.mutateAsync({
@@ -513,7 +527,7 @@ export function ProfileForm({
       : createProfile.mutateAsync(request)
     void action
       .then(() => {
-        draft.markSaved(form)
+        draft.markSaved(normalizedForm)
         void navigate({ to: '/runs' })
       })
       .catch((error: unknown) => {
@@ -1453,14 +1467,14 @@ export function ProfileForm({
                 label={t('form.launch.openClientLabel')}
                 optional
                 hint={
-                  form.openClient === 'terminal'
+                  openClient === 'terminal'
                     ? t('form.launch.terminalHint')
                     : t('form.launch.openClientHint')
                 }
                 className="max-w-xl"
               >
                 <Select
-                  value={form.openClient}
+                  value={openClient}
                   disabled={submitting}
                   onChange={(event) =>
                     patch({ openClient: event.target.value as OpenClient })
@@ -1468,21 +1482,9 @@ export function ProfileForm({
                 >
                   <option value="browser">{t('form.launch.browser')}</option>
                   <option value="terminal">{t('form.launch.terminal')}</option>
-                  <option value="desktop_app" disabled>
-                    {t('form.launch.clientDesktop')}
-                  </option>
-                  <option value="desktopApp" disabled>
-                    {t('form.launch.clientDesktop')}
-                  </option>
-                  <option value="embedded" disabled>
-                    {t('form.launch.clientEmbedded')}
-                  </option>
                   <option value="none">{t('form.launch.none')}</option>
                 </Select>
               </Field>
-              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-                {t('form.launch.disabledHint')}
-              </p>
               <div className="flex flex-col gap-1">
                 <Checkbox
                   label={t('form.launch.buildIfMissing')}
