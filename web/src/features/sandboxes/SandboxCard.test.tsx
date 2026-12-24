@@ -30,7 +30,8 @@ import type {
   TemplateView,
 } from '@/shared/api/contracts'
 
-import { SandboxCard, folderEntries } from './SandboxCard'
+import { folderEntries } from './model'
+import { SandboxCard } from './SandboxCard'
 
 function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
   return {

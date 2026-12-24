@@ -30,7 +30,7 @@ import { StatusBadge } from '@/shared/ui/status-badge'
 import { Tabs } from '@/shared/ui/tabs'
 
 import { sandboxErrorBody } from './error-body'
-import { matchSandboxTemplate, memoryDisplay } from './model'
+import { folderEntries, matchSandboxTemplate, memoryDisplay } from './model'
 import { SandboxActions } from './SandboxActions'
 import { SandboxFilesTab } from './SandboxFilesTab'
 import { SandboxJournalTab } from './SandboxJournalTab'
@@ -83,40 +83,6 @@ function resourcesText(
   }
   if (memory != null && memory !== '') parts.push(memoryDisplay(memory, lang))
   return parts.length > 0 ? parts.join(' · ') : '—'
-}
-
-export interface FolderEntry {
-  host: string
-  targets: string[]
-  readOnly: boolean
-}
-
-// Рабочие папки, дополнительные папки и монтирования хоста одним списком:
-// один путь — одна запись, цели уникальны в порядке появления
-export function folderEntries(info: SandboxInfo): FolderEntry[] {
-  const entries: FolderEntry[] = []
-  const byHost = new Map<string, FolderEntry>()
-  const add = (host: string, target: string, readOnly: boolean) => {
-    if (host === '') return
-    let entry = byHost.get(host)
-    if (entry === undefined) {
-      entry = { host, targets: [], readOnly: false }
-      byHost.set(host, entry)
-      entries.push(entry)
-    }
-    if (target !== '' && !entry.targets.includes(target)) {
-      entry.targets.push(target)
-    }
-    if (readOnly) entry.readOnly = true
-  }
-  if (info.workspace !== '') add(info.workspace, '', false)
-  for (const mount of info.additionalWorkspaces) {
-    add(mount.dir, mount.target, mount.readOnly)
-  }
-  for (const mount of info.hostMounts) {
-    add(mount.hostPath, mount.containerTarget, mount.readOnly)
-  }
-  return entries
 }
 
 function overviewDate(stamp: string, lang: string): string {
