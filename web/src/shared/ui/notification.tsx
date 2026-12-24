@@ -1,15 +1,17 @@
-import { CircleAlert, CircleCheck, Info, X } from 'lucide-react'
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/shared/lib/cn'
 
 /*
-   Уведомление (T-1.7.2, 12.9): результат действия. Успех и нейтральное —
-   role=status, ошибка — role=alert. Ошибки, требующие решения, — карточкой
-   ошибки, не тостом (12.14).
+   Уведомление (T-1.7.2, 12.9): результат действия. Успех, нейтральное и
+   предупреждение — role=status, ошибка — role=alert. Ошибки, требующие
+   решения, — карточкой ошибки, не тостом (12.14). Предупреждение (T-3.12.20) —
+   выполнено частично или нужно вернуться: несохранённые изменения, итог
+   массового действия со сбоями.
 */
-export type NotificationTone = 'success' | 'error' | 'neutral'
+export type NotificationTone = 'success' | 'error' | 'neutral' | 'warning'
 
 const TONE_ICON: Record<
   NotificationTone,
@@ -18,6 +20,7 @@ const TONE_ICON: Record<
   success: CircleCheck,
   error: CircleAlert,
   neutral: Info,
+  warning: TriangleAlert,
 }
 
 export interface NotificationProps {
@@ -56,6 +59,7 @@ export function Notification({
           tone === 'success' && 'text-success',
           tone === 'error' && 'text-danger',
           tone === 'neutral' && 'text-fg-muted',
+          tone === 'warning' && 'text-warning',
         )}
       />
       <div className="min-w-0 flex-1">

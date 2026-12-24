@@ -714,7 +714,7 @@ export function SandboxesList() {
           ) : null}
           {bulkResult ? (
             <Notification
-              tone={bulkResult.failures.length === 0 ? 'success' : 'error'}
+              tone={bulkResult.failures.length === 0 ? 'success' : 'warning'}
               title={t('bulk.done', {
                 count: formatNumber(bulkResult.deleted, { lang: locale }),
               })}

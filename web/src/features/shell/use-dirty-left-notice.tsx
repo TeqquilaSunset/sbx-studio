@@ -37,8 +37,8 @@ export function DirtyLeftNotice() {
 
   return (
     <Notification
-      tone="neutral"
-      className="fixed right-4 bottom-4 z-30 max-w-md border-warning bg-warning-bg [&>svg]:text-warning"
+      tone="warning"
+      className="fixed right-4 bottom-4 z-30 max-w-md border-warning bg-warning-bg"
       title={t('dirtyNotice.title')}
       description={t('dirtyNotice.text')}
       action={
