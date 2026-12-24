@@ -1,12 +1,12 @@
 // Редактор провайдера (SC-17, FR-PRV-02, FR-GEN-08, T-2.7.12): все поля
 // документа 5.2.3 - основное, привязка ключа, сетевые группы и службы
 // хоста, сертификаты, модели с лимитами и перестановкой, модель по
-// умолчанию, параметры агента OpenCode. Подсказка у каждого поля; у полей,
-// попадающих в кит образа, указан уровень «образ → песочница → сеанс».
-// Ошибки сохранения - карточкой, предупреждения проверки библиотеки -
-// рядом с формой.
+// умолчанию, параметры агента OpenCode. Подсказка у каждого поля, правило
+// уровня — один раз над формой, раздел уровней свёрнут. Ошибки полей — после
+// ввода или попытки сохранить; действия — в закреплённой полосе. Ошибки
+// сохранения - карточкой, предупреждения проверки библиотеки - рядом с формой.
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -27,9 +27,11 @@ import { checkHostService } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { useDraftForm } from '@/features/shell/use-draft-form'
+import { useTouchedFields } from '@/shared/lib/use-touched-fields'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field } from '@/shared/ui/field'
+import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Input } from '@/shared/ui/input'
 import { Select } from '@/shared/ui/select'
 import { Switch } from '@/shared/ui/switch'
@@ -197,9 +199,11 @@ function ProviderForm({
   initialHash,
   initialWarnings = [],
 }: ProviderFormProps) {
-  const { t, i18n } = useTranslation(['providers', 'common'])
+  const { t, i18n } = useTranslation(['providers', 'common', 'ui'])
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const fields = useTouchedFields()
+  const fieldRefs = useRef(new Map<string, HTMLElement>())
 
   const draft = useDraftForm<ProviderFormState>({
     formKey: 'provider',
@@ -262,6 +266,36 @@ function ProviderForm({
   )
   const hostServicesInvalid = hostServiceRules.some((rule) => rule !== null)
 
+  const hostServiceError = (index: number): string | undefined => {
+    const rule = hostServiceRules[index] ?? null
+    const serverDetail = serverIssues.get(`network.hostServices.${index}`)
+    if (rule) return issueText(i18n, rule, ISSUE_NAMESPACES)
+    if (serverDetail) return issueText(i18n, serverDetail, ISSUE_NAMESPACES)
+    return undefined
+  }
+
+  const modelIdError = (
+    row: ProviderModelRow,
+    index: number,
+  ): string | undefined => {
+    const errors = modelErrors.get(row.key) ?? {}
+    if (errors.id === 'required') return t('editor.modelIdRequired')
+    if (errors.id === 'duplicate') {
+      return t('editor.modelIdDuplicate', { id: row.id.trim() })
+    }
+    return fieldError(`models.${index}.id`)
+  }
+
+  const modelContextError = (row: ProviderModelRow, index: number) =>
+    modelErrors.get(row.key)?.context
+      ? t('editor.modelContextInvalid')
+      : fieldError(`models.${index}.context`)
+
+  const modelOutputError = (row: ProviderModelRow, index: number) =>
+    modelErrors.get(row.key)?.output
+      ? t('editor.modelOutputInvalid')
+      : fieldError(`models.${index}.output`)
+
   const nameTrimmed = form.name.trim()
   const nameClientError = isNew
     ? nameTrimmed === ''
@@ -302,7 +336,46 @@ function ProviderForm({
     hostServicesInvalid ||
     modelErrors.size > 0 ||
     defaultModelClientError !== undefined
-  const canSubmit = !saving && !clientHasErrors
+
+  // Видимые ошибки в порядке полей формы: число для полосы действий и
+  // первое поле, куда ведёт переход по счётчику ошибок
+  const errorKeys: string[] = []
+  const collectError = (key: string, message: string | undefined) => {
+    if (message !== undefined && fields.showError(key)) errorKeys.push(key)
+  }
+  collectError('name', nameError)
+  collectError('title', titleError)
+  collectError('endpoint', endpointError)
+  collectError('auth.secret.host', fieldError('auth.secret.host'))
+  collectError('auth.secret.env', fieldError('auth.secret.env'))
+  collectError('auth.header', fieldError('auth.header'))
+  form.hostServices.forEach((_, index) => {
+    collectError(`network.hostServices.${index}`, hostServiceError(index))
+  })
+  form.models.forEach((row, index) => {
+    collectError(`models.${index}.id`, modelIdError(row, index))
+    collectError(`models.${index}.context`, modelContextError(row, index))
+    collectError(`models.${index}.output`, modelOutputError(row, index))
+  })
+  collectError('defaultModel', defaultModelError)
+  collectError('agent.opencode.name', fieldError('agent.opencode.name'))
+  collectError('agent.opencode.npm', fieldError('agent.opencode.npm'))
+  const errorCount = errorKeys.length
+
+  const registerField = (key: string, node: HTMLElement | null) => {
+    if (node === null) fieldRefs.current.delete(key)
+    else fieldRefs.current.set(key, node)
+  }
+
+  const focusFirstError = () => {
+    for (const key of errorKeys) {
+      const node = fieldRefs.current.get(key)
+      if (node) {
+        node.focus()
+        return
+      }
+    }
+  }
 
   const groupList = groupsQuery.data ?? []
   const groupIds = [
@@ -436,6 +509,7 @@ function ProviderForm({
 
   const submit = async () => {
     if (saving) return
+    fields.markSubmitted()
     if (clientHasErrors) return
     const finalName = isNew ? nameTrimmed : providerName
     draft.setSaving(true)
@@ -493,7 +567,7 @@ function ProviderForm({
   const pathName = isNew ? nameTrimmed || '<имя>' : providerName
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-h-full flex-col gap-4">
       <BackLink />
       <header className="flex flex-col gap-1">
         <h1 className="m-0 text-xl font-medium tracking-[-0.02em]">
@@ -540,7 +614,7 @@ function ProviderForm({
 
       <form
         id="provider-editor-form"
-        className="flex max-w-4xl flex-col gap-6"
+        className="flex max-w-4xl flex-1 flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
@@ -552,50 +626,74 @@ function ProviderForm({
           </h2>
           <Field
             label={t('editor.nameLabel')}
+            required={isNew}
             hint={t('editor.nameHint')}
-            error={nameError}
+            error={fields.showError('name') ? nameError : undefined}
             className="max-w-xl"
           >
             <Input
+              ref={(node) => registerField('name', node)}
               mono
               autoComplete="off"
               spellCheck={false}
               value={isNew ? form.name : providerName}
               disabled={!isNew || saving}
-              aria-invalid={nameError ? true : undefined}
-              onChange={(event) => patch({ name: event.target.value })}
+              aria-invalid={
+                fields.showError('name') && nameError ? true : undefined
+              }
+              onChange={(event) => {
+                fields.touch('name')
+                patch({ name: event.target.value })
+              }}
+              onBlur={() => fields.touch('name')}
             />
           </Field>
           <Field
             label={t('editor.titleLabel')}
+            required
             hint={t('editor.titleHint')}
-            error={titleError}
+            error={fields.showError('title') ? titleError : undefined}
             className="max-w-xl"
           >
             <Input
+              ref={(node) => registerField('title', node)}
               autoComplete="off"
               maxLength={120}
               value={form.title}
               disabled={saving}
-              aria-invalid={titleError ? true : undefined}
-              onChange={(event) => patch({ title: event.target.value })}
+              aria-invalid={
+                fields.showError('title') && titleError ? true : undefined
+              }
+              onChange={(event) => {
+                fields.touch('title')
+                patch({ title: event.target.value })
+              }}
+              onBlur={() => fields.touch('title')}
             />
           </Field>
           <Field
             label={t('editor.endpointLabel')}
+            required
             hint={t('editor.endpointHint')}
-            error={endpointError}
+            error={fields.showError('endpoint') ? endpointError : undefined}
             className="max-w-xl"
           >
             <Input
+              ref={(node) => registerField('endpoint', node)}
               mono
               autoComplete="off"
               spellCheck={false}
               placeholder="https://api.example.test/v1"
               value={form.endpoint}
               disabled={saving}
-              aria-invalid={endpointError ? true : undefined}
-              onChange={(event) => patch({ endpoint: event.target.value })}
+              aria-invalid={
+                fields.showError('endpoint') && endpointError ? true : undefined
+              }
+              onChange={(event) => {
+                fields.touch('endpoint')
+                patch({ endpoint: event.target.value })
+              }}
+              onBlur={() => fields.touch('endpoint')}
             />
           </Field>
           <div className="flex flex-col gap-1">
@@ -617,50 +715,80 @@ function ProviderForm({
           </h2>
           <Field
             label={t('editor.secretHostLabel')}
+            optional
             hint={t('editor.secretHostHint')}
-            error={fieldError('auth.secret.host')}
+            error={
+              fields.showError('auth.secret.host')
+                ? fieldError('auth.secret.host')
+                : undefined
+            }
             className="max-w-xl"
           >
             <Input
+              ref={(node) => registerField('auth.secret.host', node)}
               mono
               autoComplete="off"
               spellCheck={false}
               placeholder="api.example.test"
               value={form.secretHost}
               disabled={saving}
-              onChange={(event) => patch({ secretHost: event.target.value })}
+              onChange={(event) => {
+                fields.touch('auth.secret.host')
+                patch({ secretHost: event.target.value })
+              }}
+              onBlur={() => fields.touch('auth.secret.host')}
             />
           </Field>
           <Field
             label={t('editor.secretEnvLabel')}
+            optional
             hint={t('editor.secretEnvHint')}
-            error={fieldError('auth.secret.env')}
+            error={
+              fields.showError('auth.secret.env')
+                ? fieldError('auth.secret.env')
+                : undefined
+            }
             className="max-w-xl"
           >
             <Input
+              ref={(node) => registerField('auth.secret.env', node)}
               mono
               autoComplete="off"
               spellCheck={false}
               placeholder="API_KEY"
               value={form.secretEnv}
               disabled={saving}
-              onChange={(event) => patch({ secretEnv: event.target.value })}
+              onChange={(event) => {
+                fields.touch('auth.secret.env')
+                patch({ secretEnv: event.target.value })
+              }}
+              onBlur={() => fields.touch('auth.secret.env')}
             />
           </Field>
           <Field
             label={t('editor.headerLabel')}
+            optional
             hint={t('editor.headerHint')}
-            error={fieldError('auth.header')}
+            error={
+              fields.showError('auth.header')
+                ? fieldError('auth.header')
+                : undefined
+            }
             className="max-w-xl"
           >
             <Input
+              ref={(node) => registerField('auth.header', node)}
               mono
               autoComplete="off"
               spellCheck={false}
               placeholder="X-Api-Key"
               value={form.header}
               disabled={saving}
-              onChange={(event) => patch({ header: event.target.value })}
+              onChange={(event) => {
+                fields.touch('auth.header')
+                patch({ header: event.target.value })
+              }}
+              onBlur={() => fields.touch('auth.header')}
             />
           </Field>
           {isNew ? null : (
@@ -751,15 +879,10 @@ function ProviderForm({
             ) : (
               <div className="flex flex-col gap-2">
                 {form.hostServices.map((entry, index) => {
-                  const rule = hostServiceRules[index] ?? null
-                  const serverDetail = serverIssues.get(
-                    `network.hostServices.${index}`,
-                  )
-                  const error = rule
-                    ? issueText(i18n, rule, ISSUE_NAMESPACES)
-                    : serverDetail
-                      ? issueText(i18n, serverDetail, ISSUE_NAMESPACES)
-                      : undefined
+                  const fieldKey = `network.hostServices.${index}`
+                  const error = fields.showError(fieldKey)
+                    ? hostServiceError(index)
+                    : undefined
                   return (
                     <div
                       key={`host-service-${index}`}
@@ -767,6 +890,7 @@ function ProviderForm({
                     >
                       <div className="flex items-start gap-2">
                         <Input
+                          ref={(node) => registerField(fieldKey, node)}
                           mono
                           autoComplete="off"
                           spellCheck={false}
@@ -777,9 +901,11 @@ function ProviderForm({
                           aria-invalid={error ? true : undefined}
                           value={entry}
                           disabled={saving}
-                          onChange={(event) =>
+                          onChange={(event) => {
+                            fields.touch(fieldKey)
                             updateHostService(index, event.target.value)
-                          }
+                          }}
+                          onBlur={() => fields.touch(fieldKey)}
                         />
                         <Button
                           variant="ghost"
@@ -897,6 +1023,10 @@ function ProviderForm({
                   <TableRow>
                     <TableHead scope="col">
                       {t('editor.modelColumnId')}
+                      <span aria-hidden="true" className="text-danger">
+                        *
+                      </span>
+                      <span className="sr-only"> {t('ui:field.required')}</span>
                     </TableHead>
                     <TableHead scope="col">
                       {t('editor.modelColumnTitle')}
@@ -915,25 +1045,23 @@ function ProviderForm({
                 <TableBody>
                   {form.models.map((row, index) => {
                     const number = index + 1
-                    const errors = modelErrors.get(row.key) ?? {}
-                    const idError =
-                      errors.id === 'required'
-                        ? t('editor.modelIdRequired')
-                        : errors.id === 'duplicate'
-                          ? t('editor.modelIdDuplicate', {
-                              id: row.id.trim(),
-                            })
-                          : fieldError(`models.${index}.id`)
-                    const contextError = errors.context
-                      ? t('editor.modelContextInvalid')
-                      : fieldError(`models.${index}.context`)
-                    const outputError = errors.output
-                      ? t('editor.modelOutputInvalid')
-                      : fieldError(`models.${index}.output`)
+                    const idKey = `models.${index}.id`
+                    const contextKey = `models.${index}.context`
+                    const outputKey = `models.${index}.output`
+                    const idError = fields.showError(idKey)
+                      ? modelIdError(row, index)
+                      : undefined
+                    const contextError = fields.showError(contextKey)
+                      ? modelContextError(row, index)
+                      : undefined
+                    const outputError = fields.showError(outputKey)
+                      ? modelOutputError(row, index)
+                      : undefined
                     return (
                       <TableRow key={row.key}>
                         <TableCell>
                           <Input
+                            ref={(node) => registerField(idKey, node)}
                             mono
                             autoComplete="off"
                             spellCheck={false}
@@ -941,11 +1069,13 @@ function ProviderForm({
                             aria-invalid={idError ? true : undefined}
                             value={row.id}
                             disabled={saving}
-                            onChange={(event) =>
+                            onChange={(event) => {
+                              fields.touch(idKey)
                               updateModel(row.key, {
                                 id: event.target.value,
                               })
-                            }
+                            }}
+                            onBlur={() => fields.touch(idKey)}
                           />
                           {idError ? (
                             <p
@@ -973,6 +1103,7 @@ function ProviderForm({
                         </TableCell>
                         <TableCell>
                           <Input
+                            ref={(node) => registerField(contextKey, node)}
                             mono
                             inputMode="numeric"
                             autoComplete="off"
@@ -982,11 +1113,13 @@ function ProviderForm({
                             aria-invalid={contextError ? true : undefined}
                             value={row.context}
                             disabled={saving}
-                            onChange={(event) =>
+                            onChange={(event) => {
+                              fields.touch(contextKey)
                               updateModel(row.key, {
                                 context: event.target.value,
                               })
-                            }
+                            }}
+                            onBlur={() => fields.touch(contextKey)}
                           />
                           {contextError ? (
                             <p
@@ -999,6 +1132,7 @@ function ProviderForm({
                         </TableCell>
                         <TableCell>
                           <Input
+                            ref={(node) => registerField(outputKey, node)}
                             mono
                             inputMode="numeric"
                             autoComplete="off"
@@ -1008,11 +1142,13 @@ function ProviderForm({
                             aria-invalid={outputError ? true : undefined}
                             value={row.output}
                             disabled={saving}
-                            onChange={(event) =>
+                            onChange={(event) => {
+                              fields.touch(outputKey)
                               updateModel(row.key, {
                                 output: event.target.value,
                               })
-                            }
+                            }}
+                            onBlur={() => fields.touch(outputKey)}
                           />
                           {outputError ? (
                             <p
@@ -1095,14 +1231,22 @@ function ProviderForm({
           </div>
           <Field
             label={t('editor.defaultModelLabel')}
+            optional
             hint={t('editor.defaultModelHint')}
-            error={defaultModelError}
+            error={
+              fields.showError('defaultModel') ? defaultModelError : undefined
+            }
             className="max-w-xl"
           >
             <Select
+              ref={(node) => registerField('defaultModel', node)}
               value={form.defaultModel}
               disabled={saving || form.models.length === 0}
-              onChange={(event) => patch({ defaultModel: event.target.value })}
+              onChange={(event) => {
+                fields.touch('defaultModel')
+                patch({ defaultModel: event.target.value })
+              }}
+              onBlur={() => fields.touch('defaultModel')}
             >
               <option value="">{t('editor.defaultModelNone')}</option>
               {modelIds.map((id) => (
@@ -1126,31 +1270,51 @@ function ProviderForm({
           </h2>
           <Field
             label={t('editor.opencodeNameLabel')}
+            optional
             hint={t('editor.opencodeNameHint')}
-            error={fieldError('agent.opencode.name')}
+            error={
+              fields.showError('agent.opencode.name')
+                ? fieldError('agent.opencode.name')
+                : undefined
+            }
             className="max-w-xl"
           >
             <Input
+              ref={(node) => registerField('agent.opencode.name', node)}
               autoComplete="off"
               value={form.opencodeName}
               disabled={saving}
-              onChange={(event) => patch({ opencodeName: event.target.value })}
+              onChange={(event) => {
+                fields.touch('agent.opencode.name')
+                patch({ opencodeName: event.target.value })
+              }}
+              onBlur={() => fields.touch('agent.opencode.name')}
             />
           </Field>
           <Field
             label={t('editor.opencodeNpmLabel')}
+            optional
             hint={t('editor.opencodeNpmHint')}
-            error={fieldError('agent.opencode.npm')}
+            error={
+              fields.showError('agent.opencode.npm')
+                ? fieldError('agent.opencode.npm')
+                : undefined
+            }
             className="max-w-xl"
           >
             <Input
+              ref={(node) => registerField('agent.opencode.npm', node)}
               mono
               autoComplete="off"
               spellCheck={false}
               placeholder="@ai-sdk/openai-compatible"
               value={form.opencodeNpm}
               disabled={saving}
-              onChange={(event) => patch({ opencodeNpm: event.target.value })}
+              onChange={(event) => {
+                fields.touch('agent.opencode.npm')
+                patch({ opencodeNpm: event.target.value })
+              }}
+              onBlur={() => fields.touch('agent.opencode.npm')}
             />
           </Field>
         </section>
@@ -1195,25 +1359,17 @@ function ProviderForm({
           </p>
         ) : null}
 
-        {clientHasErrors && !saving ? (
-          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-            {t('editor.fixBeforeSave')}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={!canSubmit}
-            loading={saving}
-          >
-            {t('editor.save')}
-          </Button>
-          <Button asChild variant="secondary">
-            <Link to="/environment/providers">{t('editor.cancel')}</Link>
-          </Button>
-        </div>
+        <FormActionBar
+          onBack={() => void navigate({ to: '/environment/providers' })}
+          backAria={t('editor.backAria')}
+          submitLabel={t('editor.save')}
+          onSubmit={() => void submit()}
+          disabled={!draft.dirty}
+          loading={saving}
+          saved={savedMessage}
+          errorCount={errorCount}
+          onErrorClick={focusFirstError}
+        />
       </form>
 
       {/* Диалоги смонтированы только открытыми: прошлые итоги не остаются */}

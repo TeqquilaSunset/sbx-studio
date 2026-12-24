@@ -15,9 +15,10 @@ const TEXT = {
     title: 'Провайдеры',
     create: 'Создать провайдера',
     newTitle: 'Новый провайдер',
-    nameLabel: 'Имя провайдера',
-    fieldTitle: 'Название',
-    endpoint: 'Адрес',
+    // Обязательные поля: к подписи добавлено слово для диктора
+    nameLabel: /^Имя провайдера\s*\*?\s*(?:обязательно)?$/,
+    fieldTitle: /^Название\s*\*?\s*(?:обязательно)?$/,
+    endpoint: /^Адрес\s*\*?\s*(?:обязательно)?$/,
     addModel: 'Добавить модель',
     modelId: 'Идентификатор модели, строка 1',
     modelTitle: 'Название модели, строка 1',
@@ -28,7 +29,8 @@ const TEXT = {
     saved: 'Провайдер сохранён',
     edit: 'Изменить',
     editTitle: 'Провайдер: E2E Provider',
-    back: 'К списку',
+    back: 'Назад к провайдерам',
+    formRegion: 'Действия формы',
     local: 'на этой машине',
     keyAbsent: 'ключ не записан: DEMO_CLOUD_API_KEY',
     shellNote: /вкладки «Провайдер» и «Сервер» скрыты/,
@@ -55,9 +57,9 @@ const TEXT = {
     title: 'Providers',
     create: 'Create provider',
     newTitle: 'New provider',
-    nameLabel: 'Provider name',
-    fieldTitle: 'Title',
-    endpoint: 'Endpoint',
+    nameLabel: /^Provider name\s*\*?\s*(?:required)?$/,
+    fieldTitle: /^Title\s*\*?\s*(?:required)?$/,
+    endpoint: /^Endpoint\s*\*?\s*(?:required)?$/,
     addModel: 'Add model',
     modelId: 'Model id, row 1',
     modelTitle: 'Model title, row 1',
@@ -68,7 +70,8 @@ const TEXT = {
     saved: 'Provider saved',
     edit: 'Edit',
     editTitle: 'Provider: E2E Provider',
-    back: 'Back to list',
+    back: 'Back to providers',
+    formRegion: 'Form actions',
     local: 'on this machine',
     keyAbsent: 'key not saved: DEMO_CLOUD_API_KEY',
     shellNote: /Provider.*and.*Server.*tabs are hidden/,
@@ -118,10 +121,12 @@ test('провайдеры: список демо-библиотеки, созд
 
   await page.getByRole('link', { name: t.create }).click()
   await expect(page.getByRole('heading', { name: t.newTitle })).toBeVisible()
-  await page.getByLabel(t.nameLabel).fill('e2e-provider-real')
-  await page.getByLabel(t.fieldTitle, { exact: true }).fill('E2E Provider')
   await page
-    .getByLabel(t.endpoint, { exact: true })
+    .getByRole('textbox', { name: t.nameLabel })
+    .fill('e2e-provider-real')
+  await page.getByRole('textbox', { name: t.fieldTitle }).fill('E2E Provider')
+  await page
+    .getByRole('textbox', { name: t.endpoint })
     .fill('https://api.e2e.real/v1')
   await page.getByRole('button', { name: t.addModel }).click()
   await page.getByLabel(t.modelId).fill('e2e-model')
@@ -131,7 +136,10 @@ test('провайдеры: список демо-библиотеки, созд
   await page
     .getByLabel(t.defaultModel, { exact: true })
     .selectOption('e2e-model')
-  await page.getByRole('button', { name: t.save }).click()
+  await page
+    .getByRole('region', { name: t.formRegion })
+    .getByRole('button', { name: t.save })
+    .click()
 
   await expect(page).toHaveURL(/\/environment\/providers$/, {
     timeout: 10_000,
@@ -159,12 +167,15 @@ test('провайдеры: список демо-библиотеки, созд
   await expect(page).toHaveURL(/\/environment\/providers\/e2e-provider-real$/)
   await expect(page.getByRole('heading', { name: t.editTitle })).toBeVisible()
   await page
-    .getByLabel(t.fieldTitle, { exact: true })
+    .getByRole('textbox', { name: t.fieldTitle })
     .fill('E2E Provider Updated')
-  await page.getByRole('button', { name: t.save }).click()
+  await page
+    .getByRole('region', { name: t.formRegion })
+    .getByRole('button', { name: t.save })
+    .click()
   await expect(page.getByText(t.saved)).toBeVisible({ timeout: 10_000 })
 
-  await page.getByRole('link', { name: t.back }).click()
+  await page.getByRole('button', { name: t.back }).click()
   await expect(
     page.locator('[data-provider="e2e-provider-real"]'),
   ).toContainText('E2E Provider Updated')

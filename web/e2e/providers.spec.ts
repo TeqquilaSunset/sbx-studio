@@ -3,11 +3,20 @@
 // проверкой и проигрывает переключение провайдера песочницы шагами операции.
 // Тесты идут без настоящего ядра.
 
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 import { createSandboxViaProfile } from './sandbox-via-profile'
 
 test.use({ locale: 'ru-RU' })
+
+// Обязательные поля: к подписи добавлено слово для диктора, звёздочка скрыта
+const NAME_LABEL = /^Имя провайдера\s*\*?\s*(?:обязательно)?$/
+const TITLE_LABEL = /^Название\s*\*?\s*(?:обязательно)?$/
+const ENDPOINT_LABEL = /^Адрес\s*\*?\s*(?:обязательно)?$/
+
+function formActionBar(page: Page) {
+  return page.getByRole('region', { name: 'Действия формы' })
+}
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -59,11 +68,20 @@ test.describe('Провайдеры — заглушка', () => {
     await expect(
       page.getByRole('heading', { name: 'Новый провайдер' }),
     ).toBeVisible()
-    await expect(page.getByText(/Уровни применения: образ/)).toBeVisible()
-    await page.getByLabel('Имя провайдера').fill('e2e-provider')
-    await page.getByLabel('Название', { exact: true }).fill('E2E Провайдер')
+    await expect(
+      page.getByText(
+        'Поля провайдера относятся к образу: изменения действуют после сохранения и пересборки образа, в котором провайдер указан.',
+      ),
+    ).toBeVisible()
+    const levels = page.getByTestId('provider-levels')
+    await expect(levels.locator('summary')).toHaveText(
+      'Уровни применения: образ → песочница → сеанс',
+    )
+    await expect(levels).not.toHaveAttribute('open', '')
+    await page.getByRole('textbox', { name: NAME_LABEL }).fill('e2e-provider')
+    await page.getByRole('textbox', { name: TITLE_LABEL }).fill('E2E Провайдер')
     await page
-      .getByLabel('Адрес', { exact: true })
+      .getByRole('textbox', { name: ENDPOINT_LABEL })
       .fill('https://api.e2e.test/v1')
     await page.getByRole('checkbox', { name: /opencode/ }).check()
     await page.getByRole('button', { name: 'Добавить службу хоста' }).click()
@@ -79,7 +97,7 @@ test.describe('Провайдеры — заглушка', () => {
       .selectOption('e2e-model')
     await page.getByLabel('Название для агента').fill('E2E')
     await page.getByLabel('Пакет SDK (npm)').fill('@e2e/provider')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await formActionBar(page).getByRole('button', { name: 'Сохранить' }).click()
 
     await expect(page).toHaveURL(/\/environment\/providers$/, {
       timeout: 10_000,
@@ -98,12 +116,14 @@ test.describe('Провайдеры — заглушка', () => {
     await expect(
       page.getByRole('heading', { name: 'Провайдер: E2E Провайдер' }),
     ).toBeVisible()
-    await page.getByLabel('Название', { exact: true }).fill('E2E Провайдер 2')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await page
+      .getByRole('textbox', { name: TITLE_LABEL })
+      .fill('E2E Провайдер 2')
+    await formActionBar(page).getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.getByText('Провайдер сохранён')).toBeVisible({
       timeout: 10_000,
     })
-    await page.getByRole('link', { name: 'К списку' }).click()
+    await page.getByRole('button', { name: 'Назад к провайдерам' }).click()
     await expect(page).toHaveURL(/\/environment\/providers$/)
     await expect(page.locator('[data-provider="e2e-provider"]')).toContainText(
       'E2E Провайдер 2',
@@ -115,17 +135,17 @@ test.describe('Провайдеры — заглушка', () => {
   }) => {
     // Провайдер без ключа, чтобы переключение на него прошло успешно
     await page.goto('/environment/providers/new')
-    await page.getByLabel('Имя провайдера').fill('e2e-no-key')
-    await page.getByLabel('Название', { exact: true }).fill('E2E без ключа')
+    await page.getByRole('textbox', { name: NAME_LABEL }).fill('e2e-no-key')
+    await page.getByRole('textbox', { name: TITLE_LABEL }).fill('E2E без ключа')
     await page
-      .getByLabel('Адрес', { exact: true })
+      .getByRole('textbox', { name: ENDPOINT_LABEL })
       .fill('https://api.nokey.test/v1')
     await page.getByRole('button', { name: 'Добавить модель' }).click()
     await page.getByLabel('Идентификатор модели, строка 1').fill('no-key-model')
     await page
       .getByLabel('Модель по умолчанию', { exact: true })
       .selectOption('no-key-model')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await formActionBar(page).getByRole('button', { name: 'Сохранить' }).click()
     await expect(page.locator('[data-provider="e2e-no-key"]')).toBeVisible({
       timeout: 10_000,
     })
