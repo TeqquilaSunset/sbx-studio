@@ -103,7 +103,11 @@
   "network.rule_not_removed": "Правило {{ruleId}} всё ещё в списке после удаления",
   "network.rule_not_found": "Правило {{ruleId}} не найдено у песочницы {{sandbox}}",
   "groups": {
-    "title": "Сетевые группы"
+    "title": "Сетевые группы",
+    "draftTitle": "Есть незаконченная правка сетевой группы",
+    "draftText": "Введённое сохранено до конца сеанса вкладки.",
+    "draftContinue": "Продолжить",
+    "draftDiscard": "Отбросить"
   },
   "policy": {
     "label": "Глобальная политика",

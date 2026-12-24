@@ -172,6 +172,20 @@ describe('GroupEditor — ошибки строк хостов (T-3.12.35)', () 
     expect(newHost).toHaveAttribute('aria-invalid')
   })
 
+  it('переход к ошибке из полосы действий фокусирует первую ошибочную строку', async () => {
+    const user = userEvent.setup()
+    renderWithClient(<GroupEditor id="opencode" onBack={() => {}} />)
+    await screen.findByLabelText(/Название/)
+
+    await user.click(screen.getByRole('button', { name: 'Добавить хост' }))
+    const newHost = screen.getByLabelText('Хост, строка 4')
+    const bar = screen.getByTestId('form-action-bar')
+    await user.click(within(bar).getByRole('button', { name: 'Ошибка: 1' }))
+
+    expect(newHost).toHaveFocus()
+    expect(screen.getByText(/Запись пустая/)).toBeInTheDocument()
+  })
+
   it('после попытки сохранить с пустой строкой ошибки показаны у всех ошибочных строк', async () => {
     const user = userEvent.setup()
     renderWithClient(<GroupEditor id="opencode" onBack={() => {}} />)

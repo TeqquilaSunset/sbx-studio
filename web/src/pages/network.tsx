@@ -9,6 +9,7 @@ import { useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { Banner } from '@/shared/ui/banner'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
 import { Tabs } from '@/shared/ui/tabs'
@@ -24,9 +25,13 @@ import { useGlobalPolicy } from '@/features/network/use-network'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { LoadingState, Skeleton } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
+import { useDraftScope } from '@/features/shell/use-draft-form'
+import { removeDraft, useDraftKeys } from '@/shared/lib/draft-store'
 
 const TAB_IDS = ['groups', 'access', 'log'] as const
 type TabId = (typeof TAB_IDS)[number]
+
+const GROUP_DRAFT_PREFIX = 'network-group:'
 
 function validTab(value: unknown): TabId | null {
   return typeof value === 'string' &&
@@ -86,6 +91,10 @@ export function NetworkPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isNew, setIsNew] = useState(false)
   const [creating, setCreating] = useState(false)
+  const draftScope = useDraftScope()
+  const groupDraftKeys = useDraftKeys(draftScope).filter((key) =>
+    key.startsWith(GROUP_DRAFT_PREFIX),
+  )
 
   if (selectedId !== null) {
     return (
@@ -106,6 +115,23 @@ export function NetworkPage() {
     void navigate({ to: '/network', search: { tab: id }, replace: true })
   }
 
+  /** Продолжить незаконченную правку: первый черновик группы или новая группа */
+  const continueGroupDraft = () => {
+    const key = groupDraftKeys[0]
+    if (key === undefined) return
+    const draftKey = key.slice(GROUP_DRAFT_PREFIX.length)
+    if (draftKey === 'new') {
+      setCreating(true)
+      return
+    }
+    setIsNew(false)
+    setSelectedId(draftKey)
+  }
+
+  const discardGroupDrafts = () => {
+    for (const key of groupDraftKeys) removeDraft(draftScope, key)
+  }
+
   const groupsSection = (
     <section
       aria-labelledby="network-groups-heading"
@@ -122,6 +148,26 @@ export function NetworkPage() {
           {t('list.create')}
         </Button>
       </div>
+      {groupDraftKeys.length > 0 ? (
+        <Banner
+          title={t('groups.draftTitle')}
+          description={t('groups.draftText')}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" size="sm" onClick={continueGroupDraft}>
+                {t('groups.draftContinue')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={discardGroupDrafts}
+              >
+                {t('groups.draftDiscard')}
+              </Button>
+            </div>
+          }
+        />
+      ) : null}
       <GroupList
         onOpen={(id) => setSelectedId(id)}
         onCreate={() => setCreating(true)}

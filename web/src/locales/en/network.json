@@ -103,7 +103,11 @@
   "network.rule_not_removed": "Rule {{ruleId}} is still in the list after removal",
   "network.rule_not_found": "Rule {{ruleId}} was not found for sandbox {{sandbox}}",
   "groups": {
-    "title": "Network groups"
+    "title": "Network groups",
+    "draftTitle": "There is an unfinished network group edit",
+    "draftText": "What you entered is kept until the tab is closed.",
+    "draftContinue": "Continue",
+    "draftDiscard": "Discard"
   },
   "policy": {
     "label": "Global policy",
