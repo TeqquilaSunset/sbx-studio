@@ -1377,3 +1377,23 @@ MCP-сервер — источник инструментов по проток
 - `shared/ui/notification.tsx`: добавлен тон `warning` (`TriangleAlert`, `role="status"`) — также для итога массового действия со сбоями.
 
 Тесты: `features/shell/dirty-forms.test.ts`, `use-dirty-left-notice.test.tsx`, `SidebarNav.test.tsx`, `AppShell.test.tsx`, `use-draft-form.test.tsx`.
+
+## 10.78 Экранные формы на общих механизмах; редактор образа (T-3.12.18…21, T-3.12.33…35)
+
+Все пять экранных форм держат состояние в `useDraftForm` (10.68), показывают ошибки через `useTouchedFields` и заканчиваются `FormActionBar`:
+
+| Форма | Маршрут | Особенности |
+|---|---|---|
+| Мастер создания образа | `/images/new` (`pages/image-new.tsx`) | состояние — `ImageWizardState` (`defaultWizardState()` в `features/images/model.ts`); открыты «Общее» и «Агент», прочее — в `details` «Дополнительно»; «Создать и собрать» — переход на `/images?image=<id>&build=1`; баннер черновика в списке (`useDraftExists('image-new')`, `useDiscardDraft`) |
+| Редактор образа | `/images?image=<id>[&tab=<id>][&build=1]` | вкладка в адресе, исходник — вкладка `source`; `features/images/use-image-build.ts` — подача сборки и диалог предпроверки (`useImageBuild`), им пользуются полоса действий и вкладка «Проверок»; `touchedTabs` — вкладки с правками (точка через `TabItem.dirty`); меню «Ещё» вместо кнопок шапки |
+| Профиль запуска | `/runs/new`, `/runs/$id` | «Название» первым, идентификатор — `uniqueSlug(slugFromTitle(title))` (`shared/lib/slug.ts`) до ручной правки (`idTouched`); `ready` — каталог библиотеки и образов прочитан; редко нужные разделы — в `details` «Дополнительно» |
+| Провайдер | `/environment/providers/new`, `/environment/providers/$name` | правило уровня — одно предложение над формой; «Уровни применения» — в свёрнутом `details` |
+| Сетевая группа | состояние страницы «Сеть» | `HostLines` получил пропы `showError(index)`, `onLineTouched`, `lineInputsRef`; баннер черновика на вкладке «Группы» (`useDraftKeys` по приставке `network-group:`) |
+
+Слуг идентификатора — одна реализация для хранилищ, профилей (`features/stores/model.ts` реэкспортирует её).
+
+## 10.79 Список «Образов»; массовое удаление шаблонов и таров (T-3.12.14, T-3.12.21, T-3.12.37)
+
+- `features/images/image-list-state.ts`: `imageListState(info, state)` — «Не собран» (`built === false`), «Изменён» (`outdated`), «Ошибка smoke» (есть проваленные проверки), «Готов», «Неизвестно». Список: колонки, фильтры (состояние — `useState`), «Собрать» в строке ведёт на `/images?image=<id>&build=1`, ссылки «Шаблон и тар» — с `tab=templateTar`. `features/distribution/BuildsSection.tsx`: ссылка на образ — только если образ есть в библиотеке.
+- `features/distribution/TemplatesSection.tsx`: `useRowSelection` по ссылкам шаблонов (`isDisabled` — есть песочницы), `SelectionBar` «Удалить выбранные» → существующее подтверждение и последовательное удаление с итогом; «Отметить неиспользуемые» вместо диалога-списка. `OrphanTarsSection.tsx`: таблица с выбором, копированием, публикацией и удалением (`api.removeTars`). `features/images/LifecycleTab.tsx`: «Удалить» у тара образа.
+- Ядро: `DistributionService.remove_tars` и `POST /tars/remove` (10.40, D-52): результат по каждому имени, `is_busy` — по активным операциям `image.export`, `dist.copy`, `dist.publish`, `dist.push` (`api/distribution.py`, `_tar_is_busy`), демо-режим — `409 system.demo`.
