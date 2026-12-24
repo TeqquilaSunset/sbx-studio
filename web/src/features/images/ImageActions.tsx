@@ -239,8 +239,8 @@ export function RenameImageDialog({
           />
         ) : null}
         <Field
-          label={t('actions.idLabel')}
-          hint={t('actions.idHint')}
+          label={t('dialog.rename.fieldLabel')}
+          hint={t('dialog.rename.fieldHint')}
           error={idError ?? undefined}
         >
           <Input

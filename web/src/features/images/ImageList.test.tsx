@@ -1,8 +1,9 @@
-// Тесты списка образов (T-2.2.2, FR-IMG-01, FR-GEN-07): колонки, поиск,
-// фильтры, пустое состояние, переход к редактору и «неизвестно» в колонках
-// состояния при недоступном окружении.
+// Тесты списка образов (T-2.2.2, T-3.12.21/37/15/22, FR-IMG-01,
+// FR-GEN-07): колонки и состояние строки, ссылки «Шаблон и тар» и «Собрать»,
+// меню «Ещё», поиск, фильтры, пустое состояние, переход к редактору и
+// «неизвестно» в колонках состояния при недоступном окружении.
 
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -17,11 +18,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
-import { api } from '@/shared/api'
+import { ApiError, api } from '@/shared/api'
 import type {
   BuildReport,
   DocumentEnvelope,
   DocumentSummary,
+  ImageState,
   PublicationView,
   SystemStatus,
   TarView,
@@ -117,6 +119,20 @@ function report(
   }
 }
 
+function imageState(id: string, patch: Partial<ImageState> = {}): ImageState {
+  return {
+    id,
+    version: '1.0.0',
+    built: true,
+    outdated: false,
+    changedInputs: [],
+    lastBuiltAt: '2026-12-16T08:15:00.000Z',
+    report: null,
+    references: { profiles: [], sandboxes: [], tars: [], templates: [] },
+    ...patch,
+  }
+}
+
 function mockRows() {
   vi.spyOn(api, 'listImages').mockResolvedValue([
     summary('dotnet10', '.NET 10'),
@@ -140,10 +156,24 @@ function mockRows() {
   vi.spyOn(api, 'listTars').mockResolvedValue([TAR_DOTNET])
   vi.spyOn(api, 'publications').mockResolvedValue([])
   vi.spyOn(api, 'imageReport').mockImplementation(async (id) => {
-    if (id === 'dotnet10') return report(8, 1)
-    if (id === 'opencode') return report(3, 0)
+    if (id === 'dotnet10') return report(8, 0)
+    if (id === 'opencode') {
+      throw new ApiError(404, {
+        code: 'render.not_found',
+        params: {},
+        technical: 'no report',
+        details: [],
+        hints: [],
+        output: '',
+      })
+    }
     return report(1, 2)
   })
+  vi.spyOn(api, 'listImageStates').mockResolvedValue([
+    imageState('dotnet10'),
+    imageState('opencode', { built: false, lastBuiltAt: null }),
+    imageState('legacy'),
+  ])
 }
 
 function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
@@ -229,12 +259,34 @@ function renderList(
     path: '/distribution/tars',
     component: () => null,
   })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; build?: string; tab?: string } => {
+      const result: { image?: string; build?: string; tab?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (typeof search.build === 'string' && search.build !== '') {
+        result.build = search.build
+      } else if (typeof search.build === 'number') {
+        result.build = String(search.build)
+      }
+      if (typeof search.tab === 'string' && search.tab !== '') {
+        result.tab = search.tab
+      }
+      return result
+    },
+    component: () => null,
+  })
   const router = createRouter({
-    routeTree: rootRoute.addChildren([distributionRoute]),
+    routeTree: rootRoute.addChildren([distributionRoute, imagesRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   render(<RouterProvider router={router} />)
-  return { client, onOpen, onCreate }
+  return { client, onOpen, onCreate, router }
 }
 
 function row(id: string): HTMLElement {
@@ -248,49 +300,72 @@ afterEach(async () => {
   await i18n.changeLanguage('ru')
 })
 
-describe('ImageList — колонки и данные строк (T-2.2.2)', () => {
-  it('показывает шаблон, тар, последние проверки, валидность и песочницы', async () => {
+describe('ImageList — колонки и данные строк (T-2.2.2, T-3.12.21/37/15)', () => {
+  it('показывает образ, шаблон, тар, хранилища и состояние с итогами проверок', async () => {
     mockRows()
     renderList()
 
     expect(await screen.findByText('.NET 10 SDK')).toBeInTheDocument()
     for (const column of [
       'Образ',
-      'Версия',
-      'Агент',
-      'Инструменты',
-      'Шаблон',
+      'Шаблон sbx',
       'Тар',
-      'Последние проверки',
-      'Валидность',
-      'Песочницы',
+      'В хранилищах',
+      'Состояние',
+      'Действия',
     ]) {
       expect(
         screen.getByRole('columnheader', { name: column }),
       ).toBeInTheDocument()
     }
+    for (const removed of [
+      'Версия',
+      'Агент',
+      'Инструменты',
+      'Последние проверки',
+      'Валидность',
+      'Песочницы',
+    ]) {
+      expect(
+        screen.queryByRole('columnheader', { name: removed }),
+      ).not.toBeInTheDocument()
+    }
 
     const dotnet = row('dotnet10')
-    expect(
-      within(dotnet).getByText('docker.io/library/dotnet10:1.0.0'),
-    ).toBeInTheDocument()
-    expect(within(dotnet).getByText('dotnet10-1.0.0.tar')).toBeInTheDocument()
-    expect(
-      within(dotnet).getByText('пройдено 8, провалено 1'),
-    ).toBeInTheDocument()
-    expect(within(dotnet).getByText('не проверялся')).toBeInTheDocument()
-    expect(within(dotnet).getByText('2')).toBeInTheDocument()
-    expect(within(dotnet).getByText(/dotnet, python, node/)).toBeInTheDocument()
-    expect(
-      within(dotnet).getByRole('link', { name: 'Раздача' }),
-    ).toHaveAttribute('href', '/distribution/tars')
+    expect(within(dotnet).getByText('.NET 10 SDK')).toHaveAttribute(
+      'title',
+      '.NET 10 SDK',
+    )
+    expect(within(dotnet).getByText('dotnet10:1.0.0')).toBeInTheDocument()
+    expect(within(dotnet).getByText('shell')).toBeInTheDocument()
+    expect(within(dotnet).getByText('Инструментов: 3')).toBeInTheDocument()
+    expect(within(dotnet).getAllByText('есть')).toHaveLength(2)
+    const links = within(dotnet).getAllByRole('link', {
+      name: 'Шаблон и тар',
+    })
+    expect(links).toHaveLength(2)
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        'href',
+        '/images?image=dotnet10&tab=templateTar',
+      )
+    }
+    expect(within(dotnet).getByText('—')).toBeInTheDocument()
+    expect(within(dotnet).getByText('Готов')).toBeInTheDocument()
+    expect(within(dotnet).getByText('Проверки: 8 из 8')).toBeInTheDocument()
+    expect(within(dotnet).getByText('Песочницы: 2')).toBeInTheDocument()
 
     const opencode = row('opencode')
     expect(within(opencode).getAllByText('нет')).toHaveLength(2)
-    expect(
-      within(opencode).getByText('пройдено 3, провалено 0'),
-    ).toBeInTheDocument()
-    expect(within(opencode).getByText('0')).toBeInTheDocument()
+    expect(within(opencode).getByText('Не собран')).toBeInTheDocument()
+    expect(within(opencode).getByText('не проверялись')).toBeInTheDocument()
+    expect(within(opencode).getByText('Песочниц: 0')).toBeInTheDocument()
+
+    const legacy = row('legacy')
+    expect(within(legacy).getByText('Ошибка smoke')).toBeInTheDocument()
+    expect(within(legacy).getByText('Проверки: 1 из 3')).toBeInTheDocument()
+    expect(within(legacy).getByText('Старый образ')).toBeInTheDocument()
+    expect(within(legacy).getByText('Инструментов: 1')).toBeInTheDocument()
   })
 
   it('не путает свой список с DocumentSummary[] под ключом [library, images, list]', async () => {
@@ -306,46 +381,32 @@ describe('ImageList — колонки и данные строк (T-2.2.2)', ()
 
     expect(await screen.findByText('.NET 10 SDK')).toBeInTheDocument()
     expect(
-      within(row('dotnet10')).getByText(/dotnet, python, node/),
+      within(row('dotnet10')).getByText('Инструментов: 3'),
     ).toBeInTheDocument()
     expect(client.getQueryData(['library', 'images', 'list'])).toBe(cached)
     expect(client.getQueryData(imageListInfoKey)).toHaveLength(3)
   })
 
-  it('валидность: без результата проверки этого сеанса — «не проверялся»', async () => {
+  it('без данных о состоянии образы показывают «Неизвестно»', async () => {
     mockRows()
+    vi.spyOn(api, 'listImageStates').mockRejectedValue(new Error('нет связи'))
     renderList()
     await screen.findByText('.NET 10 SDK')
-    expect(
-      within(row('dotnet10')).getByText('не проверялся'),
-    ).toBeInTheDocument()
-    expect(within(row('legacy')).getByText('не проверялся')).toBeInTheDocument()
+    expect(within(row('dotnet10')).getByText('Неизвестно')).toBeInTheDocument()
+    expect(within(row('legacy')).getByText('Неизвестно')).toBeInTheDocument()
   })
 
-  it('валидность берётся из кеша проверки этого сеанса', async () => {
+  it('состояние строки берётся из списка состояний образа', async () => {
     mockRows()
-    const okClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-    okClient.setQueryData(['library', 'images', 'dotnet10', 'validate'], {
-      ok: true,
-      issues: [],
-    })
-    renderList({ client: okClient })
-    expect(await screen.findByText('.NET 10 SDK')).toBeInTheDocument()
-    expect(within(row('dotnet10')).getByText('проверен')).toBeInTheDocument()
-
-    cleanup()
-    const failedClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-    failedClient.setQueryData(['library', 'images', 'legacy', 'validate'], {
-      ok: false,
-      issues: [],
-    })
-    renderList({ client: failedClient })
-    expect(await screen.findByText('.NET 10 SDK')).toBeInTheDocument()
-    expect(within(row('legacy')).getByText('есть ошибки')).toBeInTheDocument()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      imageState('dotnet10', { built: true, outdated: false }),
+      imageState('legacy', { built: false, outdated: false }),
+    ])
+    renderList()
+    await screen.findByText('.NET 10 SDK')
+    expect(within(row('dotnet10')).getByText('Готов')).toBeInTheDocument()
+    expect(within(row('legacy')).getByText('Не собран')).toBeInTheDocument()
+    expect(within(row('opencode')).getByText('Неизвестно')).toBeInTheDocument()
   })
 
   it('строка открывает редактор', async () => {
@@ -390,29 +451,95 @@ describe('ImageList — поиск, фильтры, пустое состоян�
     expect(screen.queryByText('.NET 10 SDK')).not.toBeInTheDocument()
   })
 
-  it('фильтры «есть шаблон», «нет шаблона» и «провалены проверки»', async () => {
+  it('фильтры по состоянию, локальным ресурсам и хранилищам', async () => {
     const user = userEvent.setup()
     mockRows()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      imageState('dotnet10'),
+      imageState('opencode', { built: false, lastBuiltAt: null }),
+      imageState('legacy', { outdated: true, changedInputs: ['image'] }),
+    ])
+    const publications: PublicationView[] = [
+      {
+        store: 'corp-nexus',
+        storeTitle: 'Корпоративный Nexus',
+        image: 'dotnet10',
+        version: '1.0.0',
+        title: '.NET 10 SDK',
+        reference: 'nexus.corp.local:8443/sbx/dotnet10:1.0.0',
+        digest: null,
+        size: null,
+        publishedAt: '2026-12-13T08:07:42.000Z',
+        stale: false,
+      },
+      {
+        store: 'backup-tars',
+        storeTitle: 'Резервные тары',
+        image: 'opencode',
+        version: '0.1.0',
+        title: 'OpenCode',
+        reference: 'https://nexus.corp.local/sbx-images/sbx/opencode/0.1.0.tar',
+        digest: null,
+        size: null,
+        publishedAt: '2026-12-11T09:58:04.000Z',
+        stale: true,
+      },
+    ]
+    vi.spyOn(api, 'publications').mockResolvedValue(publications)
     renderList()
     await screen.findByText('.NET 10 SDK')
 
-    await user.click(screen.getByRole('radio', { name: 'Есть шаблон' }))
+    const filterButton = (name: string) => screen.getByRole('button', { name })
+
+    await user.click(filterButton('Не собраны'))
+    expect(filterButton('Не собраны')).toHaveAttribute('aria-pressed', 'true')
+    expect(row('opencode')).toBeInTheDocument()
+    expect(screen.queryByText('.NET 10 SDK')).not.toBeInTheDocument()
+    expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
+
+    await user.click(filterButton('Изменены'))
+    expect(row('legacy')).toBeInTheDocument()
+    expect(screen.queryByText('.NET 10 SDK')).not.toBeInTheDocument()
+    expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
+
+    await user.click(filterButton('Готовы'))
     expect(row('dotnet10')).toBeInTheDocument()
     expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
     expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('radio', { name: 'Нет шаблона' }))
-    expect(screen.queryByText('.NET 10 SDK')).not.toBeInTheDocument()
-    expect(row('opencode')).toBeInTheDocument()
-    expect(row('legacy')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('radio', { name: 'Все' }))
-    await user.click(
-      screen.getByRole('checkbox', { name: 'Провалены проверки' }),
-    )
+    await user.click(filterButton('Локальные'))
     expect(row('dotnet10')).toBeInTheDocument()
     expect(screen.queryByText('OpenCode')).not.toBeInTheDocument()
+    expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
+
+    await user.click(filterButton('В хранилище'))
+    expect(row('dotnet10')).toBeInTheDocument()
+    expect(row('opencode')).toBeInTheDocument()
+    expect(screen.queryByText('Старый образ')).not.toBeInTheDocument()
+
+    await user.click(filterButton('Все'))
+    expect(row('dotnet10')).toBeInTheDocument()
+    expect(row('opencode')).toBeInTheDocument()
     expect(row('legacy')).toBeInTheDocument()
+  })
+
+  it('при ошибке списка состояний фильтры состояния недоступны', async () => {
+    mockRows()
+    vi.spyOn(api, 'listImageStates').mockRejectedValue(new Error('нет связи'))
+    renderList()
+    await screen.findByText('.NET 10 SDK')
+
+    for (const name of ['Не собраны', 'Изменены', 'Готовы']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute(
+        'title',
+        'Состояние образов недоступно: список состояний не прочитан',
+      )
+    }
+    for (const name of ['Все', 'Локальные', 'В хранилище']) {
+      expect(screen.getByRole('button', { name })).toBeEnabled()
+    }
   })
 
   it('пустое состояние после поиска: подсказка и сброс фильтров', async () => {
@@ -421,10 +548,15 @@ describe('ImageList — поиск, фильтры, пустое состоян�
     renderList()
     await screen.findByText('.NET 10 SDK')
 
-    await user.type(screen.getByLabelText('Поиск по образам'), 'no-such')
+    await user.click(screen.getByRole('button', { name: 'Не собраны' }))
+    await user.type(screen.getByLabelText('Поиск по образам'), 'dotnet')
     expect(screen.getByText('Ничего не найдено')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Сбросить фильтры' }))
     expect(await screen.findByText('.NET 10 SDK')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Все' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
   })
 
   it('пустой список: объяснение и кнопка «Создать образ»', async () => {
@@ -460,11 +592,9 @@ describe('ImageList — недоступное окружение', () => {
       within(row('dotnet10')).getByTitle(/Песочницы неизвестны/),
     ).toHaveTextContent('неизвестно')
     // Тар и проверки читаются из библиотеки и остаются на экране
+    expect(within(row('dotnet10')).getByText('есть')).toBeInTheDocument()
     expect(
-      within(row('dotnet10')).getByText('dotnet10-1.0.0.tar'),
-    ).toBeInTheDocument()
-    expect(
-      within(row('dotnet10')).getByText('пройдено 8, провалено 1'),
+      within(row('dotnet10')).getByText('Проверки: 8 из 8'),
     ).toBeInTheDocument()
   })
 
@@ -484,45 +614,94 @@ describe('ImageList — недоступное окружение', () => {
   })
 })
 
-describe('ImageList — состояние образа и действия (T-3.9.5, T-3.9.2…4)', () => {
-  it('показывает значок «Изменён после сборки» с подсказкой changedInputs', async () => {
+describe('ImageList — состояние образа, ссылки и действия (T-3.12.21/37/22, T-3.9.5, T-3.9.2…4)', () => {
+  it('показывает значок «Изменён» с подсказкой changedInputs', async () => {
     mockRows()
     vi.spyOn(api, 'listImageStates').mockResolvedValue([
-      {
-        id: 'dotnet10',
-        version: '1.0.0',
-        built: true,
+      imageState('dotnet10', {
         outdated: true,
         changedInputs: ['image', 'group:nuget'],
-        lastBuiltAt: '2026-12-16T08:15:00.000Z',
-        report: null,
-        references: { profiles: [], sandboxes: [], tars: [], templates: [] },
-      },
+      }),
+      imageState('opencode', { built: false }),
+      imageState('legacy'),
     ])
     renderList()
 
     await screen.findByText('.NET 10 SDK')
-    const badge = within(row('dotnet10')).getByText('Изменён после сборки')
+    const badge = within(row('dotnet10')).getByText('Изменён')
     expect(badge).toBeInTheDocument()
     expect(badge.closest('[title]')).toHaveAttribute(
       'title',
       'Состав отличается от собранного: image, group:nuget',
     )
     expect(
-      within(row('opencode')).queryByText('Изменён после сборки'),
+      within(row('opencode')).queryByText('Изменён'),
     ).not.toBeInTheDocument()
   })
 
-  it('кнопки строки открывают диалоги дублирования и удаления', async () => {
+  it('«Собрать» есть у несобранного и изменённого образа и ведёт на предпроверку', async () => {
     const user = userEvent.setup()
     mockRows()
-    vi.spyOn(api, 'listImageStates').mockResolvedValue([])
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      imageState('dotnet10'),
+      imageState('opencode', { built: false }),
+      imageState('legacy', { outdated: true, changedInputs: ['image'] }),
+    ])
+    const { router } = renderList()
+
+    await screen.findByText('.NET 10 SDK')
+    expect(
+      within(row('dotnet10')).queryByRole('link', { name: 'Собрать' }),
+    ).not.toBeInTheDocument()
+    const opencodeBuild = within(row('opencode')).getByRole('link', {
+      name: 'Собрать',
+    })
+    expect(opencodeBuild.getAttribute('href')).toMatch(
+      /^\/images\?image=opencode&build=/,
+    )
+    const legacyBuild = within(row('legacy')).getByRole('link', {
+      name: 'Собрать',
+    })
+    expect(legacyBuild.getAttribute('href')).toMatch(
+      /^\/images\?image=legacy&build=/,
+    )
+
+    await user.click(opencodeBuild)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/images')
+      expect(router.state.location.search).toMatchObject({
+        image: 'opencode',
+        build: '1',
+      })
+    })
+  })
+
+  it('меню «Ещё» открывает диалоги дублирования, переименования и удаления', async () => {
+    const user = userEvent.setup()
+    mockRows()
     renderList()
     await screen.findByText('.NET 10 SDK')
 
-    await user.click(
-      within(row('dotnet10')).getByRole('button', { name: 'Дублировать' }),
-    )
+    const more = within(row('dotnet10')).getByRole('button', {
+      name: 'Ещё: Действия с образом «.NET 10 SDK»',
+    })
+    await user.click(more)
+    expect(
+      await screen.findByRole('menu', {
+        name: 'Действия с образом «.NET 10 SDK»',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('menuitem', { name: 'Дублировать…' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('menuitem', { name: 'Переименовать…' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('menuitem', { name: 'Удалить…' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('menuitem', { name: 'Дублировать…' }))
     expect(
       await screen.findByRole('dialog', {
         name: 'Дублировать образ dotnet10?',
@@ -530,15 +709,28 @@ describe('ImageList — состояние образа и действия (T-3
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Отменить' }))
 
+    await user.click(more)
     await user.click(
-      within(row('dotnet10')).getByRole('button', { name: 'Удалить' }),
+      await screen.findByRole('menuitem', { name: 'Переименовать…' }),
     )
+    const renameDialog = await screen.findByRole('dialog', {
+      name: 'Переименовать образ dotnet10?',
+    })
+    expect(
+      within(renameDialog).getByLabelText('Новое имя файла'),
+    ).toBeInTheDocument()
+    await user.click(
+      within(renameDialog).getByRole('button', { name: 'Отменить' }),
+    )
+
+    await user.click(more)
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить…' }))
     expect(
       await screen.findByRole('dialog', { name: 'Удалить образ dotnet10?' }),
     ).toBeInTheDocument()
   })
 
-  it('показывает отметку публикации и устаревшей публикации', async () => {
+  it('показывает хранилища публикаций и пометку устаревшей публикации', async () => {
     mockRows()
     const publications: PublicationView[] = [
       {
@@ -570,20 +762,48 @@ describe('ImageList — состояние образа и действия (T-3
     renderList()
 
     await screen.findByText('.NET 10 SDK')
-    const published = within(row('dotnet10')).getByText('Опубликован')
+    const published = within(row('dotnet10')).getByText('Корпоративный Nexus')
     expect(published).toBeInTheDocument()
     expect(published.closest('[title]')).toHaveAttribute(
       'title',
       'Опубликован в хранилищах: Корпоративный Nexus',
     )
+    expect(
+      within(row('dotnet10')).queryByText('Публикация устарела'),
+    ).not.toBeInTheDocument()
+
+    expect(
+      within(row('opencode')).getByText('Резервные тары'),
+    ).toBeInTheDocument()
     const stale = within(row('opencode')).getByText('Публикация устарела')
     expect(stale).toBeInTheDocument()
     expect(stale.closest('[title]')).toHaveAttribute(
       'title',
       'Опубликованная версия устарела после изменения образа (Резервные тары)',
     )
-    expect(
-      within(row('legacy')).queryByText('Опубликован'),
-    ).not.toBeInTheDocument()
+    expect(within(row('legacy')).getByText('—')).toBeInTheDocument()
+  })
+
+  it('колонка действий закреплена справа', async () => {
+    mockRows()
+    renderList()
+    await screen.findByText('.NET 10 SDK')
+
+    expect(row('dotnet10')).toHaveClass('group')
+    const more = within(row('dotnet10')).getByRole('button', { name: /^Ещё/ })
+    const cell = more.closest('td')
+    expect(cell).toHaveClass(
+      'sticky',
+      'right-0',
+      'z-10',
+      'bg-surface',
+      'group-hover:bg-surface-2',
+    )
+    expect(screen.getByRole('columnheader', { name: 'Действия' })).toHaveClass(
+      'sticky',
+      'right-0',
+      'z-10',
+      'bg-surface',
+    )
   })
 })

@@ -7,26 +7,26 @@
     "emptyHint": "Создайте первый образ: агент, инструменты и сетевые группы",
     "create": "Создать образ",
     "columnName": "Образ",
-    "columnVersion": "Версия",
-    "columnAgent": "Агент",
-    "columnTools": "Инструменты",
-    "columnTemplate": "Шаблон",
+    "columnTemplate": "Шаблон sbx",
     "columnTar": "Тар",
-    "columnChecks": "Последние проверки",
-    "columnValidity": "Валидность",
-    "columnSandboxes": "Песочницы",
+    "columnStores": "В хранилищах",
+    "columnState": "Состояние",
     "columnActions": "Действия",
     "open": "Открыть",
-    "checked": "проверен",
-    "checkFailed": "есть ошибки",
-    "notChecked": "не проверялся",
+    "build": "Собрать",
+    "actionsAria": "Действия с образом «{{title}}»",
     "searchLabel": "Поиск по образам",
     "searchPlaceholder": "Название, идентификатор или инструмент",
-    "filterTemplateLabel": "Фильтр по шаблону",
-    "filterAll": "Все",
-    "filterHasTemplate": "Есть шаблон",
-    "filterNoTemplate": "Нет шаблона",
-    "filterFailed": "Провалены проверки",
+    "filter": {
+      "label": "Фильтр образов",
+      "all": "Все",
+      "notBuilt": "Не собраны",
+      "outdated": "Изменены",
+      "ready": "Готовы",
+      "local": "Локальные",
+      "stored": "В хранилище",
+      "statesUnknown": "Состояние образов недоступно: список состояний не прочитан"
+    },
     "filterEmpty": "Ничего не найдено",
     "filterEmptyHint": "Измените запрос или сбросьте фильтры",
     "clearFilters": "Сбросить фильтры",
@@ -34,18 +34,28 @@
     "templateAbsent": "нет",
     "tarPresent": "есть",
     "tarAbsent": "нет",
-    "distributionLink": "Раздача",
-    "checksNever": "не собирали",
-    "checksSummary": "пройдено {{passed}}, провалено {{failed}}",
+    "distributionLink": "Шаблон и тар",
+    "checksNever": "не проверялись",
+    "checksSummary": "Проверки: {{passed}} из {{total}}",
+    "toolsCount": "Инструментов: {{count}}",
+    "sandboxesCount_one": "Песочница: {{count}}",
+    "sandboxesCount_few": "Песочницы: {{count}}",
+    "sandboxesCount_many": "Песочниц: {{count}}",
+    "sandboxesCount_other": "Песочницы: {{count}}",
+    "state": {
+      "notBuilt": "Не собран",
+      "ready": "Готов",
+      "outdated": "Изменён",
+      "smokeFailed": "Ошибка smoke",
+      "unknown": "Неизвестно"
+    },
     "unknown": "неизвестно",
     "unknownTemplateHint": "Шаблоны недоступны: sbx не найден или демон не отвечает",
     "unknownTarHint": "Список таров недоступен",
     "unknownChecksHint": "Отчёт о сборке недоступен",
     "unknownSandboxesHint": "Песочницы неизвестны: список шаблонов недоступен",
-    "outdated": "Изменён после сборки",
     "outdatedHint": "Состав отличается от собранного: {{inputs}}",
     "outdatedHintEmpty": "Состав образа изменён после последней сборки",
-    "publicationPublished": "Опубликован",
     "publicationStale": "Публикация устарела",
     "publicationPublishedHint": "Опубликован в хранилищах: {{stores}}",
     "publicationStaleHint": "Опубликованная версия устарела после изменения образа ({{stores}})",
@@ -256,7 +266,6 @@
       "button": "Опубликовать в хранилище…"
     },
     "duplicate": {
-      "button": "Дублировать",
       "menu": "Дублировать…",
       "title": "Дублировать образ {{id}}?",
       "description": "Копия документа и сетевых групп получит новый идентификатор; отчёт и кеш сборки не копируются.",
@@ -265,7 +274,6 @@
       "failed": "Дублировать не удалось"
     },
     "rename": {
-      "button": "Переименовать",
       "menu": "Переименовать…",
       "title": "Переименовать образ {{id}}?",
       "note": "После переименования каталог сборки и отчёт переезжают к новому имени, тары переименовываются, ссылки профилей обновляются; шаблон остаётся у старого имени, поэтому образ нужно собрать заново.",
@@ -274,7 +282,6 @@
       "same": "Новый идентификатор совпадает с текущим"
     },
     "delete": {
-      "button": "Удалить",
       "menu": "Удалить…",
       "title": "Удалить образ {{id}}?",
       "description": "Образ {{id}} будет удалён из библиотеки. Это действие нельзя отменить.",
@@ -287,6 +294,12 @@
       "referencesSandboxes": "Песочницы: {{items}}",
       "referencesTars": "Тары: {{items}}",
       "referencesTemplates": "Шаблоны: {{items}}"
+    }
+  },
+  "dialog": {
+    "rename": {
+      "fieldLabel": "Новое имя файла",
+      "fieldHint": "Имя файла образа в библиотеке: 2–41 символ, латиница, цифры и дефис."
     }
   },
   "unknownCode": "Ошибка {{code}}",

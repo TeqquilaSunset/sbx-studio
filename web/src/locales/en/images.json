@@ -7,26 +7,26 @@
     "emptyHint": "Create the first image: agent, tools and network groups",
     "create": "Create image",
     "columnName": "Image",
-    "columnVersion": "Version",
-    "columnAgent": "Agent",
-    "columnTools": "Tools",
-    "columnTemplate": "Template",
+    "columnTemplate": "sbx template",
     "columnTar": "Tarball",
-    "columnChecks": "Last checks",
-    "columnValidity": "Validity",
-    "columnSandboxes": "Sandboxes",
+    "columnStores": "In stores",
+    "columnState": "State",
     "columnActions": "Actions",
     "open": "Open",
-    "checked": "checked",
-    "checkFailed": "has errors",
-    "notChecked": "not checked",
+    "build": "Build",
+    "actionsAria": "Actions for image \"{{title}}\"",
     "searchLabel": "Search images",
     "searchPlaceholder": "Title, identifier or tool",
-    "filterTemplateLabel": "Template filter",
-    "filterAll": "All",
-    "filterHasTemplate": "Has template",
-    "filterNoTemplate": "No template",
-    "filterFailed": "Checks failed",
+    "filter": {
+      "label": "Image filter",
+      "all": "All",
+      "notBuilt": "Not built",
+      "outdated": "Changed",
+      "ready": "Ready",
+      "local": "Local",
+      "stored": "In stores",
+      "statesUnknown": "Image state is unavailable: the state list could not be loaded"
+    },
     "filterEmpty": "Nothing found",
     "filterEmptyHint": "Change the query or reset the filters",
     "clearFilters": "Reset filters",
@@ -34,18 +34,26 @@
     "templateAbsent": "none",
     "tarPresent": "present",
     "tarAbsent": "none",
-    "distributionLink": "Distribution",
-    "checksNever": "never built",
-    "checksSummary": "passed {{passed}}, failed {{failed}}",
+    "distributionLink": "Template and tar",
+    "checksNever": "not checked",
+    "checksSummary": "Checks: {{passed}} of {{total}}",
+    "toolsCount": "Tools: {{count}}",
+    "sandboxesCount_one": "{{count}} sandbox",
+    "sandboxesCount_other": "{{count}} sandboxes",
+    "state": {
+      "notBuilt": "Not built",
+      "ready": "Ready",
+      "outdated": "Changed",
+      "smokeFailed": "Smoke failed",
+      "unknown": "Unknown"
+    },
     "unknown": "unknown",
     "unknownTemplateHint": "Templates unavailable: sbx is missing or the daemon is not responding",
     "unknownTarHint": "Tarball list is unavailable",
     "unknownChecksHint": "Build report is unavailable",
     "unknownSandboxesHint": "Sandboxes unknown: template list is unavailable",
-    "outdated": "Changed since build",
     "outdatedHint": "The composition differs from the built image: {{inputs}}",
     "outdatedHintEmpty": "The image composition changed since the last build",
-    "publicationPublished": "Published",
     "publicationStale": "Publication outdated",
     "publicationPublishedHint": "Published in stores: {{stores}}",
     "publicationStaleHint": "The published version is outdated after the image changed ({{stores}})",
@@ -256,7 +264,6 @@
       "button": "Publish to store…"
     },
     "duplicate": {
-      "button": "Duplicate",
       "menu": "Duplicate…",
       "title": "Duplicate image {{id}}?",
       "description": "A copy of the document and network groups gets a new identifier; the build report and cache are not copied.",
@@ -265,7 +272,6 @@
       "failed": "Could not duplicate the image"
     },
     "rename": {
-      "button": "Rename",
       "menu": "Rename…",
       "title": "Rename image {{id}}?",
       "note": "After renaming, the build directory and report move to the new name, tarballs are renamed, and profile references are updated; the template stays with the old name, so the image must be built again.",
@@ -274,7 +280,6 @@
       "same": "The new identifier matches the current one"
     },
     "delete": {
-      "button": "Delete",
       "menu": "Delete…",
       "title": "Delete image {{id}}?",
       "description": "Image {{id}} will be deleted from the library. This action cannot be undone.",
@@ -287,6 +292,12 @@
       "referencesSandboxes": "Sandboxes: {{items}}",
       "referencesTars": "Tarballs: {{items}}",
       "referencesTemplates": "Templates: {{items}}"
+    }
+  },
+  "dialog": {
+    "rename": {
+      "fieldLabel": "New file name",
+      "fieldHint": "Image file name in the library: 2–41 characters, letters, digits and hyphen."
     }
   },
   "unknownCode": "Error {{code}}",

@@ -21,11 +21,14 @@ const TEXT = {
     sourceLabel: 'Текст исходника',
     titleLabel: 'Название',
     duplicate: 'Дублировать',
+    duplicateMenu: 'Дублировать…',
     duplicateTitle: 'Дублировать образ demo-shell?',
     idLabel: 'Идентификатор',
     titleField: 'Заголовок',
     cancel: 'Отменить',
+    more: 'Ещё',
     remove: 'Удалить',
+    removeMenu: 'Удалить…',
     removeTitle: 'Удалить образ e2e-copy?',
     nameLabel: 'Введите идентификатор образа e2e-copy для подтверждения',
     copyId: 'e2e-copy',
@@ -46,11 +49,14 @@ const TEXT = {
     sourceLabel: 'Source text',
     titleLabel: 'Title',
     duplicate: 'Duplicate',
+    duplicateMenu: 'Duplicate…',
     duplicateTitle: 'Duplicate image demo-shell?',
     idLabel: 'Identifier',
     titleField: 'Title',
     cancel: 'Cancel',
+    more: 'More',
     remove: 'Delete',
+    removeMenu: 'Delete…',
     removeTitle: 'Delete image e2e-copy?',
     nameLabel: 'Type the image identifier e2e-copy to confirm',
     copyId: 'e2e-copy',
@@ -107,12 +113,13 @@ test('состояние образа, правка исходника и диа
   await page.getByRole('tab', { name: text.generalTab }).click()
   await expect(page.getByLabel(text.titleLabel)).toHaveValue(newTitle)
 
-  // Возврат к списку и дублирование образа
+  // Возврат к списку и дублирование образа: действие — в меню строки
   await page.getByRole('button', { name: text.backToList }).click()
   await page
     .getByRole('row', { name: new RegExp(demo.shell) })
-    .getByRole('button', { name: text.duplicate })
+    .getByRole('button', { name: new RegExp(`^${text.more}`) })
     .click()
+  await page.getByRole('menuitem', { name: text.duplicateMenu }).click()
   const dialog = page.getByRole('dialog')
   await expect(
     dialog.getByRole('heading', { name: text.duplicateTitle }),
@@ -141,8 +148,9 @@ test('состояние образа, правка исходника и диа
   // Удаление копии: ввод идентификатора и исчезновение строки
   await page
     .getByRole('row', { name: new RegExp(text.copyId) })
-    .getByRole('button', { name: text.remove })
+    .getByRole('button', { name: new RegExp(`^${text.more}`) })
     .click()
+  await page.getByRole('menuitem', { name: text.removeMenu }).click()
   const deleteDialog = page.getByRole('dialog')
   await expect(
     deleteDialog.getByRole('heading', { name: text.removeTitle }),
