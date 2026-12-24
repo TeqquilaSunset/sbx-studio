@@ -155,7 +155,11 @@ test('F-03 с клавиатуры: мастер образа, предпров�
 
   await actor.fill(page.getByLabel(t('fileName')), imageId)
   await actor.fill(page.getByLabel(t('titleLabel')), 'F-03 образ')
-  await actor.select(page.getByLabel(t('agentLabel')), 'OpenCode')
+  // Подпись с начала строки: «Выпуск агента» и «Порт сервера агента» не подходят
+  await actor.select(
+    page.getByLabel(new RegExp(`^${t('agentLabel')}`)),
+    'OpenCode',
+  )
 
   // «Дополнительно» раскрывается с клавиатуры (свёрнуто до этого)
   const extraSummary = page.locator('[data-testid="wizard-extra"] summary')

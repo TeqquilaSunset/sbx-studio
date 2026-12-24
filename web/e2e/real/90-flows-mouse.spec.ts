@@ -143,7 +143,10 @@ test('F-03: новый образ — мастер, предпроверка, с
 
   await page.getByLabel(t('fileName')).fill(imageId)
   await page.getByLabel(t('titleLabel')).fill('F-03 образ')
-  await page.getByLabel(t('agentLabel')).selectOption('opencode')
+  // Подпись с начала строки: «Выпуск агента» и «Порт сервера агента» не подходят
+  await page
+    .getByLabel(new RegExp(`^${t('agentLabel')}`))
+    .selectOption('opencode')
   // Инструменты, сеть, провайдер и сервер — в «Дополнительно»
   await page.getByText(t('extraTitle')).click()
   await page.getByRole('button', { name: t('toolAdd'), exact: true }).click()

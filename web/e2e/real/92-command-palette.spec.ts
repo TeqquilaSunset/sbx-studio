@@ -17,7 +17,7 @@ const ACTIONS = [
   },
   {
     key: 'cmdAllowHost',
-    path: /\/network$/,
+    path: /\/network\?tab=access$/,
     heading: 'navNetwork',
   },
   {
