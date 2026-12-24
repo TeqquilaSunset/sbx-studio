@@ -1,17 +1,17 @@
-// Раздел «Сервер» (FR-APP-04): порт ядра, 0 — автоматически. Значение
-// применяется при следующем запуске ядра; черновик живёт в поле и не
-// теряется при ошибке сохранения.
+// Раздел «Сервер» (FR-APP-04, T-3.12.40): порт ядра, 0 — автоматически.
+// Значение применяется при следующем запуске ядра; сохраняется общей кнопкой
+// страницы, черновик живёт в поле и не теряется при ошибке сохранения.
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { Settings } from '@/shared/api/contracts'
 import { useUpdateSettings } from '@/shared/api/queries'
-import { Button } from '@/shared/ui/button'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 
 import { SaveErrorCard } from './SaveErrorCard'
+import { useRegisterSettingsSave } from './settings-save'
 
 function parsePort(text: string): number | null {
   if (!/^\d{1,5}$/.test(text)) return null
@@ -28,8 +28,7 @@ export function PortSection({ settings }: { settings: Settings }) {
   // после успешного сохранения)
   const [seenPort, setSeenPort] = useState(settings.serverPort)
   // Поле правили после последнего показа значения сервера: ответ сохранения,
-  // пришедший во время новой правки, не затирает её (иначе кнопка «Сохранить»
-  // остаётся выключенной, пока поле не сравняется с сохранённым значением)
+  // пришедший во время новой правки, не затирает её
   const [edited, setEdited] = useState(false)
   const [invalid, setInvalid] = useState(false)
 
@@ -41,7 +40,11 @@ export function PortSection({ settings }: { settings: Settings }) {
     }
   }
 
-  const submit = () => {
+  const portId = 'settings-server-port'
+  const titleId = 'settings-server-title'
+  const dirty = draft !== String(settings.serverPort)
+
+  const save = async () => {
     const port = parsePort(draft)
     if (port === null) {
       setInvalid(true)
@@ -49,12 +52,14 @@ export function PortSection({ settings }: { settings: Settings }) {
     }
     setInvalid(false)
     if (port === settings.serverPort) return
-    update.mutate({ serverPort: port })
+    try {
+      await update.mutateAsync({ serverPort: port })
+    } catch {
+      // Ошибка в состоянии мутации — карточка SaveErrorCard ниже
+    }
   }
 
-  const titleId = 'settings-server-title'
-  const portId = 'settings-server-port'
-  const dirty = draft !== String(settings.serverPort)
+  useRegisterSettingsSave('server-port', { dirty, save })
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
@@ -65,7 +70,7 @@ export function PortSection({ settings }: { settings: Settings }) {
         className="flex flex-col gap-1"
         onSubmit={(event) => {
           event.preventDefault()
-          submit()
+          void save()
         }}
       >
         <Field
@@ -88,15 +93,6 @@ export function PortSection({ settings }: { settings: Settings }) {
             }}
           />
         </Field>
-        <div className="mt-2">
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={!dirty || update.isPending}
-          >
-            {t('server.save')}
-          </Button>
-        </div>
       </form>
       {update.error ? <SaveErrorCard error={update.error} /> : null}
     </section>
