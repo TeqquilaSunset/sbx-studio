@@ -5,8 +5,8 @@
 // «Сеть» - правила песочницы, «Провайдер» - активный провайдер и смена
 // операцией без пересборки, «Переменные» и «Сертификаты» - свои вкладки,
 // «Файлы» - содержимое папки, «Журнал» - хвост журнала сервера агента,
-// «Состояние» - все сведения из inspect, «Терминал» - внешнее окно терминала.
-// Для агента shell разделы сервера агента скрыты с пояснением (FR-AGT-02).
+// «Терминал» - внешнее окно терминала. Вкладки сервера агента видны только
+// у работающей песочницы; для агента shell «Провайдер» скрыт (FR-AGT-02).
 
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
@@ -35,7 +35,6 @@ import { SandboxActions } from './SandboxActions'
 import { SandboxFilesTab } from './SandboxFilesTab'
 import { SandboxJournalTab } from './SandboxJournalTab'
 import { SandboxPortsTab } from './SandboxPortsTab'
-import { SandboxStateTab } from './SandboxStateTab'
 import { SandboxTerminalTab } from './SandboxTerminalTab'
 import { useSandbox } from './use-sandboxes'
 
@@ -48,7 +47,6 @@ type TabId =
   | 'certificates'
   | 'files'
   | 'journal'
-  | 'state'
   | 'terminal'
 
 const ALL_TABS: readonly TabId[] = [
@@ -60,11 +58,12 @@ const ALL_TABS: readonly TabId[] = [
   'certificates',
   'files',
   'journal',
-  'state',
   'terminal',
 ]
 
 function tabFromSearch(value: unknown): TabId | null {
+  // Старые ссылки на вкладку «Состояние» открывают «Обзор» с «Подробностями»
+  if (value === 'state') return 'overview'
   return typeof value === 'string' &&
     (ALL_TABS as readonly string[]).includes(value)
     ? (value as TabId)
@@ -85,12 +84,38 @@ function resourcesText(
   return parts.length > 0 ? parts.join(' · ') : '—'
 }
 
-function infoWorkspaces(info: SandboxInfo): string[] {
-  const list: string[] = []
-  if (info.workspace) list.push(info.workspace)
-  for (const mount of info.additionalWorkspaces) list.push(mount.dir)
-  for (const mount of info.hostMounts) list.push(mount.hostPath)
-  return list
+export interface FolderEntry {
+  host: string
+  targets: string[]
+  readOnly: boolean
+}
+
+// Рабочие папки, дополнительные папки и монтирования хоста одним списком:
+// один путь — одна запись, цели уникальны в порядке появления
+export function folderEntries(info: SandboxInfo): FolderEntry[] {
+  const entries: FolderEntry[] = []
+  const byHost = new Map<string, FolderEntry>()
+  const add = (host: string, target: string, readOnly: boolean) => {
+    if (host === '') return
+    let entry = byHost.get(host)
+    if (entry === undefined) {
+      entry = { host, targets: [], readOnly: false }
+      byHost.set(host, entry)
+      entries.push(entry)
+    }
+    if (target !== '' && !entry.targets.includes(target)) {
+      entry.targets.push(target)
+    }
+    if (readOnly) entry.readOnly = true
+  }
+  if (info.workspace !== '') add(info.workspace, '', false)
+  for (const mount of info.additionalWorkspaces) {
+    add(mount.dir, mount.target, mount.readOnly)
+  }
+  for (const mount of info.hostMounts) {
+    add(mount.hostPath, mount.containerTarget, mount.readOnly)
+  }
+  return entries
 }
 
 function overviewDate(stamp: string, lang: string): string {
@@ -121,8 +146,6 @@ function OverviewTab({ info }: { info: SandboxInfo }) {
           name: info.name,
           image: info.image,
         })
-  const workspaces = infoWorkspaces(info)
-
   return (
     <dl className="m-0 grid max-w-3xl grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
       <Row label={t('card.overview.image')}>
@@ -158,7 +181,9 @@ function OverviewTab({ info }: { info: SandboxInfo }) {
         )}
       </Row>
       <Row label={t('card.overview.workspaces')}>
-        {workspaces.length === 0 ? (
+        {!info.workspace &&
+        info.additionalWorkspaces.length === 0 &&
+        info.hostMounts.length === 0 ? (
           <span className="sbx-muted">{t('card.overview.workspacesNone')}</span>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
@@ -253,7 +278,7 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
     searchTab: TabId | null
   }>({ tab: requestedTab ?? 'overview', searchTab: requestedTab })
   // Вкладка из адреса важнее локальной, пока пользователь не выбрал другую.
-  const activeTab =
+  const selectedTab =
     requestedTab !== null && requestedTab !== tabState.searchTab
       ? requestedTab
       : tabState.tab
@@ -335,33 +360,26 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
     : data.state === 'stopped'
       ? t('card.statusStopped')
       : data.state || '—'
-  const workspaces = infoWorkspaces(data)
-  const hasWorkspaces = workspaces.length > 0
-  const workspaceCount = Math.max(
-    (data.workspace ? 1 : 0) + data.additionalWorkspaces.length,
-    data.hostMounts.length,
-  )
-  const foldersSummary =
-    workspaces.length > 0
-      ? workspaces.slice(0, 2).join(', ')
-      : t('card.noFolders')
+  const folders = folderEntries(data)
+  const hasWorkspaces = folders.length > 0
+  const workspaceCount = folders.length
   const isShell = data.agent === 'shell'
   const tabIds: TabId[] = [
     'overview',
     'ports',
     'network',
-    'env',
+    ...(running
+      ? (['env', 'certificates', 'files', 'journal'] as TabId[])
+      : []),
     ...(isShell ? [] : (['provider'] as TabId[])),
-    'certificates',
-    'files',
-    'journal',
-    'state',
     'terminal',
   ]
   const tabItems = tabIds.map((id) => ({
     id,
     label: t(`card.tabs.${id}`),
   }))
+  // Вкладка, которой сейчас нет (например «Файлы» у остановленной), — «Обзор»
+  const activeTab = tabIds.includes(selectedTab) ? selectedTab : 'overview'
   const matchedTemplate =
     templates.data === undefined
       ? null
@@ -403,7 +421,17 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
               ),
             })}
           </span>
-          <span>{t('card.folders', { folders: foldersSummary })}</span>
+          <span
+            title={
+              folders.length > 0
+                ? folders.map((folder) => folder.host).join('\n')
+                : undefined
+            }
+          >
+            {folders.length > 0
+              ? t('card.foldersCount', { count: folders.length })
+              : t('card.noFolders')}
+          </span>
         </p>
         <SandboxActions
           name={data.name}
@@ -413,11 +441,6 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
           workspaceCount={workspaceCount}
           onRemoved={onRemoved}
         />
-        {isShell ? (
-          <p role="status" className="sbx-muted m-0 max-w-[70ch] text-sm">
-            {t('card.shellNote')}
-          </p>
-        ) : null}
       </header>
 
       <Tabs
@@ -448,7 +471,6 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
         {activeTab === 'journal' ? (
           <SandboxJournalTab name={name} info={data} />
         ) : null}
-        {activeTab === 'state' ? <SandboxStateTab info={data} /> : null}
         {activeTab === 'terminal' ? (
           <SandboxTerminalTab name={name} info={data} />
         ) : null}

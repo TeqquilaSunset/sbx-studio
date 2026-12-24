@@ -30,7 +30,7 @@ import type {
   TemplateView,
 } from '@/shared/api/contracts'
 
-import { SandboxCard } from './SandboxCard'
+import { SandboxCard, folderEntries } from './SandboxCard'
 
 function status(overrides: Partial<SystemStatus> = {}): SystemStatus {
   return {
@@ -252,7 +252,7 @@ afterEach(async () => {
 })
 
 describe('SandboxCard — шапка и вкладки', () => {
-  it('вкладки грузятся независимо; shell скрывает провайдера с пояснением', async () => {
+  it('вкладки грузятся независимо; у остановленной shell нет вкладок сервера агента и «Провайдера»', async () => {
     const user = userEvent.setup()
     const { listPorts, listRules } = mockBase()
     renderCard()
@@ -263,9 +263,17 @@ describe('SandboxCard — шапка и вкладки', () => {
     expect(screen.getByText('остановлена')).toBeInTheDocument()
     expect(screen.getByText('Агент: shell')).toBeInTheDocument()
     expect(screen.getAllByText(/2\s*CPU/).length).toBeGreaterThan(0)
+    expect(screen.getByText('Папки: 3')).toBeInTheDocument()
     expect(
-      screen.getByText(/Агент shell не запускает сервер агента/),
-    ).toBeInTheDocument()
+      screen.queryByText(/Агент shell не запускает сервер агента/),
+    ).not.toBeInTheDocument()
+    // У остановленной песочницы вкладок сервера агента нет, у shell нет провайдера
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Обзор',
+      'Порты',
+      'Сеть',
+      'Терминал',
+    ])
     expect(
       screen.queryByRole('tab', { name: 'Провайдер' }),
     ).not.toBeInTheDocument()
@@ -299,13 +307,52 @@ describe('SandboxCard — шапка и вкладки', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Сеть' }))
     await waitFor(() => expect(listRules).toHaveBeenCalledWith('dotnet10'))
+  })
 
-    await user.click(screen.getByRole('tab', { name: 'Переменные' }))
+  it('у работающей песочницы все вкладки, «Провайдер» есть у агента не shell, «Состояния» нет', async () => {
+    mockBase()
+    vi.spyOn(api, 'getSandbox').mockResolvedValue(
+      info({ agent: 'opencode', state: 'running' }),
+    )
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Обзор',
+      'Порты',
+      'Сеть',
+      'Переменные',
+      'Сертификаты',
+      'Файлы',
+      'Журнал',
+      'Провайдер',
+      'Терминал',
+    ])
     expect(
-      screen.getByText(
-        /Песочница «dotnet10» остановлена — её переменные не читаются/,
-      ),
-    ).toBeInTheDocument()
+      screen.queryByRole('tab', { name: 'Состояние' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('шапка показывает число папок, а пути — только в подсказке', async () => {
+    const path = 'C:/work/proj'
+    mockBase()
+    vi.spyOn(api, 'getSandbox').mockResolvedValue(
+      info({
+        workspace: path,
+        additionalWorkspaces: [],
+        hostMounts: [
+          { hostPath: path, containerTarget: '/c/work/proj', readOnly: false },
+        ],
+      }),
+    )
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+
+    const folders = screen.getByText('Папка: 1')
+    expect(folders).toHaveAttribute('title', path)
+    const header = folders.closest('header')
+    expect(header).not.toBeNull()
+    expect(header?.textContent).not.toContain(path)
   })
 
   it('для opencode вкладка провайдера показывает провайдера песочницы', async () => {
@@ -335,9 +382,6 @@ describe('SandboxCard — шапка и вкладки', () => {
     expect(
       screen.getByRole('button', { name: 'Вернуть провайдера образа' }),
     ).toBeInTheDocument()
-    expect(
-      screen.queryByText(/Агент shell не запускает сервер агента/),
-    ).not.toBeInTheDocument()
   })
 
   it('вкладка «Сеть» показывает правила этой песочницы (T-3.11.9)', async () => {
@@ -518,5 +562,52 @@ describe('SandboxCard — особые состояния', () => {
     expect(
       await screen.findByText('sbx не найден на этой машине'),
     ).toBeInTheDocument()
+  })
+})
+
+describe('folderEntries', () => {
+  it('группирует пути без повторов, сохраняет порядок целей и признак только чтения', () => {
+    const entries = folderEntries(
+      info({
+        workspace: 'C:/work/proj',
+        additionalWorkspaces: [
+          {
+            dir: 'C:/work/proj',
+            target: '/workspace',
+            readOnly: false,
+          },
+          {
+            dir: 'C:/work/libs',
+            target: '/home/agent/libs',
+            readOnly: true,
+          },
+          {
+            dir: 'C:/work/libs',
+            target: '/home/agent/libs',
+            readOnly: false,
+          },
+        ],
+        hostMounts: [
+          {
+            hostPath: 'C:/work/proj',
+            containerTarget: '/workspace',
+            readOnly: true,
+          },
+          {
+            hostPath: 'C:/work/libs',
+            containerTarget: '/mnt/libs',
+            readOnly: false,
+          },
+        ],
+      }),
+    )
+    expect(entries).toEqual([
+      { host: 'C:/work/proj', targets: ['/workspace'], readOnly: true },
+      {
+        host: 'C:/work/libs',
+        targets: ['/home/agent/libs', '/mnt/libs'],
+        readOnly: true,
+      },
+    ])
   })
 })

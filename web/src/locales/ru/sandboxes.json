@@ -102,9 +102,11 @@
     "uptime": "Время работы: {{uptime}}",
     "agent": "Агент: {{agent}}",
     "resources": "Ресурсы: {{resources}}",
-    "folders": "Папки: {{folders}}",
+    "foldersCount_one": "Папка: {{count}}",
+    "foldersCount_few": "Папки: {{count}}",
+    "foldersCount_many": "Папок: {{count}}",
+    "foldersCount_other": "Папок: {{count}}",
     "noFolders": "без папок",
-    "shellNote": "Агент shell не запускает сервер агента: вкладки «Провайдер» и «Сервер» скрыты.",
     "tabs": {
       "aria": "Вкладки песочницы",
       "overview": "Обзор",
@@ -115,7 +117,6 @@
       "certificates": "Сертификаты",
       "files": "Файлы",
       "journal": "Журнал",
-      "state": "Состояние",
       "terminal": "Терминал"
     },
     "overview": {

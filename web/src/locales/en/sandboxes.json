@@ -102,9 +102,9 @@
     "uptime": "Uptime: {{uptime}}",
     "agent": "Agent: {{agent}}",
     "resources": "Resources: {{resources}}",
-    "folders": "Folders: {{folders}}",
+    "foldersCount_one": "Folder: {{count}}",
+    "foldersCount_other": "Folders: {{count}}",
     "noFolders": "no folders",
-    "shellNote": "The shell agent has no agent server: the “Provider” and “Server” tabs are hidden.",
     "tabs": {
       "aria": "Sandbox tabs",
       "overview": "Overview",
@@ -115,7 +115,6 @@
       "certificates": "Certificates",
       "files": "Files",
       "journal": "Journal",
-      "state": "State",
       "terminal": "Terminal"
     },
     "overview": {
