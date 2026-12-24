@@ -44,13 +44,18 @@ function LevelCard({
   )
 }
 
+/** Последний открытый образ на экране «Переменные окружения» */
+const LAST_IMAGE_KEY = 'sbx.variables.imageId'
+
 function ImageSection() {
   const { t } = useTranslation(['environment', 'common'])
   const images = useQuery({
     queryKey: ['library', 'images', 'list'],
     queryFn: () => api.listImages(),
   })
-  const [chosen, setChosen] = useState('')
+  const [chosen, setChosen] = useState(
+    () => window.localStorage.getItem(LAST_IMAGE_KEY) ?? '',
+  )
   const list = images.data ?? []
   const imageId = list.some((item) => item.id === chosen)
     ? chosen
@@ -81,12 +86,14 @@ function ImageSection() {
       <>
         <Field
           label={t('variables.imageSection.imageLabel')}
-          hint={t('variables.imageSection.imageHint')}
           className="max-w-xs"
         >
           <Select
             value={imageId}
-            onChange={(event) => setChosen(event.target.value)}
+            onChange={(event) => {
+              setChosen(event.target.value)
+              window.localStorage.setItem(LAST_IMAGE_KEY, event.target.value)
+            }}
           >
             {list.map((item) => (
               <option key={item.id} value={item.id}>
@@ -97,9 +104,6 @@ function ImageSection() {
         </Field>
 
         <div className="flex flex-col gap-2">
-          <h3 className="m-0 text-md font-medium">
-            {t('variables.imageSection.title')}
-          </h3>
           {effective.isPending ? (
             <LoadingState label={t('variables.imageSection.loading')} />
           ) : effective.isError ? (
@@ -138,9 +142,6 @@ function ImageSection() {
                     {t('variables.imageSection.openEditor')}
                   </Link>
                 </Button>
-                <span className="sbx-muted text-sm">
-                  {t('variables.imageSection.editHint')}
-                </span>
               </div>
             </>
           )}
@@ -154,14 +155,9 @@ function ImageSection() {
       aria-labelledby="variables-image-heading"
       className="flex flex-col gap-3"
     >
-      <div className="flex flex-col gap-1">
-        <h2 id="variables-image-heading" className="m-0 text-lg font-medium">
-          {t('variables.imageSection.title')}
-        </h2>
-        <p className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('variables.imageSection.intro')}
-        </p>
-      </div>
+      <h2 id="variables-image-heading" className="m-0 text-lg font-medium">
+        {t('variables.imageSection.title')}
+      </h2>
       {content}
     </section>
   )
@@ -254,34 +250,33 @@ export function VariablesPage() {
         </p>
       </header>
 
-      <section
-        aria-labelledby="variables-levels-heading"
-        className="flex flex-col gap-2"
-      >
-        <h2 id="variables-levels-heading" className="m-0 text-lg font-medium">
+      <details data-testid="variables-levels">
+        <summary className="cursor-pointer text-lg font-medium">
           {t('variables.levels.title')}
-        </h2>
-        <p className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('variables.levels.intro')}
-        </p>
-        <ol className="m-0 flex list-none flex-col gap-2 p-0 md:flex-row">
-          <LevelCard
-            title={t('variables.levels.image.name')}
-            description={t('variables.levels.image.description')}
-            when={t('variables.levels.image.when')}
-          />
-          <LevelCard
-            title={t('variables.levels.sandbox.name')}
-            description={t('variables.levels.sandbox.description')}
-            when={t('variables.levels.sandbox.when')}
-          />
-          <LevelCard
-            title={t('variables.levels.session.name')}
-            description={t('variables.levels.session.description')}
-            when={t('variables.levels.session.when')}
-          />
-        </ol>
-      </section>
+        </summary>
+        <div className="mt-2 flex flex-col gap-2">
+          <p className="sbx-muted m-0 max-w-[70ch] text-md">
+            {t('variables.levels.intro')}
+          </p>
+          <ol className="m-0 flex list-none flex-col gap-2 p-0 md:flex-row">
+            <LevelCard
+              title={t('variables.levels.image.name')}
+              description={t('variables.levels.image.description')}
+              when={t('variables.levels.image.when')}
+            />
+            <LevelCard
+              title={t('variables.levels.sandbox.name')}
+              description={t('variables.levels.sandbox.description')}
+              when={t('variables.levels.sandbox.when')}
+            />
+            <LevelCard
+              title={t('variables.levels.session.name')}
+              description={t('variables.levels.session.description')}
+              when={t('variables.levels.session.when')}
+            />
+          </ol>
+        </div>
+      </details>
 
       <ImageSection />
       <SandboxSection />
