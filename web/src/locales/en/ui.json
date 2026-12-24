@@ -43,7 +43,9 @@
     "warning": "Port is outside the recommended range",
     "monoLabel": "Image template",
     "monoHint": "Format: name:tag",
-    "placeholder": "127.0.0.1:4096"
+    "placeholder": "127.0.0.1:4096",
+    "required": "required",
+    "optional": "Optional."
   },
   "select": {
     "label": "Shell",
