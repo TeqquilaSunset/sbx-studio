@@ -149,10 +149,8 @@ describe('SbxSettingsSection — загрузка', () => {
     expect(
       screen.getAllByText('telemetry.disabled').length,
     ).toBeGreaterThanOrEqual(2)
-    // Проверка пути к реестра — блок с кнопкой
-    expect(
-      screen.getByRole('button', { name: 'Проверить путь к реестру' }),
-    ).toBeInTheDocument()
+    // Проба пути к реестру переехала на «Доктора» (T-3.12.32)
+    expect(screen.queryByTestId('sbx-registry-path')).toBeNull()
   })
 
   it('ошибка чтения — карточка с кодом и «Повторить»', async () => {
@@ -306,10 +304,7 @@ describe('SbxSettingsSection — демо-режим', () => {
     expect(
       within(tableSection).getByRole('button', { name: 'Сбросить' }),
     ).toBeDisabled()
-    // В демо кнопки пробы пути к реестру нет — есть пояснение
-    expect(
-      screen.queryByRole('button', { name: 'Проверить путь к реестру' }),
-    ).toBeNull()
-    expect(screen.getByText(/сетевые пробы не выполняются/)).toBeInTheDocument()
+    // Пробы пути к реестру на экране настроек нет — она на «Докторе»
+    expect(screen.queryByTestId('sbx-registry-path')).toBeNull()
   })
 })

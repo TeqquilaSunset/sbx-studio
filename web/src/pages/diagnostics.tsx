@@ -36,6 +36,7 @@ import { checksBySeverity } from '@/features/diagnostics/health-order'
 import { DaemonCard } from '@/features/diagnostics/DaemonCard'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
+import { RegistryPathCheck } from '@/features/sbx-settings/RegistryPathCheck'
 // --- пакет 3.6: обслуживание ---
 import { MaintenanceSection } from '@/features/diagnostics/maintenance/MaintenanceSection'
 // --- пакет 3.6: место, скорость, архив ---
@@ -100,6 +101,10 @@ function CheckRow({
 
   const action = check.action
   const target = action ? healthActionTarget(action.code, action.params) : null
+  // Пробу пути к реестру строка показывает сама — переход в настройки не нужен
+  const hideAction =
+    check.id === 'registry' &&
+    action?.code === 'health.action.open_sbx_settings'
 
   return (
     <li
@@ -139,7 +144,7 @@ function CheckRow({
           </p>
         ) : null}
       </div>
-      {action && target ? (
+      {action && target && !hideAction ? (
         <Button
           variant="secondary"
           size="sm"
@@ -151,6 +156,11 @@ function CheckRow({
         >
           {diagnosticsText(i18n, { code: action.code, params: action.params })}
         </Button>
+      ) : null}
+      {check.id === 'registry' ? (
+        <div className="w-full pt-2">
+          <RegistryPathCheck />
+        </div>
       ) : null}
     </li>
   )

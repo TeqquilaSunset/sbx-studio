@@ -181,6 +181,95 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     })
   })
 
+  it('у проверки уровня журнала без чтения — «Открыть настройки sbx» ведёт в «Настройки sbx»', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const logLevel: HealthCheck = {
+      id: 'log_level',
+      status: 'unknown',
+      detail: { code: 'health.detail.log_level_skipped', params: {} },
+      problem: null,
+      action: { code: 'health.action.open_sbx_settings', params: {} },
+      diagnoseId: null,
+    }
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks: [...base.checks, logLevel],
+      summary: { ...base.summary, unknown: base.summary.unknown + 1 },
+    })
+    const router = renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    const logRow = row('log_level')
+    expect(
+      within(logRow).getByText('уровень журнала демона'),
+    ).toBeInTheDocument()
+    expect(
+      within(logRow).getByText(
+        'Уровень журнала демона не прочитан. Уровень задаётся в «Настройках sbx», раздел «Уровень журнала демона».',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(logRow).getByRole('button', { name: 'Открыть настройки sbx' }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/settings/sbx')
+    })
+  })
+
+  it('под проверкой пути к реестру — проба пути: кнопка выполняется, кнопки настроек нет', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const status = await api.systemStatus()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue({ ...status, demo: false })
+    const checks = base.checks.map((check) =>
+      check.id === 'registry'
+        ? {
+            ...check,
+            status: 'fail' as const,
+            detail: { code: 'health.detail.registry_bad', params: {} },
+            problem: { code: 'health.problem.registry_network', params: {} },
+            action: { code: 'health.action.open_sbx_settings', params: {} },
+          }
+        : check,
+    )
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks,
+      summary: {
+        ...base.summary,
+        unknown: base.summary.unknown - 1,
+        fail: base.summary.fail + 1,
+      },
+    })
+    const probe = vi.spyOn(api, 'checkRegistryPath').mockResolvedValue({
+      checkedAt: '2026-12-19T10:00:01.000Z',
+      status: 'healthy',
+      httpStatus: 401,
+      elapsedMs: 87,
+      url: 'https://registry.example.com/v2/',
+    })
+    renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    const registryRow = row('registry')
+    // Переход в «Настройки sbx» не нужен: проба — здесь же
+    expect(
+      within(registryRow).queryByRole('button', {
+        name: 'Открыть настройки sbx',
+      }),
+    ).toBeNull()
+    await user.click(
+      within(registryRow).getByRole('button', {
+        name: 'Проверить путь к реестру',
+      }),
+    )
+    await waitFor(() => expect(probe).toHaveBeenCalledTimes(1))
+    expect(
+      await screen.findByText('Путь здоров: реестр ответил 401'),
+    ).toBeInTheDocument()
+  })
+
   it('отчёт sbx diagnose показывает числа из записи diagnose.json', async () => {
     const report = diagnoseFromFixture()
     vi.spyOn(api, 'getDiagnoseReport').mockResolvedValue(report)
