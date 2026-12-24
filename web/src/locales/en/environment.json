@@ -23,9 +23,7 @@
     },
     "imageSection": {
       "title": "Image variables",
-      "intro": "Effective variables: agent and tool layers, then image variables. Works without sbx.",
       "imageLabel": "Image",
-      "imageHint": "Choose an image from the library.",
       "noImages": "No images in the library",
       "noImagesHint": "Create an image in the “Images” section.",
       "loading": "Reading image variables…",
@@ -33,7 +31,6 @@
       "empty": "The image has no effective variables",
       "emptyHint": "Add variables in the image editor — tab “Variables”.",
       "openEditor": "Open in image editor",
-      "editHint": "Image variables are edited in “Images”, tab “Variables”.",
       "columnName": "Name",
       "columnValue": "Value",
       "columnSource": "Source",

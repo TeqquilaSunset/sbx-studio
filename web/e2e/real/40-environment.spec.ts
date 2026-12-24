@@ -50,6 +50,7 @@ const TEXT = {
     imageLink: 'Образ demo-provider-cert',
     providerLink: 'Провайдер demo-cloud',
     variables: 'Переменные окружения',
+    levelsTitle: 'Уровни переменных: образ → песочница → сеанс',
     levels: /пересборк/,
     imageLabel: 'Образ',
     effectiveTable: 'Эффективные переменные образа demo-agent-tools',
@@ -86,6 +87,7 @@ const TEXT = {
     imageLink: 'Image demo-provider-cert',
     providerLink: 'Provider demo-cloud',
     variables: 'Environment variables',
+    levelsTitle: 'Variable levels: image → sandbox → session',
     levels: /rebuild/i,
     imageLabel: 'Image',
     effectiveTable: 'Effective variables of image demo-agent-tools',
@@ -161,6 +163,7 @@ test('переменные: схема уровней, эффективные п
   await expect(
     page.getByRole('heading', { name: t.variables, level: 1 }),
   ).toBeVisible()
+  await page.getByText(t.levelsTitle, { exact: true }).click()
   await expect(page.getByText(t.levels).first()).toBeVisible()
 
   await page
