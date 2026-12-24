@@ -153,15 +153,14 @@ test('F-03 с клавиатуры: мастер образа, предпров�
     page.getByRole('heading', { name: t('wizardTitle') }),
   ).toBeVisible()
 
-  await actor.fill(page.getByLabel(t('fileName'), { exact: true }), imageId)
-  await actor.fill(
-    page.getByLabel(t('titleLabel'), { exact: true }),
-    'F-03 образ',
-  )
-  await actor.select(
-    page.getByLabel(t('agentLabel'), { exact: true }),
-    'OpenCode',
-  )
+  await actor.fill(page.getByLabel(t('fileName')), imageId)
+  await actor.fill(page.getByLabel(t('titleLabel')), 'F-03 образ')
+  await actor.select(page.getByLabel(t('agentLabel')), 'OpenCode')
+
+  // «Дополнительно» раскрывается с клавиатуры (свёрнуто до этого)
+  const extraSummary = page.locator('[data-testid="wizard-extra"] summary')
+  await actor.focus(extraSummary)
+  await page.keyboard.press('Enter')
 
   // Инструмент из меню каталога: открыть меню, Tab до пункта, Enter
   await actor.activate(
@@ -189,7 +188,7 @@ test('F-03 с клавиатуры: мастер образа, предпров�
     page.getByLabel(t('providerDefaultLabel'), { exact: true }),
     'flow3-provider',
   )
-  const serverPort = page.getByLabel(t('serverPortLabel'), { exact: true })
+  const serverPort = page.getByLabel(t('serverPortLabel'))
   await actor.focus(serverPort)
   await expect(serverPort).toHaveValue('4096')
 

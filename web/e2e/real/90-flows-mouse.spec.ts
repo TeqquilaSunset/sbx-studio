@@ -140,11 +140,11 @@ test('F-03: новый образ — мастер, предпроверка, с
     page.getByRole('heading', { name: t('wizardTitle') }),
   ).toBeVisible()
 
-  await page.getByLabel(t('fileName'), { exact: true }).fill(imageId)
-  await page.getByLabel(t('titleLabel'), { exact: true }).fill('F-03 образ')
-  await page
-    .getByLabel(t('agentLabel'), { exact: true })
-    .selectOption('opencode')
+  await page.getByLabel(t('fileName')).fill(imageId)
+  await page.getByLabel(t('titleLabel')).fill('F-03 образ')
+  await page.getByLabel(t('agentLabel')).selectOption('opencode')
+  // Инструменты, сеть, провайдер и сервер — в «Дополнительно»
+  await page.getByText(t('extraTitle')).click()
   await page.getByRole('button', { name: t('toolAdd'), exact: true }).click()
   const toolMenu = page.getByRole('group', { name: t('toolAddMenu') })
   await expect(toolMenu).toBeVisible()
@@ -158,9 +158,7 @@ test('F-03: новый образ — мастер, предпроверка, с
   await page
     .getByLabel(t('providerDefaultLabel'), { exact: true })
     .fill('flow3-provider')
-  await expect(
-    page.getByLabel(t('serverPortLabel'), { exact: true }),
-  ).toHaveValue('4096')
+  await expect(page.getByLabel(t('serverPortLabel'))).toHaveValue('4096')
   await page.getByRole('button', { name: t('create'), exact: true }).click()
 
   await expect(
