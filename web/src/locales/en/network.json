@@ -32,6 +32,7 @@
   },
   "editor": {
     "back": "Back to list",
+    "backAria": "Back to groups",
     "newTitle": "New group",
     "loading": "Loading group…",
     "loadFailed": "Group could not be read",
@@ -39,7 +40,6 @@
     "saveFailed": "Could not save",
     "delete": "Delete",
     "deleteFailed": "Could not delete",
-    "fixBeforeSave": "Fix the errors: Save is unavailable until the entries pass validation.",
     "titleRequired": "Title is empty",
     "titleTooLong": "Title is longer than 120 characters",
     "commentTooLong": "Comment is longer than 500 characters",

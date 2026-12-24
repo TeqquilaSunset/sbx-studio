@@ -11,23 +11,49 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
+import type { LibraryOut } from '@/shared/api/contracts'
 import {
   editExternalDocument,
   mockListGroups,
   resetMockLibrary,
 } from '@/shared/api/mock/world'
+import { librariesKey } from '@/shared/api/queries'
+import {
+  __resetDraftStorageForTests,
+  hasDraft,
+  readDraft,
+} from '@/shared/lib/draft-store'
 import { GroupEditor } from './GroupEditor'
 import { HostLines } from './HostLines'
 
-function renderWithClient(ui: React.ReactElement) {
+// Текущая библиотека заглушки: черновик формы привязан к её идентификатору
+const LIBRARIES: LibraryOut[] = [
+  {
+    id: 'lib-1a2b3c4d',
+    name: 'Демо-библиотека',
+    path: 'C:/sbx-demo/library',
+    isCurrent: true,
+  },
+]
+
+function makeClient(): QueryClient {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+  client.setQueryData(librariesKey, LIBRARIES)
+  return client
+}
+
+function renderWithClient(ui: React.ReactElement) {
+  return render(
+    <QueryClientProvider client={makeClient()}>{ui}</QueryClientProvider>,
+  )
 }
 
 beforeEach(() => {
   resetMockLibrary()
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
 })
 
 describe('HostLines — ошибки сохранения по строкам', () => {
@@ -72,7 +98,7 @@ describe('GroupEditor — новая группа', () => {
     const user = userEvent.setup()
     renderWithClient(<GroupEditor id="e2e-group" isNew onBack={() => {}} />)
 
-    const title = screen.getByLabelText('Название')
+    const title = screen.getByLabelText(/Название/)
     await user.type(title, 'Тестовая группа')
 
     const host = screen.getByLabelText('Хост, строка 1')
@@ -99,16 +125,45 @@ describe('GroupEditor — новая группа', () => {
 describe('GroupEditor — существующая группа', () => {
   it('показывает документ из библиотеки', async () => {
     renderWithClient(<GroupEditor id="opencode" onBack={() => {}} />)
-    expect(await screen.findByLabelText('Название')).toHaveValue('OpenCode')
+    expect(await screen.findByLabelText(/Название/)).toHaveValue('OpenCode')
     expect(screen.getByLabelText('Хост, строка 1')).toHaveValue('opencode.ai')
     expect(screen.getByText('groups/opencode.yaml')).toBeInTheDocument()
+    // Пометки полей: название обязательно, остальные — необязательны
+    expect(screen.getByText('обязательно')).toBeInTheDocument()
+    expect(screen.getAllByText(/^Необязательно\./)).toHaveLength(2)
+  })
+
+  it('действия — в полосе внизу: «Сохранить» одна, в шапке её нет, без изменений она выключена', async () => {
+    const user = userEvent.setup()
+    renderWithClient(<GroupEditor id="opencode" onBack={() => {}} />)
+    const title = await screen.findByLabelText(/Название/)
+
+    const bar = screen.getByTestId('form-action-bar')
+    expect(
+      within(bar).getByRole('button', { name: 'Назад к списку групп' }),
+    ).toBeInTheDocument()
+    const save = within(bar).getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: 'Сохранить' })).toEqual([save])
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'OpenCode' })
+    const header = heading.parentElement as HTMLElement
+    expect(
+      within(header).queryByRole('button', { name: 'Сохранить' }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(header).getByRole('button', { name: 'Удалить' }),
+    ).toBeInTheDocument()
+
+    await user.type(title, ' — правка')
+    expect(within(bar).getByRole('button', { name: 'Сохранить' })).toBeEnabled()
   })
 
   it('используемую группу удалить нельзя: показывается, кто ссылается', async () => {
     const user = userEvent.setup()
     const onBack = vi.fn()
     renderWithClient(<GroupEditor id="opencode" onBack={onBack} />)
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/Название/)
 
     await user.click(screen.getByRole('button', { name: 'Удалить' }))
     const dialog = screen.getByRole('dialog', {
@@ -136,7 +191,7 @@ describe('GroupEditor — существующая группа', () => {
     const user = userEvent.setup()
     const onBack = vi.fn()
     renderWithClient(<GroupEditor id="local-tools" onBack={onBack} />)
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/Название/)
 
     await user.click(screen.getByRole('button', { name: 'Удалить' }))
     const dialog = screen.getByRole('dialog', {
@@ -156,15 +211,43 @@ describe('GroupEditor — существующая группа', () => {
   })
 })
 
+describe('GroupEditor — черновик (T-3.12.18)', () => {
+  it('правка названия переживает размонтирование, после сохранения черновика нет', async () => {
+    const user = userEvent.setup()
+    const first = renderWithClient(
+      <GroupEditor id="opencode" onBack={() => {}} />,
+    )
+    const title = await screen.findByLabelText(/Название/)
+    expect(title).toHaveValue('OpenCode')
+
+    await user.clear(title)
+    await user.type(title, 'Черновая группа')
+    await waitFor(() =>
+      expect(hasDraft('lib-1a2b3c4d', 'network-group:opencode')).toBe(true),
+    )
+    expect(readDraft('lib-1a2b3c4d', 'network-group:opencode')).toMatchObject({
+      title: 'Черновая группа',
+    })
+    first.unmount()
+
+    renderWithClient(<GroupEditor id="opencode" onBack={() => {}} />)
+    await waitFor(() =>
+      expect(screen.getByLabelText(/Название/)).toHaveValue('Черновая группа'),
+    )
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() =>
+      expect(hasDraft('lib-1a2b3c4d', 'network-group:opencode')).toBe(false),
+    )
+    expect(
+      mockListGroups().find((summary) => summary.id === 'opencode')?.title,
+    ).toBe('Черновая группа')
+  })
+})
+
 describe('GroupEditor — внешнее изменение файла (FR-LIB-06)', () => {
   /** Редактор с доступом к кешу: правка файла снаружи и перечитывание */
   function renderEditor() {
-    const client = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    })
+    const client = makeClient()
     render(
       <QueryClientProvider client={client}>
         <GroupEditor id="opencode" onBack={() => {}} />
@@ -183,12 +266,12 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
 
   it('чистая форма тихо подгружает изменённый файл, баннера нет', async () => {
     const client = renderEditor()
-    expect(await screen.findByLabelText('Название')).toHaveValue('OpenCode')
+    expect(await screen.findByLabelText(/Название/)).toHaveValue('OpenCode')
 
     await editOutside(client, 'Внешняя версия')
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
+      expect(screen.getByLabelText(/Название/)).toHaveValue('Внешняя версия'),
     )
     expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -197,7 +280,7 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
   it('при несохранённых правках баннер показывается, правки не тронуты', async () => {
     const user = userEvent.setup()
     const client = renderEditor()
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/Название/)
     await user.type(title, 'Моя правка')
 
     await editOutside(client, 'Внешняя версия')
@@ -206,13 +289,13 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
       await screen.findByText(/изменён вне приложения/),
     ).toBeInTheDocument()
     // Правки остались в форме, версия из файла не подставлена
-    expect(screen.getByLabelText('Название')).toHaveValue('OpenCodeМоя правка')
+    expect(screen.getByLabelText(/Название/)).toHaveValue('OpenCodeМоя правка')
   })
 
   it('«Показать различия» открывает диалог с удалёнными и добавленными строками', async () => {
     const user = userEvent.setup()
     const client = renderEditor()
-    await user.type(await screen.findByLabelText('Название'), 'Моя правка')
+    await user.type(await screen.findByLabelText(/Название/), 'Моя правка')
     await editOutside(client, 'Внешняя версия')
     await screen.findByText(/изменён вне приложения/)
 
@@ -234,7 +317,7 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
   it('«Перезагрузить» после подтверждения загружает версию из файла', async () => {
     const user = userEvent.setup()
     const client = renderEditor()
-    await user.type(await screen.findByLabelText('Название'), 'Моя правка')
+    await user.type(await screen.findByLabelText(/Название/), 'Моя правка')
     await editOutside(client, 'Внешняя версия')
     await screen.findByText(/изменён вне приложения/)
 
@@ -250,7 +333,7 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
     )
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Название')).toHaveValue('Внешняя версия'),
+      expect(screen.getByLabelText(/Название/)).toHaveValue('Внешняя версия'),
     )
     expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
     // Диалог подтверждения закрыт, баннер скрыт
@@ -260,7 +343,7 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
   it('«Оставить мои правки» закрывает баннер; сохранение даёт 409 library.file_changed', async () => {
     const user = userEvent.setup()
     const client = renderEditor()
-    await user.type(await screen.findByLabelText('Название'), 'Моя правка')
+    await user.type(await screen.findByLabelText(/Название/), 'Моя правка')
     await editOutside(client, 'Внешняя версия')
     await screen.findByText(/изменён вне приложения/)
 
@@ -272,7 +355,7 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
         screen.queryByText(/изменён вне приложения/),
       ).not.toBeInTheDocument(),
     )
-    expect(screen.getByLabelText('Название')).toHaveValue('OpenCodeМоя правка')
+    expect(screen.getByLabelText(/Название/)).toHaveValue('OpenCodeМоя правка')
 
     // Сохранение поверх внешней версии: ядро отвечает 409, карточка ошибки
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
@@ -282,6 +365,6 @@ describe('GroupEditor — внешнее изменение файла (FR-LIB-0
       ),
     ).toBeInTheDocument()
     // Правки по-прежнему в форме
-    expect(screen.getByLabelText('Название')).toHaveValue('OpenCodeМоя правка')
+    expect(screen.getByLabelText(/Название/)).toHaveValue('OpenCodeМоя правка')
   })
 })

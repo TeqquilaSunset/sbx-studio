@@ -30,13 +30,16 @@ test.describe('Сетевые группы', () => {
     const host = page.getByLabel('Хост, строка 1')
     await host.fill('https://bad.example')
     await expect(page.getByText(/Схема в записи не нужна/)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    const bar = page.getByTestId('form-action-bar')
+    const save = bar.getByRole('button', { name: 'Сохранить', exact: true })
+    await expect(save).toBeDisabled()
 
     await host.fill('bad.example')
     await expect(page.getByText(/Схема в записи не нужна/)).toBeHidden()
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await expect(save).toBeEnabled()
+    await save.click()
 
-    await page.getByRole('button', { name: 'К списку' }).click()
+    await page.getByRole('button', { name: 'Назад к списку групп' }).click()
     await expect(
       page.getByRole('cell', { name: /Сквозная группа/ }),
     ).toBeVisible()
@@ -67,7 +70,7 @@ test.describe('Сетевые группы', () => {
       page.getByText(/Ссылка в images\/opencode\.yaml/),
     ).toBeVisible()
     // Группа осталась в списке
-    await page.getByRole('button', { name: 'К списку' }).click()
+    await page.getByRole('button', { name: 'Назад к списку групп' }).click()
     await expect(page.getByRole('row', { name: /OpenCode/ })).toBeVisible()
   })
 
@@ -113,9 +116,20 @@ test.describe('Сетевые группы', () => {
     await page.getByRole('button', { name: 'Добавить хост' }).click()
     await page.getByLabel('Хост, строка 2').fill('kb2.example')
 
-    await page.getByRole('button', { name: 'Сохранить' }).focus()
+    // «Сохранить» — последняя кнопка полосы действий, до неё можно дойти Tab
+    const save = page
+      .getByTestId('form-action-bar')
+      .getByRole('button', { name: 'Сохранить', exact: true })
+    for (let step = 0; step < 15; step += 1) {
+      if (await save.evaluate((element) => element.matches(':focus'))) break
+      await page.keyboard.press('Tab')
+    }
+    expect(await save.evaluate((element) => element.matches(':focus'))).toBe(
+      true,
+    )
     await page.keyboard.press('Enter')
-    await page.getByRole('button', { name: 'К списку' }).click()
+    await expect(save).toBeDisabled()
+    await page.getByRole('button', { name: 'Назад к списку групп' }).click()
     await expect(page.getByRole('cell', { name: /kb-group/ })).toBeVisible()
   })
 })

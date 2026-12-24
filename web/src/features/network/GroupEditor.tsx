@@ -1,12 +1,12 @@
 // Редактор сетевой группы (T-1.8.2, FR-LIB-03/04): заголовок, комментарий,
 // хосты построчно с проверкой при вводе, адрес проверки. Сохранение через
 // API с показом ошибок по строкам; удаление с проверкой ссылок (FR-LIB-03).
-// Внешняя часть читает документ запросом, внутренняя форма держит черновик
-// в состоянии — setState только в обработчиках событий. Внешнее изменение
-// файла при несохранённых правках — баннер с различиями (FR-LIB-06).
+// Внешняя часть читает документ запросом, внутренняя форма хранит черновик
+// в хранилище черновиков (T-3.12.18) и полосу действий внизу (T-3.12.19).
+// Внешнее изменение файла при несохранённых правках — баннер с различиями (FR-LIB-06).
 
 import { ArrowLeft } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -17,11 +17,13 @@ import type {
   SourceFile,
 } from '@/shared/api/contracts'
 import { readFileSource } from '@/features/images/api'
+import { useDraftForm } from '@/features/shell/use-draft-form'
 import { DiffDialog } from '@/shared/ui/diff-dialog'
 import { ErrorState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Field } from '@/shared/ui/field'
+import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Input } from '@/shared/ui/input'
 
 import { ApiErrorCard } from './ApiErrorCard'
@@ -76,6 +78,9 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   }
 }
 
+// Предупреждения списка хостов не мешают сохранению и не считаются ошибками
+const WARNING_CODES = new Set(['host.duplicate', 'host.covered'])
+
 /** Загрузка редактора: документ той версии, с которой прочитан исходник */
 interface GroupLoad {
   envelope: DocumentEnvelope
@@ -101,7 +106,7 @@ export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
       <GroupForm
         id={id}
         isNew
-        initial={emptyGroupDocument('')}
+        initialDocument={emptyGroupDocument('')}
         initialHash={undefined}
         initialSource={null}
         onBack={onBack}
@@ -140,7 +145,9 @@ export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
   return (
     <GroupForm
       id={id}
-      initial={query.data.envelope.document as unknown as NetworkGroupDocument}
+      initialDocument={
+        query.data.envelope.document as unknown as NetworkGroupDocument
+      }
       initialHash={query.data.envelope.hash}
       initialSource={query.data.source}
       onBack={onBack}
@@ -151,7 +158,8 @@ export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
 interface GroupFormProps {
   id: string
   isNew?: boolean
-  initial: NetworkGroupDocument
+  /** Документ загруженной группы; для новой — пустой документ */
+  initialDocument: NetworkGroupDocument
   initialHash?: string
   /** Исходник версии, из которой загружена форма (для различий) */
   initialSource: SourceFile | null
@@ -161,7 +169,7 @@ interface GroupFormProps {
 function GroupForm({
   id,
   isNew = false,
-  initial,
+  initialDocument,
   initialHash,
   initialSource,
   onBack,
@@ -169,19 +177,28 @@ function GroupForm({
   const { t, i18n } = useTranslation('network')
   const queryClient = useQueryClient()
 
-  const [draft, setDraft] = useState<NetworkGroupDocument>(initial)
+  const form = useDraftForm<NetworkGroupDocument>({
+    formKey: 'network-group',
+    draftKey: isNew ? 'new' : id,
+    saved: isNew ? null : initialDocument,
+    initial: emptyGroupDocument(''),
+  })
+  const draft = form.value
+
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
   // Исходник версии, из которой загружена форма: база диалога различий
   const [baseText, setBaseText] = useState<string | null>(
     initialSource?.content ?? null,
   )
-  const [saving, setSaving] = useState(false)
-  const [dirty, setDirty] = useState(false)
   const [serverIssues, setServerIssues] = useState<ServerIssues | null>(null)
   const [saveError, setSaveError] = useState<ErrorBody | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleteError, setDeleteError] = useState<ErrorBody | null>(null)
   const [diffOpen, setDiffOpen] = useState(false)
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const commentInputRef = useRef<HTMLInputElement>(null)
+  const probeInputRef = useRef<HTMLInputElement>(null)
+  const hostInputsRef = useRef<(HTMLInputElement | null)[]>([])
 
   const sourcePath = `groups/${id}.yaml`
 
@@ -189,14 +206,13 @@ function GroupForm({
   const { external, keepMine, reload, markLoaded } = useExternalChange({
     isNew,
     currentHash: initialHash,
-    currentDocument: initial,
+    currentDocument: initialDocument,
     currentSource: initialSource,
-    dirty,
+    dirty: form.dirty,
     onLoadVersion: (version) => {
-      setDraft(version.document)
+      form.markSaved(version.document)
       setBaseHash(version.hash)
       setBaseText(version.source?.content ?? null)
-      setDirty(false)
       setServerIssues(null)
     },
   })
@@ -209,6 +225,10 @@ function GroupForm({
   })
 
   // Проверка при вводе (FR-LIB-04): те же правила, что в check_host_entry ядра
+  const hostIssues = useMemo(
+    () => collectHostIssues(draft.hosts),
+    [draft.hosts],
+  )
   const clientIssues = useMemo(() => {
     const title = draft.title.trim()
     const probe = draft.probe?.trim() ?? ''
@@ -225,9 +245,9 @@ function GroupForm({
         probe !== '' && /^https?:\/\//.test(probe) === false
           ? issueText(i18n, { code: 'probe.invalid', params: { value: probe } })
           : null,
-      hostsHaveErrors: collectHostIssues(draft.hosts).hasErrors,
+      hostsHaveErrors: hostIssues.hasErrors,
     }
-  }, [draft, t, i18n])
+  }, [draft, hostIssues, t, i18n])
 
   const invalid =
     clientIssues.title !== null ||
@@ -235,8 +255,49 @@ function GroupForm({
     clientIssues.probe !== null ||
     clientIssues.hostsHaveErrors
 
+  const hostErrorCount = useMemo(() => {
+    let count = 0
+    for (const rules of hostIssues.byIndex.values()) {
+      for (const rule of rules) {
+        if (!WARNING_CODES.has(rule.code)) count += 1
+      }
+    }
+    return count
+  }, [hostIssues])
+
+  const fieldErrorCount =
+    (clientIssues.title !== null ? 1 : 0) +
+    (clientIssues.comment !== null ? 1 : 0) +
+    (clientIssues.probe !== null ? 1 : 0)
+  const errorCount = invalid ? fieldErrorCount + hostErrorCount : 0
+
+  const firstHostErrorIndex = useMemo(() => {
+    for (let index = 0; index < draft.hosts.length; index += 1) {
+      const rules = hostIssues.byIndex.get(index) ?? []
+      if (rules.some((rule) => !WARNING_CODES.has(rule.code))) return index
+    }
+    return -1
+  }, [draft.hosts, hostIssues])
+
+  /** Переход к первой ошибочной записи: поля формы, затем строки хостов */
+  const focusFirstError = () => {
+    if (clientIssues.title) {
+      titleInputRef.current?.focus()
+      return
+    }
+    if (clientIssues.comment) {
+      commentInputRef.current?.focus()
+      return
+    }
+    if (firstHostErrorIndex >= 0) {
+      hostInputsRef.current[firstHostErrorIndex]?.focus()
+      return
+    }
+    if (clientIssues.probe) probeInputRef.current?.focus()
+  }
+
   const save = async () => {
-    setSaving(true)
+    form.setSaving(true)
     setServerIssues(null)
     setSaveError(null)
     try {
@@ -245,9 +306,8 @@ function GroupForm({
         normalizeGroupDocument(draft),
         isNew ? undefined : baseHash,
       )
-      setDraft(saved.document as unknown as NetworkGroupDocument)
+      form.markSaved(saved.document as unknown as NetworkGroupDocument)
       setBaseHash(saved.hash)
-      setDirty(false)
       markLoaded(saved.hash)
       // Исходник сохранённой версии — база будущих различий; хеш проверяется:
       // файл мог измениться снаружи между записью и чтением
@@ -275,8 +335,13 @@ function GroupForm({
         })
       }
     } finally {
-      setSaving(false)
+      form.setSaving(false)
     }
+  }
+
+  /** Отправка формы: сохранение только при допустимых значениях */
+  const submit = () => {
+    if (!invalid && !form.saving) void save()
   }
 
   const confirmDeletion = async () => {
@@ -304,17 +369,13 @@ function GroupForm({
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex min-h-full flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!invalid && !saving) void save()
+        submit()
       }}
     >
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
-          <ArrowLeft aria-hidden />
-          {t('editor.back')}
-        </Button>
         <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
           {isNew ? t('editor.newTitle') : draft.title || id}
         </h1>
@@ -325,14 +386,6 @@ function GroupForm({
           disabled={isNew}
         >
           {t('editor.delete')}
-        </Button>
-        <Button
-          type="submit"
-          variant="primary"
-          loading={saving}
-          disabled={invalid}
-        >
-          {t('editor.save')}
         </Button>
       </div>
       <p className="sbx-mono sbx-muted m-0 text-base">{`groups/${id}.yaml`}</p>
@@ -357,15 +410,11 @@ function GroupForm({
       {deleteError ? (
         <ApiErrorCard title={t('editor.deleteFailed')} error={deleteError} />
       ) : null}
-      {invalid ? (
-        <p role="status" className="m-0 text-md text-warning">
-          {t('editor.fixBeforeSave')}
-        </p>
-      ) : null}
 
       <div className="flex max-w-xl flex-col gap-4">
         <Field
           label={t('editor.titleLabel')}
+          required
           hint={t('editor.titleHint')}
           error={
             clientIssues.title ??
@@ -377,17 +426,18 @@ function GroupForm({
           }
         >
           <Input
+            ref={titleInputRef}
             value={draft.title}
             maxLength={120}
             aria-invalid={clientIssues.title ? true : undefined}
             onChange={(event) => {
-              setDirty(true)
-              setDraft({ ...draft, title: event.target.value })
+              form.set({ title: event.target.value })
             }}
           />
         </Field>
         <Field
           label={t('editor.commentLabel')}
+          optional
           hint={t('editor.commentHint')}
           error={
             clientIssues.comment ??
@@ -399,11 +449,11 @@ function GroupForm({
           }
         >
           <Input
+            ref={commentInputRef}
             value={draft.comment ?? ''}
             maxLength={500}
             onChange={(event) => {
-              setDirty(true)
-              setDraft({ ...draft, comment: event.target.value })
+              form.set({ comment: event.target.value })
             }}
           />
         </Field>
@@ -413,14 +463,15 @@ function GroupForm({
           hint={t('editor.hostsHint')}
           placeholder="example.com"
           onChange={(hosts) => {
-            setDirty(true)
-            setDraft({ ...draft, hosts })
+            form.set({ hosts })
             setServerIssues(null)
           }}
           serverErrors={serverIssues?.lines}
+          lineInputsRef={hostInputsRef}
         />
         <Field
           label={t('editor.probeLabel')}
+          optional
           hint={t('editor.probeHint')}
           error={
             clientIssues.probe ??
@@ -432,13 +483,13 @@ function GroupForm({
           }
         >
           <Input
+            ref={probeInputRef}
             mono
             value={draft.probe ?? ''}
             placeholder="https://example.com/healthz"
             aria-invalid={clientIssues.probe ? true : undefined}
             onChange={(event) => {
-              setDirty(true)
-              setDraft({ ...draft, probe: event.target.value })
+              form.set({ probe: event.target.value })
             }}
           />
         </Field>
@@ -467,6 +518,16 @@ function GroupForm({
         loading={currentSource.isPending}
         error={currentSource.isError}
         onRetry={() => void currentSource.refetch()}
+      />
+      <FormActionBar
+        onBack={onBack}
+        backAria={t('editor.backAria')}
+        submitLabel={t('editor.save')}
+        onSubmit={submit}
+        disabled={!form.dirty}
+        loading={form.saving}
+        errorCount={errorCount}
+        onErrorClick={focusFirstError}
       />
     </form>
   )

@@ -3,7 +3,7 @@
 // Используется в редакторе группы и во вкладке «Сеть» образа.
 
 import { Plus, X } from 'lucide-react'
-import { useId } from 'react'
+import { useId, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/shared/ui/button'
@@ -28,6 +28,8 @@ export interface HostLinesProps {
   serverErrors?: Map<number, string>
   /** Имя для aria-метки группы */
   ariaLabel?: string
+  /** Ссылки на поля строк по индексу: редактор переводит фокус к первой ошибке */
+  lineInputsRef?: RefObject<(HTMLInputElement | null)[]>
 }
 
 const WARNING_CODES = new Set(['host.duplicate', 'host.covered'])
@@ -41,6 +43,7 @@ export function HostLines({
   validateEntry,
   serverErrors,
   ariaLabel,
+  lineInputsRef,
 }: HostLinesProps) {
   const { t, i18n } = useTranslation('network')
   const groupId = useId()
@@ -85,6 +88,13 @@ export function HostLines({
                 className="flex-1"
               >
                 <Input
+                  ref={
+                    lineInputsRef
+                      ? (element) => {
+                          lineInputsRef.current[index] = element
+                        }
+                      : undefined
+                  }
                   mono
                   value={entry}
                   placeholder={placeholder}
