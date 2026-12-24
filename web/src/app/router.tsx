@@ -116,6 +116,8 @@ function buildRouteTree() {
       }
       if (typeof search.build === 'string' && search.build !== '') {
         result.build = search.build
+      } else if (typeof search.build === 'number') {
+        result.build = String(search.build)
       }
       if (typeof search.tab === 'string' && search.tab !== '') {
         result.tab = search.tab

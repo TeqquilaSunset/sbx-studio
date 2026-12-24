@@ -22,20 +22,11 @@ import {
   queryKeys,
   shareOperation,
 } from '@/shared/api'
-import type {
-  BuildRequest,
-  ErrorBody,
-  ErrorDetail,
-  Operation,
-} from '@/shared/api/contracts'
+import type { ErrorBody, ErrorDetail, Operation } from '@/shared/api/contracts'
 import { EmptyState, ErrorState } from '@/features/shell/states'
-import { useVerifiedVersion } from '@/features/shell/version-features'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
-import { PreflightDialog } from '@/features/image-build/PreflightDialog'
 import {
   buildKeys,
-  useActiveBuild,
-  useSubmitBuild,
   useTrackedOperation,
 } from '@/features/image-build/use-build'
 import { issueText } from '@/features/network/issue-text'
@@ -76,25 +67,13 @@ export interface ChecksTabProps {
   imageId: string
   /** Переход к строке исходника по проблеме */
   onGoToLine: (line: number) => void
-  /** Открыть экран сборки с операцией (переход в родителе) */
-  onOpenBuild?: (imageId: string, operationId: string) => void
+  /** «Собрать» при отсутствии шаблона: открыть предпроверку в редакторе */
+  onBuild?: () => void
 }
 
-export function ChecksTab({
-  imageId,
-  onGoToLine,
-  onOpenBuild,
-}: ChecksTabProps) {
+export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   const { t, i18n } = useTranslation('images')
   const queryClient = useQueryClient()
-  const { hiddenFeatures } = useVerifiedVersion()
-  const buildHidden = hiddenFeatures.some(
-    (feature) => feature.id === 'kit-build-v3',
-  )
-  const activeBuild = useActiveBuild(imageId)
-  const submitBuild = useSubmitBuild()
-  const [preflightOpen, setPreflightOpen] = useState(false)
-  const [buildError, setBuildError] = useState<ErrorBody | null>(null)
 
   // ——— Повтор проверок без сборки: операция image.check ——————————————————
 
@@ -279,35 +258,6 @@ export function ChecksTab({
 
   const result = validateResult
 
-  const startBuild = (options?: BuildRequest) => {
-    setBuildError(null)
-    if (activeBuild) {
-      onOpenBuild?.(imageId, activeBuild.id)
-      return
-    }
-    submitBuild.mutate(
-      { imageId, ...(options === undefined ? {} : { body: options }) },
-      {
-        onSuccess: (operation) => {
-          onOpenBuild?.(imageId, operation.id)
-        },
-        onError: (error) => {
-          setBuildError(
-            error instanceof ApiError
-              ? error.body
-              : {
-                  code: 'api.unknown',
-                  technical: String(error),
-                  details: [],
-                  hints: [],
-                  output: '',
-                },
-          )
-        },
-      },
-    )
-  }
-
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -343,39 +293,18 @@ export function ChecksTab({
         >
           {t('checks.render')}
         </Button>
-        {!buildHidden ? (
-          <>
-            <Button variant="secondary" onClick={() => setPreflightOpen(true)}>
-              {t('build:actions.preflight')}
-            </Button>
-            <Button
-              variant="primary"
-              loading={submitBuild.isPending}
-              onClick={() => startBuild()}
-            >
-              {t('build:actions.build')}
-            </Button>
-            <Button
-              variant="secondary"
-              loading={checkRunning}
-              onClick={() => {
-                setCheckError(null)
-                checkSubmit.mutate()
-              }}
-            >
-              {t('checks.repeat')}
-            </Button>
-          </>
-        ) : null}
+        <Button
+          variant="secondary"
+          loading={checkRunning}
+          onClick={() => {
+            setCheckError(null)
+            checkSubmit.mutate()
+          }}
+        >
+          {t('checks.repeat')}
+        </Button>
       </div>
 
-      {buildError ? (
-        <ApiErrorCard
-          title={t('build:actions.buildFailed')}
-          error={buildError}
-          namespaces={['images', 'network']}
-        />
-      ) : null}
       {checkRunning ? (
         <p role="status" className="m-0 text-md text-fg-muted">
           {t('checks.repeatRunning')}
@@ -388,8 +317,8 @@ export function ChecksTab({
             error={checkFailure}
             namespaces={['images', 'network']}
           />
-          {checkFailure.code === 'pipeline.template_missing' && !buildHidden ? (
-            <Button variant="primary" size="sm" onClick={() => startBuild()}>
+          {checkFailure.code === 'pipeline.template_missing' ? (
+            <Button variant="primary" size="sm" onClick={() => onBuild?.()}>
               {t('build:actions.build')}
             </Button>
           ) : null}
@@ -616,17 +545,6 @@ export function ChecksTab({
         <ErrorState
           error={manifest.error}
           retry={() => void manifest.refetch()}
-        />
-      ) : null}
-
-      {!buildHidden && preflightOpen ? (
-        <PreflightDialog
-          open={preflightOpen}
-          onClose={() => setPreflightOpen(false)}
-          imageId={imageId}
-          onBuild={startBuild}
-          onRender={() => renderSubmit.mutate()}
-          renderRunning={renderSubmit.isPending || renderRunning}
         />
       ) : null}
     </div>

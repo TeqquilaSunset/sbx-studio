@@ -6,7 +6,7 @@
 // с различиями (FR-LIB-06).
 
 import { ArrowLeft, TriangleAlert } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
@@ -23,6 +23,7 @@ import { DiffDialog } from '@/shared/ui/diff-dialog'
 import { Banner, BannerAction } from '@/shared/ui/banner'
 import { ErrorState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
+import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Tabs } from '@/shared/ui/tabs'
 
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -64,6 +65,7 @@ import {
   type ImageVersionPart,
 } from './model'
 import { SourcePanel } from './SourcePanel'
+import { useImageBuild } from './use-image-build'
 import { useImageState } from './use-image-states'
 
 /** Строки таблицы переменных с загруженной версией, по которой они построены */
@@ -291,6 +293,13 @@ function ImageForm({
 
   const [draft, setDraft] = useState<ImageDocument>(initial)
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
+  // Хеш только что сохранённой формы: пока родитель не перечитал документ
+  // (в его пропсах старый хеш), форма не должна принять его за внешнее
+  // изменение. Как только пропс сменился, действует хеш из пропсов.
+  const [ownHash, setOwnHash] = useState<{
+    from: string | undefined
+    to: string
+  } | null>(null)
   const [warnings, setWarnings] = useState<Issue[]>(initialWarnings)
   // Исходник версии, из которой загружена форма: база диалога различий
   const [baseText, setBaseText] = useState<string | null>(
@@ -313,6 +322,7 @@ function ImageForm({
   }
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [savedNow, setSavedNow] = useState(false)
   const [serverIssues, setServerIssues] = useState<ServerIssues | null>(null)
   const [saveError, setSaveError] = useState<ErrorBody | null>(null)
   const [highlightLine, setHighlightLine] = useState<number | null>(null)
@@ -332,13 +342,33 @@ function ImageForm({
   const envRowsInvalid =
     envRows !== null && validateEnvRows(envRows).errors.length > 0
   const imageState = useImageState(isNew ? undefined : id)
+  const build = useImageBuild(id, { onOpenBuild })
 
   const sourcePath = `images/${id}.yaml`
+
+  // Одноразовый признак `?build=1`: открыть предпроверку и убрать из адреса
+  const buildRequested = String(search.build) === '1'
+  const buildHandled = useRef(false)
+  useEffect(() => {
+    if (!buildRequested || buildHandled.current) return
+    buildHandled.current = true
+    if (!isNew) build.openPreflight()
+    const nextSearch: Record<string, unknown> = { ...search, image: id }
+    delete nextSearch.build
+    void navigate({
+      to: '/images',
+      search: nextSearch as { image?: string; build?: string; tab?: string },
+      replace: true,
+    })
+  }, [buildRequested, build, isNew, navigate, search, id])
 
   // FR-LIB-06: файл изменён вне приложения — баннер при несохранённых правках
   const { external, keepMine, reload, markLoaded } = useExternalChange({
     isNew,
-    currentHash: initialHash,
+    currentHash:
+      ownHash !== null && initialHash === ownHash.from
+        ? ownHash.to
+        : initialHash,
     currentDocument: initial,
     currentSource: initialSource,
     dirty,
@@ -351,6 +381,7 @@ function ImageForm({
       setBaseHash(version.hash)
       setBaseText(version.source?.content ?? null)
       setDirty(false)
+      setSavedNow(false)
       setServerIssues(null)
     },
   })
@@ -364,6 +395,7 @@ function ImageForm({
 
   const patch = (changes: Partial<ImageDocument>) => {
     setDirty(true)
+    setSavedNow(false)
     setDraft((current) => ({ ...current, ...changes }))
     setServerIssues(null)
     setWarnings([])
@@ -373,14 +405,16 @@ function ImageForm({
   const onSourceSaved = async (saved: SourceFile) => {
     try {
       const envelope = await readImage(id)
+      setOwnHash({ from: initialHash, to: envelope.hash })
+      markLoaded(envelope.hash)
       setDraft(normalizeImageDocument(envelope.document))
       setBaseHash(envelope.hash)
       setWarnings(envelope.warnings ?? [])
       setBaseText(saved.content)
       setDirty(false)
+      setSavedNow(true)
       setServerIssues(null)
       setSaveError(null)
-      markLoaded(envelope.hash)
       void queryClient.invalidateQueries({ queryKey: publicationKeys.all })
     } catch {
       // Запросы уже инвалидированы правкой; форма обновится при следующем чтении
@@ -433,9 +467,9 @@ function ImageForm({
     return { hasErrors, flags, titleError: title, versionError: version }
   }, [draft, envRowsInvalid, t])
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
+    if (saving) return false
     setSaving(true)
-    setServerIssues(null)
     setSaveError(null)
     try {
       const saved = await saveImage(
@@ -443,26 +477,37 @@ function ImageForm({
         normalizeImageDocumentForSave(draft),
         isNew ? undefined : baseHash,
       )
-      setDraft(normalizeImageDocument(saved.document))
-      setBaseHash(saved.hash)
-      setWarnings(saved.warnings ?? [])
-      setDirty(false)
+      // Сохранённая версия уже загружена: форма не должна принять её за
+      // внешнее изменение, пока перечитывание запроса ещё не закончилось
+      setOwnHash({ from: initialHash, to: saved.hash })
       markLoaded(saved.hash)
-      // Исходник сохранённой версии — база будущих различий; хеш проверяется:
-      // файл мог измениться снаружи между записью и чтением
+      let source: SourceFile | null = null
       try {
-        const source = await readFileSource(sourcePath)
-        setBaseText(source.hash === saved.hash ? source.content : null)
+        source = await readFileSource(sourcePath)
       } catch {
-        setBaseText(null)
+        source = null
       }
+      const savedSource =
+        source !== null && source.hash === saved.hash ? source : null
       // Результат прежней проверки больше не соответствует документу
       queryClient.removeQueries({
         queryKey: ['library', 'images', id, 'validate'],
       })
+      // Ждём перечитывания, не снимая признак правок: иначе форма примет
+      // прежний документ родителя за внешнее изменение до нового хеша
       await queryClient.invalidateQueries({ queryKey: ['library'] })
       await queryClient.invalidateQueries({ queryKey: publicationKeys.all })
+      setBaseText(savedSource?.content ?? null)
+      setDraft(normalizeImageDocument(saved.document))
+      setBaseHash(saved.hash)
+      setWarnings(saved.warnings ?? [])
+      setDirty(false)
+      setSavedNow(true)
+      setServerIssues(null)
+      return true
     } catch (error) {
+      setSavedNow(false)
+      setServerIssues(null)
       if (error instanceof ApiError) {
         if (error.body.code === 'library.validation_failed') {
           setServerIssues(mapServerDetails(error.body))
@@ -478,9 +523,18 @@ function ImageForm({
           output: '',
         })
       }
+      return false
     } finally {
       setSaving(false)
     }
+  }
+
+  const onBuildClick = async () => {
+    if (dirty) {
+      const ok = await save()
+      if (!ok) return
+    }
+    build.openPreflight()
   }
 
   const fieldError = (key: string): string | null => {
@@ -540,14 +594,6 @@ function ImageForm({
               items={actionItems}
             />
           ) : null}
-          <Button
-            type="submit"
-            variant="primary"
-            loading={saving}
-            disabled={clientErrors.hasErrors}
-          >
-            {t('editor.save')}
-          </Button>
         </div>
         <p className="sbx-mono sbx-muted m-0 text-base">{sourcePath}</p>
 
@@ -607,6 +653,21 @@ function ImageForm({
             }
           />
         ) : null}
+        {!isNew && imageState?.built === false && outdatedState === null ? (
+          <Banner
+            title={t('editor.notBuiltTitle')}
+            description={t('editor.notBuiltDescription')}
+            action={
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => build.openPreflight()}
+              >
+                {t('editor.notBuiltBuild')}
+              </Button>
+            }
+          />
+        ) : null}
         {saveError ? (
           <ApiErrorCard
             title={t('editor.saveFailed')}
@@ -621,6 +682,7 @@ function ImageForm({
             namespaces={['images', 'network']}
           />
         ) : null}
+        {build.preflight}
         {warnings.length > 0 ? (
           <div
             role="status"
@@ -720,7 +782,7 @@ function ImageForm({
                 setHighlightLine(line)
                 setTab('source')
               }}
-              onOpenBuild={onOpenBuild}
+              onBuild={build.openPreflight}
             />
           ) : null}
           {/* Жизненный цикл образа — только у сохранённого (T-3.11.10) */}
@@ -749,6 +811,31 @@ function ImageForm({
           error={currentSource.isError}
           onRetry={() => void currentSource.refetch()}
         />
+
+        <FormActionBar
+          onBack={onBack}
+          backAria={t('editor.backAria')}
+          submitLabel={t('editor.save')}
+          onSubmit={() => void save()}
+          disabled={!dirty}
+          loading={saving}
+          saved={savedNow}
+          errorCount={clientErrors.hasErrors ? 1 : 0}
+          onErrorClick={() => {
+            const flags = clientErrors.flags
+            const first = ALL_TABS.find((tabId) => flags.get(tabId))
+            if (first) setTab(first)
+          }}
+        >
+          <Button
+            variant="secondary"
+            disabled={build.hidden}
+            loading={build.submitting}
+            onClick={() => void onBuildClick()}
+          >
+            {dirty ? t('editor.saveAndBuild') : t('editor.build')}
+          </Button>
+        </FormActionBar>
       </form>
       {!isNew && actionDialog === 'duplicate' ? (
         <DuplicateImageDialog

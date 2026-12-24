@@ -1,8 +1,9 @@
-// Тесты кнопок сборки в редакторе образа (FR-GEN-12, T-2.3.11): при версии
-// sbx вне проверенного диапазона «Проверить перед сборкой» и «Собрать»
-// скрыты, в проверенном диапазоне — видны.
+// Тесты сборки в редакторе образа (FR-GEN-12, T-3.12.18/19): при версии sbx
+// вне проверенного диапазона кнопка «Собрать» в полосе действий недоступна,
+// в проверенном диапазоне — открывает предпроверку; на вкладке «Проверки»
+// кнопок сборки нет.
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -19,6 +20,7 @@ import '@/app/i18n-namespaces'
 import { api } from '@/shared/api'
 import type { EnvironmentHealth } from '@/shared/api/domains/diagnostics'
 import { resetMockLibrary } from '@/shared/api/mock/world'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
 import { ImageEditor } from './ImageEditor'
 
@@ -80,7 +82,17 @@ function renderEditor() {
   render(<RouterProvider router={router} />)
 }
 
+function actionBar() {
+  return screen.getByTestId('form-action-bar')
+}
+
+function buildButton() {
+  return within(actionBar()).getByRole('button', { name: 'Собрать' })
+}
+
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   resetMockLibrary()
 })
 
@@ -89,39 +101,54 @@ afterEach(() => {
 })
 
 describe('кнопки сборки в редакторе образа', () => {
-  it('в проверенном диапазоне видны «Проверить перед сборкой» и «Собрать»', async () => {
+  it('в проверенном диапазоне «Собрать» открывает предпроверку, на «Проверках» кнопок сборки нет', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getHealth').mockResolvedValue(healthWith(true))
     renderEditor()
-    await screen.findByLabelText('Название')
-    await user.click(screen.getByRole('tab', { name: /Проверки/ }))
+    expect(await screen.findByLabelText('Название')).toBeInTheDocument()
+    await waitFor(() => expect(buildButton()).toBeEnabled())
+    await user.click(buildButton())
 
     expect(
-      await screen.findByRole('button', { name: 'Проверить перед сборкой' }),
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Собрать' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByRole('tab', { name: /Проверки/ }))
+    expect(
+      await screen.findByRole('button', { name: 'Проверить' }),
+    ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Предпросмотр рендера' }),
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Повторить проверки без сборки' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Проверить перед сборкой' }),
+    ).not.toBeInTheDocument()
   })
 
-  it('вне проверенного диапазона кнопки сборки скрыты', async () => {
+  it('вне проверенного диапазона кнопка «Собрать» недоступна и диалог не открывается', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getHealth').mockResolvedValue(healthWith(false))
     renderEditor()
     await screen.findByLabelText('Название')
-    await user.click(screen.getByRole('tab', { name: /Проверки/ }))
 
+    await waitFor(() => expect(buildButton()).toBeDisabled())
+    await user.click(buildButton())
     expect(
-      await screen.findByRole('button', { name: 'Проверить' }),
+      screen.queryByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /Проверки/ }))
+    expect(
+      await screen.findByRole('button', {
+        name: 'Повторить проверки без сборки',
+      }),
     ).toBeInTheDocument()
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('button', { name: 'Проверить перед сборкой' }),
-      ).not.toBeInTheDocument(),
-    )
     expect(
-      screen.queryByRole('button', { name: 'Собрать' }),
+      screen.queryByRole('button', { name: 'Проверить перед сборкой' }),
     ).not.toBeInTheDocument()
   })
 })

@@ -51,6 +51,7 @@ function renderEditor(
     onOpenBuild?: (imageId: string, operationId: string) => void
     onRenamed?: (newId: string) => void
   } = {},
+  initialPath = '/images?image=dotnet10',
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -89,11 +90,10 @@ function renderEditor(
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([imagesRoute]),
-    history: createMemoryHistory({
-      initialEntries: ['/images?image=dotnet10'],
-    }),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
   })
   render(<RouterProvider router={router} />)
+  return router
 }
 
 async function openActions(
@@ -251,5 +251,113 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith('dotnet10'))
     expect(onBack).toHaveBeenCalledOnce()
+  })
+})
+
+describe('ImageEditor — полоса действий, баннер сборки и предпроверка (T-3.12.18/19)', () => {
+  it('у несобранного образа баннер «Образ ещё не собран», «Собрать» открывает предпроверку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      state({ built: false }),
+    ])
+    renderEditor()
+    await screen.findByLabelText('Название')
+
+    const title = await screen.findByText('Образ ещё не собран')
+    const banner = title.closest('section') as HTMLElement
+    expect(
+      within(banner).getByText(
+        'Соберите образ: проверки пройдут перед сборкой, шаблон появится в хранилище sbx.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(within(banner).getByRole('button', { name: 'Собрать' }))
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+  })
+
+  it('у собранного образа баннера «Образ ещё не собран» нет', async () => {
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    renderEditor()
+    await screen.findByLabelText('Название')
+    await waitFor(() =>
+      expect(screen.queryByText('Образ ещё не собран')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('?build=1 один раз открывает предпроверку и убирает параметр из адреса', async () => {
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const router = renderEditor(
+      {},
+      '/images?image=dotnet10&tab=general&build=1',
+    )
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({
+        image: 'dotnet10',
+        tab: 'general',
+      }),
+    )
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+  })
+
+  it('«Сохранить» в полосе: выключена без изменений, включается после правки, после сохранения — «Сохранено»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    renderEditor()
+    const title = await screen.findByLabelText('Название')
+    const bar = screen.getByTestId('form-action-bar')
+    const save = within(bar).getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
+
+    await user.clear(title)
+    await user.type(title, 'Изменённое название')
+    expect(save).toBeEnabled()
+    await user.click(save)
+
+    expect(await screen.findByText('Сохранено')).toBeInTheDocument()
+    expect(save).toBeDisabled()
+  })
+
+  it('«Собрать» в полосе с правками становится «Сохранить и собрать»: сначала сохранение, затем диалог', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const saveImage = vi.spyOn(api, 'saveImage')
+    const preflight = vi.spyOn(api, 'preflightImage')
+    renderEditor()
+    const title = await screen.findByLabelText('Название')
+    const bar = screen.getByTestId('form-action-bar')
+
+    await user.clear(title)
+    await user.type(title, 'Перед сборкой')
+    const button = within(bar).getByRole('button', {
+      name: 'Сохранить и собрать',
+    })
+    await user.click(button)
+
+    await waitFor(() => expect(saveImage).toHaveBeenCalledOnce())
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(preflight).toHaveBeenCalledWith('dotnet10'))
+    const saveOrder = saveImage.mock.invocationCallOrder[0] ?? 0
+    const preflightOrder = preflight.mock.invocationCallOrder[0] ?? 0
+    expect(saveOrder).toBeLessThan(preflightOrder)
+  })
+
+  it('«Собрать» в полосе без правок сразу открывает предпроверку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const saveImage = vi.spyOn(api, 'saveImage')
+    renderEditor()
+    await screen.findByLabelText('Название')
+    const bar = screen.getByTestId('form-action-bar')
+    await user.click(within(bar).getByRole('button', { name: 'Собрать' }))
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    expect(saveImage).not.toHaveBeenCalled()
   })
 })

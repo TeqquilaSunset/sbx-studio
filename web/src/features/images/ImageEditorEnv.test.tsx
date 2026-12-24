@@ -179,7 +179,7 @@ describe('ImageEditor: вкладка «Переменные» (T-3.11.8)', () =
     )
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled(),
     )
     await user.click(screen.getByRole('tab', { name: 'Переменные' }))
     expect(screen.getByLabelText('Имя переменной, строка 1')).toHaveValue(
@@ -188,5 +188,6 @@ describe('ImageEditor: вкладка «Переменные» (T-3.11.8)', () =
     expect(
       screen.queryByLabelText('Имя переменной, строка 2'),
     ).not.toBeInTheDocument()
+    expect(screen.queryByText(/Имя переменной «»/)).not.toBeInTheDocument()
   })
 })
