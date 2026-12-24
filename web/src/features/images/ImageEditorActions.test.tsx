@@ -217,7 +217,10 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
     const dialog = await screen.findByRole('dialog', {
       name: 'Переименовать образ dotnet10?',
     })
-    await user.type(within(dialog).getByLabelText('Идентификатор'), 'dotnet11')
+    await user.type(
+      within(dialog).getByLabelText('Новое имя файла'),
+      'dotnet11',
+    )
     await user.click(
       within(dialog).getByRole('button', { name: 'Переименовать' }),
     )

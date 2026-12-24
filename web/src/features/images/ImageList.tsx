@@ -1,23 +1,23 @@
-// Список образов (T-2.2.2, FR-IMG-01, FR-GEN-07): название, версия, агент,
-// инструменты, шаблон, тар, последние проверки, валидность и песочницы;
-// поиск по названию, идентификатору и инструментам, фильтры по шаблону и
-// проваленным проверкам. Открытие строки — редактор. При недоступном
-// источнике (нет sbx, демон не отвечает) колонки состояния показывают
+// Список образов (T-2.2.2, T-3.12.21/37/15/22, FR-IMG-01, FR-GEN-07,
+// SC-08): колонки «Образ», «Шаблон sbx», «Тар», «В хранилищах», «Состояние»
+// и закреплённые действия строки; поиск по названию, идентификатору и
+// инструментам, фильтры по состоянию, локальным ресурсам и публикациям.
+// Состояние берётся из /images/states и итога последних проверок
+// (imageListState). При недоступном источнике колонки показывают
 // «неизвестно» с подсказкой, список остаётся на экране.
 
 import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
-import { formatDateTime, formatNumber } from '@/shared/lib/format'
+import { formatNumber } from '@/shared/lib/format'
+import { ActionMenu, type ActionMenuItem } from '@/shared/ui/action-menu'
 import { Button } from '@/shared/ui/button'
-import { Checkbox } from '@/shared/ui/checkbox'
 import { Input } from '@/shared/ui/input'
-import { Radio } from '@/shared/ui/radio'
-import { StatusBadge } from '@/shared/ui/status-badge'
+import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
 import {
   Table,
   TableBody,
@@ -35,12 +35,24 @@ import {
 import {
   imageListInfoKey,
   loadImageListInfo,
-  lastValidateResult,
   type ImageListInfo,
 } from './image-list-info'
+import { imageListState, type ImageListState } from './image-list-state'
 import { useImageStates } from './use-image-states'
 
-type TemplateFilter = 'all' | 'has' | 'none'
+type ListFilter = 'all' | 'notBuilt' | 'outdated' | 'ready' | 'local' | 'stored'
+
+const STICKY_ACTIONS = 'sticky right-0 z-10 bg-surface'
+const STICKY_ACTIONS_CELL =
+  'sticky right-0 z-10 bg-surface focus-within:z-30 group-hover:bg-surface-2'
+
+const STATE_TONES: Record<ImageListState, StatusTone> = {
+  notBuilt: 'neutral',
+  ready: 'success',
+  outdated: 'warning',
+  smokeFailed: 'danger',
+  unknown: 'neutral',
+}
 
 function UnknownCell({ hint }: { hint: string }) {
   const { t } = useTranslation('images')
@@ -55,11 +67,6 @@ function UnknownCell({ hint }: { hint: string }) {
   )
 }
 
-function formatBuiltAt(builtAt: string, lang: string): string {
-  const date = new Date(builtAt)
-  return Number.isNaN(date.getTime()) ? builtAt : formatDateTime(date, { lang })
-}
-
 export interface ImageListProps {
   onOpen: (id: string) => void
   onCreate: () => void
@@ -67,7 +74,6 @@ export interface ImageListProps {
 
 export function ImageList({ onOpen, onCreate }: ImageListProps) {
   const { t, i18n } = useTranslation('images')
-  const queryClient = useQueryClient()
   const environment = useEnvironment()
   const list = useQuery({
     queryKey: imageListInfoKey,
@@ -76,8 +82,7 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
   const states = useImageStates()
 
   const [search, setSearch] = useState('')
-  const [templateFilter, setTemplateFilter] = useState<TemplateFilter>('all')
-  const [failedOnly, setFailedOnly] = useState(false)
+  const [filter, setFilter] = useState<ListFilter>('all')
   const [actionDialog, setActionDialog] = useState<{
     kind: 'duplicate' | 'rename' | 'delete'
     id: string
@@ -108,22 +113,24 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
           .toLowerCase()
         if (!haystack.includes(needle)) return false
       }
-      const known = row.templateKnown && !sbxUnavailable
-      if (templateFilter === 'has') {
-        if (!known || row.template === null) return false
-      }
-      if (templateFilter === 'none') {
-        if (!known || row.template !== null) return false
-      }
       if (
-        failedOnly &&
-        !(row.checksKnown && row.checks !== null && row.checks.failed > 0)
+        filter === 'notBuilt' ||
+        filter === 'outdated' ||
+        filter === 'ready'
       ) {
-        return false
+        const state = states.data?.find((item) => item.id === row.id) ?? null
+        return imageListState(row, state) === filter
       }
+      if (filter === 'local') {
+        const hasTemplate =
+          row.templateKnown && !sbxUnavailable && row.template !== null
+        const hasTar = row.tarKnown && row.tar !== null
+        return hasTemplate || hasTar
+      }
+      if (filter === 'stored') return (row.publication?.count ?? 0) > 0
       return true
     })
-  }, [rows, search, templateFilter, failedOnly, sbxUnavailable])
+  }, [rows, search, filter, sbxUnavailable, states.data])
 
   if (list.isPending) {
     return <LoadingState label={t('list.loading')} />
@@ -147,9 +154,37 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
 
   const resetFilters = () => {
     setSearch('')
-    setTemplateFilter('all')
-    setFailedOnly(false)
+    setFilter('all')
   }
+
+  const stateLabels: Record<ImageListState, string> = {
+    notBuilt: t('list.state.notBuilt'),
+    ready: t('list.state.ready'),
+    outdated: t('list.state.outdated'),
+    smokeFailed: t('list.state.smokeFailed'),
+    unknown: t('list.state.unknown'),
+  }
+
+  const filterOptions: {
+    value: ListFilter
+    label: string
+    stateFilter: boolean
+  }[] = [
+    { value: 'all', label: t('list.filter.all'), stateFilter: false },
+    {
+      value: 'notBuilt',
+      label: t('list.filter.notBuilt'),
+      stateFilter: true,
+    },
+    {
+      value: 'outdated',
+      label: t('list.filter.outdated'),
+      stateFilter: true,
+    },
+    { value: 'ready', label: t('list.filter.ready'), stateFilter: true },
+    { value: 'local', label: t('list.filter.local'), stateFilter: false },
+    { value: 'stored', label: t('list.filter.stored'), stateFilter: false },
+  ]
 
   return (
     <div className="flex flex-col gap-3">
@@ -163,45 +198,27 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
           onChange={(event) => setSearch(event.target.value)}
         />
         <div
-          className="flex flex-wrap items-center gap-3"
+          className="flex flex-wrap items-center gap-1.5"
           role="group"
-          aria-label={t('list.filterTemplateLabel')}
+          aria-label={t('list.filter.label')}
         >
-          <Radio
-            name="image-template-filter"
-            label={t('list.filterAll')}
-            inputProps={{
-              value: 'all',
-              checked: templateFilter === 'all',
-              onChange: () => setTemplateFilter('all'),
-            }}
-          />
-          <Radio
-            name="image-template-filter"
-            label={t('list.filterHasTemplate')}
-            inputProps={{
-              value: 'has',
-              checked: templateFilter === 'has',
-              onChange: () => setTemplateFilter('has'),
-            }}
-          />
-          <Radio
-            name="image-template-filter"
-            label={t('list.filterNoTemplate')}
-            inputProps={{
-              value: 'none',
-              checked: templateFilter === 'none',
-              onChange: () => setTemplateFilter('none'),
-            }}
-          />
+          {filterOptions.map((option) => {
+            const unavailable = option.stateFilter && states.isError
+            return (
+              <Button
+                key={option.value}
+                variant={filter === option.value ? 'primary' : 'secondary'}
+                size="sm"
+                aria-pressed={filter === option.value}
+                disabled={unavailable}
+                title={unavailable ? t('list.filter.statesUnknown') : undefined}
+                onClick={() => setFilter(option.value)}
+              >
+                {option.label}
+              </Button>
+            )
+          })}
         </div>
-        <Checkbox
-          label={t('list.filterFailed')}
-          inputProps={{
-            checked: failedOnly,
-            onChange: (event) => setFailedOnly(event.target.checked),
-          }}
-        />
       </div>
 
       {filtered.length === 0 ? (
@@ -220,30 +237,75 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
             <TableHeader>
               <TableRow>
                 <TableHead scope="col">{t('list.columnName')}</TableHead>
-                <TableHead scope="col">{t('list.columnVersion')}</TableHead>
-                <TableHead scope="col">{t('list.columnAgent')}</TableHead>
-                <TableHead scope="col">{t('list.columnTools')}</TableHead>
                 <TableHead scope="col">{t('list.columnTemplate')}</TableHead>
                 <TableHead scope="col">{t('list.columnTar')}</TableHead>
-                <TableHead scope="col">{t('list.columnChecks')}</TableHead>
-                <TableHead scope="col">{t('list.columnValidity')}</TableHead>
-                <TableHead scope="col">{t('list.columnSandboxes')}</TableHead>
-                <TableHead scope="col">
+                <TableHead scope="col">{t('list.columnStores')}</TableHead>
+                <TableHead scope="col">{t('list.columnState')}</TableHead>
+                <TableHead scope="col" className={STICKY_ACTIONS}>
                   <span className="sr-only">{t('list.columnActions')}</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.map((row) => {
-                const validate = lastValidateResult(queryClient, row.id)
-                const hasTemplate = templateKnown(row)
-                const hasSandboxes = sandboxesKnown(row)
                 const imageState = stateOf(row.id)
+                const status = imageListState(row, imageState)
+                const hasTemplate = templateKnown(row)
+                const templatePresent = hasTemplate && row.template !== null
+                const tarPresent = row.tarKnown && row.tar !== null
+                const hasSandboxes = sandboxesKnown(row)
+                const stores = row.publication?.stores.join(', ') ?? ''
+                const actionItems: ActionMenuItem[] = [
+                  {
+                    id: 'duplicate',
+                    label: t('actions.duplicate.menu'),
+                    onSelect: () =>
+                      setActionDialog({
+                        kind: 'duplicate',
+                        id: row.id,
+                        title: row.title,
+                      }),
+                  },
+                  {
+                    id: 'rename',
+                    label: t('actions.rename.menu'),
+                    onSelect: () =>
+                      setActionDialog({
+                        kind: 'rename',
+                        id: row.id,
+                        title: row.title,
+                      }),
+                  },
+                  {
+                    id: 'delete',
+                    label: t('actions.delete.menu'),
+                    destructive: true,
+                    onSelect: () =>
+                      setActionDialog({
+                        kind: 'delete',
+                        id: row.id,
+                        title: row.title,
+                      }),
+                  },
+                ]
+                const stateBadge = (
+                  <StatusBadge tone={STATE_TONES[status]} variant="pill">
+                    {stateLabels[status]}
+                  </StatusBadge>
+                )
+                const outdatedTitle =
+                  status === 'outdated'
+                    ? imageState !== null && imageState.changedInputs.length > 0
+                      ? t('list.outdatedHint', {
+                          inputs: imageState.changedInputs.join(', '),
+                        })
+                      : t('list.outdatedHintEmpty')
+                    : null
                 return (
                   <TableRow
                     key={row.id}
                     data-image-id={row.id}
-                    className="cursor-pointer"
+                    className="group cursor-pointer"
                     onClick={(event) => {
                       const target = event.target as HTMLElement
                       if (target.closest('a,button,input,label')) return
@@ -251,97 +313,50 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                     }}
                   >
                     <TableCell>
-                      <span className="font-medium">{row.title}</span>
-                      <span className="sbx-mono sbx-muted ml-2 text-base">
-                        {row.id}
-                      </span>
-                      {imageState?.outdated ? (
+                      <div className="flex max-w-[13rem] flex-col gap-0.5">
                         <span
-                          className="ml-2 inline-flex align-middle"
-                          title={
-                            imageState.changedInputs.length > 0
-                              ? t('list.outdatedHint', {
-                                  inputs: imageState.changedInputs.join(', '),
-                                })
-                              : t('list.outdatedHintEmpty')
-                          }
+                          className="truncate font-medium"
+                          title={row.title}
                         >
-                          <StatusBadge tone="warning" variant="pill">
-                            {t('list.outdated')}
-                          </StatusBadge>
+                          {row.title}
                         </span>
-                      ) : null}
-                      {row.publication !== null ? (
-                        <span
-                          className="ml-2 inline-flex align-middle"
-                          title={
-                            row.publication.stale
-                              ? t('list.publicationStaleHint', {
-                                  stores: row.publication.stores.join(', '),
-                                })
-                              : t('list.publicationPublishedHint', {
-                                  stores: row.publication.stores.join(', '),
-                                })
-                          }
-                        >
-                          {row.publication.stale ? (
-                            <StatusBadge tone="warning" variant="pill">
-                              {t('list.publicationStale')}
-                            </StatusBadge>
-                          ) : (
-                            <StatusBadge tone="success" variant="pill">
-                              {t('list.publicationPublished')}
-                            </StatusBadge>
-                          )}
+                        <span className="flex flex-wrap items-center gap-x-1 text-xs text-fg-muted">
+                          <span
+                            className="sbx-mono"
+                            title={`${row.id}:${row.version}`}
+                          >
+                            {row.id}:{row.version}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{row.agent}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {t('list.toolsCount', {
+                              count: formatNumber(row.tools.length, { lang }),
+                            })}
+                          </span>
                         </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="sbx-mono whitespace-nowrap">
-                      {row.version}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {row.agent}
-                    </TableCell>
-                    <TableCell>
-                      {row.tools.length === 0 ? (
-                        '—'
-                      ) : (
-                        <span>
-                          <span className="sbx-mono">
-                            {formatNumber(row.tools.length, { lang })}
-                          </span>{' '}
-                          {row.tools.join(', ')}
-                        </span>
-                      )}
+                      </div>
                     </TableCell>
                     <TableCell>
                       {!hasTemplate ? (
                         <UnknownCell hint={t('list.unknownTemplateHint')} />
-                      ) : row.template !== null ? (
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-2">
+                      ) : (
+                        <div className="flex flex-col items-start gap-1">
+                          {templatePresent ? (
                             <StatusBadge tone="success" variant="pill">
                               {t('list.templatePresent')}
                             </StatusBadge>
-                            <Link
-                              to="/distribution/tars"
-                              className="text-sm underline underline-offset-2 hover:text-fg-muted"
-                            >
-                              {t('list.distributionLink')}
-                            </Link>
-                          </div>
-                          <span className="sbx-mono sbx-muted text-base">
-                            {row.template}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <StatusBadge tone="neutral" variant="pill">
-                            {t('list.templateAbsent')}
-                          </StatusBadge>
+                          ) : (
+                            <StatusBadge tone="neutral" variant="pill">
+                              {t('list.templateAbsent')}
+                            </StatusBadge>
+                          )}
                           <Link
-                            to="/distribution/tars"
-                            className="text-sm underline underline-offset-2 hover:text-fg-muted"
+                            to="/images"
+                            search={{ image: row.id, tab: 'templateTar' }}
+                            onClick={() => onOpen(row.id)}
+                            className="whitespace-nowrap text-sm underline underline-offset-2 hover:text-fg-muted"
                           >
                             {t('list.distributionLink')}
                           </Link>
@@ -351,70 +366,106 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                     <TableCell>
                       {!row.tarKnown ? (
                         <UnknownCell hint={t('list.unknownTarHint')} />
-                      ) : row.tar !== null ? (
-                        <div className="flex flex-col gap-0.5">
-                          <StatusBadge tone="success" variant="pill">
-                            {t('list.tarPresent')}
-                          </StatusBadge>
-                          <span className="sbx-mono sbx-muted text-base">
-                            {row.tar}
-                          </span>
-                        </div>
                       ) : (
-                        <StatusBadge tone="neutral" variant="pill">
-                          {t('list.tarAbsent')}
-                        </StatusBadge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {!row.checksKnown ? (
-                        <UnknownCell hint={t('list.unknownChecksHint')} />
-                      ) : row.checks === null ? (
-                        <span className="text-fg-muted">
-                          {t('list.checksNever')}
-                        </span>
-                      ) : (
-                        <div className="flex flex-col gap-0.5 whitespace-nowrap">
-                          <span
-                            className={
-                              row.checks.failed > 0 ? 'text-danger' : undefined
-                            }
+                        <div className="flex flex-col items-start gap-1">
+                          {tarPresent ? (
+                            <StatusBadge tone="success" variant="pill">
+                              {t('list.tarPresent')}
+                            </StatusBadge>
+                          ) : (
+                            <StatusBadge tone="neutral" variant="pill">
+                              {t('list.tarAbsent')}
+                            </StatusBadge>
+                          )}
+                          <Link
+                            to="/images"
+                            search={{ image: row.id, tab: 'templateTar' }}
+                            onClick={() => onOpen(row.id)}
+                            className="whitespace-nowrap text-sm underline underline-offset-2 hover:text-fg-muted"
                           >
-                            {t('list.checksSummary', {
-                              passed: row.checks.passed,
-                              failed: row.checks.failed,
-                            })}
-                          </span>
-                          <span className="sbx-muted text-sm">
-                            {formatBuiltAt(row.checks.builtAt, lang)}
-                          </span>
+                            {t('list.distributionLink')}
+                          </Link>
                         </div>
                       )}
                     </TableCell>
                     <TableCell>
-                      {validate === null ? (
-                        <span className="text-fg-muted">
-                          {t('list.notChecked')}
+                      {row.publication === null ? (
+                        <span className="text-fg-muted">—</span>
+                      ) : (
+                        <div className="flex max-w-[9rem] flex-col items-start gap-1">
+                          <span
+                            className="min-w-0 max-w-full truncate"
+                            title={t('list.publicationPublishedHint', {
+                              stores,
+                            })}
+                          >
+                            {stores}
+                          </span>
+                          {row.publication.stale ? (
+                            <span
+                              className="inline-flex"
+                              title={t('list.publicationStaleHint', {
+                                stores,
+                              })}
+                            >
+                              <StatusBadge tone="warning" variant="pill">
+                                {t('list.publicationStale')}
+                              </StatusBadge>
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-col items-start gap-0.5">
+                        {outdatedTitle !== null ? (
+                          <span className="inline-flex" title={outdatedTitle}>
+                            {stateBadge}
+                          </span>
+                        ) : (
+                          stateBadge
+                        )}
+                        <span className="flex flex-wrap items-center gap-x-1 text-xs text-fg-muted">
+                          {row.checksKnown ? (
+                            row.checks === null ? (
+                              <span>{t('list.checksNever')}</span>
+                            ) : (
+                              <span>
+                                {t('list.checksSummary', {
+                                  passed: formatNumber(row.checks.passed, {
+                                    lang,
+                                  }),
+                                  total: formatNumber(
+                                    row.checks.passed +
+                                      row.checks.failed +
+                                      row.checks.skipped,
+                                    { lang },
+                                  ),
+                                })}
+                              </span>
+                            )
+                          ) : (
+                            <span title={t('list.unknownChecksHint')}>
+                              {t('list.unknown')}
+                            </span>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          {hasSandboxes ? (
+                            <span>
+                              {t('list.sandboxesCount', {
+                                count: row.sandboxes,
+                              })}
+                            </span>
+                          ) : (
+                            <span title={t('list.unknownSandboxesHint')}>
+                              {t('list.unknown')}
+                            </span>
+                          )}
                         </span>
-                      ) : validate.ok ? (
-                        <StatusBadge tone="success" variant="pill">
-                          {t('list.checked')}
-                        </StatusBadge>
-                      ) : (
-                        <StatusBadge tone="danger" variant="pill">
-                          {t('list.checkFailed')}
-                        </StatusBadge>
-                      )}
+                      </div>
                     </TableCell>
-                    <TableCell>
-                      {!hasSandboxes ? (
-                        <UnknownCell hint={t('list.unknownSandboxesHint')} />
-                      ) : (
-                        formatNumber(row.sandboxes, { lang })
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-1">
+                    <TableCell className={STICKY_ACTIONS_CELL}>
+                      <div className="flex items-center gap-1">
                         <Button
                           variant="secondary"
                           size="sm"
@@ -422,45 +473,23 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                         >
                           {t('list.open')}
                         </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            setActionDialog({
-                              kind: 'duplicate',
-                              id: row.id,
-                              title: row.title,
-                            })
-                          }
-                        >
-                          {t('actions.duplicate.button')}
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            setActionDialog({
-                              kind: 'rename',
-                              id: row.id,
-                              title: row.title,
-                            })
-                          }
-                        >
-                          {t('actions.rename.button')}
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={() =>
-                            setActionDialog({
-                              kind: 'delete',
-                              id: row.id,
-                              title: row.title,
-                            })
-                          }
-                        >
-                          {t('actions.delete.button')}
-                        </Button>
+                        {status === 'notBuilt' || status === 'outdated' ? (
+                          <Button variant="primary" size="sm" asChild>
+                            <Link
+                              to="/images"
+                              search={{ image: row.id, build: '1' }}
+                              onClick={() => onOpen(row.id)}
+                            >
+                              {t('list.build')}
+                            </Link>
+                          </Button>
+                        ) : null}
+                        <ActionMenu
+                          compact
+                          label={t('list.actionsAria', { title: row.title })}
+                          items={actionItems}
+                          align="end"
+                        />
                       </div>
                     </TableCell>
                   </TableRow>
