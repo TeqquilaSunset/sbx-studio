@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
-import { activeNavId } from '@/features/shell/nav'
+import { activeNavId, navItems, type NavItem } from '@/features/shell/nav'
 import { api } from '@/shared/api'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
@@ -70,6 +70,7 @@ describe('SidebarNav: одно выделение', () => {
 
 describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
   it('остаются запуск, хранилища, диагностика и настройки; хранилища — сами по себе', async () => {
+    const user = userEvent.setup()
     vi.spyOn(api, 'getSettings').mockResolvedValue({
       ...(await api.getSettings()),
       simpleInterface: true,
@@ -84,20 +85,36 @@ describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
         .getAllByRole('link')
         .map((link) => (link.textContent ?? '').trim())
 
+    // Группы по умолчанию свёрнуты: видны только пункты верхнего уровня
     await waitFor(() => {
-      expect(labels()).toEqual([
-        'Обзор',
-        'Запуски',
-        'Песочницы',
-        'Хранилища',
-        'Доктор',
-        'Журнал демона',
-        'Приложения',
-        'sbx',
-      ])
+      expect(labels()).toEqual(['Обзор', 'Запуски', 'Песочницы', 'Хранилища'])
     })
-    // Хранилища — самостоятельный пункт: название группы «Раздача» не показывается
+    // Хранилища — самостоятельный пункт: названия группы «Раздача» нет,
+    // скрытой группы «Интеграции» нет целиком
     expect(within(nav).queryByText('Раздача')).toBeNull()
+    expect(within(nav).queryByRole('button', { name: 'Интеграции' })).toBeNull()
+
+    // Развёрнутые вручную группы показывают свои пункты
+    await user.click(within(nav).getByRole('button', { name: 'Диагностика' }))
+    expect(labels()).toEqual([
+      'Обзор',
+      'Запуски',
+      'Песочницы',
+      'Хранилища',
+      'Доктор',
+      'Журнал демона',
+    ])
+    await user.click(within(nav).getByRole('button', { name: 'Настройки' }))
+    expect(labels()).toEqual([
+      'Обзор',
+      'Запуски',
+      'Песочницы',
+      'Хранилища',
+      'Доктор',
+      'Журнал демона',
+      'Приложения',
+      'sbx',
+    ])
     // На адресе хранилищ подсвечен он сам
     expect(
       within(nav)
@@ -105,6 +122,107 @@ describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
         .filter((link) => link.getAttribute('data-active') === 'true')
         .map((link) => (link.textContent ?? '').trim()),
     ).toEqual(['Хранилища'])
+  })
+})
+
+describe('SidebarNav: группы развёрнутого меню (T-3.12.23)', () => {
+  async function renderAt(path: string) {
+    const history = createMemoryHistory({ initialEntries: [path] })
+    const router = createAppRouter(history)
+    const view = render(<RouterProvider router={router} />)
+    const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
+    return { nav, router, view }
+  }
+
+  it('по умолчанию все группы свёрнуты: ссылки «Ключи» нет, кнопка «Окружение» закрыта', async () => {
+    const { nav } = await renderAt('/')
+    expect(within(nav).queryByRole('link', { name: 'Ключи' })).toBeNull()
+    const group = within(nav).getByRole('button', { name: 'Окружение' })
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('клик по названию группы открывает её пункты; состояние переживает перемонтирование', async () => {
+    const user = userEvent.setup()
+    const { nav, view } = await renderAt('/')
+    const group = within(nav).getByRole('button', { name: 'Окружение' })
+    await user.click(group)
+    expect(group).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav).getByRole('link', { name: 'Ключи' })).toHaveAttribute(
+      'href',
+      '/environment/keys',
+    )
+    expect(
+      JSON.parse(window.localStorage.getItem('sbx.nav.closedGroups') ?? '[]'),
+    ).not.toContain('environment')
+
+    view.unmount()
+    const again = await renderAt('/')
+    expect(
+      within(again.nav).getByRole('button', { name: 'Окружение' }),
+    ).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      within(again.nav).getByRole('link', { name: 'Ключи' }),
+    ).toBeInTheDocument()
+  })
+
+  it('на адресе /settings/sbx группа «Настройки» открыта сама', async () => {
+    const { nav } = await renderAt('/settings/sbx')
+    const group = within(nav).getByRole('button', { name: 'Настройки' })
+    await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'true'))
+    expect(within(nav).getByRole('link', { name: 'sbx' })).toBeInTheDocument()
+    // Остальные группы остались свёрнутыми
+    expect(
+      within(nav).getByRole('button', { name: 'Окружение' }),
+    ).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('«Тома» лежат в «Интеграции»: в «Окружении» их нет', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderAt('/')
+    await user.click(within(nav).getByRole('button', { name: 'Окружение' }))
+    expect(within(nav).queryByRole('link', { name: 'Тома' })).toBeNull()
+
+    await user.click(within(nav).getByRole('button', { name: 'Интеграции' }))
+    expect(
+      within(nav).getByRole('link', { name: 'MCP-серверы' }),
+    ).toHaveAttribute('href', '/integrations/mcp')
+    expect(within(nav).getByRole('link', { name: 'Тома' })).toHaveAttribute(
+      'href',
+      '/environment/volumes',
+    )
+  })
+
+  it('вручную свёрнутая группа открытого раздела остаётся свёрнутой до смены адреса', async () => {
+    const user = userEvent.setup()
+    const { nav, router } = await renderAt('/settings/sbx')
+    const group = within(nav).getByRole('button', { name: 'Настройки' })
+    await waitFor(() => expect(group).toHaveAttribute('aria-expanded', 'true'))
+    await user.click(group)
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav).queryByRole('link', { name: 'sbx' })).toBeNull()
+
+    // Смена адреса на пункт той же группы разворачивает её снова
+    await router.navigate({ to: '/settings' })
+    await waitFor(() =>
+      expect(
+        within(nav).getByRole('button', { name: 'Настройки' }),
+      ).toHaveAttribute('aria-expanded', 'true'),
+    )
+  })
+
+  it('значки всех пунктов меню различны', () => {
+    const icons = new Set<string>()
+    let count = 0
+    const walk = (items: readonly NavItem[]) => {
+      for (const item of items) {
+        count += 1
+        icons.add(item.icon.displayName ?? '')
+        if (item.children !== undefined) walk(item.children)
+      }
+    }
+    walk(navItems)
+    expect(count).toBeGreaterThan(0)
+    expect(icons.size).toBe(count)
   })
 })
 
@@ -305,7 +423,10 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
     expect(
       within(nav).getByRole('button', { name: 'Свернуть меню' }),
     ).toBeInTheDocument()
-    expect(within(nav).getByText('Настройки')).toBeInTheDocument()
+    // Группы списком — кнопки-названия, свёрнутые по умолчанию
+    expect(
+      within(nav).getByRole('button', { name: 'Настройки' }),
+    ).toHaveAttribute('aria-expanded', 'false')
     expect(within(nav).getAllByRole('link').map(linkName)).toEqual([
       'Обзор',
       'Запуски',
@@ -313,20 +434,12 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
       'Библиотека',
       'Образы',
       'Сеть',
-      'Переменные',
-      'Ключи',
-      'Провайдеры',
-      'Сертификаты',
-      'Навыки',
-      'Тома',
-      'Импорт таров',
-      'История сборок',
-      'Хранилища',
-      'Доктор',
-      'Журнал демона',
-      'MCP-серверы',
-      'Приложения',
-      'sbx',
     ])
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-expanded'))
+        .filter((value) => value !== null),
+    ).toEqual(['false', 'false', 'false', 'false', 'false'])
   })
 })
