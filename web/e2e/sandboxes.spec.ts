@@ -38,7 +38,7 @@ test.describe('Песочницы', () => {
 
     const id = 'e2e-sandbox'
     await page.getByLabel('Идентификатор', { exact: true }).fill(id)
-    await page.getByLabel('Образ', { exact: true }).selectOption('opencode')
+    await page.getByLabel(/^Образ/).selectOption('opencode')
     await page
       .getByLabel('Основная папка', { exact: true })
       .fill('C:/work/proj')

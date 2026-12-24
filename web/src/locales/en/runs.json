@@ -108,6 +108,8 @@
     "editTitle": "Profile: {{title}}",
     "newSubtitle": "Image, workspace folder, mode and post-launch actions — the profile launches in one click.",
     "editSubtitle": "Launch profile parameters; saving replaces the whole profile.",
+    "extraTitle": "Extra — optional",
+    "backAria": "Back to runs",
     "back": "Back to launches",
     "save": "Save",
     "saving": "Saving…",
@@ -118,7 +120,6 @@
     "notFound": "Profile not found",
     "notFoundHint": "Profile “{{id}}” was not found: it may have been deleted or the identifier is mistyped.",
     "toList": "Back to launches",
-    "fixBeforeSave": "Fix the errors: “Save” is unavailable until the fields pass validation.",
     "section": {
       "main": "General",
       "sandbox": "Sandbox",
@@ -132,6 +133,7 @@
     "id": {
       "label": "Identifier",
       "hint": "Lowercase Latin letters, digits and hyphens, 2–63 characters; the profile file name. Cannot be changed when editing.",
+      "hintAuto": "Profile file name. Derived from the title; you can set your own.",
       "required": "Enter the profile identifier",
       "invalid": "Invalid profile identifier: use 2–63 lowercase Latin letters, digits and hyphens"
     },
@@ -193,7 +195,7 @@
       "pathLabel": "Folder {{number}}",
       "pathPlaceholder": "C:/work/project",
       "targetLabel": "Path inside sandbox {{number}}",
-      "targetHint": "Optional: where to mount the folder in the sandbox.",
+      "targetHint": "Where to mount the folder in the sandbox.",
       "targetPlaceholder": "/home/agent/...",
       "readOnly": "Read only",
       "remove": "Remove folder {{number}}",
@@ -248,14 +250,10 @@
       "openClientHint": "What to open once the server is ready.",
       "browser": "Browser",
       "none": "Do not open",
-      "unsupported": "{{client}} — will appear in the next version",
-      "disabledHint": "Other clients will appear in the next version.",
       "buildIfMissing": "Build image when the template is missing",
       "buildIfMissingHint": "If neither a template nor a tarball exists, the launch reports it and suggests building the image.",
       "workspaceLink": "Link the workspace folder",
       "workspaceLinkHint": "The /home/agent/ws link in the sandbox points to the primary project folder.",
-      "clientDesktop": "OpenCode Desktop — will appear in the next version",
-      "clientEmbedded": "Embedded tab — will appear in the next version",
       "terminal": "Terminal with agent",
       "terminalHint": "Once the server is ready, an external terminal window opens with the agent."
     },

@@ -235,7 +235,7 @@ test('F-03: новый образ — мастер, предпроверка, с
     page.getByRole('heading', { name: t('profileNewTitle'), level: 1 }),
   ).toBeVisible()
   await expect(
-    page.getByLabel(t('profileImageLabel'), { exact: true }),
+    page.getByLabel(new RegExp(`^${t('profileImageLabel')}`)),
   ).toHaveValue(imageId)
 })
 
