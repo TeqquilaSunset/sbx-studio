@@ -46,7 +46,9 @@
       "system": "System sandbox — protected",
       "workspaces": "Has working folders: delete via “Clean up stopped…” or one by one"
     },
-    "removeSelected": "Delete selected"
+    "removeSelected": "Delete selected",
+    "createdTitle": "Created: {{date}}",
+    "usedTitle": "Last used: {{date}}"
   },
   "actions": {
     "start": "Start",
@@ -75,7 +77,6 @@
   "cleanup": {
     "open": "Clean up stopped…",
     "openLog": "Open operation log",
-    "demoHint": "Demo mode: sandbox cleanup is unavailable — data comes from the demo records.",
     "title": "Clean up stopped sandboxes",
     "description": "Select stopped sandboxes to remove. System sandboxes are protected and are not removed.",
     "loading": "Loading sandboxes…",

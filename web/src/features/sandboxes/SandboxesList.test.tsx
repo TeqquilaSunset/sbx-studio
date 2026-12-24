@@ -30,7 +30,7 @@ import type {
   TemplateView,
 } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
-import { formatDateTime } from '@/shared/lib/format'
+import { formatDate, formatDateTime } from '@/shared/lib/format'
 
 import { SandboxesList } from './SandboxesList'
 
@@ -379,18 +379,28 @@ describe('SandboxesList — таблица и фильтры', () => {
     ])
     renderList()
     const row = await findRow('dotnet10')
-    // В дате между датой и временем — неразрывный пробел: ищем по обычному
+    // В ячейке — только даты двумя строками (время не обрезается на узкой
+    // колонке); полное время — в подсказке ячейки. В дате между датой и
+    // временем — неразрывный пробел: ищем по обычному
     const normalized = (value: string) => value.replace(/\s+/g, ' ')
-    const created = normalized(
-      formatDateTime(new Date('2026-12-13T14:57:23Z'), { lang: 'ru' }),
+    const createdDate = normalized(
+      formatDate(new Date('2026-12-13T14:57:23Z'), { lang: 'ru' }),
     )
-    const used = normalized(
-      formatDateTime(new Date('2026-12-14T20:29:06Z'), { lang: 'ru' }),
+    const usedDate = normalized(
+      formatDate(new Date('2026-12-14T20:29:06Z'), { lang: 'ru' }),
     )
-    const createdCell = within(row).getByText(created)
-    const usedCell = within(row).getByText(used)
-    expect(createdCell.closest('td')).toBe(usedCell.closest('td'))
+    const createdCell = within(row).getByText(createdDate)
+    const usedCell = within(row).getByText(usedDate)
+    const cell = createdCell.closest('td')
+    expect(cell).toBe(usedCell.closest('td'))
     expect(usedCell).toHaveClass('text-fg-muted')
+    expect(normalized(cell?.getAttribute('title') ?? '')).toBe(
+      `Создана: ${normalized(
+        formatDateTime(new Date('2026-12-13T14:57:23Z'), { lang: 'ru' }),
+      )} Последнее использование: ${normalized(
+        formatDateTime(new Date('2026-12-14T20:29:06Z'), { lang: 'ru' }),
+      )}`,
+    )
   })
 
   it('рабочие папки показываются числом, полный список путей — в подсказке', async () => {
@@ -809,16 +819,20 @@ describe('SandboxesList — очистка остановленных (T-3.9.10)
     ).toHaveAttribute('href', '/operations/op-cleanup')
   })
 
-  it('в демо-режиме очистка скрыта с пояснением', async () => {
+  it('в демо-режиме очистка скрыта, пояснение одно на экран', async () => {
     mockBase(THREE, { demo: true })
     renderList()
     await screen.findByText('dotnet10')
     expect(
       screen.queryByRole('button', { name: 'Очистить остановленные…' }),
     ).not.toBeInTheDocument()
+    // Одно пояснение на демо-режим: отдельной строки про очистку нет
     expect(
-      screen.getByText(/Демо-режим: очистка песочниц недоступна/),
-    ).toBeInTheDocument()
+      screen.queryByText(/очистка песочниц недоступна/),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getAllByText(/Демо-режим: действия с песочницами недоступны/),
+    ).toHaveLength(1)
   })
 })
 

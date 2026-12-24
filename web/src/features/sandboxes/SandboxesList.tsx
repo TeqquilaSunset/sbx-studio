@@ -30,7 +30,12 @@ import {
 } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { cn } from '@/shared/lib/cn'
-import { formatDateTime, formatNumber, formatSize } from '@/shared/lib/format'
+import {
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  formatSize,
+} from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -110,6 +115,14 @@ function dateText(stamp: string, lang: string): string {
   const date = new Date(stamp)
   if (Number.isNaN(date.getTime())) return '—'
   return formatDateTime(date, { lang })
+}
+
+/** Только дата — для ячейки из двух строк; время с минутами — в подсказке */
+function dateOnlyText(stamp: string, lang: string): string {
+  if (!stamp) return '—'
+  const date = new Date(stamp)
+  if (Number.isNaN(date.getTime())) return '—'
+  return formatDate(date, { lang })
 }
 
 function resourcesText(
@@ -314,8 +327,14 @@ function SandboxCells({
           ) : null}
         </span>
       </SandboxCell>
-      <SandboxCell table={table} className="font-mono">
-        {sandbox.agent || '—'}
+      <SandboxCell
+        table={table}
+        className="whitespace-nowrap font-mono"
+        title={sandbox.agent || undefined}
+      >
+        <span className="block max-w-[8rem] truncate">
+          {sandbox.agent || '—'}
+        </span>
       </SandboxCell>
       <SandboxCell table={table}>
         <StatusBadge tone={running ? 'success' : 'neutral'}>
@@ -338,11 +357,19 @@ function SandboxCells({
       <SandboxCell table={table} className="whitespace-nowrap">
         {resourcesText(sandbox, locale, t)}
       </SandboxCell>
-      <SandboxCell table={table} className="whitespace-nowrap">
+      <SandboxCell
+        table={table}
+        className="whitespace-nowrap"
+        title={`${t('list.createdTitle', {
+          date: dateText(sandbox.createdAt, i18n.language),
+        })}\n${t('list.usedTitle', {
+          date: dateText(sandbox.lastUsedAt, i18n.language),
+        })}`}
+      >
         <span className="flex flex-col">
-          <span>{dateText(sandbox.createdAt, i18n.language)}</span>
+          <span>{dateOnlyText(sandbox.createdAt, i18n.language)}</span>
           <span className="text-fg-muted">
-            {dateText(sandbox.lastUsedAt, i18n.language)}
+            {dateOnlyText(sandbox.lastUsedAt, i18n.language)}
           </span>
         </span>
       </SandboxCell>
@@ -646,12 +673,6 @@ export function SandboxesList() {
         ) : null}
       </div>
 
-      {demo ? (
-        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
-          {t('cleanup.demoHint')}
-        </p>
-      ) : null}
-
       {cleanupOperation ? (
         <div
           role="status"
@@ -686,7 +707,8 @@ export function SandboxesList() {
         </div>
       ) : null}
 
-      {demo && filtered.length > 0 ? (
+      {/* Одно пояснение на демо-режим: и про действия строки, и про очистку */}
+      {demo ? (
         <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
           {t('demoActions')}
         </p>
