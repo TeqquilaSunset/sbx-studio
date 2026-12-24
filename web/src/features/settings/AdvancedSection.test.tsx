@@ -1,4 +1,4 @@
-// Раздел «Расширенный режим» (FR-APP-07): включение — через подтверждение с
+// Раздел «Опасные действия» (FR-APP-07): включение — через подтверждение с
 // перечнем того, что разрешает режим; отключение — сразу, без диалога.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -54,15 +54,28 @@ describe('AdvancedSection', () => {
     const { patch } = await renderSection({ advancedMode: false })
 
     expect(
-      screen.getByRole('heading', { name: 'Расширенный режим' }),
+      screen.getByRole('heading', { name: 'Опасные действия' }),
     ).toBeInTheDocument()
-    const toggle = screen.getByRole('switch', { name: 'Расширенный режим' })
+    const toggle = screen.getByRole('switch', {
+      name: 'Разрешить опасные действия',
+    })
     expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(
+      screen.getByText(
+        'Разрешает удаление системной песочницы сборщика китов и другие действия, недоступные в обычном режиме',
+      ),
+    ).toBeInTheDocument()
 
     await user.click(toggle)
     const dialog = screen.getByRole('dialog', {
-      name: 'Включить расширенный режим?',
+      name: 'Разрешить опасные действия?',
     })
+    expect(
+      within(dialog).getByText(
+        'Опасные действия могут повредить окружение sbx. Разрешение включается после подтверждения.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Разрешает:')).toBeInTheDocument()
     expect(
       within(dialog).getByText('Удаление системной песочницы сборщика китов'),
     ).toBeInTheDocument()
@@ -82,16 +95,18 @@ describe('AdvancedSection', () => {
     const user = userEvent.setup()
     const { patch } = await renderSection({ advancedMode: false })
 
-    await user.click(screen.getByRole('switch', { name: 'Расширенный режим' }))
+    await user.click(
+      screen.getByRole('switch', { name: 'Разрешить опасные действия' }),
+    )
     const dialog = screen.getByRole('dialog', {
-      name: 'Включить расширенный режим?',
+      name: 'Разрешить опасные действия?',
     })
     await user.click(within(dialog).getByRole('button', { name: 'Отменить' }))
 
     expect(patch).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(
-      screen.getByRole('switch', { name: 'Расширенный режим' }),
+      screen.getByRole('switch', { name: 'Разрешить опасные действия' }),
     ).toHaveAttribute('aria-checked', 'false')
   })
 
@@ -99,7 +114,9 @@ describe('AdvancedSection', () => {
     const user = userEvent.setup()
     const { patch } = await renderSection({ advancedMode: true })
 
-    const toggle = screen.getByRole('switch', { name: 'Расширенный режим' })
+    const toggle = screen.getByRole('switch', {
+      name: 'Разрешить опасные действия',
+    })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
 
     await user.click(toggle)

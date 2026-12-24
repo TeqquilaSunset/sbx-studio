@@ -57,6 +57,9 @@ describe('SettingsPage (T-1.8.1)', () => {
     expect(
       screen.getByRole('heading', { name: 'Режим интерфейса' }),
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Опасные действия' }),
+    ).toBeInTheDocument()
   })
 
   it('упрощённый режим включается и выключается переключателем без подтверждения (FR-APP-08)', async () => {
@@ -77,7 +80,7 @@ describe('SettingsPage (T-1.8.1)', () => {
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith({ simpleInterface: true }),
     )
-    // Опасный «Расширенный режим» — другой переключатель, его не трогали
+    // Опасный переключатель «Опасные действия» — другой, его не трогали
     expect(patch).toHaveBeenCalledTimes(1)
     expect(api.patchSettings).not.toHaveBeenCalledWith({ advancedMode: true })
   })

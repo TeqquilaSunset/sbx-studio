@@ -137,12 +137,12 @@
     }
   },
   "advanced": {
-    "title": "Advanced mode",
-    "toggle": "Advanced mode",
-    "toggleHint": "Enables dangerous actions unavailable in normal mode",
-    "confirmTitle": "Enable advanced mode?",
-    "confirmDescription": "Advanced mode enables dangerous actions. Enabling requires confirmation.",
-    "allowsTitle": "The mode enables",
+    "title": "Dangerous actions",
+    "toggle": "Allow dangerous actions",
+    "toggleHint": "Allows removing the system kit builder sandbox and other actions unavailable by default",
+    "confirmTitle": "Allow dangerous actions?",
+    "confirmDescription": "Dangerous actions can damage the sbx environment. Allowing them requires confirmation.",
+    "allowsTitle": "Allows:",
     "allowsRemoveSystemSandbox": "Removal of the system kit builder sandbox",
     "confirmEnable": "Enable"
   },

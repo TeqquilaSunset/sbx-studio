@@ -2,7 +2,7 @@
 // колонки, фильтры и поиск, пустое состояние, сопоставление образов с
 // шаблонами, действия по классам опасности (перезапуск — подтверждение,
 // удаление — ввод имени для рабочей песочницы, системная защита без
-// расширенного режима), перечитывание списка после операции и демо-режим.
+// разрешённых опасных действий), перечитывание списка после операции и демо-режим.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -515,7 +515,7 @@ describe('SandboxesList — действия и классы опасности'
     await waitFor(() => expect(remove).toHaveBeenCalledWith('web', {}))
   })
 
-  it('системная песочница без расширенного режима: удаление недоступно с пояснением', async () => {
+  it('системная песочница без разрешённых опасных действий: удаление недоступно с пояснением', async () => {
     mockBase(
       [
         summary({
@@ -532,14 +532,14 @@ describe('SandboxesList — действия и классы опасности'
     const row = await findRow('sbx-kit-builder')
     expect(within(row).getByRole('button', { name: 'Удалить' })).toBeDisabled()
     expect(
-      within(row).getByText(/включите расширенный режим в настройках/),
+      within(row).getByText(/разрешите опасные действия в настройках/),
     ).toBeInTheDocument()
     expect(
       within(row).getByRole('link', { name: 'Открыть настройки' }),
     ).toHaveAttribute('href', '/settings')
   })
 
-  it('системная песочница в расширенном режиме удаляется', async () => {
+  it('системная песочница с разрешёнными опасными действиями удаляется', async () => {
     mockBase(
       [
         summary({
