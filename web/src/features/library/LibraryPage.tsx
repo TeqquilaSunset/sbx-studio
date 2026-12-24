@@ -133,7 +133,6 @@ export function LibraryPage() {
               onClick={(event) => jump(event, id)}
             >
               {t(`sections.${id}`)}
-              {counts[id] === null ? '' : ` — ${number(counts[id] as number)}`}
             </a>
           ))}
         </nav>
@@ -166,7 +165,7 @@ export function LibraryPage() {
         ) : null}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="flex flex-col gap-6">
         <Section
           id="images"
           title={t('sections.images')}
@@ -185,7 +184,9 @@ export function LibraryPage() {
                   {t('images.columns.template')}
                 </TableHead>
                 <TableHead scope="col">{t('images.columns.checks')}</TableHead>
-                <TableHead scope="col">{t('columns.modified')}</TableHead>
+                <TableHead scope="col">
+                  {t('images.columns.modified')}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
