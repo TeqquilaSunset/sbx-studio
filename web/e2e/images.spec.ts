@@ -67,7 +67,11 @@ test.describe('Образы', () => {
     await expect(source).toContainText('.NET 10 SDK + OpenCode')
     await expect(source).not.toContainText('Переименованный образ')
 
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    // «Сохранить» редактора — в закреплённой полосе действий (T-3.12.19)
+    await page
+      .getByRole('region', { name: 'Действия формы' })
+      .getByRole('button', { name: 'Сохранить', exact: true })
+      .click()
     await expect(source).toContainText('Переименованный образ')
   })
 

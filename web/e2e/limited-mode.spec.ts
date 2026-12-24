@@ -93,7 +93,11 @@ test.describe('Ограниченный режим без sbx', () => {
     await title.fill('Образ без sbx')
     await page.getByRole('tab', { name: 'Исходник' }).click()
     await expect(source).not.toContainText('Образ без sbx')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    // «Сохранить» редактора — в закреплённой полосе действий (T-3.12.19)
+    await page
+      .getByRole('region', { name: 'Действия формы' })
+      .getByRole('button', { name: 'Сохранить', exact: true })
+      .click()
     await expect(source).toContainText('Образ без sbx')
   })
 })
