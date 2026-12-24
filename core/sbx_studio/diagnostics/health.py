@@ -901,7 +901,11 @@ def check_log_level(ctx: _Compute) -> HealthCheck:
     if levels is None:
         if ctx.deps.client is None:
             return _no_sbx()
-        return _check(status="unknown", detail=Localized(code=HEALTH_SKIPPED_CODE))
+        return _check(
+            status="unknown",
+            detail=Localized(code=HEALTH_SKIPPED_CODE),
+            action=_action("health.action.open_sbx_settings"),
+        )
     detail = Localized(
         code=HEALTH_DETAIL_CODE,
         params={
