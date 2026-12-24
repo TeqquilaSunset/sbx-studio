@@ -354,11 +354,11 @@ export function VolumesSection() {
             </dd>
             <dt className="sbx-muted">{t('card.mounted')}</dt>
             <dd className="m-0">
-              {cardVolume.mounted ? t('list.mounted') : t('list.unmounted')}
+              {cardVolume.mounted ? t('card.yes') : t('card.no')}
             </dd>
             <dt className="sbx-muted">{t('card.inUse')}</dt>
             <dd className="m-0">
-              {cardVolume.inUse ? t('list.inUse') : t('list.notInUse')}
+              {cardVolume.inUse ? t('card.yes') : t('card.no')}
             </dd>
             <dt className="sbx-muted">{t('card.sandboxExists')}</dt>
             <dd className="m-0">

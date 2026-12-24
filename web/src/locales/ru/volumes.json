@@ -38,6 +38,8 @@
     "sandboxExists": "Песочница существует",
     "sandboxExistsYes": "да",
     "sandboxExistsNo": "нет (удалена)",
+    "yes": "да",
+    "no": "нет",
     "remove": "Удалить том"
   },
   "delete": {
