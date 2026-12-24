@@ -39,7 +39,14 @@
     "clearFilters": "Reset filters",
     "workspacesNone": "—",
     "resourcesNone": "—",
-    "cpus": "{{value}} CPU"
+    "cpus": "{{value}} CPU",
+    "selectName": "Select sandbox {{name}}",
+    "selectDisabled": {
+      "running": "Running sandbox: stop it first",
+      "system": "System sandbox — protected",
+      "workspaces": "Has working folders: delete via “Clean up stopped…” or one by one"
+    },
+    "removeSelected": "Delete selected"
   },
   "actions": {
     "start": "Start",
@@ -93,6 +100,15 @@
     "confirmConsequence": "Installed packages, settings and session history of the selected sandboxes; host working folders are not affected.",
     "confirmAction": "Clean up",
     "failed": "Could not clean up sandboxes"
+  },
+  "bulk": {
+    "title": "Delete stopped sandboxes? ({{count}})",
+    "description": "Sandboxes are removed from the sbx store one by one. This cannot be undone.",
+    "keeps": "the image and template in the sbx store",
+    "confirm": "Delete",
+    "progress": "Deleting: {{name}}",
+    "done": "Deleted sandboxes: {{count}}",
+    "failedItem": "{{name}}: {{reason}}"
   },
   "card": {
     "back": "Back to list",

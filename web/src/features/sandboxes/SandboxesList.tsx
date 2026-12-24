@@ -3,17 +3,20 @@
 // библиотекой по шаблонам), портов, числа рабочих папок, ресурсов, дат
 // создания и использования и закреплённых действий (T-3.12.22); фильтры
 // состояния, агента и поиск по имени. Строка открывает карточку; действия —
-// по классам опасности (SandboxActions). Список песочниц живёт по событиям
-// sandbox.updated; в демо действия скрыты с пояснением над таблицей.
+// по классам опасности (SandboxActions). Выбор строк (T-3.12.17) — только у
+// остановленных не системных песочниц без рабочих папок; «Удалить выбранные»
+// спрашивает одно подтверждение и удаляет по одной. Список песочниц живёт по
+// событиям sandbox.updated; в демо действия и выбор скрыты с пояснением над
+// таблицей.
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import type { SandboxSummary } from '@/shared/api/domains/sandboxes'
-import type { Operation } from '@/shared/api/contracts'
+import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { useTemplates } from '@/features/distribution/use-distribution'
 import { StatusChip } from '@/features/operations/status'
@@ -30,8 +33,17 @@ import { cn } from '@/shared/lib/cn'
 import { formatDateTime, formatNumber, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
+import { Notification } from '@/shared/ui/notification'
+import {
+  SelectionBar,
+  SelectionCell,
+  useRowSelection,
+  type RowSelection,
+  type SelectionCellProps,
+} from '@/shared/ui/row-selection'
 import { Select } from '@/shared/ui/select'
 import { StatusBadge } from '@/shared/ui/status-badge'
 import {
@@ -45,15 +57,41 @@ import {
 
 import { CleanupDialog } from './CleanupDialog'
 import { sandboxErrorBody } from './error-body'
-import { matchSandboxTemplate, memoryDisplay } from './model'
+import { isSystemSandbox, matchSandboxTemplate, memoryDisplay } from './model'
 import { SandboxActions } from './SandboxActions'
 import { useListVirtualization } from './use-list-virtualization'
 import { useSandboxPorts, useSandboxes } from './use-sandboxes'
-import { useSandboxOperation } from './use-sandboxes-actions'
+import { useSandboxAction, useSandboxOperation } from './use-sandboxes-actions'
 
-// Одна и та же сетка колонок у заголовка и строк виртуального списка
-const GRID_TEMPLATE_COLUMNS =
-  'minmax(9rem, 1.5fr) 5rem 5.5rem minmax(7.5rem, 1fr) 3.5rem 5.5rem 6.5rem 8.5rem minmax(10rem, 11.5rem)'
+// Одна и та же сетка колонок у заголовка и строк виртуального списка;
+// первая колонка — флажок выбора строки (в демо её нет)
+const DATA_COLUMNS =
+  'minmax(7.5rem, 1.5fr) 5rem 5.5rem minmax(7.5rem, 1fr) 3.5rem 5.5rem 6.5rem 8.5rem minmax(10rem, 11.5rem)'
+const GRID_TEMPLATE_COLUMNS = `2.5rem ${DATA_COLUMNS}`
+
+// Строка таблицы доступна для выбора и удаления классом 2: остановленная,
+// не системная, без рабочих папок
+function isRemovableSandbox(sandbox: SandboxSummary): boolean {
+  return (
+    sandbox.status === 'stopped' &&
+    !isSystemSandbox(sandbox.name, sandbox.agent) &&
+    sandbox.workspaces.length === 0 &&
+    sandbox.mounts.length === 0
+  )
+}
+
+function selectDisabledReason(
+  sandbox: SandboxSummary,
+  t: TFunction<'sandboxes'>,
+): string {
+  if (isSystemSandbox(sandbox.name, sandbox.agent)) {
+    return t('list.selectDisabled.system')
+  }
+  if (sandbox.status !== 'stopped') {
+    return t('list.selectDisabled.running')
+  }
+  return t('list.selectDisabled.workspaces')
+}
 
 // Закреплённая колонка действий: непрозрачный фон перекрывает прокрученные
 // ячейки, при наведении на строку — фон строки; открытое меню поднимает
@@ -179,14 +217,46 @@ function SandboxCell({
   )
 }
 
+// В виртуальной сетке строки — div, поэтому td из SelectionCell недопустим:
+// та же ячейка флажка элементом сетки
+function GridSelectionCell({
+  checked,
+  disabled = false,
+  disabledReason,
+  label,
+  onToggle,
+  className,
+}: SelectionCellProps) {
+  return (
+    <div className={cn('sbx-select-cell flex items-center', className)}>
+      <input
+        type="checkbox"
+        className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        readOnly
+        title={disabledReason}
+        onClick={(event) => {
+          onToggle({ shift: event.shiftKey })
+        }}
+      />
+    </div>
+  )
+}
+
 // Содержимое девяти ячеек строки в порядке колонок — общее для таблицы и
-// виртуального списка (ячейка — td или div сетки)
+// виртуального списка (ячейка — td или div сетки); при выборе первой идёт
+// ячейка флажка
 function SandboxCells({
   sandbox,
   table,
+  selection,
 }: {
   sandbox: SandboxSummary
   table: boolean
+  /** Выбор строк; null в демо — колонки флажков нет */
+  selection: RowSelection | null
 }) {
   const { t, i18n } = useTranslation('sandboxes')
   const locale = useLocale()
@@ -197,9 +267,28 @@ function SandboxCells({
       ? t('list.statusStopped')
       : sandbox.status || '—'
   const folders = sandbox.workspaces
+  const removable = isRemovableSandbox(sandbox)
+  const selectionCell: SelectionCellProps = {
+    checked: selection?.isSelected(sandbox.name) ?? false,
+    disabled: !removable,
+    disabledReason: removable ? undefined : selectDisabledReason(sandbox, t),
+    label: t('list.selectName', { name: sandbox.name }),
+    onToggle: (modifiers) => {
+      selection?.toggle(sandbox.name, modifiers)
+    },
+    className:
+      'group-hover:[&_input]:opacity-100 focus-within:[&_input]:opacity-100',
+  }
 
   return (
     <>
+      {selection ? (
+        table ? (
+          <SelectionCell {...selectionCell} />
+        ) : (
+          <GridSelectionCell {...selectionCell} />
+        )
+      ) : null}
       <SandboxCell
         table={table}
         className="whitespace-nowrap"
@@ -282,9 +371,11 @@ function isRowActionTarget(event: ReactMouseEvent<HTMLElement>): boolean {
 
 function SandboxRow({
   sandbox,
+  selection,
   onOpen,
 }: {
   sandbox: SandboxSummary
+  selection: RowSelection | null
   onOpen: (event: ReactMouseEvent<HTMLElement>, name: string) => void
 }) {
   return (
@@ -293,13 +384,14 @@ function SandboxRow({
       className="group cursor-pointer"
       onClick={(event) => onOpen(event, sandbox.name)}
     >
-      <SandboxCells sandbox={sandbox} table />
+      <SandboxCells sandbox={sandbox} table selection={selection} />
     </TableRow>
   )
 }
 
 export function SandboxesList() {
   const { t, i18n } = useTranslation('sandboxes')
+  const locale = useLocale()
   const navigate = useNavigate()
   const environment = useEnvironment()
   const sandboxes = useSandboxes()
@@ -337,6 +429,83 @@ export function SandboxesList() {
       return true
     })
   }, [rows, search, stateFilter, agentFilter])
+
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [bulkResult, setBulkResult] = useState<{
+    deleted: number
+    failures: { name: string; reason: string }[]
+  } | null>(null)
+  const removeAction = useSandboxAction()
+  const selectAllRef = useRef<HTMLInputElement>(null)
+
+  // Выбор строк — только для остановленных не системных песочниц без папок
+  const removableIds = useMemo(
+    () => filtered.filter(isRemovableSandbox).map((sandbox) => sandbox.name),
+    [filtered],
+  )
+  const removableSet = useMemo(() => new Set(removableIds), [removableIds])
+  const isRemovalDisabled = useCallback(
+    (name: string) => !removableSet.has(name),
+    [removableSet],
+  )
+  const selection = useRowSelection({
+    ids: removableIds,
+    isDisabled: isRemovalDisabled,
+  })
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = selection.someSelected
+    }
+  }, [selection.someSelected])
+
+  const runBulkDelete = async () => {
+    setConfirmOpen(false)
+    if (deleting !== null || selection.selected.length === 0) return
+    const names = [...selection.selected]
+    setBulkResult(null)
+    const failures: { name: string; reason: string }[] = []
+    let deleted = 0
+    for (const name of names) {
+      setDeleting(name)
+      try {
+        const operation = await removeAction.mutateAsync({
+          kind: 'remove',
+          name,
+        })
+        if (
+          operation.status === 'failed' ||
+          operation.status === 'interrupted'
+        ) {
+          const error: ErrorBody | null = operation.error ?? null
+          failures.push({
+            name,
+            reason: error
+              ? messageText(i18n, {
+                  code: error.code,
+                  ...(error.params ? { params: error.params } : {}),
+                })
+              : t('actions.operationFailed'),
+          })
+        } else {
+          deleted += 1
+        }
+      } catch (error) {
+        const body = sandboxErrorBody(error)
+        failures.push({
+          name,
+          reason: messageText(i18n, {
+            code: body.code,
+            ...(body.params ? { params: body.params } : {}),
+          }),
+        })
+      }
+    }
+    setDeleting(null)
+    selection.clear()
+    setBulkResult({ deleted, failures })
+  }
 
   const headers: { key: string; label: string; className?: string }[] = [
     { key: 'name', label: t('list.columnName') },
@@ -513,6 +682,52 @@ export function SandboxesList() {
         </p>
       ) : null}
 
+      {!demo ? (
+        <>
+          <SelectionBar
+            count={selection.selected.length}
+            onClear={selection.clear}
+          >
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={deleting !== null}
+              onClick={() => setConfirmOpen(true)}
+            >
+              {t('list.removeSelected')}
+            </Button>
+          </SelectionBar>
+          {deleting !== null ? (
+            <p role="status" className="m-0 text-md">
+              {t('bulk.progress', { name: deleting })}
+            </p>
+          ) : null}
+          {bulkResult ? (
+            <Notification
+              tone={bulkResult.failures.length === 0 ? 'success' : 'error'}
+              title={t('bulk.done', {
+                count: formatNumber(bulkResult.deleted, { lang: locale }),
+              })}
+              description={
+                bulkResult.failures.length > 0 ? (
+                  <span className="flex flex-col gap-0.5">
+                    {bulkResult.failures.map((failure) => (
+                      <span key={failure.name}>
+                        {t('bulk.failedItem', {
+                          name: failure.name,
+                          reason: failure.reason,
+                        })}
+                      </span>
+                    ))}
+                  </span>
+                ) : undefined
+              }
+              onDismiss={() => setBulkResult(null)}
+            />
+          ) : null}
+        </>
+      ) : null}
+
       {filtered.length === 0 ? (
         <EmptyState
           title={t('list.filterEmpty')}
@@ -532,12 +747,36 @@ export function SandboxesList() {
           className="overflow-x-auto overflow-y-auto rounded-sm border border-border-subtle"
           style={{ maxHeight: '70vh' }}
           data-testid="sandboxes-list-virtual"
+          data-row-selection={
+            selection.selected.length > 0 ? 'active' : undefined
+          }
+          onKeyDown={selection.onKeyDown}
         >
           <div
             role="row"
             className="sticky top-0 z-10 grid items-center border-b border-border bg-surface-2"
-            style={{ gridTemplateColumns: GRID_TEMPLATE_COLUMNS }}
+            style={{
+              gridTemplateColumns: demo ? DATA_COLUMNS : GRID_TEMPLATE_COLUMNS,
+            }}
           >
+            {demo ? null : (
+              <div
+                role="columnheader"
+                className="flex items-center px-3 py-1.5"
+              >
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  className="size-4 cursor-pointer accent-accent-solid"
+                  aria-label={t('ui:selection.selectAll', { ns: 'ui' })}
+                  checked={selection.allSelected}
+                  onChange={(event) => {
+                    if (event.target.checked) selection.selectAll()
+                    else selection.clear()
+                  }}
+                />
+              </div>
+            )}
             {headers.map((header) => (
               <div
                 key={header.key}
@@ -570,12 +809,18 @@ export function SandboxesList() {
                   role="row"
                   className="group absolute top-0 left-0 grid w-full cursor-pointer items-center border-b border-border-subtle transition-colors duration-120 last:border-b-0 hover:bg-surface-2 focus-within:z-20"
                   style={{
-                    gridTemplateColumns: GRID_TEMPLATE_COLUMNS,
+                    gridTemplateColumns: demo
+                      ? DATA_COLUMNS
+                      : GRID_TEMPLATE_COLUMNS,
                     transform: `translateY(${virtualItem.start}px)`,
                   }}
                   onClick={(event) => openSandbox(event, sandbox.name)}
                 >
-                  <SandboxCells sandbox={sandbox} table={false} />
+                  <SandboxCells
+                    sandbox={sandbox}
+                    table={false}
+                    selection={demo ? null : selection}
+                  />
                 </div>
               )
             })}
@@ -583,9 +828,31 @@ export function SandboxesList() {
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <Table aria-label={t('title')} data-testid="sandboxes-list">
+          <Table
+            aria-label={t('title')}
+            data-testid="sandboxes-list"
+            data-row-selection={
+              selection.selected.length > 0 ? 'active' : undefined
+            }
+            onKeyDown={selection.onKeyDown}
+          >
             <TableHeader>
               <TableRow>
+                {demo ? null : (
+                  <TableHead scope="col" className="w-10">
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      className="size-4 cursor-pointer accent-accent-solid"
+                      aria-label={t('ui:selection.selectAll', { ns: 'ui' })}
+                      checked={selection.allSelected}
+                      onChange={(event) => {
+                        if (event.target.checked) selection.selectAll()
+                        else selection.clear()
+                      }}
+                    />
+                  </TableHead>
+                )}
                 {headers.map((header) => (
                   <TableHead
                     key={header.key}
@@ -602,6 +869,7 @@ export function SandboxesList() {
                 <SandboxRow
                   key={sandbox.name}
                   sandbox={sandbox}
+                  selection={demo ? null : selection}
                   onOpen={openSandbox}
                 />
               ))}
@@ -619,6 +887,20 @@ export function SandboxesList() {
           }}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => void runBulkDelete()}
+        destructive
+        title={t('bulk.title', {
+          count: formatNumber(selection.selected.length, { lang: locale }),
+        })}
+        description={t('bulk.description')}
+        consequences={selection.selected}
+        keeps={[t('bulk.keeps')]}
+        confirmLabel={t('bulk.confirm')}
+      />
     </section>
   )
 }
