@@ -301,7 +301,9 @@ function SandboxCells({
           <Link
             to="/sandboxes/$name"
             params={{ name: sandbox.name }}
-            className="min-w-0 truncate font-mono font-medium underline-offset-2 hover:underline"
+            // Предел ширины держит минимальную ширину таблицы в области
+            // содержания: длинное имя обрезается, полное — в подсказке ячейки
+            className="max-w-[10rem] min-w-0 truncate font-mono font-medium underline-offset-2 hover:underline"
           >
             {sandbox.name}
           </Link>
