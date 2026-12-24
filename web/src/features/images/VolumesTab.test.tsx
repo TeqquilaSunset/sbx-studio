@@ -3,9 +3,17 @@
 // сохранения, сохранение документа из редактора и мастера.
 
 import { useMemo, useState } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import '@/app/i18n'
@@ -189,36 +197,70 @@ describe('ImageEditor — вкладка «Тома»', () => {
 describe('ImageWizard — блок томов', () => {
   it('создаёт образ с объявленным томом', async () => {
     const user = userEvent.setup()
-    let created = ''
-    renderWithClient(
-      <ImageWizard
-        onClose={() => {}}
-        onCreated={(id) => {
-          created = id
-        }}
-      />,
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    const rootRoute = createRootRoute({ component: () => <Outlet /> })
+    const imagesRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/images',
+      validateSearch: (
+        search: Record<string, unknown>,
+      ): { image?: string; build?: string } => {
+        const result: { image?: string; build?: string } = {}
+        if (typeof search.image === 'string' && search.image !== '') {
+          result.image = search.image
+        }
+        if (typeof search.build === 'string' && search.build !== '') {
+          result.build = search.build
+        }
+        return result
+      },
+      component: () => null,
+    })
+    const imageNewRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/images/new',
+      component: () => <ImageWizard />,
+    })
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([imagesRoute, imageNewRoute]),
+      history: createMemoryHistory({ initialEntries: ['/images/new'] }),
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
     )
     await screen.findByRole('heading', { name: 'Мастер создания образа' })
-    await user.type(screen.getByLabelText('Имя файла'), 'wizard-volumes')
-    await user.type(screen.getByLabelText('Название'), 'Образ с томом')
-    const version = screen.getByLabelText('Версия')
+    await user.type(screen.getByLabelText(/^Имя файла/), 'wizard-volumes')
+    await user.type(screen.getByLabelText(/^Название/), 'Образ с томом')
+    const version = screen.getByLabelText(/^Версия/)
     await user.clear(version)
     await user.type(version, '1.0.0')
+    await user.click(screen.getByText('Дополнительно — необязательно'))
     await user.click(screen.getByRole('button', { name: 'Новый том' }))
     await user.type(screen.getByLabelText('Путь тома 1'), '/home/agent/data')
     await user.type(screen.getByLabelText('Размер тома 1'), '1g')
-    const create = screen.getByRole('button', { name: /^Создать$/ })
+    // Блок томов и пометки полей видны в мастере
+    expect(document.body.textContent).toContain('Необязательно')
+    const create = within(screen.getByTestId('form-action-bar')).getByRole(
+      'button',
+      { name: 'Создать' },
+    )
     await waitFor(() => expect(create).toBeEnabled())
     await user.click(create)
 
-    await waitFor(() => expect(created).toBe('wizard-volumes'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/images'))
+    expect(router.state.location.href).toContain('image=wizard-volumes')
     const saved = mockReadImage('wizard-volumes').document as unknown as {
       volumes: ImageVolumeDocument[]
     }
     expect(saved.volumes).toEqual([
       { path: '/home/agent/data', size: '1g', mode: null, tmpfs: false },
     ])
-    // Блок томов виден в мастере
-    expect(document.body.textContent).toContain('Необязательно')
   })
 })

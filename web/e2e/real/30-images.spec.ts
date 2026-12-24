@@ -174,8 +174,15 @@ test('мастер создания образа: файл создаётся, �
   await page.goto('/images')
   await expect(page.getByRole('heading', { name: t('images') })).toBeVisible()
   await page.getByRole('button', { name: t('createImage') }).click()
+  await expect(page).toHaveURL(/\/images\/new$/)
   await expect(
     page.getByRole('heading', { name: t('wizardTitle') }),
+  ).toBeVisible()
+
+  // «Создать» — в закреплённой полосе действий внизу
+  const actionBar = page.getByTestId('form-action-bar')
+  await expect(
+    actionBar.getByRole('button', { name: t('create'), exact: true }),
   ).toBeVisible()
 
   await page.getByLabel(t('fileName')).fill('e2e-wizard')
@@ -185,11 +192,16 @@ test('мастер создания образа: файл создаётся, �
   await expect(release).toHaveValue('2.5.1')
   await release.selectOption('2.5.0')
 
+  // Инструменты и сеть — в свёрнутом «Дополнительно»
+  const extra = page.getByTestId('wizard-extra')
+  await extra.getByText(t('extraTitle')).click()
   await page.getByRole('button', { name: t('toolAdd'), exact: true }).click()
   await page.getByRole('button', { name: /^Python/ }).click()
   await page.getByRole('checkbox', { name: /pypi/i }).check()
 
-  await page.getByRole('button', { name: t('create'), exact: true }).click()
+  await actionBar
+    .getByRole('button', { name: t('create'), exact: true })
+    .click()
   await expect(
     page.getByText('images/e2e-wizard.yaml', { exact: true }),
   ).toBeVisible()

@@ -237,3 +237,17 @@ export function useDraftExists(formKey: string, draftKey = 'new'): boolean {
   const keys = useDraftKeys(scope)
   return scope !== '' && keys.includes(`${formKey}:${draftKey}`)
 }
+
+/** Отбросить черновик формы в текущей библиотеке (явное «Отбросить» в списке) */
+export function useDiscardDraft(): (
+  formKey: string,
+  draftKey?: string,
+) => void {
+  const scope = useCurrentScope()
+  return useCallback(
+    (formKey: string, draftKey = 'new') => {
+      if (scope !== '') removeDraft(scope, `${formKey}:${draftKey}`)
+    },
+    [scope],
+  )
+}
