@@ -8,13 +8,14 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { createAppRouter } from '@/app/router'
 import { ApiError, api } from '@/shared/api'
 import type { CertificateView, DocumentEnvelope } from '@/shared/api/contracts'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
 const CERT: CertificateView = {
   name: 'demo-ca',
@@ -76,10 +77,23 @@ function renderEditor(path: string) {
 }
 
 function mockLookups() {
+  vi.spyOn(api, 'listLibraries').mockResolvedValue([
+    {
+      id: 'lib-main',
+      name: 'Основная',
+      path: 'C:/Users/demo/library',
+      isCurrent: true,
+    },
+  ])
   vi.spyOn(api, 'listNetworkGroups').mockResolvedValue(GROUPS)
   vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
   vi.spyOn(api, 'listProviders').mockResolvedValue([])
 }
+
+beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -106,8 +120,16 @@ describe('ProviderEditor — создание', () => {
     expect(
       screen.getByText(/Уровни применения: образ → песочница → сеанс/),
     ).toBeInTheDocument()
-    // Подсказка уровня образа у полей, попадающих в кит
-    expect(screen.getAllByText(/Уровень: образ/).length).toBeGreaterThan(3)
+    // Правило уровня напечатано один раз, оговорки в подсказках полей нет
+    expect(
+      screen.getAllByText(
+        'Поля провайдера относятся к образу: изменения действуют после сохранения и пересборки образа, в котором провайдер указан.',
+      ),
+    ).toHaveLength(1)
+    expect(screen.queryByText(/Уровень: образ/)).not.toBeInTheDocument()
+    const levels = screen.getByTestId('provider-levels')
+    expect(levels.tagName).toBe('DETAILS')
+    expect(levels).not.toHaveAttribute('open')
 
     const saveButton = () => screen.getByRole('button', { name: 'Сохранить' })
     expect(saveButton()).toBeDisabled()

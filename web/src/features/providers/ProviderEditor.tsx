@@ -6,7 +6,7 @@
 // Ошибки сохранения - карточкой, предупреждения проверки библиотеки -
 // рядом с формой.
 
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +26,7 @@ import { listNetworkGroups } from '@/features/network/api'
 import { checkHostService } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
+import { useDraftForm } from '@/features/shell/use-draft-form'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field } from '@/shared/ui/field'
@@ -71,6 +72,11 @@ function toErrorBody(error: unknown): ErrorBody {
     hints: [],
     output: '',
   }
+}
+
+/** Следующий свободный ключ строки модели — с учётом восстановленного черновика */
+function nextModelKey(rows: ProviderModelRow[]): number {
+  return rows.reduce((max, row) => Math.max(max, row.key), 999) + 1
 }
 
 function LevelCard({
@@ -195,11 +201,19 @@ function ProviderForm({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  const [form, setForm] = useState<ProviderFormState>(initial)
+  const draft = useDraftForm<ProviderFormState>({
+    formKey: 'provider',
+    draftKey: isNew ? 'new' : providerName,
+    saved: isNew ? null : initial,
+    initial: emptyProviderForm(),
+    // Форма монтируется, только когда документ прочитан (или для новой записи)
+    ready: true,
+  })
+  const form = draft.value
+  const saving = draft.saving
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
   const [warnings, setWarnings] = useState<Issue[]>(initialWarnings)
   const [savedMessage, setSavedMessage] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<ErrorBody | null>(null)
   const [serverIssues, setServerIssues] = useState<Map<string, ErrorDetail>>(
     new Map(),
@@ -209,7 +223,6 @@ function ProviderForm({
   // диалоги открываются у сохранённого провайдера
   const [checkKeyOpen, setCheckKeyOpen] = useState(false)
   const [modelsFetchOpen, setModelsFetchOpen] = useState(false)
-  const nextKey = useRef(1000)
 
   const groupsQuery = useQuery({
     queryKey: ['library', 'network', 'ids'],
@@ -222,7 +235,7 @@ function ProviderForm({
     staleTime: 5_000,
   })
 
-  const touch = () => {
+  const clearFeedback = () => {
     setSavedMessage(false)
     setSaveError(null)
     setServerIssues(new Map())
@@ -230,9 +243,9 @@ function ProviderForm({
   }
 
   const patch = (changes: Partial<ProviderFormState>) => {
-    touch()
+    clearFeedback()
     if (changes.name !== undefined) setNameTaken(false)
-    setForm((previous) => ({ ...previous, ...changes }))
+    draft.set(changes)
   }
 
   const fieldError = (key: string): string | undefined => {
@@ -319,8 +332,8 @@ function ProviderForm({
   }
 
   const updateModel = (key: number, changes: Partial<ProviderModelRow>) => {
-    touch()
-    setForm((previous) => {
+    clearFeedback()
+    draft.set((previous) => {
       const row = previous.models.find((item) => item.key === key)
       const defaultModel =
         changes.id !== undefined &&
@@ -339,14 +352,18 @@ function ProviderForm({
   }
 
   const addModel = () => {
-    touch()
-    const key = nextKey.current
-    nextKey.current += 1
-    setForm((previous) => ({
+    clearFeedback()
+    draft.set((previous) => ({
       ...previous,
       models: [
         ...previous.models,
-        { key, id: '', title: '', context: '', output: '' },
+        {
+          key: nextModelKey(previous.models),
+          id: '',
+          title: '',
+          context: '',
+          output: '',
+        },
       ],
     }))
   }
@@ -354,25 +371,26 @@ function ProviderForm({
   // Загруженные с сервера модели дописываются к таблице: существующие строки
   // (и по совпадению идентификатора) не затираются (FR-PRV-03)
   const addFetchedModels = (ids: string[]) => {
-    touch()
-    setForm((previous) => {
+    clearFeedback()
+    draft.set((previous) => {
       const known = new Set(
         previous.models.map((row) => row.id.trim()).filter((id) => id !== ''),
       )
       const fresh = ids.filter((id) => !known.has(id))
       if (fresh.length === 0) return previous
+      let key = nextModelKey(previous.models)
       const rows = fresh.map((id) => {
-        const key = nextKey.current
-        nextKey.current += 1
-        return { key, id, title: '', context: '', output: '' }
+        const row = { key, id, title: '', context: '', output: '' }
+        key += 1
+        return row
       })
       return { ...previous, models: [...previous.models, ...rows] }
     })
   }
 
   const removeModel = (row: ProviderModelRow) => {
-    touch()
-    setForm((previous) => ({
+    clearFeedback()
+    draft.set((previous) => ({
       ...previous,
       defaultModel:
         previous.defaultModel === row.id ? '' : previous.defaultModel,
@@ -381,16 +399,16 @@ function ProviderForm({
   }
 
   const moveModel = (index: number, delta: -1 | 1) => {
-    touch()
-    setForm((previous) => ({
+    clearFeedback()
+    draft.set((previous) => ({
       ...previous,
       models: moveModelRow(previous.models, index, delta),
     }))
   }
 
   const updateHostService = (index: number, value: string) => {
-    touch()
-    setForm((previous) => ({
+    clearFeedback()
+    draft.set((previous) => ({
       ...previous,
       hostServices: previous.hostServices.map((entry, current) =>
         current === index ? value : entry,
@@ -399,16 +417,16 @@ function ProviderForm({
   }
 
   const addHostService = () => {
-    touch()
-    setForm((previous) => ({
+    clearFeedback()
+    draft.set((previous) => ({
       ...previous,
       hostServices: [...previous.hostServices, ''],
     }))
   }
 
   const removeHostService = (index: number) => {
-    touch()
-    setForm((previous) => ({
+    clearFeedback()
+    draft.set((previous) => ({
       ...previous,
       hostServices: previous.hostServices.filter(
         (_, current) => current !== index,
@@ -420,7 +438,7 @@ function ProviderForm({
     if (saving) return
     if (clientHasErrors) return
     const finalName = isNew ? nameTrimmed : providerName
-    setSaving(true)
+    draft.setSaving(true)
     setSaveError(null)
     setServerIssues(new Map())
     setWarnings([])
@@ -430,7 +448,7 @@ function ProviderForm({
         const existing = await api.listProviders().catch(() => null)
         if (existing?.some((item) => item.name === finalName)) {
           setNameTaken(true)
-          setSaving(false)
+          draft.setSaving(false)
           return
         }
       }
@@ -440,7 +458,7 @@ function ProviderForm({
         isNew ? undefined : baseHash,
       )
       setBaseHash(saved.hash)
-      setForm({
+      draft.markSaved({
         ...providerToForm(saved.document),
         name: finalName,
       })
@@ -468,11 +486,10 @@ function ProviderForm({
         setServerIssues(mapped)
       }
     } finally {
-      setSaving(false)
+      draft.setSaving(false)
     }
   }
 
-  const levelImage = t('levels.imageField')
   const pathName = isNew ? nameTrimmed || '<имя>' : providerName
 
   return (
@@ -491,34 +508,35 @@ function ProviderForm({
         </p>
       </header>
 
-      <section
-        aria-labelledby="provider-levels-heading"
-        className="flex flex-col gap-2"
-      >
-        <h2 id="provider-levels-heading" className="m-0 text-lg font-medium">
+      <details data-testid="provider-levels" className="flex flex-col gap-2">
+        <summary className="cursor-pointer select-none text-lg font-medium">
           {t('levels.title')}
-        </h2>
-        <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-          {t('levels.intro')}
-        </p>
-        <ol className="m-0 flex list-none flex-col gap-2 p-0 md:flex-row">
-          <LevelCard
-            title={t('levels.image.name')}
-            description={t('levels.image.description')}
-            when={t('levels.image.when')}
-          />
-          <LevelCard
-            title={t('levels.sandbox.name')}
-            description={t('levels.sandbox.description')}
-            when={t('levels.sandbox.when')}
-          />
-          <LevelCard
-            title={t('levels.session.name')}
-            description={t('levels.session.description')}
-            when={t('levels.session.when')}
-          />
-        </ol>
-      </section>
+        </summary>
+        <div className="flex flex-col gap-2">
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('levels.intro')}
+          </p>
+          <ol className="m-0 flex list-none flex-col gap-2 p-0 md:flex-row">
+            <LevelCard
+              title={t('levels.image.name')}
+              description={t('levels.image.description')}
+              when={t('levels.image.when')}
+            />
+            <LevelCard
+              title={t('levels.sandbox.name')}
+              description={t('levels.sandbox.description')}
+              when={t('levels.sandbox.when')}
+            />
+            <LevelCard
+              title={t('levels.session.name')}
+              description={t('levels.session.description')}
+              when={t('levels.session.when')}
+            />
+          </ol>
+        </div>
+      </details>
+
+      <p className="sbx-muted m-0 max-w-[70ch] text-sm">{t('levels.rule')}</p>
 
       <form
         id="provider-editor-form"
@@ -550,7 +568,7 @@ function ProviderForm({
           </Field>
           <Field
             label={t('editor.titleLabel')}
-            hint={`${t('editor.titleHint')} ${levelImage}`}
+            hint={t('editor.titleHint')}
             error={titleError}
             className="max-w-xl"
           >
@@ -565,7 +583,7 @@ function ProviderForm({
           </Field>
           <Field
             label={t('editor.endpointLabel')}
-            hint={`${t('editor.endpointHint')} ${levelImage}`}
+            hint={t('editor.endpointHint')}
             error={endpointError}
             className="max-w-xl"
           >
@@ -588,7 +606,7 @@ function ProviderForm({
               onCheckedChange={(checked) => patch({ local: checked })}
             />
             <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-              {`${t('editor.localHint')} ${levelImage}`}
+              {t('editor.localHint')}
             </p>
           </div>
         </section>
@@ -599,7 +617,7 @@ function ProviderForm({
           </h2>
           <Field
             label={t('editor.secretHostLabel')}
-            hint={`${t('editor.secretHostHint')} ${levelImage}`}
+            hint={t('editor.secretHostHint')}
             error={fieldError('auth.secret.host')}
             className="max-w-xl"
           >
@@ -615,7 +633,7 @@ function ProviderForm({
           </Field>
           <Field
             label={t('editor.secretEnvLabel')}
-            hint={`${t('editor.secretEnvHint')} ${levelImage}`}
+            hint={t('editor.secretEnvHint')}
             error={fieldError('auth.secret.env')}
             className="max-w-xl"
           >
@@ -631,7 +649,7 @@ function ProviderForm({
           </Field>
           <Field
             label={t('editor.headerLabel')}
-            hint={`${t('editor.headerHint')} ${levelImage}`}
+            hint={t('editor.headerHint')}
             error={fieldError('auth.header')}
             className="max-w-xl"
           >
@@ -671,7 +689,7 @@ function ProviderForm({
               {t('editor.groupsLabel')}
             </legend>
             <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-              {`${t('editor.groupsHint')} ${levelImage}`}
+              {t('editor.groupsHint')}
             </p>
             {groupsQuery.isPending ? (
               <p className="sbx-muted m-0 text-sm">
@@ -724,7 +742,7 @@ function ProviderForm({
               {t('editor.hostServicesLabel')}
             </legend>
             <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-              {`${t('editor.hostServicesHint')} ${levelImage}`}
+              {t('editor.hostServicesHint')}
             </p>
             {form.hostServices.length === 0 ? (
               <p className="sbx-muted m-0 text-sm">
@@ -813,7 +831,7 @@ function ProviderForm({
               {t('editor.certificatesLabel')}
             </legend>
             <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-              {`${t('editor.certificatesHint')} ${levelImage}`}
+              {t('editor.certificatesHint')}
             </p>
             {certificatesQuery.isPending ? (
               <p className="sbx-muted m-0 text-sm">
@@ -867,7 +885,7 @@ function ProviderForm({
               {t('editor.section.models')}
             </h2>
             <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-              {`${t('editor.modelsHint')} ${levelImage}`}
+              {t('editor.modelsHint')}
             </p>
           </div>
           {form.models.length === 0 ? (
@@ -1077,7 +1095,7 @@ function ProviderForm({
           </div>
           <Field
             label={t('editor.defaultModelLabel')}
-            hint={`${t('editor.defaultModelHint')} ${levelImage}`}
+            hint={t('editor.defaultModelHint')}
             error={defaultModelError}
             className="max-w-xl"
           >
@@ -1108,7 +1126,7 @@ function ProviderForm({
           </h2>
           <Field
             label={t('editor.opencodeNameLabel')}
-            hint={`${t('editor.opencodeNameHint')} ${levelImage}`}
+            hint={t('editor.opencodeNameHint')}
             error={fieldError('agent.opencode.name')}
             className="max-w-xl"
           >
@@ -1121,7 +1139,7 @@ function ProviderForm({
           </Field>
           <Field
             label={t('editor.opencodeNpmLabel')}
-            hint={`${t('editor.opencodeNpmHint')} ${levelImage}`}
+            hint={t('editor.opencodeNpmHint')}
             error={fieldError('agent.opencode.npm')}
             className="max-w-xl"
           >

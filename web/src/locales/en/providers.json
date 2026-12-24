@@ -135,7 +135,7 @@
   "levels": {
     "title": "Application levels: image → sandbox → session",
     "intro": "Where a provider document change takes effect.",
-    "imageField": "Level: image — the change applies after rebuilding the image where the provider is baked into the kit.",
+    "rule": "Provider fields belong to the image: changes take effect after saving and rebuilding the image that declares the provider.",
     "image": {
       "name": "Image",
       "description": "The provider description is baked into the kit configuration and the image network rules.",
