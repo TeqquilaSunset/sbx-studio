@@ -109,6 +109,7 @@
     "newSubtitle": "Image, workspace folder, mode and post-launch actions — the profile launches in one click.",
     "editSubtitle": "Launch profile parameters; saving replaces the whole profile.",
     "extraTitle": "Extra — optional",
+    "backAria": "Back to runs",
     "back": "Back to launches",
     "save": "Save",
     "saving": "Saving…",

@@ -26,6 +26,7 @@ import { useSimpleInterface } from '@/features/shell/interface-mode'
 import { useDraftForm } from '@/features/shell/use-draft-form'
 import { ErrorCard, LoadingState } from '@/features/shell/states'
 import { slugFromTitle, uniqueSlug } from '@/shared/lib/slug'
+import { useTouchedFields } from '@/shared/lib/use-touched-fields'
 import {
   folderWarnings,
   parseCpus,
@@ -36,6 +37,7 @@ import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
 import { Field } from '@/shared/ui/field'
+import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Input } from '@/shared/ui/input'
 import { Select } from '@/shared/ui/select'
 import {
@@ -74,7 +76,21 @@ interface FolderWarningItem {
   id: string
   kind: FolderWarningKind
   path: string
+  source: { kind: 'primary' } | { kind: 'additional'; id: number }
 }
+
+/** Видимая ошибка формы: куда перейти по клику на счётчик в полосе действий */
+type ErrorTarget =
+  | { key: string; inExtra: false; kind: 'id' | 'image' | 'cpus' | 'memory' }
+  | { key: string; inExtra: false; kind: 'primaryPath' }
+  | { key: string; inExtra: false; kind: 'additionalPath'; rowId: number }
+  | {
+      key: string
+      inExtra: true
+      kind: 'env' | 'portSandbox' | 'portHost'
+      rowId: number
+    }
+  | { key: string; inExtra: true; kind: 'serverPort' }
 
 export interface ProfileFormProps {
   /** Идентификатор при правке; при создании не задан */
@@ -131,6 +147,18 @@ export function ProfileForm({
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
   const [idTouched, setIdTouched] = useState(false)
+  const fields = useTouchedFields()
+  const idInputRef = useRef<HTMLInputElement>(null)
+  const imageSelectRef = useRef<HTMLSelectElement>(null)
+  const primaryPathRef = useRef<HTMLInputElement>(null)
+  const additionalPathRefs = useRef(new Map<number, HTMLInputElement>())
+  const cpusRef = useRef<HTMLInputElement>(null)
+  const memoryRef = useRef<HTMLInputElement>(null)
+  const envKeyRefs = useRef(new Map<number, HTMLInputElement>())
+  const portSandboxRefs = useRef(new Map<number, HTMLInputElement>())
+  const portHostRefs = useRef(new Map<number, HTMLInputElement>())
+  const serverPortRef = useRef<HTMLInputElement>(null)
+  const extraDetailsRef = useRef<HTMLDetailsElement>(null)
   const sandboxes = useSandboxes()
   const settings = useSettings()
   const portOwners = usePublishedPortOwners()
@@ -179,6 +207,7 @@ export function ProfileForm({
   }
 
   const changeId = (next: string) => {
+    fields.touch('id')
     setIdTouched(true)
     patch({ id: next })
   }
@@ -213,10 +242,6 @@ export function ProfileForm({
     !form.buildIfMissing ||
     !form.workspaceLink ||
     form.serverPort.trim() !== ''
-  const [extraOpen, setExtraOpen] = useState(extraHasValues)
-  useEffect(() => {
-    if (extraHasValues) setExtraOpen(true)
-  }, [extraHasValues])
 
   if (!catalogReady) {
     return <LoadingState label={t('form.loading')} />
@@ -225,7 +250,11 @@ export function ProfileForm({
   // Предупреждения FR-SBX-04 по каждой папке формы; пока предупреждение не
   // признано («Продолжить»), сохранение недоступно
   const folderWarningItems: FolderWarningItem[] = []
-  const addFolderWarnings = (rowId: string, path: string) => {
+  const addFolderWarnings = (
+    source: FolderWarningItem['source'],
+    rowId: string,
+    path: string,
+  ) => {
     const trimmed = path.trim()
     if (trimmed === '') return
     for (const kind of folderWarnings(trimmed)) {
@@ -233,15 +262,21 @@ export function ProfileForm({
         id: `${rowId}:${kind}:${trimmed}`,
         kind,
         path: trimmed,
+        source,
       })
     }
   }
-  addFolderWarnings('primary', form.primaryPath)
+  addFolderWarnings({ kind: 'primary' }, 'primary', form.primaryPath)
   for (const row of form.additional) {
-    addFolderWarnings(`additional:${row.id}`, row.path)
+    addFolderWarnings(
+      { kind: 'additional', id: row.id },
+      `additional:${row.id}`,
+      row.path,
+    )
   }
 
   const changeImage = (next: string) => {
+    fields.touch('image')
     setForm((previous) => {
       if (previous === null) return previous
       const sandboxName =
@@ -259,8 +294,10 @@ export function ProfileForm({
       : idProblem === 'invalid'
         ? t('form.id.invalid')
         : undefined
+  const visibleIdError = fields.showError('id') ? idError : undefined
   const imageError =
     form.image.trim() === '' ? t('form.image.required') : undefined
+  const visibleImageError = fields.showError('image') ? imageError : undefined
   // Образов в библиотеке нет: в полном интерфейсе образ создают в «Образах»,
   // в упрощённом этот раздел скрыт (FR-APP-08) — остаётся импорт выпуска
   // из хранилища; ссылка ведёт туда, где образ появится
@@ -296,6 +333,7 @@ export function ProfileForm({
     cpusTrimmed !== '' && cpusValue === null
       ? t('form.resources.cpusInvalid')
       : undefined
+  const visibleCpusError = fields.showError('cpus') ? cpusError : undefined
   const memoryProblem = memoryError(form.memory)
   const memoryErrorText =
     memoryProblem === 'minimum'
@@ -303,6 +341,9 @@ export function ProfileForm({
       : memoryProblem === 'invalid'
         ? t('form.resources.memoryInvalid')
         : undefined
+  const visibleMemoryError = fields.showError('memory')
+    ? memoryErrorText
+    : undefined
 
   const envComputed = collectEnvRows(form.envRows)
   const portsComputed = collectPortRows(form.portRows)
@@ -314,6 +355,9 @@ export function ProfileForm({
     serverPortTrimmed !== '' && serverPortValue === null
       ? t('form.server.portInvalid')
       : undefined
+  const visibleServerPortError = fields.showError('serverPort')
+    ? serverPortError
+    : undefined
 
   const pendingWarnings = folderWarningItems.filter(
     (warning) => !acknowledged.has(warning.id),
@@ -344,6 +388,104 @@ export function ProfileForm({
   const serverPortBusyHint =
     serverPortValue === null ? undefined : busyPortHint(serverPortValue)
 
+  // Видимые ошибки в порядке полей формы: счётчик полосы и переход к первой
+  const errorTargets: ErrorTarget[] = []
+  if (visibleIdError !== undefined) {
+    errorTargets.push({ key: 'id', inExtra: false, kind: 'id' })
+  }
+  if (visibleImageError !== undefined) {
+    errorTargets.push({ key: 'image', inExtra: false, kind: 'image' })
+  }
+  for (const warning of pendingWarnings) {
+    errorTargets.push(
+      warning.source.kind === 'primary'
+        ? { key: warning.id, inExtra: false, kind: 'primaryPath' }
+        : {
+            key: warning.id,
+            inExtra: false,
+            kind: 'additionalPath',
+            rowId: warning.source.id,
+          },
+    )
+  }
+  if (visibleCpusError !== undefined) {
+    errorTargets.push({ key: 'cpus', inExtra: false, kind: 'cpus' })
+  }
+  if (visibleMemoryError !== undefined) {
+    errorTargets.push({ key: 'memory', inExtra: false, kind: 'memory' })
+  }
+  form.envRows.forEach((row, index) => {
+    if (envComputed.issues.has(row.id) && fields.showError(`env.${index}`)) {
+      errorTargets.push({
+        key: `env.${index}`,
+        inExtra: true,
+        kind: 'env',
+        rowId: row.id,
+      })
+    }
+  })
+  form.portRows.forEach((row, index) => {
+    const issue = portsComputed.issues.get(row.id)
+    if (issue !== undefined && fields.showError(`ports.${index}`)) {
+      errorTargets.push({
+        key: `ports.${index}`,
+        inExtra: true,
+        kind: issue.sandbox ? 'portSandbox' : 'portHost',
+        rowId: row.id,
+      })
+    }
+  })
+  if (visibleServerPortError !== undefined) {
+    errorTargets.push({ key: 'serverPort', inExtra: true, kind: 'serverPort' })
+  }
+  const errorCount = errorTargets.length
+  const focusFirstError = () => {
+    const first = errorTargets[0]
+    if (first === undefined) return
+    const focus = () => {
+      switch (first.kind) {
+        case 'id':
+          idInputRef.current?.focus()
+          break
+        case 'image':
+          imageSelectRef.current?.focus()
+          break
+        case 'primaryPath':
+          primaryPathRef.current?.focus()
+          break
+        case 'additionalPath':
+          additionalPathRefs.current.get(first.rowId)?.focus()
+          break
+        case 'cpus':
+          cpusRef.current?.focus()
+          break
+        case 'memory':
+          memoryRef.current?.focus()
+          break
+        case 'env':
+          envKeyRefs.current.get(first.rowId)?.focus()
+          break
+        case 'portSandbox':
+          portSandboxRefs.current.get(first.rowId)?.focus()
+          break
+        case 'portHost':
+          portHostRefs.current.get(first.rowId)?.focus()
+          break
+        case 'serverPort':
+          serverPortRef.current?.focus()
+          break
+      }
+    }
+    if (first.inExtra) {
+      if (extraDetailsRef.current !== null) {
+        extraDetailsRef.current.open = true
+      }
+      window.setTimeout(focus, 0)
+    } else {
+      focus()
+    }
+  }
+
   const hasErrors =
     idError !== undefined ||
     imageError !== undefined ||
@@ -354,9 +496,10 @@ export function ProfileForm({
     serverPortError !== undefined ||
     pendingWarnings.length > 0
 
-  const canSubmit = !submitting && !hasErrors
+  const canSubmit = !submitting && !hasErrors && draft.dirty
 
   const submit = () => {
+    fields.markSubmitted()
     if (!canSubmit) return
     setSubmitError(null)
     const values = parseProfileValues(form)
@@ -445,9 +588,10 @@ export function ProfileForm({
               label={t('form.id.label')}
               optional
               hint={editing ? t('form.id.hint') : t('form.id.hintAuto')}
-              error={idError}
+              error={visibleIdError}
             >
               <Input
+                ref={idInputRef}
                 mono
                 autoComplete="off"
                 spellCheck={false}
@@ -461,10 +605,11 @@ export function ProfileForm({
               label={t('form.image.label')}
               required
               hint={imageHint}
-              error={imageError}
+              error={visibleImageError}
               className="md:col-span-2"
             >
               <Select
+                ref={imageSelectRef}
                 value={form.image}
                 disabled={
                   submitting || images.isPending || imageOptions.length === 0
@@ -650,6 +795,7 @@ export function ProfileForm({
           >
             <div className="flex items-center gap-2">
               <Input
+                ref={primaryPathRef}
                 mono
                 autoComplete="off"
                 placeholder={t('form.folders.pathPlaceholder')}
@@ -688,6 +834,13 @@ export function ProfileForm({
                   >
                     <div className="flex items-center gap-2">
                       <Input
+                        ref={(element) => {
+                          if (element) {
+                            additionalPathRefs.current.set(row.id, element)
+                          } else {
+                            additionalPathRefs.current.delete(row.id)
+                          }
+                        }}
                         mono
                         autoComplete="off"
                         placeholder={t('form.folders.pathPlaceholder')}
@@ -864,38 +1017,46 @@ export function ProfileForm({
               label={t('form.resources.cpusLabel')}
               optional
               hint={t('form.resources.cpusHint')}
-              error={cpusError}
+              error={visibleCpusError}
             >
               <Input
+                ref={cpusRef}
                 mono
                 inputMode="numeric"
                 autoComplete="off"
                 value={form.cpus}
                 disabled={submitting}
-                onChange={(event) => patch({ cpus: event.target.value })}
+                onChange={(event) => {
+                  fields.touch('cpus')
+                  patch({ cpus: event.target.value })
+                }}
               />
             </Field>
             <Field
               label={t('form.resources.memoryLabel')}
               optional
               hint={t('form.resources.memoryHint')}
-              error={memoryErrorText}
+              error={visibleMemoryError}
             >
               <Input
+                ref={memoryRef}
                 mono
                 autoComplete="off"
                 value={form.memory}
                 disabled={submitting}
-                onChange={(event) => patch({ memory: event.target.value })}
+                onChange={(event) => {
+                  fields.touch('memory')
+                  patch({ memory: event.target.value })
+                }}
               />
             </Field>
           </div>
         </section>
 
         <details
+          ref={extraDetailsRef}
           data-testid="profile-extra"
-          open={extraOpen}
-          onToggle={(event) => setExtraOpen(event.currentTarget.open)}
+          open={extraHasValues}
         >
           <summary className="cursor-pointer text-lg font-medium">
             {t('form.extraTitle')}
@@ -936,18 +1097,29 @@ export function ProfileForm({
                             : issue.kind === 'required'
                               ? t('form.env.keyRequired')
                               : t('form.env.duplicate', { key: issue.key })
+                        const shownError = fields.showError(`env.${index}`)
+                          ? errorText
+                          : undefined
                         return (
                           <TableRow key={row.id}>
                             <TableCell>
                               <Input
+                                ref={(element) => {
+                                  if (element) {
+                                    envKeyRefs.current.set(row.id, element)
+                                  } else {
+                                    envKeyRefs.current.delete(row.id)
+                                  }
+                                }}
                                 mono
                                 autoComplete="off"
                                 aria-label={t('form.env.keyLabel', { number })}
                                 placeholder={t('form.env.keyPlaceholder')}
                                 value={row.key}
                                 disabled={submitting}
-                                aria-invalid={errorText ? true : undefined}
-                                onChange={(event) =>
+                                aria-invalid={shownError ? true : undefined}
+                                onChange={(event) => {
+                                  fields.touch(`env.${index}`)
                                   setForm((previous) =>
                                     previous === null
                                       ? previous
@@ -964,14 +1136,14 @@ export function ProfileForm({
                                           ),
                                         },
                                   )
-                                }
+                                }}
                               />
-                              {errorText ? (
+                              {shownError ? (
                                 <p
                                   role="alert"
                                   className="mt-1 mb-0 text-sm text-danger"
                                 >
-                                  {errorText}
+                                  {shownError}
                                 </p>
                               ) : null}
                             </TableCell>
@@ -985,7 +1157,8 @@ export function ProfileForm({
                                 placeholder={t('form.env.valuePlaceholder')}
                                 value={row.value}
                                 disabled={submitting}
-                                onChange={(event) =>
+                                onChange={(event) => {
+                                  fields.touch(`env.${index}`)
                                   setForm((previous) =>
                                     previous === null
                                       ? previous
@@ -1002,7 +1175,7 @@ export function ProfileForm({
                                           ),
                                         },
                                   )
-                                }
+                                }}
                               />
                             </TableCell>
                             <TableCell>
@@ -1094,6 +1267,11 @@ export function ProfileForm({
                         const hostError = issue?.host
                           ? t('form.ports.portInvalid')
                           : undefined
+                        const visible = fields.showError(`ports.${index}`)
+                        const shownSandboxError = visible
+                          ? sandboxError
+                          : undefined
+                        const shownHostError = visible ? hostError : undefined
                         // Пустой порт хоста публикуется на порт песочницы
                         const effectiveHost =
                           parsePort(row.hostPort.trim()) ??
@@ -1106,6 +1284,13 @@ export function ProfileForm({
                           <TableRow key={row.id}>
                             <TableCell>
                               <Input
+                                ref={(element) => {
+                                  if (element) {
+                                    portSandboxRefs.current.set(row.id, element)
+                                  } else {
+                                    portSandboxRefs.current.delete(row.id)
+                                  }
+                                }}
                                 mono
                                 inputMode="numeric"
                                 autoComplete="off"
@@ -1114,8 +1299,11 @@ export function ProfileForm({
                                 })}
                                 value={row.sandboxPort}
                                 disabled={submitting}
-                                aria-invalid={sandboxError ? true : undefined}
-                                onChange={(event) =>
+                                aria-invalid={
+                                  shownSandboxError ? true : undefined
+                                }
+                                onChange={(event) => {
+                                  fields.touch(`ports.${index}`)
                                   setForm((previous) =>
                                     previous === null
                                       ? previous
@@ -1133,19 +1321,26 @@ export function ProfileForm({
                                           ),
                                         },
                                   )
-                                }
+                                }}
                               />
-                              {sandboxError ? (
+                              {shownSandboxError ? (
                                 <p
                                   role="alert"
                                   className="mt-1 mb-0 text-sm text-danger"
                                 >
-                                  {sandboxError}
+                                  {shownSandboxError}
                                 </p>
                               ) : null}
                             </TableCell>
                             <TableCell>
                               <Input
+                                ref={(element) => {
+                                  if (element) {
+                                    portHostRefs.current.set(row.id, element)
+                                  } else {
+                                    portHostRefs.current.delete(row.id)
+                                  }
+                                }}
                                 mono
                                 inputMode="numeric"
                                 autoComplete="off"
@@ -1155,8 +1350,9 @@ export function ProfileForm({
                                 })}
                                 value={row.hostPort}
                                 disabled={submitting}
-                                aria-invalid={hostError ? true : undefined}
-                                onChange={(event) =>
+                                aria-invalid={shownHostError ? true : undefined}
+                                onChange={(event) => {
+                                  fields.touch(`ports.${index}`)
                                   setForm((previous) =>
                                     previous === null
                                       ? previous
@@ -1174,14 +1370,14 @@ export function ProfileForm({
                                           ),
                                         },
                                   )
-                                }
+                                }}
                               />
-                              {hostError ? (
+                              {shownHostError ? (
                                 <p
                                   role="alert"
                                   className="mt-1 mb-0 text-sm text-danger"
                                 >
-                                  {hostError}
+                                  {shownHostError}
                                 </p>
                               ) : null}
                               {hostBusyHint ? (
@@ -1325,10 +1521,11 @@ export function ProfileForm({
                 label={t('form.server.portLabel')}
                 optional
                 hint={serverPortHint}
-                error={serverPortError}
+                error={visibleServerPortError}
                 className="max-w-[14rem]"
               >
                 <Input
+                  ref={serverPortRef}
                   mono
                   inputMode="numeric"
                   autoComplete="off"
@@ -1339,9 +1536,10 @@ export function ProfileForm({
                   }
                   value={form.serverPort}
                   disabled={submitting}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    fields.touch('serverPort')
                     patch({ serverPort: event.target.value })
-                  }
+                  }}
                 />
               </Field>
               {serverPortBusyHint ? (
@@ -1382,31 +1580,18 @@ export function ProfileForm({
             <ErrorCard error={submitError} />
           </div>
         ) : null}
-
-        {!canSubmit && !submitting ? (
-          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-            {t('form.fixBeforeSave')}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={!canSubmit}
-            loading={submitting}
-          >
-            {submitting ? t('form.saving') : t('form.save')}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={submitting}
-            onClick={() => void navigate({ to: '/runs' })}
-          >
-            {t('form.cancel')}
-          </Button>
-        </div>
       </form>
+
+      <FormActionBar
+        onBack={() => void navigate({ to: '/runs' })}
+        backAria={t('form.backAria')}
+        submitLabel={t('form.save')}
+        onSubmit={submit}
+        disabled={!draft.dirty}
+        loading={submitting}
+        errorCount={errorCount}
+        onErrorClick={focusFirstError}
+      />
 
       {picker ? (
         <FolderPicker
