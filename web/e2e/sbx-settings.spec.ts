@@ -11,12 +11,12 @@ import { expect, test, type Page } from '@playwright/test'
 // NFR-L10N-01: язык интерфейса по умолчанию — язык ОС; здесь — русский.
 test.use({ locale: 'ru-RU' })
 
-async function openEditable(page: Page): Promise<void> {
+async function openEditable(page: Page, path = '/settings/sbx'): Promise<void> {
   await page.addInitScript(() => {
     ;(window as unknown as { sbxMockEnvironment?: string }).sbxMockEnvironment =
       'editable'
   })
-  await page.goto('/settings/sbx')
+  await page.goto(path)
 }
 
 test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
@@ -35,13 +35,11 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     await expect(page.getByTestId('sbx-card-telemetry')).toBeVisible()
     await expect(page.getByTestId('sbx-card-kit_sources')).toBeVisible()
 
-    // Таблица с фильтром и проверкой пути к реестру
+    // Таблица с фильтром; проба пути к реестру — на «Докторе» (T-3.12.32)
     await expect(
       page.getByRole('region', { name: 'Все настройки' }),
     ).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: 'Проверить путь к реестру' }),
-    ).toBeVisible()
+    await expect(page.getByTestId('sbx-registry-path')).toHaveCount(0)
     // Маскированное значение показывается маской
     await expect(
       page.getByRole('cell', { name: /••••••@corp-proxy\.local/ }),
@@ -165,10 +163,10 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     ).toBeVisible({ timeout: 10_000 })
   })
 
-  test('проверка пути к реестру: путь здоров, реестр ответил 401', async ({
+  test('проверка пути к реестру на «Докторе»: путь здоров, реестр ответил 401', async ({
     page,
   }) => {
-    await openEditable(page)
+    await openEditable(page, '/diagnostics')
 
     await page.getByRole('button', { name: 'Проверить путь к реестру' }).click()
     const result = page.getByTestId('sbx-registry-result')
@@ -207,7 +205,7 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     ).toBeVisible()
   })
 
-  test('демо-режим: только чтение, проверка пути скрыта с пояснением', async ({
+  test('демо-режим: только чтение, пробы пути к реестру на экране нет', async ({
     page,
   }) => {
     // Сценарий по умолчанию — демо (demo: true в статусе)
@@ -222,11 +220,19 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
           name: 'Изменить',
         }),
     ).toBeDisabled()
-    await expect(
-      page.getByRole('button', { name: 'Проверить путь к реестру' }),
-    ).toHaveCount(0)
+    await expect(page.getByTestId('sbx-registry-path')).toHaveCount(0)
+  })
+
+  test('демо-режим: на «Докторе» проба пути к реестру скрыта с пояснением', async ({
+    page,
+  }) => {
+    await page.goto('/diagnostics')
+
     await expect(
       page.getByText(/В демо-режиме сетевые пробы не выполняются/),
     ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Проверить путь к реестру' }),
+    ).toHaveCount(0)
   })
 })

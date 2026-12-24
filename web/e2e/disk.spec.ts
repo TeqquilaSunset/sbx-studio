@@ -26,12 +26,14 @@ test.describe('Место, скорость, журнал, архив (паке�
 
     const disk = page.getByTestId('disk-card')
     await expect(disk.getByText('Занятое место')).toBeVisible()
-    await expect(
-      disk.getByTestId('disk-summaries').getByText('Образы'),
-    ).toBeVisible()
-    await expect(
-      disk.getByTestId('disk-summaries').getByText('Кеш реестра китов'),
-    ).toBeVisible()
+    const summaries = disk.getByTestId('disk-summaries')
+    await expect(summaries.getByText('Образы')).toBeVisible()
+    await expect(summaries.getByText('Контейнеры')).toBeVisible()
+    await expect(summaries.getByText('Тома')).toBeVisible()
+    // Сводка без списка подробностей — строкой под карточками
+    await expect(disk.getByTestId('disk-summary-line')).toContainText(
+      'Кеш реестра китов:',
+    )
     await expect(disk.getByTestId('disk-volume')).toContainText('свободно')
     // Развороты с подробностями
     await disk.getByText(/Образы \(/).click()

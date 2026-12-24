@@ -301,12 +301,16 @@ def test_health_row_skipped_in_demo(tmp_path: Path) -> None:
     check = _check(tmp_path, _StubClient(), demo=True)
     assert check.status == "skipped"
     assert check.detail.code == HEALTH_SKIPPED_CODE
+    assert check.action is None
 
 
 def test_health_row_unknown_on_read_failure(tmp_path: Path) -> None:
     check = _check(tmp_path, _StubClient(read_error=_read_error()))
     assert check.status == "unknown"
     assert check.detail.code == HEALTH_SKIPPED_CODE
+    # Уровень не прочитан — действие ведёт в «Настройки sbx» (T-3.12.32)
+    assert check.action is not None
+    assert check.action.code == "health.action.open_sbx_settings"
 
 
 def test_health_row_no_sbx(tmp_path: Path) -> None:

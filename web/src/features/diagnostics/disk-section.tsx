@@ -4,6 +4,8 @@
 // диалог перечня очистки; операция `system.disk_cleanup` ведётся на месте,
 // после успеха место, «Доктор» и песочницы перечитываются (events.ts и
 // страховка в disk-operation). В демо-режиме очистка скрыта с пояснением.
+// С T-3.12.32 карточками идут только сводки со списками подробностей
+// (образы, контейнеры, тома), остальные — строкой под карточками.
 
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +28,9 @@ import {
 import { DaemonNotRunningBlock, DiskOperationView } from './disk-operation'
 import { DiskCleanupDialog } from './disk-cleanup-dialog'
 import { useSystemStatus } from '@/shared/api/queries'
+
+/** Типы сводок, для которых ниже есть разворот с подробностями */
+const DETAIL_TYPES = new Set(['Images', 'Containers', 'Local Volumes'])
 
 /** Сводка одного типа: занято, освобождаемо, активно/всего */
 function SummaryCard({
@@ -175,6 +180,12 @@ export function DiskSection() {
 
   const data = usage.data
   const summaries = data?.summaries ?? []
+  const detailSummaries = summaries.filter((item) =>
+    DETAIL_TYPES.has(item.type),
+  )
+  const otherSummaries = summaries.filter(
+    (item) => !DETAIL_TYPES.has(item.type),
+  )
   const images = data?.images ?? []
   const containers = data?.containers ?? []
   const volumes = data?.volumes ?? []
@@ -239,9 +250,9 @@ export function DiskSection() {
       {data ? (
         <div className="mt-2 flex flex-col gap-3">
           <VolumeRow volume={data.volume} />
-          {summaries.length > 0 ? (
+          {detailSummaries.length > 0 ? (
             <div className="flex flex-wrap gap-2" data-testid="disk-summaries">
-              {summaries.map((item) => (
+              {detailSummaries.map((item) => (
                 <SummaryCard
                   key={item.type}
                   type={item.type}
@@ -253,6 +264,21 @@ export function DiskSection() {
               ))}
             </div>
           ) : null}
+          {otherSummaries.map((item) => (
+            <p
+              key={item.type}
+              className="m-0 text-sm"
+              data-testid="disk-summary-line"
+            >
+              {t('disk.summaryLine', {
+                name: t(`disk.type.${item.type}`, { defaultValue: item.type }),
+                size:
+                  item.size === null || item.size === undefined
+                    ? t('disk.unknown')
+                    : formatSize(item.size, { lang: locale }),
+              })}
+            </p>
+          ))}
           {images.length > 0 ? (
             <details data-testid="disk-details-images">
               <summary className="cursor-pointer text-md">
