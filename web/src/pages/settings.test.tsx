@@ -123,14 +123,21 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     expect(toggle).not.toBeChecked()
     expect(
       screen.getByText(
-        'Полный интерфейс: сборка образов, раздача, сеть и окружение — как обычно. Применяется сразу.',
+        'Полный интерфейс: сборка образов, раздача, сеть и окружение — как обычно.',
       ),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/Применяется сразу\./)).not.toBeInTheDocument()
+    const details = screen
+      .getByText('Что меняется в упрощённом режиме')
+      .closest('details')
+    expect(details).not.toBeNull()
+    expect(details).not.toHaveAttribute('open')
 
     await user.click(toggle)
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith({ simpleInterface: true }),
     )
+    await waitFor(() => expect(details).toHaveAttribute('open'))
     // Опасный переключатель «Опасные действия» — другой, его не трогали
     expect(patch).toHaveBeenCalledTimes(1)
     expect(api.patchSettings).not.toHaveBeenCalledWith({ advancedMode: true })

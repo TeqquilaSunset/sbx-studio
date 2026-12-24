@@ -89,6 +89,17 @@ describe('RegistryPathCheck (FR-SET-04)', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Код ответа: 401')).toBeInTheDocument()
     expect(screen.getByText(/Время проверки: 87 мс/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Проверка сетевого пути до реестра образов без авторизации.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/приложение обращается к реестру без авторизации/),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Проба выполняется только по кнопке/),
+    ).not.toBeInTheDocument()
     // У здорового пути ссылки на диагностику нет
     expect(
       screen.queryByRole('link', { name: 'Открыть диагностику' }),

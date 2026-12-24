@@ -112,16 +112,17 @@
   "shell": {
     "title": "Application",
     "autostart": "Start with the system",
-    "autostartHint": "Launch sbx-studio at sign-in — the window stays in the tray. Applies immediately.",
+    "autostartHint": "Launch sbx-studio at sign-in — the window stays in the tray.",
     "closeToTray": "Minimize to tray on close",
-    "closeToTrayHint": "Closing the window hides it in the tray; the app keeps running. Applies immediately.",
+    "closeToTrayHint": "Closing the window hides it in the tray; the app keeps running.",
     "browserNote": "These settings apply in the sbx-studio desktop app"
   },
   "interfaceMode": {
     "title": "Interface mode",
     "toggle": "Simplified mode",
-    "hintFull": "Full interface: image builds, distribution, network and environment as usual. Applies immediately.",
-    "hintSimple": "Simplified mode: only launching sandboxes from stores, diagnostics and settings. Applies immediately.",
+    "hintFull": "Full interface: image builds, distribution, network and environment as usual.",
+    "hintSimple": "Simplified mode: only launching sandboxes from stores, diagnostics and settings.",
+    "detailsTitle": "What changes in simplified mode",
     "keptTitle": "Kept in simplified mode",
     "kept": {
       "overview": "Overview",
@@ -277,7 +278,7 @@
     },
     "registry": {
       "title": "Registry path",
-      "description": "Checks the network path to the image registry: the app calls the registry without authorization and evaluates the answer. The probe runs only on button press.",
+      "description": "Checks the network path to the image registry without authorization.",
       "button": "Check registry path",
       "checking": "Checking the registry path…",
       "result": "Check result",

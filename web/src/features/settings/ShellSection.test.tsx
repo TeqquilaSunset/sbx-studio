@@ -83,6 +83,17 @@ describe('ShellSection', () => {
     })
     expect(autostart).toHaveAttribute('aria-checked', 'false')
     expect(closeToTray).toHaveAttribute('aria-checked', 'true')
+    expect(
+      screen.getByText(
+        'Запускать sbx-studio при входе в систему — окно останется в трее.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Закрытие окна скрывает его в трей, приложение продолжает работать.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Применяется сразу/)).not.toBeInTheDocument()
 
     await user.click(autostart)
     await waitFor(() =>
