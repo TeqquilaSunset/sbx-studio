@@ -152,7 +152,8 @@ export function slugFromTitle(title: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
   if (slug.length < 2) return 'store'
-  return slug.slice(0, 41)
+  // Обрезка по длине не должна оставлять дефис на конце
+  return slug.slice(0, 41).replace(/-+$/, '')
 }
 
 /** Свободный идентификатор: к слугу добавляется -2, -3, … при совпадении */
