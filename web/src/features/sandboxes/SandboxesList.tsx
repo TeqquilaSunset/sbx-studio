@@ -56,6 +56,9 @@ import {
 } from '@/shared/ui/table'
 
 import { CleanupDialog } from './CleanupDialog'
+import { api } from '@/shared/api'
+import { waitForTerminalOperation } from '@/shared/api/operations'
+
 import { sandboxErrorBody } from './error-body'
 import { isSystemSandbox, matchSandboxTemplate, memoryDisplay } from './model'
 import { SandboxActions } from './SandboxActions'
@@ -470,10 +473,15 @@ export function SandboxesList() {
     for (const name of names) {
       setDeleting(name)
       try {
-        const operation = await removeAction.mutateAsync({
+        // Удаление засчитывается только по терминальному статусу операции:
+        // поданная операция ещё может выполниться с ошибкой
+        const submitted = await removeAction.mutateAsync({
           kind: 'remove',
           name,
         })
+        const operation = await waitForTerminalOperation(submitted, (id) =>
+          api.getOperation(id),
+        )
         if (
           operation.status === 'failed' ||
           operation.status === 'interrupted'

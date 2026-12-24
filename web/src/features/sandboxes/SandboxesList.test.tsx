@@ -939,6 +939,49 @@ describe('SandboxesList — выбор строк и удаление выбра
     ).not.toBeChecked()
   })
 
+  it('операция ещё идёт: удаление засчитывается после её завершения', async () => {
+    const user = userEvent.setup()
+    mockBase(SELECTION_ROWS)
+    const submitted = operation(
+      'op-late',
+      'sandbox.remove',
+      'op.sandbox.remove',
+      'clean-a',
+    )
+    vi.spyOn(api, 'removeSandbox').mockResolvedValue({
+      ...submitted,
+      status: 'running',
+    })
+    vi.spyOn(api, 'getOperation').mockResolvedValue({
+      ...submitted,
+      status: 'failed',
+      error: {
+        code: 'sandbox.not_removed',
+        params: { name: 'clean-a' },
+        technical: 'sandbox was not removed',
+        details: [],
+        hints: [],
+        output: '',
+      },
+    })
+    renderList()
+    await findRow('clean-a')
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-a' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить остановленные песочницы? (1)',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    // Пока операция идёт, итог не подведён
+    expect(screen.queryByText('Удалено песочниц: 0')).not.toBeInTheDocument()
+    expect(await screen.findByText('Удалено песочниц: 0')).toBeInTheDocument()
+    expect(await screen.findByText(/clean-a: .*не удалена/)).toBeInTheDocument()
+  })
+
   it('сбой одной: остальные удалены, в уведомлении имя и причина', async () => {
     const user = userEvent.setup()
     mockBase(SELECTION_ROWS)
