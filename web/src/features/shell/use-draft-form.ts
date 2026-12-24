@@ -122,6 +122,27 @@ export function useDraftForm<T extends object>(
   let model = modelState
   if (model.identity !== identity) {
     model = createModel({ identity, scope, storageKey, ready, saved, initial })
+    // Библиотека стала известна уже после начала правки (список библиотек
+    // прочитан с опозданием): правки, сделанные до этого, не теряются —
+    // если в хранилище нет черновика этой формы и менялась только область
+    const [oldScope, oldForm, oldDocument, oldReady] =
+      modelState.identity.split('\u0000')
+    const oldDirty =
+      stableStringify(omitSecrets(modelState.value, secrets)) !==
+      stableStringify(omitSecrets(modelState.base, secrets))
+    const fresh = model.value === model.base
+    if (
+      oldScope === '' &&
+      scope !== '' &&
+      oldForm === formKey &&
+      oldDocument === draftKey &&
+      oldReady === '1' &&
+      ready &&
+      oldDirty &&
+      fresh
+    ) {
+      model = { ...model, value: modelState.value }
+    }
     setModelState(model)
   }
 
@@ -244,7 +265,7 @@ export function useDiscardDraft(): (
   formKey: string,
   draftKey?: string,
 ) => void {
-  const scope = useCurrentScope()
+  const scope = useDraftScope()
   return useCallback(
     (formKey: string, draftKey = 'new') => {
       if (scope !== '') removeDraft(scope, `${formKey}:${draftKey}`)

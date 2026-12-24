@@ -508,6 +508,43 @@ describe('useDraftForm', () => {
     expect(hasDraft('lib-other', 'image-new:new')).toBe(false)
   })
 
+  it('библиотека стала известна после начала правки — правка не теряется', async () => {
+    let resolveLibraries: (value: LibraryOut[]) => void = () => {}
+    vi.mocked(api.listLibraries).mockReturnValue(
+      new Promise<LibraryOut[]>((resolve) => {
+        resolveLibraries = resolve
+      }),
+    )
+    const view = renderForm({
+      formKey: 'image-new',
+      draftKey: 'new',
+      saved: null,
+      initial: INITIAL,
+    })
+    // Список библиотек ещё читается: область неизвестна, черновик не пишется
+    expect(view.result.current.loaded).toBe(false)
+    act(() => {
+      view.result.current.form.set({ title: 'Правка до ответа' })
+    })
+    expect(view.result.current.form.value.title).toBe('Правка до ответа')
+    expect(window.sessionStorage.length).toBe(0)
+
+    await act(async () => {
+      resolveLibraries(librariesWith('lib-main'))
+    })
+    await waitFor(() => expect(view.result.current.loaded).toBe(true))
+
+    expect(view.result.current.form.value.title).toBe('Правка до ответа')
+    expect(view.result.current.form.dirty).toBe(true)
+    await waitFor(() =>
+      expect(
+        window.sessionStorage.getItem(
+          draftStorageKey('lib-main', 'image-new:new'),
+        ),
+      ).toBe('{"title":"Правка до ответа"}'),
+    )
+  })
+
   it('ready: false — черновик не читается и не пишется', async () => {
     writeDraft('lib-main', 'image-new:new', { title: 'Из черновика' })
     const view = renderForm({
