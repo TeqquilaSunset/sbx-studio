@@ -1,6 +1,7 @@
-// Таблица настроек sbx (FR-SET-01, T-3.6.9): фильтр по тексту (ключ,
-// описание) и по карточке частых настроек; для заблокированных настроек
-// действие «Изменить» выключено с пояснением, кто задаёт значение.
+// Таблица остальных настроек sbx (FR-SET-01, T-3.6.9, T-3.12.31): строки,
+// не показанные в карточках частых настроек, с поиском по ключу или
+// описанию; колонка действий закреплена справа. Для заблокированных
+// настроек «Изменить» выключено с пояснением, кто задаёт значение.
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,7 +11,6 @@ import type {
   SbxSettingsTable,
 } from '@/shared/api/domains/sbx-settings'
 import { Input } from '@/shared/ui/input'
-import { Select } from '@/shared/ui/select'
 import {
   Table,
   TableBody,
@@ -21,11 +21,10 @@ import {
 } from '@/shared/ui/table'
 
 import { SettingRow } from './SettingRow'
+import { settingDescription } from './setting-description'
 
 export interface SbxSettingsTableProps {
   table: SbxSettingsTable
-  /** Подписи карточек по идентификатору — для селекта фильтра */
-  cardTitle: (id: string) => string
   demo?: boolean
   onEdit: (setting: SbxSetting) => void
   onReset: (setting: SbxSetting) => void
@@ -33,58 +32,60 @@ export interface SbxSettingsTableProps {
 
 export function SbxSettingsTableView({
   table,
-  cardTitle,
   demo = false,
   onEdit,
   onReset,
 }: SbxSettingsTableProps) {
   const { t } = useTranslation('settings')
   const [text, setText] = useState('')
-  const [cardId, setCardId] = useState('')
+
+  const cardKeys = useMemo(
+    () => new Set((table.cards ?? []).flatMap((card) => card.keys ?? [])),
+    [table],
+  )
 
   const filtered = useMemo(() => {
-    const entries = table.entries ?? []
+    const entries = (table.entries ?? []).filter(
+      (setting) => !cardKeys.has(setting.key),
+    )
     const needle = text.trim().toLowerCase()
+    if (needle === '') return entries
     return entries.filter((setting) => {
-      if (cardId !== '' && !(setting.cards ?? []).includes(cardId)) {
-        return false
-      }
-      if (needle === '') return true
+      const description = settingDescription(
+        t,
+        setting.key,
+        setting.description,
+      )
       return (
         setting.key.toLowerCase().includes(needle) ||
-        setting.description.toLowerCase().includes(needle)
+        setting.description.toLowerCase().includes(needle) ||
+        description.toLowerCase().includes(needle)
       )
     })
-  }, [table, text, cardId])
+  }, [table, cardKeys, text, t])
 
   return (
     <section
-      aria-label={t('sbxSettings.tableTitle')}
+      aria-label={t('sbxSettings.table.title')}
       className="flex flex-col gap-3"
     >
-      <h2 className="m-0 text-lg font-medium">{t('sbxSettings.tableTitle')}</h2>
+      <div className="flex flex-col gap-1">
+        <h2 className="m-0 text-lg font-medium">
+          {t('sbxSettings.table.title')}
+        </h2>
+        <p className="m-0 text-sm text-fg-muted">
+          {t('sbxSettings.table.subtitle')}
+        </p>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Input
           type="search"
           value={text}
-          placeholder={t('sbxSettings.filter.placeholder')}
-          aria-label={t('sbxSettings.filter.placeholder')}
+          placeholder={t('sbxSettings.table.searchLabel')}
+          aria-label={t('sbxSettings.table.searchLabel')}
           className="max-w-[280px]"
           onChange={(event) => setText(event.target.value)}
         />
-        <Select
-          value={cardId}
-          aria-label={t('sbxSettings.filter.card')}
-          className="max-w-[240px]"
-          onChange={(event) => setCardId(event.target.value)}
-        >
-          <option value="">{t('sbxSettings.filter.cardAll')}</option>
-          {(table.cards ?? []).map((card) => (
-            <option key={card.id} value={card.id}>
-              {cardTitle(card.id)}
-            </option>
-          ))}
-        </Select>
       </div>
       <div className="overflow-x-auto">
         <Table aria-label={t('sbxSettings.tableLabel')}>
@@ -92,7 +93,6 @@ export function SbxSettingsTableView({
             <TableRow>
               <TableHead scope="col">{t('sbxSettings.columnKey')}</TableHead>
               <TableHead scope="col">{t('sbxSettings.columnValue')}</TableHead>
-              <TableHead scope="col">{t('sbxSettings.columnType')}</TableHead>
               <TableHead scope="col">{t('sbxSettings.columnSource')}</TableHead>
               <TableHead scope="col">
                 {t('sbxSettings.columnRestart')}
@@ -100,7 +100,7 @@ export function SbxSettingsTableView({
               <TableHead scope="col">
                 {t('sbxSettings.columnDescription')}
               </TableHead>
-              <TableHead scope="col">
+              <TableHead scope="col" className="sticky right-0 z-10 bg-surface">
                 {t('sbxSettings.columnActions')}
               </TableHead>
             </TableRow>
@@ -117,8 +117,8 @@ export function SbxSettingsTableView({
             ))}
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-fg-muted">
-                  {t('sbxSettings.filter.empty')}
+                <TableCell colSpan={6} className="text-fg-muted">
+                  {t('sbxSettings.table.empty')}
                 </TableCell>
               </TableRow>
             ) : null}

@@ -1,6 +1,7 @@
-// Строка таблицы настроек sbx (FR-SET-01): ключ, значение, тип, источник,
-// отметка о перезапуске, описание и действия. Одна и та же строка работает
-// и в общей таблице, и в карточках частых настроек (вторые ключи).
+// Строка таблицы настроек sbx (FR-SET-01, T-3.12.31): ключ, значение,
+// источник, отметка о перезапуске, описание на языке интерфейса и действия.
+// Одна и та же строка работает и в таблице остальных настроек, и в карточках
+// частых настроек (вторые ключи). Колонка действий закреплена справа.
 
 import { useTranslation } from 'react-i18next'
 
@@ -9,11 +10,12 @@ import { StatusBadge } from '@/shared/ui/status-badge'
 import { Button } from '@/shared/ui/button'
 import { TableCell, TableRow } from '@/shared/ui/table'
 
+import { settingDescription } from './setting-description'
 import {
+  isSimpleArray,
   lockedHint,
   settingValueText,
   sourceLabel,
-  typeLabel,
   valueText,
 } from './setting-view'
 
@@ -32,12 +34,18 @@ export function SettingRow({
   onReset,
 }: SettingRowProps) {
   const { t, i18n } = useTranslation('settings')
+  const description = settingDescription(t, setting.key, setting.description)
 
   return (
-    <TableRow data-testid={`sbx-setting-row-${setting.key}`}>
-      <TableCell className="sbx-mono align-top">{setting.key}</TableCell>
+    <TableRow className="group" data-testid={`sbx-setting-row-${setting.key}`}>
+      <TableCell
+        className="sbx-mono max-w-[16rem] truncate whitespace-nowrap align-top"
+        title={setting.key}
+      >
+        {setting.key}
+      </TableCell>
       <TableCell className="sbx-mono align-top break-all">
-        {setting.type === 'json' ? (
+        {setting.type === 'json' && !isSimpleArray(setting.value) ? (
           <details>
             <summary className="cursor-pointer">
               {valueText(setting.value)}
@@ -50,11 +58,10 @@ export function SettingRow({
           settingValueText(setting, t, i18n.language)
         )}
       </TableCell>
-      <TableCell className="align-top">{typeLabel(setting.type, t)}</TableCell>
-      <TableCell className="align-top">
+      <TableCell className="whitespace-nowrap align-top">
         {sourceLabel(setting.source, t)}
       </TableCell>
-      <TableCell className="align-top">
+      <TableCell className="whitespace-nowrap align-top">
         {setting.requiresRestart ? (
           <StatusBadge tone="warning">
             {t('sbxSettings.restartBadge')}
@@ -63,10 +70,10 @@ export function SettingRow({
           '—'
         )}
       </TableCell>
-      <TableCell className="align-top text-fg-muted">
-        {setting.description === '' ? '—' : setting.description}
+      <TableCell className="max-w-[28rem] break-words whitespace-normal align-top text-fg-muted">
+        {description === '' ? '—' : description}
       </TableCell>
-      <TableCell className="align-top">
+      <TableCell className="sticky right-0 z-10 bg-surface align-top group-hover:bg-surface-2">
         <span className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
