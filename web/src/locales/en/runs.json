@@ -108,6 +108,7 @@
     "editTitle": "Profile: {{title}}",
     "newSubtitle": "Image, workspace folder, mode and post-launch actions — the profile launches in one click.",
     "editSubtitle": "Launch profile parameters; saving replaces the whole profile.",
+    "extraTitle": "Extra — optional",
     "back": "Back to launches",
     "save": "Save",
     "saving": "Saving…",
@@ -132,6 +133,7 @@
     "id": {
       "label": "Identifier",
       "hint": "Lowercase Latin letters, digits and hyphens, 2–63 characters; the profile file name. Cannot be changed when editing.",
+      "hintAuto": "Profile file name. Derived from the title; you can set your own.",
       "required": "Enter the profile identifier",
       "invalid": "Invalid profile identifier: use 2–63 lowercase Latin letters, digits and hyphens"
     },
@@ -193,7 +195,7 @@
       "pathLabel": "Folder {{number}}",
       "pathPlaceholder": "C:/work/project",
       "targetLabel": "Path inside sandbox {{number}}",
-      "targetHint": "Optional: where to mount the folder in the sandbox.",
+      "targetHint": "Where to mount the folder in the sandbox.",
       "targetPlaceholder": "/home/agent/...",
       "readOnly": "Read only",
       "remove": "Remove folder {{number}}",

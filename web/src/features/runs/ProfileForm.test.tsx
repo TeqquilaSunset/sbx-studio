@@ -61,7 +61,7 @@ describe('ProfileForm', () => {
     await user.type(idInput, 'my-profile')
 
     await user.type(screen.getByLabelText('Название'), 'Мой профиль')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
     expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
     await user.type(screen.getByLabelText('Версия образа'), '1.2.3')
     await user.selectOptions(screen.getByLabelText('Провайдер'), 'demo-cloud')
@@ -200,7 +200,7 @@ describe('ProfileForm', () => {
     )
 
     await user.type(screen.getByLabelText('Идентификатор'), 'file-profile')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
     await user.type(screen.getByLabelText('Порт сервера'), '4098')
     const save = screen.getByRole('button', { name: 'Сохранить' })
     await waitFor(() => expect(save).toBeEnabled())
@@ -250,7 +250,7 @@ describe('ProfileForm', () => {
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
 
     await user.type(screen.getByLabelText('Идентификатор'), 'term-profile')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
 
     const mode = screen.getByLabelText('Режим')
     await user.selectOptions(mode, 'terminal')
@@ -265,9 +265,7 @@ describe('ProfileForm', () => {
     await user.selectOptions(openClient, 'terminal')
     expect(openClient).toHaveValue('terminal')
     expect(
-      screen.getByText(
-        'После готовности сервера открывается внешнее окно терминала с агентом.',
-      ),
+      screen.getByText(/После готовности сервера открывается/),
     ).toBeInTheDocument()
 
     const save = screen.getByRole('button', { name: 'Сохранить' })
@@ -304,7 +302,7 @@ describe('ProfileForm', () => {
     const provider = screen.getByLabelText('Провайдер')
     await waitFor(() => expect(provider).toBeDisabled())
     expect(
-      screen.getByText('В библиотеке нет провайдеров — выбор недоступен'),
+      screen.getByText(/В библиотеке нет провайдеров — выбор недоступен/),
     ).toBeInTheDocument()
   })
 
@@ -366,7 +364,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     renderAt('/runs/new')
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
     await user.type(screen.getByLabelText('Идентификатор'), 'warn-profile')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
     const save = screen.getByRole('button', { name: 'Сохранить' })
     await waitFor(() => expect(save).toBeEnabled())
 
@@ -427,7 +425,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
 
     await user.type(screen.getByLabelText('Идентификатор'), 'taken-profile')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
     expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
     expect(
       await screen.findByText('Песочница «opencode» уже есть'),
@@ -455,7 +453,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     renderAt('/runs/new')
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
     await user.type(screen.getByLabelText('Идентификатор'), 'busy-port')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
 
     await user.click(screen.getByRole('button', { name: 'Добавить порт' }))
     await user.type(screen.getByLabelText('Порт песочницы 1'), '4096')
@@ -484,7 +482,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     const link = await screen.findByRole('link', { name: 'Создать образ' })
     expect(link).toHaveAttribute('href', '/images')
     expect(screen.getByText('В библиотеке нет образов.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Образ')).toBeDisabled()
+    expect(screen.getByLabelText(/^Образ/)).toBeDisabled()
   })
 
   it('без образов в упрощённом режиме подсказка ведёт в хранилища: раздел «Образы» скрыт', async () => {
