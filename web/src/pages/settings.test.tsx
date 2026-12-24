@@ -202,13 +202,41 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     })
   })
 
-  it('библиотека добавляется и делается текущей', async () => {
+  it('форма «Новая библиотека» не видна до нажатия «Добавить библиотеку…» и закрывается кнопкой «Закрыть»', async () => {
     const user = userEvent.setup()
     renderPage()
 
     await screen.findByText('Демо-библиотека')
-    await user.type(screen.getByLabelText('Папка'), 'C:/new/library')
-    await user.click(screen.getByRole('button', { name: 'Создать новую' }))
+    expect(screen.queryByLabelText('Папка')).not.toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    expect(within(dialog).getByLabelText('Папка')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByText('Закрыть'))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('библиотека добавляется из диалога и делается текущей', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Демо-библиотека')
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    await user.type(within(dialog).getByLabelText('Папка'), 'C:/new/library')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Создать новую' }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
     // Новая строка появилась в списке GET /libraries
     expect(await screen.findByText('library')).toBeInTheDocument()
     await waitFor(async () => {
@@ -263,8 +291,17 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     })
 
     // Вторая библиотека: файлы на диске не трогаются
-    await user.type(screen.getByLabelText('Папка'), 'C:/extra/library')
-    await user.click(screen.getByRole('button', { name: 'Создать новую' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const addDialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    await user.type(
+      within(addDialog).getByLabelText('Папка'),
+      'C:/extra/library',
+    )
+    await user.click(
+      within(addDialog).getByRole('button', { name: 'Создать новую' }),
+    )
     expect(await screen.findByText('library')).toBeInTheDocument()
 
     // Удаление из списка: подтверждение с перечнем
@@ -301,7 +338,7 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     expect(screen.getByText('Основная')).toBeInTheDocument()
   })
 
-  it('ошибка добавления: карточка по ErrorBody, введённое не теряется', async () => {
+  it('ошибка добавления: карточка в диалоге, введённое не теряется', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'createOrAttachLibrary').mockRejectedValueOnce(
       new ApiError(400, {
@@ -316,21 +353,44 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     renderPage()
 
     await screen.findByText('Демо-библиотека')
-    await user.type(screen.getByLabelText('Папка'), 'C:/broken/library')
     await user.click(
-      screen.getByRole('button', { name: 'Подключить существующую' }),
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    await user.type(within(dialog).getByLabelText('Папка'), 'C:/broken/library')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Подключить существующую' }),
     )
 
-    // Карточка ошибки: код переведён словарём, путь подставлен
+    // Карточка ошибки в диалоге: код переведён словарём, путь подставлен
     expect(
-      await screen.findByText('Библиотека не добавлена'),
+      await within(dialog).findByText('Библиотека не добавлена'),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(
+      within(dialog).getByText(
         'В папке C:/broken/library нет library.yaml — подключать нечего',
       ),
     ).toBeInTheDocument()
-    // Введённое осталось в форме
-    expect(screen.getByLabelText('Папка')).toHaveValue('C:/broken/library')
+    // Диалог остаётся открытым, введённое не потеряно
+    expect(screen.getByRole('dialog', { name: 'Новая библиотека' })).toBe(
+      dialog,
+    )
+    expect(within(dialog).getByLabelText('Папка')).toHaveValue(
+      'C:/broken/library',
+    )
+
+    // Поля не очищаются при неуспехе: после закрытия и повторного
+    // открытия введённое на месте
+    await user.click(within(dialog).getByText('Закрыть'))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const reopened = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    expect(within(reopened).getByLabelText('Папка')).toHaveValue(
+      'C:/broken/library',
+    )
   })
 })

@@ -43,16 +43,29 @@ test('настройки: тема и язык применяются без п�
   expect(await noReloadKept(page)).toBe(true)
 })
 
-test('настройки: корневая папка рабочих папок сохраняется (FR-APP-02)', async ({
+test('настройки: корневая папка рабочих папок сохраняется общей кнопкой (FR-APP-02)', async ({
   page,
 }) => {
   await page.goto('/settings')
+  await expect(
+    page.getByRole('heading', { name: 'Применяются сразу' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Сохраняются кнопкой «Сохранить»' }),
+  ).toBeVisible()
   const section = page.getByRole('region', { name: 'Рабочие папки' })
   const field = section.getByLabel('Корневая папка новых рабочих папок')
   await expect(field).toHaveValue('')
 
+  // Одна общая кнопка «Сохранить» в полосе действий
+  const save = page.getByRole('button', { name: 'Сохранить' })
+  await expect(save).toBeDisabled()
+  await expect(section.getByRole('button', { name: 'Сохранить' })).toHaveCount(
+    0,
+  )
+
   await field.fill('C:/sbx-e2e/workspaces')
-  const save = section.getByRole('button', { name: 'Сохранить' })
+  await expect(save).toBeEnabled()
   await save.click()
   // После сохранения черновик совпадает со значением: кнопка неактивна
   await expect(save).toBeDisabled()
@@ -66,14 +79,22 @@ test('настройки: корневая папка рабочих папок 
   await expect(field).toHaveValue('')
 })
 
-test('настройки: библиотека добавляется в список', async ({ page }) => {
+test('настройки: библиотека добавляется в список из диалога', async ({
+  page,
+}) => {
   await page.goto('/settings')
   await expect(
     page.getByRole('heading', { name: 'Библиотеки образов' }),
   ).toBeVisible()
+  // Форма «Новая библиотека» скрыта, пока не нажата кнопка добавления
+  await expect(page.getByLabel('Папка', { exact: true })).toHaveCount(0)
 
-  await page.getByLabel('Папка', { exact: true }).fill('C:/sbx-e2e/library')
-  await page.getByRole('button', { name: 'Создать новую' }).click()
+  await page.getByRole('button', { name: 'Добавить библиотеку…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Новая библиотека' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Папка', { exact: true }).fill('C:/sbx-e2e/library')
+  await dialog.getByRole('button', { name: 'Создать новую' }).click()
+  await expect(dialog).toHaveCount(0)
 
   // Новая строка таблицы: имя по умолчанию — имя папки. Ячейку имени ищем
   // точно: в списке уже есть демонстрационная библиотека с тем же именем.
@@ -92,7 +113,7 @@ test('настройки: место пароля сервера агента �
   const section = page.getByRole('region', { name: 'Пароль сервера агента' })
   const select = section.getByLabel('Хранение пароля')
   await expect(select).toHaveValue('keyring')
-  const save = section.getByRole('button', { name: 'Сохранить' })
+  const save = page.getByRole('button', { name: 'Сохранить' })
   await expect(save).toBeDisabled()
 
   // Предупреждение о файле видно до сохранения
@@ -102,6 +123,7 @@ test('настройки: место пароля сервера агента �
       'Пароль сервера записывается в файл профиля на диске в открытом виде.',
     ),
   ).toBeVisible()
+  await expect(save).toBeEnabled()
   await save.click()
   await expect(save).toBeDisabled()
 
@@ -146,8 +168,6 @@ test('настройки: полный проход клавиатурой с в
     page.getByRole('heading', { name: 'Настройки приложения' }),
   ).toBeVisible()
 
-  // Папка заполнена: кнопки добавления активны и входят в обход
-  await page.getByLabel('Папка', { exact: true }).fill('C:/sbx-e2e/library')
   // Обход содержимого экрана начинается с первого элемента формы настроек
   await page.getByLabel('Язык').focus()
 
@@ -180,8 +200,7 @@ test('настройки: полный проход клавиатурой с в
   const path = focused.join(' | ')
   expect(path).toContain('Системная')
   expect(path).toContain('Синий')
-  expect(path).toContain('Папка')
-  expect(path).toContain('Создать новую')
+  expect(path).toContain('Добавить библиотеку…')
 })
 
 test('упрощённый режим: меню без сборки и окружения, скрытый раздел — пояснение, полный интерфейс возвращается', async ({

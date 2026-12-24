@@ -46,6 +46,7 @@
     "removeAria": "Remove library {{name}} from the list",
     "empty": "No libraries yet",
     "emptyHint": "Add the first image library",
+    "addButton": "Add library…",
     "addTitle": "New library",
     "pathLabel": "Folder",
     "pathHint": "Folder on this machine, e.g. C:/sbx/library",

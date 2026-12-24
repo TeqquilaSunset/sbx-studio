@@ -33,6 +33,7 @@ import {
 } from '@/shared/ui/table'
 
 type DialogState =
+  | { kind: 'add' }
   | { kind: 'rename'; library: LibraryOut }
   | { kind: 'remove'; library: LibraryOut }
   | null
@@ -63,6 +64,7 @@ export function LibrariesSection() {
       // Форма очищается только при успехе: при ошибке введённое остаётся
       setAddPath('')
       setAddName('')
+      setDialog(null)
       invalidateAfter()
     },
   })
@@ -121,14 +123,28 @@ export function LibrariesSection() {
 
   const titleId = 'settings-libraries-title'
 
-  const dialogLibrary = dialog?.library ?? null
+  const dialogLibrary =
+    dialog?.kind === 'rename' || dialog?.kind === 'remove'
+      ? dialog.library
+      : null
   const dialogOpen = dialog !== null
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
-      <h2 id={titleId} className="m-0 text-lg font-medium">
-        {t('libraries.title')}
-      </h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id={titleId} className="m-0 flex-1 text-lg font-medium">
+          {t('libraries.title')}
+        </h2>
+        <Button
+          variant="primary"
+          onClick={() => {
+            setDialog({ kind: 'add' })
+            add.reset()
+          }}
+        >
+          {t('libraries.addButton')}
+        </Button>
+      </div>
 
       <Table aria-label={t('libraries.tableLabel')}>
         <TableHeader>
@@ -291,78 +307,91 @@ export function LibrariesSection() {
         ) : null}
       </ConfirmDialog>
 
-      <form
-        className="flex w-full max-w-[560px] flex-col gap-3"
-        aria-label={t('libraries.addTitle')}
-        onSubmit={(event) => {
-          event.preventDefault()
-          submitAdd(true)
-        }}
+      <Dialog
+        open={dialogOpen && dialog?.kind === 'add'}
+        onClose={closeDialog}
+        title={t('libraries.addTitle')}
+        size="md"
+        footer={
+          <Button variant="secondary" onClick={closeDialog}>
+            {t('common:actions.close')}
+          </Button>
+        }
       >
-        <h3 className="m-0 text-md font-medium">{t('libraries.addTitle')}</h3>
-        <Field label={t('libraries.pathLabel')} hint={t('libraries.pathHint')}>
-          <Input
-            mono
-            value={addPath}
-            autoComplete="off"
-            spellCheck={false}
-            required
-            onChange={(event) => {
-              setAddPath(event.target.value)
-              add.reset()
-            }}
-          />
-        </Field>
-        <Field label={t('libraries.nameLabel')}>
-          <Input
-            value={addName}
-            maxLength={120}
-            placeholder={t('libraries.namePlaceholder')}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => {
-              setAddName(event.target.value)
-            }}
-          />
-        </Field>
-        <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
-          <div className="flex w-[220px] flex-col gap-1">
-            <Button
-              type="button"
-              variant="secondary"
-              loading={add.isPending && add.variables?.create === true}
-              disabled={addPath.trim() === '' || add.isPending}
-              onClick={() => submitAdd(true)}
-            >
-              {t('libraries.create')}
-            </Button>
-            <p className="m-0 text-sm text-fg-muted">
-              {t('libraries.createHint')}
-            </p>
+        <form
+          className="flex w-full flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            submitAdd(true)
+          }}
+        >
+          <Field
+            label={t('libraries.pathLabel')}
+            hint={t('libraries.pathHint')}
+          >
+            <Input
+              mono
+              value={addPath}
+              autoComplete="off"
+              spellCheck={false}
+              required
+              onChange={(event) => {
+                setAddPath(event.target.value)
+                add.reset()
+              }}
+            />
+          </Field>
+          <Field label={t('libraries.nameLabel')}>
+            <Input
+              value={addName}
+              maxLength={120}
+              placeholder={t('libraries.namePlaceholder')}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => {
+                setAddName(event.target.value)
+              }}
+            />
+          </Field>
+          <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+            <div className="flex w-[220px] flex-col gap-1">
+              <Button
+                type="button"
+                variant="secondary"
+                loading={add.isPending && add.variables?.create === true}
+                disabled={addPath.trim() === '' || add.isPending}
+                onClick={() => submitAdd(true)}
+              >
+                {t('libraries.create')}
+              </Button>
+              <p className="m-0 text-sm text-fg-muted">
+                {t('libraries.createHint')}
+              </p>
+            </div>
+            <div className="flex w-[220px] flex-col gap-1">
+              <Button
+                type="button"
+                variant="secondary"
+                loading={add.isPending && add.variables?.create === false}
+                disabled={addPath.trim() === '' || add.isPending}
+                onClick={() => submitAdd(false)}
+              >
+                {t('libraries.attach')}
+              </Button>
+              <p className="m-0 text-sm text-fg-muted">
+                {t('libraries.attachHint')}
+              </p>
+            </div>
           </div>
-          <div className="flex w-[220px] flex-col gap-1">
-            <Button
-              type="button"
-              variant="secondary"
-              loading={add.isPending && add.variables?.create === false}
-              disabled={addPath.trim() === '' || add.isPending}
-              onClick={() => submitAdd(false)}
-            >
-              {t('libraries.attach')}
-            </Button>
-            <p className="m-0 text-sm text-fg-muted">
-              {t('libraries.attachHint')}
-            </p>
-          </div>
-        </div>
-        {add.error instanceof ApiError ? (
-          <ApiErrorCard
-            title={t('libraries.addError')}
-            error={add.error.body}
-            namespaces={['settings']}
-          />
-        ) : null}
-      </form>
+          {add.error instanceof ApiError ? (
+            <ApiErrorCard
+              title={t('libraries.addError')}
+              error={add.error.body}
+              namespaces={['settings']}
+            />
+          ) : null}
+        </form>
+      </Dialog>
     </section>
   )
 }
