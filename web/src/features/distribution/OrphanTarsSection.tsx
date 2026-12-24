@@ -1,27 +1,54 @@
-// Раздел «Тары вне образов библиотеки» (SC-20, T-3.11.10, FR-DST-04/05): тары
-// папки раздачи, у которых в библиотеке нет образа с тем же именем и версией
-// — прошлые версии, удалённые или переименованные образы. После переноса
-// таров в карточку образа (вкладка «Шаблон и тар») они остались бы без
-// действий; здесь копирование в папку и публикация на GitHub теми же
-// диалогами, что и в карточке. Раздел показывается, только когда такие тары
-// есть; в демо-режиме действия скрыты с пояснением.
+// Раздел «Тары вне образов библиотеки» (SC-20, T-3.11.10, FR-DST-04/05,
+// T-3.12.14): тары папки раздачи, у которых в библиотеке нет образа с тем же
+// именем и версией. Таблица с выбором строк, копирование и публикация теми же
+// диалогами, что и в карточке, удаление выбранных и по одному с подтверждением
+// и итогом. Раздел показывается, пока есть такие тары или итог удаления; в
+// демо-режиме действия скрыты с пояснением.
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import type { Operation, TarView } from '@/shared/api/contracts'
+import { api } from '@/shared/api'
+import type {
+  ErrorBody,
+  Operation,
+  TarRemoveResult,
+  TarView,
+} from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
-import { StatusChip } from '@/features/operations/status'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
-import { formatSize } from '@/shared/lib/format'
+import { StatusChip } from '@/features/operations/status'
+import { messageText } from '@/features/shell/message-text'
+import { formatNumber, formatSize } from '@/shared/lib/format'
+import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
+import { Notification } from '@/shared/ui/notification'
+import {
+  SelectionBar,
+  SelectionCell,
+  useRowSelection,
+} from '@/shared/ui/row-selection'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/shared/ui/table'
 
 import { CopyTarDialog } from './CopyTarDialog'
-import { unknownOperationError } from './error-body'
+import { distributionErrorBody, unknownOperationError } from './error-body'
 import { OperationProgressView } from './OperationProgressView'
 import { PublishDialog, type PublishDraft } from './PublishDialog'
-import { useDistributionOperation, useTars } from './use-distribution'
+import {
+  distributionKeys,
+  useDistributionOperation,
+  useTars,
+} from './use-distribution'
 
 /** Строка состояния операции с таром: копирование или публикация */
 interface ActiveOperation {
@@ -42,6 +69,8 @@ interface PublishTarget {
 
 export function OrphanTarsSection() {
   const { t, i18n } = useTranslation('distribution')
+  const locale = useLocale()
+  const queryClient = useQueryClient()
   const titleId = useId()
   const status = useSystemStatus()
   const demo = status.data?.demo === true
@@ -50,7 +79,14 @@ export function OrphanTarsSection() {
   const [copyTarget, setCopyTarget] = useState<TarView | null>(null)
   const [publishTarget, setPublishTarget] = useState<PublishTarget | null>(null)
   const [active, setActive] = useState<ActiveOperation | null>(null)
+  const [removeNames, setRemoveNames] = useState<string[] | null>(null)
+  const [removeError, setRemoveError] = useState<ErrorBody | null>(null)
+  const [removeResult, setRemoveResult] = useState<TarRemoveResult[] | null>(
+    null,
+  )
+  const [removing, setRemoving] = useState(false)
   const publishSeq = useRef(0)
+  const selectAllRef = useRef<HTMLInputElement>(null)
 
   const tracked = useDistributionOperation(active?.operation.id ?? null)
   const current = active ? (tracked.data ?? active.operation) : null
@@ -58,6 +94,13 @@ export function OrphanTarsSection() {
   const allTars = tars.data ?? []
   // Без образа библиотеки с тем же именем и версией — решает ядро (image = null)
   const orphans = allTars.filter((tar) => tar.image === null)
+  const selection = useRowSelection({ ids: orphans.map((tar) => tar.name) })
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = selection.someSelected
+    }
+  }, [selection.someSelected])
 
   const openPublish = (
     initialName: string | null,
@@ -85,10 +128,47 @@ export function OrphanTarsSection() {
     openPublish(draft?.names[0] ?? null, draft, existingTag)
   }
 
-  // Список ещё читается или не прочитан, и таров вне образов нет —
-  // раздел не мешает остальной странице
-  if (!tars.isSuccess && active === null) return null
-  if (tars.isSuccess && orphans.length === 0 && active === null) return null
+  const openRemove = (names: string[]) => {
+    setRemoveError(null)
+    setRemoveResult(null)
+    setRemoveNames(names)
+  }
+
+  const confirmRemove = async () => {
+    const names = removeNames
+    if (!names || names.length === 0 || removing) return
+    setRemoveNames(null)
+    setRemoveError(null)
+    setRemoveResult(null)
+    setRemoving(true)
+    try {
+      const results = await api.removeTars(names)
+      setRemoveResult(results)
+      selection.clear()
+    } catch (cause) {
+      setRemoveError(distributionErrorBody(cause))
+    } finally {
+      setRemoving(false)
+      await queryClient.invalidateQueries({ queryKey: distributionKeys.tars })
+      await queryClient.invalidateQueries({ queryKey: ['library'] })
+    }
+  }
+
+  // Список ещё читается или не прочитан, и таров вне образов нет, и итога
+  // удаления нет — раздел не мешает остальной странице
+  const hasOutcome = removeResult !== null || removeError !== null
+  if (!tars.isSuccess && active === null && !hasOutcome) return null
+  if (
+    tars.isSuccess &&
+    orphans.length === 0 &&
+    active === null &&
+    !hasOutcome
+  ) {
+    return null
+  }
+
+  const failures = removeResult?.filter((result) => !result.removed) ?? []
+  const allRemoved = removeResult !== null && failures.length === 0
 
   return (
     <section
@@ -109,40 +189,159 @@ export function OrphanTarsSection() {
           {t('orphanTars.demoHint')}
         </p>
       ) : null}
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {orphans.map((tar) => (
-          <li
-            key={tar.name}
-            data-orphan-tar={tar.name}
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xs border border-border p-2"
-          >
-            <span className="sbx-mono min-w-0 flex-1 break-all">
-              {tar.name}
-            </span>
-            <span className="sbx-muted text-sm">
-              {formatSize(tar.size, { lang: i18n.language })}
-            </span>
-            {demo ? null : (
-              <>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setCopyTarget(tar)}
-                >
-                  {t('orphanTars.copyAction')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => openPublish(tar.name)}
-                >
-                  {t('orphanTars.publishAction')}
-                </Button>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+
+      {removeResult ? (
+        <Notification
+          tone={allRemoved ? 'success' : 'warning'}
+          title={
+            allRemoved
+              ? t('orphanTars.removedCount', {
+                  count: formatNumber(removeResult.length, { lang: locale }),
+                })
+              : t('orphanTars.removeFailedTitle')
+          }
+          description={
+            failures.length > 0 ? (
+              <span className="flex flex-col gap-0.5">
+                {failures.map((failure) => (
+                  <span key={failure.name}>
+                    {t('orphanTars.removeFailedItem', {
+                      name: failure.name,
+                      reason: messageText(
+                        i18n,
+                        failure.error ??
+                          unknownOperationError(
+                            'tar remove failed without error',
+                          ),
+                      ),
+                    })}
+                  </span>
+                ))}
+              </span>
+            ) : undefined
+          }
+          onDismiss={() => setRemoveResult(null)}
+        />
+      ) : null}
+      {removeError ? (
+        <ApiErrorCard
+          title={t('orphanTars.removeFailedTitle')}
+          error={removeError}
+          namespaces={['distribution']}
+        />
+      ) : null}
+
+      {orphans.length > 0 ? (
+        <>
+          {!demo ? (
+            <SelectionBar
+              count={selection.selected.length}
+              onClear={selection.clear}
+            >
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={removing}
+                onClick={() => openRemove(selection.selected.slice())}
+              >
+                {t('orphanTars.removeSelected')}
+              </Button>
+            </SelectionBar>
+          ) : null}
+          <div className="overflow-x-auto">
+            <Table
+              aria-label={t('orphanTars.tableLabel')}
+              data-row-selection={
+                selection.selected.length > 0 ? 'active' : undefined
+              }
+              onKeyDown={selection.onKeyDown}
+            >
+              <TableHeader>
+                <TableRow>
+                  {demo ? null : (
+                    <TableHead scope="col" className="w-10">
+                      <input
+                        ref={selectAllRef}
+                        type="checkbox"
+                        className="size-4 cursor-pointer accent-accent-solid"
+                        aria-label={t('ui:selection.selectAll', { ns: 'ui' })}
+                        checked={selection.allSelected}
+                        onChange={(event) => {
+                          if (event.target.checked) selection.selectAll()
+                          else selection.clear()
+                        }}
+                      />
+                    </TableHead>
+                  )}
+                  <TableHead scope="col">{t('orphanTars.columnTar')}</TableHead>
+                  <TableHead scope="col">
+                    {t('orphanTars.columnSize')}
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    className="sticky right-0 z-10 bg-surface"
+                  >
+                    {t('orphanTars.columnActions')}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {orphans.map((tar) => (
+                  <TableRow
+                    key={tar.name}
+                    data-orphan-tar={tar.name}
+                    className="group"
+                  >
+                    {demo ? null : (
+                      <SelectionCell
+                        checked={selection.isSelected(tar.name)}
+                        label={t('orphanTars.selectName', { name: tar.name })}
+                        onToggle={(modifiers) =>
+                          selection.toggle(tar.name, modifiers)
+                        }
+                      />
+                    )}
+                    <TableCell className="sbx-mono break-all">
+                      {tar.name}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatSize(tar.size, { lang: i18n.language })}
+                    </TableCell>
+                    <TableCell className="sticky right-0 z-10 bg-surface focus-within:z-30 group-hover:bg-surface-2">
+                      {demo ? null : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setCopyTarget(tar)}
+                          >
+                            {t('orphanTars.copyAction')}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => openPublish(tar.name)}
+                          >
+                            {t('orphanTars.publishAction')}
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={removing}
+                            onClick={() => openRemove([tar.name])}
+                          >
+                            {t('actions.delete', { ns: 'common' })}
+                          </Button>
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      ) : null}
 
       {active && current ? (
         <div
@@ -192,6 +391,19 @@ export function OrphanTarsSection() {
           </Link>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={removeNames !== null}
+        onClose={() => setRemoveNames(null)}
+        onConfirm={() => void confirmRemove()}
+        destructive
+        title={t('orphanTars.removeTitle', {
+          count: formatNumber(removeNames?.length ?? 0, { lang: locale }),
+        })}
+        description={t('orphanTars.removeDescription')}
+        consequences={removeNames ?? []}
+        confirmLabel={t('orphanTars.removeConfirm')}
+      />
 
       {copyTarget !== null ? (
         <CopyTarDialog

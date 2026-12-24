@@ -10,8 +10,20 @@
     "title": "Tars outside library images",
     "subtitle": "Tars in the distribution folder with no library image of the same name and version.",
     "demoHint": "Demo mode: copying and publishing tars is unavailable — data comes from demo records.",
+    "tableLabel": "Tars without a library image",
+    "columnTar": "Tar",
+    "columnSize": "Size",
+    "columnActions": "Actions",
+    "selectName": "Select tar {{name}}",
     "copyAction": "Copy to folder…",
-    "publishAction": "Publish to GitHub…"
+    "publishAction": "Publish to GitHub…",
+    "removeSelected": "Delete selected",
+    "removeTitle": "Delete tars? ({{count}})",
+    "removeDescription": "The tar files, checksum files and passports in the library distribution folder are deleted. The template in the sbx store and the image are not affected. This cannot be undone.",
+    "removeConfirm": "Delete",
+    "removedCount": "Deleted tars: {{count}}",
+    "removeFailedTitle": "Failed to delete tars",
+    "removeFailedItem": "{{name}}: {{reason}}"
   },
   "tars": {
     "import": "Import tarball",
