@@ -99,15 +99,6 @@ export function draftText(setting: SbxSetting): string {
   return String(value)
 }
 
-/** Подпись типа настройки: словарь, неизвестный тип — его код */
-export function typeLabel(type: SbxSetting['type'], t: TFunction): string {
-  const key = `sbxSettings.type.${type}`
-  if (t(key, { ns: 'settings' }) !== key) {
-    return t(key, { ns: 'settings' })
-  }
-  return t('sbxSettings.typeFallback', { ns: 'settings', type })
-}
-
 /** Подпись источника значения: словарь, неизвестный источник — его код */
 export function sourceLabel(source: string, t: TFunction): string {
   const key = `sbxSettings.source.${source}`

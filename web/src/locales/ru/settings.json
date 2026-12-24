@@ -217,11 +217,9 @@
       "searchLabel": "Поиск по ключу или описанию",
       "empty": "Настройки не найдены"
     },
-    "tableTitle": "Все настройки",
     "tableLabel": "Таблица настроек sbx",
     "columnKey": "Ключ",
     "columnValue": "Значение",
-    "columnType": "Тип",
     "columnSource": "Источник",
     "columnRestart": "Перезапуск",
     "columnDescription": "Описание",
@@ -231,21 +229,6 @@
     "valueNo": "нет",
     "jsonShow": "Показать JSON",
     "jsonHide": "Скрыть JSON",
-    "filter": {
-      "placeholder": "Ключ или часть описания",
-      "card": "Карточка",
-      "cardAll": "Все настройки",
-      "empty": "По фильтру ничего не найдено"
-    },
-    "type": {
-      "bool": "да/нет",
-      "int": "целое число",
-      "float": "число",
-      "string": "строка",
-      "json": "JSON",
-      "unknown": "неизвестно"
-    },
-    "typeFallback": "{{type}}",
     "source": {
       "default": "по умолчанию",
       "override": "переопределена",

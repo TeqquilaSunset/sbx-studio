@@ -217,11 +217,9 @@
       "searchLabel": "Search by key or description",
       "empty": "No settings found"
     },
-    "tableTitle": "All settings",
     "tableLabel": "sbx settings table",
     "columnKey": "Key",
     "columnValue": "Value",
-    "columnType": "Type",
     "columnSource": "Source",
     "columnRestart": "Restart",
     "columnDescription": "Description",
@@ -231,21 +229,6 @@
     "valueNo": "no",
     "jsonShow": "Show JSON",
     "jsonHide": "Hide JSON",
-    "filter": {
-      "placeholder": "Key or part of description",
-      "card": "Card",
-      "cardAll": "All settings",
-      "empty": "Nothing matches the filter"
-    },
-    "type": {
-      "bool": "yes/no",
-      "int": "integer",
-      "float": "number",
-      "string": "string",
-      "json": "JSON",
-      "unknown": "unknown"
-    },
-    "typeFallback": "{{type}}",
     "source": {
       "default": "default",
       "override": "overridden",
