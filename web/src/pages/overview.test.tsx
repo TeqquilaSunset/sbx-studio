@@ -197,25 +197,22 @@ afterEach(async () => {
 })
 
 describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
-  it('в норме: сводная строка, полный список в свёртке и ссылка в «Доктор»', async () => {
+  it('в норме: сводная строка без демона и входа, ссылка на все проверки в «Докторе»', async () => {
     vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
     renderOverview()
 
     const summary = await screen.findByTestId('health-summary')
     expect(summary).toHaveTextContent(
-      /sbx 0\.56\.0 · демон работает · авторизовано · виртуализация есть · политика deny-all · телеметрия отключена · свободно 11,9\sГБ/,
+      /sbx 0\.56\.0 · виртуализация есть · политика deny-all · телеметрия отключена · свободно 11,9\sГБ/,
     )
+    expect(summary).not.toHaveTextContent('демон работает')
+    expect(summary).not.toHaveTextContent('авторизовано')
     expect(screen.queryByTestId('health-problems')).not.toBeInTheDocument()
 
-    const details = screen.getByTestId('health-details')
-    expect(within(details).getByText('Все проверки')).toBeInTheDocument()
+    expect(screen.queryByTestId('health-details')).not.toBeInTheDocument()
+    expect(screen.queryByText('Все проверки')).not.toBeInTheDocument()
     expect(
-      within(screen.getByTestId('health-panel-checks')).getAllByRole(
-        'listitem',
-      ),
-    ).toHaveLength(8)
-    expect(
-      within(details).getByRole('link', { name: 'Открыть в «Докторе»' }),
+      screen.getByRole('link', { name: 'Все проверки — в «Докторе»' }),
     ).toHaveAttribute('href', '/diagnostics')
   })
 
@@ -266,6 +263,7 @@ describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
     expect(
       within(approvals).getByText('Входящие разрешения ожидают решения: 1'),
     ).toBeInTheDocument()
+    expect(within(approvals).queryByText('ожидают: 1')).not.toBeInTheDocument()
     await user.click(within(approvals).getByRole('button', { name: 'Открыть' }))
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/network')

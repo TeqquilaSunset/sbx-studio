@@ -8,10 +8,6 @@
   "healthRetry": "Повторить",
   "summary": {
     "sbx": "sbx {{version}}",
-    "daemonOk": "демон работает",
-    "daemonBad": "демон не работает",
-    "authOk": "авторизовано",
-    "authBad": "вход не выполнен",
     "virtualizationOk": "виртуализация есть",
     "virtualizationBad": "виртуализация недоступна",
     "policyOk": "политика deny-all",
@@ -22,8 +18,7 @@
     "diskBad": "мало места: свободно {{free}}",
     "diskUnknown": "диск: состояние неизвестно"
   },
-  "allChecks": "Все проверки",
-  "openDoctor": "Открыть в «Докторе»",
+  "allChecksLink": "Все проверки — в «Докторе»",
   "versionWarningTitle": "Версия sbx вне проверенного диапазона",
   "versionWarningText": "Версия sbx {{version}} вне проверенного диапазона {{range}} — часть возможностей скрыта",
   "hiddenFeatures": "Недоступные функции",

@@ -1,8 +1,10 @@
-// Тесты панели здоровья на обзоре (SC-01, FR-DASH-01): действие проверки
-// ведёт на экран-приёмник вместе с якорем раздела — «Освободить место»
-// открывает блок места на «Докторе» (12.9), а не просто верх экрана.
+// Тесты панели здоровья на обзоре (SC-01, FR-DASH-01, T-3.12.26): сводка без
+// повторов демона и входа, ссылка на все проверки в «Докторе» вместо свёртки,
+// одно предложение в строке проблемы; действие проверки ведёт на экран-приёмник
+// вместе с якорем раздела — «Освободить место» открывает блок места на «Докторе»
+// (12.9), а не просто верх экрана.
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   Outlet,
@@ -55,6 +57,83 @@ afterEach(() => {
 })
 
 describe('HealthPanel', () => {
+  it('сводка: версия, виртуализация, политика, телеметрия и место — без демона и входа', async () => {
+    const base = await api.getHealth()
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks: base.checks.map((check) =>
+        check.id === 'approvals'
+          ? {
+              ...check,
+              status: 'ok',
+              detail: { code: 'health.detail.approvals_none' },
+              problem: null,
+              action: null,
+            }
+          : check,
+      ),
+    })
+    renderPanel()
+
+    const summary = await screen.findByTestId('health-summary')
+    expect(summary).toHaveTextContent('sbx 0.56.0')
+    expect(summary).toHaveTextContent('виртуализация есть')
+    expect(summary).toHaveTextContent('политика deny-all')
+    expect(summary).toHaveTextContent('телеметрия отключена')
+    expect(summary).toHaveTextContent(/свободно 200\sГБ/)
+    expect(summary).not.toHaveTextContent('демон работает')
+    expect(summary).not.toHaveTextContent('демон не работает')
+    expect(summary).not.toHaveTextContent('авторизовано')
+    expect(summary).not.toHaveTextContent('вход не выполнен')
+  })
+
+  it('свёртки «Все проверки» нет, есть ссылка на все проверки в «Докторе»', async () => {
+    vi.spyOn(api, 'getHealth').mockResolvedValue(await api.getHealth())
+    renderPanel()
+
+    expect(await screen.findByTestId('health-summary')).toBeInTheDocument()
+    expect(screen.queryByTestId('health-details')).not.toBeInTheDocument()
+    expect(screen.queryByText('Все проверки')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Все проверки — в «Докторе»' }),
+    ).toHaveAttribute('href', '/diagnostics')
+  })
+
+  it('строка проблемы показывает одно предложение: текст проблемы, а не подробность', async () => {
+    const base = await api.getHealth()
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks: base.checks.map((check) =>
+        check.id === 'approvals'
+          ? {
+              ...check,
+              status: 'warn',
+              detail: {
+                code: 'health.detail.approvals_pending',
+                params: { count: 2 },
+              },
+              problem: {
+                code: 'health.problem.approvals',
+                params: { count: 2 },
+              },
+              action: { code: 'health.action.open_approvals', params: {} },
+            }
+          : check,
+      ),
+    })
+    renderPanel()
+
+    const problems = await screen.findByTestId('health-problems')
+    const row = problems.querySelector<HTMLElement>(
+      '[data-check-id="approvals"]',
+    )
+    if (!row) throw new Error('no approvals row')
+    expect(
+      within(row).getByText('Входящие разрешения ожидают решения: 2'),
+    ).toBeInTheDocument()
+    expect(within(row).queryByText('ожидают: 2')).not.toBeInTheDocument()
+  })
+
   it('«Освободить место» ведёт на «Доктор» с якорем блока места', async () => {
     const user = userEvent.setup()
     const base = await api.getHealth()
@@ -72,12 +151,13 @@ describe('HealthPanel', () => {
     })
     const router = renderPanel()
 
-    // Строка не в норме и полный список — действие в обоих
-    const actions = await screen.findAllByRole('button', {
+    const action = await screen.findByRole('button', {
       name: 'Освободить место',
     })
-    expect(actions).toHaveLength(2)
-    await user.click(actions[0] as HTMLElement)
+    expect(
+      screen.getAllByRole('button', { name: 'Освободить место' }),
+    ).toHaveLength(1)
+    await user.click(action)
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/diagnostics'),
     )

@@ -1,7 +1,7 @@
 // Панель здоровья окружения обзора (T-2.1.14, SC-01, FR-DASH-01, FR-GEN-12):
-// сводная строка, строки не в норме с действиями, сворачиваемый полный список
-// проверок со ссылкой в «Доктор» и предупреждение о версии sbx вне проверенного
-// диапазона с перечнем скрытых функций.
+// сводная строка, строки не в норме с действиями и ссылка на все проверки
+// в «Докторе»; предупреждение о версии sbx вне проверенного диапазона
+// с перечнем скрытых функций.
 
 import { useId, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -128,9 +128,6 @@ function CheckRow({
         <p className="m-0 text-md leading-snug">
           {t(`checks.${check.id}`, { ns: 'diagnostics' })}
         </p>
-        <p className="sbx-muted m-0 text-sm leading-snug">
-          {healthText(i18n, check.detail, params)}
-        </p>
         {check.problem ? (
           <p
             className="m-0 text-sm leading-snug text-warning"
@@ -138,7 +135,11 @@ function CheckRow({
           >
             {healthText(i18n, check.problem, params)}
           </p>
-        ) : null}
+        ) : (
+          <p className="sbx-muted m-0 text-sm leading-snug">
+            {healthText(i18n, check.detail, params)}
+          </p>
+        )}
       </div>
       {action && target ? (
         <Button variant="secondary" size="sm" onClick={() => onAction(check)}>
@@ -199,8 +200,6 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
   })
   const summaryParts = [
     t('summary.sbx', { version }),
-    ok('daemon') ? t('summary.daemonOk') : t('summary.daemonBad'),
-    ok('auth') ? t('summary.authOk') : t('summary.authBad'),
     ok('virtualization')
       ? t('summary.virtualizationOk')
       : t('summary.virtualizationBad'),
@@ -235,26 +234,14 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
           submitError={daemonSubmit.error}
         />
       ) : null}
-      <details className="sbx-surface rounded-lg" data-testid="health-details">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-3 text-md font-medium">
-          {t('allChecks')}
-        </summary>
-        <div className="px-3 pb-3">
-          <ul className="m-0 list-none" data-testid="health-panel-checks">
-            {checks.map((check) => (
-              <CheckRow key={check.id} check={check} onAction={runAction} />
-            ))}
-          </ul>
-          <p className="m-0 mt-3">
-            <Link
-              to="/diagnostics"
-              className="text-sm underline underline-offset-2 hover:text-fg-muted"
-            >
-              {t('openDoctor')}
-            </Link>
-          </p>
-        </div>
-      </details>
+      <p className="m-0 text-sm">
+        <Link
+          to="/diagnostics"
+          className="underline underline-offset-2 hover:text-fg-muted"
+        >
+          {t('allChecksLink')}
+        </Link>
+      </p>
     </>
   )
 }

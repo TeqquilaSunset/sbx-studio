@@ -8,10 +8,6 @@
   "healthRetry": "Retry",
   "summary": {
     "sbx": "sbx {{version}}",
-    "daemonOk": "daemon running",
-    "daemonBad": "daemon not running",
-    "authOk": "signed in",
-    "authBad": "not signed in",
     "virtualizationOk": "virtualization available",
     "virtualizationBad": "virtualization unavailable",
     "policyOk": "policy deny-all",
@@ -22,8 +18,7 @@
     "diskBad": "low disk space: {{free}} free",
     "diskUnknown": "disk: state unknown"
   },
-  "allChecks": "All checks",
-  "openDoctor": "Open in Doctor",
+  "allChecksLink": "All checks — in Doctor",
   "versionWarningTitle": "sbx version outside the verified range",
   "versionWarningText": "sbx version {{version}} is outside the verified range {{range}} — some features are hidden",
   "hiddenFeatures": "Unavailable features",
