@@ -6,12 +6,12 @@
 // нельзя, и некритичные подсказки о занятости имени и порта хоста другой
 // песочницей (блокирует только ядро — `launch.port_busy`).
 
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { api } from '@/shared/api'
+import { api, queryKeys } from '@/shared/api'
 import type {
   ErrorBody,
   OpenClient,
@@ -23,7 +23,9 @@ import { useLibraries, useSettings } from '@/shared/api/queries'
 import { normalizeImageDocument } from '@/features/images/model'
 import { FolderPicker } from '@/features/onboarding/FolderPicker'
 import { useSimpleInterface } from '@/features/shell/interface-mode'
+import { useDraftForm } from '@/features/shell/use-draft-form'
 import { ErrorCard, LoadingState } from '@/features/shell/states'
+import { slugFromTitle, uniqueSlug } from '@/shared/lib/slug'
 import {
   folderWarnings,
   parseCpus,
@@ -100,16 +102,35 @@ export function ProfileForm({
     staleTime: 5_000,
   })
 
-  const [draft, setDraft] = useState<ProfileFormState | null>(() => {
-    if (initial) return profileToForm(initial)
-    const form = emptyProfileForm('', '')
-    if (initialImage === undefined || initialImage === '') return form
-    return { ...form, image: initialImage, sandboxName: initialImage }
+  const profiles = useQuery({
+    queryKey: queryKeys.profiles,
+    queryFn: () => api.listProfiles(),
   })
+  const catalogReady = !libraries.isPending && !images.isPending
+  // Значения по умолчанию: текущая библиотека; образ — только предвыбранный
+  const defaultLibrary =
+    libraries.data?.find((library) => library.isCurrent)?.id ??
+    libraries.data?.[0]?.id ??
+    ''
+  const presetImage =
+    initialImage !== undefined && initialImage !== '' ? initialImage : ''
+  const savedForm = useMemo(
+    () => (editing && initial ? profileToForm(initial) : null),
+    [editing, initial],
+  )
+  const draft = useDraftForm<ProfileFormState>({
+    formKey: 'profile',
+    draftKey: editing && initial ? initial.id : 'new',
+    saved: savedForm,
+    initial: emptyProfileForm(defaultLibrary, presetImage),
+    ready: catalogReady,
+  })
+  const setDraft = draft.set
   const [picker, setPicker] = useState<PickerTarget | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
+  const [idTouched, setIdTouched] = useState(false)
   const sandboxes = useSandboxes()
   const settings = useSettings()
   const portOwners = usePublishedPortOwners()
@@ -120,28 +141,49 @@ export function ProfileForm({
     return id
   }
 
-  // Значения по умолчанию: текущая библиотека и первый образ — без эффекта
-  const defaultLibrary =
-    libraries.data?.find((library) => library.isCurrent)?.id ??
-    libraries.data?.[0]?.id ??
-    ''
-  const defaultImage = images.data?.[0]?.id ?? ''
-  const form: ProfileFormState | null =
-    draft === null
-      ? null
-      : {
-          ...draft,
-          library: draft.library || defaultLibrary,
-          image: draft.image || defaultImage,
-          sandboxName: draft.sandboxName || draft.image || defaultImage,
-        }
+  const form = draft.value
+  const patch = (changes: Partial<ProfileFormState>) => {
+    setDraft(changes)
+  }
   const setForm = (
     updater: (previous: ProfileFormState | null) => ProfileFormState | null,
   ) => {
-    setDraft(updater)
+    setDraft((previous) => updater(previous) ?? previous)
   }
 
-  const imageId = form?.image ?? ''
+  const takenIds = useMemo(
+    () => (profiles.data ?? []).map((view) => view.profile.id),
+    [profiles.data],
+  )
+  // Автозаполнение идентификатора при создании: пока его не правили вручную
+  useEffect(() => {
+    if (editing || idTouched) return
+    const trimmed = form.title.trim()
+    const nextId =
+      trimmed === '' ? '' : uniqueSlug(slugFromTitle(trimmed), takenIds)
+    if (form.id !== nextId) {
+      setDraft({ id: nextId })
+    }
+  }, [editing, form.id, form.title, idTouched, setDraft, takenIds])
+
+  const changeTitle = (next: string) => {
+    if (editing || idTouched) {
+      patch({ title: next })
+      return
+    }
+    const trimmed = next.trim()
+    patch({
+      title: next,
+      id: trimmed === '' ? '' : uniqueSlug(slugFromTitle(trimmed), takenIds),
+    })
+  }
+
+  const changeId = (next: string) => {
+    setIdTouched(true)
+    patch({ id: next })
+  }
+
+  const imageId = form.image
   const imageDocument = useQuery({
     queryKey: ['library', 'images', imageId, 'document'],
     queryFn: async () => {
@@ -158,14 +200,11 @@ export function ProfileForm({
   const libraryOptions = libraries.data ?? []
   const imageOptions = images.data ?? []
   const providerOptions = [...(providers.data ?? [])]
-  if (form?.provider && !providerOptions.includes(form.provider)) {
+  if (form.provider && !providerOptions.includes(form.provider)) {
     providerOptions.push(form.provider)
   }
 
-  if (
-    form === null ||
-    (!initial && (libraries.isPending || images.isPending))
-  ) {
+  if (!catalogReady) {
     return <LoadingState label={t('form.loading')} />
   }
 
@@ -186,12 +225,6 @@ export function ProfileForm({
   addFolderWarnings('primary', form.primaryPath)
   for (const row of form.additional) {
     addFolderWarnings(`additional:${row.id}`, row.path)
-  }
-
-  const patch = (changes: Partial<ProfileFormState>) => {
-    setForm((previous) =>
-      previous === null ? previous : { ...previous, ...changes },
-    )
   }
 
   const changeImage = (next: string) => {
@@ -323,6 +356,7 @@ export function ProfileForm({
       : createProfile.mutateAsync(request)
     void action
       .then(() => {
+        draft.markSaved(form)
         void navigate({ to: '/runs' })
       })
       .catch((error: unknown) => {
@@ -399,7 +433,7 @@ export function ProfileForm({
               pattern={editing ? undefined : PROFILE_ID_PATTERN.source}
               value={form.id}
               disabled={editing || submitting}
-              onChange={(event) => patch({ id: event.target.value })}
+              onChange={(event) => changeId(event.target.value)}
             />
           </Field>
           <Field
@@ -411,7 +445,7 @@ export function ProfileForm({
               autoComplete="off"
               value={form.title}
               disabled={submitting}
-              onChange={(event) => patch({ title: event.target.value })}
+              onChange={(event) => changeTitle(event.target.value)}
             />
           </Field>
           <Field

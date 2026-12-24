@@ -19,6 +19,7 @@ import type {
   SandboxSummary,
 } from '@/shared/api/domains/sandboxes'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
 function renderAt(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -30,6 +31,8 @@ function renderAt(path: string) {
 afterEach(async () => {
   await i18n.changeLanguage('ru')
   resetMockSettings()
+  window.sessionStorage.clear()
+  __resetDraftStorageForTests()
   vi.restoreAllMocks()
 })
 
@@ -197,6 +200,7 @@ describe('ProfileForm', () => {
     )
 
     await user.type(screen.getByLabelText('Идентификатор'), 'file-profile')
+    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
     await user.type(screen.getByLabelText('Порт сервера'), '4098')
     const save = screen.getByRole('button', { name: 'Сохранить' })
     await waitFor(() => expect(save).toBeEnabled())
@@ -362,6 +366,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     renderAt('/runs/new')
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
     await user.type(screen.getByLabelText('Идентификатор'), 'warn-profile')
+    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
     const save = screen.getByRole('button', { name: 'Сохранить' })
     await waitFor(() => expect(save).toBeEnabled())
 
@@ -450,6 +455,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     renderAt('/runs/new')
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
     await user.type(screen.getByLabelText('Идентификатор'), 'busy-port')
+    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
 
     await user.click(screen.getByRole('button', { name: 'Добавить порт' }))
     await user.type(screen.getByLabelText('Порт песочницы 1'), '4096')
