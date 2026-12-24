@@ -2,7 +2,7 @@
 // пропуск, «Далее», завершение, перенаправление первого запуска и основные
 // состояния каждого шага.
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -45,6 +45,31 @@ function withStepData(
   }
 }
 
+type StepStatus = OnboardingView['steps'][number]['status']
+
+/** Все шаги мастера уже отмечены выполненными (кроме перечисленных) — как
+ *  после пройденного мастера: автопереход по живым данным не переписывает
+ *  статусы и открывает только шаг с нарушенным условием */
+function allStepsDone(
+  view: OnboardingView,
+  overrides: Record<string, StepStatus> = {},
+): OnboardingView {
+  const statusOf = (id: string): StepStatus => overrides[id] ?? 'done'
+  return {
+    ...view,
+    state: {
+      ...view.state,
+      steps: Object.fromEntries(
+        view.steps.map((step) => [
+          step.id,
+          { status: statusOf(step.id), at: null },
+        ]),
+      ),
+    },
+    steps: view.steps.map((step) => ({ ...step, status: statusOf(step.id) })),
+  }
+}
+
 async function nonDemoStatus(): Promise<SystemStatus> {
   const status = await api.systemStatus()
   return { ...status, demo: false }
@@ -73,7 +98,7 @@ afterEach(async () => {
 })
 
 describe('OnboardingWizard: ход мастера', () => {
-  it('открывается на nextStep, «Пропустить» двигает вперёд, «Завершить» ведёт на обзор', async () => {
+  it('открывается на первом невыполненном шаге, «Пропустить» двигает вперёд, «Завершить» ведёт на обзор', async () => {
     const user = userEvent.setup()
     const router = renderAt()
 
@@ -82,12 +107,17 @@ describe('OnboardingWizard: ход мастера', () => {
     ).toBeInTheDocument()
     const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
     expect(within(nav).getAllByRole('button')).toHaveLength(10)
-    expect(stepButton('sbx')).toHaveAttribute('aria-current', 'step')
-    // Цвет — по результату: sbx найден, шаг зеленеет сразу
+    // Автопереход по живым данным: обязательные условия демо выполнены,
+    // поэтому открыт первый невыполненный шаг — «Первый образ»
+    await waitFor(() =>
+      expect(stepButton('image')).toHaveAttribute('aria-current', 'step'),
+    )
     expect(stepButton('sbx')).toHaveTextContent('выполнен')
     // Шаг впереди с невыполненным условием — «впереди»
     expect(stepButton('key')).toHaveTextContent('впереди')
 
+    // Возврат к проверке sbx и пропуск шага
+    await user.click(stepButton('sbx'))
     await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
     // Пропущенный шаг с выполненным условием показан по результату: sbx
     // найден — «выполнен», зелёный; сохранённый статус остаётся «пропущен»
@@ -109,6 +139,9 @@ describe('OnboardingWizard: ход мастера', () => {
 
   it('«Далее» отмечает выполненный шаг и ведёт к следующему', async () => {
     const user = userEvent.setup()
+    const base = await currentView()
+    const view = allStepsDone(base, { sbx: 'pending' })
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(view)
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
 
@@ -220,13 +253,9 @@ describe('OnboardingWizard: ход мастера', () => {
 
   it('сделанный раньше шаг, открытый снова, судится по факту: вход слетел — красный', async () => {
     const user = userEvent.setup()
-    let view = withStepData(await currentView(), 'login', 'not_authenticated')
-    view = {
-      ...view,
-      steps: view.steps.map((step) =>
-        step.id === 'login' ? { ...step, status: 'done' } : step,
-      ),
-    }
+    const view = allStepsDone(
+      withStepData(await currentView(), 'login', 'not_authenticated'),
+    )
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(view)
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -295,13 +324,15 @@ describe('шаг sbx и установка', () => {
     try {
       const base = await currentView()
       vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-        withStepData(base, 'sbx', {
-          found: true,
-          path: 'C:/tools/sbx.exe',
-          clientVersion: 'v0.50.0',
-          verified: false,
-          verifiedRange: '0.55.2-0.56.0',
-        }),
+        allStepsDone(
+          withStepData(base, 'sbx', {
+            found: true,
+            path: 'C:/tools/sbx.exe',
+            clientVersion: 'v0.50.0',
+            verified: false,
+            verifiedRange: '0.55.2-0.56.0',
+          }),
+        ),
       )
       renderAt()
       expect(await screen.findByText('Обновите sbx')).toBeInTheDocument()
@@ -324,7 +355,7 @@ describe('шаг sbx и установка', () => {
     try {
       const base = await currentView()
       vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-        withStepData(base, 'install', false),
+        allStepsDone(withStepData(base, 'install', false)),
       )
       renderAt()
       await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -363,7 +394,7 @@ describe('шаг входа', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'login', 'not_authenticated'),
+      allStepsDone(withStepData(base, 'login', 'not_authenticated')),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -381,7 +412,7 @@ describe('шаг политики', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'policy', 'balanced'),
+      allStepsDone(withStepData(base, 'policy', 'balanced')),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -401,7 +432,7 @@ describe('шаг политики', () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'policy', 'balanced'),
+      allStepsDone(withStepData(base, 'policy', 'balanced')),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -439,7 +470,7 @@ describe('шаг телеметрии', () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'telemetry', { disabled: false }),
+      allStepsDone(withStepData(base, 'telemetry', { disabled: false })),
     )
     const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -462,7 +493,7 @@ describe('шаг телеметрии', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'telemetry', { disabled: false }),
+      allStepsDone(withStepData(base, 'telemetry', { disabled: false })),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -482,7 +513,7 @@ describe('шаг телеметрии', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'telemetry', { disabled: true }),
+      allStepsDone(withStepData(base, 'telemetry', { disabled: true })),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -503,7 +534,13 @@ describe('шаг библиотеки', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'library', { connected: false, id: null, name: null }),
+      allStepsDone(
+        withStepData(base, 'library', {
+          connected: false,
+          id: null,
+          name: null,
+        }),
+      ),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -535,7 +572,13 @@ describe('шаг библиотеки', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'library', { connected: false, id: null, name: null }),
+      allStepsDone(
+        withStepData(base, 'library', {
+          connected: false,
+          id: null,
+          name: null,
+        }),
+      ),
     )
     const attach = vi.spyOn(api, 'createOrAttachLibrary').mockResolvedValue({
       id: 'lib-1234abcd',
@@ -562,7 +605,13 @@ describe('шаг библиотеки', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'library', { connected: false, id: null, name: null }),
+      allStepsDone(
+        withStepData(base, 'library', {
+          connected: false,
+          id: null,
+          name: null,
+        }),
+      ),
     )
     const browse = vi
       .spyOn(api, 'browseDirectories')
@@ -647,7 +696,7 @@ describe('шаг первого образа', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'image', { count: 0 }),
+      allStepsDone(withStepData(base, 'image', { count: 0 })),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -670,14 +719,16 @@ describe('шаг ключа модели', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'key', {
-        providers: [
-          { name: 'demo-cloud', title: 'Демо-облако', keyPresent: true },
-          { name: 'demo-local', title: 'Демо-локальный', keyPresent: false },
-        ],
-        total: 2,
-        withKey: 1,
-      }),
+      allStepsDone(
+        withStepData(base, 'key', {
+          providers: [
+            { name: 'demo-cloud', title: 'Демо-облако', keyPresent: true },
+            { name: 'demo-local', title: 'Демо-локальный', keyPresent: false },
+          ],
+          total: 2,
+          withKey: 1,
+        }),
+      ),
     )
     const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -704,13 +755,15 @@ describe('шаг ключа модели', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'key', {
-        providers: [
-          { name: 'demo-cloud', title: 'Демо-облако', keyPresent: null },
-        ],
-        total: 1,
-        withKey: 0,
-      }),
+      allStepsDone(
+        withStepData(base, 'key', {
+          providers: [
+            { name: 'demo-cloud', title: 'Демо-облако', keyPresent: null },
+          ],
+          total: 1,
+          withKey: 0,
+        }),
+      ),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -731,7 +784,9 @@ describe('шаг ключа модели', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'key', { providers: [], total: 0, withKey: 0 }),
+      allStepsDone(
+        withStepData(base, 'key', { providers: [], total: 0, withKey: 0 }),
+      ),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -751,7 +806,7 @@ describe('шаг первого профиля запуска', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'profile', { profiles: 0, images: 3 }),
+      allStepsDone(withStepData(base, 'profile', { profiles: 0, images: 3 })),
     )
     const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -773,7 +828,7 @@ describe('шаг первого профиля запуска', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'profile', { profiles: 1, images: 3 }),
+      allStepsDone(withStepData(base, 'profile', { profiles: 1, images: 3 })),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -821,7 +876,7 @@ describe('шаг первого профиля запуска', () => {
     const user = userEvent.setup()
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'profile', { profiles: 0, images: 0 }),
+      allStepsDone(withStepData(base, 'profile', { profiles: 0, images: 0 })),
     )
     const router = renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -853,7 +908,7 @@ describe('шаг первого профиля запуска', () => {
     })
     const base = await currentView()
     vi.spyOn(api, 'getOnboarding').mockResolvedValue(
-      withStepData(base, 'profile', { profiles: 0, images: 0 }),
+      allStepsDone(withStepData(base, 'profile', { profiles: 0, images: 0 })),
     )
     renderAt()
     await screen.findByRole('navigation', { name: 'Шаги мастера' })
@@ -870,5 +925,127 @@ describe('шаг первого профиля запуска', () => {
     expect(
       screen.getByRole('button', { name: 'Открыть хранилища' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('автопереход по живым данным (T-3.12.42)', () => {
+  it('открывает первый невыполненный шаг вместо сохранённого nextStep и отмечает пройденные выполненными', async () => {
+    const base = await currentView()
+    let view: OnboardingView = {
+      ...allStepsDone(base, {
+        login: 'pending',
+        ssh: 'skipped',
+        policy: 'pending',
+        telemetry: 'pending',
+        image: 'pending',
+        key: 'pending',
+        profile: 'skipped',
+      }),
+      nextStep: 'login',
+      state: { ...base.state, started: true, completed: false },
+    }
+    const setStep = vi
+      .spyOn(api, 'setOnboardingStep')
+      .mockImplementation(async (stepId, status) => {
+        view = {
+          ...view,
+          steps: view.steps.map((step) =>
+            step.id === stepId ? { ...step, status } : step,
+          ),
+        }
+        return view
+      })
+    vi.spyOn(api, 'getOnboarding').mockImplementation(async () => view)
+    renderAt()
+
+    const nav = await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    // Сохранённый nextStep — «Вход в Docker», но его условие уже выполнено:
+    // мастер открывает первый невыполненный шаг — «Первый образ»
+    await waitFor(() =>
+      expect(stepButton('image')).toHaveAttribute('aria-current', 'step'),
+    )
+    expect(stepButton('login')).not.toHaveAttribute('aria-current', 'step')
+    expect(stepButton('login')).toHaveTextContent('выполнен')
+    expect(within(nav).getAllByRole('button')).toHaveLength(10)
+
+    await waitFor(() => expect(setStep).toHaveBeenCalledTimes(3))
+    expect(setStep.mock.calls).toEqual([
+      ['login', 'done'],
+      ['policy', 'done'],
+      ['telemetry', 'done'],
+    ])
+    // Шаги со статусом skipped и done не трогаем
+    expect(setStep).not.toHaveBeenCalledWith('ssh', 'done')
+    expect(setStep).not.toHaveBeenCalledWith('profile', 'done')
+  })
+
+  it('обязательный шаг отмечен выполненным, но авторизации нет — мастер открывается на нём', async () => {
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      allStepsDone(withStepData(base, 'login', 'not_authenticated')),
+    )
+    const setStep = vi.spyOn(api, 'setOnboardingStep')
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await waitFor(() =>
+      expect(stepButton('login')).toHaveAttribute('aria-current', 'step'),
+    )
+    expect(stepButton('login')).toHaveAttribute('data-status', 'failed')
+    expect(stepButton('login')).toHaveTextContent('не выполнен')
+    expect(setStep).not.toHaveBeenCalled()
+  })
+
+  it('пользователь сам выбрал шаг до чтения данных — автоперехода нет', async () => {
+    const user = userEvent.setup()
+    const status = await api.systemStatus()
+    let resolveStatus: ((value: SystemStatus) => void) | undefined
+    vi.spyOn(api, 'systemStatus').mockImplementation(
+      () =>
+        new Promise<SystemStatus>((resolve) => {
+          resolveStatus = resolve
+        }),
+    )
+    const setStep = vi.spyOn(api, 'setOnboardingStep')
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+
+    await user.click(stepButton('policy'))
+    expect(stepButton('policy')).toHaveAttribute('aria-current', 'step')
+    expect(resolveStatus).toBeDefined()
+    await act(async () => {
+      resolveStatus?.(status)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(stepButton('policy')).toHaveAttribute('aria-current', 'step')
+    expect(setStep).not.toHaveBeenCalled()
+  })
+
+  it('всё выполнено — текущий шаг не меняется и статусы не переписываются', async () => {
+    const base = await currentView()
+    const view: OnboardingView = {
+      ...allStepsDone(
+        withStepData(base, 'key', {
+          providers: [
+            { name: 'demo-cloud', title: 'Демо-облако', keyPresent: true },
+          ],
+          total: 1,
+          withKey: 1,
+        }),
+      ),
+      nextStep: 'policy',
+    }
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(view)
+    const statusSpy = vi.spyOn(api, 'systemStatus')
+    const setStep = vi.spyOn(api, 'setOnboardingStep')
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await waitFor(() => expect(statusSpy).toHaveBeenCalled())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    // Мастер открыт на сохранённом шаге — все условия выполнены
+    expect(stepButton('policy')).toHaveAttribute('aria-current', 'step')
+    expect(stepButton('image')).toHaveAttribute('data-status', 'done')
+    expect(setStep).not.toHaveBeenCalled()
   })
 })

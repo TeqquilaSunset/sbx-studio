@@ -286,6 +286,26 @@ export function stepOutcomeOf(
   return step.status === 'done' ? 'done' : 'skipped'
 }
 
+/** Шаг с готовым итогом для выбора первого открываемого шага */
+export interface StepOutcomeItem {
+  id: OnboardingStepId
+  outcome: StepOutcome
+}
+
+/**
+ * Первый шаг, который мастер должен открыть: с итогом «впереди» или «не
+ * выполнен». Выполненные и пропущенные (необязательные) считаются пройденными;
+ * если таких шагов нет — null (T-3.12.42).
+ */
+export function firstOpenStep(
+  outcomes: readonly StepOutcomeItem[],
+): OnboardingStepId | null {
+  const open = outcomes.find(
+    (item) => item.outcome === 'pending' || item.outcome === 'failed',
+  )
+  return open ? open.id : null
+}
+
 /** Шаг, на котором открывается мастер: nextStep, иначе первый pending/первый */
 export function initialStepId(view: OnboardingView): OnboardingStepId {
   const ids = view.steps.map((step) => step.id)
