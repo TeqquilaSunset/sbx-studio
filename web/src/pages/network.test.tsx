@@ -1,8 +1,9 @@
-// Тесты экрана «Сеть» (SC-12/SC-13, T-2.6.7, T-3.11.9): состав разделов,
-// показ режима глобальной политики из GET /api/v1/network/policy и строка
-// перехода к правилам песочницы (сами правила — в карточке, вкладка «Сеть»).
+// Тесты экрана «Сеть» (SC-12/SC-13, T-2.6.7, T-3.12.29): вкладки «Группы»,
+// «Доступ» и «Журнал» в адресе, состав разделов, показ режима глобальной
+// политики из GET /api/v1/network/policy; правила песочницы — только в её
+// карточке.
 
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,19 +12,15 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
-import type {
-  SandboxInfo,
-  SandboxSummary,
-  SystemStatus,
-} from '@/shared/api/contracts'
+import type { SystemStatus } from '@/shared/api/contracts'
 import type {
   EnvironmentHealth,
   HealthCheck,
 } from '@/shared/api/domains/diagnostics'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
-function renderNetwork() {
-  const history = createMemoryHistory({ initialEntries: ['/network'] })
+function renderNetwork(path = '/network') {
+  const history = createMemoryHistory({ initialEntries: [path] })
   const router = createAppRouter(history)
   render(<RouterProvider router={router} />)
   return router
@@ -55,56 +52,6 @@ function systemStatus(overrides: Partial<SystemStatus> = {}): SystemStatus {
     warning: null,
     devOrigin: null,
     ...overrides,
-  }
-}
-
-function sandboxSummary(name: string): SandboxSummary {
-  return {
-    name,
-    id: `${name}-id`,
-    agent: 'shell',
-    status: 'stopped',
-    lastUsedAt: '2026-12-14T10:00:00.000Z',
-    mounts: [],
-    workspaces: [],
-    createdAt: '2026-12-14T09:00:00.000Z',
-    detached: false,
-    cpus: null,
-    memory: null,
-    memoryMib: null,
-  }
-}
-
-function sandboxInfo(): SandboxInfo {
-  return {
-    id: '883df483',
-    createdAt: '2026-12-13T21:57:23+07:00',
-    name: 'dotnet10',
-    agent: 'shell',
-    kits: [],
-    state: 'stopped',
-    createdVersion: 'v0.56.0',
-    uptime: null,
-    image: 'sandbox-kit-assembled:f077195d569e4632',
-    imageDigest: 'sha256:0b8efc4b0495e63e',
-    cpus: 2,
-    memory: '2g',
-    workspace: '',
-    additionalWorkspaces: [],
-    network: 'dotnet10',
-    networkPolicy: { scope: 'sandbox' },
-    proxy: {},
-    detached: false,
-    mcpGateway: null,
-    mcpMode: 'dynamic',
-    mcpServers: [],
-    runtimeMounts: [],
-    sessions: 0,
-    daemonVersion: 'v0.56.0',
-    daemonUptime: null,
-    hostMounts: [],
-    workingDir: '',
-    effectiveWorkingDir: '',
   }
 }
 
@@ -171,26 +118,16 @@ describe('NetworkPage — глобальная политика (T-2.6.7)', () =
       await screen.findByRole('heading', { name: 'Сеть', level: 1 }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Сетевые группы' }),
+      await screen.findByRole('heading', { name: 'Сетевые группы' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Правила песочницы' }),
+      screen.getByRole('heading', { name: 'Профили управления' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Журнал отсечённых' }),
-    ).toBeInTheDocument()
+      screen.queryByRole('heading', { name: 'Правила песочницы' }),
+    ).not.toBeInTheDocument()
     expect(await screen.findByText('запрет по умолчанию')).toBeInTheDocument()
     expect(screen.getByText('Глобальная политика:')).toBeInTheDocument()
-
-    // Правил на «Сети» больше нет (T-3.11.9): строка перехода без песочниц —
-    // подпись «Песочниц нет», кнопка выключена
-    const rulesSection = screen.getByRole('region', {
-      name: 'Правила песочницы',
-    })
-    expect(
-      within(rulesSection).getByRole('button', { name: 'Открыть правила' }),
-    ).toBeDisabled()
-    await within(rulesSection).findByText('Песочниц нет')
   })
 
   it.each([
@@ -223,40 +160,162 @@ describe('NetworkPage — глобальная политика (T-2.6.7)', () =
   })
 })
 
-describe('NetworkPage — переход к правилам песочницы (T-3.11.9)', () => {
-  it('выбор песочницы и «Открыть правила» ведут в карточку на вкладке «Сеть»', async () => {
-    const user = userEvent.setup()
+describe('NetworkPage — вкладки (T-3.12.29)', () => {
+  it('по умолчанию открыта вкладка «Группы»: сетевые группы и профили, адрес /network', async () => {
     mockEmptyPage()
-    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
-      sandboxSummary('dotnet10'),
-    ])
-    vi.spyOn(api, 'getSandbox').mockResolvedValue(sandboxInfo())
-    vi.spyOn(api, 'listTemplates').mockResolvedValue([])
-    vi.spyOn(api, 'listSandboxRules').mockResolvedValue([])
     const router = renderNetwork()
 
-    const rulesSection = await screen.findByRole('region', {
-      name: 'Правила песочницы',
-    })
-    const open = within(rulesSection).getByRole('button', {
-      name: 'Открыть правила',
-    })
-    // Пока песочница не выбрана, кнопка ведёт неизвестно куда — выключена
-    expect(open).toBeDisabled()
+    expect(
+      await screen.findByRole('heading', { name: 'Сетевые группы' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Профили управления' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Входящие разрешения' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Проверка доступа («что если»)' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Журнал отсечённых' }),
+    ).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/network')
+    expect(router.state.location.search).toEqual({})
+  })
 
-    // Список песочниц прочитан — выбираем и открываем
-    await within(rulesSection).findByRole('option', { name: 'dotnet10' })
-    await user.selectOptions(
-      within(rulesSection).getByLabelText('Песочница'),
-      'dotnet10',
-    )
-    expect(open).toBeEnabled()
-    await user.click(open)
+  it('на вкладке «Доступ» — заголовки «Входящие разрешения» и «Проверка доступа («что если»)»', async () => {
+    const user = userEvent.setup()
+    mockEmptyPage()
+    const router = renderNetwork()
 
+    await user.click(await screen.findByRole('tab', { name: 'Доступ' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Входящие разрешения' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('heading', {
+        name: 'Проверка доступа («что если»)',
+      }),
+    ).toHaveLength(1)
+    expect(
+      screen.queryByRole('heading', { name: 'Сетевые группы' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Журнал отсечённых' }),
+    ).not.toBeInTheDocument()
     await vi.waitFor(() => {
-      expect(router.state.location.pathname).toBe('/sandboxes/dotnet10')
-      expect(router.state.location.search).toEqual({ tab: 'network' })
+      expect(router.state.location.pathname).toBe('/network')
+      expect(router.state.location.search).toEqual({ tab: 'access' })
     })
+  })
+
+  it('вкладка «Журнал» показывает журнал отсечённых и отражается в адресе', async () => {
+    const user = userEvent.setup()
+    mockEmptyPage()
+    const router = renderNetwork()
+
+    await user.click(await screen.findByRole('tab', { name: 'Журнал' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Журнал отсечённых' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Сетевые группы' }),
+    ).not.toBeInTheDocument()
+    await vi.waitFor(() => {
+      expect(router.state.location.pathname).toBe('/network')
+      expect(router.state.location.search).toEqual({ tab: 'log' })
+    })
+  })
+
+  it('подзаголовок экрана напечатан один раз', async () => {
+    mockEmptyPage()
+    renderNetwork()
+
+    expect(
+      await screen.findAllByText(
+        'Группы хостов для образов и провайдеров: файлы groups/<имя>.yaml. Проверка записи — при вводе, полная — при сохранении.',
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('блока «Правила песочницы» на «Сети» нет', async () => {
+    const user = userEvent.setup()
+    mockEmptyPage()
+    renderNetwork()
+
+    await screen.findByRole('heading', { name: 'Сетевые группы' })
+    expect(
+      screen.queryByRole('heading', { name: 'Правила песочницы' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Правила песочницы' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Доступ' }))
+    await screen.findByRole('heading', { name: 'Входящие разрешения' })
+    expect(
+      screen.queryByRole('heading', { name: 'Правила песочницы' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Правила песочницы' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Журнал' }))
+    await screen.findByRole('heading', { name: 'Журнал отсечённых' })
+    expect(
+      screen.queryByRole('heading', { name: 'Правила песочницы' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Правила песочницы' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('прямой адрес /network?tab=log открывает «Журнал»', async () => {
+    mockEmptyPage()
+    const router = renderNetwork('/network?tab=log')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Журнал отсечённых' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Сетевые группы' }),
+    ).not.toBeInTheDocument()
+    expect(router.state.location.search).toEqual({ tab: 'log' })
+  })
+
+  it('недопустимое значение вкладки в адресе открывает «Группы»', async () => {
+    mockEmptyPage()
+    renderNetwork('/network?tab=unknown')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Сетевые группы' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Журнал отсечённых' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('глобальная политика видна на каждой вкладке', async () => {
+    const user = userEvent.setup()
+    mockEmptyPage()
+    vi.spyOn(api, 'getGlobalPolicy').mockResolvedValue({
+      mode: 'deny-all',
+      source: 'diagnose',
+    })
+    renderNetwork()
+
+    expect(await screen.findByText('запрет по умолчанию')).toBeInTheDocument()
+    await user.click(await screen.findByRole('tab', { name: 'Доступ' }))
+    await screen.findByRole('heading', { name: 'Входящие разрешения' })
+    expect(screen.getByText('Глобальная политика:')).toBeInTheDocument()
+    expect(screen.getByText('запрет по умолчанию')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Журнал' }))
+    await screen.findByRole('heading', { name: 'Журнал отсечённых' })
+    expect(screen.getByText('Глобальная политика:')).toBeInTheDocument()
+    expect(screen.getByText('запрет по умолчанию')).toBeInTheDocument()
   })
 })
 
@@ -271,7 +330,7 @@ describe('NetworkPage — ограниченный режим (T-2.1.15)', () =>
     ['daemon_down', 'Демон sbx не отвечает', 'Перепроверить', null],
     ['no_auth', 'Нет входа в Docker', 'Войти', '/login'],
   ] as const)(
-    'состояние %s: объяснение и действие, сетевые группы работают',
+    'состояние %s: вкладок нет, только «Сетевые группы», объяснение и действие',
     async (kind, title, action, target) => {
       const user = userEvent.setup()
       mockEmptyPage()
@@ -301,10 +360,21 @@ describe('NetworkPage — ограниченный режим (T-2.1.15)', () =>
         await screen.findByText(title, {}, { timeout: 3000 }),
       ).toBeInTheDocument()
 
-      // Сетевые группы — из библиотеки, остаются доступны
+      // Вкладок нет: доступны только сетевые группы из библиотеки
+      expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument()
       expect(
         screen.getByRole('heading', { name: 'Сетевые группы' }),
       ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('heading', { name: 'Профили управления' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('heading', { name: 'Входящие разрешения' }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('heading', { name: 'Журнал отсечённых' }),
+      ).not.toBeInTheDocument()
       expect(
         await screen.findByText('Сетевых групп ещё нет'),
       ).toBeInTheDocument()
