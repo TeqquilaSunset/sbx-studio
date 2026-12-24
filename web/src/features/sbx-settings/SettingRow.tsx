@@ -1,7 +1,14 @@
-// Строка таблицы настроек sbx (FR-SET-01, T-3.12.31): ключ, значение,
-// источник, отметка о перезапуске, описание на языке интерфейса и действия.
-// Одна и та же строка работает и в таблице остальных настроек, и в карточках
-// частых настроек (вторые ключи). Колонка действий закреплена справа.
+// Строка таблицы настроек sbx (FR-SET-01, T-3.12.31): настройка — ключ и
+// описание под ним на языке интерфейса; далее значение, источник, отметка
+// о перезапуске и действия. Одна и та же строка работает и в таблице
+// остальных настроек, и в карточках частых настроек (вторые ключи).
+// Колонка действий закреплена справа.
+//
+// Ширины: колонка настройки — гибкая (описание переносится и не шире
+// 70 знаков); значение — заданной ширины, короткое слово («нет») не рвётся,
+// длинное переносится, а не отжимает описание. Перенос в любом месте —
+// `overflow-wrap: anywhere`: он, в отличие от `break-all`, не раздувает
+// минимальную ширину ячейки, а таблица — не шире контейнера.
 
 import { useTranslation } from 'react-i18next'
 
@@ -19,6 +26,9 @@ import {
   valueText,
 } from './setting-view'
 
+/** Компактный JSON длиннее — в строке показывается начало, целиком — в подсказке */
+const COMPACT_PREVIEW_LENGTH = 24
+
 export interface SettingRowProps {
   setting: SbxSetting
   /** Демо-режим: изменение и сброс выключены */
@@ -35,27 +45,35 @@ export function SettingRow({
 }: SettingRowProps) {
   const { t, i18n } = useTranslation('settings')
   const description = settingDescription(t, setting.key, setting.description)
+  const structured = setting.type === 'json' && !isSimpleArray(setting.value)
+  const compact = structured ? valueText(setting.value) : ''
 
   return (
     <TableRow className="group" data-testid={`sbx-setting-row-${setting.key}`}>
-      <TableCell
-        className="sbx-mono max-w-[16rem] truncate whitespace-nowrap align-top"
-        title={setting.key}
-      >
-        {setting.key}
+      <TableCell className="align-top">
+        <span className="sbx-mono whitespace-nowrap" title={setting.key}>
+          {setting.key}
+        </span>
+        {description === '' ? null : (
+          <p className="m-0 mt-1 max-w-[70ch] text-sm text-fg-muted wrap-anywhere">
+            {description}
+          </p>
+        )}
       </TableCell>
-      <TableCell className="sbx-mono align-top break-all">
-        {setting.type === 'json' && !isSimpleArray(setting.value) ? (
+      <TableCell className="sbx-mono w-[11rem] align-top wrap-anywhere">
+        {structured ? (
           <details>
-            <summary className="cursor-pointer">
-              {valueText(setting.value)}
+            <summary className="cursor-pointer" title={compact}>
+              {compact.length > COMPACT_PREVIEW_LENGTH
+                ? `${compact.slice(0, COMPACT_PREVIEW_LENGTH)}…`
+                : compact}
             </summary>
-            <pre className="sbx-mono mt-1 overflow-x-auto text-sm">
+            <pre className="sbx-mono mt-1 whitespace-pre-wrap text-sm">
               {JSON.stringify(setting.value, null, 2)}
             </pre>
           </details>
         ) : (
-          settingValueText(setting, t, i18n.language)
+          <p className="m-0">{settingValueText(setting, t, i18n.language)}</p>
         )}
       </TableCell>
       <TableCell className="whitespace-nowrap align-top">
@@ -69,9 +87,6 @@ export function SettingRow({
         ) : (
           '—'
         )}
-      </TableCell>
-      <TableCell className="max-w-[28rem] break-words whitespace-normal align-top text-fg-muted">
-        {description === '' ? '—' : description}
       </TableCell>
       <TableCell className="sticky right-0 z-10 bg-surface align-top group-hover:bg-surface-2">
         <span className="flex flex-wrap items-center gap-2">

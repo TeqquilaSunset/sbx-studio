@@ -223,11 +223,10 @@
       "empty": "Настройки не найдены"
     },
     "tableLabel": "Таблица настроек sbx",
-    "columnKey": "Ключ",
+    "columnKey": "Настройка",
     "columnValue": "Значение",
     "columnSource": "Источник",
     "columnRestart": "Перезапуск",
-    "columnDescription": "Описание",
     "columnActions": "Действия",
     "restartBadge": "требуется перезапуск",
     "valueYes": "да",

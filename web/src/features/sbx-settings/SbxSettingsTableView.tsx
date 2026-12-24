@@ -1,7 +1,8 @@
 // Таблица остальных настроек sbx (FR-SET-01, T-3.6.9, T-3.12.31): строки,
 // не показанные в карточках частых настроек, с поиском по ключу или
-// описанию; колонка действий закреплена справа. Для заблокированных
-// настроек «Изменить» выключено с пояснением, кто задаёт значение.
+// описанию; описание — в колонке настройки, под ключом; колонка действий
+// закреплена справа. Для заблокированных настроек «Изменить» выключено
+// с пояснением, кто задаёт значение.
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -97,9 +98,6 @@ export function SbxSettingsTableView({
               <TableHead scope="col">
                 {t('sbxSettings.columnRestart')}
               </TableHead>
-              <TableHead scope="col">
-                {t('sbxSettings.columnDescription')}
-              </TableHead>
               <TableHead scope="col" className="sticky right-0 z-10 bg-surface">
                 {t('sbxSettings.columnActions')}
               </TableHead>
@@ -117,7 +115,7 @@ export function SbxSettingsTableView({
             ))}
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-fg-muted">
+                <TableCell colSpan={5} className="text-fg-muted">
                   {t('sbxSettings.table.empty')}
                 </TableCell>
               </TableRow>

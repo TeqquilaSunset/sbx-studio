@@ -223,11 +223,10 @@
       "empty": "No settings found"
     },
     "tableLabel": "sbx settings table",
-    "columnKey": "Key",
+    "columnKey": "Setting",
     "columnValue": "Value",
     "columnSource": "Source",
     "columnRestart": "Restart",
-    "columnDescription": "Description",
     "columnActions": "Actions",
     "restartBadge": "restart required",
     "valueYes": "yes",

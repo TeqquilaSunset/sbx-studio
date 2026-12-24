@@ -1,9 +1,10 @@
 // Тесты таблицы остальных настроек sbx (FR-SET-01, T-3.12.31): формат
 // значения по типу (bool — да/нет, числа — Intl, маска как есть, простой
-// массив — перечислением, объект — с разворотом), описания на русском и из
-// API, колонки без «Тип» с закреплённой колонкой действий, ключи карточек
-// не повторяются, поиск по ключу и описанию, отметка о перезапуске,
-// заблокированная настройка без правки, «Сбросить» только у переопределённых.
+// массив — перечислением, объект — с разворотом), описание на русском и из
+// API — в колонке настройки под ключом, колонки без «Тип» с закреплённой
+// колонкой действий, ключи карточек не повторяются, поиск по ключу и
+// описанию, отметка о перезапуске, заблокированная настройка без правки,
+// «Сбросить» только у переопределённых.
 
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -154,6 +155,27 @@ describe('SbxSettingsTableView — строки таблицы', () => {
     ).toBeInTheDocument()
   })
 
+  it('json: длинная компактная запись — началом строки, целиком — в подсказке', async () => {
+    const user = userEvent.setup()
+    const value = [
+      { identityRegexp: '^.*@docker', identityReplacement: 'docker' },
+    ]
+    const compact = JSON.stringify(value)
+    renderTable([setting({ key: 'kit.trustedSigners', type: 'json', value })])
+
+    const summary = within(row('kit.trustedSigners')).getByText(/…$/)
+    expect(summary.tagName).toBe('SUMMARY')
+    expect(summary.textContent).toBe(`${compact.slice(0, 24)}…`)
+    expect(summary).toHaveAttribute('title', compact)
+
+    await user.click(summary)
+    expect(
+      within(row('kit.trustedSigners')).getByText(/"identityRegexp": "\^/, {
+        selector: 'pre',
+      }),
+    ).toBeInTheDocument()
+  })
+
   it('описание на русском: известный ключ из словаря, неизвестный — из API', () => {
     renderTable([
       setting({
@@ -161,6 +183,7 @@ describe('SbxSettingsTableView — строки таблицы', () => {
         description: 'Upstream proxy for daemon',
       }),
       setting({ key: 'future.key', description: 'English fallback' }),
+      setting({ key: 'bare.key', description: '' }),
     ])
 
     const knownRow = row('proxy.daemon')
@@ -171,22 +194,23 @@ describe('SbxSettingsTableView — строки таблицы', () => {
     expect(
       within(row('future.key')).getByText('English fallback'),
     ).toBeInTheDocument()
+    // Описание — в колонке настройки, под ключом; без описания — только ключ
+    const knownCells = within(knownRow).getAllByRole('cell')
+    expect(knownCells).toHaveLength(5)
+    expect(knownCells[0]).toHaveTextContent('proxy.daemon')
+    expect(knownCells[0]).toHaveTextContent(/Вышестоящий прокси для демона/)
+    const bareCells = within(row('bare.key')).getAllByRole('cell')
+    expect(bareCells).toHaveLength(5)
+    expect(bareCells[0]).toHaveTextContent(/^bare\.key$/)
   })
 
-  it('колонки: без «Тип», действия закреплены справа', () => {
+  it('колонки: без «Тип» и отдельного «Описания», действия закреплены справа', () => {
     renderTable([setting({ key: 'a.bool', type: 'bool', value: true })])
 
     expect(screen.queryByRole('columnheader', { name: 'Тип' })).toBeNull()
     expect(
       screen.getAllByRole('columnheader').map((header) => header.textContent),
-    ).toEqual([
-      'Ключ',
-      'Значение',
-      'Источник',
-      'Перезапуск',
-      'Описание',
-      'Действия',
-    ])
+    ).toEqual(['Настройка', 'Значение', 'Источник', 'Перезапуск', 'Действия'])
     const actionsHeader = screen.getByRole('columnheader', {
       name: 'Действия',
     })
