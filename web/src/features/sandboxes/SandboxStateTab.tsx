@@ -1,12 +1,14 @@
-// Вкладка «Состояние» карточки песочницы (FR-SBX-06): все сведения песочницы
-// из `sbx inspect` — идентификатор, версии, ресурсы, папки, сеть, MCP.
+// Блок «Подробности» карточки песочницы (FR-SBX-06): технические сведения
+// песочницы из `sbx inspect` — идентификатор, digest, версии, сеть, MCP.
 // Подключённые к песочнице MCP-серверы — состояние экземпляра; реестр серверов
 // машины (регистрация, авторизация) живёт в «Интеграциях», туда ведёт ссылка.
 
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
+import { i18n as i18nInstance } from '@/app/i18n'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import type { SandboxInfo } from '@/shared/api/domains/sandboxes'
 import { useSystemStatus } from '@/shared/api/queries'
@@ -15,17 +17,16 @@ import { SandboxMcpConnectDialog } from '@/features/mcp/SandboxMcpConnectDialog'
 import { useUnloadMcpServer } from '@/features/mcp/use-mcp'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { OperationSummary } from '@/features/operations/OperationSummary'
-import { formatDateTime, formatNumber } from '@/shared/lib/format'
+import { formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { KeyValueList, type KeyValueItem } from '@/shared/ui/key-value'
-import { StatusBadge } from '@/shared/ui/status-badge'
 
 import { memoryDisplay } from './model'
 import { SandboxVolumes } from './SandboxVolumes'
 import { useSandboxOperation } from './use-sandboxes-actions'
 
 export interface SandboxStateTabProps {
-  /** Карточка песочницы — источник всех сведений вкладки */
+  /** Карточка песочницы — источник всех сведений блока */
   info: SandboxInfo
 }
 
@@ -33,15 +34,56 @@ function filled(value: string | null | undefined): value is string {
   return value != null && value !== ''
 }
 
-function mountLines(lines: readonly string[]): ReactNode {
+function formatRecordValue(value: unknown, t: TFunction<'sandboxes'>): string {
+  if (typeof value === 'string') {
+    const key = `card.policyValues.${value}`
+    return i18nInstance.exists(key, { ns: 'sandboxes' }) ? t(key) : value
+  }
+  if (typeof value === 'number') {
+    return formatNumber(value, { lang: i18nInstance.language })
+  }
+  if (typeof value === 'boolean') {
+    return t(value ? 'card.state.yes' : 'card.state.no')
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => formatRecordValue(item, t)).join(', ')
+  }
+  if (value !== null && typeof value === 'object') {
+    return JSON.stringify(value)
+  }
+  return value == null ? t('card.state.none') : String(value)
+}
+
+// Записи произвольного объекта в строки «ключ: значение»
+function recordEntries(
+  record: Record<string, unknown>,
+  t: TFunction<'sandboxes'>,
+): { key: string; value: string }[] {
+  return Object.entries(record).map(([rawKey, rawValue]) => {
+    const keyKey = `card.policyKeys.${rawKey}`
+    const key = i18nInstance.exists(keyKey, { ns: 'sandboxes' })
+      ? t(keyKey)
+      : rawKey
+    return { key, value: formatRecordValue(rawValue, t) }
+  })
+}
+
+function recordLines(
+  entries: readonly { key: string; value: string }[],
+): ReactNode {
   return (
-    <span className="flex flex-col gap-0.5">
-      {lines.map((line, index) => (
-        <span key={index} className="break-all">
-          {line}
-        </span>
-      ))}
-    </span>
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+      {entries.map((entry, index) => {
+        const line = `${entry.key}: ${entry.value}`
+        // Вложенный объект остаётся компактным JSON в моноширинном шрифте
+        const mono = entry.value.startsWith('{')
+        return (
+          <li key={index} className="break-all">
+            <span className={mono ? 'sbx-mono' : undefined}>{line}</span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -66,11 +108,6 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
   })
   const currentOperation = tracked.current ?? operation
   const busy = unloadMutation.isPending || tracked.active
-  const stateLabel = running
-    ? t('card.state.stateRunning')
-    : info.state === 'stopped'
-      ? t('card.state.stateStopped')
-      : info.state || t('card.state.none')
 
   const items: KeyValueItem[] = []
   const add = (term: string, value: string, mono = false) => {
@@ -81,16 +118,7 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
     items.push({ term, value, mono })
   }
 
-  add(t('card.state.uptime'), info.uptime ?? '')
-  if (filled(info.createdAt)) {
-    const date = new Date(info.createdAt)
-    if (!Number.isNaN(date.getTime())) {
-      add(t('card.state.createdAt'), formatDateTime(date, { lang }))
-    }
-  }
   add(t('card.state.id'), info.id, true)
-  add(t('card.state.agent'), info.agent)
-  add(t('card.state.image'), info.image, true)
   add(t('card.state.digest'), info.imageDigest, true)
   add(t('card.state.kits'), info.kits.join(', '))
   add(t('card.state.createdVersion'), info.createdVersion)
@@ -109,48 +137,17 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
     t('card.state.detached'),
     t(info.detached ? 'card.state.yes' : 'card.state.no'),
   )
-  add(t('card.state.workspace'), info.workspace, true)
   add(t('card.state.workingDir'), info.workingDir, true)
   add(t('card.state.effectiveWorkingDir'), info.effectiveWorkingDir, true)
-  if (info.additionalWorkspaces.length > 0) {
-    addNode(
-      t('card.state.additionalWorkspaces'),
-      mountLines(
-        info.additionalWorkspaces.map((mount) => {
-          const base = mount.target
-            ? `${mount.dir} → ${mount.target}`
-            : mount.dir
-          return mount.readOnly
-            ? `${base} (${t('card.overview.readOnly')})`
-            : base
-        }),
-      ),
-    )
-  }
-  if (info.hostMounts.length > 0) {
-    addNode(
-      t('card.state.hostMounts'),
-      mountLines(
-        info.hostMounts.map((mount) => {
-          const base = `${mount.hostPath} → ${mount.containerTarget}`
-          return mount.readOnly
-            ? `${base} (${t('card.overview.readOnly')})`
-            : base
-        }),
-      ),
-      true,
-    )
-  }
   add(t('card.state.runtimeMounts'), info.runtimeMounts.join(', '), true)
-  add(t('card.state.network'), info.network)
-  // Пустой объект — сведений нет: строка «{}» ничего не говорит.
-  const networkPolicy = JSON.stringify(info.networkPolicy)
-  if (networkPolicy !== '{}') {
-    addNode(t('card.state.networkPolicy'), networkPolicy, true)
+  // Пустой объект — сведений нет: строка ничего не говорит.
+  const networkPolicy = recordEntries(info.networkPolicy, t)
+  if (networkPolicy.length > 0) {
+    addNode(t('card.state.networkPolicy'), recordLines(networkPolicy))
   }
-  const proxy = JSON.stringify(info.proxy)
-  if (proxy !== '{}') {
-    addNode(t('card.state.proxy'), proxy, true)
+  const proxy = recordEntries(info.proxy, t)
+  if (proxy.length > 0) {
+    addNode(t('card.state.proxy'), recordLines(proxy))
   }
   add(t('card.state.mcpGateway'), info.mcpGateway ?? '')
   add(t('card.state.mcpMode'), info.mcpMode ?? '')
@@ -218,12 +215,6 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <span className="sbx-muted text-md">{t('card.state.state')}</span>
-        <StatusBadge tone={running ? 'success' : 'neutral'}>
-          {stateLabel}
-        </StatusBadge>
-      </div>
       {items.length > 0 ? (
         <KeyValueList items={items} className="max-w-3xl" />
       ) : null}

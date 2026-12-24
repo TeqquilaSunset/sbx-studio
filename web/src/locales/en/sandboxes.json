@@ -102,9 +102,9 @@
     "uptime": "Uptime: {{uptime}}",
     "agent": "Agent: {{agent}}",
     "resources": "Resources: {{resources}}",
-    "folders": "Folders: {{folders}}",
+    "foldersCount_one": "Folder: {{count}}",
+    "foldersCount_other": "Folders: {{count}}",
     "noFolders": "no folders",
-    "shellNote": "The shell agent has no agent server: the “Provider” and “Server” tabs are hidden.",
     "tabs": {
       "aria": "Sandbox tabs",
       "overview": "Overview",
@@ -115,30 +115,18 @@
       "certificates": "Certificates",
       "files": "Files",
       "journal": "Journal",
-      "state": "State",
       "terminal": "Terminal"
     },
     "overview": {
       "image": "Image",
-      "digest": "Digest",
       "template": "Template",
       "templateNone": "outside the app",
-      "kits": "Kits",
-      "kitsNone": "none",
       "workspaces": "Working folders",
       "workspacesNone": "none",
-      "additionalWorkspaces": "Additional folders",
-      "mounts": "Mount points",
-      "mountsNone": "none",
       "createdAt": "Created",
-      "daemonVersion": "Daemon version",
-      "createdVersion": "Creation version",
-      "agent": "Agent",
-      "resources": "Resources",
       "network": "Network",
-      "sessions": "Sessions",
+      "details": "Details",
       "readOnly": "read only",
-      "workingDir": "Working directory",
       "templateReading": "Reading the template…"
     },
     "terminal": {
@@ -194,7 +182,7 @@
       "notDir": "Not a folder",
       "permissionDenied": "Access to the folder is denied",
       "pathInvalid": "Invalid path",
-      "note": "Version 0.1 is view-only. Downloading and uploading files come in the next version."
+      "note": "Read-only: uploading and downloading files are not part of this version."
     },
     "journal": {
       "agentTitle": "Agent server log",
@@ -213,14 +201,7 @@
       }
     },
     "state": {
-      "state": "State",
-      "stateRunning": "running",
-      "stateStopped": "stopped",
-      "uptime": "Uptime",
-      "createdAt": "Created",
       "id": "ID",
-      "agent": "Agent",
-      "image": "Image",
       "digest": "Digest",
       "kits": "Kits",
       "createdVersion": "Created with version",
@@ -230,13 +211,9 @@
       "memory": "Memory",
       "sessions": "Sessions",
       "detached": "Detached",
-      "workspace": "Workspace",
       "workingDir": "Working directory",
       "effectiveWorkingDir": "Effective working directory",
-      "additionalWorkspaces": "Additional folders",
-      "hostMounts": "Host mounts",
       "runtimeMounts": "Runtime mounts",
-      "network": "Network",
       "networkPolicy": "Network policy",
       "proxy": "Proxy",
       "mcpGateway": "MCP gateway",
@@ -245,6 +222,13 @@
       "yes": "yes",
       "no": "no",
       "none": "—"
+    },
+    "policyKeys": {
+      "scope": "Scope"
+    },
+    "policyValues": {
+      "sandbox": "sandbox rules",
+      "global": "global policy"
     },
     "ports": {
       "title": "Ports",

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 // Вкладка «Файлы» на настоящем ядре в демо-режиме (FR-SBX-06): песочница
-// dotnet10 в записях остановлена — показаны пояснение и примечание о версии
-// 0.1, таблицы файлов нет.
+// dotnet10 в записях остановлена — вкладки «Файлы» у неё нет, а старый адрес
+// ?tab=files открывает «Обзор».
 
 import { lang, skipWithoutCore } from './helpers'
 
@@ -10,12 +10,18 @@ skipWithoutCore(test)
 
 const TEXT = {
   ru: {
-    stopped: 'Песочница остановлена — файлы внутри неё недоступны.',
-    note: 'Версия 0.1 — только просмотр. Выгрузка и загрузка файлов появятся в следующей версии.',
+    cardTitle: 'Песочница: dotnet10',
+    overviewTab: 'Обзор',
+    filesTab: 'Файлы',
+    workspaces: 'Рабочие папки',
+    note: 'Только просмотр: выгрузка и загрузка файлов не входят в эту версию.',
   },
   en: {
-    stopped: 'The sandbox is stopped — its files are not available.',
-    note: 'Version 0.1 is view-only. Downloading and uploading files come in the next version.',
+    cardTitle: 'Sandbox: dotnet10',
+    overviewTab: 'Overview',
+    filesTab: 'Files',
+    workspaces: 'Working folders',
+    note: 'Read-only: uploading and downloading files are not part of this version.',
   },
 } as const
 
@@ -23,12 +29,23 @@ function text() {
   return TEXT[lang()]
 }
 
-test('вкладка «Файлы» остановленной песочницы: пояснение и примечание о версии 0.1', async ({
+test('у остановленной песочницы нет вкладки «Файлы»; ?tab=files открывает «Обзор»', async ({
   page,
 }) => {
   const t = text()
   await page.goto('/sandboxes/dotnet10?tab=files')
-  await expect(page.getByText(t.stopped)).toBeVisible()
-  await expect(page.getByText(t.note)).toBeVisible()
-  await expect(page.getByRole('table')).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { name: t.cardTitle, level: 1 }),
+  ).toBeVisible()
+  await expect(page.getByRole('tab', { name: t.overviewTab })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await expect(
+    page.getByRole('tab', { name: t.filesTab, exact: true }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('tabpanel').getByText(t.workspaces, { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText(t.note)).toHaveCount(0)
 })

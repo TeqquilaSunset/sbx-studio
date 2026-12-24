@@ -136,7 +136,9 @@ describe('SandboxFilesTab', () => {
     expect(screen.getByText('usr/bin')).toBeInTheDocument()
     expect(screen.getByText('sock')).toHaveAttribute('title', 'другое')
     expect(
-      screen.getByText(/Версия 0\.1 — только просмотр/),
+      screen.getByText(
+        /Только просмотр: выгрузка и загрузка файлов не входят в эту версию/,
+      ),
     ).toBeInTheDocument()
   })
 
@@ -217,7 +219,9 @@ describe('SandboxFilesTab', () => {
       screen.getByText(/Запустите песочницу, чтобы просматривать её файлы/),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/Версия 0\.1 — только просмотр/),
+      screen.getByText(
+        /Только просмотр: выгрузка и загрузка файлов не входят в эту версию/,
+      ),
     ).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(

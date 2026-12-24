@@ -102,9 +102,11 @@
     "uptime": "Время работы: {{uptime}}",
     "agent": "Агент: {{agent}}",
     "resources": "Ресурсы: {{resources}}",
-    "folders": "Папки: {{folders}}",
+    "foldersCount_one": "Папка: {{count}}",
+    "foldersCount_few": "Папки: {{count}}",
+    "foldersCount_many": "Папок: {{count}}",
+    "foldersCount_other": "Папок: {{count}}",
     "noFolders": "без папок",
-    "shellNote": "Агент shell не запускает сервер агента: вкладки «Провайдер» и «Сервер» скрыты.",
     "tabs": {
       "aria": "Вкладки песочницы",
       "overview": "Обзор",
@@ -115,30 +117,18 @@
       "certificates": "Сертификаты",
       "files": "Файлы",
       "journal": "Журнал",
-      "state": "Состояние",
       "terminal": "Терминал"
     },
     "overview": {
       "image": "Образ",
-      "digest": "Digest",
       "template": "Шаблон",
       "templateNone": "вне приложения",
-      "kits": "Kits",
-      "kitsNone": "нет",
       "workspaces": "Рабочие папки",
       "workspacesNone": "нет",
-      "additionalWorkspaces": "Дополнительные папки",
-      "mounts": "Точки монтирования",
-      "mountsNone": "нет",
       "createdAt": "Создана",
-      "daemonVersion": "Версия демона",
-      "createdVersion": "Версия создания",
-      "agent": "Агент",
-      "resources": "Ресурсы",
       "network": "Сеть",
-      "sessions": "Сеансы",
+      "details": "Подробности",
       "readOnly": "только чтение",
-      "workingDir": "Рабочий каталог",
       "templateReading": "Читаю шаблон…"
     },
     "terminal": {
@@ -194,7 +184,7 @@
       "notDir": "Это не папка",
       "permissionDenied": "Нет доступа к папке",
       "pathInvalid": "Недопустимый путь",
-      "note": "Версия 0.1 — только просмотр. Выгрузка и загрузка файлов появятся в следующей версии."
+      "note": "Только просмотр: выгрузка и загрузка файлов не входят в эту версию."
     },
     "journal": {
       "agentTitle": "Журнал сервера агента",
@@ -213,14 +203,7 @@
       }
     },
     "state": {
-      "state": "Состояние",
-      "stateRunning": "работает",
-      "stateStopped": "остановлена",
-      "uptime": "Время работы",
-      "createdAt": "Создана",
       "id": "Идентификатор",
-      "agent": "Агент",
-      "image": "Образ",
       "digest": "Digest",
       "kits": "Kits",
       "createdVersion": "Версия создания",
@@ -230,13 +213,9 @@
       "memory": "Память",
       "sessions": "Сеансы",
       "detached": "Отсоединена",
-      "workspace": "Рабочая папка",
       "workingDir": "Рабочий каталог",
       "effectiveWorkingDir": "Фактический рабочий каталог",
-      "additionalWorkspaces": "Дополнительные папки",
-      "hostMounts": "Монтирования хоста",
       "runtimeMounts": "Монтирования времени выполнения",
-      "network": "Сеть",
       "networkPolicy": "Политика сети",
       "proxy": "Прокси",
       "mcpGateway": "Шлюз MCP",
@@ -245,6 +224,13 @@
       "yes": "да",
       "no": "нет",
       "none": "—"
+    },
+    "policyKeys": {
+      "scope": "Область"
+    },
+    "policyValues": {
+      "sandbox": "правила песочницы",
+      "global": "глобальная политика"
     },
     "ports": {
       "title": "Порты",
