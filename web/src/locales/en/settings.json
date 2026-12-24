@@ -211,6 +211,12 @@
       }
     },
     "cardPlaintextWarning": "sbx stores the proxy address on disk in plain text.",
+    "table": {
+      "title": "Other settings",
+      "subtitle": "Settings that are not in the cards above.",
+      "searchLabel": "Search by key or description",
+      "empty": "No settings found"
+    },
     "tableTitle": "All settings",
     "tableLabel": "sbx settings table",
     "columnKey": "Key",

@@ -1,11 +1,13 @@
 // Представление значений и подписей таблицы настроек sbx (FR-SET-01):
 // bool — «да/нет», числа — Intl по языку интерфейса, строка — как есть
-// (значение с маской показывается маской), json — компактная запись.
+// (значение с маской показывается маской), json — массив простых значений
+// перечислением, объект и вложенный массив — компактной записью.
 // Подписи типов и источников — словарь с запасным текстом по коду.
 
 import type { TFunction } from 'i18next'
 
 import type { SbxSetting } from '@/shared/api/domains/sbx-settings'
+import { formatNumber } from '@/shared/lib/format'
 
 /** Маска учётных данных, которую ядро подставляет вместо пароля (FR-SET-05) */
 export const CREDENTIALS_MASK = '••••••'
@@ -14,9 +16,42 @@ export const CREDENTIALS_MASK = '••••••'
 export const CREDENTIALS_PATTERN = /[a-z][a-z0-9+.-]*:\/\/[^/@\s]+:[^/@\s]+@/i
 
 /** Карточки, значения которых sbx хранит на диске в открытом виде */
-export const PLAINTEXT_CARDS = new Set(['proxy', 'proxy_exclusions'])
+export const PLAINTEXT_CARDS = new Set(['proxy'])
 
-/** Текст значения для таблицы; json — компактная запись одной строкой */
+/** Массив из простых значений: строки, числа или логические (не пустой) */
+export function isSimpleArray(
+  value: unknown,
+): value is (string | number | boolean)[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (item) =>
+        typeof item === 'string' ||
+        typeof item === 'number' ||
+        typeof item === 'boolean',
+    )
+  )
+}
+
+/** Простой массив перечислением через «, »: логические — да/нет, числа — Intl */
+function simpleArrayText(
+  values: (string | number | boolean)[],
+  t: TFunction,
+  locale: string,
+): string {
+  return values
+    .map((item) => {
+      if (typeof item === 'boolean') {
+        return item ? t('sbxSettings.valueYes') : t('sbxSettings.valueNo')
+      }
+      if (typeof item === 'number') return formatNumber(item, { lang: locale })
+      return item
+    })
+    .join(', ')
+}
+
+/** Текст значения для таблицы; json — массив простых значений перечислением */
 export function settingValueText(
   setting: SbxSetting,
   t: TFunction,
@@ -33,6 +68,10 @@ export function settingValueText(
       if (typeof value !== 'number') return valueText(value)
       return new Intl.NumberFormat(locale).format(value)
     }
+    case 'json':
+      return isSimpleArray(value)
+        ? simpleArrayText(value, t, locale)
+        : valueText(value)
     default:
       return valueText(value)
   }
