@@ -8,6 +8,7 @@
 // только по ссылкам приложения, без полной перезагрузки (page.goto).
 
 import { expect, test, type Page } from '@playwright/test'
+import { openNavGroup } from './nav-groups'
 
 import { createSandboxViaProfile } from './sandbox-via-profile'
 
@@ -64,7 +65,7 @@ test.describe('Проверка ключа — заглушка', () => {
 
     // Назад к ключам по ссылке раздела — без перезагрузки страницы.
     // Группа «Окружение» по умолчанию свёрнута — открываем её
-    await page.getByRole('button', { name: 'Окружение' }).click()
+    await openNavGroup(page, 'Окружение')
     await page.getByRole('link', { name: 'Ключи' }).click()
     await page.getByRole('button', { name: 'Проверить' }).click()
     const checkDialog = page.getByRole('dialog', {

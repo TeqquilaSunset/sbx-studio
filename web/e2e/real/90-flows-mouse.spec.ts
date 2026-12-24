@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openNavGroup } from '../nav-groups'
 
 // Мышиный проход ключевых сценариев F-01…F-05 (docs/02, 2.4) на настоящем
 // ядре в демо-режиме (NFR-MAINT-04). Шаги, которые в демо-режиме принципиально
@@ -252,7 +253,7 @@ test('F-04: ключ модели — провайдер передаёт имя
   )
   await page.goto('/')
   // Группа «Окружение» по умолчанию свёрнута — открываем её
-  await page.getByRole('button', { name: t('navEnvironment') }).click()
+  await openNavGroup(page, t('navEnvironment'))
   await page.getByRole('link', { name: t('navProviders') }).click()
   await expect(
     page.getByRole('heading', { name: t('providersTitle'), level: 1 }),

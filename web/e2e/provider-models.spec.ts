@@ -5,6 +5,7 @@
 // а добавление не затирает существующие строки таблицы.
 
 import { expect, test, type Page } from '@playwright/test'
+import { openNavGroup } from './nav-groups'
 
 import { createSandboxViaProfile } from './sandbox-via-profile'
 
@@ -27,7 +28,7 @@ async function openDemoCloudEditor(
   if (viaSidebar) {
     // Переход по ссылке приложения: состояние заглушки живёт в памяти страницы.
     // Группа «Окружение» по умолчанию свёрнута — открываем её
-    await page.getByRole('button', { name: 'Окружение' }).click()
+    await openNavGroup(page, 'Окружение')
     await page.getByRole('link', { name: 'Провайдеры' }).click()
   } else {
     await page.goto('/environment/providers')
