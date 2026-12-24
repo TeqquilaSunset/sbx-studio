@@ -53,7 +53,7 @@ import { useSandboxOperation } from './use-sandboxes-actions'
 
 // Одна и та же сетка колонок у заголовка и строк виртуального списка
 const GRID_TEMPLATE_COLUMNS =
-  'minmax(9.5rem, 1.5fr) 6rem 6rem minmax(8rem, 1fr) 4rem 6rem 7rem 9rem minmax(10rem, 11.5rem)'
+  'minmax(9rem, 1.5fr) 5rem 5.5rem minmax(7.5rem, 1fr) 3.5rem 5.5rem 6.5rem 8.5rem minmax(10rem, 11.5rem)'
 
 // Закреплённая колонка действий: непрозрачный фон перекрывает прокрученные
 // ячейки, при наведении на строку — фон строки; открытое меню поднимает
