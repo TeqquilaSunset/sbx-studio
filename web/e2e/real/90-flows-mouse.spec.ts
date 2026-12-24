@@ -166,6 +166,7 @@ test('F-03: новый образ — мастер, предпроверка, с
   await expect(
     page.getByText(`images/${imageId}.yaml`, { exact: true }),
   ).toBeVisible()
+  await page.getByRole('tab', { name: t('sourceTab') }).click()
   const source = page.locator('div[role="document"]')
   await expect(source).toContainText('F-03 образ')
   await expect(source).toContainText('dotnet')
@@ -173,8 +174,8 @@ test('F-03: новый образ — мастер, предпроверка, с
   await expect(source).toContainText('opencode')
   await expect(source).toContainText('flow3-provider')
 
-  // Шаг 2: вкладка «Проверки» → проверка → рендер → «Проверить перед сборкой»:
-  // перечень ассетов, сценарий проверок и итог загрузки
+  // Шаг 2: вкладка «Проверки» → проверка → рендер → «Собрать» в полосе
+  // действий: перечень ассетов, сценарий проверок и итог загрузки
   await page.getByRole('tab', { name: t('checksTab') }).click()
   await page.getByRole('button', { name: t('validate'), exact: true }).click()
   await expect(page.getByText(t('validateOk'))).toBeVisible({
@@ -184,7 +185,8 @@ test('F-03: новый образ — мастер, предпроверка, с
   await expect(page.getByText(t('renderFiles'))).toBeVisible({
     timeout: 60_000,
   })
-  await page.getByRole('button', { name: t('preflight'), exact: true }).click()
+  const actionBar = page.getByTestId('form-action-bar')
+  await actionBar.getByRole('button', { name: t('build'), exact: true }).click()
   const dialog = page.getByRole('dialog', { name: t('preflightTitle') })
   await expect(dialog).toBeVisible()
   const assetsTable = dialog.getByRole('table', { name: t('assetsTitle') })

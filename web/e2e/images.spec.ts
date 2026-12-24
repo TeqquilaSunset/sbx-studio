@@ -53,13 +53,19 @@ test.describe('Образы', () => {
       page.getByText('images/dotnet10.yaml', { exact: true }),
     ).toBeVisible()
 
+    // Исходник — отдельная вкладка и по умолчанию закрыт
+    await expect(page.locator('div[role="document"]')).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Исходник' }).click()
     const source = page.locator('div[role="document"]')
     await expect(source).toContainText('DOTNET_CLI_TELEMETRY_OPTOUT')
 
-    // Правка не попадает в исходник до сохранения
+    // Правка формы не попадает в исходник до сохранения
+    await page.getByRole('tab', { name: 'Основное' }).click()
     const title = page.getByLabel('Название')
     await title.fill('Переименованный образ')
+    await page.getByRole('tab', { name: 'Исходник' }).click()
     await expect(source).toContainText('.NET 10 SDK + OpenCode')
+    await expect(source).not.toContainText('Переименованный образ')
 
     await page.getByRole('button', { name: 'Сохранить' }).click()
     await expect(source).toContainText('Переименованный образ')

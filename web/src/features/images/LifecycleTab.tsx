@@ -208,7 +208,6 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
         <h3 id={templateTitleId} className="m-0 text-md font-medium">
           {t('lifecycle.templateTitle')}
         </h3>
-        <p className="sbx-muted m-0 text-sm">{t('lifecycle.templateHint')}</p>
         {templates.isPending ? (
           <LoadingState
             label={t('templates.loading', { ns: 'distribution' })}
@@ -319,7 +318,6 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
         <h3 id={tarTitleId} className="m-0 text-md font-medium">
           {t('lifecycle.tarTitle')}
         </h3>
-        <p className="sbx-muted m-0 text-sm">{t('lifecycle.tarHint')}</p>
         {tars.isPending ? (
           <LoadingState label={t('lifecycle.tarLoading')} />
         ) : tars.isError ? (

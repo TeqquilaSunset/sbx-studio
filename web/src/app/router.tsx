@@ -109,13 +109,18 @@ function buildRouteTree() {
     path: '/images',
     validateSearch: (
       search: Record<string, unknown>,
-    ): { image?: string; build?: string } => {
-      const result: { image?: string; build?: string } = {}
+    ): { image?: string; build?: string; tab?: string } => {
+      const result: { image?: string; build?: string; tab?: string } = {}
       if (typeof search.image === 'string' && search.image !== '') {
         result.image = search.image
       }
       if (typeof search.build === 'string' && search.build !== '') {
         result.build = search.build
+      } else if (typeof search.build === 'number') {
+        result.build = String(search.build)
+      }
+      if (typeof search.tab === 'string' && search.tab !== '') {
+        result.tab = search.tab
       }
       return result
     },
