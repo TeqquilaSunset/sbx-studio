@@ -71,7 +71,8 @@ test.describe('Запуски', () => {
       card.getByRole('link', { name: 'http://127.0.0.1:4096' }),
     ).toBeVisible()
 
-    await card.getByRole('button', { name: 'Удалить' }).click()
+    await card.getByRole('button', { name: 'Ещё' }).click()
+    await card.getByRole('menuitem', { name: 'Удалить…' }).click()
     const confirm = page.getByRole('dialog', {
       name: 'Удалить профиль «E2E запуск»?',
     })

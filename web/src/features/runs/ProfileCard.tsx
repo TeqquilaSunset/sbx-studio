@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import { AppWindow, Copy, Download, FileCode, Trash2 } from 'lucide-react'
 
 import { api } from '@/shared/api'
 import type {
@@ -20,6 +21,7 @@ import { profileErrorBody } from './error-body'
 import { validateProfileId } from './model'
 import { ErrorCard } from '@/features/shell/states'
 import { hintText, messageText } from '@/features/shell/message-text'
+import { ActionMenu } from '@/shared/ui/action-menu'
 import { Button, buttonVariants } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Dialog } from '@/shared/ui/dialog'
@@ -373,42 +375,51 @@ export function ProfileCard({ view }: { view: ProfileView }) {
         >
           {t('list.edit')}
         </Button>
-        <Button variant="secondary" size="sm" onClick={openDuplicate}>
-          {t('list.duplicate')}
-        </Button>
-        <Button variant="secondary" size="sm" onClick={openSbxenv}>
-          {t('list.exportSbxenv')}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          loading={exportBusy}
-          onClick={() => {
-            void exportProfile()
-          }}
-        >
-          {t('list.exportProfile')}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            setShortcutError(null)
-            setShortcutOpen(true)
-          }}
-        >
-          {t('list.shortcut')}
-        </Button>
-        <Button
-          variant="destructive"
-          size="sm"
-          onClick={() => {
-            setDeleteError(null)
-            setDeleteOpen(true)
-          }}
-        >
-          {t('list.delete')}
-        </Button>
+        <ActionMenu
+          label={t('list.actionsAria', { title })}
+          items={[
+            {
+              id: 'duplicate',
+              label: t('list.duplicate'),
+              icon: Copy,
+              onSelect: openDuplicate,
+            },
+            {
+              id: 'sbxenv',
+              label: t('list.exportSbxenv'),
+              icon: FileCode,
+              onSelect: openSbxenv,
+            },
+            {
+              id: 'export-profile',
+              label: t('list.exportProfile'),
+              icon: Download,
+              disabled: exportBusy,
+              onSelect: () => {
+                void exportProfile()
+              },
+            },
+            {
+              id: 'shortcut',
+              label: t('list.shortcut'),
+              icon: AppWindow,
+              onSelect: () => {
+                setShortcutError(null)
+                setShortcutOpen(true)
+              },
+            },
+            {
+              id: 'delete',
+              label: t('list.delete'),
+              icon: Trash2,
+              destructive: true,
+              onSelect: () => {
+                setDeleteError(null)
+                setDeleteOpen(true)
+              },
+            },
+          ]}
+        />
       </div>
 
       {shortcutNotice ? (

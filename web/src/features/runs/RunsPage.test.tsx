@@ -60,7 +60,8 @@ describe('RunsPage', () => {
       within(card).queryByRole('link', { name: 'Открыть клиента' }),
     ).not.toBeInTheDocument()
 
-    await user.click(within(card).getByRole('button', { name: 'Удалить' }))
+    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(within(card).getByRole('menuitem', { name: 'Удалить…' }))
     const dialog = await screen.findByRole('dialog', {
       name: 'Удалить профиль «OpenCode»?',
     })
@@ -148,17 +149,22 @@ describe('RunsPage', () => {
     renderRuns()
 
     const card = await screen.findByTestId('profile-card')
+    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
     expect(
-      within(card).getByRole('button', { name: 'Дублировать' }),
+      within(card).getByRole('menuitem', { name: 'Дублировать…' }),
     ).toBeInTheDocument()
     expect(
-      within(card).getByRole('button', { name: 'Экспорт в sbxenv.yaml' }),
+      within(card).getByRole('menuitem', {
+        name: 'Файл окружения sbxenv.yaml',
+      }),
     ).toBeInTheDocument()
     expect(
-      within(card).getByRole('button', { name: 'Экспорт профиля' }),
+      within(card).getByRole('menuitem', { name: 'Файл профиля' }),
     ).toBeInTheDocument()
 
-    await user.click(within(card).getByRole('button', { name: 'Дублировать' }))
+    await user.click(
+      within(card).getByRole('menuitem', { name: 'Дублировать…' }),
+    )
     const duplicateDialog = await screen.findByRole('dialog', {
       name: 'Дублировать профиль «OpenCode»?',
     })
@@ -186,8 +192,11 @@ describe('RunsPage', () => {
       ).not.toBeInTheDocument(),
     )
 
+    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
     await user.click(
-      within(card).getByRole('button', { name: 'Экспорт в sbxenv.yaml' }),
+      within(card).getByRole('menuitem', {
+        name: 'Файл окружения sbxenv.yaml',
+      }),
     )
     const sbxenvDialog = await screen.findByRole('dialog', {
       name: 'Экспорт в sbxenv.yaml',
@@ -218,11 +227,53 @@ describe('RunsPage', () => {
     )
     expect(sbxenv).toHaveBeenCalledWith('demo-opencode')
 
+    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
     await user.click(
-      within(card).getByRole('button', { name: 'Экспорт профиля' }),
+      within(card).getByRole('menuitem', { name: 'Файл профиля' }),
     )
     await waitFor(() =>
       expect(exportProfile).toHaveBeenCalledWith('demo-opencode'),
+    )
+    await waitFor(() =>
+      expect(downloadText).toHaveBeenCalledWith(
+        'demo-opencode.sbxprofile.json',
+        expect.stringContaining('"schema": 1'),
+        'application/json',
+      ),
+    )
+  })
+
+  it('карточка: три кнопки-действия, остальное — в меню «Ещё»', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const exported: ProfileExport = {
+      schema: 1,
+      exportedAt: '2026-12-17T10:00:00.000Z',
+      appVersion: '0.1.0.dev0',
+      library: null,
+      profile: base.profile,
+    }
+    vi.spyOn(api, 'exportProfile').mockResolvedValue(exported)
+    renderRuns()
+
+    const card = await screen.findByTestId('profile-card')
+    const actionButtons = within(card)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+    expect(actionButtons).toEqual(['Запустить', 'Изменить', 'Ещё'])
+    expect(
+      within(card).queryByRole('button', { name: 'Дублировать…' }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(card).queryByRole('button', { name: 'Удалить…' }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(card).queryByRole('menuitem', { name: 'Дублировать…' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(within(card).getByRole('button', { name: 'Ещё' }))
+    await user.click(
+      within(card).getByRole('menuitem', { name: 'Файл профиля' }),
     )
     await waitFor(() =>
       expect(downloadText).toHaveBeenCalledWith(

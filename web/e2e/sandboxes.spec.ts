@@ -61,7 +61,8 @@ test.describe('Песочницы', () => {
     await expect(card).toContainText('работает')
 
     // Удаление профиля: песочница не трогается, профиль исчезает
-    await card.getByRole('button', { name: 'Удалить' }).click()
+    await card.getByRole('button', { name: 'Ещё' }).click()
+    await card.getByRole('menuitem', { name: 'Удалить…' }).click()
     const confirm = page.getByRole('dialog', {
       name: `Удалить профиль «${id}»?`,
     })
