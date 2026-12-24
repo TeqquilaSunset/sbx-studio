@@ -1,5 +1,5 @@
 {
-  "title": "Launches",
+  "title": "Runs",
   "subtitle": "Launch profiles: image, folders, mode, provider, sandbox state and server address.",
   "list": {
     "loading": "Reading launch profiles…",
@@ -94,7 +94,7 @@
     "warningsTitle": "Profile imported with warnings"
   },
   "overview": {
-    "title": "Launches",
+    "title": "Runs",
     "loading": "Reading launch profiles…",
     "error": "Could not read launch profiles",
     "openClient": "Open client",

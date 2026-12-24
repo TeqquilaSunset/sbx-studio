@@ -91,7 +91,7 @@
     }
   },
   "keys": {
-    "title": "Secrets",
+    "title": "Keys",
     "subtitle": "Custom and service secrets in the sbx store. Values are not saved in the app.",
     "demo": "Demo mode: writing secrets, import and OAuth are unavailable — data comes from the sbx recording.",
     "loading": "Reading secrets…",

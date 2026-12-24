@@ -34,7 +34,7 @@ const TEXT = {
     back: 'К списку запусков',
   },
   en: {
-    runs: 'Launches',
+    runs: 'Runs',
     empty: 'No launch profiles yet',
     create: 'Create profile',
     newTitle: 'New launch profile',

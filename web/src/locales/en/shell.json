@@ -13,7 +13,7 @@
     "imageNew": "New image",
     "network": "Network",
     "environment": "Environment",
-    "environmentVariables": "Variables",
+    "environmentVariables": "Environment variables",
     "environmentKeys": "Keys",
     "environmentProviders": "Providers",
     "providerNew": "New provider",

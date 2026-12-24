@@ -40,7 +40,7 @@ const TEXT = {
     imageWarning: /Образ «no-such-image»/,
   },
   en: {
-    runs: 'Launches',
+    runs: 'Runs',
     create: 'Create profile',
     newTitle: 'New launch profile',
     id: 'Identifier',

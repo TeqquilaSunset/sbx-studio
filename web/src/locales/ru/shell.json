@@ -13,7 +13,7 @@
     "imageNew": "Новый образ",
     "network": "Сеть",
     "environment": "Окружение",
-    "environmentVariables": "Переменные",
+    "environmentVariables": "Переменные окружения",
     "environmentKeys": "Ключи",
     "environmentProviders": "Провайдеры",
     "providerNew": "Новый провайдер",

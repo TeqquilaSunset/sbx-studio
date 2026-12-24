@@ -93,7 +93,7 @@ const TEXT = {
     openEditor: 'Open in image editor',
     sandboxLabel: 'Sandbox',
     stoppedEnv: /Sandbox “dotnet10” is stopped/,
-    keys: 'Secrets',
+    keys: 'Keys',
     demoKeys: /Demo mode: writing secrets, import and OAuth are unavailable/,
     addKey: 'Add secret',
     cardTitle: 'Sandbox: dotnet10',
