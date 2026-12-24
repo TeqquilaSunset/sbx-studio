@@ -1,9 +1,10 @@
 // Список песочниц (SC-05, T-2.5.2, T-2.5.9, FR-SBX-01, FR-SBX-11, FR-GEN-07):
 // колонки имени, агента, состояния, образа или шаблона (сопоставление с
-// библиотекой по шаблонам), портов, рабочих папок, ресурсов и дат; фильтры
+// библиотекой по шаблонам), портов, числа рабочих папок, ресурсов, дат
+// создания и использования и закреплённых действий (T-3.12.22); фильтры
 // состояния, агента и поиск по имени. Строка открывает карточку; действия —
 // по классам опасности (SandboxActions). Список песочниц живёт по событиям
-// sandbox.updated; в демо действия скрыты с пояснением.
+// sandbox.updated; в демо действия скрыты с пояснением над таблицей.
 
 import { useMemo, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
@@ -25,6 +26,7 @@ import {
   Skeleton,
 } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
+import { cn } from '@/shared/lib/cn'
 import { formatDateTime, formatNumber, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
@@ -51,7 +53,14 @@ import { useSandboxOperation } from './use-sandboxes-actions'
 
 // Одна и та же сетка колонок у заголовка и строк виртуального списка
 const GRID_TEMPLATE_COLUMNS =
-  'minmax(12rem, 1.2fr) minmax(7rem, 0.8fr) minmax(7rem, 0.7fr) minmax(12rem, 1.2fr) 4.5rem minmax(10rem, 1fr) minmax(9rem, 0.8fr) minmax(10rem, 1fr) minmax(10rem, 1fr) minmax(12rem, 1.2fr)'
+  'minmax(9.5rem, 1.5fr) 6rem 6rem minmax(8rem, 1fr) 4rem 6rem 7rem 9rem minmax(10rem, 11.5rem)'
+
+// Закреплённая колонка действий: непрозрачный фон перекрывает прокрученные
+// ячейки, при наведении на строку — фон строки; открытое меню поднимает
+// ячейку над соседними строками
+const STICKY_ACTIONS = 'sticky right-0 z-10 bg-surface'
+const STICKY_ACTIONS_CELL =
+  'sticky right-0 z-10 bg-surface focus-within:z-30 group-hover:bg-surface-2'
 
 type StateFilter = 'all' | 'running' | 'stopped'
 
@@ -129,43 +138,36 @@ function TemplateCell({ sandbox }: { sandbox: SandboxSummary }) {
   return <span className="sbx-mono text-sm">{match.reference}</span>
 }
 
-function WorkspacesCell({ sandbox }: { sandbox: SandboxSummary }) {
+function FoldersCell({ sandbox }: { sandbox: SandboxSummary }) {
   const { t } = useTranslation('sandboxes')
-  const list = sandbox.workspaces
-  if (list.length === 0) {
+  const folders = sandbox.workspaces
+  if (folders.length === 0) {
     return <span className="text-fg-muted">{t('list.workspacesNone')}</span>
   }
-  const shown = list.slice(0, 2)
-  return (
-    <span className="flex max-w-[18rem] flex-col gap-0.5">
-      {shown.map((path) => (
-        <span key={path} className="sbx-mono truncate text-sm" title={path}>
-          {path}
-        </span>
-      ))}
-      {list.length > shown.length ? (
-        <span className="sbx-muted text-sm">
-          {t('list.share', { count: list.length - shown.length })}
-        </span>
-      ) : null}
-    </span>
-  )
+  return <span>{t('list.foldersCount', { count: folders.length })}</span>
 }
 
 function SandboxCell({
   table,
   className,
+  title,
   children,
 }: {
   table: boolean
   className?: string
+  title?: string
   children: ReactNode
 }) {
   if (table) {
-    return <TableCell className={className}>{children}</TableCell>
+    return (
+      <TableCell className={className} title={title}>
+        {children}
+      </TableCell>
+    )
   }
   return (
     <div
+      title={title}
       className={
         className === undefined
           ? 'min-w-0 px-3 py-1.5'
@@ -177,7 +179,7 @@ function SandboxCell({
   )
 }
 
-// Содержимое десяти ячеек строки в порядке колонок — общее для таблицы и
+// Содержимое девяти ячеек строки в порядке колонок — общее для таблицы и
 // виртуального списка (ячейка — td или div сетки)
 function SandboxCells({
   sandbox,
@@ -194,20 +196,29 @@ function SandboxCells({
     : sandbox.status === 'stopped'
       ? t('list.statusStopped')
       : sandbox.status || '—'
+  const folders = sandbox.workspaces
 
   return (
     <>
-      <SandboxCell table={table}>
-        <Link
-          to="/sandboxes/$name"
-          params={{ name: sandbox.name }}
-          className="font-mono font-medium underline-offset-2 hover:underline"
-        >
-          {sandbox.name}
-        </Link>
-        {sandbox.name === 'sbx-kit-builder' ? (
-          <span className="sbx-muted ml-2 text-sm">{t('list.system')}</span>
-        ) : null}
+      <SandboxCell
+        table={table}
+        className="whitespace-nowrap"
+        title={sandbox.name}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <Link
+            to="/sandboxes/$name"
+            params={{ name: sandbox.name }}
+            className="min-w-0 truncate font-mono font-medium underline-offset-2 hover:underline"
+          >
+            {sandbox.name}
+          </Link>
+          {sandbox.name === 'sbx-kit-builder' ? (
+            <span className="sbx-muted shrink-0 text-sm">
+              {t('list.system')}
+            </span>
+          ) : null}
+        </span>
       </SandboxCell>
       <SandboxCell table={table} className="font-mono">
         {sandbox.agent || '—'}
@@ -223,19 +234,25 @@ function SandboxCells({
       <SandboxCell table={table}>
         <PortsCell name={sandbox.name} />
       </SandboxCell>
-      <SandboxCell table={table}>
-        <WorkspacesCell sandbox={sandbox} />
+      <SandboxCell
+        table={table}
+        className="whitespace-nowrap"
+        title={folders.length > 0 ? folders.join('\n') : undefined}
+      >
+        <FoldersCell sandbox={sandbox} />
       </SandboxCell>
       <SandboxCell table={table} className="whitespace-nowrap">
         {resourcesText(sandbox, locale, t)}
       </SandboxCell>
       <SandboxCell table={table} className="whitespace-nowrap">
-        {dateText(sandbox.createdAt, i18n.language)}
+        <span className="flex flex-col">
+          <span>{dateText(sandbox.createdAt, i18n.language)}</span>
+          <span className="text-fg-muted">
+            {dateText(sandbox.lastUsedAt, i18n.language)}
+          </span>
+        </span>
       </SandboxCell>
-      <SandboxCell table={table} className="whitespace-nowrap">
-        {dateText(sandbox.lastUsedAt, i18n.language)}
-      </SandboxCell>
-      <SandboxCell table={table}>
+      <SandboxCell table={table} className={STICKY_ACTIONS_CELL}>
         <SandboxActions
           name={sandbox.name}
           agent={sandbox.agent}
@@ -247,6 +264,7 @@ function SandboxCells({
             sandbox.workspaces.length,
             sandbox.mounts.length,
           )}
+          inRow
         />
       </SandboxCell>
     </>
@@ -257,7 +275,7 @@ function isRowActionTarget(event: ReactMouseEvent<HTMLElement>): boolean {
   const target = event.target as HTMLElement
   return (
     target.closest(
-      'a,button,input,label,select,[role="dialog"],[role="status"]',
+      'a,button,input,label,select,[role="dialog"],[role="menu"],[role="status"]',
     ) !== null
   )
 }
@@ -272,7 +290,7 @@ function SandboxRow({
   return (
     <TableRow
       data-sandbox-name={sandbox.name}
-      className="cursor-pointer"
+      className="group cursor-pointer"
       onClick={(event) => onOpen(event, sandbox.name)}
     >
       <SandboxCells sandbox={sandbox} table />
@@ -319,6 +337,26 @@ export function SandboxesList() {
       return true
     })
   }, [rows, search, stateFilter, agentFilter])
+
+  const headers: { key: string; label: string; className?: string }[] = [
+    { key: 'name', label: t('list.columnName') },
+    { key: 'agent', label: t('list.columnAgent') },
+    { key: 'state', label: t('list.columnState') },
+    { key: 'image', label: t('list.columnImage') },
+    { key: 'ports', label: t('list.columnPorts') },
+    { key: 'folders', label: t('card.overview.workspaces') },
+    { key: 'resources', label: t('list.columnResources') },
+    {
+      key: 'dates',
+      label: t('list.columnDates'),
+      className: 'whitespace-normal',
+    },
+    {
+      key: 'actions',
+      label: t('list.columnActions'),
+      className: STICKY_ACTIONS,
+    },
+  ]
 
   const { virtualize, virtualizer, scrollRef } = useListVirtualization(
     filtered.length,
@@ -469,6 +507,12 @@ export function SandboxesList() {
         </div>
       ) : null}
 
+      {demo && filtered.length > 0 ? (
+        <p role="status" className="sbx-muted m-0 max-w-[70ch] text-md">
+          {t('demoActions')}
+        </p>
+      ) : null}
+
       {filtered.length === 0 ? (
         <EmptyState
           title={t('list.filterEmpty')}
@@ -494,24 +538,16 @@ export function SandboxesList() {
             className="sticky top-0 z-10 grid items-center border-b border-border bg-surface-2"
             style={{ gridTemplateColumns: GRID_TEMPLATE_COLUMNS }}
           >
-            {[
-              t('list.columnName'),
-              t('list.columnAgent'),
-              t('list.columnState'),
-              t('list.columnImage'),
-              t('list.columnPorts'),
-              t('list.columnWorkspaces'),
-              t('list.columnResources'),
-              t('list.columnCreated'),
-              t('list.columnLastUsed'),
-              t('list.columnActions'),
-            ].map((label) => (
+            {headers.map((header) => (
               <div
-                key={label}
+                key={header.key}
                 role="columnheader"
-                className="px-3 py-1.5 text-left text-caps whitespace-nowrap text-fg-muted"
+                className={cn(
+                  'px-3 py-1.5 text-left text-caps whitespace-nowrap text-fg-muted',
+                  header.className,
+                )}
               >
-                {label}
+                {header.label}
               </div>
             ))}
           </div>
@@ -532,7 +568,7 @@ export function SandboxesList() {
                   data-index={virtualItem.index}
                   data-sandbox-name={sandbox.name}
                   role="row"
-                  className="absolute top-0 left-0 grid w-full cursor-pointer items-center border-b border-border-subtle transition-colors duration-120 last:border-b-0 hover:bg-surface-2"
+                  className="group absolute top-0 left-0 grid w-full cursor-pointer items-center border-b border-border-subtle transition-colors duration-120 last:border-b-0 hover:bg-surface-2 focus-within:z-20"
                   style={{
                     gridTemplateColumns: GRID_TEMPLATE_COLUMNS,
                     transform: `translateY(${virtualItem.start}px)`,
@@ -550,16 +586,15 @@ export function SandboxesList() {
           <Table aria-label={t('title')} data-testid="sandboxes-list">
             <TableHeader>
               <TableRow>
-                <TableHead scope="col">{t('list.columnName')}</TableHead>
-                <TableHead scope="col">{t('list.columnAgent')}</TableHead>
-                <TableHead scope="col">{t('list.columnState')}</TableHead>
-                <TableHead scope="col">{t('list.columnImage')}</TableHead>
-                <TableHead scope="col">{t('list.columnPorts')}</TableHead>
-                <TableHead scope="col">{t('list.columnWorkspaces')}</TableHead>
-                <TableHead scope="col">{t('list.columnResources')}</TableHead>
-                <TableHead scope="col">{t('list.columnCreated')}</TableHead>
-                <TableHead scope="col">{t('list.columnLastUsed')}</TableHead>
-                <TableHead scope="col">{t('list.columnActions')}</TableHead>
+                {headers.map((header) => (
+                  <TableHead
+                    key={header.key}
+                    scope="col"
+                    className={header.className}
+                  >
+                    {header.label}
+                  </TableHead>
+                ))}
               </TableRow>
             </TableHeader>
             <TableBody>
