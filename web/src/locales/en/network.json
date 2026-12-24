@@ -1,6 +1,12 @@
 {
   "title": "Network",
   "subtitle": "Host groups for images and providers: files groups/<name>.yaml. Entries are checked as you type and fully on save.",
+  "tabs": {
+    "label": "Network sections",
+    "groups": "Groups",
+    "access": "Access",
+    "log": "Log"
+  },
   "list": {
     "loading": "Loading groups…",
     "empty": "No network groups yet",
@@ -97,8 +103,7 @@
   "network.rule_not_removed": "Rule {{ruleId}} is still in the list after removal",
   "network.rule_not_found": "Rule {{ruleId}} was not found for sandbox {{sandbox}}",
   "groups": {
-    "title": "Network groups",
-    "subtitle": "Host groups for images and providers: files groups/<name>.yaml. Entries are checked as you type and fully on save."
+    "title": "Network groups"
   },
   "policy": {
     "label": "Global policy",
@@ -147,15 +152,7 @@
     "notifyBody": "{{request}}"
   },
   "rules": {
-    "title": "Sandbox rules",
-    "subtitle": "The rules of one sandbox live in its card, on the “Network” tab: from the kit, added locally and granted by approval.",
-    "loadingSandboxes": "Loading sandboxes…",
     "loading": "Loading sandbox rules…",
-    "noSandboxes": "No sandboxes",
-    "sandboxLabel": "Sandbox",
-    "choose": "Choose a sandbox",
-    "open": "Open the rules",
-    "sandboxesFailed": "The sandbox list is unavailable",
     "demoReadOnly": "Demo mode: rules are read-only — adding and removing is unavailable, recorded rules are shown.",
     "tableLabel": "Network rules of sandbox {{sandbox}}",
     "columnDecision": "Decision",

@@ -86,7 +86,7 @@ export function WhatIfCheck() {
   return (
     <div className="flex flex-col gap-4">
       <fieldset className="flex max-w-2xl flex-col gap-3 rounded-sm border border-border p-3">
-        <legend className="px-1 font-medium text-fg">{t('check.title')}</legend>
+        <legend className="sr-only">{t('check.title')}</legend>
         <Field label={t('check.targetLabel')} hint={t('check.targetHint')}>
           <Input
             mono
