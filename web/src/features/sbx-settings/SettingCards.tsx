@@ -22,7 +22,7 @@ import {
   draftText,
   lockedHint,
   PLAINTEXT_CARDS,
-  valueText,
+  settingValueText,
 } from './setting-view'
 
 export interface SettingCardsProps {
@@ -50,14 +50,14 @@ function CardPrimaryString({
   demo: boolean
   onApply: (value: unknown) => void
 }) {
-  const { t } = useTranslation(['settings', 'common'])
+  const { t, i18n } = useTranslation(['settings', 'common'])
   const [draft, setDraft] = useState(() => draftText(setting))
 
   if (demo || setting.locked) {
     return (
       <div className="flex flex-col gap-1">
         <p className="sbx-mono m-0 break-all text-md">
-          {valueText(setting.value)}
+          {settingValueText(setting, t, i18n.language)}
         </p>
         {setting.locked ? (
           <p className="m-0 text-sm text-fg-muted">{lockedHint(setting, t)}</p>
@@ -98,7 +98,7 @@ function CardPrimaryJson({
   demo: boolean
   onApply: (value: unknown) => void
 }) {
-  const { t } = useTranslation(['settings', 'common'])
+  const { t, i18n } = useTranslation(['settings', 'common'])
   const [expanded, setExpanded] = useState(false)
   const [draft, setDraft] = useState(() => draftText(setting))
 
@@ -118,7 +118,7 @@ function CardPrimaryJson({
     return (
       <div className="flex flex-col gap-1">
         <p className="sbx-mono m-0 break-all text-md">
-          {valueText(setting.value)}
+          {settingValueText(setting, t, i18n.language)}
         </p>
         {setting.locked ? (
           <p className="m-0 text-sm text-fg-muted">{lockedHint(setting, t)}</p>
@@ -203,8 +203,15 @@ export function SettingCards({
         const primaryKey = card.keys?.[0]
         const primary =
           primaryKey === undefined ? undefined : entryByKey(primaryKey)
+        // Ключ — главная настройка другой карточки: строкой не повторяется
+        const otherPrimary = new Set(
+          (table.cards ?? [])
+            .filter((other) => other.id !== card.id)
+            .map((other) => other.keys?.[0]),
+        )
         const secondary = (card.keys ?? [])
           .slice(1)
+          .filter((key) => !otherPrimary.has(key))
           .map((key) => entryByKey(key))
           .filter((item): item is SbxSetting => item !== undefined)
         const plaintext = PLAINTEXT_CARDS.has(card.id)
@@ -259,7 +266,7 @@ export function SettingCards({
                   />
                 ) : (
                   <p className="sbx-mono m-0 break-all text-md">
-                    {valueText(primary.value)}
+                    {settingValueText(primary, t, i18n.language)}
                   </p>
                 )}
                 {plaintext ? (
