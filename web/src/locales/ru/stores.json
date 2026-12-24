@@ -58,7 +58,13 @@
     "loading": "Читаю хранилище…",
     "loadFailed": "Не удалось прочитать хранилище",
     "section": {
-      "main": "Основное"
+      "main": "Основное",
+      "advanced": "Расширенные"
+    },
+    "presetLabel": "Тип",
+    "preset": {
+      "nexus": "Nexus",
+      "other": "Другое"
     },
     "caSection": "Проверка TLS",
     "idLabel": "Идентификатор",
@@ -77,6 +83,13 @@
     "endpointHintOci": "Для реестра — host или host:порт без схемы, например nexus.corp.local:8443.",
     "endpointHintFile": "Для файлового хранилища — адрес http:// или https:// без параметров, например https://nexus.corp.local.",
     "endpointRequired": "Укажите адрес хранилища",
+    "addressPlaceholder": "nexus.corp.local",
+    "addressHint": "Домен или домен с портом — реестр; с путём /repository/<имя> — файловое хранилище Nexus.",
+    "addressInvalid": "Не разобрать адрес: укажите домен, домен с портом или адрес с путём /repository/<имя>.",
+    "addressParsed": {
+      "registry": "Реестр: {{endpoint}}",
+      "file": "Файловое хранилище: {{endpoint}}, репозиторий {{repository}}"
+    },
     "namespaceLabel": "Пространство имён",
     "namespaceHintOci": "Префикс репозитория в реестре (например sbx): сегменты из латинских букв, цифр, точек, дефисов и подчёркиваний через /.",
     "namespaceHintFile": "Путь внутри файлового хранилища: сегменты из латинских букв, цифр, точек, дефисов и подчёркиваний через /.",

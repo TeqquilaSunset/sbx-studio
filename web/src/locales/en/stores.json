@@ -58,7 +58,13 @@
     "loading": "Reading store…",
     "loadFailed": "Could not read store",
     "section": {
-      "main": "General"
+      "main": "General",
+      "advanced": "Advanced"
+    },
+    "presetLabel": "Type",
+    "preset": {
+      "nexus": "Nexus",
+      "other": "Other"
     },
     "caSection": "TLS verification",
     "idLabel": "Identifier",
@@ -77,6 +83,13 @@
     "endpointHintOci": "For a registry — host or host:port without a scheme, for example nexus.corp.local:8443.",
     "endpointHintFile": "For a file store — an http:// or https:// URL without query parameters, for example https://nexus.corp.local.",
     "endpointRequired": "Enter the store endpoint",
+    "addressPlaceholder": "nexus.corp.local",
+    "addressHint": "Domain or domain with port — registry; with the path /repository/<name> — Nexus file store.",
+    "addressInvalid": "Cannot parse the address: use a domain, a domain with port, or an address with the path /repository/<name>.",
+    "addressParsed": {
+      "registry": "Registry: {{endpoint}}",
+      "file": "File store: {{endpoint}}, repository {{repository}}"
+    },
     "namespaceLabel": "Namespace",
     "namespaceHintOci": "Repository prefix in the registry (for example sbx): slash-separated segments of Latin letters, digits, dots, hyphens and underscores.",
     "namespaceHintFile": "Path inside the file store: slash-separated segments of Latin letters, digits, dots, hyphens and underscores.",
