@@ -5,6 +5,13 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
@@ -12,6 +19,7 @@ import '@/app/i18n-namespaces'
 import { api } from '@/shared/api'
 import type { DocumentEnvelope, ImageState } from '@/shared/api/contracts'
 import { resetMockLibrary } from '@/shared/api/mock/world'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
 import { ImageEditor } from './ImageEditor'
 
@@ -47,18 +55,58 @@ function renderEditor(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  render(
-    <QueryClientProvider client={client}>
-      <ImageEditor
-        id="dotnet10"
-        onBack={props.onBack ?? (() => {})}
-        {...props}
-      />
-    </QueryClientProvider>,
-  )
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <ImageEditor
+          id="dotnet10"
+          onBack={props.onBack ?? (() => {})}
+          onOpenBuild={props.onOpenBuild}
+          onRenamed={props.onRenamed}
+        />
+      </QueryClientProvider>
+    ),
+  })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; build?: string; tab?: string } => {
+      const result: { image?: string; build?: string; tab?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (typeof search.build === 'string' && search.build !== '') {
+        result.build = search.build
+      }
+      if (typeof search.tab === 'string' && search.tab !== '') {
+        result.tab = search.tab
+      }
+      return result
+    },
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([imagesRoute]),
+    history: createMemoryHistory({
+      initialEntries: ['/images?image=dotnet10'],
+    }),
+  })
+  render(<RouterProvider router={router} />)
+}
+
+async function openActions(
+  user: ReturnType<typeof userEvent.setup>,
+  itemName: string,
+) {
+  await user.click(screen.getByRole('button', { name: 'Ещё' }))
+  await user.click(screen.getByRole('menuitem', { name: itemName }))
 }
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   resetMockLibrary()
 })
 
@@ -113,13 +161,39 @@ describe('ImageEditor — расхождение с прежней сборко�
 })
 
 describe('ImageEditor — действия с образом (T-3.9.2…4)', () => {
+  it('меню «Ещё» открывает пункты действий с доступным именем по заголовку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([])
+    renderEditor()
+    await screen.findByLabelText('Название')
+
+    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    const menu = screen.getByRole('menu', {
+      name: 'Действия с образом «.NET 10 SDK + OpenCode»',
+    })
+    expect(
+      within(menu).getByRole('menuitem', {
+        name: 'Опубликовать в хранилище…',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Дублировать…' }),
+    ).toBeInTheDocument()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Переименовать…' }),
+    ).toBeInTheDocument()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Удалить…' }),
+    ).toBeInTheDocument()
+  })
+
   it('«Дублировать» открывает диалог с идентификатором и заголовком', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'listImageStates').mockResolvedValue([])
     renderEditor()
     await screen.findByLabelText('Название')
 
-    await user.click(screen.getByRole('button', { name: 'Дублировать' }))
+    await openActions(user, 'Дублировать…')
     const dialog = await screen.findByRole('dialog', {
       name: 'Дублировать образ dotnet10?',
     })
@@ -139,7 +213,7 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
     renderEditor({ onRenamed })
     await screen.findByLabelText('Название')
 
-    await user.click(screen.getByRole('button', { name: 'Переименовать' }))
+    await openActions(user, 'Переименовать…')
     const dialog = await screen.findByRole('dialog', {
       name: 'Переименовать образ dotnet10?',
     })
@@ -163,7 +237,7 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
     renderEditor({ onBack })
     await screen.findByLabelText('Название')
 
-    await user.click(screen.getByRole('button', { name: 'Удалить' }))
+    await openActions(user, 'Удалить…')
     const dialog = await screen.findByRole('dialog', {
       name: 'Удалить образ dotnet10?',
     })

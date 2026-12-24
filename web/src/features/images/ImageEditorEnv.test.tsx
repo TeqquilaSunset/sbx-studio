@@ -5,6 +5,13 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import '@/app/i18n'
@@ -12,6 +19,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { api } from '@/shared/api'
 import { editExternalDocument, resetMockLibrary } from '@/shared/api/mock/world'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
 import { ImageEditor } from './ImageEditor'
 
@@ -20,17 +28,48 @@ async function openEnvTab() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  const view = render(
-    <QueryClientProvider client={client}>
-      <ImageEditor id="dotnet10" onBack={() => {}} />
-    </QueryClientProvider>,
-  )
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <ImageEditor id="dotnet10" onBack={() => {}} />
+      </QueryClientProvider>
+    ),
+  })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; build?: string; tab?: string } => {
+      const result: { image?: string; build?: string; tab?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (typeof search.build === 'string' && search.build !== '') {
+        result.build = search.build
+      }
+      if (typeof search.tab === 'string' && search.tab !== '') {
+        result.tab = search.tab
+      }
+      return result
+    },
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([imagesRoute]),
+    history: createMemoryHistory({
+      initialEntries: ['/images?image=dotnet10'],
+    }),
+  })
+  const view = render(<RouterProvider router={router} />)
   await screen.findByLabelText('Название')
   await user.click(screen.getByRole('tab', { name: 'Переменные' }))
   return { user, client, view }
 }
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   resetMockLibrary()
 })
 

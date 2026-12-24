@@ -7,12 +7,20 @@ import { useMemo, useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
 import { resetMockLibrary, mockReadImage } from '@/shared/api/mock/world'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 import { ImageEditor } from './ImageEditor'
 import { ToolsTab } from './ImageEditorTabs'
 import { emptyImageDocument, type ImageToolEntry } from './model'
@@ -22,6 +30,46 @@ function renderWithClient(ui: React.ReactElement) {
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
+
+function renderEditor() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <ImageEditor id="dotnet10" onBack={() => {}} />
+      </QueryClientProvider>
+    ),
+  })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; build?: string; tab?: string } => {
+      const result: { image?: string; build?: string; tab?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (typeof search.build === 'string' && search.build !== '') {
+        result.build = search.build
+      }
+      if (typeof search.tab === 'string' && search.tab !== '') {
+        result.tab = search.tab
+      }
+      return result
+    },
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([imagesRoute]),
+    history: createMemoryHistory({
+      initialEntries: ['/images?image=dotnet10'],
+    }),
+  })
+  render(<RouterProvider router={router} />)
 }
 
 function harness(initialTools: ImageToolEntry[]) {
@@ -57,6 +105,8 @@ async function waitCatalog() {
 }
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   resetMockLibrary()
 })
 
@@ -207,7 +257,7 @@ describe('ToolsTab — порядок и неизвестный инструме
 describe('ImageEditor — вкладка «Инструменты» сохраняет вид документа', () => {
   it('своя версия dotnet попадает в файл, python и node остаются именами', async () => {
     const user = userEvent.setup()
-    renderWithClient(<ImageEditor id="dotnet10" onBack={() => {}} />)
+    renderEditor()
     await screen.findByLabelText('Название')
 
     await user.click(screen.getByRole('tab', { name: /Инструменты/ }))

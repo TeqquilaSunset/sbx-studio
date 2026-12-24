@@ -21,17 +21,51 @@ import '@/app/i18n-namespaces'
 
 import type { ErrorDetail } from '@/shared/api/contracts'
 import { mockReadImage, resetMockLibrary } from '@/shared/api/mock/world'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 import { ImageEditor } from './ImageEditor'
 import { ImageWizard } from './ImageWizard'
 import { emptyImageDocument, type ImageVolumeDocument } from './model'
 import { volumeIssuesByRow } from './volumes-model'
 import { VolumesBlock, VolumesTab } from './VolumesTab'
 
-function renderWithClient(ui: React.ReactElement) {
+function renderEditor() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <ImageEditor id="dotnet10" onBack={() => {}} />
+      </QueryClientProvider>
+    ),
+  })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; build?: string; tab?: string } => {
+      const result: { image?: string; build?: string; tab?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (typeof search.build === 'string' && search.build !== '') {
+        result.build = search.build
+      }
+      if (typeof search.tab === 'string' && search.tab !== '') {
+        result.tab = search.tab
+      }
+      return result
+    },
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([imagesRoute]),
+    history: createMemoryHistory({
+      initialEntries: ['/images?image=dotnet10'],
+    }),
+  })
+  render(<RouterProvider router={router} />)
 }
 
 function harness(initial: ImageVolumeDocument[] = []) {
@@ -62,6 +96,8 @@ const volumesOf = () =>
   ) as ImageVolumeDocument[]
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   resetMockLibrary()
 })
 
@@ -168,7 +204,7 @@ describe('VolumesTab', () => {
 describe('ImageEditor — вкладка «Тома»', () => {
   it('открывает вкладку, добавляет том и сохраняет его в документ', async () => {
     const user = userEvent.setup()
-    renderWithClient(<ImageEditor id="dotnet10" onBack={() => {}} />)
+    renderEditor()
     await screen.findByLabelText('Название')
 
     await user.click(screen.getByRole('tab', { name: 'Тома' }))

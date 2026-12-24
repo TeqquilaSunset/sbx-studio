@@ -41,7 +41,10 @@ export function ImagesPage() {
 
   if (selectedId !== null) {
     return (
-      <section aria-label={t('title')}>
+      <section
+        aria-label={t('title')}
+        className="flex min-h-full flex-col gap-4"
+      >
         <ImageEditor
           id={selectedId}
           onBack={closeEditor}

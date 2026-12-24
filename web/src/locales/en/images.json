@@ -72,7 +72,8 @@
     "env": "Variables",
     "volumes": "Volumes",
     "checks": "Checks",
-    "templateTar": "Template and tar"
+    "templateTar": "Template and tar",
+    "source": "Source"
   },
   "lifecycle": {
     "templateTitle": "Template",
@@ -112,6 +113,7 @@
   },
   "editor": {
     "back": "Back to list",
+    "actionsAria": "Actions for image \"{{title}}\"",
     "newTitle": "New image",
     "loading": "Loading image…",
     "loadFailed": "Image could not be read",
@@ -249,6 +251,7 @@
     },
     "duplicate": {
       "button": "Duplicate",
+      "menu": "Duplicate…",
       "title": "Duplicate image {{id}}?",
       "description": "A copy of the document and network groups gets a new identifier; the build report and cache are not copied.",
       "titleHint": "Shown in lists; can be changed in the editor.",
@@ -257,6 +260,7 @@
     },
     "rename": {
       "button": "Rename",
+      "menu": "Rename…",
       "title": "Rename image {{id}}?",
       "note": "After renaming, the build directory and report move to the new name, tarballs are renamed, and profile references are updated; the template stays with the old name, so the image must be built again.",
       "confirm": "Rename",
@@ -265,6 +269,7 @@
     },
     "delete": {
       "button": "Delete",
+      "menu": "Delete…",
       "title": "Delete image {{id}}?",
       "description": "Image {{id}} will be deleted from the library. This action cannot be undone.",
       "consequence": "The image file and its description",

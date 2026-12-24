@@ -5,54 +5,142 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
 import { editExternalDocument, resetMockLibrary } from '@/shared/api/mock/world'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 import { ImageEditor } from './ImageEditor'
 
-function renderWithClient(ui: React.ReactElement) {
+function imagesSearch(search: Record<string, unknown>): {
+  image?: string
+  build?: string
+  tab?: string
+} {
+  const result: { image?: string; build?: string; tab?: string } = {}
+  if (typeof search.image === 'string' && search.image !== '') {
+    result.image = search.image
+  }
+  if (typeof search.build === 'string' && search.build !== '') {
+    result.build = search.build
+  }
+  if (typeof search.tab === 'string' && search.tab !== '') {
+    result.tab = search.tab
+  }
+  return result
+}
+
+function renderWithClient(
+  ui: React.ReactElement,
+  initialPath = '/images?image=dotnet10',
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+    ),
+  })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    validateSearch: imagesSearch,
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([imagesRoute]),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+  })
+  render(<RouterProvider router={router} />)
+  return { client, router }
+}
+
+function renderEditor(
+  options: { id?: string; initialPath?: string; onBack?: () => void } = {},
+) {
+  const {
+    id = 'dotnet10',
+    initialPath = `/images?image=${id}`,
+    onBack = () => {},
+  } = options
+  return renderWithClient(<ImageEditor id={id} onBack={onBack} />, initialPath)
 }
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   resetMockLibrary()
 })
 
 describe('ImageEditor — форма и исходник', () => {
-  it('исходник показывает сохранённый документ и обновляется после записи', async () => {
+  it('исходник — отдельная вкладка: показывает сохранённый документ и обновляется после записи', async () => {
     const user = userEvent.setup()
-    renderWithClient(<ImageEditor id="dotnet10" onBack={() => {}} />)
-
+    renderEditor()
     const title = await screen.findByLabelText('Название')
     expect(title).toHaveValue('.NET 10 SDK + OpenCode')
+    // По умолчанию открыто «Основное», исходник закрыт
+    expect(screen.queryByRole('document')).not.toBeInTheDocument()
 
+    await user.click(screen.getByRole('tab', { name: 'Исходник' }))
     const source = await screen.findByRole('document')
     expect(
       within(source).getByText(/DOTNET_CLI_TELEMETRY_OPTOUT/),
     ).toBeInTheDocument()
 
     // Форма и исходник — один документ: правка попадает в исходник после сохранения
-    await user.clear(title)
-    await user.type(title, 'Обновлённый образ')
+    await user.click(screen.getByRole('tab', { name: 'Основное' }))
+    const editableTitle = screen.getByLabelText('Название')
+    await user.clear(editableTitle)
+    await user.type(editableTitle, 'Обновлённый образ')
+    await user.click(screen.getByRole('tab', { name: 'Исходник' }))
     expect(
-      within(source).getByText(/\.NET 10 SDK \+ OpenCode/),
+      within(screen.getByRole('document')).getByText(
+        /\.NET 10 SDK \+ OpenCode/,
+      ),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
     await waitFor(() =>
-      expect(within(source).getByText(/Обновлённый образ/)).toBeInTheDocument(),
+      expect(
+        within(screen.getByRole('document')).getByText(/Обновлённый образ/),
+      ).toBeInTheDocument(),
+    )
+  })
+
+  it('вкладка берётся из адреса и переключение меняет адрес', async () => {
+    const user = userEvent.setup()
+    const { router } = renderEditor({
+      initialPath: '/images?image=dotnet10&tab=network',
+    })
+
+    expect(await screen.findByRole('tab', { name: /Сеть/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(await screen.findByText('Сетевые группы')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /Проверки/ }))
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({
+        image: 'dotnet10',
+        tab: 'checks',
+      }),
     )
   })
 
   it('неверная версия показывает ошибку у поля и блокирует сохранение', async () => {
     const user = userEvent.setup()
-    renderWithClient(<ImageEditor id="dotnet10" onBack={() => {}} />)
+    renderEditor()
     await screen.findByLabelText('Название')
 
     const version = screen.getByLabelText('Версия')
@@ -71,7 +159,7 @@ describe('ImageEditor — форма и исходник', () => {
 describe('ImageEditor — проверки', () => {
   it('список проблем с переходом к строке исходника', async () => {
     const user = userEvent.setup()
-    renderWithClient(<ImageEditor id="legacy" onBack={() => {}} />)
+    renderEditor({ id: 'legacy' })
     await screen.findByLabelText('Название')
 
     await user.click(screen.getByRole('tab', { name: /Проверки/ }))
@@ -90,6 +178,10 @@ describe('ImageEditor — проверки', () => {
     const goToLine = screen.getAllByRole('button', { name: /строка \d+/ })[0]
     expect(goToLine).toBeDefined()
     await user.click(goToLine as HTMLElement)
+    expect(screen.getByRole('tab', { name: 'Исходник' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     const highlighted = document.querySelector('.bg-accent-bg')
     expect(highlighted).not.toBeNull()
     expect(highlighted?.id).toMatch(/^src-line-\d+$/)
@@ -97,7 +189,7 @@ describe('ImageEditor — проверки', () => {
 
   it('предпросмотр рендера: файлы кита из документа', async () => {
     const user = userEvent.setup()
-    renderWithClient(<ImageEditor id="dotnet10" onBack={() => {}} />)
+    renderEditor()
     await screen.findByLabelText('Название')
 
     await user.click(screen.getByRole('tab', { name: /Проверки/ }))
@@ -117,19 +209,8 @@ describe('ImageEditor — проверки', () => {
 
 describe('ImageEditor — внешнее изменение файла (FR-LIB-06)', () => {
   /** Редактор с доступом к кешу: правка файла снаружи и перечитывание */
-  function renderEditor() {
-    const client = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    })
-    render(
-      <QueryClientProvider client={client}>
-        <ImageEditor id="dotnet10" onBack={() => {}} />
-      </QueryClientProvider>,
-    )
-    return client
+  function renderExternal() {
+    return renderEditor()
   }
 
   /** Правит файл мимо формы и сообщает о изменении, как ядро (10.7.5) */
@@ -141,7 +222,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
   }
 
   it('чистая форма тихо подгружает изменённый файл, баннера нет', async () => {
-    const client = renderEditor()
+    const client = renderExternal().client
     expect(await screen.findByLabelText('Название')).toHaveValue(
       '.NET 10 SDK + OpenCode',
     )
@@ -156,7 +237,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
 
   it('при несохранённых правках баннер показывается, правки не тронуты', async () => {
     const user = userEvent.setup()
-    const client = renderEditor()
+    const client = renderExternal().client
     const title = await screen.findByLabelText('Название')
     await user.clear(title)
     await user.type(title, 'Моя правка')
@@ -171,7 +252,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
 
   it('«Показать различия» открывает диалог с удалёнными и добавленными строками', async () => {
     const user = userEvent.setup()
-    const client = renderEditor()
+    const client = renderExternal().client
     await user.clear(await screen.findByLabelText('Название'))
     await user.type(screen.getByLabelText('Название'), 'Моя правка')
     await editOutside(client, 'Внешняя версия')
@@ -194,7 +275,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
 
   it('«Перезагрузить» после подтверждения загружает версию из файла', async () => {
     const user = userEvent.setup()
-    const client = renderEditor()
+    const client = renderExternal().client
     await user.clear(await screen.findByLabelText('Название'))
     await user.type(screen.getByLabelText('Название'), 'Моя правка')
     await editOutside(client, 'Внешняя версия')
@@ -217,7 +298,7 @@ describe('ImageEditor — внешнее изменение файла (FR-LIB-0
 
   it('«Оставить мои правки» закрывает баннер; сохранение даёт 409 library.file_changed', async () => {
     const user = userEvent.setup()
-    const client = renderEditor()
+    const client = renderExternal().client
     await user.clear(await screen.findByLabelText('Название'))
     await user.type(screen.getByLabelText('Название'), 'Моя правка')
     await editOutside(client, 'Внешняя версия')

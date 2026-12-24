@@ -9,6 +9,7 @@ import { ArrowLeft, TriangleAlert } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import { ApiError } from '@/shared/api'
 import type {
@@ -17,6 +18,7 @@ import type {
   Issue,
   SourceFile,
 } from '@/shared/api/contracts'
+import { ActionMenu, type ActionMenuItem } from '@/shared/ui/action-menu'
 import { DiffDialog } from '@/shared/ui/diff-dialog'
 import { Banner, BannerAction } from '@/shared/ui/banner'
 import { ErrorState } from '@/features/shell/states'
@@ -96,7 +98,24 @@ const TABS = [
 // у нового ни шаблона в хранилище sbx, ни тара в папке раздачи нет
 const SAVED_TABS = [...TABS, 'templateTar'] as const
 
-type TabId = (typeof SAVED_TABS)[number]
+// Исходник — отдельная вкладка и у нового образа тоже (T-3.12.18)
+const ALL_TABS = [...SAVED_TABS, 'source'] as const
+
+type TabId = (typeof ALL_TABS)[number]
+
+function isTabId(value: unknown): value is TabId {
+  return (
+    typeof value === 'string' && (ALL_TABS as readonly string[]).includes(value)
+  )
+}
+
+/** Вкладка редактора из адреса (`/images?image=<id>&tab=<id>`) */
+function tabFromSearch(search: Record<string, unknown>, isNew: boolean): TabId {
+  const value = search.tab
+  if (!isTabId(value)) return 'general'
+  if (isNew && value === 'templateTar') return 'general'
+  return value
+}
 
 /** Ошибки сохранения, привязанные к местам формы */
 interface ServerIssues {
@@ -267,6 +286,8 @@ function ImageForm({
 }: ImageFormProps) {
   const { t, i18n } = useTranslation('images')
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const search = useSearch({ strict: false }) as Record<string, unknown>
 
   const [draft, setDraft] = useState<ImageDocument>(initial)
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
@@ -275,7 +296,21 @@ function ImageForm({
   const [baseText, setBaseText] = useState<string | null>(
     initialSource?.content ?? null,
   )
-  const [tab, setTab] = useState<TabId>('general')
+  const tab = tabFromSearch(search, isNew)
+  const setTab = (next: TabId) => {
+    const nextSearch: Record<string, unknown> = {
+      ...search,
+      image: id,
+      tab: next,
+    }
+    // Одноразовый параметр сборки в адресе вкладки не сохраняется
+    delete nextSearch.build
+    void navigate({
+      to: '/images',
+      search: nextSearch as { image?: string; build?: string; tab?: string },
+      replace: true,
+    })
+  }
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [serverIssues, setServerIssues] = useState<ServerIssues | null>(null)
@@ -453,7 +488,32 @@ function ImageForm({
     return code ? issueText(i18n, { code }, ['images', 'network']) : null
   }
 
-  const tabItems = (isNew ? TABS : SAVED_TABS).map((tabId) => ({
+  const actionItems: ActionMenuItem[] = [
+    {
+      id: 'publish',
+      label: t('actions.publishToStore.button'),
+      onSelect: () => setPublishOpen(true),
+    },
+    {
+      id: 'duplicate',
+      label: t('actions.duplicate.menu'),
+      onSelect: () => setActionDialog('duplicate'),
+    },
+    {
+      id: 'rename',
+      label: t('actions.rename.menu'),
+      onSelect: () => setActionDialog('rename'),
+    },
+    {
+      id: 'delete',
+      label: t('actions.delete.menu'),
+      destructive: true,
+      onSelect: () => setActionDialog('delete'),
+    },
+  ]
+
+  const availableTabs: readonly TabId[] = isNew ? [...TABS, 'source'] : ALL_TABS
+  const tabItems = availableTabs.map((tabId) => ({
     id: tabId,
     label: t(`tabs.${tabId}`),
     error:
@@ -464,55 +524,21 @@ function ImageForm({
   return (
     <>
       <form
-        className="flex flex-col gap-4"
+        className="flex min-h-full flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
           if (!clientErrors.hasErrors && !saving) void save()
         }}
       >
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="ghost" size="sm" type="button" onClick={onBack}>
-            <ArrowLeft aria-hidden />
-            {t('editor.back')}
-          </Button>
           <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
             {isNew ? t('editor.newTitle') : draft.title || id}
           </h1>
           {!isNew ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                type="button"
-                onClick={() => setPublishOpen(true)}
-              >
-                {t('actions.publishToStore.button')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                type="button"
-                onClick={() => setActionDialog('duplicate')}
-              >
-                {t('actions.duplicate.button')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                type="button"
-                onClick={() => setActionDialog('rename')}
-              >
-                {t('actions.rename.button')}
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                type="button"
-                onClick={() => setActionDialog('delete')}
-              >
-                {t('actions.delete.button')}
-              </Button>
-            </div>
+            <ActionMenu
+              label={t('editor.actionsAria', { title: draft.title || id })}
+              items={actionItems}
+            />
           ) : null}
           <Button
             type="submit"
@@ -633,86 +659,85 @@ function ImageForm({
         ) : null}
         {!isNew ? <PublicationsBlock imageId={id} /> : null}
 
-        <div className="flex flex-col items-stretch gap-4 2xl:flex-row">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <Tabs
-              items={tabItems}
-              value={tab}
-              onChange={(next) => setTab(next as TabId)}
-              ariaLabel={t('tabs.aria')}
-            >
-              {tab === 'general' ? (
-                <GeneralTab
-                  draft={draft}
-                  patch={patch}
-                  errors={{
-                    title: clientErrors.titleError ?? fieldError('title'),
-                    version: clientErrors.versionError ?? fieldError('version'),
-                    provider: fieldError('provider'),
-                  }}
-                />
-              ) : null}
-              {tab === 'agent' ? (
-                <AgentTab draft={draft} patch={patch} />
-              ) : null}
-              {tab === 'tools' ? (
-                <ToolsTab draft={draft} patch={patch} />
-              ) : null}
-              {tab === 'network' ? (
-                <NetworkTab
-                  draft={draft}
-                  patch={patch}
-                  imageId={isNew ? undefined : id}
-                  serverLines={{
-                    allow: serverIssues?.allow,
-                    deny: serverIssues?.deny,
-                    services: serverIssues?.services,
-                  }}
-                />
-              ) : null}
-              {tab === 'env' ? (
-                // Ключ — загруженная версия: после сохранения или перезагрузки
-                // таблица переменных строится заново из документа
-                <EnvTab
-                  key={envRowsKey}
-                  draft={draft}
-                  patch={patch}
-                  serverEnv={serverIssues?.env}
-                  rows={envRows}
-                  onRowsChange={(rows) =>
-                    setEnvRowsState({ key: envRowsKey, rows })
-                  }
-                />
-              ) : null}
-              {tab === 'volumes' ? (
-                <VolumesTab
-                  draft={draft}
-                  patch={patch}
-                  serverIssues={serverIssues?.volumes}
-                />
-              ) : null}
-              {tab === 'checks' ? (
-                <ChecksTab
-                  imageId={id}
-                  onGoToLine={(line) => setHighlightLine(line)}
-                  onOpenBuild={onOpenBuild}
-                />
-              ) : null}
-              {/* Жизненный цикл образа — только у сохранённого (T-3.11.10) */}
-              {!isNew && tab === 'templateTar' ? (
-                <LifecycleTab imageId={id} />
-              ) : null}
-            </Tabs>
-          </div>
-          <SourcePanel
-            path={sourcePath}
-            highlightLine={highlightLine}
-            title={t('source.title')}
-            editable
-            onSaved={(saved) => void onSourceSaved(saved)}
-            className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3 2xl:w-[46%] 2xl:flex-none"
-          />
-        </div>
+        <Tabs
+          items={tabItems}
+          value={tab}
+          onChange={(next) => {
+            if (isTabId(next)) setTab(next)
+          }}
+          ariaLabel={t('tabs.aria')}
+        >
+          {tab === 'general' ? (
+            <GeneralTab
+              draft={draft}
+              patch={patch}
+              errors={{
+                title: clientErrors.titleError ?? fieldError('title'),
+                version: clientErrors.versionError ?? fieldError('version'),
+                provider: fieldError('provider'),
+              }}
+            />
+          ) : null}
+          {tab === 'agent' ? <AgentTab draft={draft} patch={patch} /> : null}
+          {tab === 'tools' ? <ToolsTab draft={draft} patch={patch} /> : null}
+          {tab === 'network' ? (
+            <NetworkTab
+              draft={draft}
+              patch={patch}
+              imageId={isNew ? undefined : id}
+              serverLines={{
+                allow: serverIssues?.allow,
+                deny: serverIssues?.deny,
+                services: serverIssues?.services,
+              }}
+            />
+          ) : null}
+          {tab === 'env' ? (
+            // Ключ — загруженная версия: после сохранения или перезагрузки
+            // таблица переменных строится заново из документа
+            <EnvTab
+              key={envRowsKey}
+              draft={draft}
+              patch={patch}
+              serverEnv={serverIssues?.env}
+              rows={envRows}
+              onRowsChange={(rows) =>
+                setEnvRowsState({ key: envRowsKey, rows })
+              }
+            />
+          ) : null}
+          {tab === 'volumes' ? (
+            <VolumesTab
+              draft={draft}
+              patch={patch}
+              serverIssues={serverIssues?.volumes}
+            />
+          ) : null}
+          {tab === 'checks' ? (
+            <ChecksTab
+              imageId={id}
+              onGoToLine={(line) => {
+                setHighlightLine(line)
+                setTab('source')
+              }}
+              onOpenBuild={onOpenBuild}
+            />
+          ) : null}
+          {/* Жизненный цикл образа — только у сохранённого (T-3.11.10) */}
+          {!isNew && tab === 'templateTar' ? (
+            <LifecycleTab imageId={id} />
+          ) : null}
+          {tab === 'source' ? (
+            <SourcePanel
+              path={sourcePath}
+              highlightLine={highlightLine}
+              title={t('source.title')}
+              editable
+              onSaved={(saved) => void onSourceSaved(saved)}
+              className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3"
+            />
+          ) : null}
+        </Tabs>
 
         <DiffDialog
           open={diffOpen}
