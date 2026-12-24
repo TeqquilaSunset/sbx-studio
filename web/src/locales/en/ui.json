@@ -33,6 +33,12 @@
   "status": {
     "aria": "Status: {{label}}"
   },
+  "selection": {
+    "barLabel": "Actions for selected rows",
+    "selected": "Selected: {{count}}",
+    "clear": "Clear selection",
+    "selectAll": "Select all"
+  },
   "button": {
     "loading": "Running…"
   },
