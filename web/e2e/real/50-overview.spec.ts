@@ -14,10 +14,8 @@ const TEXT = {
   ru: {
     overview: 'Обзор',
     summarySbx: 'sbx 0.56.0',
-    summaryDaemon: 'демон работает',
     summaryPolicy: 'политика deny-all',
-    healthDetails: 'Все проверки',
-    openDoctor: 'Открыть в «Докторе»',
+    allChecksLink: 'Все проверки — в «Докторе»',
     sandboxesCount: 'Песочницы (2)',
     system: 'системная',
     stopped: 'остановлена',
@@ -31,10 +29,8 @@ const TEXT = {
   en: {
     overview: 'Overview',
     summarySbx: 'sbx 0.56.0',
-    summaryDaemon: 'daemon running',
     summaryPolicy: 'policy deny-all',
-    healthDetails: 'All checks',
-    openDoctor: 'Open in Doctor',
+    allChecksLink: 'All checks — in Doctor',
     sandboxesCount: 'Sandboxes (2)',
     system: 'system',
     stopped: 'stopped',
@@ -62,29 +58,13 @@ test('обзор: окружение и песочницы из записи ls.
   const summary = page.getByTestId('health-summary')
   await expect(summary).toBeVisible()
   await expect(summary).toContainText(t.summarySbx)
-  await expect(summary).toContainText(t.summaryDaemon)
   await expect(summary).toContainText(t.summaryPolicy)
 
-  // Сворачиваемый полный список: восемь строк панели и ссылка в «Доктор»
-  const details = page.getByTestId('health-details')
-  await expect(details.getByText(t.healthDetails)).toBeVisible()
-  await details.locator('summary').click()
-  await expect(
-    page.getByTestId('health-panel-checks').locator('li'),
-  ).toHaveCount(8)
-  for (const id of [
-    'sbx-version',
-    'daemon',
-    'auth',
-    'virtualization',
-    'policy',
-    'telemetry',
-    'disk',
-    'approvals',
-  ]) {
-    await expect(page.locator(`[data-check-id="${id}"]`).last()).toBeVisible()
-  }
-  await expect(details.getByRole('link', { name: t.openDoctor })).toBeVisible()
+  // Все проверки — ссылкой в «Доктор», свёрнутого списка на обзоре нет
+  await expect(page.getByTestId('health-details')).toHaveCount(0)
+  const allChecks = page.getByRole('link', { name: t.allChecksLink })
+  await expect(allChecks).toBeVisible()
+  await expect(allChecks).toHaveAttribute('href', '/diagnostics')
 
   // Таблица песочниц по записи fixtures/sbx/ls.json
   await expect(
