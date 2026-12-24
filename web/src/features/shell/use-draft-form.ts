@@ -142,7 +142,11 @@ export function useDraftForm<T extends object>(
       currentSerialized = baseSerialized
     }
   }
-  const dirty = currentSerialized !== baseSerialized
+  // Правка только в поле-секрете — тоже несохранённое изменение: в черновик
+  // секрет не попадает, но форма не должна считаться чистой
+  const secretsDirty =
+    secrets?.some((key) => model.value[key] !== model.base[key]) === true
+  const dirty = currentSerialized !== baseSerialized || secretsDirty
 
   const set = useCallback((next: Partial<T> | ((prev: T) => T)) => {
     setModelState((previous) => {

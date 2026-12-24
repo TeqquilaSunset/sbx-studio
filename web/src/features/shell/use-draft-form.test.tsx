@@ -362,6 +362,29 @@ describe('useDraftForm', () => {
     }
   })
 
+  it('правка только в поле-секрете — несохранённое изменение', async () => {
+    const view = renderForm<{ name: string; apiKey: string }>({
+      formKey: 'provider',
+      draftKey: 'new',
+      saved: { name: 'Провайдер', apiKey: '' },
+      initial: { name: 'Провайдер', apiKey: '' },
+      secrets: ['apiKey'],
+    })
+    await waitFor(() => expect(view.result.current.loaded).toBe(true))
+    expect(view.result.current.form.dirty).toBe(false)
+
+    act(() => {
+      view.result.current.form.set({ apiKey: 'секрет-456' })
+    })
+    expect(view.result.current.form.dirty).toBe(true)
+
+    act(() => {
+      view.result.current.form.discard()
+    })
+    expect(view.result.current.form.value.apiKey).toBe('')
+    expect(view.result.current.form.dirty).toBe(false)
+  })
+
   it('реестр показывает состояние формы, после размонтирования ключа нет', async () => {
     const client = makeClient()
     const view = renderHook(
