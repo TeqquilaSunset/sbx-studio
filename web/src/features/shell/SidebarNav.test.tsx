@@ -4,6 +4,7 @@
 // группы — кнопка, открывающая рядом список пунктов группы.
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -18,6 +19,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
+import {
+  clearFormState,
+  getFormStates,
+  setFormState,
+} from '@/features/shell/form-state'
 import { activeNavId, navItems, type NavItem } from '@/features/shell/nav'
 import { api } from '@/shared/api'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
@@ -445,5 +451,94 @@ describe('SidebarNav: свёрнутое меню (T-3.11.13)', () => {
         .map((button) => button.getAttribute('aria-expanded'))
         .filter((value) => value !== null),
     ).toEqual(['false', 'false', 'false', 'false', 'false'])
+  })
+})
+
+describe('SidebarNav: несохранённые изменения формы (T-3.12.20)', () => {
+  async function renderSidebar(path: string) {
+    const history = createMemoryHistory({ initialEntries: [path] })
+    const router = createAppRouter(history)
+    render(<RouterProvider router={router} />)
+    const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
+    return { nav }
+  }
+
+  afterEach(() => {
+    act(() => {
+      for (const key of [...getFormStates().keys()]) clearFormState(key)
+    })
+  })
+
+  it('у пункта «Запуски» точка и подпись для диктора, пока форма изменена', async () => {
+    const { nav } = await renderSidebar('/')
+    const findLink = () => within(nav).getByRole('link', { name: /^Запуски/ })
+    expect(findLink().querySelector('.sbx-nav-dirty')).toBeNull()
+    expect(
+      within(findLink()).queryByText('есть несохранённые изменения'),
+    ).toBeNull()
+
+    act(() => {
+      setFormState('profile', { dirty: true, saving: false })
+    })
+    const link = findLink()
+    expect(link.querySelector('.sbx-nav-dirty')).not.toBeNull()
+    expect(
+      within(link).getByText('есть несохранённые изменения'),
+    ).toBeInTheDocument()
+
+    act(() => {
+      setFormState('profile', { dirty: false, saving: false })
+    })
+    expect(findLink().querySelector('.sbx-nav-dirty')).toBeNull()
+    expect(
+      within(findLink()).queryByText('есть несохранённые изменения'),
+    ).toBeNull()
+  })
+
+  it('вложенный пункт «Провайдеры» тоже получает точку', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderSidebar('/')
+    act(() => {
+      setFormState('provider', { dirty: true, saving: false })
+    })
+    await user.click(within(nav).getByRole('button', { name: 'Окружение' }))
+    const link = within(nav).getByRole('link', { name: /^Провайдеры/ })
+    expect(link.querySelector('.sbx-nav-dirty')).not.toBeNull()
+    expect(
+      within(link).getByText('есть несохранённые изменения'),
+    ).toBeInTheDocument()
+  })
+
+  it('в свёрнутом меню подпись пункта содержит признак несохранённых изменений', async () => {
+    act(() => {
+      setFormState('profile', { dirty: true, saving: false })
+    })
+    const { nav } = await renderCollapsed('/')
+    const link = within(nav).getByRole('link', {
+      name: 'Запуски: есть несохранённые изменения',
+    })
+    expect(link).toHaveAttribute(
+      'title',
+      'Запуски: есть несохранённые изменения',
+    )
+    expect(link.querySelector('.sbx-nav-dirty')).not.toBeNull()
+  })
+
+  it('в свёрнутом меню вложенный пункт списка группы тоже подписан', async () => {
+    const user = userEvent.setup()
+    act(() => {
+      setFormState('provider', { dirty: true, saving: false })
+    })
+    const { nav } = await renderCollapsed('/')
+    await user.click(within(nav).getByRole('button', { name: 'Окружение' }))
+    const list = await screen.findByRole('list', { name: 'Окружение' })
+    const link = within(list).getByRole('link', {
+      name: 'Провайдеры: есть несохранённые изменения',
+    })
+    expect(link).toHaveAttribute(
+      'title',
+      'Провайдеры: есть несохранённые изменения',
+    )
+    expect(link.querySelector('.sbx-nav-dirty')).not.toBeNull()
   })
 })

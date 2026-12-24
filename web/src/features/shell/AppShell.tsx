@@ -34,6 +34,7 @@ import { SidebarNav } from './SidebarNav'
 import { TopBar } from './TopBar'
 import { OperationsPanel } from './OperationsPanel'
 import { CommandPalette } from './CommandPalette'
+import { DirtyLeftNotice } from './use-dirty-left-notice'
 import { useShellUi } from './shell-ui-state'
 import { useAppearanceActions } from '@/features/settings/use-appearance'
 import { useCancelOperation } from '@/features/operations/use-operations'
@@ -321,6 +322,7 @@ export function AppShell() {
       </div>
       <OperationsPanel />
       <CommandPalette />
+      <DirtyLeftNotice />
     </div>
   )
 }

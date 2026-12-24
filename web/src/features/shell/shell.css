@@ -77,6 +77,7 @@
 }
 
 .sbx-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -87,6 +88,24 @@
   text-decoration: none;
   white-space: nowrap;
   font-size: 13px;
+}
+
+/* Точка несохранённых изменений у пункта меню (T-3.12.20); в свёрнутом
+   меню — маленькая, в правом верхнем углу строки пункта */
+.sbx-nav-dirty {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--sbx-warning);
+  flex: none;
+}
+
+.sbx-sidebar[data-collapsed='true'] .sbx-nav-dirty {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
 }
 
 .sbx-nav-item:hover {

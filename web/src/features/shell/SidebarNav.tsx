@@ -6,7 +6,8 @@
 // В свёрнутом виде группа с вложенными пунктами — кнопка с тем же значком:
 // открывает рядом список своих пунктов (T-3.11.13). В развёрнутом меню
 // группы сворачиваются кнопкой-названием; состояние запоминается, открытый
-// раздел разворачивает свою группу сам (T-3.12.23).
+// раздел разворачивает свою группу сам (T-3.12.23). Точка у пункта — у его
+// экранной формы есть несохранённые изменения (T-3.12.20).
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react'
 
 import { navItemsForMode, useSimpleInterface } from './interface-mode'
+import { navHasDirtyForms } from './dirty-forms'
+import { useFormStates, type FormState } from './form-state'
 import { activeNavId, navItems, type NavItem } from './nav'
 
 const COLLAPSE_KEY = 'sbx.nav.collapsed'
@@ -71,11 +74,13 @@ function CollapsedGroup({
   item,
   active,
   linkProps,
+  states,
 }: {
   item: NavItem
   /** Открыт пункт этой группы — значок подсвечен */
   active: boolean
   linkProps: (id: string) => ReturnType<typeof navLinkProps>
+  states: ReadonlyMap<string, FormState>
 }) {
   const { t } = useTranslation('shell')
   const listId = useId()
@@ -178,18 +183,28 @@ function CollapsedGroup({
           role="list"
           aria-label={t(item.labelKey)}
         >
-          {item.children?.map((child) => (
-            <li key={child.id}>
-              <Link
-                to={child.path ?? '/'}
-                {...linkProps(child.id)}
-                onClick={close}
-              >
-                <child.icon size={16} aria-hidden="true" />
-                {t(child.labelKey)}
-              </Link>
-            </li>
-          ))}
+          {item.children?.map((child) => {
+            const dirty = navHasDirtyForms(child.id, states)
+            const label = t(child.labelKey)
+            const unsavedLabel = `${label}: ${t('sidebar.unsaved')}`
+            return (
+              <li key={child.id}>
+                <Link
+                  to={child.path ?? '/'}
+                  {...linkProps(child.id)}
+                  aria-label={dirty ? unsavedLabel : undefined}
+                  title={dirty ? unsavedLabel : undefined}
+                  onClick={close}
+                >
+                  <child.icon size={16} aria-hidden="true" />
+                  {label}
+                  {dirty ? (
+                    <span className="sbx-nav-dirty" aria-hidden="true" />
+                  ) : null}
+                </Link>
+              </li>
+            )
+          })}
         </ul>
       ) : null}
     </>
@@ -208,6 +223,7 @@ function navLinkProps(activeId: string | null, id: string) {
 
 export function SidebarNav() {
   const { t } = useTranslation('shell')
+  const states = useFormStates()
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage.getItem(COLLAPSE_KEY) === 'true',
   )
@@ -288,70 +304,118 @@ export function SidebarNav() {
         )}
       </button>
       <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-        {items.map((item) => (
-          <li key={item.id}>
-            {item.path ? (
-              <Link
-                to={item.path}
-                {...linkProps(item.id)}
-                aria-label={collapsed ? t(item.labelKey) : undefined}
-                title={collapsed ? t(item.labelKey) : undefined}
-              >
-                <item.icon size={16} aria-hidden="true" />
-                {collapsed ? null : t(item.labelKey)}
-              </Link>
-            ) : collapsed ? (
-              // Ключ с адресом: смена адреса перемонтирует группу — список
-              // закрывается по-настоящему (иначе на «Назад» он открылся бы сам,
-              // со старыми координатами)
-              <CollapsedGroup
-                key={`${item.id}@${pathname}`}
-                item={item}
-                active={
-                  item.children?.some((child) => child.id === activeId) === true
-                }
-                linkProps={linkProps}
-              />
-            ) : (
-              <div>
-                <button
-                  type="button"
-                  className="sbx-nav-group-toggle"
-                  aria-expanded={!closedGroups.has(item.id)}
-                  onClick={() => toggleGroup(item.id)}
+        {items.map((item) => {
+          const dirty = navHasDirtyForms(item.id, states)
+          const label = t(item.labelKey)
+          const unsavedLabel = `${label}: ${t('sidebar.unsaved')}`
+          return (
+            <li key={item.id}>
+              {item.path ? (
+                <Link
+                  to={item.path}
+                  {...linkProps(item.id)}
+                  aria-label={
+                    collapsed ? (dirty ? unsavedLabel : label) : undefined
+                  }
+                  title={collapsed ? (dirty ? unsavedLabel : label) : undefined}
                 >
                   <item.icon size={16} aria-hidden="true" />
-                  {t(item.labelKey)}
-                  {closedGroups.has(item.id) ? (
-                    <ChevronRight
-                      size={16}
-                      aria-hidden="true"
-                      className="ml-auto"
-                    />
-                  ) : (
-                    <ChevronDown
-                      size={16}
-                      aria-hidden="true"
-                      className="ml-auto"
-                    />
+                  {collapsed ? null : (
+                    <>
+                      {label}
+                      {dirty ? (
+                        <>
+                          <span
+                            className="sbx-nav-dirty"
+                            aria-hidden="true"
+                            title={t('sidebar.unsaved')}
+                          />
+                          <span className="sr-only">
+                            {' '}
+                            {t('sidebar.unsaved')}
+                          </span>
+                        </>
+                      ) : null}
+                    </>
                   )}
-                </button>
-                {closedGroups.has(item.id) ? null : (
-                  <ul className="sbx-nav-children m-0 list-none p-0">
-                    {item.children?.map((child) => (
-                      <li key={child.id}>
-                        <Link to={child.path ?? '/'} {...linkProps(child.id)}>
-                          <child.icon size={16} aria-hidden="true" />
-                          {t(child.labelKey)}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </li>
-        ))}
+                  {collapsed && dirty ? (
+                    <span className="sbx-nav-dirty" aria-hidden="true" />
+                  ) : null}
+                </Link>
+              ) : collapsed ? (
+                // Ключ с адресом: смена адреса перемонтирует группу — список
+                // закрывается по-настоящему (иначе на «Назад» он открылся бы сам,
+                // со старыми координатами)
+                <CollapsedGroup
+                  key={`${item.id}@${pathname}`}
+                  item={item}
+                  active={
+                    item.children?.some((child) => child.id === activeId) ===
+                    true
+                  }
+                  linkProps={linkProps}
+                  states={states}
+                />
+              ) : (
+                <div>
+                  <button
+                    type="button"
+                    className="sbx-nav-group-toggle"
+                    aria-expanded={!closedGroups.has(item.id)}
+                    onClick={() => toggleGroup(item.id)}
+                  >
+                    <item.icon size={16} aria-hidden="true" />
+                    {label}
+                    {closedGroups.has(item.id) ? (
+                      <ChevronRight
+                        size={16}
+                        aria-hidden="true"
+                        className="ml-auto"
+                      />
+                    ) : (
+                      <ChevronDown
+                        size={16}
+                        aria-hidden="true"
+                        className="ml-auto"
+                      />
+                    )}
+                  </button>
+                  {closedGroups.has(item.id) ? null : (
+                    <ul className="sbx-nav-children m-0 list-none p-0">
+                      {item.children?.map((child) => {
+                        const childDirty = navHasDirtyForms(child.id, states)
+                        return (
+                          <li key={child.id}>
+                            <Link
+                              to={child.path ?? '/'}
+                              {...linkProps(child.id)}
+                            >
+                              <child.icon size={16} aria-hidden="true" />
+                              {t(child.labelKey)}
+                              {childDirty ? (
+                                <>
+                                  <span
+                                    className="sbx-nav-dirty"
+                                    aria-hidden="true"
+                                    title={t('sidebar.unsaved')}
+                                  />
+                                  <span className="sr-only">
+                                    {' '}
+                                    {t('sidebar.unsaved')}
+                                  </span>
+                                </>
+                              ) : null}
+                            </Link>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </nav>
   )

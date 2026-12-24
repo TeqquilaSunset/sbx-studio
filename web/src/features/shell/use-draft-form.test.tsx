@@ -26,6 +26,7 @@ import {
   clearFormState,
   getFormStates,
   setFormState,
+  subscribeDirtyLeft,
   useAnyDirtyForm,
   useFormStates,
 } from './form-state'
@@ -140,6 +141,37 @@ describe('form-state', () => {
       clearFormState('image-new')
     })
     expect(result.current.has('image-new')).toBe(false)
+  })
+
+  it('subscribeDirtyLeft сообщает об уходе только несохранённой формы', () => {
+    const left: string[] = []
+    const unsubscribe = subscribeDirtyLeft((formKey) => left.push(formKey))
+    try {
+      setFormState('image-new', { dirty: false, saving: false })
+      clearFormState('image-new')
+      expect(left).toEqual([])
+
+      // Уход чистой формы и повторная очистка события не дают
+      clearFormState('image-new')
+      expect(left).toEqual([])
+
+      setFormState('image-new', { dirty: true, saving: false })
+      clearFormState('image-new')
+      expect(left).toEqual(['image-new'])
+
+      // Сохранение идёт, но правки ещё не сохранены — событие есть
+      setFormState('profile', { dirty: true, saving: true })
+      clearFormState('profile')
+      expect(left).toEqual(['image-new', 'profile'])
+
+      // После отписки события не приходят
+      unsubscribe()
+      setFormState('provider', { dirty: true, saving: false })
+      clearFormState('provider')
+      expect(left).toEqual(['image-new', 'profile'])
+    } finally {
+      unsubscribe()
+    }
   })
 
   it('useAnyDirtyForm — true, пока есть хотя бы одна несохранённая форма', () => {
