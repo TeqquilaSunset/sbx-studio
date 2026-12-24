@@ -1,52 +1,79 @@
-// Мастер создания образа (T-2.2.3, FR-IMG-02, FR-GEN-08): имя, название,
-// версия, агент и его выпуск, инструменты из каталога по порядку, сетевые
-// группы библиотеки, необязательный провайдер и сервер. Создание пишет файл
-// через PUT /images/{id} документом формы; ошибки проверки ядра остаются у
-// полей, мастер не закрывается. После создания открывается редактор.
+// Мастер создания образа (T-2.2.3, FR-IMG-02, FR-GEN-08; T-3.12.18/19/20/21):
+// свой маршрут /images/new, значения полей — одним объектом-черновиком,
+// в открытом виде только обязательное («Общее» и «Агент»), остальное — в
+// свёрнутом «Дополнительно». Ошибки полей показываются после ввода или
+// попытки создать; действия — в закреплённой полосе внизу. Создание пишет
+// файл через PUT /images/{id} и открывает редактор; «Создать и собрать» —
+// редактор с предпроверкой сборки (build=1).
 
-import { ArrowLeft } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 
 import { ApiError } from '@/shared/api'
 import type { ErrorBody, ErrorDetail } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { issueText } from '@/features/network/issue-text'
 import { listNetworkGroups } from '@/features/network/api'
-import { Checkbox } from '@/shared/ui/checkbox'
+import { useDraftForm } from '@/features/shell/use-draft-form'
+import { useTouchedFields } from '@/shared/lib/use-touched-fields'
 import { Button } from '@/shared/ui/button'
-import { Field } from '@/shared/ui/field'
+import { Checkbox } from '@/shared/ui/checkbox'
+import { Field, useFieldAria } from '@/shared/ui/field'
+import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Input } from '@/shared/ui/input'
 import { Select } from '@/shared/ui/select'
 import { Switch } from '@/shared/ui/switch'
 
 import { listImages, saveImage } from './api'
 import {
+  defaultWizardState,
   isValidImageId,
   isValidImageVersion,
   normalizeImageDocumentForSave,
   wizardImageDocument,
   type AgentKind,
-  type ImageToolEntry,
-  type ImageVolumeDocument,
+  type ImageWizardState,
 } from './model'
 import { ToolsEditor } from './ToolsEditor'
 import { useCatalog } from './useCatalog'
 import { isVolumeIssueKey } from './volumes-model'
 import { VolumesBlock } from './VolumesTab'
 
-export interface ImageWizardProps {
-  onClose: () => void
-  /** Образ создан: открыть редактор файла */
-  onCreated: (id: string) => void
-}
-
 interface ServerIssues {
   fields: Map<string, ErrorDetail>
   volumes: ErrorDetail[]
   rest: ErrorBody | null
 }
+
+type WizardFieldKey =
+  | 'id'
+  | 'title'
+  | 'version'
+  | 'agentKind'
+  | 'agentRelease'
+  | 'tools'
+  | 'groups'
+  | 'volumes'
+  | 'provider'
+  | 'autostart'
+  | 'port'
+
+interface WizardErrorEntry {
+  key: WizardFieldKey
+  /** Ошибка в разделе «Дополнительно» — его нужно раскрыть перед переходом */
+  inExtra: boolean
+}
+
+const EXTRA_FIELDS = new Set<WizardFieldKey>([
+  'tools',
+  'groups',
+  'volumes',
+  'provider',
+  'autostart',
+  'port',
+])
 
 const FIELD_KEYS = new Set([
   'title',
@@ -91,34 +118,79 @@ function mapServerDetails(body: ErrorBody): ServerIssues {
   }
 }
 
-export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
+/** Ошибки сохранения есть в разделе «Дополнительно» — его нужно раскрыть */
+function issuesInExtra(issues: ServerIssues): boolean {
+  return (
+    issues.fields.has('tools') ||
+    issues.fields.has('groups') ||
+    issues.fields.has('provider') ||
+    issues.fields.has('server.autostart') ||
+    issues.fields.has('server.port') ||
+    issues.volumes.length > 0
+  )
+}
+
+/** В «Дополнительно» уже что-то заполнено (черновик) — раздел раскрывается сам */
+function hasExtraValues(state: ImageWizardState): boolean {
+  return (
+    state.tools.length > 0 ||
+    state.groups.length > 0 ||
+    state.volumes.length > 0 ||
+    state.provider.trim() !== '' ||
+    state.autostart !== true ||
+    state.port !== 4096
+  )
+}
+
+/** Запоминает DOM-id поля из Field — для перехода к первому ошибочному полю */
+function FocusFieldId({
+  fieldKey,
+  fieldIds,
+}: {
+  fieldKey: WizardFieldKey
+  fieldIds: { current: Map<WizardFieldKey, string> }
+}) {
+  const field = useFieldAria()
+  useEffect(() => {
+    if (field) fieldIds.current.set(fieldKey, field.inputId)
+  }, [field, fieldKey, fieldIds])
+  return null
+}
+
+export function ImageWizard() {
   const { t, i18n } = useTranslation('images')
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const catalog = useCatalog()
+  const fields = useTouchedFields()
   const groupsQuery = useQuery({
     queryKey: ['library', 'network', 'ids'],
     queryFn: listNetworkGroups,
     staleTime: 5_000,
   })
 
-  const [id, setId] = useState('')
-  const [title, setTitle] = useState('')
-  const [version, setVersion] = useState('1.0.0')
-  const [agentKind, setAgentKind] = useState<AgentKind>('opencode')
-  const [agentRelease, setAgentRelease] = useState<string | null>(null)
-  const [tools, setTools] = useState<ImageToolEntry[]>([])
-  const [groups, setGroups] = useState<string[]>([])
-  const [volumes, setVolumes] = useState<ImageVolumeDocument[]>([])
-  const [provider, setProvider] = useState('')
-  const [autostart, setAutostart] = useState(true)
-  const [port, setPort] = useState(4096)
+  const {
+    value: state,
+    set: setState,
+    discard,
+  } = useDraftForm<ImageWizardState>({
+    formKey: 'image-new',
+    draftKey: 'new',
+    saved: null,
+    initial: defaultWizardState(),
+  })
   const [saving, setSaving] = useState(false)
   const [idExists, setIdExists] = useState(false)
   const [serverIssues, setServerIssues] = useState<ServerIssues | null>(null)
   const [saveError, setSaveError] = useState<ErrorBody | null>(null)
+  const [extraOpen, setExtraOpen] = useState(false)
+  const [autoOpenedExtra, setAutoOpenedExtra] = useState(false)
+  const [focusTick, setFocusTick] = useState(0)
+  const pendingFocus = useRef<WizardFieldKey | null>(null)
+  const fieldIds = useRef(new Map<WizardFieldKey, string>())
 
   const agents = catalog.data?.agents ?? []
-  const selectedAgent = agents.find((agent) => agent.id === agentKind)
+  const selectedAgent = agents.find((agent) => agent.id === state.agentKind)
 
   const clearSavingErrors = () => {
     setServerIssues(null)
@@ -130,11 +202,11 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
     selectedAgent?.releases.find((release) => release.default) ??
     selectedAgent?.releases[0]
   const effectiveRelease =
-    agentKind === 'opencode'
-      ? (agentRelease ?? defaultRelease?.version ?? null)
+    state.agentKind === 'opencode'
+      ? (state.agentRelease ?? defaultRelease?.version ?? null)
       : null
 
-  const trimmedId = id.trim()
+  const trimmedId = state.id.trim()
   const clientErrors = useMemo(() => {
     const idError =
       trimmedId === ''
@@ -144,15 +216,17 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
           : idExists
             ? t('wizard.idExists', { id: trimmedId })
             : null
-    const titleError = title.trim() === '' ? t('wizard.titleRequired') : null
-    const versionError = isValidImageVersion(version.trim())
+    const titleError =
+      state.title.trim() === '' ? t('wizard.titleRequired') : null
+    const versionError = isValidImageVersion(state.version.trim())
       ? null
       : t('wizard.versionInvalid')
     const agentError =
       catalog.isSuccess && selectedAgent === undefined
         ? t('wizard.agentRequired')
         : null
-    const portValid = Number.isInteger(port) && port >= 1 && port <= 65535
+    const portValid =
+      Number.isInteger(state.port) && state.port >= 1 && state.port <= 65535
     const portError = portValid ? null : t('wizard.portInvalid')
     const hasErrors =
       idError !== null ||
@@ -170,9 +244,9 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
     }
   }, [
     trimmedId,
-    title,
-    version,
-    port,
+    state.title,
+    state.version,
+    state.port,
     catalog.isSuccess,
     selectedAgent,
     idExists,
@@ -184,25 +258,142 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
     return detail ? issueText(i18n, detail, ['images', 'network']) : null
   }
 
+  const serverMessages = {
+    id: fieldError('id'),
+    title: fieldError('title'),
+    version: fieldError('version'),
+    agentKind: fieldError('agent.kind'),
+    agentRelease: fieldError('agent.release'),
+    tools: fieldError('tools'),
+    groups: fieldError('groups'),
+    provider: fieldError('provider'),
+    autostart: fieldError('server.autostart'),
+    port: fieldError('server.port'),
+  }
+
+  const errors: WizardErrorEntry[] = []
+  if (clientErrors.idError !== null || serverMessages.id !== null) {
+    errors.push({ key: 'id', inExtra: false })
+  }
+  if (clientErrors.titleError !== null || serverMessages.title !== null) {
+    errors.push({ key: 'title', inExtra: false })
+  }
+  if (clientErrors.versionError !== null || serverMessages.version !== null) {
+    errors.push({ key: 'version', inExtra: false })
+  }
+  if (clientErrors.agentError !== null || serverMessages.agentKind !== null) {
+    errors.push({ key: 'agentKind', inExtra: false })
+  }
+  if (serverMessages.agentRelease !== null) {
+    errors.push({ key: 'agentRelease', inExtra: false })
+  }
+  if (serverMessages.tools !== null) {
+    errors.push({ key: 'tools', inExtra: true })
+  }
+  if (serverMessages.groups !== null) {
+    errors.push({ key: 'groups', inExtra: true })
+  }
+  const volumeIssueCount = serverIssues?.volumes.length ?? 0
+  for (let index = 0; index < volumeIssueCount; index += 1) {
+    errors.push({ key: 'volumes', inExtra: true })
+  }
+  if (serverMessages.provider !== null) {
+    errors.push({ key: 'provider', inExtra: true })
+  }
+  if (serverMessages.autostart !== null) {
+    errors.push({ key: 'autostart', inExtra: true })
+  }
+  if (clientErrors.portError !== null || serverMessages.port !== null) {
+    errors.push({ key: 'port', inExtra: true })
+  }
+
+  // Ошибка поля видна после ввода в поле или попытки создать; серверные
+  // ошибки показываются сразу, как пришли с сохранения
+  const visibleError = (
+    key: WizardFieldKey,
+    client: string | null,
+    server: string | null,
+  ): string | null =>
+    client !== null && fields.showError(key) ? client : server
+
+  const idError = visibleError('id', clientErrors.idError, serverMessages.id)
+  const titleError = visibleError(
+    'title',
+    clientErrors.titleError,
+    serverMessages.title,
+  )
+  const versionError = visibleError(
+    'version',
+    clientErrors.versionError,
+    serverMessages.version,
+  )
+  const agentError = visibleError(
+    'agentKind',
+    clientErrors.agentError,
+    serverMessages.agentKind,
+  )
+  const releaseError = serverMessages.agentRelease
+  const toolsError = serverMessages.tools
+  const groupsError = serverMessages.groups
+  const providerError = serverMessages.provider
+  const autostartError = serverMessages.autostart
+  const portError = visibleError(
+    'port',
+    clientErrors.portError,
+    serverMessages.port,
+  )
+
+  const extraDraft = hasExtraValues(state)
+  if (extraDraft && !autoOpenedExtra) {
+    setAutoOpenedExtra(true)
+    setExtraOpen(true)
+  }
+
+  const focusField = useCallback((key: WizardFieldKey) => {
+    if (key === 'tools' || key === 'groups' || key === 'volumes') {
+      document.getElementById(`wizard-${key}`)?.focus()
+      return
+    }
+    if (key === 'autostart') {
+      const wrapper = document.getElementById('wizard-autostart')
+      const control = wrapper?.querySelector<HTMLElement>('button')
+      ;(control ?? wrapper)?.focus()
+      return
+    }
+    const inputId = fieldIds.current.get(key)
+    if (inputId !== undefined) document.getElementById(inputId)?.focus()
+  }, [])
+
+  useEffect(() => {
+    const key = pendingFocus.current
+    if (key === null) return
+    if (EXTRA_FIELDS.has(key) && !extraOpen) return
+    pendingFocus.current = null
+    focusField(key)
+  }, [focusTick, extraOpen, focusField])
+
   const selectAgent = (nextId: string) => {
     const nextAgent = agents.find((agent) => agent.id === nextId)
     const kind: AgentKind = nextId === 'shell' ? 'shell' : 'opencode'
-    setAgentKind(kind)
-    setAgentRelease(
-      kind === 'opencode'
-        ? (nextAgent?.releases.find((release) => release.default)?.version ??
+    setState({
+      agentKind: kind,
+      agentRelease:
+        kind === 'opencode'
+          ? (nextAgent?.releases.find((release) => release.default)?.version ??
             nextAgent?.releases[0]?.version ??
             null)
-        : null,
-    )
-    if (nextAgent?.serverPort != null) setPort(nextAgent.serverPort)
+          : null,
+      ...(nextAgent?.serverPort != null ? { port: nextAgent.serverPort } : {}),
+    })
   }
 
-  const submit = async () => {
+  const createImage = async (build: boolean) => {
+    fields.markSubmitted()
     if (clientErrors.hasErrors || saving || !catalog.isSuccess) return
     setSaving(true)
     setServerIssues(null)
     setSaveError(null)
+    setIdExists(false)
     try {
       // Имя занято проверяется по списку; ядро отклонит конфликт при записи
       const summaries = await queryClient.ensureQueryData({
@@ -217,26 +408,33 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
       const document = normalizeImageDocumentForSave(
         wizardImageDocument({
           id: trimmedId,
-          title,
-          version,
-          agentKind,
+          title: state.title,
+          version: state.version,
+          agentKind: state.agentKind,
           agentRelease: effectiveRelease,
-          tools,
-          groups,
-          provider,
-          autostart,
-          port,
-          volumes,
+          tools: state.tools,
+          groups: state.groups,
+          provider: state.provider,
+          autostart: state.autostart,
+          port: state.port,
+          volumes: state.volumes,
         }),
       )
       await saveImage(trimmedId, document)
       await queryClient.invalidateQueries({ queryKey: ['library'] })
       queryClient.removeQueries({ queryKey: ['library', 'images', 'list'] })
-      onCreated(trimmedId)
+      // Черновик новой записи после создания больше не нужен
+      discard()
+      void navigate({
+        to: '/images',
+        search: build ? { image: trimmedId, build: '1' } : { image: trimmedId },
+      })
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.body.code === 'library.validation_failed') {
-          setServerIssues(mapServerDetails(error.body))
+          const mapped = mapServerDetails(error.body)
+          setServerIssues(mapped)
+          if (issuesInExtra(mapped)) setExtraOpen(true)
         } else if (error.body.code === 'image.name_invalid') {
           setServerIssues({
             fields: new Map([
@@ -262,43 +460,28 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
     }
   }
 
+  const handleErrorClick = () => {
+    const first = errors[0]
+    if (first === undefined) return
+    pendingFocus.current = first.key
+    if (first.inExtra) setExtraOpen(true)
+    setFocusTick((tick) => tick + 1)
+  }
+
   const groupList = groupsQuery.data ?? []
-  const idError = clientErrors.idError ?? fieldError('id')
-  const titleError = clientErrors.titleError ?? fieldError('title')
-  const versionError = clientErrors.versionError ?? fieldError('version')
-  const agentError = clientErrors.agentError ?? fieldError('agent.kind')
-  const releaseError = fieldError('agent.release')
-  const toolsError = fieldError('tools')
-  const groupsError = fieldError('groups')
-  const providerError = fieldError('provider')
-  const portError = clientErrors.portError ?? fieldError('server.port')
-  const autostartError = fieldError('server.autostart')
 
   return (
     <form
-      className="flex flex-col gap-6"
+      id="image-wizard"
+      className="flex min-h-full flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault()
-        void submit()
+        void createImage(false)
       }}
     >
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="sm" type="button" onClick={onClose}>
-          <ArrowLeft aria-hidden />
-          {t('wizard.back')}
-        </Button>
-        <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
-          {t('wizard.title')}
-        </h1>
-        <Button
-          type="submit"
-          variant="primary"
-          loading={saving}
-          disabled={clientErrors.hasErrors || !catalog.isSuccess}
-        >
-          {t('wizard.create')}
-        </Button>
-      </div>
+      <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
+        {t('wizard.title')}
+      </h1>
 
       {saveError ? (
         <ApiErrorCard
@@ -314,11 +497,6 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
           namespaces={['images', 'network']}
         />
       ) : null}
-      {clientErrors.hasErrors ? (
-        <p role="status" className="m-0 text-md text-warning">
-          {t('wizard.fixBeforeCreate')}
-        </p>
-      ) : null}
 
       <div className="flex max-w-[680px] flex-col gap-6">
         <section className="flex flex-col gap-3">
@@ -328,16 +506,19 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
           <Field
             label={t('wizard.idLabel')}
             hint={t('wizard.idHint')}
+            required
             error={idError ?? undefined}
           >
+            <FocusFieldId fieldKey="id" fieldIds={fieldIds} />
             <Input
               mono
-              value={id}
+              value={state.id}
               placeholder="python-tools"
               spellCheck={false}
               aria-invalid={idError ? true : undefined}
               onChange={(event) => {
-                setId(event.target.value)
+                setState({ id: event.target.value })
+                fields.touch('id')
                 clearSavingErrors()
               }}
             />
@@ -345,14 +526,17 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
           <Field
             label={t('wizard.titleLabel')}
             hint={t('wizard.titleHint')}
+            required
             error={titleError ?? undefined}
           >
+            <FocusFieldId fieldKey="title" fieldIds={fieldIds} />
             <Input
-              value={title}
+              value={state.title}
               maxLength={120}
               aria-invalid={titleError ? true : undefined}
               onChange={(event) => {
-                setTitle(event.target.value)
+                setState({ title: event.target.value })
+                fields.touch('title')
                 clearSavingErrors()
               }}
             />
@@ -360,15 +544,18 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
           <Field
             label={t('wizard.versionLabel')}
             hint={t('wizard.versionHint')}
+            required
             error={versionError ?? undefined}
           >
+            <FocusFieldId fieldKey="version" fieldIds={fieldIds} />
             <Input
               mono
-              value={version}
+              value={state.version}
               placeholder="1.0.0"
               aria-invalid={versionError ? true : undefined}
               onChange={(event) => {
-                setVersion(event.target.value)
+                setState({ version: event.target.value })
+                fields.touch('version')
                 clearSavingErrors()
               }}
             />
@@ -394,14 +581,17 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
                 ? `${selectedAgent.summary} ${t('wizard.agentHint')}`
                 : t('wizard.agentHint')
             }
+            required
             error={agentError ?? undefined}
           >
+            <FocusFieldId fieldKey="agentKind" fieldIds={fieldIds} />
             <Select
-              value={agentKind}
+              value={state.agentKind}
               disabled={catalog.isPending || catalog.isError}
               aria-invalid={agentError ? true : undefined}
               onChange={(event) => {
                 selectAgent(event.target.value)
+                fields.touch('agentKind')
                 clearSavingErrors()
               }}
             >
@@ -412,18 +602,21 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
               ))}
             </Select>
           </Field>
-          {agentKind === 'opencode' ? (
+          {state.agentKind === 'opencode' ? (
             selectedAgent && selectedAgent.releases.length > 0 ? (
               <Field
                 label={t('wizard.agentReleaseLabel')}
                 hint={t('wizard.agentReleaseHint')}
+                optional
                 error={releaseError ?? undefined}
               >
+                <FocusFieldId fieldKey="agentRelease" fieldIds={fieldIds} />
                 <Select
                   value={effectiveRelease ?? ''}
                   aria-invalid={releaseError ? true : undefined}
                   onChange={(event) => {
-                    setAgentRelease(event.target.value || null)
+                    setState({ agentRelease: event.target.value || null })
+                    fields.touch('agentRelease')
                     clearSavingErrors()
                   }}
                 >
@@ -446,160 +639,235 @@ export function ImageWizard({ onClose, onCreated }: ImageWizardProps) {
           ) : null}
         </section>
 
-        <section className="flex flex-col gap-3">
-          <ToolsEditor
-            heading={t('wizard.toolsTitle')}
-            tools={tools}
-            onChange={(next) => {
-              setTools(next)
-              clearSavingErrors()
+        <details
+          data-testid="wizard-extra"
+          open={extraOpen}
+          className="flex flex-col gap-3"
+        >
+          <summary
+            className="cursor-pointer select-none text-lg font-medium"
+            onClick={(event) => {
+              event.preventDefault()
+              setExtraOpen((current) => !current)
             }}
-          />
-          <p className="sbx-muted m-0 text-md">{t('wizard.toolsHint')}</p>
-          {toolsError ? (
-            <p role="alert" className="m-0 text-sm text-danger">
-              {toolsError}
-            </p>
-          ) : null}
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">
-            {t('wizard.networkTitle')}
-          </h2>
-          <fieldset className="flex flex-col gap-1">
-            <legend className="font-medium text-fg">
-              {t('wizard.groupsLabel')}
-            </legend>
-            <p className="m-0 text-sm tracking-[0.01em] text-fg-muted">
-              {t('wizard.groupsHint')}
-            </p>
-            {groupsQuery.isPending ? (
-              <p className="sbx-muted m-0 text-md">
-                {t('wizard.groupsLoading')}
-              </p>
-            ) : null}
-            {groupsQuery.isError ? (
-              <p className="m-0 text-md text-danger">
-                {t('wizard.groupsLoadFailed')}
-              </p>
-            ) : null}
-            {groupsQuery.isSuccess && groupList.length === 0 ? (
-              <p className="sbx-muted m-0 text-md">{t('wizard.groupsEmpty')}</p>
-            ) : null}
-            {groupsQuery.isSuccess
-              ? groupList.map((summary) => (
-                  <Checkbox
-                    key={summary.id}
-                    label={
-                      <span>
-                        {summary.title}
-                        <span className="sbx-mono sbx-muted ml-2 text-base">
-                          {summary.id}
-                        </span>
-                      </span>
-                    }
-                    inputProps={{
-                      checked: groups.includes(summary.id),
-                      onChange: (event) => {
-                        setGroups((current) =>
-                          event.target.checked
-                            ? [...current, summary.id]
-                            : current.filter((id) => id !== summary.id),
-                        )
-                        clearSavingErrors()
-                      },
-                    }}
-                  />
-                ))
-              : null}
-            {groupsError ? (
-              <p role="alert" className="m-0 text-sm text-danger">
-                {groupsError}
-              </p>
-            ) : null}
-          </fieldset>
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <VolumesBlock
-            volumes={volumes}
-            onChange={(next) => {
-              setVolumes(next)
-              clearSavingErrors()
-            }}
-            serverIssues={serverIssues?.volumes}
-            heading={t('wizard.volumesTitle')}
-            hint={t('wizard.volumesHint')}
-          />
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">
-            {t('wizard.providerTitle')}
-          </h2>
-          <Field
-            label={t('wizard.providerLabel')}
-            hint={t('wizard.providerHint')}
-            error={providerError ?? undefined}
           >
-            <Input
-              mono
-              value={provider}
-              placeholder="opencode"
-              aria-invalid={providerError ? true : undefined}
-              onChange={(event) => {
-                setProvider(event.target.value)
-                clearSavingErrors()
-              }}
-            />
-          </Field>
-        </section>
+            {t('wizard.extraTitle')}
+          </summary>
+          <div className="mt-3 flex flex-col gap-6">
+            <section
+              id="wizard-tools"
+              tabIndex={-1}
+              className="flex flex-col gap-3 outline-none"
+            >
+              <ToolsEditor
+                heading={t('wizard.toolsTitle')}
+                tools={state.tools}
+                onChange={(next) => {
+                  setState({ tools: next })
+                  fields.touch('tools')
+                  clearSavingErrors()
+                }}
+              />
+              <p className="sbx-muted m-0 text-md">{t('wizard.toolsHint')}</p>
+              {toolsError ? (
+                <p role="alert" className="m-0 text-sm text-danger">
+                  {toolsError}
+                </p>
+              ) : null}
+            </section>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg font-medium">{t('wizard.serverTitle')}</h2>
-          <div className="flex flex-col gap-1">
-            <Switch
-              label={t('wizard.serverAutostartLabel')}
-              checked={autostart}
-              onCheckedChange={(checked) => {
-                setAutostart(checked)
-                clearSavingErrors()
-              }}
-            />
-            <p className="m-0 text-sm tracking-[0.01em] text-fg-muted">
-              {t('wizard.serverAutostartHint')}
-            </p>
-            {autostartError ? (
-              <p role="alert" className="m-0 text-sm text-danger">
-                {autostartError}
-              </p>
-            ) : null}
+            <section
+              id="wizard-groups"
+              tabIndex={-1}
+              className="flex flex-col gap-3 outline-none"
+            >
+              <h2 className="m-0 text-lg font-medium">
+                {t('wizard.networkTitle')}
+              </h2>
+              <fieldset className="flex flex-col gap-1">
+                <legend className="font-medium text-fg">
+                  {t('wizard.groupsLabel')}
+                </legend>
+                <p className="m-0 text-sm tracking-[0.01em] text-fg-muted">
+                  {t('wizard.groupsHint')}
+                </p>
+                {groupsQuery.isPending ? (
+                  <p className="sbx-muted m-0 text-md">
+                    {t('wizard.groupsLoading')}
+                  </p>
+                ) : null}
+                {groupsQuery.isError ? (
+                  <p className="m-0 text-md text-danger">
+                    {t('wizard.groupsLoadFailed')}
+                  </p>
+                ) : null}
+                {groupsQuery.isSuccess && groupList.length === 0 ? (
+                  <p className="sbx-muted m-0 text-md">
+                    {t('wizard.groupsEmpty')}
+                  </p>
+                ) : null}
+                {groupsQuery.isSuccess
+                  ? groupList.map((summary) => (
+                      <Checkbox
+                        key={summary.id}
+                        label={
+                          <span>
+                            {summary.title}
+                            <span className="sbx-mono sbx-muted ml-2 text-base">
+                              {summary.id}
+                            </span>
+                          </span>
+                        }
+                        inputProps={{
+                          checked: state.groups.includes(summary.id),
+                          onChange: (event) => {
+                            setState((current) => ({
+                              ...current,
+                              groups: event.target.checked
+                                ? [...current.groups, summary.id]
+                                : current.groups.filter(
+                                    (id) => id !== summary.id,
+                                  ),
+                            }))
+                            fields.touch('groups')
+                            clearSavingErrors()
+                          },
+                        }}
+                      />
+                    ))
+                  : null}
+                {groupsError ? (
+                  <p role="alert" className="m-0 text-sm text-danger">
+                    {groupsError}
+                  </p>
+                ) : null}
+              </fieldset>
+            </section>
+
+            <section
+              id="wizard-volumes"
+              tabIndex={-1}
+              className="flex flex-col gap-3 outline-none"
+            >
+              <VolumesBlock
+                volumes={state.volumes}
+                onChange={(next) => {
+                  setState({ volumes: next })
+                  fields.touch('volumes')
+                  clearSavingErrors()
+                }}
+                serverIssues={serverIssues?.volumes}
+                heading={t('wizard.volumesTitle')}
+                hint={t('wizard.volumesHint')}
+              />
+            </section>
+
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('wizard.providerTitle')}
+              </h2>
+              <Field
+                label={t('wizard.providerLabel')}
+                hint={t('wizard.providerHint')}
+                optional
+                error={providerError ?? undefined}
+              >
+                <FocusFieldId fieldKey="provider" fieldIds={fieldIds} />
+                <Input
+                  mono
+                  value={state.provider}
+                  placeholder="opencode"
+                  aria-invalid={providerError ? true : undefined}
+                  onChange={(event) => {
+                    setState({ provider: event.target.value })
+                    fields.touch('provider')
+                    clearSavingErrors()
+                  }}
+                />
+              </Field>
+            </section>
+
+            <section className="flex flex-col gap-3">
+              <h2 className="m-0 text-lg font-medium">
+                {t('wizard.serverTitle')}
+              </h2>
+              <div
+                id="wizard-autostart"
+                tabIndex={-1}
+                className="flex flex-col gap-1 outline-none"
+              >
+                <Switch
+                  label={t('wizard.serverAutostartLabel')}
+                  checked={state.autostart}
+                  onCheckedChange={(checked) => {
+                    setState({ autostart: checked })
+                    fields.touch('autostart')
+                    clearSavingErrors()
+                  }}
+                />
+                <p className="m-0 text-sm tracking-[0.01em] text-fg-muted">
+                  {t('wizard.serverAutostartHint')}
+                </p>
+                {autostartError ? (
+                  <p role="alert" className="m-0 text-sm text-danger">
+                    {autostartError}
+                  </p>
+                ) : null}
+              </div>
+              <Field
+                label={t('wizard.serverPortLabel')}
+                hint={t('wizard.serverPortHint')}
+                required
+                error={portError ?? undefined}
+              >
+                <FocusFieldId fieldKey="port" fieldIds={fieldIds} />
+                <Input
+                  mono
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={Number.isFinite(state.port) ? String(state.port) : ''}
+                  aria-invalid={portError ? true : undefined}
+                  onChange={(event) => {
+                    setState({
+                      port:
+                        event.target.value === ''
+                          ? Number.NaN
+                          : Number(event.target.value),
+                    })
+                    fields.touch('port')
+                    clearSavingErrors()
+                  }}
+                />
+              </Field>
+            </section>
           </div>
-          <Field
-            label={t('wizard.serverPortLabel')}
-            hint={t('wizard.serverPortHint')}
-            error={portError ?? undefined}
-          >
-            <Input
-              mono
-              type="number"
-              min={1}
-              max={65535}
-              value={String(port)}
-              aria-invalid={portError ? true : undefined}
-              onChange={(event) => {
-                setPort(
-                  event.target.value === ''
-                    ? Number.NaN
-                    : Number(event.target.value),
-                )
-                clearSavingErrors()
-              }}
-            />
-          </Field>
-        </section>
+        </details>
       </div>
+
+      <FormActionBar
+        onBack={() => {
+          void navigate({ to: '/images' })
+        }}
+        backAria={t('wizard.backAria')}
+        submitLabel={t('wizard.create')}
+        onSubmit={() => {
+          void createImage(false)
+        }}
+        disabled={false}
+        loading={saving}
+        errorCount={errors.length}
+        onErrorClick={handleErrorClick}
+      >
+        <Button
+          variant="secondary"
+          onClick={() => {
+            void createImage(true)
+          }}
+        >
+          {t('wizard.createAndBuild')}
+        </Button>
+      </FormActionBar>
     </form>
   )
 }

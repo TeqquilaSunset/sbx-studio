@@ -199,6 +199,28 @@ export interface WizardValues {
   volumes?: ImageVolumeDocument[]
 }
 
+/** Поля мастера создания образа: форма заполняется и хранится одним объектом (T-3.12.18) */
+export interface ImageWizardState extends WizardValues {
+  volumes: ImageVolumeDocument[]
+}
+
+/** Значения мастера по умолчанию для новой записи */
+export function defaultWizardState(): ImageWizardState {
+  return {
+    id: '',
+    title: '',
+    version: '1.0.0',
+    agentKind: 'opencode',
+    agentRelease: null,
+    tools: [],
+    groups: [],
+    provider: '',
+    autostart: true,
+    port: 4096,
+    volumes: [],
+  }
+}
+
 /** Документ образа по полям мастера (5.2.5); сохраняется через normalizeImageDocumentForSave */
 export function wizardImageDocument(values: WizardValues): ImageDocument {
   const release = values.agentRelease?.trim()

@@ -20,6 +20,7 @@ import { DistributionPage } from '@/pages/distribution'
 import { DistributionBuildsPage } from '@/pages/distribution-builds'
 import { GalleryPage } from '@/pages/gallery'
 import { ImageBuildPage } from '@/pages/image-build'
+import { ImageNewPage } from '@/pages/image-new'
 import { ImagesPage } from '@/pages/images'
 import { LibraryRoute } from '@/pages/library'
 import { LoginPage } from '@/pages/login'
@@ -106,11 +107,27 @@ function buildRouteTree() {
   const imagesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/images',
-    validateSearch: (search: Record<string, unknown>): { image?: string } => {
-      const image = search.image
-      return typeof image === 'string' && image !== '' ? { image } : {}
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; build?: string } => {
+      const result: { image?: string; build?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (typeof search.build === 'string' && search.build !== '') {
+        result.build = search.build
+      }
+      return result
     },
     component: ImagesPage,
+  })
+
+  // Мастер создания образа — свой маршрут (T-3.12.18): возврат браузером
+  // попадает прямо в мастер, черновик хранится до конца сеанса вкладки
+  const imageNewRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images/new',
+    component: ImageNewPage,
   })
 
   // Библиотека целиком одним видом, только чтение (SC-33, T-3.11.15)
@@ -309,6 +326,7 @@ function buildRouteTree() {
     networkRoute,
     libraryRoute,
     imagesRoute,
+    imageNewRoute,
     distributionRoute,
     distributionBuildsRoute,
     distributionStoresRoute,

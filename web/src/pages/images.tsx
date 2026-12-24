@@ -1,16 +1,20 @@
-// Экран «Образы» (T-2.2.3): список образов, мастер создания и редактор образа.
-// Маршрут /images; список, мастер и редактор — состояния одного экрана.
-// Параметр адреса `image` открывает редактор указанного образа (переход
-// «К образу» с экрана сборки).
+// Экран «Образы» (T-2.2.3): список образов и редактор образа. Маршрут
+// /images; мастер создания открывается своим маршрутом /images/new
+// (T-3.12.18). Параметр адреса `image` открывает редактор указанного образа
+// (переход «К образу» с экрана сборки).
 
 import { useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import {
+  useDiscardDraft,
+  useDraftExists,
+} from '@/features/shell/use-draft-form'
+import { Banner, BannerAction } from '@/shared/ui/banner'
 import { Button } from '@/shared/ui/button'
 import { ImageEditor } from '@/features/images/ImageEditor'
 import { ImageList } from '@/features/images/ImageList'
-import { ImageWizard } from '@/features/images/ImageWizard'
 
 function initialImageId(search: Record<string, unknown>): string | null {
   const image = search.image
@@ -25,27 +29,14 @@ export function ImagesPage() {
   // Редактор открывается ссылкой /images?image=<имя> — из «Раздачи» и с экрана
   // сборки («К образу»).
   const [selectedId, setSelectedId] = useState<string | null>(searchImage)
-  const [creating, setCreating] = useState(false)
+  const draftExists = useDraftExists('image-new')
+  const discardDraft = useDiscardDraft()
 
   const closeEditor = () => {
     setSelectedId(null)
     if (searchImage !== null) {
       void navigate({ to: '/images', search: {} })
     }
-  }
-
-  if (creating) {
-    return (
-      <section aria-label={t('title')}>
-        <ImageWizard
-          onClose={() => setCreating(false)}
-          onCreated={(id) => {
-            setCreating(false)
-            setSelectedId(id)
-          }}
-        />
-      </section>
-    )
   }
 
   if (selectedId !== null) {
@@ -78,16 +69,40 @@ export function ImagesPage() {
         <h1 className="m-0 flex-1 text-xl font-medium tracking-[-0.01em]">
           {t('title')}
         </h1>
-        <Button variant="secondary" onClick={() => setCreating(true)}>
+        <Button
+          variant="secondary"
+          onClick={() => void navigate({ to: '/images/new' })}
+        >
           {t('list.create')}
         </Button>
       </div>
       <p className="sbx-muted mt-0 mb-4 max-w-[65ch] text-md">
         {t('subtitle')}
       </p>
+      {draftExists ? (
+        <Banner
+          className="mb-4"
+          title={t('list.draftTitle')}
+          description={t('list.draftText')}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void navigate({ to: '/images/new' })}
+              >
+                {t('list.draftContinue')}
+              </Button>
+              <BannerAction onClick={() => discardDraft('image-new')}>
+                {t('list.draftDiscard')}
+              </BannerAction>
+            </div>
+          }
+        />
+      ) : null}
       <ImageList
         onOpen={(id) => setSelectedId(id)}
-        onCreate={() => setCreating(true)}
+        onCreate={() => void navigate({ to: '/images/new' })}
       />
     </section>
   )

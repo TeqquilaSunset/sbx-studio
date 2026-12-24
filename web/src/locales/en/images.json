@@ -48,7 +48,11 @@
     "publicationPublished": "Published",
     "publicationStale": "Publication outdated",
     "publicationPublishedHint": "Published in stores: {{stores}}",
-    "publicationStaleHint": "The published version is outdated after the image changed ({{stores}})"
+    "publicationStaleHint": "The published version is outdated after the image changed ({{stores}})",
+    "draftTitle": "There is an unfinished image",
+    "draftText": "The wizard is not finished. What you entered is kept until the tab is closed.",
+    "draftContinue": "Continue",
+    "draftDiscard": "Discard"
   },
   "new": {
     "title": "New image",
@@ -341,10 +345,11 @@
   "volume.inside_workspace": "Volume “{{value}}” is inside /home/agent: it hides the contents of that folder that come from the image",
   "wizard": {
     "title": "Image creation wizard",
-    "back": "Back to list",
+    "backAria": "Back to images",
     "create": "Create",
+    "createAndBuild": "Create and build",
+    "extraTitle": "Extra — optional",
     "cancel": "Cancel",
-    "fixBeforeCreate": "Fix the errors: Create is unavailable until the fields pass validation.",
     "createFailed": "Could not create the image",
     "generalTitle": "General",
     "idLabel": "File name",
@@ -374,7 +379,7 @@
     "groupsEmpty": "The library has no network groups",
     "providerTitle": "Provider",
     "providerLabel": "Default provider",
-    "providerHint": "Optional: the name of providers/<name>.yaml without the extension. Leave empty if no provider is needed; overridden in the launch profile.",
+    "providerHint": "The name of providers/<name>.yaml without the extension. Leave empty if no provider is needed; overridden in the launch profile.",
     "serverTitle": "Server",
     "serverAutostartLabel": "Start the agent server at startup",
     "serverAutostartHint": "Autostart of the agent server when the sandbox starts; applied when the image is built.",
@@ -383,6 +388,6 @@
     "agentRequired": "No agent selected",
     "portInvalid": "Port: an integer from 1 to 65535",
     "volumesTitle": "Volumes",
-    "volumesHint": "Optional: persistent volumes mounted into sandbox folders. Path is absolute, e.g. /home/agent/.local/share; size is a capacity limit (2g); mode is octal (0755)."
+    "volumesHint": "Persistent volumes mounted into sandbox folders. Path is absolute, e.g. /home/agent/.local/share; size is a capacity limit (2g); mode is octal (0755)."
   }
 }
