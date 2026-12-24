@@ -40,6 +40,9 @@ test('создание группы с ошибкой у поля, исправ�
   await createGroup(page, 'e2e-net-real', 'Сквозная группа (e2e)')
   await markNoReload(page)
 
+  // Пустая строка хоста ещё не тронута — ошибка не показывается
+  await expect(page.getByText(/Запись пустая|Entry is empty/)).toHaveCount(0)
+
   // Ошибка хоста со схемой видна у поля, сохранение заблокировано
   const host = page.getByLabel(t('hostLine'))
   const save = actionBar(page).getByRole('button', {

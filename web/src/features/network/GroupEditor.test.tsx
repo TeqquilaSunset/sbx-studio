@@ -1,9 +1,16 @@
-// Тесты редактора сетевой группы: проверка хоста при вводе, ошибки
-// сохранения по строкам, отказ в удалении используемой группы (FR-LIB-03/04),
-// внешнее изменение файла при несохранённых правках (FR-LIB-06).
+// Тесты редактора сетевой группы: проверка хоста при вводе и показ ошибок
+// строк после ввода, ошибки сохранения по строкам, черновик, полоса действий,
+// отказ в удалении используемой группы (FR-LIB-03/04), внешнее изменение
+// файла при несохранённых правках (FR-LIB-06).
 
 import { useState } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -119,6 +126,76 @@ describe('GroupEditor — новая группа', () => {
     })
     const saved = mockListGroups().find((summary) => summary.id === 'e2e-group')
     expect(saved?.title).toBe('Тестовая группа')
+  })
+})
+
+describe('GroupEditor — ошибки строк хостов (T-3.12.35)', () => {
+  it('новая пустая строка не показывает ошибку до ввода; неверная запись показывает, сохранение выключено', async () => {
+    const user = userEvent.setup()
+    renderWithClient(<GroupEditor id="opencode" onBack={() => {}} />)
+    await screen.findByLabelText(/Название/)
+
+    await user.click(screen.getByRole('button', { name: 'Добавить хост' }))
+    const newHost = screen.getByLabelText('Хост, строка 4')
+    expect(newHost).toHaveValue('')
+    expect(screen.queryByText(/Запись пустая/)).not.toBeInTheDocument()
+    expect(newHost).not.toHaveAttribute('aria-invalid')
+
+    const bar = screen.getByTestId('form-action-bar')
+    const save = within(bar).getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
+    expect(
+      within(bar).getByRole('button', { name: 'Ошибка: 1' }),
+    ).toBeInTheDocument()
+
+    await user.type(newHost, 'https://bad.example')
+    expect(screen.getByText(/Схема в записи не нужна/)).toBeInTheDocument()
+    expect(newHost).toHaveAttribute('aria-invalid')
+    expect(save).toBeDisabled()
+    expect(
+      within(bar).getByRole('button', { name: 'Ошибка: 1' }),
+    ).toBeInTheDocument()
+  })
+
+  it('уход из пустой строки без ввода показывает ошибку', async () => {
+    const user = userEvent.setup()
+    renderWithClient(<GroupEditor id="opencode" onBack={() => {}} />)
+    await screen.findByLabelText(/Название/)
+
+    await user.click(screen.getByRole('button', { name: 'Добавить хост' }))
+    const newHost = screen.getByLabelText('Хост, строка 4')
+    expect(screen.queryByText(/Запись пустая/)).not.toBeInTheDocument()
+
+    await user.click(newHost)
+    await user.tab()
+    expect(screen.getByText(/Запись пустая/)).toBeInTheDocument()
+    expect(newHost).toHaveAttribute('aria-invalid')
+  })
+
+  it('после попытки сохранить с пустой строкой ошибки показаны у всех ошибочных строк', async () => {
+    const user = userEvent.setup()
+    renderWithClient(<GroupEditor id="opencode" onBack={() => {}} />)
+    const title = await screen.findByLabelText(/Название/)
+
+    await user.click(screen.getByRole('button', { name: 'Добавить хост' }))
+    await user.click(screen.getByRole('button', { name: 'Добавить хост' }))
+    expect(screen.queryAllByText(/Запись пустая/)).toHaveLength(0)
+    const bar = screen.getByTestId('form-action-bar')
+    expect(
+      within(bar).getByRole('button', { name: 'Ошибки: 2' }),
+    ).toBeInTheDocument()
+
+    fireEvent.submit(title.closest('form') as HTMLFormElement)
+    expect(screen.getAllByText(/Запись пустая/)).toHaveLength(2)
+    expect(screen.getByLabelText('Хост, строка 4')).toHaveAttribute(
+      'aria-invalid',
+    )
+    expect(screen.getByLabelText('Хост, строка 5')).toHaveAttribute(
+      'aria-invalid',
+    )
+    expect(
+      within(bar).getByRole('button', { name: 'Сохранить' }),
+    ).toBeDisabled()
   })
 })
 

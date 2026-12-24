@@ -27,6 +27,9 @@ test.describe('Сетевые группы', () => {
     await expect(page.getByText('groups/e2e-group.yaml')).toBeVisible()
     await page.getByLabel('Название').fill('Сквозная группа')
 
+    // Только что добавленная пустая строка хоста ещё не показывает ошибку
+    await expect(page.getByText(/Запись пустая/)).toHaveCount(0)
+
     const host = page.getByLabel('Хост, строка 1')
     await host.fill('https://bad.example')
     await expect(page.getByText(/Схема в записи не нужна/)).toBeVisible()

@@ -25,6 +25,7 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Field } from '@/shared/ui/field'
 import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Input } from '@/shared/ui/input'
+import { useTouchedFields } from '@/shared/lib/use-touched-fields'
 
 import { ApiErrorCard } from './ApiErrorCard'
 import { deleteNetworkGroup, readNetworkGroup, saveNetworkGroup } from './api'
@@ -184,6 +185,7 @@ function GroupForm({
     initial: emptyGroupDocument(''),
   })
   const draft = form.value
+  const fields = useTouchedFields()
 
   const [baseHash, setBaseHash] = useState<string | undefined>(initialHash)
   // Исходник версии, из которой загружена форма: база диалога различий
@@ -214,6 +216,7 @@ function GroupForm({
       setBaseHash(version.hash)
       setBaseText(version.source?.content ?? null)
       setServerIssues(null)
+      fields.reset()
     },
   })
 
@@ -281,6 +284,7 @@ function GroupForm({
 
   /** Переход к первой ошибочной записи: поля формы, затем строки хостов */
   const focusFirstError = () => {
+    fields.markSubmitted()
     if (clientIssues.title) {
       titleInputRef.current?.focus()
       return
@@ -341,6 +345,7 @@ function GroupForm({
 
   /** Отправка формы: сохранение только при допустимых значениях */
   const submit = () => {
+    fields.markSubmitted()
     if (!invalid && !form.saving) void save()
   }
 
@@ -462,6 +467,8 @@ function GroupForm({
           label={t('editor.hostsLabel')}
           hint={t('editor.hostsHint')}
           placeholder="example.com"
+          showError={(index) => fields.showError(`host.${index}`)}
+          onLineTouched={(index) => fields.touch(`host.${index}`)}
           onChange={(hosts) => {
             form.set({ hosts })
             setServerIssues(null)
