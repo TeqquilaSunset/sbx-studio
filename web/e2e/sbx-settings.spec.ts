@@ -35,26 +35,31 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     await expect(page.getByTestId('sbx-card-telemetry')).toBeVisible()
     await expect(page.getByTestId('sbx-card-kit_sources')).toBeVisible()
 
-    // Таблица с фильтром; проба пути к реестру — на «Докторе» (T-3.12.32)
+    // Таблица остальных настроек с поиском; проба пути к реестру — на «Докторе» (T-3.12.32)
     await expect(
-      page.getByRole('region', { name: 'Все настройки' }),
+      page.getByRole('region', { name: 'Остальные настройки' }),
     ).toBeVisible()
     await expect(page.getByTestId('sbx-registry-path')).toHaveCount(0)
-    // Маскированное значение показывается маской
+    // Маскированное значение показывается маской в карточке прокси
     await expect(
-      page.getByRole('cell', { name: /••••••@corp-proxy\.local/ }),
-    ).toBeVisible()
+      page
+        .getByTestId('sbx-card-proxy')
+        .getByRole('textbox', { name: 'proxy' }),
+    ).toHaveValue('http://svc-user:••••••@corp-proxy.local:3128')
   })
 
-  test('фильтр по тексту; заблокированная настройка без правки', async ({
+  test('поиск по тексту; ключи карточек в таблице не повторяются; заблокированная настройка без правки', async ({
     page,
   }) => {
     await openEditable(page)
 
-    const table = page.getByRole('region', { name: 'Все настройки' })
+    const table = page.getByRole('region', {
+      name: 'Остальные настройки',
+    })
+    // Ключ карточки телеметрии в таблице не показывается
     await expect(
       table.getByRole('row', { name: /telemetry\.disabled/ }),
-    ).toBeVisible()
+    ).toHaveCount(0)
     await expect(
       table.getByRole('row', { name: /builder\.parallel_jobs/ }),
     ).toBeVisible()
@@ -66,10 +71,10 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     ).toBeDisabled()
 
     await page
-      .getByPlaceholder('Ключ или часть описания')
+      .getByPlaceholder('Поиск по ключу или описанию')
       .fill('builder.parallel')
     await expect(
-      table.getByRole('row', { name: /telemetry\.disabled/ }),
+      table.getByRole('row', { name: /daemon\.metrics/ }),
     ).toHaveCount(0)
     await expect(
       table.getByRole('row', { name: /builder\.parallel_jobs/ }),
@@ -81,7 +86,9 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
   }) => {
     await openEditable(page)
 
-    const table = page.getByRole('region', { name: 'Все настройки' })
+    const table = page.getByRole('region', {
+      name: 'Остальные настройки',
+    })
     await table
       .getByRole('row', { name: /daemon\.metrics/ })
       .getByRole('button', { name: 'Изменить' })
@@ -105,48 +112,51 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     ).toBeVisible()
   })
 
-  test('изменение прокси из таблицы: предупреждения об открытом хранении и маске', async ({
+  test('изменение прокси из карточки: предупреждения об открытом хранении и маске', async ({
     page,
   }) => {
     await openEditable(page)
 
-    const table = page.getByRole('region', { name: 'Все настройки' })
-    await table
-      .getByRole('row', { name: /corp-proxy\.local/ })
-      .getByRole('button', { name: 'Изменить' })
-      .click()
-
-    const dialog = page.getByTestId('sbx-edit-dialog')
-    // Предупреждение о хранении адреса на диске в открытом виде
+    const card = page.getByTestId('sbx-card-proxy')
+    // Предупреждение о хранении адреса на диске в открытом виде — под карточкой прокси
     await expect(
-      dialog.getByText(
-        /sbx хранит значение этой настройки на диске в открытом виде/,
-      ),
+      card.getByText('sbx хранит адрес прокси на диске в открытом виде.'),
     ).toBeVisible()
+    // Ключ прокси показан в карточке и в таблице остальных настроек не повторяется
+    await expect(
+      page
+        .getByRole('region', { name: 'Остальные настройки' })
+        .getByRole('row', { name: /^proxy\b/ }),
+    ).toHaveCount(0)
 
-    const field = dialog.getByLabel('Значение')
+    const field = card.getByRole('textbox', { name: 'proxy' })
     await field.fill('http://new-user:pw-secret@other-proxy.local:3128')
+    await card.getByRole('button', { name: 'Подтвердить' }).click()
+
+    const dialog = page.getByRole('dialog')
     // Учётные данные в новом значении — предупреждение о маске в таблице
     await expect(
       dialog.getByText(/в таблице значение будет показано маской/),
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await dialog.getByRole('button', { name: 'Сохранить' }).click()
 
-    // После операции значение в таблице — с маской
     await expect(page.getByText('Настройка proxy изменена')).toBeVisible({
       timeout: 10_000,
     })
+    // После операции значение в карточке — с маской
     await expect(
-      table.getByRole('cell', {
-        name: 'http://new-user:••••••@other-proxy.local:3128',
-      }),
-    ).toBeVisible()
+      page
+        .getByTestId('sbx-card-proxy')
+        .getByRole('textbox', { name: 'proxy' }),
+    ).toHaveValue('http://new-user:••••••@other-proxy.local:3128')
   })
 
   test('сброс переопределения с подтверждением', async ({ page }) => {
     await openEditable(page)
 
-    const table = page.getByRole('region', { name: 'Все настройки' })
+    const table = page.getByRole('region', {
+      name: 'Остальные настройки',
+    })
     await table
       .getByRole('row', { name: /builder\.parallel_jobs/ })
       .getByRole('button', { name: 'Сбросить' })
@@ -190,7 +200,7 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     const banner = page.locator('[data-environment-notice="daemon_down"]')
     await expect(banner.getByText('Демон sbx не отвечает')).toBeVisible()
     await expect(
-      page.getByRole('region', { name: 'Все настройки' }),
+      page.getByRole('region', { name: 'Остальные настройки' }),
     ).toHaveCount(0)
 
     await banner.getByRole('button', { name: 'Запустить демон' }).click()
@@ -198,10 +208,10 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     // После запуска баннер исчезает, таблица загружается
     await expect(banner).toHaveCount(0, { timeout: 15_000 })
     await expect(
-      page.getByRole('region', { name: 'Все настройки' }),
+      page.getByRole('region', { name: 'Остальные настройки' }),
     ).toBeVisible({ timeout: 15_000 })
     await expect(
-      page.getByRole('row', { name: /telemetry\.disabled/ }),
+      page.getByRole('row', { name: /builder\.parallel_jobs/ }),
     ).toBeVisible()
   })
 
@@ -212,10 +222,12 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     await page.goto('/settings/sbx')
 
     await expect(page.getByText(/Демо-режим: таблицу и карточки/)).toBeVisible()
-    const table = page.getByRole('region', { name: 'Все настройки' })
+    const table = page.getByRole('region', {
+      name: 'Остальные настройки',
+    })
     await expect(
       table
-        .getByRole('row', { name: /telemetry\.disabled/ })
+        .getByRole('row', { name: /builder\.parallel_jobs/ })
         .getByRole('button', {
           name: 'Изменить',
         }),

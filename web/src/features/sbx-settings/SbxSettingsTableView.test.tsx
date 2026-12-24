@@ -1,7 +1,9 @@
-// Тесты таблицы настроек sbx (FR-SET-01): формат значения по типу (bool —
-// да/нет, числа — Intl, маска как есть, json с разворотом), подписи типа и
-// источника, отметка о перезапуске, заблокированная настройка без правки,
-// «Сбросить» только у переопределённых, фильтры по тексту и по карточке.
+// Тесты таблицы остальных настроек sbx (FR-SET-01, T-3.12.31): формат
+// значения по типу (bool — да/нет, числа — Intl, маска как есть, простой
+// массив — перечислением, объект — с разворотом), описания на русском и из
+// API, колонки без «Тип» с закреплённой колонкой действий, ключи карточек
+// не повторяются, поиск по ключу и описанию, отметка о перезапуске,
+// заблокированная настройка без правки, «Сбросить» только у переопределённых.
 
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -54,7 +56,6 @@ function renderTable(
   render(
     <SbxSettingsTableView
       table={table(entries)}
-      cardTitle={(id) => (id === 'telemetry' ? 'Телеметрия' : 'Прокси')}
       onEdit={onEdit}
       onReset={onReset}
       {...props}
@@ -84,7 +85,7 @@ describe('SbxSettingsTableView — строки таблицы', () => {
       setting({ key: 'b.int', type: 'int', value: 4321 }),
       setting({ key: 'c.float', type: 'float', value: 1.5 }),
       setting({
-        key: 'proxy',
+        key: 'proxy.daemon',
         type: 'string',
         value: 'http://u:••••••@h:3128',
       }),
@@ -95,11 +96,31 @@ describe('SbxSettingsTableView — строки таблицы', () => {
     expect(within(row('b.int')).getByText(/4\s321/)).toBeInTheDocument()
     expect(within(row('c.float')).getByText('1,5')).toBeInTheDocument()
     expect(
-      within(row('proxy')).getByText('http://u:••••••@h:3128'),
+      within(row('proxy.daemon')).getByText('http://u:••••••@h:3128'),
     ).toBeInTheDocument()
   })
 
-  it('json: компактная запись с разворотом, тип и источник — подписи словаря', async () => {
+  it('json: простой массив — перечислением через запятую, да/нет и числа по языку', () => {
+    renderTable([
+      setting({
+        key: 'no_proxy',
+        type: 'json',
+        value: ['corp.local', 'internal.example.com'],
+      }),
+      setting({ key: 'flags.set', type: 'json', value: [true, false] }),
+      setting({ key: 'limits.mix', type: 'json', value: [1.5, 2] }),
+    ])
+
+    const hostsRow = row('no_proxy')
+    expect(
+      within(hostsRow).getByText('corp.local, internal.example.com'),
+    ).toBeInTheDocument()
+    expect(within(hostsRow).queryByText(/\[/)).toBeNull()
+    expect(within(row('flags.set')).getByText('да, нет')).toBeInTheDocument()
+    expect(within(row('limits.mix')).getByText('1,5, 2')).toBeInTheDocument()
+  })
+
+  it('json: объект — компактная запись с разворотом, источник — подпись словаря', async () => {
     const user = userEvent.setup()
     await i18n.changeLanguage('ru')
     renderTable([
@@ -113,11 +134,90 @@ describe('SbxSettingsTableView — строки таблицы', () => {
 
     const jsonRow = row('kit.sources')
     expect(within(jsonRow).getByText('{"local":true}')).toBeInTheDocument()
-    expect(within(jsonRow).getByText('JSON')).toBeInTheDocument()
     expect(within(jsonRow).getByText('переопределена')).toBeInTheDocument()
 
     await user.click(within(jsonRow).getByText('{"local":true}'))
     expect(within(jsonRow).getByText(/"local": true/)).toBeInTheDocument()
+  })
+
+  it('json: вложенный массив раскрывается, а не перечисляется', async () => {
+    const user = userEvent.setup()
+    renderTable([
+      setting({ key: 'nested.list', type: 'json', value: [['a'], ['b']] }),
+    ])
+
+    const nestedRow = row('nested.list')
+    expect(within(nestedRow).getByText('[["a"],["b"]]')).toBeInTheDocument()
+    await user.click(within(nestedRow).getByText('[["a"],["b"]]'))
+    expect(
+      within(nestedRow).getByText(/"a"/, { selector: 'pre' }),
+    ).toBeInTheDocument()
+  })
+
+  it('описание на русском: известный ключ из словаря, неизвестный — из API', () => {
+    renderTable([
+      setting({
+        key: 'proxy.daemon',
+        description: 'Upstream proxy for daemon',
+      }),
+      setting({ key: 'future.key', description: 'English fallback' }),
+    ])
+
+    const knownRow = row('proxy.daemon')
+    expect(
+      within(knownRow).getByText(/Вышестоящий прокси для демона/),
+    ).toBeInTheDocument()
+    expect(within(knownRow).queryByText('Upstream proxy for daemon')).toBeNull()
+    expect(
+      within(row('future.key')).getByText('English fallback'),
+    ).toBeInTheDocument()
+  })
+
+  it('колонки: без «Тип», действия закреплены справа', () => {
+    renderTable([setting({ key: 'a.bool', type: 'bool', value: true })])
+
+    expect(screen.queryByRole('columnheader', { name: 'Тип' })).toBeNull()
+    expect(
+      screen.getAllByRole('columnheader').map((header) => header.textContent),
+    ).toEqual([
+      'Ключ',
+      'Значение',
+      'Источник',
+      'Перезапуск',
+      'Описание',
+      'Действия',
+    ])
+    const actionsHeader = screen.getByRole('columnheader', {
+      name: 'Действия',
+    })
+    expect(actionsHeader).toHaveClass('sticky', 'right-0', 'z-10', 'bg-surface')
+
+    const dataRow = row('a.bool')
+    expect(dataRow).toHaveClass('group')
+    const cells = within(dataRow).getAllByRole('cell')
+    expect(cells.at(-1)).toHaveClass(
+      'sticky',
+      'right-0',
+      'z-10',
+      'bg-surface',
+      'group-hover:bg-surface-2',
+    )
+  })
+
+  it('ключи карточек частых настроек в таблице не показываются', () => {
+    renderTable([
+      setting({ key: 'telemetry.disabled', cards: ['telemetry'] }),
+      setting({ key: 'proxy', cards: ['proxy'] }),
+      setting({ key: 'builder.parallel_jobs' }),
+    ])
+
+    expect(screen.queryByText('telemetry.disabled')).toBeNull()
+    expect(screen.queryByText('proxy')).toBeNull()
+    expect(
+      within(row('builder.parallel_jobs')).getByRole('button', {
+        name: 'Изменить',
+      }),
+    ).toBeInTheDocument()
   })
 
   it('требующая перезапуска строка помечена', () => {
@@ -127,7 +227,7 @@ describe('SbxSettingsTableView — строки таблицы', () => {
     ).toBeInTheDocument()
   })
 
-  it('заблокированная настройка: «Изменить» выключено с пояснением, «Сбросить» нет', async () => {
+  it('заблокированная настройка: «Изменить» выключено с пояснением, «Сбросить» нет', () => {
     renderTable([
       setting({
         key: 'sandbox.image',
@@ -174,44 +274,74 @@ describe('SbxSettingsTableView — строки таблицы', () => {
   })
 })
 
-describe('SbxSettingsTableView — фильтры', () => {
+describe('SbxSettingsTableView — поиск', () => {
   const entries = [
-    setting({ key: 'telemetry.disabled', description: 'Disable telemetry' }),
+    setting({
+      key: 'telemetry.disabled',
+      description: 'Disable telemetry',
+      cards: ['telemetry'],
+    }),
     setting({ key: 'proxy', description: 'HTTP(S) proxy', cards: ['proxy'] }),
-    setting({ key: 'kit.sources', type: 'json', description: 'Kit sources' }),
+    setting({
+      key: 'builder.parallel_jobs',
+      description: 'Parallel jobs for kit builder',
+    }),
+    setting({
+      key: 'daemon.metrics',
+      description: 'Expose daemon metrics endpoint',
+    }),
   ]
 
-  it('фильтр по тексту ищет по ключу и описанию', async () => {
+  it('поиск по ключу находит настройку и не показывает ключи карточек', async () => {
     const user = userEvent.setup()
     renderTable(entries)
-    const field = screen.getByPlaceholderText('Ключ или часть описания')
+    const field = screen.getByRole('searchbox', {
+      name: 'Поиск по ключу или описанию',
+    })
 
-    await user.type(field, 'telemetry')
+    await user.type(field, 'parallel')
     expect(screen.getAllByRole('row')).toHaveLength(2) // шапка + строка
+    expect(screen.getByText('builder.parallel_jobs')).toBeInTheDocument()
+
     await user.clear(field)
-    await user.type(field, 'прокси не найдётся, а вот proxy — да')
-    await user.clear(field)
+    await user.type(field, 'telemetry')
+    expect(screen.getByText('Настройки не найдены')).toBeInTheDocument()
+  })
+
+  it('поиск по описанию: английское из API и русское из словаря', async () => {
+    const user = userEvent.setup()
+    renderTable(entries)
+    const field = screen.getByRole('searchbox', {
+      name: 'Поиск по ключу или описанию',
+    })
+
     await user.type(field, 'HTTP(S) proxy')
+    expect(screen.getByText('Настройки не найдены')).toBeInTheDocument()
+
+    await user.clear(field)
+    await user.type(field, 'kit builder')
     expect(screen.getAllByRole('row')).toHaveLength(2)
+    expect(screen.getByText('builder.parallel_jobs')).toBeInTheDocument()
+
+    await user.clear(field)
+    await user.type(field, 'метрик демона')
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    expect(screen.getByText('daemon.metrics')).toBeInTheDocument()
   })
 
-  it('фильтр по карточке оставляет только её настройки', async () => {
+  it('пустой результат поиска — «Настройки не найдены»', async () => {
     const user = userEvent.setup()
     renderTable(entries)
 
-    await user.selectOptions(screen.getByLabelText('Карточка'), 'proxy')
-    const body = screen.getAllByRole('row')
-    expect(body).toHaveLength(2)
-    expect(within(body[1]!).getByText('proxy')).toBeInTheDocument()
-  })
-
-  it('пустой результат фильтра — пояснение вместо таблицы строк', async () => {
-    const user = userEvent.setup()
-    renderTable(entries)
     await user.type(
-      screen.getByPlaceholderText('Ключ или часть описания'),
+      screen.getByPlaceholderText('Поиск по ключу или описанию'),
       'нет-такого',
     )
-    expect(screen.getByText('По фильтру ничего не найдено')).toBeInTheDocument()
+    expect(screen.getByText('Настройки не найдены')).toBeInTheDocument()
+  })
+
+  it('все настройки в карточках — пустое состояние', () => {
+    renderTable(entries.slice(0, 2))
+    expect(screen.getByText('Настройки не найдены')).toBeInTheDocument()
   })
 })
