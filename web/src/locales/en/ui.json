@@ -36,6 +36,9 @@
   "button": {
     "loading": "Running…"
   },
+  "menu": {
+    "more": "More"
+  },
   "field": {
     "label": "Sandbox address",
     "hint": "Changes the client address; applies after restart",
