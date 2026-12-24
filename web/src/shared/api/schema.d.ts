@@ -2325,6 +2325,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tars/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Tars
+         * @description Удалить выбранные тары раздачи с суммами и паспортами (FR-DST-09).
+         */
+        post: operations["remove_tars_api_v1_tars_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/release/status": {
         parameters: {
             query?: never;
@@ -7098,6 +7118,25 @@ export interface components {
             confirmedTag?: string | null;
         };
         /**
+         * TarRemoveBody
+         * @description Тело POST удаления таров: имена файлов таров (1…MAX_PUBLISH_TARS).
+         */
+        TarRemoveBody: {
+            /** Names */
+            names?: string[];
+        };
+        /**
+         * TarRemoveResult
+         * @description Итог удаления тара раздачи: имя файла, признак удаления и ошибка (T-3.12.14).
+         */
+        TarRemoveResult: {
+            /** Name */
+            name: string;
+            /** Removed */
+            removed: boolean;
+            error: components["schemas"]["ErrorBody"] | null;
+        };
+        /**
          * TarView
          * @description Тар шаблона в каталоге `.studio/dist/` текущей библиотеки.
          */
@@ -11535,6 +11574,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TarView"][];
+                };
+            };
+        };
+    };
+    remove_tars_api_v1_tars_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TarRemoveBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TarRemoveResult"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

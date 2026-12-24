@@ -29,11 +29,13 @@ from sbx_studio.app.config import AppConfig
 from sbx_studio.app.distribution_part import build_distribution_part
 from sbx_studio.app.state import AppState
 from sbx_studio.distribution import github as github_module
+from sbx_studio.ops.engine import OperationContext
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.scrubber import SecretScrubber
+from sbx_studio.shared.text import Localized
 from sbx_studio.store.settings import SettingsStore
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -53,6 +55,7 @@ class Harness:
         tmp_path: Path,
         *,
         client: SbxApi | None,
+        demo: bool = False,
     ) -> None:
         data_dir = tmp_path / "data"
         self.library = make_library(tmp_path)
@@ -60,7 +63,7 @@ class Harness:
         scrubber = SecretScrubber()
         self.state = AppState(
             version="0.1.0.dev0",
-            config=AppConfig.create(data_dir=data_dir, port=PORT),
+            config=AppConfig.create(data_dir=data_dir, demo=demo, port=PORT),
             settings=SettingsStore(data_dir / "settings.json"),
             auth=AuthService(BOOTSTRAP, scrubber=scrubber),
             scrubber=scrubber,
@@ -208,6 +211,157 @@ def test_export_unknown_image_is_404(tmp_path: Path) -> None:
         )
         assert response.status_code == 404
         assert response.json()["error"]["code"] == "render.image_not_found"
+
+
+def test_remove_tars_route_works_without_sbx(tmp_path: Path) -> None:
+    with Harness(tmp_path, client=None) as h:
+        dist = h.library.current().root / ".studio" / "dist"
+        dist.mkdir(parents=True, exist_ok=True)
+        first = dist / "demo-1.0.0.tar"
+        second = dist / "other-2.0.0.tar"
+        for tar in (first, second):
+            tar.write_bytes(b"tar-data")
+            (dist / f"{tar.name}.sha256").write_text("0" * 64 + f"  {tar.name}\n", encoding="utf-8")
+            (dist / f"{tar.stem}.txt").write_text("{}", encoding="utf-8")
+
+        response = h.http.post(
+            f"{PREFIX}/tars/remove",
+            json={"names": [first.name, second.name, "ghost.tar"]},
+            headers=STATE_HEADER_ONLY,
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert [item["name"] for item in body] == [first.name, second.name, "ghost.tar"]
+        assert all(set(item) == {"name", "removed", "error"} for item in body)
+        assert [item["removed"] for item in body] == [True, True, False]
+        assert body[0]["error"] is None
+        assert body[1]["error"] is None
+        assert body[2]["error"]["code"] == "tar.not_found"
+        assert body[2]["error"]["params"] == {"path": "ghost.tar"}
+        assert not any(
+            path.exists()
+            for path in (
+                first,
+                second,
+                dist / f"{first.name}.sha256",
+                dist / f"{first.stem}.txt",
+                dist / f"{second.name}.sha256",
+                dist / f"{second.stem}.txt",
+            )
+        )
+
+
+def test_remove_tars_route_rejects_empty_list(tmp_path: Path) -> None:
+    with Harness(tmp_path, client=None) as h:
+        empty = h.http.post(
+            f"{PREFIX}/tars/remove",
+            json={"names": []},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert empty.status_code == 422
+
+        too_long = h.http.post(
+            f"{PREFIX}/tars/remove",
+            json={"names": ["demo-1.0.0.tar"] * 21},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert too_long.status_code == 422
+
+        blank = h.http.post(
+            f"{PREFIX}/tars/remove",
+            json={"names": [""]},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert blank.status_code == 422
+
+
+def test_remove_tars_route_in_demo_is_409(tmp_path: Path) -> None:
+    with Harness(tmp_path, client=None, demo=True) as h:
+        response = h.http.post(
+            f"{PREFIX}/tars/remove",
+            json={"names": ["demo-1.0.0.tar"]},
+            headers=STATE_HEADER_ONLY,
+        )
+
+        assert response.status_code == 409
+        error = response.json()["error"]
+        assert error["code"] == "system.demo"
+        assert error["params"] == {"action": "remove_tars"}
+
+
+def test_remove_tars_route_reports_tar_busy_and_unblocks_after_cancel(
+    tmp_path: Path,
+) -> None:
+    async def pending(ctx: OperationContext) -> None:
+        del ctx
+
+    with Harness(tmp_path, client=None) as h:
+        dist = h.library.current().root / ".studio" / "dist"
+        dist.mkdir(parents=True, exist_ok=True)
+        tar = dist / "demo-1.0.0.tar"
+        tar.write_bytes(b"tar-data")
+        operation = h.engine.submit(
+            pending,
+            type="dist.copy",
+            title=Localized(code="op.dist.copy", params={"name": tar.name}),
+            object=tar.name,
+            params={"name": tar.name},
+        )
+        try:
+            busy = h.http.post(
+                f"{PREFIX}/tars/remove",
+                json={"names": [tar.name]},
+                headers=STATE_HEADER_ONLY,
+            )
+            assert busy.status_code == 200
+            result = busy.json()[0]
+            assert result["removed"] is False
+            assert result["error"]["code"] == "tar.busy"
+            assert result["error"]["params"] == {"name": tar.name}
+            assert tar.is_file()
+        finally:
+            h.engine.cancel(operation.id)
+
+        removed = h.http.post(
+            f"{PREFIX}/tars/remove",
+            json={"names": [tar.name]},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert removed.status_code == 200
+        assert removed.json()[0]["removed"] is True
+        assert not tar.exists()
+
+
+def test_remove_tars_route_reports_busy_image_export(tmp_path: Path) -> None:
+    async def pending(ctx: OperationContext) -> None:
+        del ctx
+
+    with Harness(tmp_path, client=None) as h:
+        dist = h.library.current().root / ".studio" / "dist"
+        dist.mkdir(parents=True, exist_ok=True)
+        tar = dist / "demo-1.0.0.tar"
+        tar.write_bytes(b"tar-data")
+        operation = h.engine.submit(
+            pending,
+            type="image.export",
+            title=Localized(code="op.image.export", params={"name": "demo"}),
+            object="demo",
+            params={"name": "demo"},
+        )
+        try:
+            response = h.http.post(
+                f"{PREFIX}/tars/remove",
+                json={"names": [tar.name]},
+                headers=STATE_HEADER_ONLY,
+            )
+            assert response.status_code == 200
+            result = response.json()[0]
+            assert result["removed"] is False
+            assert result["error"]["code"] == "tar.busy"
+            assert tar.is_file()
+        finally:
+            h.engine.cancel(operation.id)
 
 
 def test_tars_route_lists_files_and_works_without_sbx(tmp_path: Path) -> None:

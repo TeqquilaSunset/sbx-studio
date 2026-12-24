@@ -12,6 +12,7 @@ import type {
   ReleaseStatus,
   TarCopyBody,
   TarPublishBody,
+  TarRemoveResult,
   TarView,
   TemplateView,
 } from '../contracts'
@@ -25,6 +26,7 @@ export type {
   TarCopyBody,
   TarPassport,
   TarPublishBody,
+  TarRemoveResult,
   TarView,
   TemplateImportBody,
   TemplateRemoveBody,
@@ -43,6 +45,8 @@ export interface DistributionApi {
   importTemplate(path: string): Promise<Operation>
   /** Список таров текущей библиотеки; без sbx тоже работает */
   listTars(): Promise<TarView[]>
+  /** Удалить тары раздачи с суммами и паспортами (T-3.12.14, FR-DST-09) */
+  removeTars(names: string[]): Promise<TarRemoveResult[]>
   /** Копировать тар в папку операцией `dist.copy` (T-3.5.1) */
   copyTar(name: string, body: TarCopyBody): Promise<Operation>
   /** Опубликовать тары в GitHub Release операцией `dist.publish` (T-3.5.2) */
@@ -126,6 +130,15 @@ export function createHttpDistributionApi({
 
     listTars() {
       return unwrap<TarView[]>(() => client.GET('/api/v1/tars', REQUEST_INIT))
+    },
+
+    removeTars(names) {
+      return unwrap<TarRemoveResult[]>(() =>
+        client.POST('/api/v1/tars/remove', {
+          ...REQUEST_INIT,
+          body: { names },
+        }),
+      )
     },
 
     copyTar(name, body) {
@@ -337,6 +350,10 @@ export function createMockDistributionApi(): DistributionApi {
 
     async listTars() {
       return []
+    },
+
+    async removeTars() {
+      throw mockDemoError()
     },
 
     async copyTar() {

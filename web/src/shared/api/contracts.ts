@@ -444,6 +444,9 @@ export type TarPassport = components['schemas']['TarPassport']
 /** Тар шаблона в каталоге `.studio/dist/` текущей библиотеки */
 export type TarView = components['schemas']['TarView']
 
+/** Итог удаления тара раздачи: имя файла, признак удаления и ошибка (T-3.12.14) */
+export type TarRemoveResult = components['schemas']['TarRemoveResult']
+
 /** Тело POST удаления шаблона: ссылка на шаблон */
 export type TemplateRemoveBody = components['schemas']['TemplateRemoveBody']
 
