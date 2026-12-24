@@ -36,6 +36,15 @@
   "button": {
     "loading": "Выполняется…"
   },
+  "formBar": {
+    "region": "Действия формы",
+    "back": "Назад",
+    "saved": "Сохранено",
+    "errors_one": "Ошибка: {{count}}",
+    "errors_few": "Ошибки: {{count}}",
+    "errors_many": "Ошибок: {{count}}",
+    "errors_other": "Ошибок: {{count}}"
+  },
   "field": {
     "label": "Адрес песочницы",
     "hint": "Меняет адрес клиента; применится после перезапуска",
