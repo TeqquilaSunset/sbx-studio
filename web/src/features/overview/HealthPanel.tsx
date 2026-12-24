@@ -10,6 +10,7 @@ import type { i18n as I18nInstance } from 'i18next'
 import { TriangleAlert } from 'lucide-react'
 
 import { ApiError } from '@/shared/api'
+import { useUpdateSettings } from '@/shared/api/queries'
 import type {
   DaemonAction,
   EnvironmentHealth,
@@ -20,6 +21,11 @@ import { healthActionTarget } from '@/features/diagnostics/health-actions'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
 import { useVerifiedVersion } from '@/features/shell/version-features'
+import {
+  hiddenInSimpleMode,
+  useSimpleInterface,
+} from '@/features/shell/interface-mode'
+import { SaveErrorCard } from '@/features/settings/SaveErrorCard'
 import { formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Banner } from '@/shared/ui/banner'
@@ -155,6 +161,8 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
   const navigate = useNavigate()
   const refresh = useRefreshHealth()
   const daemonSubmit = useDaemonAction()
+  const simple = useSimpleInterface()
+  const updateSettings = useUpdateSettings()
   // Действие демона из строки: ход операции с журналом — под списком
   const [daemonOp, setDaemonOp] = useState<{
     action: DaemonAction
@@ -165,6 +173,17 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
     (check): check is HealthCheck => check !== undefined,
   )
   const abnormal = checks.filter((check) => ABNORMAL_STATUSES.has(check.status))
+  const hiddenInSimple = (check: HealthCheck) => {
+    const target = healthActionTarget(
+      check.action?.code ?? '',
+      check.action?.params,
+    )
+    return target.kind === 'navigate' && hiddenInSimpleMode(target.to)
+  }
+  const visibleAbnormal = simple
+    ? abnormal.filter((check) => !hiddenInSimple(check))
+    : abnormal
+  const hiddenCount = abnormal.length - visibleAbnormal.length
   const locale = useLocale()
 
   const runAction = (check: HealthCheck) => {
@@ -203,8 +222,14 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
     ok('virtualization')
       ? t('summary.virtualizationOk')
       : t('summary.virtualizationBad'),
-    ok('policy') ? t('summary.policyOk') : t('summary.policyBad'),
-    ok('telemetry') ? t('summary.telemetryOk') : t('summary.telemetryBad'),
+    ...(simple
+      ? []
+      : [
+          ok('policy') ? t('summary.policyOk') : t('summary.policyBad'),
+          ok('telemetry')
+            ? t('summary.telemetryOk')
+            : t('summary.telemetryBad'),
+        ]),
     disk === undefined || disk.status === 'unknown' || disk.status === 'skipped'
       ? t('summary.diskUnknown')
       : t(disk.status === 'ok' ? 'summary.diskOk' : 'summary.diskBad', {
@@ -217,15 +242,37 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
       <p className="m-0 text-md" data-testid="health-summary">
         {summaryParts.join(' · ')}
       </p>
-      {abnormal.length > 0 ? (
+      {visibleAbnormal.length > 0 ? (
         <ul
           className="sbx-surface m-0 list-none rounded-lg p-3"
           data-testid="health-problems"
         >
-          {abnormal.map((check) => (
+          {visibleAbnormal.map((check) => (
             <CheckRow key={check.id} check={check} onAction={runAction} />
           ))}
         </ul>
+      ) : null}
+      {hiddenCount > 0 ? (
+        <>
+          <p
+            role="status"
+            className="m-0 text-sm"
+            data-testid="health-hidden-in-simple"
+          >
+            {t('hiddenInSimple', { count: hiddenCount })}{' '}
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={updateSettings.isPending}
+              onClick={() => updateSettings.mutate({ simpleInterface: false })}
+            >
+              {t('shell:simpleMode.switchToFull', { ns: 'shell' })}
+            </Button>
+          </p>
+          {updateSettings.error ? (
+            <SaveErrorCard error={updateSettings.error} />
+          ) : null}
+        </>
       ) : null}
       {daemonOp ? (
         <DaemonOperationView

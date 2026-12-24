@@ -667,4 +667,99 @@ describe('OverviewPage — оповещения (FR-DASH-04, T-3.6.13)', () => {
       '/environment/keys?env=DEMO_CLOUD_API_KEY',
     )
   })
+
+  it('упрощённый режим: скрытые строки окружения и оповещений — со счётчиками и переходом в полный интерфейс', async () => {
+    const user = userEvent.setup()
+    await api.patchSettings({ simpleInterface: true })
+    const patch = vi.spyOn(api, 'patchSettings')
+    const health = healthFixture()
+    health.checks = health.checks.map((item) =>
+      item.id === 'approvals'
+        ? check(
+            'approvals',
+            'warn',
+            { code: 'health.detail.approvals_pending', params: { count: 2 } },
+            {
+              problem: {
+                code: 'health.problem.approvals',
+                params: { count: 2 },
+              },
+              action: { code: 'health.action.open_approvals', params: {} },
+            },
+          )
+        : item,
+    )
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health)
+    vi.spyOn(api, 'alerts').mockResolvedValue(
+      alertsView({
+        items: [
+          {
+            kind: 'provider_key_missing',
+            severity: 'warn',
+            message: {
+              code: 'alert.provider_key_missing',
+              params: { provider: 'demo-cloud', env: 'DEMO_CLOUD_API_KEY' },
+            },
+            action: {
+              code: 'alert.action.add_key',
+              params: { env: 'DEMO_CLOUD_API_KEY' },
+            },
+          },
+          {
+            kind: 'build_sandbox_left',
+            severity: 'warn',
+            message: {
+              code: 'alert.build_sandbox_left',
+              params: { names: 'sbx-kit-a', count: 1 },
+            },
+            action: {
+              code: 'alert.action.open_sandboxes',
+              params: {},
+            },
+          },
+        ],
+      }),
+    )
+    renderOverview()
+
+    const healthHidden = await screen.findByTestId('health-hidden-in-simple')
+    expect(healthHidden).toHaveTextContent('Ещё в скрытых разделах: 1 проблема')
+    const summary = await screen.findByTestId('health-summary')
+    expect(summary).not.toHaveTextContent('политика')
+    expect(summary).not.toHaveTextContent('телеметрия')
+    expect(
+      screen.queryByText('Входящие разрешения ожидают решения: 2'),
+    ).not.toBeInTheDocument()
+
+    const alerts = await screen.findByTestId('overview-alerts')
+    expect(
+      await within(alerts).findByTestId('alerts-hidden-in-simple'),
+    ).toHaveTextContent('Ещё в скрытых разделах: 1 оповещение')
+    expect(
+      within(alerts).getByRole('heading', { name: 'Требует внимания (1)' }),
+    ).toBeInTheDocument()
+
+    await user.click(
+      within(healthHidden).getByRole('button', {
+        name: 'Перейти в полный интерфейс',
+      }),
+    )
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith({ simpleInterface: false }),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('health-summary')).toHaveTextContent(
+        'политика deny-all',
+      ),
+    )
+    expect(
+      await screen.findByText('Входящие разрешения ожидают решения: 2'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByTestId('health-hidden-in-simple'),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByTestId('alerts-hidden-in-simple'),
+    ).not.toBeInTheDocument()
+  })
 })

@@ -134,6 +134,57 @@ describe('HealthPanel', () => {
     expect(within(row).queryByText('ожидают: 2')).not.toBeInTheDocument()
   })
 
+  it('упрощённый режим: без политики и телеметрии, скрытые строки — со счётчиком и переходом в полный интерфейс', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks: base.checks.map((check) =>
+        check.id === 'disk'
+          ? {
+              ...check,
+              status: 'warn',
+              action: { code: 'health.action.free_space', params: {} },
+            }
+          : check,
+      ),
+    })
+    await api.patchSettings({ simpleInterface: true })
+    const patch = vi.spyOn(api, 'patchSettings')
+    renderPanel()
+
+    // Скрытая строка — со счётчиком и переходом в полный интерфейс
+    const hidden = await screen.findByTestId('health-hidden-in-simple')
+    expect(hidden).toHaveTextContent('Ещё в скрытых разделах: 1 проблема')
+
+    const summary = await screen.findByTestId('health-summary')
+    expect(summary).toHaveTextContent('sbx 0.56.0')
+    expect(summary).toHaveTextContent('виртуализация есть')
+    expect(summary).toHaveTextContent(/свободно 200\sГБ/)
+    expect(summary).not.toHaveTextContent('политика')
+    expect(summary).not.toHaveTextContent('телеметрия')
+
+    // Строка с действием в видимый раздел остаётся, скрытая в /network — нет
+    const problems = await screen.findByTestId('health-problems')
+    expect(within(problems).getAllByRole('listitem')).toHaveLength(1)
+    expect(
+      within(problems).getByRole('button', { name: 'Освободить место' }),
+    ).toBeInTheDocument()
+    expect(problems.querySelector('[data-check-id="approvals"]')).toBeNull()
+    expect(
+      screen.queryByText('Входящие разрешения ожидают решения: 1'),
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      within(hidden).getByRole('button', {
+        name: 'Перейти в полный интерфейс',
+      }),
+    )
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith({ simpleInterface: false }),
+    )
+  })
+
   it('«Освободить место» ведёт на «Доктор» с якорем блока места', async () => {
     const user = userEvent.setup()
     const base = await api.getHealth()

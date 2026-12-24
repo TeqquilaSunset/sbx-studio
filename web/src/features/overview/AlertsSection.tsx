@@ -10,8 +10,14 @@ import { useTranslation } from 'react-i18next'
 import { CircleAlert, TriangleAlert } from 'lucide-react'
 
 import { ApiError } from '@/shared/api'
+import { useUpdateSettings } from '@/shared/api/queries'
 import type { Alert, AlertAction } from '@/shared/api/domains/alerts'
 import { messageText } from '@/features/shell/message-text'
+import {
+  hiddenInSimpleMode,
+  useSimpleInterface,
+} from '@/features/shell/interface-mode'
+import { SaveErrorCard } from '@/features/settings/SaveErrorCard'
 import { ErrorCard } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { useAlerts } from './use-alerts'
@@ -31,6 +37,32 @@ function errorBodyOf(error: unknown) {
 function paramText(action: AlertAction, key: string): string {
   const value = action.params[key]
   return typeof value === 'string' ? value : ''
+}
+
+/** Адрес раздела, куда ведёт действие оповещения; null — действия нет */
+function alertTargetPath(item: Alert): string | null {
+  const action = item.action
+  switch (action.code) {
+    case 'alert.action.build_image': {
+      const image = paramText(action, 'image')
+      return image === '' ? null : `/images/${image}/build`
+    }
+    case 'alert.action.add_key': {
+      const env = paramText(action, 'env')
+      return env === '' ? null : '/environment/keys'
+    }
+    case 'alert.action.open_certificates':
+      return '/environment/certificates'
+    case 'alert.action.open_sandboxes':
+      return '/sandboxes'
+    default:
+      return null
+  }
+}
+
+function alertHiddenInSimple(item: Alert): boolean {
+  const path = alertTargetPath(item)
+  return path !== null && hiddenInSimpleMode(path)
 }
 
 function AlertFixLink({ action }: { action: AlertAction }) {
@@ -120,6 +152,8 @@ export function AlertsSection() {
   const { t } = useTranslation('overview')
   const titleId = useId()
   const alerts = useAlerts()
+  const simple = useSimpleInterface()
+  const update = useUpdateSettings()
 
   if (alerts.isPending) return null
   if (alerts.isError) {
@@ -152,6 +186,10 @@ export function AlertsSection() {
   const items = data.items
   const unchecked = data.unchecked
   if (items.length === 0 && unchecked.length === 0) return null
+  const hiddenItems = simple ? items.filter(alertHiddenInSimple) : []
+  const shownItems = simple
+    ? items.filter((item) => !alertHiddenInSimple(item))
+    : items
 
   const kinds = Array.from(
     new Set(unchecked.map((kind) => t(`alerts.kind.${kind}`))),
@@ -164,16 +202,36 @@ export function AlertsSection() {
       data-testid="overview-alerts"
     >
       <h2 id={titleId} className="m-0 text-lg font-medium">
-        {items.length > 0
-          ? t('alerts.titleCount', { count: items.length })
+        {shownItems.length > 0
+          ? t('alerts.titleCount', { count: shownItems.length })
           : t('alerts.title')}
       </h2>
-      {items.length > 0 ? (
+      {shownItems.length > 0 ? (
         <ul className="m-0 flex list-none flex-col">
-          {items.map((item, index) => (
+          {shownItems.map((item, index) => (
             <AlertRow key={alertKey(item, index)} item={item} />
           ))}
         </ul>
+      ) : null}
+      {hiddenItems.length > 0 ? (
+        <>
+          <p
+            role="status"
+            className="m-0 text-sm"
+            data-testid="alerts-hidden-in-simple"
+          >
+            {t('alerts.hiddenInSimple', { count: hiddenItems.length })}{' '}
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={update.isPending}
+              onClick={() => update.mutate({ simpleInterface: false })}
+            >
+              {t('shell:simpleMode.switchToFull', { ns: 'shell' })}
+            </Button>
+          </p>
+          {update.error ? <SaveErrorCard error={update.error} /> : null}
+        </>
       ) : null}
       {unchecked.length > 0 ? (
         <p

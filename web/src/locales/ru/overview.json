@@ -19,6 +19,10 @@
     "diskUnknown": "диск: состояние неизвестно"
   },
   "allChecksLink": "Все проверки — в «Докторе»",
+  "hiddenInSimple_one": "Ещё в скрытых разделах: {{count}} проблема",
+  "hiddenInSimple_few": "Ещё в скрытых разделах: {{count}} проблемы",
+  "hiddenInSimple_many": "Ещё в скрытых разделах: {{count}} проблем",
+  "hiddenInSimple_other": "Ещё в скрытых разделах: {{count}} проблем",
   "versionWarningTitle": "Версия sbx вне проверенного диапазона",
   "versionWarningText": "Версия sbx {{version}} вне проверенного диапазона {{range}} — часть возможностей скрыта",
   "hiddenFeatures": "Недоступные функции",
@@ -49,6 +53,10 @@
     "titleCount": "Требует внимания ({{count}})",
     "error": "Не удалось прочитать оповещения",
     "unchecked": "Не проверено: {{kinds}} — источник недоступен (нет входа в Docker или команды sbx не отвечают)",
+    "hiddenInSimple_one": "Ещё в скрытых разделах: {{count}} оповещение",
+    "hiddenInSimple_few": "Ещё в скрытых разделах: {{count}} оповещения",
+    "hiddenInSimple_many": "Ещё в скрытых разделах: {{count}} оповещений",
+    "hiddenInSimple_other": "Ещё в скрытых разделах: {{count}} оповещений",
     "kind": {
       "profile_without_artifact": "профили без шаблона и тара",
       "image_outdated": "образы после сборки",
