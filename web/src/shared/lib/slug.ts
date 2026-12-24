@@ -51,10 +51,12 @@ export function slugFromTitle(title: string): string {
       result += '-'
     }
   }
+  // Обрезка по длине не должна оставлять дефис на конце
   const slug = result
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 41)
+    .replace(/-+$/, '')
   return slug.length >= 2 ? slug : 'store'
 }
 

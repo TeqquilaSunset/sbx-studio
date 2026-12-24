@@ -81,7 +81,7 @@ export function RunEditPage() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex min-h-full flex-col gap-8">
       {importWarnings.length > 0 ? (
         <section
           role="status"

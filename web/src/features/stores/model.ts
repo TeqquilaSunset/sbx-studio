@@ -10,6 +10,13 @@ import type {
   StoreKind,
   StoreSummary,
 } from '@/shared/api/contracts'
+import { slugFromTitle, uniqueSlug } from '@/shared/lib/slug'
+
+// Слуг идентификатора — общий для хранилищ, профилей и образов (T-3.12.16)
+export { slugFromTitle }
+
+/** Свободный идентификатор хранилища: к слугу добавляется -2, -3, … при совпадении */
+export const uniqueStoreId = uniqueSlug
 
 export const STORE_ID_RE = /^[a-zA-Z0-9-]{2,41}$/
 
@@ -17,42 +24,6 @@ const STORE_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const HTTP_SCHEME_RE = /^https?:\/\//i
 
 export type StorePreset = 'nexus' | 'other'
-
-const CYRILLIC_TO_LATIN: Record<string, string> = {
-  а: 'a',
-  б: 'b',
-  в: 'v',
-  г: 'g',
-  д: 'd',
-  е: 'e',
-  ё: 'e',
-  ж: 'zh',
-  з: 'z',
-  и: 'i',
-  й: 'i',
-  к: 'k',
-  л: 'l',
-  м: 'm',
-  н: 'n',
-  о: 'o',
-  п: 'p',
-  р: 'r',
-  с: 's',
-  т: 't',
-  у: 'u',
-  ф: 'f',
-  х: 'kh',
-  ц: 'ts',
-  ч: 'ch',
-  ш: 'sh',
-  щ: 'shch',
-  ъ: '',
-  ы: 'y',
-  ь: '',
-  э: 'e',
-  ю: 'iu',
-  я: 'ia',
-}
 
 export const STORE_KINDS: readonly StoreKind[] = ['oci', 'file']
 
@@ -141,28 +112,6 @@ export function parseNexusAddress(text: string): ParsedNexusAddress | null {
     fileType: null,
     repository: '',
   }
-}
-
-/** Слуг из названия: латиница и цифры, транслитерация кириллицы, остальное — дефис */
-export function slugFromTitle(title: string): string {
-  const transliterated = Array.from(title.toLowerCase())
-    .map((char) => CYRILLIC_TO_LATIN[char] ?? char)
-    .join('')
-  const slug = transliterated
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-  if (slug.length < 2) return 'store'
-  // Обрезка по длине не должна оставлять дефис на конце
-  return slug.slice(0, 41).replace(/-+$/, '')
-}
-
-/** Свободный идентификатор: к слугу добавляется -2, -3, … при совпадении */
-export function uniqueStoreId(base: string, taken: readonly string[]): string {
-  const occupied = new Set(taken)
-  if (!occupied.has(base)) return base
-  let index = 2
-  while (occupied.has(`${base}-${index}`)) index += 1
-  return `${base}-${index}`
 }
 
 export function isValidStoreId(value: string): boolean {

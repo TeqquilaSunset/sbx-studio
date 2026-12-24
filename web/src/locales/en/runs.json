@@ -112,8 +112,6 @@
     "backAria": "Back to runs",
     "back": "Back to launches",
     "save": "Save",
-    "saving": "Saving…",
-    "cancel": "Cancel",
     "saveFailed": "Profile was not saved",
     "loading": "Reading the profile…",
     "loadFailed": "Could not read the profile",
