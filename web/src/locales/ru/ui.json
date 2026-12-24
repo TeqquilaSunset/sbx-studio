@@ -33,6 +33,12 @@
   "status": {
     "aria": "Состояние: {{label}}"
   },
+  "selection": {
+    "barLabel": "Действия над выбранными",
+    "selected": "Выбрано: {{count}}",
+    "clear": "Снять выбор",
+    "selectAll": "Выбрать все"
+  },
   "button": {
     "loading": "Выполняется…"
   },
