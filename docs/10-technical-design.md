@@ -1367,3 +1367,13 @@ MCP-сервер — источник инструментов по проток
 - Словарь мастера: удалены неиспользуемые обещания версии (`image.disabledHint`, `image.unavailable`).
 
 Тесты: `features/onboarding/onboarding-model.test.ts`, `OnboardingWizard.test.tsx`, `features/shell/AppShell.test.tsx`.
+
+## 10.77 Признаки несохранённых изменений в каркасе (T-3.12.20)
+
+- `features/shell/dirty-forms.ts`: соответствие «форма → пункт меню» (`image-new` и `image-edit` — «Образы», `profile` — «Запуски», `provider` — «Провайдеры», `network-group` — «Сеть») и `navHasDirtyForms(navId, states)`.
+- `features/shell/form-state.ts`: `subscribeDirtyLeft(listener)` — событие «форма с несохранёнными изменениями размонтировалась» (`clearFormState` читает прежнее состояние до удаления); сохранение и отбрасывание черновика события не дают.
+- `SidebarNav.tsx` читает `useFormStates()` и ставит точку `.sbx-nav-dirty` у пунктов с путём (развёрнутое меню) либо маленькую точку в углу и дополненную подпись (свёрнутое меню и список группы). `TopBar.tsx` читает `useAnyDirtyForm()`: знак «●» перед путём и эффект `document.title` — «● » при несохранённых изменениях, затем путь через « › » и название приложения.
+- `features/shell/use-dirty-left-notice.tsx` (`DirtyLeftNotice`, монтируется в `AppShell`): уведомление `Notification` с тоном `warning` в правом нижнем углу, один раз за сеанс (флаг модуля), закрывается кнопкой или через 8 секунд.
+- `shared/ui/notification.tsx`: добавлен тон `warning` (`TriangleAlert`, `role="status"`) — также для итога массового действия со сбоями.
+
+Тесты: `features/shell/dirty-forms.test.ts`, `use-dirty-left-notice.test.tsx`, `SidebarNav.test.tsx`, `AppShell.test.tsx`, `use-draft-form.test.tsx`.
