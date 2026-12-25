@@ -189,13 +189,17 @@ describe('SkillsSection', () => {
     expect(
       await screen.findByRole('heading', { name: 'Навыки агентов', level: 1 }),
     ).toBeInTheDocument()
-    expect(screen.getByText('Экспериментально')).toBeInTheDocument()
-    expect(
-      screen.getByText(/Команда sbx skills помечена как экспериментальная/),
-    ).toBeInTheDocument()
+    const note = await screen.findByTitle(
+      'Команда sbx skills помечена как экспериментальная: поведение может измениться в новых версиях.',
+    )
+    expect(note).toHaveTextContent('Экспериментально · Хранилище:')
+    expect(note).toHaveTextContent(/agent-skills/)
     expect(await screen.findByText('pdf')).toBeInTheDocument()
     expect(screen.getByText('docx')).toBeInTheDocument()
     expect(screen.getByText(/agent-skills/)).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Команда sbx skills помечена как экспериментальная/),
+    ).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Обновить все' })).toBeEnabled()
     expect(
       screen.getByRole('button', { name: 'Добавить из репозитория…' }),
@@ -205,6 +209,21 @@ describe('SkillsSection', () => {
     ).toBeEnabled()
     expect(screen.getAllByRole('button', { name: 'Обновить' })).toHaveLength(2)
     expect(screen.getAllByRole('button', { name: 'Удалить' })).toHaveLength(2)
+  })
+
+  it('при пустом списке пустое состояние не повторяет подзаголовок', async () => {
+    vi.spyOn(api, 'listSkills').mockResolvedValue(view({ skills: [] }))
+    renderPage()
+
+    expect(await screen.findByText('Навыков пока нет')).toBeInTheDocument()
+    expect(
+      screen.queryByText(
+        /Добавьте навык из репозитория или импортируйте с компьютера/,
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Экспериментально · Хранилище:/),
+    ).toBeInTheDocument()
   })
 
   it('обновляет один навык и все навыки, затем перечитывает список', async () => {

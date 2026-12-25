@@ -1,9 +1,16 @@
-// Тесты секции «Настройки sbx» (T-3.6.9…T-3.6.11): загрузка и ошибка,
-// карточки и таблица, диалог изменения с операцией на месте, баннер
-// перезапуска по детали verify, сброс с подтверждением, ошибка подачи
-// в диалоге, демо-режим — только чтение.
+// Тесты секции «Настройки sbx» (T-3.6.9…T-3.6.11, T-3.12.31): загрузка и
+// ошибка, карточки и таблица остальных настроек, диалог изменения с
+// операцией на месте, баннер перезапуска по детали verify, сброс с
+// подтверждением, ошибка подачи в диалоге, предупреждение об открытом
+// хранении только под карточкой прокси, демо-режим — только чтение.
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -62,16 +69,59 @@ function row(overrides: Partial<SbxSetting> = {}) {
 const TABLE: SbxSettingsTable = {
   checkedAt: '2026-12-19T10:00:00.000Z',
   cards: [{ id: 'telemetry', keys: ['telemetry.disabled'] }],
-  entries: [row()],
+  entries: [
+    row(),
+    row({
+      key: 'daemon.metrics',
+      value: false,
+      defaultValue: true,
+      source: 'override',
+      description: 'Expose daemon metrics endpoint',
+      requiresRestart: true,
+      overridden: true,
+      cards: [],
+    }),
+  ],
 }
 
-function succeededOperation(requiresRestart: boolean): Operation {
+const PROXY_TABLE: SbxSettingsTable = {
+  checkedAt: '2026-12-19T10:00:00.000Z',
+  cards: [
+    { id: 'proxy', keys: ['proxy'] },
+    { id: 'proxy_exclusions', keys: ['no_proxy'] },
+  ],
+  entries: [
+    row({
+      key: 'proxy',
+      value: 'http://svc-user:••••••@corp-proxy.local:3128',
+      defaultValue: '',
+      source: 'override',
+      type: 'string',
+      description: 'HTTP(S) proxy',
+      cards: ['proxy'],
+    }),
+    row({
+      key: 'no_proxy',
+      value: ['corp.local'],
+      defaultValue: [],
+      source: 'override',
+      type: 'json',
+      description: 'Hosts reached directly',
+      cards: ['proxy_exclusions'],
+    }),
+  ],
+}
+
+function succeededOperation(
+  requiresRestart: boolean,
+  key = 'daemon.metrics',
+): Operation {
   return {
     id: 'op-setting-1',
     type: 'settings.apply',
     status: 'succeeded',
-    title: { code: 'op.settings.apply', params: { key: 'telemetry.disabled' } },
-    object: 'telemetry.disabled',
+    title: { code: 'op.settings.apply', params: { key } },
+    object: key,
     queueClass: 'settings',
     createdAt: '2026-12-19T10:00:00.000Z',
     startedAt: '2026-12-19T10:00:00.000Z',
@@ -89,7 +139,7 @@ function succeededOperation(requiresRestart: boolean): Operation {
         id: 'verify',
         title: { code: 'step.sbx_setting.verify', params: {} },
         status: 'succeeded',
-        detail: { key: 'telemetry.disabled', requiresRestart, value: true },
+        detail: { key, requiresRestart, value: true },
         startedAt: '2026-12-19T10:00:00.500Z',
         finishedAt: '2026-12-19T10:00:01.000Z',
       },
@@ -131,28 +181,27 @@ afterEach(async () => {
 })
 
 describe('SbxSettingsSection — загрузка', () => {
-  it('загрузка: карточка телеметрии и таблица с настройкой', async () => {
+  it('загрузка: карточка телеметрии и таблица остальных настроек', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
     vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue(TABLE)
 
     renderSection()
 
     expect(await screen.findByText('Частые настройки')).toBeInTheDocument()
-    expect(screen.getByTestId('sbx-card-telemetry')).toBeInTheDocument()
-    expect(screen.getByTestId('sbx-card-telemetry')).toHaveTextContent(
-      'Телеметрия',
-    )
+    const card = screen.getByTestId('sbx-card-telemetry')
+    expect(card).toHaveTextContent('Телеметрия')
+    const tableSection = screen.getByRole('region', {
+      name: 'Остальные настройки',
+    })
     expect(
-      screen.getByRole('region', { name: 'Все настройки' }),
+      within(tableSection).getByText('Настройки, не вошедшие в карточки выше.'),
     ).toBeInTheDocument()
-    // Ключ виден и на карточке (подпись переключателя), и в таблице
-    expect(
-      screen.getAllByText('telemetry.disabled').length,
-    ).toBeGreaterThanOrEqual(2)
-    // Проверка пути к реестра — блок с кнопкой
-    expect(
-      screen.getByRole('button', { name: 'Проверить путь к реестру' }),
-    ).toBeInTheDocument()
+    // Ключ карточки в таблице не повторяется, остальные настройки — в таблице
+    expect(within(card).getByText('telemetry.disabled')).toBeInTheDocument()
+    expect(within(tableSection).queryByText('telemetry.disabled')).toBeNull()
+    expect(within(tableSection).getByText('daemon.metrics')).toBeInTheDocument()
+    // Проба пути к реестру переехала на «Доктора» (T-3.12.32)
+    expect(screen.queryByTestId('sbx-registry-path')).toBeNull()
   })
 
   it('ошибка чтения — карточка с кодом и «Повторить»', async () => {
@@ -192,7 +241,7 @@ describe('SbxSettingsSection — изменение и сброс', () => {
 
     renderSection()
     const tableSection = await screen.findByRole('region', {
-      name: 'Все настройки',
+      name: 'Остальные настройки',
     })
     await user.click(
       within(tableSection).getByRole('button', { name: 'Изменить' }),
@@ -204,11 +253,11 @@ describe('SbxSettingsSection — изменение и сброс', () => {
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
 
     await waitFor(() => {
-      expect(setSbxSetting).toHaveBeenCalledWith('telemetry.disabled', true)
+      expect(setSbxSetting).toHaveBeenCalledWith('daemon.metrics', true)
     })
     // Ход операции с итогом и шагами на месте
     expect(
-      await screen.findByText('Настройка telemetry.disabled изменена'),
+      await screen.findByText('Настройка daemon.metrics изменена'),
     ).toBeInTheDocument()
     // verify сообщил о перезапуске — баннер с кнопкой демона
     expect(
@@ -224,7 +273,7 @@ describe('SbxSettingsSection — изменение и сброс', () => {
     vi.spyOn(api, 'setSbxSetting').mockRejectedValue(
       new ApiError(400, {
         code: 'sbx_setting.type_mismatch',
-        params: { key: 'telemetry.disabled', expected: 'bool', got: 'int' },
+        params: { key: 'daemon.metrics', expected: 'bool', got: 'int' },
         technical: 'test',
         details: [],
         hints: [],
@@ -236,7 +285,7 @@ describe('SbxSettingsSection — изменение и сброс', () => {
 
     renderSection()
     const tableSection = await screen.findByRole('region', {
-      name: 'Все настройки',
+      name: 'Остальные настройки',
     })
     await user.click(
       within(tableSection).getByRole('button', { name: 'Изменить' }),
@@ -256,20 +305,24 @@ describe('SbxSettingsSection — изменение и сброс', () => {
     const unsetSbxSetting = vi
       .spyOn(api, 'unsetSbxSetting')
       .mockImplementation(async (key: string) => ({
-        ...succeededOperation(false),
+        ...succeededOperation(false, key),
         type: 'settings.unset',
         title: { code: 'op.settings.unset', params: { key } },
       }))
     vi.spyOn(api, 'getOperation').mockResolvedValue({
-      ...succeededOperation(false),
+      ...succeededOperation(false, 'daemon.metrics'),
       type: 'settings.unset',
+      title: {
+        code: 'op.settings.unset',
+        params: { key: 'daemon.metrics' },
+      },
     })
     vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
     vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue(TABLE)
 
     renderSection()
     const tableSection = await screen.findByRole('region', {
-      name: 'Все настройки',
+      name: 'Остальные настройки',
     })
     await user.click(
       within(tableSection).getByRole('button', { name: 'Сбросить' }),
@@ -277,16 +330,105 @@ describe('SbxSettingsSection — изменение и сброс', () => {
 
     const dialog = await screen.findByRole('dialog')
     expect(
-      within(dialog).getByText('Сбросить настройку telemetry.disabled?'),
+      within(dialog).getByText('Сбросить настройку daemon.metrics?'),
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Сбросить' }))
 
     await waitFor(() => {
-      expect(unsetSbxSetting).toHaveBeenCalledWith('telemetry.disabled')
+      expect(unsetSbxSetting).toHaveBeenCalledWith('daemon.metrics')
     })
     expect(
-      await screen.findByText('Настройка telemetry.disabled сброшена'),
+      await screen.findByText('Настройка daemon.metrics сброшена'),
     ).toBeInTheDocument()
+  })
+})
+
+describe('SbxSettingsSection — карточки прокси', () => {
+  it('предупреждение об открытом хранении — только под карточкой «Прокси»', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
+    vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue(PROXY_TABLE)
+
+    renderSection()
+    const proxyCard = await screen.findByTestId('sbx-card-proxy')
+    const exclusionsCard = screen.getByTestId('sbx-card-proxy_exclusions')
+
+    expect(
+      within(proxyCard).getByText(
+        'sbx хранит адрес прокси на диске в открытом виде.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(exclusionsCard).queryByText(/sbx хранит адрес прокси/),
+    ).toBeNull()
+  })
+
+  it('сохранение адреса прокси из карточки — с подтверждением', async () => {
+    const user = userEvent.setup()
+    const setSbxSetting = vi
+      .spyOn(api, 'setSbxSetting')
+      .mockResolvedValue(succeededOperation(false, 'proxy'))
+    vi.spyOn(api, 'getOperation').mockResolvedValue(
+      succeededOperation(false, 'proxy'),
+    )
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
+    vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue(PROXY_TABLE)
+
+    renderSection()
+    const proxyCard = await screen.findByTestId('sbx-card-proxy')
+    const field = within(proxyCard).getByLabelText('proxy')
+    await user.clear(field)
+    await user.type(field, 'http://new:secret@h:3128')
+    await user.click(
+      within(proxyCard).getByRole('button', { name: 'Подтвердить' }),
+    )
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(
+        'sbx хранит адрес прокси на диске в открытом виде.',
+      ),
+    ).toBeInTheDocument()
+    expect(setSbxSetting).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => {
+      expect(setSbxSetting).toHaveBeenCalledWith(
+        'proxy',
+        'http://new:secret@h:3128',
+      )
+    })
+  })
+
+  it('сохранение исключений прокси из карточки — без подтверждения', async () => {
+    const user = userEvent.setup()
+    const setSbxSetting = vi
+      .spyOn(api, 'setSbxSetting')
+      .mockResolvedValue(succeededOperation(false, 'no_proxy'))
+    vi.spyOn(api, 'getOperation').mockResolvedValue(
+      succeededOperation(false, 'no_proxy'),
+    )
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
+    vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue(PROXY_TABLE)
+
+    renderSection()
+    const exclusionsCard = await screen.findByTestId(
+      'sbx-card-proxy_exclusions',
+    )
+    await user.click(
+      within(exclusionsCard).getByRole('button', { name: 'Показать JSON' }),
+    )
+    const editor = within(exclusionsCard).getByLabelText('Значение')
+    fireEvent.change(editor, { target: { value: '["internal.example.com"]' } })
+    await user.click(
+      within(exclusionsCard).getByRole('button', { name: 'Подтвердить' }),
+    )
+
+    await waitFor(() => {
+      expect(setSbxSetting).toHaveBeenCalledWith('no_proxy', [
+        'internal.example.com',
+      ])
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 
@@ -299,17 +441,16 @@ describe('SbxSettingsSection — демо-режим', () => {
     expect(
       await screen.findByText(/Демо-режим: таблицу и карточки/),
     ).toBeInTheDocument()
-    const tableSection = screen.getByRole('region', { name: 'Все настройки' })
+    const tableSection = screen.getByRole('region', {
+      name: 'Остальные настройки',
+    })
     expect(
       within(tableSection).getByRole('button', { name: 'Изменить' }),
     ).toBeDisabled()
     expect(
       within(tableSection).getByRole('button', { name: 'Сбросить' }),
     ).toBeDisabled()
-    // В демо кнопки пробы пути к реестру нет — есть пояснение
-    expect(
-      screen.queryByRole('button', { name: 'Проверить путь к реестру' }),
-    ).toBeNull()
-    expect(screen.getByText(/сетевые пробы не выполняются/)).toBeInTheDocument()
+    // Пробы пути к реестру на экране настроек нет — она на «Докторе»
+    expect(screen.queryByTestId('sbx-registry-path')).toBeNull()
   })
 })

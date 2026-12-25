@@ -20,8 +20,6 @@ const TEXT = {
     outside: 'вне приложения',
     demoActions: /Демо-режим: действия с песочницами недоступны/,
     cardTitle: 'Песочница: dotnet10',
-    shellNote:
-      'Агент shell не запускает сервер агента: вкладки «Провайдер» и «Сервер» скрыты.',
     back: 'К списку',
     tabPorts: 'Порты',
     tabNetwork: 'Сеть',
@@ -43,8 +41,6 @@ const TEXT = {
     outside: 'outside the app',
     demoActions: /Demo mode: sandbox actions are unavailable/,
     cardTitle: 'Sandbox: dotnet10',
-    shellNote:
-      'The shell agent has no agent server: the “Provider” and “Server” tabs are hidden.',
     back: 'Back to list',
     tabPorts: 'Ports',
     tabNetwork: 'Network',
@@ -80,7 +76,10 @@ test('список песочниц из записи ls.json и карточк�
   const builder = table.locator('[data-sandbox-name="sbx-kit-builder"]')
   await expect(dotnet).toContainText('dotnet10')
   await expect(dotnet).toContainText(t.stopped)
-  await expect(dotnet).toContainText(t.template)
+  // Префикс реестра по умолчанию скрыт, полная ссылка шаблона — в подсказке
+  // ячейки (T-3.12.22)
+  const reference = dotnet.getByText('dotnet10:1.0.0', { exact: true })
+  await expect(reference).toHaveAttribute('title', t.template)
   await expect(builder).toContainText('sbx-kit-builder')
   await expect(builder).toContainText(t.system)
   await expect(builder).toContainText(t.outside)
@@ -95,7 +94,6 @@ test('список песочниц из записи ls.json и карточк�
     page.getByRole('heading', { name: t.cardTitle, level: 1 }),
   ).toBeVisible()
   await expect(page.getByRole('link', { name: t.back })).toBeVisible()
-  await expect(page.getByText(t.shellNote)).toBeVisible()
   await expect(page.getByRole('tab', { name: t.tabProvider })).toHaveCount(0)
   await expect(
     page.getByText('sandbox-kit-assembled:f077195d569e4632'),

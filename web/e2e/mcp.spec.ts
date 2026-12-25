@@ -6,6 +6,7 @@
 // приложения, без перезагрузки.
 
 import { expect, test, type Page } from '@playwright/test'
+import { openNavGroup } from './nav-groups'
 
 import { createSandboxViaProfile } from './sandbox-via-profile'
 
@@ -83,6 +84,8 @@ test.describe('MCP-серверы — редактируемая заглушк�
   // запуском (мастер создания песочницы удалён, D-31)
   async function createSandbox(page: Page, name: string): Promise<void> {
     await createSandboxViaProfile(page, name)
+    // Группа «Интеграции» по умолчанию свёрнута — открываем её
+    await openNavGroup(page, 'Интеграции')
     await page.getByRole('link', { name: 'MCP-серверы' }).click()
     await expect(
       page.getByRole('heading', { name: 'MCP-серверы', level: 1 }),

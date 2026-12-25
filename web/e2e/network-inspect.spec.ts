@@ -1,7 +1,8 @@
-// Сквозные сценарии проверки сети (T-3.2.2, T-3.2.3, T-3.2.5) на
+// Сквозные сценарии проверки сети (T-3.2.2, T-3.2.3, T-3.2.5, T-3.12.29) на
 // режиме-заглушке: проверка «что если» — разрешение по правилу демо-песочницы
 // и отказ по умолчанию со ссылкой на карточку правила; карточка подробностей
-// правила из таблицы; профили управления без удалённого управления.
+// правила из таблицы в карточке песочницы; профили управления без удалённого
+// управления. Вкладка «Сети» — в адресе: ?tab=groups|access|log.
 
 import { expect, test } from '@playwright/test'
 
@@ -13,7 +14,7 @@ test.describe('Проверка «что если»', () => {
   test('цель из правил песочницы разрешена, карточка правила открывается по ссылке', async ({
     page,
   }) => {
-    await page.goto('/network')
+    await page.goto('/network?tab=access')
     await expect(
       page.getByRole('heading', { name: 'Проверка доступа («что если»)' }),
     ).toBeVisible()
@@ -47,7 +48,7 @@ test.describe('Проверка «что если»', () => {
   test('прочая цель запрещена по умолчанию с причиной без ссылки на правило', async ({
     page,
   }) => {
-    await page.goto('/network')
+    await page.goto('/network?tab=access')
 
     await page.getByLabel('Адрес').fill('blocked.example.com:443')
     await page.getByRole('button', { name: 'Проверить' }).click()
@@ -66,22 +67,12 @@ test.describe('Проверка «что если»', () => {
 })
 
 test.describe('Карточка правила из таблицы', () => {
-  test('переход со «Сети» в карточку и неизменяемое правило кита: пояснение без действия удаления', async ({
+  test('правила песочницы в её карточке и неизменяемое правило кита: пояснение без действия удаления', async ({
     page,
   }) => {
-    await page.goto('/network')
-    await expect(
-      page.getByRole('heading', { name: 'Правила песочницы' }),
-    ).toBeVisible()
-
-    // Правила с 21.12.2026 живут в карточке песочницы (T-3.11.9): строка
-    // перехода открывает карточку сразу на вкладке «Сеть»
-    const rulesRegion = page.getByRole('region', { name: 'Правила песочницы' })
-    const open = rulesRegion.getByRole('button', { name: 'Открыть правила' })
-    await expect(open).toBeDisabled()
-    await rulesRegion.getByLabel('Песочница').selectOption('sbx-kit-builder')
-    await open.click()
-    await expect(page).toHaveURL(/\/sandboxes\/sbx-kit-builder\?tab=network$/)
+    // Правила с 21.12.2026 (T-3.11.9) живут в карточке песочницы, вкладка
+    // «Сеть»; перехода со «Сети» больше нет (T-3.12.29)
+    await page.goto('/sandboxes/sbx-kit-builder?tab=network')
     await expect(
       page.getByRole('heading', { name: 'Песочница: sbx-kit-builder' }),
     ).toBeVisible()
@@ -110,7 +101,7 @@ test.describe('Карточка правила из таблицы', () => {
 
 test.describe('Профили управления', () => {
   test('без удалённого управления — пустое состояние', async ({ page }) => {
-    await page.goto('/network')
+    await page.goto('/network?tab=groups')
     await expect(
       page.getByRole('heading', { name: 'Профили управления' }),
     ).toBeVisible()

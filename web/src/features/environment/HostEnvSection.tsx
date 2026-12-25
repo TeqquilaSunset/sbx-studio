@@ -156,10 +156,7 @@ export function HostEnvSection({ demo }: HostEnvSectionProps) {
           </Button>
         </div>
       ) : entries.length === 0 ? (
-        <EmptyState
-          title={t('keys.hostEnv.empty')}
-          hint={t('keys.hostEnv.emptyHint')}
-        />
+        <EmptyState title={t('keys.hostEnv.empty')} />
       ) : (
         <>
           <div className="overflow-x-auto">

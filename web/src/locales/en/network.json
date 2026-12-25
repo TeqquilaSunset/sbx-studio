@@ -1,6 +1,12 @@
 {
   "title": "Network",
   "subtitle": "Host groups for images and providers: files groups/<name>.yaml. Entries are checked as you type and fully on save.",
+  "tabs": {
+    "label": "Network sections",
+    "groups": "Groups",
+    "access": "Access",
+    "log": "Log"
+  },
   "list": {
     "loading": "Loading groups…",
     "empty": "No network groups yet",
@@ -26,6 +32,7 @@
   },
   "editor": {
     "back": "Back to list",
+    "backAria": "Back to groups",
     "newTitle": "New group",
     "loading": "Loading group…",
     "loadFailed": "Group could not be read",
@@ -33,7 +40,6 @@
     "saveFailed": "Could not save",
     "delete": "Delete",
     "deleteFailed": "Could not delete",
-    "fixBeforeSave": "Fix the errors: Save is unavailable until the entries pass validation.",
     "titleRequired": "Title is empty",
     "titleTooLong": "Title is longer than 120 characters",
     "commentTooLong": "Comment is longer than 500 characters",
@@ -98,7 +104,10 @@
   "network.rule_not_found": "Rule {{ruleId}} was not found for sandbox {{sandbox}}",
   "groups": {
     "title": "Network groups",
-    "subtitle": "Host groups for images and providers: files groups/<name>.yaml. Entries are checked as you type and fully on save."
+    "draftTitle": "There is an unfinished network group edit",
+    "draftText": "What you entered is kept until the tab is closed.",
+    "draftContinue": "Continue",
+    "draftDiscard": "Discard"
   },
   "policy": {
     "label": "Global policy",
@@ -147,15 +156,7 @@
     "notifyBody": "{{request}}"
   },
   "rules": {
-    "title": "Sandbox rules",
-    "subtitle": "The rules of one sandbox live in its card, on the “Network” tab: from the kit, added locally and granted by approval.",
-    "loadingSandboxes": "Loading sandboxes…",
     "loading": "Loading sandbox rules…",
-    "noSandboxes": "No sandboxes",
-    "sandboxLabel": "Sandbox",
-    "choose": "Choose a sandbox",
-    "open": "Open the rules",
-    "sandboxesFailed": "The sandbox list is unavailable",
     "demoReadOnly": "Demo mode: rules are read-only — adding and removing is unavailable, recorded rules are shown.",
     "tableLabel": "Network rules of sandbox {{sandbox}}",
     "columnDecision": "Decision",

@@ -7,26 +7,26 @@
     "emptyHint": "Create the first image: agent, tools and network groups",
     "create": "Create image",
     "columnName": "Image",
-    "columnVersion": "Version",
-    "columnAgent": "Agent",
-    "columnTools": "Tools",
-    "columnTemplate": "Template",
+    "columnTemplate": "sbx template",
     "columnTar": "Tarball",
-    "columnChecks": "Last checks",
-    "columnValidity": "Validity",
-    "columnSandboxes": "Sandboxes",
+    "columnStores": "In stores",
+    "columnState": "State",
     "columnActions": "Actions",
     "open": "Open",
-    "checked": "checked",
-    "checkFailed": "has errors",
-    "notChecked": "not checked",
+    "build": "Build",
+    "actionsAria": "Actions for image \"{{title}}\"",
     "searchLabel": "Search images",
     "searchPlaceholder": "Title, identifier or tool",
-    "filterTemplateLabel": "Template filter",
-    "filterAll": "All",
-    "filterHasTemplate": "Has template",
-    "filterNoTemplate": "No template",
-    "filterFailed": "Checks failed",
+    "filter": {
+      "label": "Image filter",
+      "all": "All",
+      "notBuilt": "Not built",
+      "outdated": "Changed",
+      "ready": "Ready",
+      "local": "Local",
+      "stored": "In stores",
+      "statesUnknown": "Image state is unavailable: the state list could not be loaded"
+    },
     "filterEmpty": "Nothing found",
     "filterEmptyHint": "Change the query or reset the filters",
     "clearFilters": "Reset filters",
@@ -34,21 +34,33 @@
     "templateAbsent": "none",
     "tarPresent": "present",
     "tarAbsent": "none",
-    "distributionLink": "Distribution",
-    "checksNever": "never built",
-    "checksSummary": "passed {{passed}}, failed {{failed}}",
+    "distributionLink": "Template and tar",
+    "checksNever": "not checked",
+    "checksSummary": "Checks: {{passed}} of {{total}}",
+    "toolsCount": "Tools: {{count}}",
+    "sandboxesCount_one": "{{count}} sandbox",
+    "sandboxesCount_other": "{{count}} sandboxes",
+    "state": {
+      "notBuilt": "Not built",
+      "ready": "Ready",
+      "outdated": "Changed",
+      "smokeFailed": "Smoke failed",
+      "unknown": "Unknown"
+    },
     "unknown": "unknown",
     "unknownTemplateHint": "Templates unavailable: sbx is missing or the daemon is not responding",
     "unknownTarHint": "Tarball list is unavailable",
     "unknownChecksHint": "Build report is unavailable",
     "unknownSandboxesHint": "Sandboxes unknown: template list is unavailable",
-    "outdated": "Changed since build",
     "outdatedHint": "The composition differs from the built image: {{inputs}}",
     "outdatedHintEmpty": "The image composition changed since the last build",
-    "publicationPublished": "Published",
     "publicationStale": "Publication outdated",
     "publicationPublishedHint": "Published in stores: {{stores}}",
-    "publicationStaleHint": "The published version is outdated after the image changed ({{stores}})"
+    "publicationStaleHint": "The published version is outdated after the image changed ({{stores}})",
+    "draftTitle": "There is an unfinished image",
+    "draftText": "The wizard is not finished. What you entered is kept until the tab is closed.",
+    "draftContinue": "Continue",
+    "draftDiscard": "Discard"
   },
   "new": {
     "title": "New image",
@@ -68,16 +80,15 @@
     "env": "Variables",
     "volumes": "Volumes",
     "checks": "Checks",
-    "templateTar": "Template and tar"
+    "templateTar": "Template and tar",
+    "source": "Source"
   },
   "lifecycle": {
     "templateTitle": "Template",
-    "templateHint": "The image template in the sbx store: it appears after a successful build.",
     "templateAbsent": "No template in the sbx store",
     "templateAbsentHint": "Build the image — the template appears in the store after a successful build.",
     "deleteTemplate": "Delete template",
     "tarTitle": "Tarball",
-    "tarHint": "The <name>-<version>.tar file in the library distribution folder.",
     "tarAbsent": "No tarball",
     "tarAbsentHint": "Export the image to a tarball — the file will appear in the library distribution folder.",
     "tarLoading": "Loading tarballs…",
@@ -91,7 +102,9 @@
     "exportTar": "Export to tarball…",
     "copyTar": "Copy to folder…",
     "publishTar": "Publish to GitHub…",
-    "demoHint": "Demo mode: template removal and tarball actions are unavailable."
+    "tarRemove": "Delete",
+    "demoHint": "Demo mode: template removal and tarball actions are unavailable.",
+    "tarRemoveTitle": "Delete tar \"{{name}}\"?"
   },
   "source": {
     "title": "Source",
@@ -107,16 +120,22 @@
     "goToLine": "line {{line}}"
   },
   "editor": {
-    "back": "Back to list",
+    "backAria": "Back to images",
+    "actionsAria": "Actions for image \"{{title}}\"",
     "newTitle": "New image",
     "loading": "Loading image…",
     "loadFailed": "Image could not be read",
     "save": "Save",
+    "build": "Build",
+    "saveAndBuild": "Save and build",
     "saveFailed": "Could not save",
-    "fixBeforeSave": "Fix the errors: Save is unavailable until the fields pass validation.",
+    "notBuiltTitle": "The image has not been built yet",
+    "notBuiltDescription": "Build the image: checks run before the build and the template appears in the sbx store.",
+    "notBuiltBuild": "Build",
     "warningsTitle": "Validation warnings",
     "titleRequired": "Title is empty",
     "versionInvalid": "Version is three numbers separated by dots: 1.2.3",
+    "portInvalid": "Port: an integer from 1 to 65535",
     "titleLabel": "Title",
     "titleHint": "Shown in lists; stored in the image file.",
     "versionLabel": "Version",
@@ -146,16 +165,17 @@
     "toolParamsInvalid": "Parameters are not a JSON object",
     "toolCustom": "Other tool",
     "groupsLabel": "Network groups",
-    "groupsHint": "Groups from the library whose hosts are reachable by the image. Applied after saving and building the image.",
+    "groupsHint": "Groups from the library whose hosts are reachable by the image.",
+    "networkWhen": "Applied after the image is saved and rebuilt.",
     "groupsLoading": "Loading groups…",
     "groupsLoadFailed": "Group list is unavailable",
     "groupMissing": "{{id}} (group is missing)",
     "allowLabel": "Allow",
-    "allowHint": "Single hosts on top of groups — same entry rules as groups. Applied after saving and building the image.",
+    "allowHint": "Single hosts on top of groups — same entry rules as groups.",
     "denyLabel": "Deny",
-    "denyHint": "Denies override allows. Applied after saving and building the image.",
+    "denyHint": "Denies override allows.",
     "servicesLabel": "Host services",
-    "servicesHint": "Access to host services: localhost:port. Applied after saving and building the image.",
+    "servicesHint": "Access to host services: localhost:port.",
     "envHint": "Image environment variables: name uses letters, digits and underscores, no leading digit.",
     "toolsTitle": "Tools",
     "toolsEmpty": "No tools yet — add one from the catalog.",
@@ -231,7 +251,7 @@
     "unchanged": "Re-render: no changes",
     "writeSummary": "Written: {{written}} · unchanged: {{unchanged}}",
     "unavailable": "Render preview is not available in this build",
-    "unavailableHint": "The render endpoint ships with the image build package; the described files are produced at build time.",
+    "unavailableHint": "This sbx version does not support the render preview; the described files are built when the image is built.",
     "failed": "Render preview failed"
   },
   "actions": {
@@ -244,7 +264,7 @@
       "button": "Publish to store…"
     },
     "duplicate": {
-      "button": "Duplicate",
+      "menu": "Duplicate…",
       "title": "Duplicate image {{id}}?",
       "description": "A copy of the document and network groups gets a new identifier; the build report and cache are not copied.",
       "titleHint": "Shown in lists; can be changed in the editor.",
@@ -252,7 +272,7 @@
       "failed": "Could not duplicate the image"
     },
     "rename": {
-      "button": "Rename",
+      "menu": "Rename…",
       "title": "Rename image {{id}}?",
       "note": "After renaming, the build directory and report move to the new name, tarballs are renamed, and profile references are updated; the template stays with the old name, so the image must be built again.",
       "confirm": "Rename",
@@ -260,7 +280,7 @@
       "same": "The new identifier matches the current one"
     },
     "delete": {
-      "button": "Delete",
+      "menu": "Delete…",
       "title": "Delete image {{id}}?",
       "description": "Image {{id}} will be deleted from the library. This action cannot be undone.",
       "consequence": "The image file and its description",
@@ -272,6 +292,12 @@
       "referencesSandboxes": "Sandboxes: {{items}}",
       "referencesTars": "Tarballs: {{items}}",
       "referencesTemplates": "Templates: {{items}}"
+    }
+  },
+  "dialog": {
+    "rename": {
+      "fieldLabel": "New file name",
+      "fieldHint": "Image file name in the library: 2–41 characters, letters, digits and hyphen."
     }
   },
   "unknownCode": "Error {{code}}",
@@ -341,10 +367,11 @@
   "volume.inside_workspace": "Volume “{{value}}” is inside /home/agent: it hides the contents of that folder that come from the image",
   "wizard": {
     "title": "Image creation wizard",
-    "back": "Back to list",
+    "backAria": "Back to images",
     "create": "Create",
+    "createAndBuild": "Create and build",
+    "extraTitle": "Extra — optional",
     "cancel": "Cancel",
-    "fixBeforeCreate": "Fix the errors: Create is unavailable until the fields pass validation.",
     "createFailed": "Could not create the image",
     "generalTitle": "General",
     "idLabel": "File name",
@@ -374,7 +401,7 @@
     "groupsEmpty": "The library has no network groups",
     "providerTitle": "Provider",
     "providerLabel": "Default provider",
-    "providerHint": "Optional: the name of providers/<name>.yaml without the extension. Leave empty if no provider is needed; overridden in the launch profile.",
+    "providerHint": "The name of providers/<name>.yaml without the extension. Leave empty if no provider is needed; overridden in the launch profile.",
     "serverTitle": "Server",
     "serverAutostartLabel": "Start the agent server at startup",
     "serverAutostartHint": "Autostart of the agent server when the sandbox starts; applied when the image is built.",
@@ -383,6 +410,6 @@
     "agentRequired": "No agent selected",
     "portInvalid": "Port: an integer from 1 to 65535",
     "volumesTitle": "Volumes",
-    "volumesHint": "Optional: persistent volumes mounted into sandbox folders. Path is absolute, e.g. /home/agent/.local/share; size is a capacity limit (2g); mode is octal (0755)."
+    "volumesHint": "Persistent volumes mounted into sandbox folders. Path is absolute, e.g. /home/agent/.local/share; size is a capacity limit (2g); mode is octal (0755)."
   }
 }

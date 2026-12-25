@@ -8,10 +8,6 @@
   "healthRetry": "Retry",
   "summary": {
     "sbx": "sbx {{version}}",
-    "daemonOk": "daemon running",
-    "daemonBad": "daemon not running",
-    "authOk": "signed in",
-    "authBad": "not signed in",
     "virtualizationOk": "virtualization available",
     "virtualizationBad": "virtualization unavailable",
     "policyOk": "policy deny-all",
@@ -22,8 +18,9 @@
     "diskBad": "low disk space: {{free}} free",
     "diskUnknown": "disk: state unknown"
   },
-  "allChecks": "All checks",
-  "openDoctor": "Open in Doctor",
+  "allChecksLink": "All checks — in Doctor",
+  "hiddenInSimple_one": "{{count}} more issue is in hidden sections",
+  "hiddenInSimple_other": "{{count}} more issues are in hidden sections",
   "versionWarningTitle": "sbx version outside the verified range",
   "versionWarningText": "sbx version {{version}} is outside the verified range {{range}} — some features are hidden",
   "hiddenFeatures": "Unavailable features",
@@ -54,6 +51,8 @@
     "titleCount": "Needs attention ({{count}})",
     "error": "Could not read alerts",
     "unchecked": "Not checked: {{kinds}} — source unavailable (no Docker sign-in or sbx commands do not answer)",
+    "hiddenInSimple_one": "{{count}} more alert is in hidden sections",
+    "hiddenInSimple_other": "{{count}} more alerts are in hidden sections",
     "kind": {
       "profile_without_artifact": "profiles without template or tar",
       "image_outdated": "images changed after build",

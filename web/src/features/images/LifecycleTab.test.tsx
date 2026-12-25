@@ -200,6 +200,15 @@ describe('LifecycleTab — шаблон образа', () => {
     expect(
       await screen.findByText('docker.io/library/dotnet10:1.0.0'),
     ).toBeInTheDocument()
+    // Под заголовками нет абзацев-описаний (T-3.12.33): только состояние
+    expect(
+      screen.queryByText(
+        'Шаблон образа в хранилище sbx: появляется после успешной сборки.',
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Файл <имя>-<версия>.tar в папке раздачи библиотеки.'),
+    ).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Удалить шаблон' }))
 
     const dialog = await screen.findByRole('dialog', {
@@ -357,6 +366,86 @@ describe('LifecycleTab — тар образа', () => {
     expect(
       await screen.findByRole('dialog', { name: 'Экспорт образа в тар' }),
     ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Удалить' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('удаление тара: подтверждение, removeTars с именем и обновление списка', async () => {
+    const user = userEvent.setup()
+    mockBase(false)
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([
+      template(['dotnet10'], []),
+    ])
+    let tarsCalls = 0
+    vi.spyOn(api, 'listTars').mockImplementation(async () => {
+      tarsCalls += 1
+      return tarsCalls === 1 ? [TAR_DOTNET] : []
+    })
+    const removeTars = vi
+      .spyOn(api, 'removeTars')
+      .mockResolvedValue([
+        { name: TAR_DOTNET.name, removed: true, error: null },
+      ])
+    renderTab()
+
+    await screen.findByText('dotnet10-1.0.0.tar')
+    await user.click(screen.getByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить тар «dotnet10-1.0.0.tar»?',
+    })
+    expect(
+      within(dialog).getByText(
+        'Удаляются файлы таров, файлы сумм и паспорты в папке раздачи библиотеки. Шаблон в хранилище sbx и образ не затрагиваются. Действие нельзя отменить.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('dotnet10-1.0.0.tar')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() =>
+      expect(removeTars).toHaveBeenCalledWith(['dotnet10-1.0.0.tar']),
+    )
+    expect(await screen.findByText('Тара нет')).toBeInTheDocument()
+  })
+
+  it('удаление тара не удалось: уведомление с именем и причиной', async () => {
+    const user = userEvent.setup()
+    mockBase(false)
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([
+      template(['dotnet10'], []),
+    ])
+    vi.spyOn(api, 'listTars').mockResolvedValue([TAR_DOTNET])
+    vi.spyOn(api, 'removeTars').mockResolvedValue([
+      {
+        name: TAR_DOTNET.name,
+        removed: false,
+        error: {
+          code: 'tar.busy',
+          params: { name: TAR_DOTNET.name },
+          technical: 'tar is busy',
+          details: [],
+          hints: [],
+          output: '',
+        },
+      },
+    ])
+    renderTab()
+
+    await screen.findByText('dotnet10-1.0.0.tar')
+    await user.click(screen.getByRole('button', { name: 'Удалить' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить тар «dotnet10-1.0.0.tar»?',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    expect(
+      await screen.findByText('Удалить тары не удалось'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'dotnet10-1.0.0.tar: Тар «dotnet10-1.0.0.tar» занят идущей операцией — дождитесь её окончания',
+      ),
+    ).toBeInTheDocument()
   })
 })
 
@@ -385,6 +474,9 @@ describe('LifecycleTab — демо-режим', () => {
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Опубликовать на GitHub…' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Удалить' }),
     ).not.toBeInTheDocument()
     // Сведения при этом видны
     expect(

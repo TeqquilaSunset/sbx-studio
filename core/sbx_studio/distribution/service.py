@@ -56,6 +56,7 @@ from sbx_studio.pipeline.models import (
     KitZipView,
     ReleaseStatus,
     TarPassport,
+    TarRemoveResult,
     TarView,
     TemplateView,
 )
@@ -342,6 +343,60 @@ class DistributionService:
                 )
             )
         return views
+
+    def remove_tars(
+        self,
+        names: Sequence[str],
+        is_busy: Callable[[str], bool] | None = None,
+    ) -> list[TarRemoveResult]:
+        """Удалить тары раздачи с файлами суммы и паспортами (T-3.12.14, FR-DST-09).
+
+        Проверки и результат — по каждому имени: отсутствие тара и отказ файловой
+        системы не прерывают удаление остальных. `is_busy` проверяет занятость
+        тара идущей операцией; без него занятость не проверяется.
+        """
+        selected = list(names)
+        if not 1 <= len(selected) <= MAX_PUBLISH_TARS:
+            raise _tar_not_found(", ".join(selected))
+        results: list[TarRemoveResult] = []
+        for name in selected:
+            try:
+                tar_path = self.require_tar(name)
+            except CodeError as error:
+                results.append(TarRemoveResult(name=name, removed=False, error=error.body))
+                continue
+            if is_busy is not None and is_busy(name):
+                results.append(
+                    TarRemoveResult(
+                        name=name,
+                        removed=False,
+                        error=ErrorBody(
+                            code="tar.busy",
+                            params={"name": name},
+                            technical=f"tar {name} is used by an active operation",
+                        ),
+                    )
+                )
+                continue
+            try:
+                tar_path.unlink()
+                checksum_path_for(tar_path).unlink(missing_ok=True)
+                passport_path_for(tar_path).unlink(missing_ok=True)
+            except OSError as error:
+                results.append(
+                    TarRemoveResult(
+                        name=name,
+                        removed=False,
+                        error=ErrorBody(
+                            code="tar.failed",
+                            params={"name": name, "reason": str(error)},
+                            technical=f"cannot remove tar {name}: {error}",
+                        ),
+                    )
+                )
+                continue
+            results.append(TarRemoveResult(name=name, removed=True, error=None))
+        return results
 
     # --- операции -------------------------------------------------------------
 

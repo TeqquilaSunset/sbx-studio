@@ -21,11 +21,13 @@
     "columnState": "State",
     "columnImage": "Image or template",
     "columnPorts": "Ports",
-    "columnWorkspaces": "Working folders",
     "columnResources": "Resources",
-    "columnCreated": "Created",
-    "columnLastUsed": "Last used",
+    "columnDates": "Dates",
     "columnActions": "Actions",
+    "foldersCount_one": "{{count}} folder",
+    "foldersCount_few": "{{count}} folders",
+    "foldersCount_many": "{{count}} folders",
+    "foldersCount_other": "{{count}} folders",
     "statusRunning": "running",
     "statusStopped": "stopped",
     "system": "system",
@@ -38,13 +40,24 @@
     "workspacesNone": "—",
     "resourcesNone": "—",
     "cpus": "{{value}} CPU",
-    "share": "{{count}} more"
+    "selectName": "Select sandbox {{name}}",
+    "selectDisabled": {
+      "running": "Running sandbox: stop it first",
+      "system": "System sandbox — protected",
+      "workspaces": "Has working folders: delete via “Clean up stopped…” or one by one"
+    },
+    "removeSelected": "Delete selected",
+    "createdTitle": "Created: {{date}}",
+    "usedTitle": "Last used: {{date}}"
   },
   "actions": {
     "start": "Start",
     "stop": "Stop",
     "restart": "Restart",
     "remove": "Delete",
+    "menuAria": "Actions for sandbox \"{{name}}\"",
+    "restartMenu": "Restart…",
+    "removeMenu": "Delete…",
     "restartTitle": "Restart sandbox {{name}}?",
     "restartDescription": "Sandbox {{name}} will be stopped and started again.",
     "restartConsequence": "Current sessions and connections to the sandbox will be interrupted.",
@@ -57,14 +70,13 @@
     "deleteNameLabel": "Type the sandbox name {{name}} to confirm",
     "operationFailed": "Action failed",
     "openLog": "Open operation log",
-    "systemProtected": "System kit builder sandbox: enable advanced mode in the settings.",
+    "systemProtected": "System kit builder sandbox: allow dangerous actions in the settings.",
     "openSettings": "Open settings"
   },
   "demoActions": "Demo mode: sandbox actions are unavailable — data comes from the demo records.",
   "cleanup": {
     "open": "Clean up stopped…",
     "openLog": "Open operation log",
-    "demoHint": "Demo mode: sandbox cleanup is unavailable — data comes from the demo records.",
     "title": "Clean up stopped sandboxes",
     "description": "Select stopped sandboxes to remove. System sandboxes are protected and are not removed.",
     "loading": "Loading sandboxes…",
@@ -90,6 +102,15 @@
     "confirmAction": "Clean up",
     "failed": "Could not clean up sandboxes"
   },
+  "bulk": {
+    "title": "Delete stopped sandboxes? ({{count}})",
+    "description": "Sandboxes are removed from the sbx store one by one. This cannot be undone.",
+    "keeps": "the image and template in the sbx store",
+    "confirm": "Delete",
+    "progress": "Deleting: {{name}}",
+    "done": "Deleted sandboxes: {{count}}",
+    "failedItem": "{{name}}: {{reason}}"
+  },
   "card": {
     "back": "Back to list",
     "title": "Sandbox: {{name}}",
@@ -102,9 +123,9 @@
     "uptime": "Uptime: {{uptime}}",
     "agent": "Agent: {{agent}}",
     "resources": "Resources: {{resources}}",
-    "folders": "Folders: {{folders}}",
+    "foldersCount_one": "Folder: {{count}}",
+    "foldersCount_other": "Folders: {{count}}",
     "noFolders": "no folders",
-    "shellNote": "The shell agent has no agent server: the “Provider” and “Server” tabs are hidden.",
     "tabs": {
       "aria": "Sandbox tabs",
       "overview": "Overview",
@@ -115,30 +136,18 @@
       "certificates": "Certificates",
       "files": "Files",
       "journal": "Journal",
-      "state": "State",
       "terminal": "Terminal"
     },
     "overview": {
       "image": "Image",
-      "digest": "Digest",
       "template": "Template",
       "templateNone": "outside the app",
-      "kits": "Kits",
-      "kitsNone": "none",
       "workspaces": "Working folders",
       "workspacesNone": "none",
-      "additionalWorkspaces": "Additional folders",
-      "mounts": "Mount points",
-      "mountsNone": "none",
       "createdAt": "Created",
-      "daemonVersion": "Daemon version",
-      "createdVersion": "Creation version",
-      "agent": "Agent",
-      "resources": "Resources",
       "network": "Network",
-      "sessions": "Sessions",
+      "details": "Details",
       "readOnly": "read only",
-      "workingDir": "Working directory",
       "templateReading": "Reading the template…"
     },
     "terminal": {
@@ -194,7 +203,7 @@
       "notDir": "Not a folder",
       "permissionDenied": "Access to the folder is denied",
       "pathInvalid": "Invalid path",
-      "note": "Version 0.1 is view-only. Downloading and uploading files come in the next version."
+      "note": "Read-only: uploading and downloading files are not part of this version."
     },
     "journal": {
       "agentTitle": "Agent server log",
@@ -213,14 +222,7 @@
       }
     },
     "state": {
-      "state": "State",
-      "stateRunning": "running",
-      "stateStopped": "stopped",
-      "uptime": "Uptime",
-      "createdAt": "Created",
       "id": "ID",
-      "agent": "Agent",
-      "image": "Image",
       "digest": "Digest",
       "kits": "Kits",
       "createdVersion": "Created with version",
@@ -230,13 +232,9 @@
       "memory": "Memory",
       "sessions": "Sessions",
       "detached": "Detached",
-      "workspace": "Workspace",
       "workingDir": "Working directory",
       "effectiveWorkingDir": "Effective working directory",
-      "additionalWorkspaces": "Additional folders",
-      "hostMounts": "Host mounts",
       "runtimeMounts": "Runtime mounts",
-      "network": "Network",
       "networkPolicy": "Network policy",
       "proxy": "Proxy",
       "mcpGateway": "MCP gateway",
@@ -245,6 +243,13 @@
       "yes": "yes",
       "no": "no",
       "none": "—"
+    },
+    "policyKeys": {
+      "scope": "Scope"
+    },
+    "policyValues": {
+      "sandbox": "sandbox rules",
+      "global": "global policy"
     },
     "ports": {
       "title": "Ports",

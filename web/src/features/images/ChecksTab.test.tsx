@@ -54,21 +54,17 @@ function operation(type: string, titleCode: string, id: string): Operation {
   }
 }
 
-function renderTab(onOpenBuild = vi.fn()) {
+function renderTab(onBuild = vi.fn()) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   render(
     <QueryClientProvider client={client}>
-      <ChecksTab
-        imageId="dotnet10"
-        onGoToLine={() => {}}
-        onOpenBuild={onOpenBuild}
-      />
+      <ChecksTab imageId="dotnet10" onGoToLine={() => {}} onBuild={onBuild} />
     </QueryClientProvider>,
   )
-  return { client, invalidate, onOpenBuild }
+  return { client, invalidate, onBuild }
 }
 
 afterEach(() => {
@@ -109,7 +105,7 @@ describe('ChecksTab — повтор проверок без сборки (T-3.9
     })
   })
 
-  it('pipeline.template_missing показывает карточку с действием «Собрать»', async () => {
+  it('pipeline.template_missing показывает карточку с действием «Собрать» и зовёт onBuild', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getHealth').mockResolvedValue(health())
     vi.spyOn(api, 'checkImage').mockRejectedValue(
@@ -122,12 +118,8 @@ describe('ChecksTab — повтор проверок без сборки (T-3.9
         output: '',
       }),
     )
-    const build = vi
-      .spyOn(api, 'buildImage')
-      .mockResolvedValue(
-        operation('image.build', 'op.image.build', 'op-build-2'),
-      )
-    const { onOpenBuild } = renderTab()
+    const build = vi.spyOn(api, 'buildImage')
+    const { onBuild } = renderTab()
 
     await user.click(
       await screen.findByRole('button', {
@@ -149,7 +141,27 @@ describe('ChecksTab — повтор проверок без сборки (T-3.9
       within(wrapper as HTMLElement).getByRole('button', { name: 'Собрать' }),
     )
 
-    await waitFor(() => expect(build).toHaveBeenCalledWith('dotnet10'))
-    expect(onOpenBuild).toHaveBeenCalledWith('dotnet10', 'op-build-2')
+    expect(onBuild).toHaveBeenCalledOnce()
+    expect(build).not.toHaveBeenCalled()
+  })
+
+  it('на вкладке нет кнопок «Собрать» и «Проверить перед сборкой»', async () => {
+    vi.spyOn(api, 'getHealth').mockResolvedValue(health())
+    renderTab()
+    expect(
+      await screen.findByRole('button', { name: 'Проверить' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Предпросмотр рендера' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Повторить проверки без сборки' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Собрать' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Проверить перед сборкой' }),
+    ).not.toBeInTheDocument()
   })
 })

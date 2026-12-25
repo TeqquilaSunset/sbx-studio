@@ -33,8 +33,24 @@
   "status": {
     "aria": "Status: {{label}}"
   },
+  "selection": {
+    "barLabel": "Actions for selected rows",
+    "selected": "Selected: {{count}}",
+    "clear": "Clear selection",
+    "selectAll": "Select all"
+  },
   "button": {
     "loading": "Running…"
+  },
+  "menu": {
+    "more": "More"
+  },
+  "formBar": {
+    "region": "Form actions",
+    "back": "Back",
+    "saved": "Saved",
+    "errors_one": "Error: {{count}}",
+    "errors_other": "Errors: {{count}}"
   },
   "field": {
     "label": "Sandbox address",
@@ -43,7 +59,9 @@
     "warning": "Port is outside the recommended range",
     "monoLabel": "Image template",
     "monoHint": "Format: name:tag",
-    "placeholder": "127.0.0.1:4096"
+    "placeholder": "127.0.0.1:4096",
+    "required": "required",
+    "optional": "Optional."
   },
   "select": {
     "label": "Shell",
@@ -171,7 +189,8 @@
     "log": "Log",
     "logError": "Log: error",
     "panelSettings": "Sandbox settings",
-    "panelNetwork": "Sandbox network rules"
+    "panelNetwork": "Sandbox network rules",
+    "dirty": "has unsaved changes"
   },
   "keyValue": {
     "version": "Version",

@@ -3,6 +3,7 @@
 // настройки которой по умолчанию language: «auto».
 
 import { expect, test } from '@playwright/test'
+import { openNavGroup } from './nav-groups'
 
 test.describe('язык ОС — английский', () => {
   test.use({ locale: 'en-US' })
@@ -11,8 +12,11 @@ test.describe('язык ОС — английский', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
-    // Каркас тоже переведён: раздел навигации на английском
-    await expect(page.getByRole('link', { name: 'Application' })).toBeVisible()
+    // Каркас тоже переведён: группа меню и её пункт на английском
+    await openNavGroup(page, 'Settings')
+    await expect(
+      page.getByRole('link', { name: 'Application settings' }),
+    ).toBeVisible()
   })
 })
 
@@ -23,6 +27,9 @@ test.describe('язык ОС — русский', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
     await expect(page.getByRole('heading', { name: 'Обзор' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Приложения' })).toBeVisible()
+    await openNavGroup(page, 'Настройки')
+    await expect(
+      page.getByRole('link', { name: 'Настройки приложения' }),
+    ).toBeVisible()
   })
 })

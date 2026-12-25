@@ -21,11 +21,13 @@
     "columnState": "Состояние",
     "columnImage": "Образ или шаблон",
     "columnPorts": "Порты",
-    "columnWorkspaces": "Рабочие папки",
     "columnResources": "Ресурсы",
-    "columnCreated": "Создана",
-    "columnLastUsed": "Последнее использование",
+    "columnDates": "Даты",
     "columnActions": "Действия",
+    "foldersCount_one": "{{count}} папка",
+    "foldersCount_few": "{{count}} папки",
+    "foldersCount_many": "{{count}} папок",
+    "foldersCount_other": "{{count}} папок",
     "statusRunning": "работает",
     "statusStopped": "остановлена",
     "system": "системная",
@@ -38,13 +40,24 @@
     "workspacesNone": "—",
     "resourcesNone": "—",
     "cpus": "{{value}} CPU",
-    "share": "ещё {{count}}"
+    "selectName": "Отметить песочницу {{name}}",
+    "selectDisabled": {
+      "running": "Работающая песочница: сначала остановите её",
+      "system": "Системная песочница — защищена",
+      "workspaces": "Есть рабочие папки: удалите через «Очистить остановленные…» или по одной"
+    },
+    "removeSelected": "Удалить выбранные",
+    "createdTitle": "Создана: {{date}}",
+    "usedTitle": "Последнее использование: {{date}}"
   },
   "actions": {
     "start": "Запустить",
     "stop": "Остановить",
     "restart": "Перезапустить",
     "remove": "Удалить",
+    "menuAria": "Действия с песочницей «{{name}}»",
+    "restartMenu": "Перезапустить…",
+    "removeMenu": "Удалить…",
     "restartTitle": "Перезапустить песочницу {{name}}?",
     "restartDescription": "Песочница {{name}} будет остановлена и запущена заново.",
     "restartConsequence": "Текущие сеансы и подключения к песочнице прервутся.",
@@ -57,14 +70,13 @@
     "deleteNameLabel": "Введите имя песочницы {{name}} для подтверждения",
     "operationFailed": "Действие не выполнено",
     "openLog": "Открыть журнал операции",
-    "systemProtected": "Системная песочница сборщика китов: включите расширенный режим в настройках.",
+    "systemProtected": "Системная песочница сборщика китов: разрешите опасные действия в настройках.",
     "openSettings": "Открыть настройки"
   },
   "demoActions": "Демо-режим: действия с песочницами недоступны — данные приходят из записей демо.",
   "cleanup": {
     "open": "Очистить остановленные…",
     "openLog": "Открыть журнал операции",
-    "demoHint": "Демо-режим: очистка песочниц недоступна — данные приходят из записей демо.",
     "title": "Очистка остановленных песочниц",
     "description": "Выберите остановленные песочницы для удаления. Системные песочницы защищены и не удаляются.",
     "loading": "Читаю список песочниц…",
@@ -90,6 +102,15 @@
     "confirmAction": "Очистить",
     "failed": "Очистить песочницы не удалось"
   },
+  "bulk": {
+    "title": "Удалить остановленные песочницы? ({{count}})",
+    "description": "Песочницы удаляются из хранилища sbx по одной. Действие нельзя отменить.",
+    "keeps": "образ и шаблон в хранилище sbx",
+    "confirm": "Удалить",
+    "progress": "Удаляю: {{name}}",
+    "done": "Удалено песочниц: {{count}}",
+    "failedItem": "{{name}}: {{reason}}"
+  },
   "card": {
     "back": "К списку",
     "title": "Песочница: {{name}}",
@@ -102,9 +123,11 @@
     "uptime": "Время работы: {{uptime}}",
     "agent": "Агент: {{agent}}",
     "resources": "Ресурсы: {{resources}}",
-    "folders": "Папки: {{folders}}",
+    "foldersCount_one": "Папка: {{count}}",
+    "foldersCount_few": "Папки: {{count}}",
+    "foldersCount_many": "Папок: {{count}}",
+    "foldersCount_other": "Папок: {{count}}",
     "noFolders": "без папок",
-    "shellNote": "Агент shell не запускает сервер агента: вкладки «Провайдер» и «Сервер» скрыты.",
     "tabs": {
       "aria": "Вкладки песочницы",
       "overview": "Обзор",
@@ -115,30 +138,18 @@
       "certificates": "Сертификаты",
       "files": "Файлы",
       "journal": "Журнал",
-      "state": "Состояние",
       "terminal": "Терминал"
     },
     "overview": {
       "image": "Образ",
-      "digest": "Digest",
       "template": "Шаблон",
       "templateNone": "вне приложения",
-      "kits": "Kits",
-      "kitsNone": "нет",
       "workspaces": "Рабочие папки",
       "workspacesNone": "нет",
-      "additionalWorkspaces": "Дополнительные папки",
-      "mounts": "Точки монтирования",
-      "mountsNone": "нет",
       "createdAt": "Создана",
-      "daemonVersion": "Версия демона",
-      "createdVersion": "Версия создания",
-      "agent": "Агент",
-      "resources": "Ресурсы",
       "network": "Сеть",
-      "sessions": "Сеансы",
+      "details": "Подробности",
       "readOnly": "только чтение",
-      "workingDir": "Рабочий каталог",
       "templateReading": "Читаю шаблон…"
     },
     "terminal": {
@@ -194,7 +205,7 @@
       "notDir": "Это не папка",
       "permissionDenied": "Нет доступа к папке",
       "pathInvalid": "Недопустимый путь",
-      "note": "Версия 0.1 — только просмотр. Выгрузка и загрузка файлов появятся в следующей версии."
+      "note": "Только просмотр: выгрузка и загрузка файлов не входят в эту версию."
     },
     "journal": {
       "agentTitle": "Журнал сервера агента",
@@ -213,14 +224,7 @@
       }
     },
     "state": {
-      "state": "Состояние",
-      "stateRunning": "работает",
-      "stateStopped": "остановлена",
-      "uptime": "Время работы",
-      "createdAt": "Создана",
       "id": "Идентификатор",
-      "agent": "Агент",
-      "image": "Образ",
       "digest": "Digest",
       "kits": "Kits",
       "createdVersion": "Версия создания",
@@ -230,13 +234,9 @@
       "memory": "Память",
       "sessions": "Сеансы",
       "detached": "Отсоединена",
-      "workspace": "Рабочая папка",
       "workingDir": "Рабочий каталог",
       "effectiveWorkingDir": "Фактический рабочий каталог",
-      "additionalWorkspaces": "Дополнительные папки",
-      "hostMounts": "Монтирования хоста",
       "runtimeMounts": "Монтирования времени выполнения",
-      "network": "Сеть",
       "networkPolicy": "Политика сети",
       "proxy": "Прокси",
       "mcpGateway": "Шлюз MCP",
@@ -245,6 +245,13 @@
       "yes": "да",
       "no": "нет",
       "none": "—"
+    },
+    "policyKeys": {
+      "scope": "Область"
+    },
+    "policyValues": {
+      "sandbox": "правила песочницы",
+      "global": "глобальная политика"
     },
     "ports": {
       "title": "Порты",

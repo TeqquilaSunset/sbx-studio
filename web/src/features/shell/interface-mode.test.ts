@@ -29,6 +29,8 @@ describe('interface-mode (FR-APP-08)', () => {
     const stores = items.find((item) => item.id === 'dist-stores')
     expect(stores?.path).toBe('/distribution/stores')
     expect(stores?.labelKey).toBe('nav.distributionStores')
+    // «Интеграции» (MCP-серверы и Тома) в упрощённом режиме скрыты целиком
+    expect(items.find((item) => item.id === 'integrations')).toBeUndefined()
     // Группы с несколькими пунктами остались группами
     expect(
       items
@@ -48,6 +50,7 @@ describe('interface-mode (FR-APP-08)', () => {
       '/images/dotnet10/build',
       '/network',
       '/environment/keys',
+      '/environment/volumes',
       '/distribution/tars',
       '/distribution/builds',
       '/integrations/mcp',

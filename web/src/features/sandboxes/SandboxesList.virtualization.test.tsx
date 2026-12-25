@@ -225,6 +225,7 @@ describe('SandboxesList — виртуализация', () => {
   }, 60_000)
 
   it('1500 строк: окно виртуализации, строк в DOM меньше 80, первая строка и действия на месте', async () => {
+    const user = userEvent.setup()
     mockBase(Array.from({ length: 1500 }, (_, index) => summary(index + 1)))
     const { router } = renderList()
 
@@ -252,8 +253,42 @@ describe('SandboxesList — виртуализация', () => {
       ),
     ).not.toBeNull()
     expect(
-      within(firstRow).getByRole('button', { name: 'Удалить' }),
+      within(firstRow).getByRole('button', { name: 'Запустить' }),
     ).toBeInTheDocument()
+    const more = within(firstRow).getByRole('button', { name: /^Ещё/ })
+    expect(more).toBeInTheDocument()
+    expect(
+      within(firstRow).queryByRole('button', { name: 'Удалить' }),
+    ).toBeNull()
+
+    // Первая колонка — флажок выбора строки; выбор работает в сетке
+    expect(
+      within(container).getByRole('checkbox', { name: 'Выбрать все' }),
+    ).toBeInTheDocument()
+    const rowCheck = within(firstRow).getByRole('checkbox', {
+      name: 'Отметить песочницу sbx-0001',
+    })
+    expect(rowCheck).toBeEnabled()
+    await user.click(rowCheck)
+    expect(rowCheck).toBeChecked()
+    expect(await screen.findByText('Выбрано: 1')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Снять выбор' }))
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+
+    // Колонка действий закреплена справа и в заголовке, и в строке
+    const actionsCell = more.closest('.sticky')
+    expect(actionsCell).not.toBeNull()
+    expect(actionsCell).toHaveClass(
+      'sticky',
+      'right-0',
+      'z-10',
+      'bg-surface',
+      'group-hover:bg-surface-2',
+    )
+    const actionsHeader = within(container).getByRole('columnheader', {
+      name: 'Действия',
+    })
+    expect(actionsHeader).toHaveClass('sticky', 'right-0', 'z-10', 'bg-surface')
 
     // Клик по строке открывает карточку
     firstRow.click()

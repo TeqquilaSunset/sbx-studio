@@ -48,12 +48,12 @@ test('библиотека: пять разделов со счётчиками,
       targets[name] as RegExp,
     )
   }
-  // Состав библиотеки — оглавление с теми же счётчиками
+  // Состав библиотеки — оглавление без счётчиков, ссылки — только названия разделов
   const contents = page.getByRole('navigation', { name: 'Состав библиотеки' })
   await expect(contents.getByRole('link')).toHaveCount(SECTIONS.length)
-  await expect(contents.getByRole('link', { name: /^Образы/ })).toContainText(
-    /\d/,
-  )
+  for (const name of SECTIONS) {
+    await expect(contents.getByRole('link', { name })).toHaveText(name)
+  }
 
   // Образ открывается в редакторе — чтение отсюда, правка там
   const images = page.getByRole('region', { name: /^Образы/ })

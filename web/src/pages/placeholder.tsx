@@ -4,7 +4,7 @@
 import { useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { sectionTitleKey } from '@/features/shell/nav'
+import { sectionTrail } from '@/features/shell/nav'
 import { PlaceholderSection } from '@/features/shell/states'
 
 export function PlaceholderPage() {
@@ -12,5 +12,7 @@ export function PlaceholderPage() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
-  return <PlaceholderSection title={t(sectionTitleKey(pathname))} />
+  const trail = sectionTrail(pathname)
+  const titleKey = trail.leafKey ?? trail.ownerKey ?? 'nav.overview'
+  return <PlaceholderSection title={t(titleKey)} />
 }

@@ -1,5 +1,6 @@
-// Пункт списка операций (панель и страница списка): заголовок, текущий шаг
-// с таймером, кольцо прогресса с числами, статус, отмена (12.10).
+// Пункт списка операций (панель и страница списка): значок операции,
+// заголовок, текущий шаг с таймером, кольцо прогресса с числами, статус,
+// отмена (12.10).
 
 import { useTranslation } from 'react-i18next'
 
@@ -8,7 +9,7 @@ import type { Operation } from '@/shared/api/contracts'
 import { formatClock, formatNumber } from '@/shared/lib/format'
 import { messageText } from '@/features/shell/message-text'
 
-import { ProgressRing } from './ProgressRing'
+import { OperationMark } from './OperationMark'
 import { StatusChip } from './status'
 import { useCancelOperation, useNowLive } from './use-operations'
 
@@ -51,12 +52,7 @@ export function OperationListItem({
 
   return (
     <div className="sbx-op-item" data-operation-id={operation.id}>
-      <span style={{ color: 'var(--accent, #1a56b8)' }} aria-hidden="true">
-        <ProgressRing
-          ratio={live ? ratio : null}
-          indeterminate={live && ratio === null}
-        />
-      </span>
+      <OperationMark status={operation.status} ratio={live ? ratio : null} />
       <div className="flex min-w-0 flex-col gap-1">
         {onOpen ? (
           <button

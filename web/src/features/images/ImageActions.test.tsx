@@ -175,7 +175,12 @@ describe('RenameImageDialog (T-3.9.3)', () => {
       ),
     ).toBeInTheDocument()
 
-    const input = screen.getByLabelText('Идентификатор')
+    const input = screen.getByLabelText('Новое имя файла')
+    expect(
+      screen.getByText(
+        'Имя файла образа в библиотеке: 2–41 символ, латиница, цифры и дефис.',
+      ),
+    ).toBeInTheDocument()
     const confirm = screen.getByRole('button', { name: 'Переименовать' })
     await user.type(input, 'dotnet10')
     expect(
@@ -210,7 +215,7 @@ describe('RenameImageDialog (T-3.9.3)', () => {
     )
     setup(<RenameImageDialog open onClose={() => {}} imageId="dotnet10" />)
 
-    await user.type(screen.getByLabelText('Идентификатор'), 'dotnet11')
+    await user.type(screen.getByLabelText('Новое имя файла'), 'dotnet11')
     await user.click(screen.getByRole('button', { name: 'Переименовать' }))
 
     expect(

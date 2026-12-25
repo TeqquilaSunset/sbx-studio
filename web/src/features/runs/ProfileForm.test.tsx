@@ -1,8 +1,7 @@
-// Тесты формы профиля запуска: создание со всеми полями ProfileRequest,
-// правка, проверка на лету, выбор папки, выключенный провайдер без списка;
-// умения мастера после его удаления (D-31, T-3.11.7): предупреждения о
-// сетевой и облачной папках с продолжением, подсказки о занятом имени
-// песочницы и занятом порте хоста (некритичные — сохранение не блокируют).
+// Тесты формы профиля запуска: первое поле — название, идентификатор из
+// названия, две колонки, «Дополнительно», ошибки после ввода, полоса
+// действий, черновик, три клиента после запуска; сохранены сценарии
+// предупреждений о папках, занятости имени и портов, провайдеров и образов.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -19,6 +18,7 @@ import type {
   SandboxSummary,
 } from '@/shared/api/domains/sandboxes'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
 function renderAt(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -27,13 +27,181 @@ function renderAt(path: string) {
   return router
 }
 
+function extraDetails(): HTMLElement {
+  const summary = screen.getByText('Дополнительно — необязательно')
+  const details = summary.closest('details')
+  if (details === null) throw new Error('Раздел «Дополнительно» не найден')
+  return details
+}
+
+async function openExtra(user: ReturnType<typeof userEvent.setup>) {
+  if (!extraDetails().hasAttribute('open')) {
+    await user.click(screen.getByText('Дополнительно — необязательно'))
+  }
+}
+
 afterEach(async () => {
   await i18n.changeLanguage('ru')
   resetMockSettings()
+  window.sessionStorage.clear()
+  __resetDraftStorageForTests()
   vi.restoreAllMocks()
 })
 
 describe('ProfileForm', () => {
+  it('на только что открытой форме нет ошибок, «Сохранить» выключена без изменений', async () => {
+    renderAt('/runs/new')
+    expect(
+      await screen.findByRole('heading', { name: 'Новый профиль запуска' }),
+    ).toBeInTheDocument()
+
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Назад к запускам' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Ошибк/ })).toBeNull()
+  })
+
+  it('первое поле — «Название»; идентификатор складывается из названия и правится вручную', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    const title = screen.getByLabelText('Название')
+    const id = screen.getByLabelText('Идентификатор')
+    expect(
+      title.compareDocumentPosition(id) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      screen.getByText(/Имя файла профиля\. Складывается из названия/),
+    ).toBeInTheDocument()
+
+    await user.type(title, 'Мой профиль')
+    expect(id).toHaveValue('moi-profil')
+
+    await user.clear(id)
+    await user.type(id, 'my-own')
+    expect(id).toHaveValue('my-own')
+    await user.type(title, ' другой')
+    expect(id).toHaveValue('my-own')
+  })
+
+  it('занятый идентификатор получает суффикс -2', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    await user.type(screen.getByLabelText('Название'), 'Demo Opencode')
+    const id = screen.getByLabelText('Идентификатор')
+    await waitFor(() => expect(id).toHaveValue('demo-opencode-2'))
+  })
+
+  it('«Дополнительно» свёрнуто на новой форме', async () => {
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    expect(extraDetails()).not.toHaveAttribute('open')
+  })
+
+  it('«Дополнительно» раскрывается, если у профиля задана переменная', async () => {
+    const base = await api.readProfile('demo-opencode')
+    vi.spyOn(api, 'readProfile').mockResolvedValue({
+      ...base,
+      profile: {
+        ...base.profile,
+        sandbox: {
+          ...base.profile.sandbox,
+          mode: 'server',
+          env: { KEY: 'value' },
+          clone: false,
+          ephemeral: false,
+        },
+      },
+    })
+    renderAt('/runs/demo-opencode')
+    await screen.findByRole('heading', { name: 'Профиль: OpenCode' })
+    expect(extraDetails()).toHaveAttribute('open')
+    expect(await screen.findByLabelText('Значение переменной 1')).toHaveValue(
+      'value',
+    )
+  })
+
+  it('«Дополнительно» раскрывается, если у профиля задан порт', async () => {
+    const base = await api.readProfile('demo-opencode')
+    vi.spyOn(api, 'readProfile').mockResolvedValue({
+      ...base,
+      profile: {
+        ...base.profile,
+        sandbox: {
+          ...base.profile.sandbox,
+          mode: 'server',
+          ports: [{ sandbox: 4096, host: 4097 }],
+          clone: false,
+          ephemeral: false,
+        },
+      },
+    })
+    renderAt('/runs/demo-opencode')
+    await screen.findByRole('heading', { name: 'Профиль: OpenCode' })
+    expect(extraDetails()).toHaveAttribute('open')
+    expect(await screen.findByLabelText('Порт песочницы 1')).toHaveValue('4096')
+  })
+
+  it('ошибка появляется после ввода неверного CPU; в полосе — «Ошибка: 1», клик ведёт к полю', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    expect(screen.queryByText('CPU — целое число больше нуля')).toBeNull()
+    const cpu = screen.getByLabelText('CPU')
+    await user.type(cpu, 'abc')
+    expect(
+      await screen.findByText('CPU — целое число больше нуля'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    const errorButton = screen.getByRole('button', { name: 'Ошибка: 1' })
+    await user.click(errorButton)
+    expect(cpu).toHaveFocus()
+  })
+
+  it('ошибки полей показываются на лету и блокируют сохранение', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await openExtra(user)
+
+    await user.type(screen.getByLabelText('CPU'), '0')
+    expect(
+      await screen.findByText('CPU — целое число больше нуля'),
+    ).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Память'), '256m')
+    expect(await screen.findByText('Память не меньше 512m')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Порт сервера'), '70000')
+    expect(
+      await screen.findByText('Порт — целое число от 1 до 65535'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Ошибки: 3' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+  })
+
+  it('клик по ошибке в «Дополнительно» раскрывает раздел и фокусирует поле', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await openExtra(user)
+
+    await user.click(screen.getByRole('button', { name: 'Добавить порт' }))
+    const sandboxPort = screen.getByLabelText('Порт песочницы 1')
+    await user.type(sandboxPort, '70000')
+    await user.click(screen.getByRole('button', { name: 'Ошибка: 1' }))
+    await waitFor(() => expect(sandboxPort).toHaveFocus())
+    expect(extraDetails()).toHaveAttribute('open')
+  })
+
   it('создаёт профиль со всеми полями и переходит к списку запусков', async () => {
     const user = userEvent.setup()
     const base = await api.readProfile('demo-opencode')
@@ -46,19 +214,13 @@ describe('ProfileForm', () => {
     const save = screen.getByRole('button', { name: 'Сохранить' })
     expect(save).toBeDisabled()
 
+    await user.type(screen.getByLabelText('Название'), 'Мой профиль')
     const idInput = screen.getByLabelText('Идентификатор')
-    await user.type(idInput, 'Bad_ID')
-    expect(
-      await screen.findByText(
-        'Неверный идентификатор профиля: нужны 2–63 символа из латинских букв в нижнем регистре, цифр и дефисов',
-      ),
-    ).toBeInTheDocument()
-    expect(save).toBeDisabled()
+    expect(idInput).toHaveValue('moi-profil')
     await user.clear(idInput)
     await user.type(idInput, 'my-profile')
 
-    await user.type(screen.getByLabelText('Название'), 'Мой профиль')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
     expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
     await user.type(screen.getByLabelText('Версия образа'), '1.2.3')
     await user.selectOptions(screen.getByLabelText('Провайдер'), 'demo-cloud')
@@ -93,6 +255,7 @@ describe('ProfileForm', () => {
     await user.type(screen.getByLabelText('CPU'), '2')
     await user.type(screen.getByLabelText('Память'), '2g')
 
+    await openExtra(user)
     await user.click(
       screen.getByRole('button', { name: 'Добавить переменную' }),
     )
@@ -170,6 +333,41 @@ describe('ProfileForm', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
   })
 
+  it('черновик переживает уход со страницы и исчезает после сохранения', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const create = vi.spyOn(api, 'createProfile').mockResolvedValue(base)
+    const router = renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    await user.type(screen.getByLabelText('Название'), 'Мой профиль')
+    expect(screen.getByLabelText('Идентификатор')).toHaveValue('moi-profil')
+
+    await user.click(screen.getByRole('button', { name: 'Назад к запускам' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+
+    await router.navigate({ to: '/runs/new' })
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await waitFor(() =>
+      expect(screen.getByLabelText('Название')).toHaveValue('Мой профиль'),
+    )
+    expect(screen.getByLabelText('Идентификатор')).toHaveValue('moi-profil')
+
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+
+    await router.navigate({ to: '/runs/new' })
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await waitFor(() =>
+      expect(screen.getByLabelText('Название')).toHaveValue(''),
+    )
+    expect(screen.getByLabelText('Идентификатор')).toHaveValue('')
+  })
+
   it('место пароля — настройка приложения: файл профиля сопровождается предупреждением', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'getSettings').mockResolvedValue({
@@ -180,6 +378,8 @@ describe('ProfileForm', () => {
     const create = vi.spyOn(api, 'createProfile').mockResolvedValue(base)
     renderAt('/runs/new')
 
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await openExtra(user)
     expect(
       await screen.findByText(
         'Пароль сервера агента генерируется при первом запуске и хранится в файле профиля — это общая настройка приложения.',
@@ -197,6 +397,7 @@ describe('ProfileForm', () => {
     )
 
     await user.type(screen.getByLabelText('Идентификатор'), 'file-profile')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
     await user.type(screen.getByLabelText('Порт сервера'), '4098')
     const save = screen.getByRole('button', { name: 'Сохранить' })
     await waitFor(() => expect(save).toBeEnabled())
@@ -226,7 +427,9 @@ describe('ProfileForm', () => {
     const title = screen.getByLabelText('Название')
     await user.clear(title)
     await user.type(title, 'Новое имя')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
     const [profileId, request] = update.mock.calls[0] ?? []
     expect(profileId).toBe('demo-opencode')
@@ -246,12 +449,13 @@ describe('ProfileForm', () => {
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
 
     await user.type(screen.getByLabelText('Идентификатор'), 'term-profile')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
 
     const mode = screen.getByLabelText('Режим')
     await user.selectOptions(mode, 'terminal')
     expect(mode).toHaveValue('terminal')
 
+    await openExtra(user)
     const openClient = screen.getByLabelText('Открыть клиента')
     expect(
       (openClient as HTMLSelectElement).querySelector(
@@ -261,9 +465,7 @@ describe('ProfileForm', () => {
     await user.selectOptions(openClient, 'terminal')
     expect(openClient).toHaveValue('terminal')
     expect(
-      screen.getByText(
-        'После готовности сервера открывается внешнее окно терминала с агентом.',
-      ),
+      screen.getByText(/После готовности сервера открывается/),
     ).toBeInTheDocument()
 
     const save = screen.getByRole('button', { name: 'Сохранить' })
@@ -275,6 +477,74 @@ describe('ProfileForm', () => {
       sandbox: { mode: 'terminal' },
       launch: { openClient: 'terminal' },
     })
+  })
+
+  it('в выборе «Открыть клиента» три пункта и нет обещаний следующей версии', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await openExtra(user)
+
+    const openClient = screen.getByLabelText('Открыть клиента')
+    const options = within(openClient).getAllByRole('option')
+    expect(options.map((option) => option.getAttribute('value'))).toEqual([
+      'browser',
+      'terminal',
+      'none',
+    ])
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Браузер',
+      'Терминал с агентом',
+      'Не открывать',
+    ])
+    expect(screen.queryByText(/следующей версии/)).toBeNull()
+  })
+
+  it('удалённый клиент сохранённого профиля показывается как «Не открывать» и сохраняется как none', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    vi.spyOn(api, 'readProfile').mockResolvedValue({
+      ...base,
+      profile: {
+        ...base.profile,
+        launch: {
+          ...base.profile.launch,
+          buildIfMissing: true,
+          workspaceLink: true,
+          openClient: 'embedded',
+        },
+      },
+    })
+    const update = vi.spyOn(api, 'updateProfile').mockResolvedValue(base)
+    renderAt('/runs/demo-opencode')
+    await screen.findByRole('heading', { name: 'Профиль: OpenCode' })
+
+    expect(screen.getByLabelText('Открыть клиента')).toHaveValue('none')
+    await user.type(screen.getByLabelText('Название'), '!')
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    const [, request] = update.mock.calls[0] ?? []
+    expect(request?.launch?.openClient).toBe('none')
+  })
+
+  it('подсказка версии без числа до выбора образа и с версией после выбора', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    expect(
+      screen.getByText(/^Необязательно\. Пусто — версия из образа\.$/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/версия из образа \(/)).toBeNull()
+
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'dotnet10')
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Пусто — версия из образа \(1\.0\.0\)\./),
+      ).toBeInTheDocument(),
+    )
   })
 
   it('без провайдеров выбор выключен с пояснением', async () => {
@@ -300,60 +570,9 @@ describe('ProfileForm', () => {
     const provider = screen.getByLabelText('Провайдер')
     await waitFor(() => expect(provider).toBeDisabled())
     expect(
-      screen.getByText('В библиотеке нет провайдеров — выбор недоступен'),
+      screen.getByText(/В библиотеке нет провайдеров — выбор недоступен/),
     ).toBeInTheDocument()
   })
-
-  it('ошибки полей показываются на лету и блокируют сохранение', async () => {
-    const user = userEvent.setup()
-    renderAt('/runs/new')
-    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
-
-    await user.type(screen.getByLabelText('Идентификатор'), 'my-profile')
-    await user.type(screen.getByLabelText('CPU'), '0')
-    expect(
-      await screen.findByText('CPU — целое число больше нуля'),
-    ).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Память'), '256m')
-    expect(await screen.findByText('Память не меньше 512m')).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Порт сервера'), '70000')
-    expect(
-      await screen.findByText('Порт — целое число от 1 до 65535'),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
-  })
-})
-
-describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
-  // Работающая песочница «busy» с опубликованным портом 4096: источник
-  // подсказок о занятости имени и порта
-  function mockOccupied() {
-    const busy: SandboxSummary = {
-      name: 'busy',
-      id: 'sbx-busy',
-      agent: 'shell',
-      status: 'running',
-      lastUsedAt: '2026-12-20T20:29:06Z',
-      mounts: [],
-      workspaces: [],
-      createdAt: '2026-12-20T14:57:23Z',
-      detached: false,
-      cpus: null,
-      memory: null,
-      memoryMib: null,
-    }
-    const ports: PortMapping[] = [
-      {
-        hostIp: '127.0.0.1',
-        hostPort: 4096,
-        sandboxPort: 4096,
-        protocol: 'tcp4',
-        inactive: false,
-      },
-    ]
-    vi.spyOn(api, 'listSandboxes').mockResolvedValue([busy])
-    vi.spyOn(api, 'listSandboxPorts').mockResolvedValue(ports)
-  }
 
   it('предупреждает о сетевой и облачной папках и требует продолжения', async () => {
     const user = userEvent.setup()
@@ -361,9 +580,8 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     const create = vi.spyOn(api, 'createProfile').mockResolvedValue(base)
     renderAt('/runs/new')
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
-    await user.type(screen.getByLabelText('Идентификатор'), 'warn-profile')
-    const save = screen.getByRole('button', { name: 'Сохранить' })
-    await waitFor(() => expect(save).toBeEnabled())
+    await user.type(screen.getByLabelText('Название'), 'Warn Profile')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
 
     await user.type(
       screen.getByLabelText('Основная папка'),
@@ -371,11 +589,13 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     )
     expect(await screen.findByText('Сетевая папка')).toBeInTheDocument()
     expect(screen.getByText(/находится на сетевом диске/)).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Сохранить' })
     expect(save).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Продолжить' }))
     await waitFor(() =>
       expect(screen.queryByText('Сетевая папка')).not.toBeInTheDocument(),
     )
+    await waitFor(() => expect(save).toBeEnabled())
 
     await user.clear(screen.getByLabelText('Основная папка'))
     await user.type(
@@ -393,6 +613,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     await user.click(save)
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
     const request = create.mock.calls[0]?.[0] as ProfileRequest
+    expect(request.id).toBe('warn-profile')
     expect(request.sandbox?.workspaces?.primary).toBe('C:/work/OneDrive/proj')
   })
 
@@ -422,7 +643,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
 
     await user.type(screen.getByLabelText('Идентификатор'), 'taken-profile')
-    await user.selectOptions(screen.getByLabelText('Образ'), 'opencode')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
     expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
     expect(
       await screen.findByText('Песочница «opencode» уже есть'),
@@ -442,33 +663,67 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
   })
 
-  it('называет песочницу, занявшую порт хоста: строка портов и порт сервера', async () => {
-    const user = userEvent.setup()
-    const base = await api.readProfile('demo-opencode')
-    vi.spyOn(api, 'createProfile').mockResolvedValue(base)
-    mockOccupied()
-    renderAt('/runs/new')
-    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
-    await user.type(screen.getByLabelText('Идентификатор'), 'busy-port')
+  describe('занятость порта хоста', () => {
+    // Работающая песочница «busy» с опубликованным портом 4096: источник
+    // подсказок о занятости порта
+    function mockOccupied() {
+      const busy: SandboxSummary = {
+        name: 'busy',
+        id: 'sbx-busy',
+        agent: 'shell',
+        status: 'running',
+        lastUsedAt: '2026-12-20T20:29:06Z',
+        mounts: [],
+        workspaces: [],
+        createdAt: '2026-12-20T14:57:23Z',
+        detached: false,
+        cpus: null,
+        memory: null,
+        memoryMib: null,
+      }
+      const ports: PortMapping[] = [
+        {
+          hostIp: '127.0.0.1',
+          hostPort: 4096,
+          sandboxPort: 4096,
+          protocol: 'tcp4',
+          inactive: false,
+        },
+      ]
+      vi.spyOn(api, 'listSandboxes').mockResolvedValue([busy])
+      vi.spyOn(api, 'listSandboxPorts').mockResolvedValue(ports)
+    }
 
-    await user.click(screen.getByRole('button', { name: 'Добавить порт' }))
-    await user.type(screen.getByLabelText('Порт песочницы 1'), '4096')
-    expect(
-      await screen.findByText(
-        'Порт 4096 на этой машине уже занят песочницей «busy»',
-      ),
-    ).toBeInTheDocument()
+    it('называет песочницу, занявшую порт хоста: строка портов и порт сервера', async () => {
+      const user = userEvent.setup()
+      const base = await api.readProfile('demo-opencode')
+      vi.spyOn(api, 'createProfile').mockResolvedValue(base)
+      mockOccupied()
+      renderAt('/runs/new')
+      await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+      await user.type(screen.getByLabelText('Название'), 'Busy Port')
+      await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
+      await openExtra(user)
 
-    await user.type(screen.getByLabelText('Порт сервера'), '4096')
-    expect(
-      screen.getAllByText(
-        'Порт 4096 на этой машине уже занят песочницей «busy»',
-      ),
-    ).toHaveLength(2)
-    // Подсказки некритичные: сохранение доступно
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled(),
-    )
+      await user.click(screen.getByRole('button', { name: 'Добавить порт' }))
+      await user.type(screen.getByLabelText('Порт песочницы 1'), '4096')
+      expect(
+        await screen.findByText(
+          'Порт 4096 на этой машине уже занят песочницей «busy»',
+        ),
+      ).toBeInTheDocument()
+
+      await user.type(screen.getByLabelText('Порт сервера'), '4096')
+      expect(
+        screen.getAllByText(
+          'Порт 4096 на этой машине уже занят песочницей «busy»',
+        ),
+      ).toHaveLength(2)
+      // Подсказки некритичные: сохранение доступно
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled(),
+      )
+    })
   })
 
   it('без образов библиотеки подсказка ведёт в «Образы» — создать образ', async () => {
@@ -478,7 +733,7 @@ describe('ProfileForm — умения мастера (D-31, T-3.11.7)', () => {
     const link = await screen.findByRole('link', { name: 'Создать образ' })
     expect(link).toHaveAttribute('href', '/images')
     expect(screen.getByText('В библиотеке нет образов.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Образ')).toBeDisabled()
+    expect(screen.getByLabelText(/^Образ/)).toBeDisabled()
   })
 
   it('без образов в упрощённом режиме подсказка ведёт в хранилища: раздел «Образы» скрыт', async () => {

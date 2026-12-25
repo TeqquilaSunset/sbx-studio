@@ -62,3 +62,29 @@ export function shareOperations(previous: unknown, next: unknown): unknown {
       : undefined
   return replaceEqualDeep(previous, mergeOperationLists(cached, next))
 }
+
+/** Терминальный статус: после него операция уже не меняется */
+export function isTerminalOperationStatus(status: OperationStatus): boolean {
+  return (
+    status === 'succeeded' || status === 'failed' || status === 'interrupted'
+  )
+}
+
+/**
+ * Дождаться терминального статуса поданной операции. `read` возвращает свежую
+ * операцию по идентификатору (GET /operations/{id}); между опросами — `pollMs`.
+ */
+export async function waitForTerminalOperation(
+  submitted: Operation,
+  read: (id: string) => Promise<Operation>,
+  pollMs = 400,
+): Promise<Operation> {
+  let current = submitted
+  while (!isTerminalOperationStatus(current.status)) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, pollMs)
+    })
+    current = await read(current.id)
+  }
+  return current
+}

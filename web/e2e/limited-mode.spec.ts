@@ -85,10 +85,19 @@ test.describe('Ограниченный режим без sbx', () => {
       page.getByText('images/dotnet10.yaml', { exact: true }),
     ).toBeVisible()
 
+    await page.getByRole('tab', { name: 'Исходник' }).click()
     const source = page.locator('div[role="document"]')
+    await expect(source).toContainText('DOTNET_CLI_TELEMETRY_OPTOUT')
+    await page.getByRole('tab', { name: 'Основное' }).click()
     const title = page.getByLabel('Название')
     await title.fill('Образ без sbx')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await page.getByRole('tab', { name: 'Исходник' }).click()
+    await expect(source).not.toContainText('Образ без sbx')
+    // «Сохранить» редактора — в закреплённой полосе действий (T-3.12.19)
+    await page
+      .getByRole('region', { name: 'Действия формы' })
+      .getByRole('button', { name: 'Сохранить', exact: true })
+      .click()
     await expect(source).toContainText('Образ без sbx')
   })
 })

@@ -56,9 +56,23 @@ const USAGE: DiskUsage = {
       totalCount: 20,
     },
     {
+      type: 'Containers',
+      size: 2_013_265_920,
+      reclaimable: 602_931_200,
+      active: 3,
+      totalCount: 7,
+    },
+    {
+      type: 'Local Volumes',
+      size: 1_258_291_200,
+      reclaimable: 314_572_800,
+      active: 2,
+      totalCount: 5,
+    },
+    {
       type: 'Kit Registry Cache',
       size: 838_860_800,
-      reclaimable: null,
+      reclaimable: 838_860_800,
       active: null,
       totalCount: null,
     },
@@ -193,7 +207,7 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
     })
   })
 
-  it('показывает сводки, том и «неизвестно» вместо null', async () => {
+  it('три карточки сводок со списками и строка «Кеш реестра китов: …»', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
     vi.spyOn(api, 'getDiskUsage').mockResolvedValue(USAGE)
     vi.spyOn(api, 'getCleanupPreview').mockResolvedValue(preview([]))
@@ -202,14 +216,45 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
     const card = await screen.findByTestId('disk-card')
     expect(within(card).getByText('Занятое место')).toBeInTheDocument()
     await within(card).findByText('Образы')
-    // Тип без разметки «активно/всего» (null) — «неизвестно»
-    expect(within(card).getAllByText('неизвестно').length).toBeGreaterThan(0)
+    const summaries = within(card).getByTestId('disk-summaries')
+    expect(within(summaries).getAllByTestId('disk-summary')).toHaveLength(3)
+    expect(within(summaries).getByText('Образы')).toBeInTheDocument()
+    expect(within(summaries).getByText('Контейнеры')).toBeInTheDocument()
+    expect(within(summaries).getByText('Тома')).toBeInTheDocument()
+    // Сводка без списка подробностей — строкой под карточками
+    expect(within(summaries).queryByText('Кеш реестра китов')).toBeNull()
+    expect(within(card).getByTestId('disk-summary-line')).toHaveTextContent(
+      /Кеш реестра китов: 800\sМБ/,
+    )
     // Место на томе
     expect(within(card).getByTestId('disk-volume')).toHaveTextContent(
       'свободно',
     )
     // Разворот с подробностями по образам
     expect(within(card).getByText('Образы (1)')).toBeInTheDocument()
+  })
+
+  it('сводка без списка и без размера — строка «неизвестно»', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getDiskUsage').mockResolvedValue({
+      ...USAGE,
+      summaries: [
+        {
+          type: 'Kit Registry Cache',
+          size: null,
+          reclaimable: null,
+          active: null,
+          totalCount: null,
+        },
+      ],
+    })
+    vi.spyOn(api, 'getCleanupPreview').mockResolvedValue(preview([]))
+    renderSection()
+
+    const card = await screen.findByTestId('disk-card')
+    expect(
+      await within(card).findByTestId('disk-summary-line'),
+    ).toHaveTextContent('Кеш реестра китов: неизвестно')
   })
 
   it('без кандидатов кнопка «Очистить» выключена с пояснением', async () => {

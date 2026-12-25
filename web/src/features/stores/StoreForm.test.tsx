@@ -1,8 +1,11 @@
-// Тесты формы хранилища (T-3.1.11): создание OCI-реестра с ключом и
-// сертификатом, создание файлового анонимного хранилища без ключа, правка с
-// baseHash и «новым ключом», конфликт library.file_changed с перечитыванием,
-// ошибки library.validation_failed у полей, store.credential_failed карточкой
-// и ручной ввод сертификата, если список недоступен.
+// Тесты формы хранилища (T-3.1.11, T-3.12.16): создание через простой диалог
+// с Nexus по умолчанию — адрес одной строкой разбирается в реестр или
+// файловое хранилище, идентификатор генерируется из названия, остальное в
+// «Расширенных»; «Другое» показывает полную форму; создание файлового
+// анонимного хранилища без ключа, правка с baseHash и «новым ключом», конфликт
+// library.file_changed с перечитыванием, ошибки library.validation_failed у
+// полей, store.credential_failed карточкой и ручной ввод сертификата, если
+// список недоступен.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -169,20 +172,60 @@ afterEach(async () => {
 })
 
 describe('StoreForm — создание', () => {
-  it('собирает документ OCI-реестра, передаёт ключ и выбирает сертификат', async () => {
+  it('по умолчанию выбран Nexus; поля «Расширенных» скрыты и заполнены значениями по умолчанию', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    renderPage()
+
+    const dialog = await openCreate(user)
+    const preset = within(dialog).getByLabelText('Тип')
+    expect(preset).toHaveValue('nexus')
+    expect(
+      within(preset).getByRole('option', { name: 'Nexus' }),
+    ).toBeInTheDocument()
+    expect(
+      within(preset).getByRole('option', { name: 'Другое' }),
+    ).toBeInTheDocument()
+
+    for (const label of [
+      'Идентификатор',
+      'Пространство имён',
+      'Префикс пути',
+      'Сертификат центра сертификации',
+    ]) {
+      expect(within(dialog).queryByLabelText(label)).not.toBeInTheDocument()
+    }
+    const summary = within(dialog).getByText('Расширенные')
+    expect(summary.closest('details')).not.toHaveAttribute('open')
+
+    await user.click(summary)
+    const namespaceInput =
+      await within(dialog).findByLabelText('Пространство имён')
+    expect(namespaceInput).toHaveValue('sbx')
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText('Идентификатор')).toHaveValue(
+        'store',
+      )
+    })
+    expect(
+      within(dialog).getByLabelText('Сертификат центра сертификации'),
+    ).toBeInTheDocument()
+  })
+
+  it('собирает документ OCI-реестра из типа Nexus, названия, адреса и ключа', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
     vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
     const expected: StoreDocument = {
       schema: 1,
-      title: 'Корпоративный OCI',
+      title: 'Корпоративный Nexus',
       kind: 'oci',
       endpoint: 'nexus.corp.local:8443',
       namespace: 'sbx',
-      pathPrefix: '/repository/sbx-templates',
       auth: { method: 'credentials', username: 'sbx-deploy' },
-      ca: 'demo-ca',
     }
     const save = vi
       .spyOn(api, 'saveStore')
@@ -190,41 +233,17 @@ describe('StoreForm — создание', () => {
     renderPage()
 
     const dialog = await openCreate(user)
-    const saveButton = () =>
-      within(dialog).getByRole('button', { name: 'Сохранить' })
-    expect(saveButton()).toBeDisabled()
-
-    const idInput = within(dialog).getByLabelText('Идентификатор')
-    await user.type(idInput, 'Bad_Name')
-    expect(
-      within(dialog).getByText(
-        'Идентификатор не подходит: нужно 2–41 символ из латинских букв, цифр и дефисов',
-      ),
-    ).toBeInTheDocument()
-    expect(saveButton()).toBeDisabled()
-    await user.clear(idInput)
-    await user.type(idInput, 'corp-oci')
-
     await user.type(
-      within(dialog).getByLabelText('Название'),
-      'Корпоративный OCI',
+      within(dialog).getByLabelText(/^Название/),
+      'Корпоративный Nexus',
     )
     await user.type(
-      within(dialog).getByLabelText('Адрес'),
+      within(dialog).getByLabelText(/^Адрес/),
       'nexus.corp.local:8443',
     )
-    await user.type(within(dialog).getByLabelText('Пространство имён'), 'sbx')
-    await user.type(
-      within(dialog).getByLabelText('Префикс пути'),
-      '/repository/sbx-templates',
-    )
-
-    const caSelect = within(dialog).getByLabelText(
-      'Сертификат центра сертификации',
-    )
-    await within(dialog).findByRole('option', { name: 'demo-ca' })
-    await user.selectOptions(caSelect, 'demo-ca')
-
+    expect(
+      within(dialog).getByText('Реестр: nexus.corp.local:8443'),
+    ).toBeInTheDocument()
     await user.type(
       within(dialog).getByLabelText('Имя пользователя'),
       'sbx-deploy',
@@ -233,12 +252,13 @@ describe('StoreForm — создание', () => {
     expect(secretInput).toHaveAttribute('type', 'password')
     await user.type(secretInput, 's3cr3t-MARKER')
 
-    expect(saveButton()).toBeEnabled()
-    await user.click(saveButton())
+    const saveButton = within(dialog).getByRole('button', { name: 'Сохранить' })
+    expect(saveButton).toBeEnabled()
+    await user.click(saveButton)
 
     await waitFor(() => {
       expect(save).toHaveBeenCalledWith(
-        'corp-oci',
+        'korporativnyi-nexus',
         expected,
         undefined,
         's3cr3t-MARKER',
@@ -250,12 +270,12 @@ describe('StoreForm — создание', () => {
       ).not.toBeInTheDocument()
     })
     expect(
-      await screen.findByText('Хранилище «Корпоративный OCI» сохранено'),
+      await screen.findByText('Хранилище «Корпоративный Nexus» сохранено'),
     ).toBeInTheDocument()
     expect(screen.queryByDisplayValue('s3cr3t-MARKER')).not.toBeInTheDocument()
   })
 
-  it('файловое хранилище: выбирает тип и репозиторий, анонимный вход скрывает ключ', async () => {
+  it('адрес с путём /repository/… разбирается в файловое хранилище Nexus raw', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
@@ -266,8 +286,8 @@ describe('StoreForm — создание', () => {
       kind: 'file',
       endpoint: 'https://nexus.corp.local',
       namespace: 'sbx',
-      auth: { method: 'anonymous' },
-      file: { type: 'webdav', repository: 'sbx-tars' },
+      auth: { method: 'credentials' },
+      file: { type: 'nexus-raw', repository: 'sbx-templates' },
     }
     const save = vi
       .spyOn(api, 'saveStore')
@@ -275,68 +295,221 @@ describe('StoreForm — создание', () => {
     renderPage()
 
     const dialog = await openCreate(user)
-    expect(
-      within(dialog).queryByLabelText('Тип файлового хранилища'),
-    ).not.toBeInTheDocument()
-
     await user.type(
-      within(dialog).getByLabelText('Идентификатор'),
-      'backup-files',
-    )
-    await user.type(within(dialog).getByLabelText('Название'), 'Резервные тары')
-    await user.selectOptions(
-      within(dialog).getByLabelText('Вид хранилища'),
-      'file',
+      within(dialog).getByLabelText(/^Название/),
+      'Резервные тары',
     )
     await user.type(
-      within(dialog).getByLabelText('Адрес'),
-      'https://nexus.corp.local',
+      within(dialog).getByLabelText(/^Адрес/),
+      'https://nexus.corp.local/repository/sbx-templates',
     )
-    await user.type(within(dialog).getByLabelText('Пространство имён'), 'sbx')
-
-    const typeSelect = within(dialog).getByLabelText('Тип файлового хранилища')
-    expect(
-      within(typeSelect).getByRole('option', { name: 'Nexus raw' }),
-    ).toBeInTheDocument()
-    expect(
-      within(typeSelect).getByRole('option', { name: 'S3' }),
-    ).toBeInTheDocument()
-    expect(
-      within(typeSelect).getByRole('option', { name: 'WebDAV' }),
-    ).toBeInTheDocument()
-    expect(
-      within(typeSelect).getByRole('option', { name: 'HTTP' }),
-    ).toBeInTheDocument()
-    expect(
-      within(typeSelect).getByRole('option', { name: 'GitHub Release' }),
-    ).toBeInTheDocument()
-    await user.selectOptions(typeSelect, 'webdav')
-    await user.type(within(dialog).getByLabelText('Репозиторий'), 'sbx-tars')
-
-    await user.selectOptions(
-      within(dialog).getByLabelText('Способ входа'),
-      'anonymous',
-    )
-    expect(
-      within(dialog).queryByLabelText('Имя пользователя'),
-    ).not.toBeInTheDocument()
-    expect(
-      within(dialog).queryByLabelText('Ключ или пароль'),
-    ).not.toBeInTheDocument()
     expect(
       within(dialog).getByText(
-        'При анонимном входе сохранённый ключ и секрет реестра sbx будут удалены.',
+        'Файловое хранилище: https://nexus.corp.local, репозиторий sbx-templates',
       ),
     ).toBeInTheDocument()
 
+    await user.click(within(dialog).getByText('Расширенные'))
+    const kindSelect = await within(dialog).findByLabelText('Вид хранилища')
+    expect(kindSelect).toHaveValue('file')
+    expect(kindSelect).toBeDisabled()
+    const typeSelect = within(dialog).getByLabelText('Тип файлового хранилища')
+    expect(typeSelect).toHaveValue('nexus-raw')
+    expect(typeSelect).toBeDisabled()
+    for (const name of [
+      'Nexus raw',
+      'S3',
+      'WebDAV',
+      'HTTP',
+      'GitHub Release',
+    ]) {
+      expect(
+        within(typeSelect).getByRole('option', { name }),
+      ).toBeInTheDocument()
+    }
+    expect(within(dialog).getByLabelText('Репозиторий')).toHaveValue(
+      'sbx-templates',
+    )
+
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => {
-      expect(save).toHaveBeenCalledWith('backup-files', expected)
+      expect(save).toHaveBeenCalledWith('rezervnye-tary', expected)
     })
     expect(save.mock.calls[0]).toHaveLength(2)
   })
 
-  it('если список сертификатов не прочитан, сертификат вводится вручную', async () => {
+  it('неразбираемый адрес показывает ошибку под полем и не даёт сохранить', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    renderPage()
+
+    const dialog = await openCreate(user)
+    await user.type(within(dialog).getByLabelText(/^Название/), 'Хранилище')
+    await user.type(within(dialog).getByLabelText(/^Адрес/), 'host/a b')
+
+    expect(
+      within(dialog).getByText(
+        'Не разобрать адрес: укажите домен, домен с портом или адрес с путём /repository/<имя>.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).queryByRole('status')).not.toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Сохранить' }),
+    ).toBeDisabled()
+  })
+
+  it('ручная правка идентификатора в «Расширенных» отключает генерацию из названия', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    const expected: StoreDocument = {
+      schema: 1,
+      title: 'Другое имя',
+      kind: 'oci',
+      endpoint: 'nexus.corp.local',
+      namespace: 'sbx',
+      auth: { method: 'credentials' },
+    }
+    const save = vi
+      .spyOn(api, 'saveStore')
+      .mockResolvedValue(envelope(expected, 'h-manual'))
+    renderPage()
+
+    const dialog = await openCreate(user)
+    const titleInput = within(dialog).getByLabelText(/^Название/)
+    await user.type(titleInput, 'Корпоративный Nexus')
+    await user.click(within(dialog).getByText('Расширенные'))
+    const idInput = await within(dialog).findByLabelText('Идентификатор')
+    await waitFor(() => {
+      expect(idInput).toHaveValue('korporativnyi-nexus')
+    })
+    await user.clear(idInput)
+    await user.type(idInput, 'my-store')
+    await user.clear(titleInput)
+    await user.type(titleInput, 'Другое имя')
+    expect(idInput).toHaveValue('my-store')
+
+    await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith('my-store', expected)
+    })
+  })
+
+  it('«Другое» показывает вид и адрес полной формы в основной части без разбора адреса', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    const expected: StoreDocument = {
+      schema: 1,
+      title: 'Резервные тары',
+      kind: 'file',
+      endpoint: 'https://nexus.corp.local',
+      namespace: 'sbx',
+      auth: { method: 'credentials' },
+      file: { type: 'webdav', repository: 'sbx-tars' },
+    }
+    const save = vi
+      .spyOn(api, 'saveStore')
+      .mockResolvedValue(envelope(expected, 'h-other'))
+    renderPage()
+
+    const dialog = await openCreate(user)
+    await user.selectOptions(within(dialog).getByLabelText('Тип'), 'other')
+    const kindSelect = within(dialog).getByLabelText('Вид хранилища')
+    expect(kindSelect).toBeEnabled()
+    await user.type(
+      within(dialog).getByLabelText(/^Название/),
+      'Резервные тары',
+    )
+    await user.selectOptions(kindSelect, 'file')
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'https://nexus.corp.local',
+    )
+    expect(within(dialog).queryByRole('status')).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(/Не разобрать адрес/),
+    ).not.toBeInTheDocument()
+
+    await user.click(within(dialog).getByText('Расширенные'))
+    const typeSelect = await within(dialog).findByLabelText(
+      'Тип файлового хранилища',
+    )
+    expect(typeSelect).toBeEnabled()
+    await user.selectOptions(typeSelect, 'webdav')
+    await user.type(within(dialog).getByLabelText('Репозиторий'), 'sbx-tars')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith('rezervnye-tary', expected)
+    })
+  })
+
+  it('сертификат центра сертификации выбирается в «Расширенных» и попадает в документ', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    const expected: StoreDocument = {
+      schema: 1,
+      title: 'Корпоративный OCI',
+      kind: 'oci',
+      endpoint: 'nexus.corp.local:8443',
+      namespace: 'sbx',
+      pathPrefix: '/repo/sbx-templates',
+      auth: { method: 'credentials', username: 'sbx-deploy' },
+      ca: 'demo-ca',
+    }
+    const save = vi
+      .spyOn(api, 'saveStore')
+      .mockResolvedValue(envelope(expected, 'h-new'))
+    renderPage()
+
+    const dialog = await openCreate(user)
+    await user.click(within(dialog).getByText('Расширенные'))
+    const caSelect = await within(dialog).findByLabelText(
+      'Сертификат центра сертификации',
+    )
+    await within(dialog).findByRole('option', { name: 'demo-ca' })
+    await user.selectOptions(caSelect, 'demo-ca')
+
+    await user.type(
+      within(dialog).getByLabelText(/^Название/),
+      'Корпоративный OCI',
+    )
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'nexus.corp.local:8443/repo/sbx-templates',
+    )
+    expect(
+      within(dialog).getByText('Реестр: nexus.corp.local:8443'),
+    ).toBeInTheDocument()
+    await user.type(
+      within(dialog).getByLabelText('Имя пользователя'),
+      'sbx-deploy',
+    )
+    await user.type(
+      within(dialog).getByLabelText('Ключ или пароль'),
+      's3cr3t-MARKER',
+    )
+
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith(
+        'korporativnyi-oci',
+        expected,
+        undefined,
+        's3cr3t-MARKER',
+      )
+    })
+  })
+
+  it('если список сертификатов не прочитан, в «Расширенных» сертификат вводится вручную', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
     vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
@@ -358,23 +531,69 @@ describe('StoreForm — создание', () => {
     renderPage()
 
     const dialog = await openCreate(user)
+    await user.type(within(dialog).getByLabelText(/^Название/), 'Ручной ЦС')
+    await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+    await user.click(within(dialog).getByText('Расширенные'))
     expect(
       await within(dialog).findByText(
         /Не удалось прочитать список сертификатов — укажите имя сертификата вручную/,
       ),
     ).toBeInTheDocument()
-    await user.type(within(dialog).getByLabelText('Идентификатор'), 'manual-ca')
-    await user.type(within(dialog).getByLabelText('Название'), 'Ручной ЦС')
-    await user.type(within(dialog).getByLabelText('Адрес'), 'nexus.corp.local')
-    await user.type(within(dialog).getByLabelText('Пространство имён'), 'sbx')
     await user.type(
       within(dialog).getByLabelText('Сертификат центра сертификации'),
       'manual-ca',
     )
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     await waitFor(() => {
-      expect(save).toHaveBeenCalledWith('manual-ca', expected)
+      expect(save).toHaveBeenCalledWith('ruchnoi-tss', expected)
     })
+  })
+
+  it('анонимный вход скрывает имя пользователя и ключ', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    const expected: StoreDocument = {
+      schema: 1,
+      title: 'Анонимное хранилище',
+      kind: 'oci',
+      endpoint: 'nexus.corp.local',
+      namespace: 'sbx',
+      auth: { method: 'anonymous' },
+    }
+    const save = vi
+      .spyOn(api, 'saveStore')
+      .mockResolvedValue(envelope(expected, 'h-anon'))
+    renderPage()
+
+    const dialog = await openCreate(user)
+    await user.type(
+      within(dialog).getByLabelText(/^Название/),
+      'Анонимное хранилище',
+    )
+    await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+    await user.selectOptions(
+      within(dialog).getByLabelText('Способ входа'),
+      'anonymous',
+    )
+    expect(
+      within(dialog).queryByLabelText('Имя пользователя'),
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByLabelText('Ключ или пароль'),
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'При анонимном входе сохранённый ключ и секрет реестра sbx будут удалены.',
+      ),
+    ).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledWith('anonimnoe-khranilishche', expected)
+    })
+    expect(save.mock.calls[0]).toHaveLength(2)
   })
 })
 

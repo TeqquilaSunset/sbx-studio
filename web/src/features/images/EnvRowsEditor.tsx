@@ -9,7 +9,7 @@
 // редактируется только в «Образах». Словари редактора и коды env.* остались
 // в пространстве environment (FR-ENV).
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Plus, TriangleAlert, X } from 'lucide-react'
 
@@ -51,7 +51,15 @@ export interface EnvRowsEditorProps {
    *  его прятать. null — строки ещё не строились, берутся из поля env */
   rows: EnvRow[] | null
   onRowsChange: (rows: EnvRow[]) => void
+  /** Показывать ошибку строки: до ввода/ухода или попытки сохранить — нет */
+  showError?: (index: number) => boolean
+  /** Ввод или уход из поля имени строки — отметить строку тронутой */
+  onRowTouched?: (index: number) => void
+  /** Поля имён строк: редактор переводит фокус к первой ошибке */
+  rowInputsRef?: RefObject<(HTMLInputElement | null)[]>
 }
+
+const SHOW_ALL = () => true
 
 export function EnvRowsEditor({
   value,
@@ -59,6 +67,9 @@ export function EnvRowsEditor({
   serverEnv,
   rows: liftedRows,
   onRowsChange,
+  showError = SHOW_ALL,
+  onRowTouched,
+  rowInputsRef,
 }: EnvRowsEditorProps) {
   const { t, i18n } = useTranslation('environment')
   const ownRows = useMemo(() => rowsFromEnv(value), [value])
@@ -146,7 +157,11 @@ export function EnvRowsEditor({
                 const rowIssues = validation.rowErrors.get(index) ?? []
                 const serverCode =
                   row.key === '' ? undefined : serverEnv?.get(row.key)
-                const invalid = rowIssues.length > 0 || serverCode !== undefined
+                const showRowErrors = showError(index)
+                const visibleRowErrors = showRowErrors ? rowIssues : []
+                const invalid =
+                  (rowIssues.length > 0 && showRowErrors) ||
+                  serverCode !== undefined
                 const label = row.key === '' ? `#${index + 1}` : row.key
                 return (
                   <TableRow
@@ -157,6 +172,13 @@ export function EnvRowsEditor({
                   >
                     <TableCell className="align-top">
                       <Input
+                        ref={
+                          rowInputsRef
+                            ? (element) => {
+                                rowInputsRef.current[index] = element
+                              }
+                            : undefined
+                        }
                         mono
                         value={row.key}
                         aria-label={t('variables.editor.nameAria', {
@@ -166,11 +188,13 @@ export function EnvRowsEditor({
                         })}
                         aria-invalid={invalid || undefined}
                         placeholder={t('variables.editor.nameLabel')}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          onRowTouched?.(index)
                           updateRow(index, { key: event.target.value })
-                        }
+                        }}
+                        onBlur={() => onRowTouched?.(index)}
                       />
-                      {rowIssues.map((issue) => (
+                      {visibleRowErrors.map((issue) => (
                         <p
                           key={issue.code}
                           role="alert"
@@ -255,7 +279,7 @@ export function EnvRowsEditor({
         </div>
       )}
 
-      {validation.errors.length > 0 ? (
+      {validation.errors.some((issue) => showError(issue.row)) ? (
         <div
           role="alert"
           aria-label={t('variables.editor.errorsTitle')}
@@ -265,15 +289,19 @@ export function EnvRowsEditor({
             {t('variables.editor.fixBeforeSave')}
           </p>
           <ul className="m-0 list-disc pl-5 text-sm">
-            {validation.errors.map((issue, index) => (
-              <li key={`${issue.code}-${issue.row}-${index}`}>
-                {t('variables.editor.rowNumber', {
-                  number: formatNumber(issue.row + 1, { lang: i18n.language }),
-                })}
-                {': '}
-                {issueText(i18n, issue, ISSUE_NAMESPACES)}
-              </li>
-            ))}
+            {validation.errors
+              .filter((issue) => showError(issue.row))
+              .map((issue, index) => (
+                <li key={`${issue.code}-${issue.row}-${index}`}>
+                  {t('variables.editor.rowNumber', {
+                    number: formatNumber(issue.row + 1, {
+                      lang: i18n.language,
+                    }),
+                  })}
+                  {': '}
+                  {issueText(i18n, issue, ISSUE_NAMESPACES)}
+                </li>
+              ))}
           </ul>
         </div>
       ) : null}

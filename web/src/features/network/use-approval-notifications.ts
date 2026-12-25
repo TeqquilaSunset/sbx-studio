@@ -51,7 +51,7 @@ export function useApprovalNotifications(enabled: boolean): void {
         )
         notification.onclick = () => {
           window.focus()
-          void navigate({ to: '/network' })
+          void navigate({ to: '/network', search: { tab: 'access' } })
         }
       }
     }

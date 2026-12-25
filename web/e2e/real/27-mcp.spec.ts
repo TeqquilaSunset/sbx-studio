@@ -3,7 +3,8 @@
 // авторизацией, доступностью и следующим шагом; карточка сервера из
 // `sbx mcp inspect`; меняющие действия в демо скрыты с пояснением, а поданная
 // напрямую операция `mcp.auth` завершается демо-отказом `sbx.demo_no_record`;
-// во вкладке «Состояние» песочницы — серверы из inspect без действий подключения.
+// в блоке «Подробности» вкладки «Обзор» песочницы — серверы из inspect без
+// действий подключения.
 
 import { expect, test } from '@playwright/test'
 
@@ -40,7 +41,7 @@ const STRINGS = {
     yes: 'да',
     close: 'Закрыть',
     sandboxTitle: 'Песочница: dotnet10',
-    stateTab: 'Состояние',
+    overviewTab: 'Обзор',
     stateMcpServers: 'Серверы MCP',
     connect: 'Подключить MCP-сервер…',
     unload: 'Отключить',
@@ -71,7 +72,7 @@ const STRINGS = {
     yes: 'yes',
     close: 'Close',
     sandboxTitle: 'Sandbox: dotnet10',
-    stateTab: 'State',
+    overviewTab: 'Overview',
     stateMcpServers: 'MCP servers',
     connect: 'Load MCP server…',
     unload: 'Unload',
@@ -223,24 +224,30 @@ test('MCP-серверы в демо: чтения по контракту, оп
   expect(done?.steps[0]).toMatchObject({ id: 'start', status: 'failed' })
 })
 
-test('вкладка «Состояние» песочницы в демо: серверы MCP без действий подключения', async ({
+test('«Подробности» вкладки «Обзор» в демо: серверы MCP без действий подключения', async ({
   page,
 }) => {
   const t = STRINGS[lang()]
+  // Старый адрес вкладки «Состояние» открывает «Обзор» с раскрытыми «Подробностями»
   await page.goto('/sandboxes/dotnet10?tab=state')
   await expect(
     page.getByRole('heading', { name: t.sandboxTitle, level: 1 }),
   ).toBeVisible()
+  await expect(page.getByRole('tab', { name: t.overviewTab })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
 
-  // Строка «Серверы MCP» из inspect есть (в пределах вкладки — та же подпись
+  // Строка «Серверы MCP» из inspect есть (в пределах блока — та же подпись
   // у пункта боковой навигации); подключение и отключение в демо скрыты
-  const stateTab = page.getByRole('tabpanel', { name: t.stateTab })
+  const details = page.getByTestId('sandbox-details')
+  await expect(details).toHaveAttribute('open', '')
   await expect(
-    stateTab.getByText(t.stateMcpServers, { exact: true }),
+    details.getByText(t.stateMcpServers, { exact: true }),
   ).toBeVisible()
-  await expect(stateTab.getByRole('button', { name: t.connect })).toHaveCount(0)
+  await expect(details.getByRole('button', { name: t.connect })).toHaveCount(0)
   await expect(
-    stateTab.getByRole('button', { name: t.unload, exact: true }),
+    details.getByRole('button', { name: t.unload, exact: true }),
   ).toHaveCount(0)
   await expect(page.getByTestId('sandbox-mcp-connect')).toHaveCount(0)
 })

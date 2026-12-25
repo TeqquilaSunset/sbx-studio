@@ -1,7 +1,7 @@
 // Панель здоровья окружения обзора (T-2.1.14, SC-01, FR-DASH-01, FR-GEN-12):
-// сводная строка, строки не в норме с действиями, сворачиваемый полный список
-// проверок со ссылкой в «Доктор» и предупреждение о версии sbx вне проверенного
-// диапазона с перечнем скрытых функций.
+// сводная строка, строки не в норме с действиями и ссылка на все проверки
+// в «Докторе»; предупреждение о версии sbx вне проверенного диапазона
+// с перечнем скрытых функций.
 
 import { useId, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -10,6 +10,7 @@ import type { i18n as I18nInstance } from 'i18next'
 import { TriangleAlert } from 'lucide-react'
 
 import { ApiError } from '@/shared/api'
+import { useUpdateSettings } from '@/shared/api/queries'
 import type {
   DaemonAction,
   EnvironmentHealth,
@@ -20,6 +21,11 @@ import { healthActionTarget } from '@/features/diagnostics/health-actions'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
 import { useVerifiedVersion } from '@/features/shell/version-features'
+import {
+  hiddenInSimpleMode,
+  useSimpleInterface,
+} from '@/features/shell/interface-mode'
+import { SaveErrorCard } from '@/features/settings/SaveErrorCard'
 import { formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Banner } from '@/shared/ui/banner'
@@ -128,9 +134,6 @@ function CheckRow({
         <p className="m-0 text-md leading-snug">
           {t(`checks.${check.id}`, { ns: 'diagnostics' })}
         </p>
-        <p className="sbx-muted m-0 text-sm leading-snug">
-          {healthText(i18n, check.detail, params)}
-        </p>
         {check.problem ? (
           <p
             className="m-0 text-sm leading-snug text-warning"
@@ -138,7 +141,11 @@ function CheckRow({
           >
             {healthText(i18n, check.problem, params)}
           </p>
-        ) : null}
+        ) : (
+          <p className="sbx-muted m-0 text-sm leading-snug">
+            {healthText(i18n, check.detail, params)}
+          </p>
+        )}
       </div>
       {action && target ? (
         <Button variant="secondary" size="sm" onClick={() => onAction(check)}>
@@ -154,6 +161,8 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
   const navigate = useNavigate()
   const refresh = useRefreshHealth()
   const daemonSubmit = useDaemonAction()
+  const simple = useSimpleInterface()
+  const updateSettings = useUpdateSettings()
   // Действие демона из строки: ход операции с журналом — под списком
   const [daemonOp, setDaemonOp] = useState<{
     action: DaemonAction
@@ -164,6 +173,17 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
     (check): check is HealthCheck => check !== undefined,
   )
   const abnormal = checks.filter((check) => ABNORMAL_STATUSES.has(check.status))
+  const hiddenInSimple = (check: HealthCheck) => {
+    const target = healthActionTarget(
+      check.action?.code ?? '',
+      check.action?.params,
+    )
+    return target.kind === 'navigate' && hiddenInSimpleMode(target.to)
+  }
+  const visibleAbnormal = simple
+    ? abnormal.filter((check) => !hiddenInSimple(check))
+    : abnormal
+  const hiddenCount = abnormal.length - visibleAbnormal.length
   const locale = useLocale()
 
   const runAction = (check: HealthCheck) => {
@@ -199,13 +219,17 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
   })
   const summaryParts = [
     t('summary.sbx', { version }),
-    ok('daemon') ? t('summary.daemonOk') : t('summary.daemonBad'),
-    ok('auth') ? t('summary.authOk') : t('summary.authBad'),
     ok('virtualization')
       ? t('summary.virtualizationOk')
       : t('summary.virtualizationBad'),
-    ok('policy') ? t('summary.policyOk') : t('summary.policyBad'),
-    ok('telemetry') ? t('summary.telemetryOk') : t('summary.telemetryBad'),
+    ...(simple
+      ? []
+      : [
+          ok('policy') ? t('summary.policyOk') : t('summary.policyBad'),
+          ok('telemetry')
+            ? t('summary.telemetryOk')
+            : t('summary.telemetryBad'),
+        ]),
     disk === undefined || disk.status === 'unknown' || disk.status === 'skipped'
       ? t('summary.diskUnknown')
       : t(disk.status === 'ok' ? 'summary.diskOk' : 'summary.diskBad', {
@@ -218,15 +242,37 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
       <p className="m-0 text-md" data-testid="health-summary">
         {summaryParts.join(' · ')}
       </p>
-      {abnormal.length > 0 ? (
+      {visibleAbnormal.length > 0 ? (
         <ul
           className="sbx-surface m-0 list-none rounded-lg p-3"
           data-testid="health-problems"
         >
-          {abnormal.map((check) => (
+          {visibleAbnormal.map((check) => (
             <CheckRow key={check.id} check={check} onAction={runAction} />
           ))}
         </ul>
+      ) : null}
+      {hiddenCount > 0 ? (
+        <>
+          <p
+            role="status"
+            className="m-0 text-sm"
+            data-testid="health-hidden-in-simple"
+          >
+            {t('hiddenInSimple', { count: hiddenCount })}{' '}
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={updateSettings.isPending}
+              onClick={() => updateSettings.mutate({ simpleInterface: false })}
+            >
+              {t('shell:simpleMode.switchToFull', { ns: 'shell' })}
+            </Button>
+          </p>
+          {updateSettings.error ? (
+            <SaveErrorCard error={updateSettings.error} />
+          ) : null}
+        </>
       ) : null}
       {daemonOp ? (
         <DaemonOperationView
@@ -235,26 +281,14 @@ function PanelChecks({ health }: { health: EnvironmentHealth }) {
           submitError={daemonSubmit.error}
         />
       ) : null}
-      <details className="sbx-surface rounded-lg" data-testid="health-details">
-        <summary className="flex cursor-pointer list-none items-center gap-2 p-3 text-md font-medium">
-          {t('allChecks')}
-        </summary>
-        <div className="px-3 pb-3">
-          <ul className="m-0 list-none" data-testid="health-panel-checks">
-            {checks.map((check) => (
-              <CheckRow key={check.id} check={check} onAction={runAction} />
-            ))}
-          </ul>
-          <p className="m-0 mt-3">
-            <Link
-              to="/diagnostics"
-              className="text-sm underline underline-offset-2 hover:text-fg-muted"
-            >
-              {t('openDoctor')}
-            </Link>
-          </p>
-        </div>
-      </details>
+      <p className="m-0 text-sm">
+        <Link
+          to="/diagnostics"
+          className="underline underline-offset-2 hover:text-fg-muted"
+        >
+          {t('allChecksLink')}
+        </Link>
+      </p>
     </>
   )
 }

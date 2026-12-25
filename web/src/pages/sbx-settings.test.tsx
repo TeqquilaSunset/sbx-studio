@@ -116,7 +116,7 @@ describe('SbxSettingsPage', () => {
       screen.getByRole('button', { name: 'Запустить демон' }),
     ).toBeInTheDocument()
     expect(getTable).not.toHaveBeenCalled()
-    expect(screen.queryByText('Все настройки')).toBeNull()
+    expect(screen.queryByText('Остальные настройки')).toBeNull()
   })
 
   it('без sbx: баннер ограниченного режима вместо таблицы', async () => {

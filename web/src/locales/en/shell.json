@@ -6,19 +6,22 @@
   "nav": {
     "overview": "Overview",
     "runs": "Runs",
+    "runNew": "New profile",
     "sandboxes": "Sandboxes",
     "library": "Library",
     "images": "Images",
+    "imageNew": "New image",
     "network": "Network",
     "environment": "Environment",
-    "environmentVariables": "Variables",
+    "environmentVariables": "Environment variables",
     "environmentKeys": "Keys",
     "environmentProviders": "Providers",
+    "providerNew": "New provider",
     "environmentCertificates": "Certificates",
-    "skills": "Skills",
+    "skills": "Agent skills",
     "volumes": "Volumes",
     "distribution": "Distribution",
-    "distributionTars": "Import tars",
+    "distributionTars": "Templates and tars",
     "dist-builds": "Build history",
     "distributionStores": "Stores",
     "diagnostics": "Diagnostics",
@@ -28,8 +31,8 @@
     "integrationsMcp": "MCP servers",
     "integrationsSkills": "Agent skills",
     "settings": "Settings",
-    "settingsApp": "Application",
-    "settingsSbx": "sbx",
+    "settingsApp": "Application settings",
+    "settingsSbx": "sbx settings",
     "operations": "Operations"
   },
   "topbar": {
@@ -43,7 +46,8 @@
     "authOk": "Signed in",
     "authNone": "Not signed in",
     "statusLoading": "Reading core status…",
-    "approvalsAria": "Awaiting approval: {{count}} — open the network section"
+    "approvalsAria": "Awaiting approval: {{count}} — open the network section",
+    "unsaved": "has unsaved changes"
   },
   "demo": "Demo: no real sbx",
   "daemon": {
@@ -70,7 +74,13 @@
   },
   "sidebar": {
     "collapse": "Collapse menu",
-    "expand": "Expand menu"
+    "expand": "Expand menu",
+    "unsaved": "has unsaved changes"
+  },
+  "dirtyNotice": {
+    "title": "Changes are not saved",
+    "text": "The draft is kept until the tab is closed — you can continue where you left off.",
+    "close": "Close"
   },
   "palette": {
     "open": "Open command palette",

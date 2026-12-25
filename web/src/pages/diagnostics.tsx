@@ -32,9 +32,11 @@ import {
   healthActionTarget,
   type HealthActionTarget,
 } from '@/features/diagnostics/health-actions'
+import { checksBySeverity } from '@/features/diagnostics/health-order'
 import { DaemonCard } from '@/features/diagnostics/DaemonCard'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
+import { RegistryPathCheck } from '@/features/sbx-settings/RegistryPathCheck'
 // --- пакет 3.6: обслуживание ---
 import { MaintenanceSection } from '@/features/diagnostics/maintenance/MaintenanceSection'
 // --- пакет 3.6: место, скорость, архив ---
@@ -47,7 +49,7 @@ import type {
   EnvironmentHealth,
   HealthCheck,
 } from '@/shared/api/domains/diagnostics'
-import { formatSize } from '@/shared/lib/format'
+import { formatNumber, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
@@ -99,6 +101,10 @@ function CheckRow({
 
   const action = check.action
   const target = action ? healthActionTarget(action.code, action.params) : null
+  // Пробу пути к реестру строка показывает сама — переход в настройки не нужен
+  const hideAction =
+    check.id === 'registry' &&
+    action?.code === 'health.action.open_sbx_settings'
 
   return (
     <li
@@ -138,7 +144,7 @@ function CheckRow({
           </p>
         ) : null}
       </div>
-      {action && target ? (
+      {action && target && !hideAction ? (
         <Button
           variant="secondary"
           size="sm"
@@ -150,6 +156,11 @@ function CheckRow({
         >
           {diagnosticsText(i18n, { code: action.code, params: action.params })}
         </Button>
+      ) : null}
+      {check.id === 'registry' ? (
+        <div className="w-full pt-2">
+          <RegistryPathCheck />
+        </div>
       ) : null}
     </li>
   )
@@ -267,6 +278,65 @@ function DiagnoseTable({ report }: { report: DiagnoseReport }) {
   )
 }
 
+/** Группы проверок: проблемы открыты, «не проверялось» и «в норме» свёрнуты */
+function HealthCheckGroups({
+  checks,
+  onAction,
+}: {
+  checks: HealthCheck[]
+  onAction: (target: HealthActionTarget) => void
+}) {
+  const { t } = useTranslation('diagnostics')
+  const locale = useLocale()
+  const ordered = checksBySeverity(checks)
+  const open = ordered.filter(
+    (check) => check.status !== 'skipped' && check.status !== 'ok',
+  )
+  const skipped = ordered.filter((check) => check.status === 'skipped')
+  const ok = ordered.filter((check) => check.status === 'ok')
+  const count = (value: number) =>
+    formatNumber(value, { lang: locale, grouping: true })
+  return (
+    <>
+      <ul
+        className="sbx-surface m-0 list-none rounded-lg p-3"
+        data-testid="health-checks"
+      >
+        {open.map((check) => (
+          <CheckRow key={check.id} check={check} onAction={onAction} />
+        ))}
+      </ul>
+      {skipped.length > 0 ? (
+        <details
+          className="sbx-surface rounded-lg p-3"
+          data-testid="health-skipped"
+        >
+          <summary className="cursor-pointer text-md font-medium">
+            {t('skippedSummary', { count: count(skipped.length) })}
+          </summary>
+          <ul className="m-0 list-none p-0">
+            {skipped.map((check) => (
+              <CheckRow key={check.id} check={check} onAction={onAction} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {ok.length > 0 ? (
+        <details className="sbx-surface rounded-lg p-3" data-testid="health-ok">
+          <summary className="cursor-pointer text-md font-medium">
+            {t('okSummary', { count: count(ok.length) })}
+          </summary>
+          <ul className="m-0 list-none p-0">
+            {ok.map((check) => (
+              <CheckRow key={check.id} check={check} onAction={onAction} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </>
+  )
+}
+
 export function DiagnosticsPage() {
   const { t } = useTranslation('diagnostics')
   const health = useHealth()
@@ -335,14 +405,7 @@ export function DiagnosticsPage() {
         <>
           <DaemonCard health={health.data} />
           <Summary health={health.data} />
-          <ul
-            className="sbx-surface m-0 list-none rounded-lg p-3"
-            data-testid="health-checks"
-          >
-            {health.data.checks.map((check) => (
-              <CheckRow key={check.id} check={check} onAction={runAction} />
-            ))}
-          </ul>
+          <HealthCheckGroups checks={health.data.checks} onAction={runAction} />
           {daemonRowOp ? (
             <DaemonOperationView
               operationId={daemonRowOp.id}

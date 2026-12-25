@@ -1,4 +1,5 @@
-// Модель формы хранилища (T-3.1.11, 11.5.1): состояние полей, преобразование
+// Модель формы хранилища (T-3.1.11, 11.5.1; T-3.12.16): состояние полей,
+// разбор адреса Nexus одной строкой, слуг идентификатора и преобразование
 // документа `stores/<id>.yaml` и обратно. Значение ключа в документ не входит:
 // оно передаётся отдельным аргументом saveStore только при заполненном поле.
 
@@ -9,8 +10,20 @@ import type {
   StoreKind,
   StoreSummary,
 } from '@/shared/api/contracts'
+import { slugFromTitle, uniqueSlug } from '@/shared/lib/slug'
+
+// Слуг идентификатора — общий для хранилищ, профилей и образов (T-3.12.16)
+export { slugFromTitle }
+
+/** Свободный идентификатор хранилища: к слугу добавляется -2, -3, … при совпадении */
+export const uniqueStoreId = uniqueSlug
 
 export const STORE_ID_RE = /^[a-zA-Z0-9-]{2,41}$/
+
+const STORE_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const HTTP_SCHEME_RE = /^https?:\/\//i
+
+export type StorePreset = 'nexus' | 'other'
 
 export const STORE_KINDS: readonly StoreKind[] = ['oci', 'file']
 
@@ -41,6 +54,64 @@ export interface StoreFormState {
   ca: string
   fileType: StoreFileType
   repository: string
+  /** Только для интерфейса: тип диалога создания, в документ не попадает */
+  preset: StorePreset
+  /** Только для интерфейса: адрес одной строкой в диалоге создания */
+  address: string
+  /** Только для интерфейса: идентификатор правили вручную — не пересчитывать */
+  idTouched: boolean
+}
+
+export interface ParsedNexusAddress {
+  kind: StoreKind
+  endpoint: string
+  pathPrefix: string
+  fileType: StoreFileType | null
+  repository: string
+}
+
+/** Разбор адреса одной строкой; null — строка пустая или не разбирается */
+export function parseNexusAddress(text: string): ParsedNexusAddress | null {
+  const trimmed = text.trim()
+  if (trimmed === '') return null
+  const hasScheme = HTTP_SCHEME_RE.test(trimmed)
+  if (!hasScheme && trimmed.includes('://')) return null
+  let url: URL
+  try {
+    url = new URL(hasScheme ? trimmed : `https://${trimmed}`)
+  } catch {
+    return null
+  }
+  const path = url.pathname.replace(/^\/+|\/+$/g, '')
+  const segments = path === '' ? [] : path.split('/')
+  if (!segments.every((segment) => STORE_SEGMENT_RE.test(segment))) {
+    return null
+  }
+  if (segments[0] === 'repository' && segments.length > 1) {
+    return {
+      kind: 'file',
+      endpoint: `${url.protocol}//${url.host}`,
+      pathPrefix: '',
+      fileType: 'nexus-raw',
+      repository: segments.slice(1).join('/'),
+    }
+  }
+  if (segments.length > 0) {
+    return {
+      kind: 'oci',
+      endpoint: url.host,
+      pathPrefix: `/${segments.join('/')}`,
+      fileType: null,
+      repository: '',
+    }
+  }
+  return {
+    kind: 'oci',
+    endpoint: url.host,
+    pathPrefix: '',
+    fileType: null,
+    repository: '',
+  }
 }
 
 export function isValidStoreId(value: string): boolean {
@@ -53,7 +124,7 @@ export function emptyStoreForm(): StoreFormState {
     title: '',
     kind: 'oci',
     endpoint: '',
-    namespace: '',
+    namespace: 'sbx',
     pathPrefix: '',
     authMethod: 'credentials',
     username: '',
@@ -61,6 +132,9 @@ export function emptyStoreForm(): StoreFormState {
     ca: '',
     fileType: 'nexus-raw',
     repository: '',
+    preset: 'nexus',
+    address: '',
+    idTouched: false,
   }
 }
 
@@ -103,6 +177,9 @@ export function storeFormFromDocument(
     ca: stringField(document.ca),
     fileType,
     repository: stringField(file.repository),
+    preset: 'nexus',
+    address: '',
+    idTouched: false,
   }
 }
 

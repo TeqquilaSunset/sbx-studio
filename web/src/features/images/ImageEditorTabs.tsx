@@ -36,18 +36,31 @@ export interface GeneralTabProps extends TabProps {
     version?: string | null
     provider?: string | null
   }
+  /** Поля для перехода к первой ошибке из полосы действий */
+  titleInputRef?: React.Ref<HTMLInputElement>
+  versionInputRef?: React.Ref<HTMLInputElement>
+  providerInputRef?: React.Ref<HTMLInputElement>
 }
 
-export function GeneralTab({ draft, patch, errors }: GeneralTabProps) {
+export function GeneralTab({
+  draft,
+  patch,
+  errors,
+  titleInputRef,
+  versionInputRef,
+  providerInputRef,
+}: GeneralTabProps) {
   const { t } = useTranslation('images')
   return (
     <div className="flex max-w-xl flex-col gap-4">
       <Field
         label={t('editor.titleLabel')}
         hint={t('editor.titleHint')}
+        required
         error={errors?.title ?? undefined}
       >
         <Input
+          ref={titleInputRef}
           value={draft.title}
           maxLength={120}
           aria-invalid={errors?.title ? true : undefined}
@@ -57,9 +70,11 @@ export function GeneralTab({ draft, patch, errors }: GeneralTabProps) {
       <Field
         label={t('editor.versionLabel')}
         hint={t('editor.versionHint')}
+        required
         error={errors?.version ?? undefined}
       >
         <Input
+          ref={versionInputRef}
           mono
           value={draft.version}
           placeholder="1.0.0"
@@ -70,9 +85,11 @@ export function GeneralTab({ draft, patch, errors }: GeneralTabProps) {
       <Field
         label={t('editor.providerLabel')}
         hint={t('editor.providerHint')}
+        optional
         error={errors?.provider ?? undefined}
       >
         <Input
+          ref={providerInputRef}
           mono
           value={draft.provider ?? ''}
           placeholder="opencode"
@@ -83,6 +100,7 @@ export function GeneralTab({ draft, patch, errors }: GeneralTabProps) {
       <Field
         label={t('editor.certificatesLabel')}
         hint={t('editor.certificatesHint')}
+        optional
       >
         <Input
           mono
@@ -101,6 +119,7 @@ export function GeneralTab({ draft, patch, errors }: GeneralTabProps) {
       <Field
         label={t('editor.instructionsLabel')}
         hint={t('editor.instructionsHint')}
+        optional
       >
         <TextArea
           value={draft.instructions ?? ''}
@@ -114,7 +133,18 @@ export function GeneralTab({ draft, patch, errors }: GeneralTabProps) {
 
 // --- Агент и сервер ---
 
-export function AgentTab({ draft, patch }: TabProps) {
+export interface AgentTabProps extends TabProps {
+  /** Ошибка порта сервера агента: проверка при вводе и ошибки сохранения */
+  errors?: { port?: string | null }
+  portInputRef?: React.Ref<HTMLInputElement>
+}
+
+export function AgentTab({
+  draft,
+  patch,
+  errors,
+  portInputRef,
+}: AgentTabProps) {
   const { t } = useTranslation('images')
   const port = String(draft.server.port)
   return (
@@ -122,6 +152,7 @@ export function AgentTab({ draft, patch }: TabProps) {
       <Field
         label={t('editor.agentKindLabel')}
         hint={t('editor.agentKindHint')}
+        optional
       >
         <Select
           value={draft.agent.kind}
@@ -142,6 +173,7 @@ export function AgentTab({ draft, patch }: TabProps) {
         <Field
           label={t('editor.agentReleaseLabel')}
           hint={t('editor.agentReleaseHint')}
+          optional
         >
           <Input
             mono
@@ -169,13 +201,17 @@ export function AgentTab({ draft, patch }: TabProps) {
       <Field
         label={t('editor.serverPortLabel')}
         hint={t('editor.serverPortHint')}
+        required
+        error={errors?.port ?? undefined}
       >
         <Input
+          ref={portInputRef}
           mono
           type="number"
           min={1}
           max={65535}
           value={port}
+          aria-invalid={errors?.port ? true : undefined}
           onChange={(event) =>
             patch({
               server: {
@@ -218,6 +254,19 @@ export interface NetworkTabProps extends TabProps {
     deny?: Map<number, string>
     services?: Map<number, string>
   }
+  /** Показывать ошибку строки: до ввода/ухода или попытки сохранить — нет */
+  showLineError?: (
+    list: 'allow' | 'deny' | 'hostServices',
+    index: number,
+  ) => boolean
+  /** Ввод или уход из строки — отметить строку тронутой */
+  onLineTouched?: (
+    list: 'allow' | 'deny' | 'hostServices',
+    index: number,
+  ) => void
+  allowInputsRef?: React.RefObject<(HTMLInputElement | null)[]>
+  denyInputsRef?: React.RefObject<(HTMLInputElement | null)[]>
+  serviceInputsRef?: React.RefObject<(HTMLInputElement | null)[]>
 }
 
 export function NetworkTab({
@@ -225,6 +274,11 @@ export function NetworkTab({
   patch,
   serverLines,
   imageId,
+  showLineError,
+  onLineTouched,
+  allowInputsRef,
+  denyInputsRef,
+  serviceInputsRef,
 }: NetworkTabProps) {
   const { t } = useTranslation('images')
   const groups = useQuery({
@@ -236,8 +290,14 @@ export function NetworkTab({
   const serviceRule = (entry: string): HostRule | null =>
     checkHostService(entry)
 
+  const lineShow = (
+    list: 'allow' | 'deny' | 'hostServices',
+    index: number,
+  ): boolean => showLineError?.(list, index) ?? true
+
   return (
     <div className="flex max-w-xl flex-col gap-4">
+      <p className="sbx-muted m-0 text-sm">{t('editor.networkWhen')}</p>
       <fieldset
         className="flex flex-col gap-1"
         aria-label={t('editor.groupsLabel')}
@@ -292,6 +352,9 @@ export function NetworkTab({
         serverErrors={serverLines?.allow}
         validateEntry={undefined}
         ariaLabel={t('editor.allowLabel')}
+        showError={(index) => lineShow('allow', index)}
+        onLineTouched={(index) => onLineTouched?.('allow', index)}
+        lineInputsRef={allowInputsRef}
       />
       <HostLines
         entries={draft.network.deny.length > 0 ? draft.network.deny : ['']}
@@ -299,6 +362,9 @@ export function NetworkTab({
         hint={t('editor.denyHint')}
         onChange={(deny) => patch({ network: { ...draft.network, deny } })}
         serverErrors={serverLines?.deny}
+        showError={(index) => lineShow('deny', index)}
+        onLineTouched={(index) => onLineTouched?.('deny', index)}
+        lineInputsRef={denyInputsRef}
       />
       <HostLines
         entries={
@@ -314,6 +380,9 @@ export function NetworkTab({
           patch({ network: { ...draft.network, hostServices } })
         }
         serverErrors={serverLines?.services}
+        showError={(index) => lineShow('hostServices', index)}
+        onLineTouched={(index) => onLineTouched?.('hostServices', index)}
+        lineInputsRef={serviceInputsRef}
       />
       <EffectiveHosts imageId={imageId} />
     </div>
@@ -331,6 +400,9 @@ export interface EnvTabProps extends TabProps {
    *  null — строки ещё не строились, берутся из поля env */
   rows: EnvRow[] | null
   onRowsChange: (rows: EnvRow[]) => void
+  showError?: (index: number) => boolean
+  onRowTouched?: (index: number) => void
+  rowInputsRef?: React.RefObject<(HTMLInputElement | null)[]>
 }
 
 export function EnvTab({
@@ -339,6 +411,9 @@ export function EnvTab({
   serverEnv,
   rows,
   onRowsChange,
+  showError,
+  onRowTouched,
+  rowInputsRef,
 }: EnvTabProps) {
   const { t } = useTranslation('images')
   return (
@@ -350,6 +425,9 @@ export function EnvTab({
         serverEnv={serverEnv}
         rows={rows}
         onRowsChange={onRowsChange}
+        showError={showError}
+        onRowTouched={onRowTouched}
+        rowInputsRef={rowInputsRef}
       />
     </div>
   )

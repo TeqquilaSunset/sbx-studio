@@ -2,8 +2,9 @@
 // FR-ENV, FR-SEC, FR-CRT): импорт и удаление тестового сертификата через
 // хранилище библиотеки, список и карточка сертификата, переменные образа
 // (эффективные значения и переход к редактору — сам редактор в «Образах»,
-// 30-images.spec.ts), вкладки «Переменные» и «Сертификаты» карточки
-// песочницы. Действия с ключами в демо скрыты с пояснением.
+// 30-images.spec.ts), скрытые у остановленной песочницы вкладки
+// «Переменные» и «Сертификаты» карточки песочницы. Действия с ключами в демо
+// скрыты с пояснением.
 
 import { expect, test } from '@playwright/test'
 
@@ -50,6 +51,7 @@ const TEXT = {
     imageLink: 'Образ demo-provider-cert',
     providerLink: 'Провайдер demo-cloud',
     variables: 'Переменные окружения',
+    levelsTitle: 'Уровни переменных: образ → песочница → сеанс',
     levels: /пересборк/,
     imageLabel: 'Образ',
     effectiveTable: 'Эффективные переменные образа demo-agent-tools',
@@ -62,13 +64,9 @@ const TEXT = {
     demoKeys: /Демо-режим: запись ключей, импорт и OAuth недоступны/,
     addKey: 'Добавить ключ',
     cardTitle: 'Песочница: dotnet10',
+    overviewTab: 'Обзор',
     envTab: 'Переменные',
     certTab: 'Сертификаты',
-    builtinTitle: 'Добавленные образом',
-    manualTitle: 'До удаления песочницы',
-    stoppedCerts:
-      /Песочница dotnet10 остановлена — установка и удаление сертификатов недоступны/,
-    installCert: 'Установить сертификат',
   },
   en: {
     certificates: 'Certificates',
@@ -86,6 +84,7 @@ const TEXT = {
     imageLink: 'Image demo-provider-cert',
     providerLink: 'Provider demo-cloud',
     variables: 'Environment variables',
+    levelsTitle: 'Variable levels: image → sandbox → session',
     levels: /rebuild/i,
     imageLabel: 'Image',
     effectiveTable: 'Effective variables of image demo-agent-tools',
@@ -94,17 +93,13 @@ const TEXT = {
     openEditor: 'Open in image editor',
     sandboxLabel: 'Sandbox',
     stoppedEnv: /Sandbox “dotnet10” is stopped/,
-    keys: 'Secrets',
+    keys: 'Keys',
     demoKeys: /Demo mode: writing secrets, import and OAuth are unavailable/,
     addKey: 'Add secret',
     cardTitle: 'Sandbox: dotnet10',
+    overviewTab: 'Overview',
     envTab: 'Variables',
     certTab: 'Certificates',
-    builtinTitle: 'Added by the image',
-    manualTitle: 'Until the sandbox is deleted',
-    stoppedCerts:
-      /Sandbox dotnet10 is stopped — installing and removing certificates is unavailable/,
-    installCert: 'Install certificate',
   },
 } as const
 
@@ -161,6 +156,7 @@ test('переменные: схема уровней, эффективные п
   await expect(
     page.getByRole('heading', { name: t.variables, level: 1 }),
   ).toBeVisible()
+  await page.getByText(t.levelsTitle, { exact: true }).click()
   await expect(page.getByText(t.levels).first()).toBeVisible()
 
   await page
@@ -201,27 +197,22 @@ test('ключи в демо: список из записи и пояснени
   await expect(page.getByRole('button', { name: t.addKey })).toHaveCount(0)
 })
 
-test('карточка песочницы: вкладки «Переменные» и «Сертификаты»', async ({
+test('у остановленной песочницы нет вкладок «Переменные» и «Сертификаты»; ?tab=env открывает «Обзор»', async ({
   page,
 }) => {
   const t = text()
-  await page.goto('/sandboxes/dotnet10')
+  await page.goto('/sandboxes/dotnet10?tab=env')
   await expect(
     page.getByRole('heading', { name: t.cardTitle, level: 1 }),
   ).toBeVisible()
-
-  await page.getByRole('tab', { name: t.envTab }).click()
-  await expect(page.getByText(t.stoppedEnv).first()).toBeVisible({
-    timeout: 10_000,
-  })
-
-  await page.getByRole('tab', { name: t.certTab }).click()
-  await expect(
-    page.getByRole('heading', { name: t.builtinTitle }),
-  ).toBeVisible()
-  await expect(page.getByRole('heading', { name: t.manualTitle })).toBeVisible()
-  await expect(page.getByText(t.stoppedCerts)).toBeVisible({
-    timeout: 10_000,
-  })
-  await expect(page.getByRole('button', { name: t.installCert })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: t.overviewTab })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  for (const tab of [t.envTab, t.certTab]) {
+    await expect(page.getByRole('tab', { name: tab, exact: true })).toHaveCount(
+      0,
+    )
+  }
+  await expect(page.getByText(t.stoppedEnv)).toHaveCount(0)
 })

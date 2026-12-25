@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 // дублирование, экспорт в sbxenv.yaml, экспорт файла профиля и импорт с
 // предупреждениями об отсутствующих библиотеке и образе.
 
-import { lang, skipWithoutCore } from './helpers'
+import { labelRe, lang, skipWithoutCore } from './helpers'
 
 skipWithoutCore(test)
 
@@ -18,15 +18,17 @@ const TEXT = {
     image: 'Образ',
     primaryFolder: 'Основная папка',
     save: 'Сохранить',
-    duplicate: 'Дублировать',
+    more: 'Ещё',
+    duplicate: 'Дублировать…',
+    duplicateConfirm: 'Дублировать',
     duplicateTitle: /Дублировать профиль/,
     newId: 'Новый идентификатор',
     newTitleLabel: 'Название',
-    exportSbxenv: 'Экспорт в sbxenv.yaml',
+    exportSbxenv: 'Файл окружения sbxenv.yaml',
     sbxenvTitle: 'Экспорт в sbxenv.yaml',
     limitations: 'Что файл не передаёт',
     download: 'Скачать файл',
-    exportProfile: 'Экспорт профиля',
+    exportProfile: 'Файл профиля',
     importButton: 'Импорт профиля',
     fileLabel: 'Файл профиля',
     profileTitle: 'Экспорт E2E',
@@ -38,7 +40,7 @@ const TEXT = {
     imageWarning: /Образ «no-such-image»/,
   },
   en: {
-    runs: 'Launches',
+    runs: 'Runs',
     create: 'Create profile',
     newTitle: 'New launch profile',
     id: 'Identifier',
@@ -46,15 +48,17 @@ const TEXT = {
     image: 'Image',
     primaryFolder: 'Primary folder',
     save: 'Save',
-    duplicate: 'Duplicate',
+    more: 'More',
+    duplicate: 'Duplicate…',
+    duplicateConfirm: 'Duplicate',
     duplicateTitle: /Duplicate profile/,
     newId: 'New identifier',
     newTitleLabel: 'Title',
-    exportSbxenv: 'Export to sbxenv.yaml',
+    exportSbxenv: 'Environment file sbxenv.yaml',
     sbxenvTitle: 'Export to sbxenv.yaml',
     limitations: 'What the file does not transfer',
     download: 'Download file',
-    exportProfile: 'Export profile',
+    exportProfile: 'Profile file',
     importButton: 'Import profile',
     fileLabel: 'Profile file',
     profileTitle: 'E2E export',
@@ -80,7 +84,7 @@ test('дублирование, экспорт в sbxenv.yaml, экспорт и
   await expect(page.getByRole('heading', { name: t.newTitle })).toBeVisible()
   await page.getByLabel(t.id, { exact: true }).fill('e2e-export')
   await page.getByLabel(t.title, { exact: true }).fill(t.profileTitle)
-  await page.getByLabel(t.image, { exact: true }).selectOption('demo-shell')
+  await page.getByLabel(labelRe(t.image)).selectOption('demo-shell')
   await page
     .getByLabel(t.primaryFolder, { exact: true })
     .fill('C:/work/e2e-export')
@@ -93,14 +97,17 @@ test('дублирование, экспорт в sbxenv.yaml, экспорт и
   await expect(card).toBeVisible()
 
   // Дублирование: новый идентификатор и заголовок, песочница не копируется
-  await card.getByRole('button', { name: t.duplicate }).click()
+  await card.getByRole('button', { name: t.more }).click()
+  await card.getByRole('menuitem', { name: t.duplicate }).click()
   const duplicateDialog = page.getByRole('dialog', { name: t.duplicateTitle })
   await expect(duplicateDialog).toBeVisible()
   await duplicateDialog.getByLabel(t.newId, { exact: true }).fill(t.copyId)
   await duplicateDialog
     .getByLabel(t.newTitleLabel, { exact: true })
     .fill(t.copyTitle)
-  await duplicateDialog.getByRole('button', { name: t.duplicate }).click()
+  await duplicateDialog
+    .getByRole('button', { name: t.duplicateConfirm })
+    .click()
   const copyCard = page.locator(
     `[data-testid="profile-card"][data-profile-id="${t.copyId}"]`,
   )
@@ -108,7 +115,8 @@ test('дублирование, экспорт в sbxenv.yaml, экспорт и
   await expect(copyCard).toContainText(t.copyTitle)
 
   // Экспорт в sbxenv.yaml: ограничения показаны, файл скачивается
-  await card.getByRole('button', { name: t.exportSbxenv }).click()
+  await card.getByRole('button', { name: t.more }).click()
+  await card.getByRole('menuitem', { name: t.exportSbxenv }).click()
   const sbxenvDialog = page.getByRole('dialog', { name: t.sbxenvTitle })
   await expect(sbxenvDialog).toBeVisible()
   await expect(
@@ -122,7 +130,8 @@ test('дублирование, экспорт в sbxenv.yaml, экспорт и
 
   // Экспорт профиля файлом
   const profileDownloadPromise = page.waitForEvent('download')
-  await card.getByRole('button', { name: t.exportProfile }).click()
+  await card.getByRole('button', { name: t.more }).click()
+  await card.getByRole('menuitem', { name: t.exportProfile }).click()
   const profileDownload = await profileDownloadPromise
   expect(profileDownload.suggestedFilename()).toBe('e2e-export.sbxprofile.json')
 

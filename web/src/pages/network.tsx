@@ -1,16 +1,18 @@
-// Экран «Сеть» (T-1.8.2, T-2.6): шапка с режимом глобальной политики
-// (FR-NET-10), список и редактор сетевых групп, журнал отсечённых
-// с действиями (FR-NET-05…07) и разделы пакета 3.2: проверка «что если»
-// (FR-NET-09) и профили управления (FR-NET-11); у бейджа режима — смена
-// режима и немедленное применение (FR-NET-10). Правила одной песочницы
-// (FR-NET-04) с 21.12.2026 (T-3.11.9) живут в карточке песочницы — на
-// «Сети» осталась строка перехода к ним (SandboxRulesLink).
+// Экран «Сеть» (T-1.8.2, T-2.6, T-3.12.29): шапка с режимом глобальной
+// политики (FR-NET-10), вкладки «Группы» (сетевые группы и профили
+// управления, FR-NET-11), «Доступ» (входящие разрешения FR-NET-08 и проверка
+// «что если» FR-NET-09) и «Журнал» (отсечённые хосты FR-NET-05…07). Вкладка
+// хранится в адресе: ?tab=groups|access|log. Правила одной песочницы
+// (FR-NET-04) живут только в её карточке на вкладке «Сеть».
 
 import { useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { Banner } from '@/shared/ui/banner'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
+import { Tabs } from '@/shared/ui/tabs'
 import { ApprovalsPanel } from '@/features/network/ApprovalsPanel'
 import { BlockedLogPanel } from '@/features/network/BlockedLogPanel'
 import { GroupEditor } from '@/features/network/GroupEditor'
@@ -18,12 +20,25 @@ import { GroupList } from '@/features/network/GroupList'
 import { NewGroupDialog } from '@/features/network/NewGroupDialog'
 import { PolicyModeActions } from '@/features/network/PolicyModeActions'
 import { PolicyProfilesSection } from '@/features/network/PolicyProfilesSection'
-import { SandboxRulesLink } from '@/features/network/SandboxRulesLink'
 import { WhatIfCheck } from '@/features/network/WhatIfCheck'
 import { useGlobalPolicy } from '@/features/network/use-network'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { LoadingState, Skeleton } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
+import { useDraftScope } from '@/features/shell/use-draft-form'
+import { removeDraft, useDraftKeys } from '@/shared/lib/draft-store'
+
+const TAB_IDS = ['groups', 'access', 'log'] as const
+type TabId = (typeof TAB_IDS)[number]
+
+const GROUP_DRAFT_PREFIX = 'network-group:'
+
+function validTab(value: unknown): TabId | null {
+  return typeof value === 'string' &&
+    (TAB_IDS as readonly string[]).includes(value)
+    ? (value as TabId)
+    : null
+}
 
 function GlobalPolicy() {
   const { t } = useTranslation('network')
@@ -69,10 +84,17 @@ function GlobalPolicy() {
 export function NetworkPage() {
   const { t } = useTranslation('network')
   const { t: tShell } = useTranslation('shell')
+  const navigate = useNavigate()
+  const search = useSearch({ strict: false }) as { tab?: unknown }
+  const tab = validTab(search.tab) ?? 'groups'
   const environment = useEnvironment()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isNew, setIsNew] = useState(false)
   const [creating, setCreating] = useState(false)
+  const draftScope = useDraftScope()
+  const groupDraftKeys = useDraftKeys(draftScope).filter((key) =>
+    key.startsWith(GROUP_DRAFT_PREFIX),
+  )
 
   if (selectedId !== null) {
     return (
@@ -88,6 +110,142 @@ export function NetworkPage() {
       </section>
     )
   }
+
+  const selectTab = (id: string) => {
+    void navigate({ to: '/network', search: { tab: id }, replace: true })
+  }
+
+  /** Продолжить незаконченную правку: первый черновик группы или новая группа */
+  const continueGroupDraft = () => {
+    const key = groupDraftKeys[0]
+    if (key === undefined) return
+    const draftKey = key.slice(GROUP_DRAFT_PREFIX.length)
+    if (draftKey === 'new') {
+      setCreating(true)
+      return
+    }
+    setIsNew(false)
+    setSelectedId(draftKey)
+  }
+
+  const discardGroupDrafts = () => {
+    for (const key of groupDraftKeys) removeDraft(draftScope, key)
+  }
+
+  const groupsSection = (
+    <section
+      aria-labelledby="network-groups-heading"
+      className="flex flex-col gap-3"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <h2
+          id="network-groups-heading"
+          className="m-0 flex-1 text-lg font-medium"
+        >
+          {t('groups.title')}
+        </h2>
+        <Button variant="secondary" onClick={() => setCreating(true)}>
+          {t('list.create')}
+        </Button>
+      </div>
+      {groupDraftKeys.length > 0 ? (
+        <Banner
+          title={t('groups.draftTitle')}
+          description={t('groups.draftText')}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" size="sm" onClick={continueGroupDraft}>
+                {t('groups.draftContinue')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={discardGroupDrafts}
+              >
+                {t('groups.draftDiscard')}
+              </Button>
+            </div>
+          }
+        />
+      ) : null}
+      <GroupList
+        onOpen={(id) => setSelectedId(id)}
+        onCreate={() => setCreating(true)}
+      />
+      <NewGroupDialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(id) => {
+          setCreating(false)
+          setSelectedId(id)
+          setIsNew(true)
+        }}
+      />
+    </section>
+  )
+
+  const groupsTab = (
+    <>
+      {groupsSection}
+      <section
+        aria-labelledby="policy-profiles-heading"
+        className="flex flex-col gap-3"
+      >
+        <h2 id="policy-profiles-heading" className="m-0 text-lg font-medium">
+          {t('profiles.title')}
+        </h2>
+        <p className="sbx-muted m-0 max-w-[70ch] text-md">
+          {t('profiles.subtitle')}
+        </p>
+        <PolicyProfilesSection />
+      </section>
+    </>
+  )
+
+  const accessTab = (
+    <>
+      {/* Входящие разрешения (T-3.2.1, FR-NET-08, SC-14): первые —
+          требуют ответа; раздел обновляется событием approval.updated */}
+      <section
+        aria-labelledby="network-approvals-heading"
+        className="flex flex-col gap-3"
+      >
+        <h2 id="network-approvals-heading" className="m-0 text-lg font-medium">
+          {t('approvals.title')}
+        </h2>
+        <p className="sbx-muted m-0 max-w-[70ch] text-md">
+          {t('approvals.subtitle')}
+        </p>
+        <ApprovalsPanel />
+      </section>
+
+      <section
+        aria-labelledby="what-if-heading"
+        className="flex flex-col gap-3"
+      >
+        <h2 id="what-if-heading" className="m-0 text-lg font-medium">
+          {t('check.title')}
+        </h2>
+        <p className="sbx-muted m-0 max-w-[70ch] text-md">
+          {t('check.subtitle')}
+        </p>
+        <WhatIfCheck />
+      </section>
+    </>
+  )
+
+  const logTab = (
+    <section
+      aria-labelledby="blocked-log-heading"
+      className="flex flex-col gap-3"
+    >
+      <h2 id="blocked-log-heading" className="m-0 text-lg font-medium">
+        {t('log.title')}
+      </h2>
+      <p className="sbx-muted m-0 max-w-[70ch] text-md">{t('log.subtitle')}</p>
+      <BlockedLogPanel />
+    </section>
+  )
 
   return (
     <section aria-label={t('title')} className="flex flex-col gap-8">
@@ -114,117 +272,24 @@ export function NetworkPage() {
         <EnvironmentNotice kind={environment.kind} />
       ) : null}
 
-      <section
-        aria-labelledby="network-groups-heading"
-        className="flex flex-col gap-3"
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <h2
-            id="network-groups-heading"
-            className="m-0 flex-1 text-lg font-medium"
-          >
-            {t('groups.title')}
-          </h2>
-          <Button variant="secondary" onClick={() => setCreating(true)}>
-            {t('list.create')}
-          </Button>
-        </div>
-        <p className="sbx-muted m-0 max-w-[65ch] text-md">
-          {t('groups.subtitle')}
-        </p>
-        <GroupList
-          onOpen={(id) => setSelectedId(id)}
-          onCreate={() => setCreating(true)}
-        />
-        <NewGroupDialog
-          open={creating}
-          onClose={() => setCreating(false)}
-          onCreated={(id) => {
-            setCreating(false)
-            setSelectedId(id)
-            setIsNew(true)
-          }}
-        />
-      </section>
-
       {environment.kind === 'ok' ? (
-        <>
-          {/* Входящие разрешения (T-3.2.1, FR-NET-08, SC-14): первые —
-              требуют ответа; раздел обновляется событием approval.updated */}
-          <section
-            aria-labelledby="network-approvals-heading"
-            className="flex flex-col gap-3"
-          >
-            <h2
-              id="network-approvals-heading"
-              className="m-0 text-lg font-medium"
-            >
-              {t('approvals.title')}
-            </h2>
-            <p className="sbx-muted m-0 max-w-[70ch] text-md">
-              {t('approvals.subtitle')}
-            </p>
-            <ApprovalsPanel />
-          </section>
-
-          <section
-            aria-labelledby="what-if-heading"
-            className="flex flex-col gap-3"
-          >
-            <h2 id="what-if-heading" className="m-0 text-lg font-medium">
-              {t('check.title')}
-            </h2>
-            <p className="sbx-muted m-0 max-w-[70ch] text-md">
-              {t('check.subtitle')}
-            </p>
-            <WhatIfCheck />
-          </section>
-
-          {/* Правила песочницы с 21.12.2026 — только в карточке (T-3.11.9):
-              здесь строка перехода к правилам выбранной песочницы */}
-          <section
-            aria-labelledby="sandbox-rules-heading"
-            className="flex flex-col gap-3"
-          >
-            <h2 id="sandbox-rules-heading" className="m-0 text-lg font-medium">
-              {t('rules.title')}
-            </h2>
-            <p className="sbx-muted m-0 max-w-[70ch] text-md">
-              {t('rules.subtitle')}
-            </p>
-            <SandboxRulesLink />
-          </section>
-
-          <section
-            aria-labelledby="blocked-log-heading"
-            className="flex flex-col gap-3"
-          >
-            <h2 id="blocked-log-heading" className="m-0 text-lg font-medium">
-              {t('log.title')}
-            </h2>
-            <p className="sbx-muted m-0 max-w-[70ch] text-md">
-              {t('log.subtitle')}
-            </p>
-            <BlockedLogPanel />
-          </section>
-
-          <section
-            aria-labelledby="policy-profiles-heading"
-            className="flex flex-col gap-3"
-          >
-            <h2
-              id="policy-profiles-heading"
-              className="m-0 text-lg font-medium"
-            >
-              {t('profiles.title')}
-            </h2>
-            <p className="sbx-muted m-0 max-w-[70ch] text-md">
-              {t('profiles.subtitle')}
-            </p>
-            <PolicyProfilesSection />
-          </section>
-        </>
-      ) : null}
+        <Tabs
+          items={[
+            { id: 'groups', label: t('tabs.groups') },
+            { id: 'access', label: t('tabs.access') },
+            { id: 'log', label: t('tabs.log') },
+          ]}
+          value={tab}
+          onChange={selectTab}
+          ariaLabel={t('tabs.label')}
+        >
+          {tab === 'groups' ? groupsTab : null}
+          {tab === 'access' ? accessTab : null}
+          {tab === 'log' ? logTab : null}
+        </Tabs>
+      ) : (
+        groupsSection
+      )}
     </section>
   )
 }

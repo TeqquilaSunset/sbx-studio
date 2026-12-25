@@ -1,7 +1,7 @@
 // Раздел «Режим интерфейса» (T-3.11.4, FR-APP-08): упрощённый режим скрывает
 // сборку образов и настройку окружения, оставляя запуск песочниц из
 // хранилища, диагностику и настройки. Меняется сразу, без подтверждения:
-// ничего не разрешает и не удаляет, в отличие от «Расширенного режима».
+// ничего не разрешает и не удаляет, в отличие от «Опасных действий».
 
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,31 +37,36 @@ export function InterfaceModeSection({ settings }: { settings: Settings }) {
             : t('interfaceMode.hintFull')}
         </p>
       </div>
-      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-        <li className="font-medium">{t('interfaceMode.keptTitle')}</li>
-        {(
-          [
-            'overview',
-            'runs',
-            'sandboxes',
-            'stores',
-            'diagnostics',
-            'settings',
-          ] as const
-        ).map((key) => (
-          <li key={key} className="sbx-muted">
-            {t(`interfaceMode.kept.${key}`)}
-          </li>
-        ))}
-        <li className="mt-2 font-medium">{t('interfaceMode.hiddenTitle')}</li>
-        {(
-          ['images', 'distribution', 'network', 'environment', 'mcp'] as const
-        ).map((key) => (
-          <li key={key} className="sbx-muted">
-            {t(`interfaceMode.hidden.${key}`)}
-          </li>
-        ))}
-      </ul>
+      <details open={enabled} className="flex flex-col gap-1">
+        <summary className="cursor-pointer select-none text-sm font-medium">
+          {t('interfaceMode.detailsTitle')}
+        </summary>
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+          <li className="font-medium">{t('interfaceMode.keptTitle')}</li>
+          {(
+            [
+              'overview',
+              'runs',
+              'sandboxes',
+              'stores',
+              'diagnostics',
+              'settings',
+            ] as const
+          ).map((key) => (
+            <li key={key} className="sbx-muted">
+              {t(`interfaceMode.kept.${key}`)}
+            </li>
+          ))}
+          <li className="mt-2 font-medium">{t('interfaceMode.hiddenTitle')}</li>
+          {(
+            ['images', 'distribution', 'network', 'environment', 'mcp'] as const
+          ).map((key) => (
+            <li key={key} className="sbx-muted">
+              {t(`interfaceMode.hidden.${key}`)}
+            </li>
+          ))}
+        </ul>
+      </details>
       {update.error ? <SaveErrorCard error={update.error} /> : null}
     </section>
   )

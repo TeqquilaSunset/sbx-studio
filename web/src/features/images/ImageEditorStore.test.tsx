@@ -112,6 +112,26 @@ function renderEditor() {
     routeTree: rootRoute.addChildren([
       createRoute({
         getParentRoute: () => rootRoute,
+        path: '/images',
+        validateSearch: (
+          search: Record<string, unknown>,
+        ): { image?: string; build?: string; tab?: string } => {
+          const result: { image?: string; build?: string; tab?: string } = {}
+          if (typeof search.image === 'string' && search.image !== '') {
+            result.image = search.image
+          }
+          if (typeof search.build === 'string' && search.build !== '') {
+            result.build = search.build
+          }
+          if (typeof search.tab === 'string' && search.tab !== '') {
+            result.tab = search.tab
+          }
+          return result
+        },
+        component: () => null,
+      }),
+      createRoute({
+        getParentRoute: () => rootRoute,
         path: '/distribution/stores',
         component: () => null,
       }),
@@ -121,7 +141,9 @@ function renderEditor() {
         component: () => null,
       }),
     ]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({
+      initialEntries: ['/images?image=dotnet10'],
+    }),
   })
   render(<RouterProvider router={router} />)
 }
@@ -145,7 +167,7 @@ describe('ImageEditor — хранилища и публикации', () => {
     vi.spyOn(api, 'publishPreview').mockResolvedValue(PREVIEW)
     renderEditor()
 
-    const title = await screen.findByLabelText('Название')
+    const title = await screen.findByLabelText(/^Название/)
     expect(title).toHaveValue('.NET 10 SDK + OpenCode')
 
     const block = await screen.findByTestId('publications-block')
@@ -155,8 +177,9 @@ describe('ImageEditor — хранилища и публикации', () => {
     ).toBeInTheDocument()
     expect(within(block).getByText('Корпоративный Nexus')).toBeInTheDocument()
 
+    await user.click(screen.getByRole('button', { name: 'Ещё' }))
     await user.click(
-      screen.getByRole('button', { name: 'Опубликовать в хранилище…' }),
+      screen.getByRole('menuitem', { name: 'Опубликовать в хранилище…' }),
     )
     const dialog = await screen.findByRole('dialog', {
       name: 'Опубликовать в хранилище',

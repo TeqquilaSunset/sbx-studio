@@ -34,7 +34,7 @@ describe('DistributionPage (SC-20, SC-11)', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Импорт таров и шаблоны',
+        name: 'Шаблоны и тары',
         level: 1,
       }),
     ).toBeInTheDocument()
@@ -71,10 +71,10 @@ describe('DistributionPage (SC-20, SC-11)', () => {
       within(templatesSection).queryByRole('button', { name: 'Удалить' }),
     ).not.toBeInTheDocument()
 
-    // Пункт навигации ведёт на страницу и называется «Импорт таров»
+    // Пункт навигации ведёт на страницу и называется «Шаблоны и тары»
     const nav = screen.getByRole('navigation', { name: 'sbx-studio' })
     expect(
-      within(nav).getByRole('link', { name: 'Импорт таров' }),
+      within(nav).getByRole('link', { name: 'Шаблоны и тары' }),
     ).toHaveAttribute('href', '/distribution/tars')
   })
 })

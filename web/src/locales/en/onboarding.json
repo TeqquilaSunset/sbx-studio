@@ -140,10 +140,8 @@
     "title": "First image",
     "intro": "Build the first image of the library or defer the step and come back later.",
     "deferHint": "Defer the step and return to import or build later in the Images section.",
-    "unavailable": "Tar import is not available yet",
     "tarImport": "Import tar",
     "build": "Build image",
-    "disabledHint": "Tar import ships in the next update package",
     "buildHint": "The build opens on a separate screen: four stages, a live log and checks.",
     "buildUnavailable": "The library has no images — create an image in the Images section",
     "tarImportHint": "The tar import opens on the Distribution screen"

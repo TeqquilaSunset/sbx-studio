@@ -4,6 +4,7 @@
 
 import type {
   SandboxCreateRequest,
+  SandboxInfo,
   SkillsMode,
   TemplateView,
 } from '@/shared/api/contracts'
@@ -210,4 +211,38 @@ export function buildSandboxCreateRequest(
     publish: draft.publish,
     skills: draft.skills,
   }
+}
+
+export interface FolderEntry {
+  host: string
+  targets: string[]
+  readOnly: boolean
+}
+
+// Рабочие папки, дополнительные папки и монтирования хоста одним списком:
+// один путь — одна запись, цели уникальны в порядке появления
+export function folderEntries(info: SandboxInfo): FolderEntry[] {
+  const entries: FolderEntry[] = []
+  const byHost = new Map<string, FolderEntry>()
+  const add = (host: string, target: string, readOnly: boolean) => {
+    if (host === '') return
+    let entry = byHost.get(host)
+    if (entry === undefined) {
+      entry = { host, targets: [], readOnly: false }
+      byHost.set(host, entry)
+      entries.push(entry)
+    }
+    if (target !== '' && !entry.targets.includes(target)) {
+      entry.targets.push(target)
+    }
+    if (readOnly) entry.readOnly = true
+  }
+  if (info.workspace !== '') add(info.workspace, '', false)
+  for (const mount of info.additionalWorkspaces) {
+    add(mount.dir, mount.target, mount.readOnly)
+  }
+  for (const mount of info.hostMounts) {
+    add(mount.hostPath, mount.containerTarget, mount.readOnly)
+  }
+  return entries
 }

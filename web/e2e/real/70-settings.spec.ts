@@ -38,15 +38,18 @@ test('порт сохраняется в настройках ядра', async (
   // У поля порта 0.1 нет подписи в смысле accessible name (textbox в регионе)
   const portInput = section.getByRole('textbox')
   await expect(portInput).toBeVisible()
+  const save = page.getByRole('button', { name: t('save') })
   await portInput.fill('5191')
-  await section.getByRole('button', { name: t('save') }).click()
+  await save.click()
   // Значение принято ядром (ошибка сохранения показалась бы карточкой)
   await expect(portInput).toHaveValue('5191')
+  await expect(save).toBeDisabled()
   await expect(page.getByRole('alert')).toHaveCount(0)
   // Возвращаем автоматический выбор порта
   await portInput.fill('0')
-  await section.getByRole('button', { name: t('save') }).click()
+  await save.click()
   await expect(portInput).toHaveValue('0')
+  await expect(save).toBeDisabled()
 })
 
 test('библиотеки: создать, переименовать, сделать текущей; последнюю убрать нельзя', async ({
@@ -55,16 +58,28 @@ test('библиотеки: создать, переименовать, сдел
   if (LIB_PARENT === '') throw new Error('SBX_E2E_LIB_DIR is not set')
   const libPath = join(LIB_PARENT, LIB_NAME)
   mkdirSync(LIB_PARENT, { recursive: true })
+  const addButton = {
+    ru: 'Добавить библиотеку…',
+    en: 'Add library…',
+  }[lang()]
+  const addDialogTitle = {
+    ru: 'Новая библиотека',
+    en: 'New library',
+  }[lang()]
 
   await page.goto('/settings')
   await expect(
     page.getByRole('heading', { name: t('libraries') }),
   ).toBeVisible()
 
-  // Создание библиотеки во временном каталоге. Поле точное: на странице
-  // есть ещё «Корневая папка новых рабочих папок»
-  await page.getByLabel(t('folder'), { exact: true }).fill(libPath)
-  await page.getByRole('button', { name: t('createNew') }).click()
+  // Создание библиотеки во временном каталоге: кнопка открывает диалог.
+  // Поле точное: в диалоге ещё «Имя»
+  await page.getByRole('button', { name: addButton }).click()
+  const addDialog = page.getByRole('dialog', { name: addDialogTitle })
+  await expect(addDialog).toBeVisible()
+  await addDialog.getByLabel(t('folder'), { exact: true }).fill(libPath)
+  await addDialog.getByRole('button', { name: t('createNew') }).click()
+  await expect(addDialog).toHaveCount(0)
   const row = page.getByRole('row', { name: new RegExp(LIB_NAME) })
   await expect(row).toBeVisible()
 

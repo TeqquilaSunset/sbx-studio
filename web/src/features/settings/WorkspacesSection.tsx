@@ -1,17 +1,18 @@
-// Раздел «Рабочие папки» (FR-APP-02, 12.10): корневая папка новых рабочих
-// папок. Пустое значение — папки по умолчанию; сохранение тем же PATCH,
-// что и у порта; черновик живёт в поле и не теряется при ошибке.
+// Раздел «Рабочие папки» (FR-APP-02, 12.10, T-3.12.40): корневая папка новых
+// рабочих папок. Пустое значение — папки по умолчанию; сохранение тем же PATCH,
+// что и у порта, общей кнопкой страницы; черновик живёт в поле и не теряется
+// при ошибке.
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { Settings } from '@/shared/api/contracts'
 import { useUpdateSettings } from '@/shared/api/queries'
-import { Button } from '@/shared/ui/button'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 
 import { SaveErrorCard } from './SaveErrorCard'
+import { useRegisterSettingsSave } from './settings-save'
 
 export function WorkspacesSection({ settings }: { settings: Settings }) {
   const { t } = useTranslation('settings')
@@ -26,16 +27,23 @@ export function WorkspacesSection({ settings }: { settings: Settings }) {
     setDraft(settings.workspacesRoot ?? '')
   }
 
-  const submit = () => {
+  const dirty = draft !== (settings.workspacesRoot ?? '')
+
+  const save = async () => {
     const value = draft.trim()
     // Пустое поле — «по умолчанию»: в настройках это null
     const next = value === '' ? null : value
     if (next === settings.workspacesRoot) return
-    update.mutate({ workspacesRoot: next })
+    try {
+      await update.mutateAsync({ workspacesRoot: next })
+    } catch {
+      // Ошибка в состоянии мутации — карточка SaveErrorCard ниже
+    }
   }
 
+  useRegisterSettingsSave('workspaces', { dirty, save })
+
   const titleId = 'settings-workspaces-title'
-  const dirty = draft !== (settings.workspacesRoot ?? '')
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
@@ -46,7 +54,7 @@ export function WorkspacesSection({ settings }: { settings: Settings }) {
         className="flex flex-col gap-1"
         onSubmit={(event) => {
           event.preventDefault()
-          submit()
+          void save()
         }}
       >
         <Field
@@ -62,15 +70,6 @@ export function WorkspacesSection({ settings }: { settings: Settings }) {
             onChange={(event) => setDraft(event.target.value)}
           />
         </Field>
-        <div className="mt-2">
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={!dirty || update.isPending}
-          >
-            {t('workspaces.save')}
-          </Button>
-        </div>
       </form>
       {update.error ? <SaveErrorCard error={update.error} /> : null}
     </section>

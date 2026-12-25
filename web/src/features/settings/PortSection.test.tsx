@@ -1,5 +1,6 @@
-// Раздел «Сервер» (FR-APP-04): ответ сохранения, пришедший во время новой
-// правки поля, не затирает её — иначе кнопка «Сохранить» остаётся выключенной.
+// Раздел «Сервер» (FR-APP-04, T-3.12.40): ответ сохранения, пришедший во
+// время новой правки поля, не затирает её; своей кнопки «Сохранить» у раздела
+// нет — сохранение общее через реестр страницы.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -14,10 +15,27 @@ import { useSettings } from '@/shared/api/queries'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 import { PortSection } from './PortSection'
+import { useSettingsSaves } from './settings-save'
+import { SettingsSaveProvider } from './settings-save-context'
+
+function SaveAllButton() {
+  const { saveAll } = useSettingsSaves()
+  return (
+    <button type="button" onClick={() => void saveAll()}>
+      Сохранить всё
+    </button>
+  )
+}
 
 function Harness() {
   const settings = useSettings()
-  return <PortSection settings={settings.data as Settings} />
+  if (!settings.data) return null
+  return (
+    <SettingsSaveProvider>
+      <PortSection settings={settings.data} />
+      <SaveAllButton />
+    </SettingsSaveProvider>
+  )
 }
 
 async function renderSection(serverPort: number) {
@@ -50,13 +68,15 @@ describe('PortSection', () => {
 
     await user.clear(input)
     await user.type(input, '5191')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
 
     await waitFor(() => expect(input).toHaveValue('5191'))
     expect(patch).toHaveBeenCalledWith({ serverPort: 5191 })
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled(),
-    )
+    const section = screen.getByRole('region', { name: 'Сервер' })
+    expect(
+      screen.queryByRole('button', { name: 'Сохранить' }),
+    ).not.toBeInTheDocument()
+    expect(section).toBeInTheDocument()
   })
 
   it('ответ сохранения не затирает правку, начатую до его прихода', async () => {
@@ -69,12 +89,11 @@ describe('PortSection', () => {
           answer = resolve
         }),
     )
-    const save = screen.getByRole('button', { name: 'Сохранить' })
     const input = screen.getByRole('textbox')
 
     await user.clear(input)
     await user.type(input, '5191')
-    await user.click(save)
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
     // Сохранение в полёте: пользователь вернул прежнее значение
     await user.clear(input)
     await user.type(input, '0')
@@ -83,6 +102,5 @@ describe('PortSection', () => {
     queryClient.setQueryData(queryKeys.settings, { ...base, serverPort: 5191 })
 
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('0'))
-    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled()
   })
 })

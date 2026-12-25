@@ -2,14 +2,14 @@
 // навыков из общего хранилища на хосте, обновление (по одному и всех),
 // удаление с подтверждением, добавление из git-репозитория с выбором
 // доступных навыков при ошибке и импорт с компьютера с предпросмотром.
-// Баннер «Экспериментально» — команда sbx skills помечена экспериментальной.
-// Операции показываются общей панелью шагов с журналом; по завершении список
+// Строка-примечание «Экспериментально · Хранилище: …» — команда sbx skills
+// помечена экспериментальной; полная фраза — в подсказке. Операции
+// показываются общей панелью шагов с журналом; по завершении список
 // перечитывается.
 
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { CircleAlert } from 'lucide-react'
 
 import { ApiError, api, applyOperation } from '@/shared/api'
 import type {
@@ -27,7 +27,6 @@ import { EmptyState, LoadingState } from '@/features/shell/states'
 import { OperationSummary } from '@/features/operations/OperationSummary'
 import { useSandboxOperation } from '@/features/sandboxes/use-sandboxes-actions'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
-import { Banner } from '@/shared/ui/banner'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Dialog } from '@/shared/ui/dialog'
@@ -312,26 +311,35 @@ export function SkillsSection() {
     const view: SkillsView | undefined = listing.data
     if (!view) return null
 
+    const note = (
+      <p
+        className="sbx-muted m-0 text-sm"
+        title={t('experimental.description')}
+      >
+        {t('experimental.title')} · {t('store')}:{' '}
+        <span className="sbx-mono">{view.store ?? t('storeUnknown')}</span>
+      </p>
+    )
+
     if (view.skills.length === 0) {
       return (
-        <EmptyState
-          title={t('empty')}
-          hint={t('emptyHint')}
-          action={
-            <Button variant="primary" disabled={busy} onClick={openAdd}>
-              {t('add')}
-            </Button>
-          }
-        />
+        <div className="flex flex-col gap-3">
+          {note}
+          <EmptyState
+            title={t('empty')}
+            action={
+              <Button variant="primary" disabled={busy} onClick={openAdd}>
+                {t('add')}
+              </Button>
+            }
+          />
+        </div>
       )
     }
 
     return (
       <div className="flex flex-col gap-3">
-        <p className="sbx-muted m-0 text-sm">
-          {t('store')}:{' '}
-          <span className="sbx-mono">{view.store ?? t('storeUnknown')}</span>
-        </p>
+        {note}
         <div className="overflow-x-auto">
           <Table aria-label={t('title')}>
             <TableHeader>
@@ -404,12 +412,6 @@ export function SkillsSection() {
           </Button>
         </div>
       </header>
-
-      <Banner
-        icon={CircleAlert}
-        title={t('experimental.title')}
-        description={t('experimental.description')}
-      />
 
       {actionError ? (
         <ApiErrorCard

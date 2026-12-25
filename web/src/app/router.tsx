@@ -20,6 +20,7 @@ import { DistributionPage } from '@/pages/distribution'
 import { DistributionBuildsPage } from '@/pages/distribution-builds'
 import { GalleryPage } from '@/pages/gallery'
 import { ImageBuildPage } from '@/pages/image-build'
+import { ImageNewPage } from '@/pages/image-new'
 import { ImagesPage } from '@/pages/images'
 import { LibraryRoute } from '@/pages/library'
 import { LoginPage } from '@/pages/login'
@@ -91,21 +92,47 @@ function buildRouteTree() {
     component: OperationDetailPage,
   })
 
-  // Сетевые группы (T-1.8.2) и образы (T-1.8.3)
+  // Сетевые группы (T-1.8.2) и вкладки «Сети» (T-3.12.29): groups | access | log
   const networkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/network',
+    validateSearch: (search: Record<string, unknown>): { tab?: string } =>
+      typeof search.tab === 'string' &&
+      ['groups', 'access', 'log'].includes(search.tab)
+        ? { tab: search.tab }
+        : {},
     component: NetworkPage,
   })
 
   const imagesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/images',
-    validateSearch: (search: Record<string, unknown>): { image?: string } => {
-      const image = search.image
-      return typeof image === 'string' && image !== '' ? { image } : {}
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; build?: string; tab?: string } => {
+      const result: { image?: string; build?: string; tab?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (typeof search.build === 'string' && search.build !== '') {
+        result.build = search.build
+      } else if (typeof search.build === 'number') {
+        result.build = String(search.build)
+      }
+      if (typeof search.tab === 'string' && search.tab !== '') {
+        result.tab = search.tab
+      }
+      return result
     },
     component: ImagesPage,
+  })
+
+  // Мастер создания образа — свой маршрут (T-3.12.18): возврат браузером
+  // попадает прямо в мастер, черновик хранится до конца сеанса вкладки
+  const imageNewRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images/new',
+    component: ImageNewPage,
   })
 
   // Библиотека целиком одним видом, только чтение (SC-33, T-3.11.15)
@@ -304,6 +331,7 @@ function buildRouteTree() {
     networkRoute,
     libraryRoute,
     imagesRoute,
+    imageNewRoute,
     distributionRoute,
     distributionBuildsRoute,
     distributionStoresRoute,

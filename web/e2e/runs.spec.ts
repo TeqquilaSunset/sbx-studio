@@ -31,7 +31,7 @@ test.describe('Запуски', () => {
 
     await page.getByLabel('Идентификатор', { exact: true }).fill('e2e-run')
     await page.getByLabel('Название', { exact: true }).fill('E2E запуск')
-    await page.getByLabel('Образ', { exact: true }).selectOption('opencode')
+    await page.getByLabel(/^Образ/).selectOption('opencode')
     await page.getByLabel('Основная папка', { exact: true }).fill('C:/work/e2e')
     await page.getByRole('button', { name: 'Сохранить' }).click()
 
@@ -71,7 +71,8 @@ test.describe('Запуски', () => {
       card.getByRole('link', { name: 'http://127.0.0.1:4096' }),
     ).toBeVisible()
 
-    await card.getByRole('button', { name: 'Удалить' }).click()
+    await card.getByRole('button', { name: 'Ещё' }).click()
+    await card.getByRole('menuitem', { name: 'Удалить…' }).click()
     const confirm = page.getByRole('dialog', {
       name: 'Удалить профиль «E2E запуск»?',
     })

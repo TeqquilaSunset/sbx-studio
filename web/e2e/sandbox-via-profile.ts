@@ -20,7 +20,7 @@ export async function createSandboxViaProfile(
   await expect(page).toHaveURL(/\/runs\/new$/)
 
   await page.getByLabel('Идентификатор', { exact: true }).fill(name)
-  await page.getByLabel('Образ', { exact: true }).selectOption('opencode')
+  await page.getByLabel(/^Образ/).selectOption('opencode')
   // Имя песочницы по умолчанию — имя образа; называем её именем сценария
   await page.getByLabel('Имя песочницы', { exact: true }).fill(name)
   await page

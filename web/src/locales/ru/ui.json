@@ -33,8 +33,26 @@
   "status": {
     "aria": "Состояние: {{label}}"
   },
+  "selection": {
+    "barLabel": "Действия над выбранными",
+    "selected": "Выбрано: {{count}}",
+    "clear": "Снять выбор",
+    "selectAll": "Выбрать все"
+  },
   "button": {
     "loading": "Выполняется…"
+  },
+  "menu": {
+    "more": "Ещё"
+  },
+  "formBar": {
+    "region": "Действия формы",
+    "back": "Назад",
+    "saved": "Сохранено",
+    "errors_one": "Ошибка: {{count}}",
+    "errors_few": "Ошибки: {{count}}",
+    "errors_many": "Ошибок: {{count}}",
+    "errors_other": "Ошибок: {{count}}"
   },
   "field": {
     "label": "Адрес песочницы",
@@ -43,7 +61,9 @@
     "warning": "Порт вне рекомендуемого диапазона",
     "monoLabel": "Шаблон образа",
     "monoHint": "Формат: имя:тег",
-    "placeholder": "127.0.0.1:4096"
+    "placeholder": "127.0.0.1:4096",
+    "required": "обязательно",
+    "optional": "Необязательно."
   },
   "select": {
     "label": "Оболочка",
@@ -171,7 +191,8 @@
     "log": "Журнал",
     "logError": "Журнал: ошибка",
     "panelSettings": "Настройки песочницы",
-    "panelNetwork": "Правила сети песочницы"
+    "panelNetwork": "Правила сети песочницы",
+    "dirty": "есть несохранённые изменения"
   },
   "keyValue": {
     "version": "Версия",

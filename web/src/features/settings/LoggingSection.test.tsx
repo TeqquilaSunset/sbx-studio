@@ -1,8 +1,9 @@
-// Раздел «Журнал» (FR-OPS-07, FR-APP-05): уровень, срок хранения и число
-// операций сохраняются одним PATCH; ошибки проверки и сохранения видны.
+// Раздел «Журнал» (FR-OPS-07, FR-APP-05, T-3.12.40): уровень, срок хранения
+// и число операций сохраняются одним PATCH общей кнопкой страницы; ошибки
+// проверки и сохранения видны; своей кнопки «Сохранить» у раздела нет.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,10 +15,27 @@ import { useSettings } from '@/shared/api/queries'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
 import { LoggingSection } from './LoggingSection'
+import { useSettingsSaves } from './settings-save'
+import { SettingsSaveProvider } from './settings-save-context'
+
+function SaveAllButton() {
+  const { saveAll } = useSettingsSaves()
+  return (
+    <button type="button" onClick={() => void saveAll()}>
+      Сохранить всё
+    </button>
+  )
+}
 
 function Harness() {
   const settings = useSettings()
-  return <LoggingSection settings={settings.data as Settings} />
+  if (!settings.data) return null
+  return (
+    <SettingsSaveProvider>
+      <LoggingSection settings={settings.data} />
+      <SaveAllButton />
+    </SettingsSaveProvider>
+  )
 }
 
 async function renderSection(initial?: Partial<Settings['logging']>) {
@@ -54,6 +72,10 @@ describe('LoggingSection', () => {
     })
 
     expect(screen.getByRole('heading', { name: 'Журнал' })).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: 'Журнал' })
+    expect(
+      within(section).queryByRole('button', { name: 'Сохранить' }),
+    ).not.toBeInTheDocument()
     const level = screen.getByLabelText('Уровень журнала')
     expect(level).toHaveValue('info')
     expect(screen.getByLabelText('Срок хранения журналов, дней')).toHaveValue(
@@ -69,7 +91,7 @@ describe('LoggingSection', () => {
     ).toBeInTheDocument()
   })
 
-  it('сохраняет все три параметра одним PATCH и блокирует кнопку после ответа', async () => {
+  it('сохраняет все три параметра одним PATCH', async () => {
     const user = userEvent.setup()
     const { settings } = await renderSection()
     const saved: Settings = {
@@ -86,15 +108,12 @@ describe('LoggingSection', () => {
     await user.clear(maxOperations)
     await user.type(maxOperations, '500')
 
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
 
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith({
         logging: { level: 'debug', retentionDays: 30, maxOperations: 500 },
       }),
-    )
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled(),
     )
   })
 
@@ -106,7 +125,7 @@ describe('LoggingSection', () => {
     const retention = screen.getByLabelText('Срок хранения журналов, дней')
     await user.clear(retention)
     await user.type(retention, '0')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
     expect(screen.getByText('Число от 1 до 365')).toBeInTheDocument()
     expect(patch).not.toHaveBeenCalled()
 
@@ -115,7 +134,7 @@ describe('LoggingSection', () => {
     const maxOperations = screen.getByLabelText('Количество операций в журнале')
     await user.clear(maxOperations)
     await user.type(maxOperations, '5')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
     expect(screen.getByText('Число от 10 до 5000')).toBeInTheDocument()
     expect(patch).not.toHaveBeenCalled()
   })
@@ -135,7 +154,7 @@ describe('LoggingSection', () => {
     )
 
     await user.selectOptions(screen.getByLabelText('Уровень журнала'), 'debug')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
 
     expect(
       await screen.findByText('Изменение не сохранено'),

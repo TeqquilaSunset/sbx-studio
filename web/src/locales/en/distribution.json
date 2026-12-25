@@ -1,5 +1,5 @@
 {
-  "title": "Import tarballs and templates",
+  "title": "Templates and tars",
   "subtitle": "Import a foreign tarball into the sbx store and the library templates. The image template and tarball state, build, export and publication live in the image card, on the “Template and tar” tab.",
   "importSection": {
     "title": "Tarball import",
@@ -8,10 +8,22 @@
   },
   "orphanTars": {
     "title": "Tars outside library images",
-    "subtitle": "Tars from the distribution folder that have no library image with the same name and version: earlier versions, images removed or renamed. Current tars live in the image card, on the “Template and tar” tab.",
-    "demoHint": "Demo mode: copying and publishing tars is unavailable — data comes from demo records.",
+    "subtitle": "Tars in the distribution folder with no library image of the same name and version.",
+    "demoHint": "Demo mode: copying, publishing and deleting tars is unavailable — data comes from the demo records.",
+    "tableLabel": "Tars without a library image",
+    "columnTar": "Tar",
+    "columnSize": "Size",
+    "columnActions": "Actions",
+    "selectName": "Select tar {{name}}",
     "copyAction": "Copy to folder…",
-    "publishAction": "Publish to GitHub…"
+    "publishAction": "Publish to GitHub…",
+    "removeSelected": "Delete selected",
+    "removeTitle": "Delete tars? ({{count}})",
+    "removeDescription": "The tar files, checksum files and passports in the library distribution folder are deleted. The template in the sbx store and the image are not affected. This cannot be undone.",
+    "removeConfirm": "Delete",
+    "removedCount": "Deleted tars: {{count}}",
+    "removeFailedTitle": "Failed to delete tars",
+    "removeFailedItem": "{{name}}: {{reason}}"
   },
   "tars": {
     "import": "Import tarball",
@@ -137,7 +149,7 @@
   },
   "templates": {
     "title": "sbx templates",
-    "subtitle": "Templates in the sbx store: matching images, sandboxes and removal.",
+    "subtitle": "Templates in the sbx store and the images and sandboxes that use them.",
     "loading": "Loading templates…",
     "empty": "No templates",
     "emptyHint": "Build an image — the template appears in the sbx store after a successful build.",
@@ -150,6 +162,9 @@
     "columnSandboxes": "Sandboxes",
     "columnActions": "Actions",
     "delete": "Delete",
+    "selectName": "Select template {{reference}}",
+    "removeSelected": "Delete selected",
+    "selectUnused": "Select unused",
     "inUse": "Used by sandboxes: {{sandboxes}}",
     "deleteTitle": "Delete template {{reference}}",
     "deleteDescription": "The template will be removed from the sbx store; the tarball in the distribution folder stays.",
@@ -157,21 +172,12 @@
     "operationFailed": "Operation failed",
     "openLog": "Open operation log",
     "cleanup": {
-      "open": "Clean up unused",
-      "title": "Clean up unused templates",
-      "description": "Templates with no library images or sandboxes. Select templates to remove from the sbx store.",
-      "empty": "No unused templates",
-      "emptyHint": "All templates are linked to images or sandboxes.",
-      "selectAll": "Select all",
-      "listLabel": "Unused templates",
-      "selected": "Selected: {{count}}",
-      "confirmButton": "Delete",
-      "confirmTitle": "Delete unused templates ({{count}})?",
+      "confirmTitle": "Delete the selected templates ({{count}})?",
       "confirmDescription": "Selected templates will be removed: {{count}}. Tarballs in the distribution folder stay.",
       "confirmConsequence": "The templates will disappear from the sbx store and cannot be restored.",
       "confirmAction": "Delete",
       "running": "Removing template {{reference}}…",
-      "resultsTitle": "Cleanup result",
+      "resultsTitle": "Deletion result",
       "resultRemoved": "Removed: {{reference}}",
       "resultFailed": "Not removed: {{reference}} — {{reason}}"
     }

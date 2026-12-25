@@ -4,9 +4,12 @@
 import {
   Archive,
   Box,
+  Braces,
   Cloud,
+  Cylinder,
   Database,
   HardDrive,
+  HeartPulse,
   History,
   KeyRound,
   LayoutDashboard,
@@ -14,13 +17,15 @@ import {
   Network,
   Play,
   Plug,
+  ScrollText,
   Server,
   Settings,
   Share2,
-  ScrollText,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Stethoscope,
+  Terminal,
   Variable,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -56,7 +61,7 @@ export const navItems: NavItem[] = [
         id: 'env-variables',
         labelKey: 'nav.environmentVariables',
         path: '/environment/variables',
-        icon: Variable,
+        icon: Braces,
       },
       {
         id: 'env-keys',
@@ -81,12 +86,6 @@ export const navItems: NavItem[] = [
         labelKey: 'nav.skills',
         path: '/environment/skills',
         icon: Sparkles,
-      },
-      {
-        id: 'env-volumes',
-        labelKey: 'nav.volumes',
-        path: '/environment/volumes',
-        icon: HardDrive,
       },
     ],
   },
@@ -124,7 +123,7 @@ export const navItems: NavItem[] = [
         id: 'diagnostics-doctor',
         labelKey: 'nav.diagnosticsDoctor',
         path: '/diagnostics',
-        icon: Stethoscope,
+        icon: HeartPulse,
       },
       {
         id: 'diagnostics-logs',
@@ -145,6 +144,12 @@ export const navItems: NavItem[] = [
         path: '/integrations/mcp',
         icon: Server,
       },
+      {
+        id: 'int-volumes',
+        labelKey: 'nav.volumes',
+        path: '/environment/volumes',
+        icon: Cylinder,
+      },
     ],
   },
   {
@@ -156,13 +161,13 @@ export const navItems: NavItem[] = [
         id: 'settings-app',
         labelKey: 'nav.settingsApp',
         path: '/settings',
-        icon: Settings,
+        icon: SlidersHorizontal,
       },
       {
         id: 'settings-sbx',
         labelKey: 'nav.settingsSbx',
         path: '/settings/sbx',
-        icon: Settings,
+        icon: Terminal,
       },
     ],
   },
@@ -199,8 +204,10 @@ export function navLeaves(items: readonly NavItem[] = navItems): NavLeaf[] {
 /** Лист навигации, подошедший адресу: сам пункт и раздел-владелец */
 interface NavLeafMatch {
   id: string
+  labelKey: string
   path: string
-  ownerLabelKey: string
+  /** Группа-владелец; null — пункт верхнего уровня */
+  ownerKey: string | null
 }
 
 /** Адрес лежит в пути пункта: совпадение до границы сегмента
@@ -224,30 +231,106 @@ function longestPrefixLeaf(
   let best: NavLeafMatch | null = null
   for (const item of items) {
     const leaves = item.path
-      ? [{ id: item.id, path: item.path }]
+      ? [{ id: item.id, labelKey: item.labelKey, path: item.path }]
       : (item.children ?? [])
           .filter((child) => child.path !== undefined)
-          .map((child) => ({ id: child.id, path: child.path as string }))
+          .map((child) => ({
+            id: child.id,
+            labelKey: child.labelKey,
+            path: child.path as string,
+          }))
     for (const leaf of leaves) {
       if (
         pathContains(pathname, leaf.path) &&
         (!best || leaf.path.length > best.path.length)
       ) {
-        best = { id: leaf.id, path: leaf.path, ownerLabelKey: item.labelKey }
+        best = {
+          id: leaf.id,
+          labelKey: leaf.labelKey,
+          path: leaf.path,
+          ownerKey: item.path ? null : item.labelKey,
+        }
       }
     }
   }
   return best
 }
 
-/** Название раздела для верхней строки: у вложенного пункта показывается
- *  название раздела-владельца (6.3) */
-export function sectionTitleKey(
+export interface SectionTrail {
+  /** Раздел-владелец (группа); null — пункт верхнего уровня */
+  ownerKey: string | null
+  /** Пункт меню, к которому относится адрес; null — адрес вне меню */
+  leafKey: string | null
+  /** Хвост адреса за пределами пути пункта: название подэкрана или имя объекта */
+  tailKey: string | null
+  tail: string | null
+}
+
+/** Известные подэкраны: часть адреса за путём пункта — ключ словаря,
+ *  а не сегмент адреса (маршрут /images/new появится позже) */
+const KNOWN_TAILS: Readonly<Record<string, string>> = {
+  '/runs/new': 'nav.runNew',
+  '/environment/providers/new': 'nav.providerNew',
+  '/images/new': 'nav.imageNew',
+}
+
+/** Сегмент адреса для показа: декодированный, если запись корректна */
+function decodeTail(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+/** Путь к экрану для верхней строки (6.3): раздел-владелец, пункт меню и
+ *  хвост адреса (подэкран или имя объекта) */
+export function sectionTrail(
   pathname: string,
   items: readonly NavItem[] = navItems,
-): string {
-  if (pathname.startsWith('/operations')) return 'nav.operations'
-  return longestPrefixLeaf(pathname, items)?.ownerLabelKey ?? 'nav.overview'
+): SectionTrail {
+  const empty: SectionTrail = {
+    ownerKey: null,
+    leafKey: null,
+    tailKey: null,
+    tail: null,
+  }
+  // Идентификатор операции — технический, в путь экрана не попадает
+  if (pathname.startsWith('/operations')) {
+    return { ...empty, leafKey: 'nav.operations' }
+  }
+  const leaf = longestPrefixLeaf(pathname, items)
+  if (leaf === null) return empty
+  const rest = pathname.slice(leaf.path.length).replace(/^\/+/, '')
+  if (rest === '') {
+    return {
+      ownerKey: leaf.ownerKey,
+      leafKey: leaf.labelKey,
+      tailKey: null,
+      tail: null,
+    }
+  }
+  const tailKey = KNOWN_TAILS[`${leaf.path}/${rest}`] ?? null
+  if (tailKey !== null) {
+    return {
+      ownerKey: leaf.ownerKey,
+      leafKey: leaf.labelKey,
+      tailKey,
+      tail: null,
+    }
+  }
+  // Экран сборки принадлежит образу: /images/<id>/build показывает только <id>
+  const segments = rest.split('/')
+  const tailSource =
+    leaf.id === 'images' && segments.length === 2 && segments[1] === 'build'
+      ? (segments[0] ?? '')
+      : rest
+  return {
+    ownerKey: leaf.ownerKey,
+    leafKey: leaf.labelKey,
+    tailKey: null,
+    tail: decodeTail(tailSource),
+  }
 }
 
 /** Пункт, подсвеченный на адресе (боковая навигация); вне разделов — null.

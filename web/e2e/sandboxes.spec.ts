@@ -38,7 +38,7 @@ test.describe('Песочницы', () => {
 
     const id = 'e2e-sandbox'
     await page.getByLabel('Идентификатор', { exact: true }).fill(id)
-    await page.getByLabel('Образ', { exact: true }).selectOption('opencode')
+    await page.getByLabel(/^Образ/).selectOption('opencode')
     await page
       .getByLabel('Основная папка', { exact: true })
       .fill('C:/work/proj')
@@ -61,7 +61,8 @@ test.describe('Песочницы', () => {
     await expect(card).toContainText('работает')
 
     // Удаление профиля: песочница не трогается, профиль исчезает
-    await card.getByRole('button', { name: 'Удалить' }).click()
+    await card.getByRole('button', { name: 'Ещё' }).click()
+    await card.getByRole('menuitem', { name: 'Удалить…' }).click()
     const confirm = page.getByRole('dialog', {
       name: `Удалить профиль «${id}»?`,
     })

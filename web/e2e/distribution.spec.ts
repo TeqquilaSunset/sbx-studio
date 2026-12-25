@@ -1,6 +1,7 @@
 // Сквозные сценарии раздачи на режиме-заглушке (VITE_API_MODE=mock):
 // экран «Раздача» с импортом таров и шаблонами из записей демо; список
-// образов с новыми колонками, поиском и фильтром по шаблону.
+// образов с колонками шаблона sbx, тара, хранилищ и состояния, поиском и
+// фильтрами.
 
 import { expect, test } from '@playwright/test'
 
@@ -13,7 +14,7 @@ test.describe('Раздача', () => {
     await page.goto('/distribution/tars')
     await expect(
       page.getByRole('heading', {
-        name: 'Импорт таров и шаблоны',
+        name: 'Шаблоны и тары',
         level: 1,
       }),
     ).toBeVisible()
@@ -47,20 +48,14 @@ test.describe('Раздача', () => {
     ).toHaveCount(0)
   })
 
-  test('список образов: новые колонки, поиск и фильтр по шаблону', async ({
+  test('список образов: колонки, поиск и фильтр по локальным ресурсам', async ({
     page,
   }) => {
     await page.goto('/images')
     await expect(
       page.getByRole('heading', { name: 'Образы', level: 1 }),
     ).toBeVisible()
-    for (const column of [
-      'Шаблон',
-      'Тар',
-      'Последние проверки',
-      'Валидность',
-      'Песочницы',
-    ]) {
+    for (const column of ['Шаблон sbx', 'Тар', 'В хранилищах', 'Состояние']) {
       await expect(
         page.getByRole('columnheader', { name: column }),
       ).toBeVisible()
@@ -71,9 +66,9 @@ test.describe('Раздача', () => {
     await expect(page.locator('[data-image-id="dotnet10"]')).toBeVisible()
     await expect(page.locator('[data-image-id="opencode"]')).toHaveCount(0)
 
-    // Фильтр: шаблон есть только у dotnet10
+    // Фильтр «Локальные»: шаблон есть только у dotnet10
     await page.getByLabel('Поиск по образам').fill('')
-    await page.getByRole('radio', { name: 'Есть шаблон' }).check()
+    await page.getByRole('button', { name: 'Локальные' }).click()
     await expect(page.locator('[data-image-id="dotnet10"]')).toBeVisible()
     await expect(page.locator('[data-image-id="legacy"]')).toHaveCount(0)
   })

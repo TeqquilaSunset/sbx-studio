@@ -23,6 +23,77 @@ describe('Field + Input', () => {
     expect(input).toHaveFocus()
   })
 
+  it('без пометок — ни знака «*», ни слова «Необязательно»', () => {
+    render(
+      <Field label={ruUi.field.label} hint={ruUi.field.hint}>
+        <Input />
+      </Field>,
+    )
+    const input = screen.getByLabelText(ruUi.field.label)
+    expect(input).toHaveAccessibleDescription(ruUi.field.hint)
+    expect(screen.queryByText('*')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(ruUi.field.optional, { exact: false }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('обязательное поле — звёздочка цветом ошибки и слово для диктора', () => {
+    render(
+      <Field label={ruUi.field.label} required>
+        <Input />
+      </Field>,
+    )
+    const input = screen.getByLabelText(/Адрес песочницы/)
+    const star = screen.getByText('*')
+    expect(star).toHaveAttribute('aria-hidden', 'true')
+    expect(star).toHaveClass('text-danger')
+    expect(star.closest('label')).toHaveTextContent(ruUi.field.label)
+    const spoken = screen.getByText(ruUi.field.required)
+    expect(spoken).toHaveClass('sr-only')
+    expect(input).toBeInTheDocument()
+  })
+
+  it('необязательное поле без подсказки — «Необязательно.» под полем', () => {
+    render(
+      <Field label={ruUi.field.label} optional>
+        <Input />
+      </Field>,
+    )
+    const input = screen.getByLabelText(ruUi.field.label)
+    expect(input).toHaveAccessibleDescription(ruUi.field.optional)
+    expect(screen.getByText(ruUi.field.optional)).toBeInTheDocument()
+  })
+
+  it('необязательное поле с подсказкой — «Необязательно.» перед текстом подсказки', () => {
+    render(
+      <Field label={ruUi.field.label} optional hint={ruUi.field.hint}>
+        <Input />
+      </Field>,
+    )
+    const input = screen.getByLabelText(ruUi.field.label)
+    expect(input).toHaveAccessibleDescription(
+      `${ruUi.field.optional} ${ruUi.field.hint}`,
+    )
+    expect(
+      screen.getByText(`${ruUi.field.optional} ${ruUi.field.hint}`),
+    ).toBeInTheDocument()
+  })
+
+  it('обязательное и необязательное вместе — приоритет у обязательного', () => {
+    render(
+      <Field label={ruUi.field.label} required optional>
+        <Input />
+      </Field>,
+    )
+    expect(screen.getByText('*')).toHaveAttribute('aria-hidden', 'true')
+    expect(
+      screen.queryByText(ruUi.field.optional, { exact: false }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/Адрес песочницы/)).not.toHaveAttribute(
+      'aria-describedby',
+    )
+  })
+
   it('подсказка, предупреждение и ошибка озвучиваются описанием', () => {
     render(
       <Field

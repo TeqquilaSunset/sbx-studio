@@ -179,50 +179,46 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
   it('выводит подписи и значения заполненной карточки', async () => {
     renderTab(info())
 
-    expect(await screen.findByText('Состояние')).toBeInTheDocument()
-    const badge = screen.getByText('работает')
-    expect(badge.closest('[data-tone="success"]')).not.toBeNull()
+    expect(await screen.findByText('Идентификатор')).toBeInTheDocument()
+    // Статуса в блоке нет — он в шапке карточки
+    expect(screen.queryByText('Состояние')).not.toBeInTheDocument()
+    expect(screen.queryByText('работает')).not.toBeInTheDocument()
 
-    expect(screen.getByText('Идентификатор')).toBeInTheDocument()
     expect(
       screen.getByText('883df483-cba0-42fd-8b11-867d7eb80521'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Агент')).toBeInTheDocument()
-    expect(screen.getByText('opencode')).toBeInTheDocument()
-    expect(screen.getByText('Образ')).toBeInTheDocument()
-    expect(
-      screen.getByText('sandbox-kit-assembled:f077195d569e4632'),
-    ).toBeInTheDocument()
     expect(screen.getByText('Digest')).toBeInTheDocument()
     expect(screen.getByText('sha256:0b8efc4b0495e63e')).toBeInTheDocument()
-    expect(screen.getByText('Рабочая папка')).toBeInTheDocument()
-    expect(screen.getByText('C:/work/proj')).toBeInTheDocument()
-    expect(screen.getByText('Дополнительные папки')).toBeInTheDocument()
-    expect(
-      screen.getByText('C:/work/libs → /home/agent/libs (только чтение)'),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Монтирования хоста')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'C:\\Users\\User\\Documents\\sbx-workspaces\\dotnet10 → /c/Users/User/Documents/sbx-workspaces/dotnet10',
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Отсоединена')).toBeInTheDocument()
-    expect(screen.getByText('да')).toBeInTheDocument()
     expect(screen.getByText('Kits')).toBeInTheDocument()
     expect(
       screen.getByText('docker.io/sbx/shell@sha256:8a4da, docker.io/sbx/kit:1'),
     ).toBeInTheDocument()
+    expect(screen.getByText('Версия создания')).toBeInTheDocument()
+    expect(screen.getByText('Версия демона')).toBeInTheDocument()
+    expect(screen.getByText('Время работы демона')).toBeInTheDocument()
     expect(screen.getByText('Процессоры')).toBeInTheDocument()
     expect(screen.getByText('2')).toBeInTheDocument()
     expect(screen.getByText('Память')).toBeInTheDocument()
     expect(screen.getByText('Сеансы')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
+    expect(screen.getByText('Отсоединена')).toBeInTheDocument()
+    expect(screen.getByText('да')).toBeInTheDocument()
+    expect(screen.getByText('Рабочий каталог')).toBeInTheDocument()
+    expect(screen.getByText('/workspace')).toBeInTheDocument()
+    expect(screen.getByText('Фактический рабочий каталог')).toBeInTheDocument()
+    expect(
+      screen.getByText('/c/Users/User/Documents/sbx-workspaces/dotnet10'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Монтирования времени выполнения'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('/run/a, /run/b')).toBeInTheDocument()
     expect(screen.getByText('Политика сети')).toBeInTheDocument()
-    expect(screen.getByText('{"scope":"sandbox"}')).toBeInTheDocument()
+    expect(screen.getByText('Область: правила песочницы')).toBeInTheDocument()
+    expect(screen.queryByText(/\{/)).not.toBeInTheDocument()
     expect(screen.getByText('Прокси')).toBeInTheDocument()
     expect(
-      screen.getByText('{"http_proxy":"http://proxy:8080"}'),
+      screen.getByText('http_proxy: http://proxy:8080'),
     ).toBeInTheDocument()
     expect(screen.getByText('Шлюз MCP')).toBeInTheDocument()
     expect(screen.getByText('Режим MCP')).toBeInTheDocument()
@@ -240,14 +236,19 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
         name: 'Регистрация и авторизация MCP-серверов — в разделе «Интеграции»',
       }),
     ).toHaveAttribute('href', '/integrations/mcp')
-    expect(
-      screen.getByText('Монтирования времени выполнения'),
-    ).toBeInTheDocument()
-    expect(screen.getByText('/run/a, /run/b')).toBeInTheDocument()
-    expect(screen.getByText('Создана')).toBeInTheDocument()
-    expect(screen.getByText('Версия создания')).toBeInTheDocument()
-    expect(screen.getByText('Версия демона')).toBeInTheDocument()
-    expect(screen.getByText('Время работы демона')).toBeInTheDocument()
+    // Показанное в шапке и «Обзоре» здесь не повторяется
+    for (const label of [
+      'Время работы',
+      'Создана',
+      'Агент',
+      'Образ',
+      'Рабочая папка',
+      'Дополнительные папки',
+      'Монтирования хоста',
+      'Сеть',
+    ]) {
+      expect(screen.queryByText(label, { exact: true })).not.toBeInTheDocument()
+    }
   })
 
   it('пропускает пустые строки, null и пустые списки', async () => {
@@ -275,20 +276,18 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
         hostMounts: [],
         runtimeMounts: [],
         network: '',
+        networkPolicy: {},
+        proxy: {},
         mcpGateway: null,
         mcpMode: null,
         mcpServers: [],
       }),
     )
 
-    expect(await screen.findByText('остановлена')).toBeInTheDocument()
+    expect(await screen.findByText('Отсоединена')).toBeInTheDocument()
     expect(screen.getByText('нет')).toBeInTheDocument()
     for (const label of [
-      'Время работы',
-      'Создана',
       'Идентификатор',
-      'Агент',
-      'Образ',
       'Digest',
       'Kits',
       'Версия создания',
@@ -297,13 +296,11 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
       'Процессоры',
       'Память',
       'Сеансы',
-      'Рабочая папка',
       'Рабочий каталог',
       'Фактический рабочий каталог',
-      'Дополнительные папки',
-      'Монтирования хоста',
       'Монтирования времени выполнения',
-      'Сеть',
+      'Политика сети',
+      'Прокси',
       'Шлюз MCP',
       'Режим MCP',
     ]) {
@@ -316,6 +313,31 @@ describe('SandboxStateTab (FR-SBX-06)', () => {
     expect(
       screen.queryByRole('button', { name: 'Отключить' }),
     ).not.toBeInTheDocument()
+  })
+
+  it('политика сети: числа, флажки, списки и вложенные объекты — строками «ключ: значение»', async () => {
+    renderTab(
+      info({
+        networkPolicy: {
+          scope: 'global',
+          enforce: true,
+          retries: 3,
+          hosts: ['a.test', 'b.test'],
+          nested: { mode: 'strict' },
+          custom: 'value',
+        },
+        proxy: {},
+      }),
+    )
+
+    expect(
+      await screen.findByText('Область: глобальная политика'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('enforce: да')).toBeInTheDocument()
+    expect(screen.getByText('retries: 3')).toBeInTheDocument()
+    expect(screen.getByText('hosts: a.test, b.test')).toBeInTheDocument()
+    expect(screen.getByText('nested: {"mode":"strict"}')).toBeInTheDocument()
+    expect(screen.getByText('custom: value')).toBeInTheDocument()
   })
 
   it('отключает подключённый MCP-сервер операцией mcp.unload', async () => {

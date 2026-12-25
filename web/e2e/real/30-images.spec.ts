@@ -82,13 +82,18 @@ test('открыть образ, изменить и сохранить: фор�
   await openImage(page, demo.shell)
   await markNoReload(page)
 
-  const title = page.getByLabel(t('titleLabel'))
+  // Исходник — отдельная вкладка, по умолчанию открыто «Основное»
+  await page.getByRole('tab', { name: t('sourceTab') }).click()
   const source = page.locator('div[role="document"]')
   await expect(source).toContainText(demo.shellTitle)
 
+  await page.getByRole('tab', { name: t('generalTab') }).click()
+  const title = page.getByLabel(t('titleLabel'))
   // Правка названия появляется в исходнике только после сохранения
   await title.fill(`${demo.shellTitle} (e2e)`)
+  await page.getByRole('tab', { name: t('sourceTab') }).click()
   await expect(source).toContainText(demo.shellTitle)
+  await expect(source).not.toContainText('(e2e)')
   await page.getByRole('button', { name: t('save'), exact: true }).click()
   await expect(source).toContainText(`${demo.shellTitle} (e2e)`)
   expect(await noReloadKept(page)).toBe(true)
@@ -174,8 +179,15 @@ test('мастер создания образа: файл создаётся, �
   await page.goto('/images')
   await expect(page.getByRole('heading', { name: t('images') })).toBeVisible()
   await page.getByRole('button', { name: t('createImage') }).click()
+  await expect(page).toHaveURL(/\/images\/new$/)
   await expect(
     page.getByRole('heading', { name: t('wizardTitle') }),
+  ).toBeVisible()
+
+  // «Создать» — в закреплённой полосе действий внизу
+  const actionBar = page.getByTestId('form-action-bar')
+  await expect(
+    actionBar.getByRole('button', { name: t('create'), exact: true }),
   ).toBeVisible()
 
   await page.getByLabel(t('fileName')).fill('e2e-wizard')
@@ -185,14 +197,20 @@ test('мастер создания образа: файл создаётся, �
   await expect(release).toHaveValue('2.5.1')
   await release.selectOption('2.5.0')
 
+  // Инструменты и сеть — в свёрнутом «Дополнительно»
+  const extra = page.getByTestId('wizard-extra')
+  await extra.getByText(t('extraTitle')).click()
   await page.getByRole('button', { name: t('toolAdd'), exact: true }).click()
   await page.getByRole('button', { name: /^Python/ }).click()
   await page.getByRole('checkbox', { name: /pypi/i }).check()
 
-  await page.getByRole('button', { name: t('create'), exact: true }).click()
+  await actionBar
+    .getByRole('button', { name: t('create'), exact: true })
+    .click()
   await expect(
     page.getByText('images/e2e-wizard.yaml', { exact: true }),
   ).toBeVisible()
+  await page.getByRole('tab', { name: t('sourceTab') }).click()
   const source = page.locator('div[role="document"]')
   await expect(source).toContainText('E2E wizard image')
   await expect(source).toContainText('2.5.0')

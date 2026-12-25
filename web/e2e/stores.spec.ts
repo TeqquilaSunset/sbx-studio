@@ -63,8 +63,9 @@ test.describe('Хранилища и каталог', () => {
     await expect(block).toBeVisible()
     await expect(block.getByText('Опубликован').first()).toBeVisible()
 
+    await page.getByRole('button', { name: 'Ещё' }).click()
     await page
-      .getByRole('button', { name: 'Опубликовать в хранилище…' })
+      .getByRole('menuitem', { name: 'Опубликовать в хранилище…' })
       .click()
     const dialog = page.getByRole('dialog', {
       name: 'Опубликовать в хранилище',

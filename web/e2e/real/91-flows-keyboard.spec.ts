@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 // Действия, недоступные в демо-режиме, отмечены так же, как в мышином проходе.
 
 import { ensureProvider, seedDotnetProfile } from './flows'
-import { t, skipWithoutCore } from './helpers'
+import { labelRe, skipWithoutCore, t } from './helpers'
 import { KeyboardActor } from './keyboard'
 
 skipWithoutCore(test)
@@ -85,6 +85,19 @@ test('F-02 с клавиатуры: Tab до раздела «Сеть», жур
     page.getByRole('heading', { name: t('navNetwork'), level: 1 }),
   ).toBeVisible()
 
+  // Вкладки «Сети» (T-3.12.29): Tab до активной вкладки «Группы» и стрелки
+  // до вкладки «Журнал» — адрес и содержимое следуют за выбором
+  const groupsTab = page.getByRole('tab', { name: t('tabGroups') })
+  await actor.tabTo(groupsTab)
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/\/network\?tab=access$/)
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/\/network\?tab=log$/)
+  await expect(page.getByRole('tab', { name: t('tabLog') })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+
   const logSection = page.locator(
     'section[aria-labelledby="blocked-log-heading"]',
   )
@@ -140,15 +153,15 @@ test('F-03 с клавиатуры: мастер образа, предпров�
     page.getByRole('heading', { name: t('wizardTitle') }),
   ).toBeVisible()
 
-  await actor.fill(page.getByLabel(t('fileName'), { exact: true }), imageId)
-  await actor.fill(
-    page.getByLabel(t('titleLabel'), { exact: true }),
-    'F-03 образ',
-  )
-  await actor.select(
-    page.getByLabel(t('agentLabel'), { exact: true }),
-    'OpenCode',
-  )
+  await actor.fill(page.getByLabel(t('fileName')), imageId)
+  await actor.fill(page.getByLabel(t('titleLabel')), 'F-03 образ')
+  // Подпись с начала строки: «Выпуск агента» и «Порт сервера агента» не подходят
+  await actor.select(page.getByLabel(labelRe(t('agentLabel'))), 'OpenCode')
+
+  // «Дополнительно» раскрывается с клавиатуры (свёрнуто до этого)
+  const extraSummary = page.locator('[data-testid="wizard-extra"] summary')
+  await actor.focus(extraSummary)
+  await page.keyboard.press('Enter')
 
   // Инструмент из меню каталога: открыть меню, Tab до пункта, Enter
   await actor.activate(
@@ -176,7 +189,7 @@ test('F-03 с клавиатуры: мастер образа, предпров�
     page.getByLabel(t('providerDefaultLabel'), { exact: true }),
     'flow3-provider',
   )
-  const serverPort = page.getByLabel(t('serverPortLabel'), { exact: true })
+  const serverPort = page.getByLabel(t('serverPortLabel'))
   await actor.focus(serverPort)
   await expect(serverPort).toHaveValue('4096')
 
@@ -186,13 +199,14 @@ test('F-03 с клавиатуры: мастер образа, предпров�
   await expect(
     page.getByText(`images/${imageId}.yaml`, { exact: true }),
   ).toBeVisible()
+  await actor.activate(page.getByRole('tab', { name: t('sourceTab') }))
   const source = page.locator('div[role="document"]')
   await expect(source).toContainText('F-03 образ')
   await expect(source).toContainText('dotnet')
   await expect(source).toContainText('10.0.405')
   await expect(source).toContainText('flow3-provider')
 
-  // Шаг 2: проверки, рендер и «Проверить перед сборкой»
+  // Шаг 2: проверки, рендер и «Собрать» в полосе действий (предпроверка)
   await actor.activate(page.getByRole('tab', { name: t('checksTab') }))
   await actor.activate(
     page.getByRole('button', { name: t('validate'), exact: true }),
@@ -204,11 +218,10 @@ test('F-03 с клавиатуры: мастер образа, предпров�
   await expect(page.getByText(t('renderFiles'))).toBeVisible({
     timeout: 60_000,
   })
-  const preflightButton = page.getByRole('button', {
-    name: t('preflight'),
-    exact: true,
-  })
-  await actor.activate(preflightButton)
+  const buildButton = page
+    .getByTestId('form-action-bar')
+    .getByRole('button', { name: t('build'), exact: true })
+  await actor.activate(buildButton)
   const dialog = page.getByRole('dialog', { name: t('preflightTitle') })
   await expect(dialog).toBeVisible()
   const assetsTable = dialog.getByRole('table', { name: t('assetsTitle') })
@@ -222,13 +235,19 @@ test('F-03 с клавиатуры: мастер образа, предпров�
   // Диалог закрывается Escape, фокус возвращается на открывшую кнопку
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await actor.expectVisibleFocus(preflightButton)
+  await actor.expectVisibleFocus(buildButton)
 
   // Шаг 3: сборка из четырёх стадий (в демо шаблон появляется после
   // имитации сборки; шаги 4–5 — проверки по строкам и готовый шаблон)
-  await actor.activate(
-    page.getByRole('button', { name: t('build'), exact: true }),
-  )
+  await actor.activate(buildButton)
+  const again = page.getByRole('dialog', { name: t('preflightTitle') })
+  await expect(again).toBeVisible()
+  const dialogBuild = again.getByRole('button', {
+    name: t('build'),
+    exact: true,
+  })
+  await expect(dialogBuild).toBeEnabled({ timeout: 20_000 })
+  await actor.activate(dialogBuild)
   await expect(page).toHaveURL(new RegExp(`/images/${imageId}/build`))
   await expect(
     page.getByRole('heading', {

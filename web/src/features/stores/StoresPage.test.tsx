@@ -20,7 +20,10 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
 import type {
+  DocumentEnvelope,
   ErrorBody,
+  Operation,
+  StoreDocument,
   StoreSummary,
   SystemStatus,
 } from '@/shared/api/contracts'
@@ -82,6 +85,36 @@ function errorBody(code: string): ErrorBody {
     details: [],
     hints: [],
     output: '',
+  }
+}
+
+const NOW = '2026-12-16T10:00:00.000Z'
+
+function envelope(document: StoreDocument, hash: string): DocumentEnvelope {
+  return {
+    document: document as unknown as Record<string, unknown>,
+    hash,
+    modifiedAt: NOW,
+  }
+}
+
+function checkOperation(id: string, object: string): Operation {
+  return {
+    id,
+    type: 'store.check',
+    status: 'succeeded',
+    title: { code: 'op.store.check', params: {} },
+    object,
+    queueClass: `store:${object}`,
+    createdAt: NOW,
+    startedAt: NOW,
+    finishedAt: NOW,
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
   }
 }
 
@@ -346,5 +379,132 @@ describe('StoresPage — удаление', () => {
         /Проверьте вход в sbx \(sbx login\) и доступность хранилища учётных данных ОС/,
       ),
     ).toBeInTheDocument()
+  })
+})
+
+describe('StoresPage — проверка после сохранения', () => {
+  it('после создания открывается проверка соединения; «Изменить» открывает форму правки', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    let stores: StoreSummary[] = []
+    vi.spyOn(api, 'listStores').mockImplementation(async () => stores)
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([])
+    const createdDocument: StoreDocument = {
+      schema: 1,
+      title: 'Новое хранилище',
+      kind: 'oci',
+      endpoint: 'nexus.corp.local',
+      namespace: 'sbx',
+      auth: { method: 'credentials' },
+    }
+    const save = vi
+      .spyOn(api, 'saveStore')
+      .mockImplementation(async (id, document) => {
+        const saved: StoreDocument = document as StoreDocument
+        stores = [
+          {
+            id,
+            title: saved.title,
+            kind: saved.kind,
+            endpoint: saved.endpoint,
+            namespace: saved.namespace,
+            pathPrefix: saved.pathPrefix ?? null,
+            ca: saved.ca ?? null,
+            file: saved.file ?? null,
+            auth: saved.auth,
+            publicationCount: 0,
+            credentialPresent: true,
+            baseHash: 'h-new',
+          },
+        ]
+        return envelope(saved, 'h-new')
+      })
+    const check = vi
+      .spyOn(api, 'checkStore')
+      .mockResolvedValue(checkOperation('op-check-new', 'novoe-khranilishche'))
+    vi.spyOn(api, 'getStore').mockResolvedValue(
+      envelope(createdDocument, 'h-new'),
+    )
+    renderPage()
+
+    expect(await screen.findByText('Хранилищ пока нет')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Добавить хранилище/ }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Новое хранилище',
+    })
+    await user.type(
+      within(dialog).getByLabelText(/^Название/),
+      'Новое хранилище',
+    )
+    await user.type(within(dialog).getByLabelText(/^Адрес/), 'nexus.corp.local')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
+    const checkDialog = await screen.findByRole('dialog', {
+      name: 'Проверка соединения: Новое хранилище',
+    })
+    expect(save).toHaveBeenCalledWith('novoe-khranilishche', createdDocument)
+    expect(check).toHaveBeenCalledWith('novoe-khranilishche')
+    expect(
+      screen.getByText('Хранилище «Новое хранилище» сохранено'),
+    ).toBeInTheDocument()
+
+    await user.click(
+      within(checkDialog).getByRole('button', { name: 'Изменить' }),
+    )
+    expect(
+      screen.queryByRole('dialog', {
+        name: 'Проверка соединения: Новое хранилище',
+      }),
+    ).not.toBeInTheDocument()
+    const editDialog = await screen.findByRole('dialog', {
+      name: 'Хранилище: Новое хранилище',
+    })
+    const idInput = await within(editDialog).findByLabelText('Идентификатор')
+    expect(idInput).toHaveValue('novoe-khranilishche')
+    expect(idInput).toBeDisabled()
+  })
+
+  it('при правке существующего хранилища проверка соединения не запускается', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([])
+    const document: StoreDocument = {
+      schema: 1,
+      title: 'Корпоративный Nexus',
+      kind: 'oci',
+      endpoint: 'nexus.corp.local:8443',
+      namespace: 'sbx',
+      pathPrefix: '/repository/sbx-templates',
+      auth: { method: 'credentials', username: 'sbx-deploy' },
+      ca: 'corp-root-ca',
+    }
+    vi.spyOn(api, 'getStore').mockResolvedValue(envelope(document, 'h-nexus'))
+    const save = vi
+      .spyOn(api, 'saveStore')
+      .mockResolvedValue(envelope(document, 'h-nexus-2'))
+    const check = vi.spyOn(api, 'checkStore')
+    renderPage()
+
+    const nexus = await screen.findByRole('article', {
+      name: 'Хранилище: Корпоративный Nexus',
+    })
+    await user.click(within(nexus).getByRole('button', { name: /Изменить/ }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Хранилище: Корпоративный Nexus',
+    })
+    await within(dialog).findByLabelText('Идентификатор')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => {
+      expect(save).toHaveBeenCalled()
+    })
+    expect(
+      await screen.findByText('Хранилище «Корпоративный Nexus» сохранено'),
+    ).toBeInTheDocument()
+    expect(check).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole('dialog', { name: /Проверка соединения/ }),
+    ).not.toBeInTheDocument()
   })
 })

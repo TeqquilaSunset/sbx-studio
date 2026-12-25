@@ -5403,6 +5403,49 @@
         }
       }
     },
+    "/api/v1/tars/remove": {
+      "post": {
+        "summary": "Remove Tars",
+        "description": "Удалить выбранные тары раздачи с суммами и паспортами (FR-DST-09).",
+        "operationId": "remove_tars_api_v1_tars_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TarRemoveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TarRemoveResult"
+                  },
+                  "type": "array",
+                  "title": "Response Remove Tars Api V1 Tars Remove Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/release/status": {
       "get": {
         "summary": "Release Status",
@@ -17489,6 +17532,56 @@
         ],
         "title": "TarPublishBody",
         "description": "Тело POST публикации релиза GitHub: тары, репозиторий, тег и перезапись тега."
+      },
+      "TarRemoveBody": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Names"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TarRemoveBody",
+        "description": "Тело POST удаления таров: имена файлов таров (1…MAX_PUBLISH_TARS)."
+      },
+      "TarRemoveResult": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "removed": {
+            "type": "boolean",
+            "title": "Removed"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "removed",
+          "error"
+        ],
+        "title": "TarRemoveResult",
+        "description": "Итог удаления тара раздачи: имя файла, признак удаления и ошибка (T-3.12.14)."
       },
       "TarView": {
         "properties": {

@@ -1,6 +1,7 @@
-// Тесты экрана настроек (T-1.8.1): группы, мгновенное применение
-// оформления, библиотеки (добавить, сделать текущей, переименовать, убрать),
-// ошибка сохранения — карточка и введённое не теряется.
+// Тесты экрана настроек (T-1.8.1, T-3.12.40): части «Применяются сразу» и
+// «Сохраняются кнопкой «Сохранить»», одна общая кнопка «Сохранить»,
+// мгновенное применение оформления, библиотеки (добавить, сделать текущей,
+// переименовать, убрать), ошибка сохранения — карточка и введённое не теряется.
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -35,14 +36,20 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-describe('SettingsPage (T-1.8.1)', () => {
-  it('показывает группы: оформление, библиотеки, сервер', async () => {
+describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
+  it('показывает группы и обе части экрана', async () => {
     renderPage()
     expect(
       screen.getByRole('heading', { name: 'Настройки приложения' }),
     ).toBeInTheDocument()
     expect(
       await screen.findByRole('heading', { name: 'Оформление' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Применяются сразу' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Сохраняются кнопкой «Сохранить»' }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('heading', { name: 'Библиотеки образов' }),
@@ -57,6 +64,53 @@ describe('SettingsPage (T-1.8.1)', () => {
     expect(
       screen.getByRole('heading', { name: 'Режим интерфейса' }),
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Опасные действия' }),
+    ).toBeInTheDocument()
+  })
+
+  it('одна кнопка «Сохранить» в полосе действий: без правок выключена, сохранение показывает «Сохранено»', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    const bar = await screen.findByRole('region', { name: 'Действия формы' })
+    const buttons = screen.getAllByRole('button', { name: 'Сохранить' })
+    expect(buttons).toHaveLength(1)
+    const save = within(bar).getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
+
+    const section = screen.getByRole('region', { name: 'Рабочие папки' })
+    const field = within(section).getByLabelText(
+      'Корневая папка новых рабочих папок',
+    )
+    expect(field).toHaveValue('')
+
+    await user.type(field, 'C:/sbx/workspaces')
+    await waitFor(() => expect(save).toBeEnabled())
+    expect(
+      within(section).queryByRole('button', { name: 'Сохранить' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(save)
+    await waitFor(async () => {
+      expect((await api.getSettings()).workspacesRoot).toBe('C:/sbx/workspaces')
+    })
+    await waitFor(() => expect(save).toBeDisabled())
+    expect(await screen.findByText('Сохранено')).toBeInTheDocument()
+
+    // Новая правка снимает отметку «Сохранено» и снова включает кнопку
+    await user.clear(field)
+    await waitFor(() => expect(save).toBeEnabled())
+    await waitFor(() =>
+      expect(screen.queryByText('Сохранено')).not.toBeInTheDocument(),
+    )
+
+    // Пустое поле — «по умолчанию»: в настройках null
+    await user.click(save)
+    await waitFor(async () => {
+      expect((await api.getSettings()).workspacesRoot).toBeNull()
+    })
+    await waitFor(() => expect(save).toBeDisabled())
   })
 
   it('упрощённый режим включается и выключается переключателем без подтверждения (FR-APP-08)', async () => {
@@ -72,12 +126,19 @@ describe('SettingsPage (T-1.8.1)', () => {
         'Полный интерфейс: сборка образов, раздача, сеть и окружение — как обычно.',
       ),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/Применяется сразу\./)).not.toBeInTheDocument()
+    const details = screen
+      .getByText('Что меняется в упрощённом режиме')
+      .closest('details')
+    expect(details).not.toBeNull()
+    expect(details).not.toHaveAttribute('open')
 
     await user.click(toggle)
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith({ simpleInterface: true }),
     )
-    // Опасный «Расширенный режим» — другой переключатель, его не трогали
+    await waitFor(() => expect(details).toHaveAttribute('open'))
+    // Опасный переключатель «Опасные действия» — другой, его не трогали
     expect(patch).toHaveBeenCalledTimes(1)
     expect(api.patchSettings).not.toHaveBeenCalledWith({ advancedMode: true })
   })
@@ -115,7 +176,7 @@ describe('SettingsPage (T-1.8.1)', () => {
     })
   })
 
-  it('корневая папка рабочих папок сохраняется; пустое значение — по умолчанию (FR-APP-02)', async () => {
+  it('корневая папка рабочих папок сохраняется общей кнопкой; пустое значение — по умолчанию (FR-APP-02)', async () => {
     const user = userEvent.setup()
     renderPage()
 
@@ -127,10 +188,11 @@ describe('SettingsPage (T-1.8.1)', () => {
     )
     // По умолчанию поле пустое
     expect(field).toHaveValue('')
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
 
     await user.type(field, 'C:/sbx/workspaces')
-    const save = within(section).getByRole('button', { name: 'Сохранить' })
-    expect(save).toBeEnabled()
+    await waitFor(() => expect(save).toBeEnabled())
     await user.click(save)
     await waitFor(async () => {
       expect((await api.getSettings()).workspacesRoot).toBe('C:/sbx/workspaces')
@@ -147,13 +209,41 @@ describe('SettingsPage (T-1.8.1)', () => {
     })
   })
 
-  it('библиотека добавляется и делается текущей', async () => {
+  it('форма «Новая библиотека» не видна до нажатия «Добавить библиотеку…» и закрывается кнопкой «Закрыть»', async () => {
     const user = userEvent.setup()
     renderPage()
 
     await screen.findByText('Демо-библиотека')
-    await user.type(screen.getByLabelText('Папка'), 'C:/new/library')
-    await user.click(screen.getByRole('button', { name: 'Создать новую' }))
+    expect(screen.queryByLabelText('Папка')).not.toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    expect(within(dialog).getByLabelText('Папка')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByText('Закрыть'))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('библиотека добавляется из диалога и делается текущей', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Демо-библиотека')
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    await user.type(within(dialog).getByLabelText('Папка'), 'C:/new/library')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Создать новую' }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
     // Новая строка появилась в списке GET /libraries
     expect(await screen.findByText('library')).toBeInTheDocument()
     await waitFor(async () => {
@@ -208,8 +298,17 @@ describe('SettingsPage (T-1.8.1)', () => {
     })
 
     // Вторая библиотека: файлы на диске не трогаются
-    await user.type(screen.getByLabelText('Папка'), 'C:/extra/library')
-    await user.click(screen.getByRole('button', { name: 'Создать новую' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const addDialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    await user.type(
+      within(addDialog).getByLabelText('Папка'),
+      'C:/extra/library',
+    )
+    await user.click(
+      within(addDialog).getByRole('button', { name: 'Создать новую' }),
+    )
     expect(await screen.findByText('library')).toBeInTheDocument()
 
     // Удаление из списка: подтверждение с перечнем
@@ -246,7 +345,7 @@ describe('SettingsPage (T-1.8.1)', () => {
     expect(screen.getByText('Основная')).toBeInTheDocument()
   })
 
-  it('ошибка добавления: карточка по ErrorBody, введённое не теряется', async () => {
+  it('ошибка добавления: карточка в диалоге, введённое не теряется', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'createOrAttachLibrary').mockRejectedValueOnce(
       new ApiError(400, {
@@ -261,21 +360,44 @@ describe('SettingsPage (T-1.8.1)', () => {
     renderPage()
 
     await screen.findByText('Демо-библиотека')
-    await user.type(screen.getByLabelText('Папка'), 'C:/broken/library')
     await user.click(
-      screen.getByRole('button', { name: 'Подключить существующую' }),
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    await user.type(within(dialog).getByLabelText('Папка'), 'C:/broken/library')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Подключить существующую' }),
     )
 
-    // Карточка ошибки: код переведён словарём, путь подставлен
+    // Карточка ошибки в диалоге: код переведён словарём, путь подставлен
     expect(
-      await screen.findByText('Библиотека не добавлена'),
+      await within(dialog).findByText('Библиотека не добавлена'),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(
+      within(dialog).getByText(
         'В папке C:/broken/library нет library.yaml — подключать нечего',
       ),
     ).toBeInTheDocument()
-    // Введённое осталось в форме
-    expect(screen.getByLabelText('Папка')).toHaveValue('C:/broken/library')
+    // Диалог остаётся открытым, введённое не потеряно
+    expect(screen.getByRole('dialog', { name: 'Новая библиотека' })).toBe(
+      dialog,
+    )
+    expect(within(dialog).getByLabelText('Папка')).toHaveValue(
+      'C:/broken/library',
+    )
+
+    // Поля не очищаются при неуспехе: после закрытия и повторного
+    // открытия введённое на месте
+    await user.click(within(dialog).getByText('Закрыть'))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const reopened = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    expect(within(reopened).getByLabelText('Папка')).toHaveValue(
+      'C:/broken/library',
+    )
   })
 })

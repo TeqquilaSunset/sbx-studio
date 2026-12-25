@@ -1289,3 +1289,111 @@ MCP-сервер — источник инструментов по проток
 | MCP-серверы | реестр — машина (`/integrations/mcp`); подключённые — песочница (карточка) | рабочие уровни, не дубль (D-38) |
 
 Профиль не заменяет песочницу, а создаёт её заново сколько угодно раз; у одного образа может быть несколько профилей. Политики сети к профилю не относятся: они берутся из образа, ручных правил песочницы и глобального режима. Настройки профиля на своём месте: папки, ресурсы, переменные, порты, режим и клиент зависят от машины и запуска, в образ их положить нельзя.
+
+## 10.68 Общие механизмы экранных форм: ошибки после ввода, полоса действий, черновики, пометки полей (T-3.12.17…21, FR-GEN-08, FR-GEN-11)
+
+Пакет 3.12 (24.12.2026) ввёл четыре механизма в `web/src/shared/` и `web/src/features/shell/`; экранные формы (мастер создания образа, редактор образа, профиль запуска, провайдер, сетевая группа) собираются из них.
+
+| Механизм | Где | Что делает |
+|---|---|---|
+| Ошибки после ввода | `shared/lib/use-touched-fields.ts` | помнит поля, которых касались, и признак попытки отправки; `showError(name)` разрешает показ ошибки только после ввода в поле или попытки сохранить; ошибки считает форма |
+| Полоса действий формы | `shared/ui/form-action-bar.tsx` | закреплена внизу области содержания (`sticky`; прокручивается `main.sbx-content`): возврат, состояние («Сохранено», «Ошибок: N» — переход к первому ошибочному полю), дополнительные действия и основное; основное выключено, пока нет изменений, идёт сохранение или есть ошибки |
+| Черновики | `shared/lib/draft-store.ts`, `features/shell/use-draft-form.ts`, `features/shell/form-state.ts` | значения формы — в `sessionStorage` вкладки (при недоступном хранилище — в памяти); область хранения — идентификатор текущей библиотеки; ключ — `<форма>:<документ>`; поля из `secrets` в черновик не пишутся; `dirty` — сравнение без секретов устойчивой сериализацией `stableStringify` (правка только в секрете — тоже несохранённое изменение); `beforeunload` при `dirty`; реестр состояний форм (`useFormStates`, `useAnyDirtyForm`) читает каркас |
+| Пометки полей | `shared/ui/field.tsx` | `required` — знак `*` после подписи и скрытое слово «обязательно»; `optional` — «Необязательно.» в подсказке; без пропов поле рисуется как раньше |
+
+Число во множественных формах i18next (`formBar.errors_*`): форма выбирается только по числовому `count`, поэтому вызов передаёт числовой `count` и отформатированное число через `replace`.
+
+Тесты: `shared/lib/use-touched-fields.test.ts`, `shared/ui/field.test.tsx`, `shared/ui/form-action-bar.test.tsx`, `shared/lib/draft-store.test.ts`, `features/shell/use-draft-form.test.tsx` (в нём же — реестр состояний).
+
+## 10.69 Выбор строк и меню действий (T-3.12.17, T-3.12.41)
+
+- `web/src/shared/ui/row-selection.tsx`: хук `useRowSelection({ ids, isDisabled })` — отмеченные идентификаторы всегда подмножество текущего списка без выключенных строк; `toggle(id, { shift })` — обычное переключение либо цепочка от последней отмеченной строки; `selectAll`, `clear`; `onKeyDown` снимает выбор по Esc. `SelectionCell` — ячейка с управляемым флажком (виден при наведении, фокусе, у отмеченной строки и пока есть выбор — `row-selection.css`; на сенсорном экране всегда), `SelectionBar` — «Выбрано: N», действия, «Снять выбор».
+- `web/src/shared/ui/action-menu.tsx`: `ActionMenu({ items, label })` — кнопка «Ещё» и список `role="menu"`; опасные пункты идут после разделителя; стрелки, Home и End двигают фокус, Escape и клик мимо закрывают, выбор пункта возвращает фокус кнопке.
+
+Тесты: `shared/ui/row-selection.test.tsx`, `shared/ui/action-menu.test.tsx`.
+
+## 10.70 Каркас: сворачиваемые группы меню и путь в верхней строке (T-3.12.23…25, 6.3)
+
+- `features/shell/nav.ts`: «Тома» — в группе «Интеграции» (`int-volumes`, путь прежний); значки всех пунктов различны; `sectionTrail(pathname)` возвращает владельца, пункт и хвост адреса (известные подэкраны — ключами словаря: `/runs/new`, `/environment/providers/new`, `/images/new`; `/images/<id>/build` — только `<id>`).
+- `features/shell/SidebarNav.tsx`: свёрнутые группы — множество идентификаторов в `localStorage` (`sbx.nav.closedGroups`), нет записи — все свёрнуты; группа активного раздела разворачивается при смене адреса; состояние группы пересчитывается в рендере (правило линтера запрещает `setState` в эффекте), запись хранилища — эффектом.
+- `features/shell/TopBar.tsx`: путь из владельца, пункта и хвоста через « › »; владелец скрыт, когда название пункта начинается с него; на страницах верхнего уровня без хвоста названия нет.
+
+Тесты: `features/shell/nav.test.ts`, `TopBar.test.tsx`, `SidebarNav.test.tsx`.
+
+## 10.71 Карточка и список песочниц (T-3.12.22, T-3.12.27, T-3.12.28, SC-05, SC-06)
+
+- Вкладка «Состояние» объединена с «Обзором»: `tabFromSearch('state')` открывает «Обзор» с раскрытым блоком «Подробности» (`<details data-testid="sandbox-details">`, внутри — `SandboxStateTab` без строк, повторяющих верх «Обзора» и шапку). `folderEntries(info)` (`features/sandboxes/model.ts`) собирает рабочую папку, дополнительные папки и монтирования хоста в список без повторов — один путь, одна запись с целями и признаком «только чтение»; в шапке — число папок. Произвольные объекты (`networkPolicy`, `proxy`) печатаются строками «ключ: значение» (`recordEntries`: подписи известных ключей и значений — словарём, массив — перечислением, вложенный объект — компактным JSON).
+- Состав вкладок зависит от состояния: у остановленной песочницы нет вкладок «Переменные», «Сертификаты», «Файлы», «Журнал»; адрес с недоступной вкладкой открывает «Обзор».
+- Список: колонка действий закреплена (`sticky right-0`), в строке главная кнопка и меню «Ещё» (`SandboxActions` с пропом `inRow`); две даты — одной колонкой; папки — числом; шаблон сетки `GRID_TEMPLATE_COLUMNS` в минимуме 61rem (976 px) — не шире области содержания 1000 px.
+
+Тесты: `features/sandboxes/SandboxCard.test.tsx`, `SandboxStateTab.test.tsx`, `SandboxesList.test.tsx`, `SandboxesList.virtualization.test.tsx`.
+
+## 10.72 «Сеть» вкладками, «Обзор» без повторов, «Доктор» (T-3.12.26, T-3.12.29, T-3.12.32, T-3.12.39)
+
+- «Сеть»: маршрут `/network` получил необязательный параметр поиска `tab` (`groups`, `access`, `log`; иное — «Группы»); переключение вкладки заменяет адрес (`replace: true`). Вкладки «Доступ» и «Журнал» рендерятся только при доступном окружении. Компонент `SandboxRulesLink` удалён. Колокольчик входящих разрешений (`ApprovalsIndicator`), уведомления (`use-approval-notifications`), команда палитры «Разрешить хост» и действие `health.action.open_approvals` ведут на `/network` с `search: { tab: 'access' }`.
+- «Обзор»: панель окружения без частей про демона и авторизацию и без свёрнутого блока всех проверок; в упрощённом режиме строки проблем и оповещения делятся по признаку `hiddenInSimpleMode(адрес действия)` — скрытые заменяются одной строкой со счётчиком и кнопкой выключения режима.
+- «Доктор»: `features/diagnostics/health-order.ts` сортирует проверки по рангу (fail, warn, unknown, skipped, ok; устойчиво); открытый список — только проблемы, прочее — свёрнутые `details` со счётчиками. Проба `RegistryPathCheck` рендерится под проверкой `registry`. Ядро: `check_log_level` при не прочитанном уровне возвращает действие `health.action.open_sbx_settings` (`core/sbx_studio/diagnostics/health.py`).
+
+Тесты: `pages/network.test.tsx`, `features/network/*`, `features/overview/*`, `pages/overview.test.tsx`, `pages/diagnostics.test.tsx`, `features/diagnostics/health-order.test.ts`, `disk-section.test.tsx`; ядро — `core/tests/unit/diagnostics/test_log_level_service.py`.
+
+## 10.73 Диалог добавления хранилища: разбор адреса и слуг идентификатора (T-3.12.16, D-47)
+
+- `features/stores/model.ts`: `parseNexusAddress(text)` разбирает адрес одной строкой средствами `URL` (без схемы подставляется `https://`): путь `repository/<имя>` — файловое хранилище `nexus-raw` с репозиторием `<имя>`, иной путь — реестр OCI с префиксом пути, без пути — реестр OCI; каждый сегмент пути должен соответствовать шаблону сегментов ядра (`^[A-Za-z0-9][A-Za-z0-9._-]*$`), иначе `null`. `slugFromTitle` — слуг из названия с транслитерацией кириллицы, без дефиса на конце после обрезки до 41 символа; `uniqueStoreId` — свободный идентификатор с суффиксом `-2`, `-3`.
+- `features/stores/StoreForm.tsx`: при создании — упрощённая компоновка (тип «Nexus» по умолчанию, адрес одной строкой с показом результата разбора, раздел «Расширенные» в `details`); при правке — прежняя полная форма. `emptyStoreForm()` задаёт пространство имён `sbx`.
+- `features/stores/StoresSection.tsx`: после сохранения нового хранилища список перечитывается и открывается `StoreCheckDialog` с кнопкой возврата к правке (`onEdit`).
+
+Ядро, схема и `_store_rules` не менялись. Тесты: `features/stores/store-form-model.test.ts`, `StoreForm.test.tsx`, `StoresPage.test.tsx`.
+
+## 10.74 «Настройки sbx»: таблица остальных настроек и словарь описаний (T-3.12.31)
+
+- `features/sbx-settings/setting-description.ts`: `settingDescriptionKey(key)` — ключ словаря `sbxSettings.descriptions.<ключ настройки>` (все знаки, кроме латиницы, цифр, `_` и `-`, заменяются на `_`: i18next трактует точку как вложенность); `settingDescription(t, key, fallback)` — перевод или описание из API для неизвестного ключа. Словарь — 70 описаний в `ru/settings.json` и `en/settings.json` (62 ключа записи `fixtures/sbx/settings-ls.json` и 8 ключей заглушки).
+- `SbxSettingsTableView.tsx`: строки таблицы фильтруются — ключ, показанный в карточке (`table.cards[].keys`), в таблице не повторяется; поиск по ключу и описанию (из API и по словарю); колонки без «Типа», «Действия» закреплены справа. `SettingRow.tsx` печатает описание через `settingDescription` — в колонке настройки, под ключом (та же строка — в карточках): описание — гибкая колонка (не шире 70 знаков), значение — `w-[11rem]`. Перенос в любом месте — `wrap-anywhere` (`overflow-wrap: anywhere`), а не `break-all`: только он не раздувает минимальную ширину ячейки, иначе длинный ключ, компактная запись JSON в свёрнутом значении и длинный токен в описании распирают таблицу шире контейнера, а короткое слово («нет») рвётся посередине. `setting-view.ts`: массив простых значений — перечислением через запятую, объект и вложенный массив — как раньше, раскрытием JSON (запись длиннее 24 знаков — началом строки, целиком — в подсказке; полный вид переносится, а не прокручивается); `PLAINTEXT_CARDS` — только `proxy`.
+
+Тесты: `features/sbx-settings/setting-description.test.ts`, `SbxSettingsTableView.test.tsx`, `SbxSettingsSection.test.tsx`.
+
+## 10.75 «Настройки приложения»: реестр сохранений и одна кнопка «Сохранить» (T-3.12.40)
+
+- `features/settings/settings-save.ts` (контекст и хуки, без компонентов): хранилище регистраций разделов (`Map`, версия для `useSyncExternalStore`); `useRegisterSettingsSave(key, { dirty, save })` — раздел регистрируется на всё время монтирования, запись обновляется после каждого рендера (замыкание `save` видит свежие значения), уведомление уходит только при смене `dirty`; `useSettingsSaves()` — `dirty`, `saving`, `saveAll`. Провайдер — `features/settings/settings-save-context.tsx`: `saveAll` последовательно вызывает `save()` разделов с правками в порядке регистрации, сбой одного раздела не останавливает остальные (ошибку показывает сам раздел).
+- Разделы с явным сохранением (`WorkspacesSection`, `PortSection`, `PasswordStoreSection`, `LoggingSection`) не рисуют собственной кнопки; Enter в поле сохраняет раздел напрямую.
+- `pages/settings.tsx`: две части экрана («Применяются сразу», «Сохраняются кнопкой «Сохранить»») и `FormActionBar` без возврата (`onBack` в полосе необязателен с этой задачи).
+- `LibrariesSection.tsx`: форма «Новая библиотека» — в `Dialog`, открывается кнопкой «Добавить библиотеку…».
+
+Тесты: `features/settings/settings-save.test.tsx`, тесты четырёх разделов, `pages/settings.test.tsx`.
+
+## 10.76 Мастер первого запуска без каркаса и автопереход к первому несделанному шагу (T-3.12.42)
+
+- `features/shell/AppShell.tsx`: признак `frameless` для `/onboarding` и `/login` — рендерится только область содержания (`sbx-shell` с `data-frameless`, `main.sbx-content` растягивается по высоте); логика первого запуска и обмена билета общая.
+- `features/onboarding/model.ts`: чистая `firstOpenStep(outcomes)` — первый шаг с итогом `pending` или `failed`, иначе `null`. `OnboardingWizard.tsx`: после успешного чтения состояния машины, если пользователь ещё не переключал шаг сам (флаг `userNavigated` — выбор шага, «Далее», «Пропустить»), выделение переносится на `firstOpenStep`; шаги до него с итогом «выполнен» и сохранённым статусом `pending` отмечаются `done` через `setOnboardingStep`. Обязательность шагов, кнопки и `canAdvance` не менялись.
+- Словарь мастера: удалены неиспользуемые обещания версии (`image.disabledHint`, `image.unavailable`).
+
+Тесты: `features/onboarding/onboarding-model.test.ts`, `OnboardingWizard.test.tsx`, `features/shell/AppShell.test.tsx`.
+
+## 10.77 Признаки несохранённых изменений в каркасе (T-3.12.20)
+
+- `features/shell/dirty-forms.ts`: соответствие «форма → пункт меню» (`image-new` и `image-edit` — «Образы», `profile` — «Запуски», `provider` — «Провайдеры», `network-group` — «Сеть») и `navHasDirtyForms(navId, states)`.
+- `features/shell/form-state.ts`: `subscribeDirtyLeft(listener)` — событие «форма с несохранёнными изменениями размонтировалась» (`clearFormState` читает прежнее состояние до удаления); сохранение и отбрасывание черновика события не дают.
+- `SidebarNav.tsx` читает `useFormStates()` и ставит точку `.sbx-nav-dirty` у пунктов с путём (развёрнутое меню) либо маленькую точку в углу и дополненную подпись (свёрнутое меню и список группы). `TopBar.tsx` читает `useAnyDirtyForm()`: знак «●» перед путём и эффект `document.title` — «● » при несохранённых изменениях, затем путь через « › » и название приложения.
+- `features/shell/use-dirty-left-notice.tsx` (`DirtyLeftNotice`, монтируется в `AppShell`): уведомление `Notification` с тоном `warning` в правом нижнем углу, один раз за сеанс (флаг модуля), закрывается кнопкой или через 8 секунд.
+- `shared/ui/notification.tsx`: добавлен тон `warning` (`TriangleAlert`, `role="status"`) — также для итога массового действия со сбоями.
+
+Тесты: `features/shell/dirty-forms.test.ts`, `use-dirty-left-notice.test.tsx`, `SidebarNav.test.tsx`, `AppShell.test.tsx`, `use-draft-form.test.tsx`.
+
+## 10.78 Экранные формы на общих механизмах; редактор образа (T-3.12.18…21, T-3.12.33…35)
+
+Все пять экранных форм держат состояние в `useDraftForm` (10.68), показывают ошибки через `useTouchedFields` и заканчиваются `FormActionBar`:
+
+| Форма | Маршрут | Особенности |
+|---|---|---|
+| Мастер создания образа | `/images/new` (`pages/image-new.tsx`) | состояние — `ImageWizardState` (`defaultWizardState()` в `features/images/model.ts`); открыты «Общее» и «Агент», прочее — в `details` «Дополнительно»; «Создать и собрать» — переход на `/images?image=<id>&build=1`; баннер черновика в списке (`useDraftExists('image-new')`, `useDiscardDraft`) |
+| Редактор образа | `/images?image=<id>[&tab=<id>][&build=1]` | вкладка в адресе, исходник — вкладка `source`; `features/images/use-image-build.ts` — подача сборки и диалог предпроверки (`useImageBuild`), им пользуются полоса действий и вкладка «Проверок»; `touchedTabs` — вкладки с правками (точка через `TabItem.dirty`); меню «Ещё» вместо кнопок шапки |
+| Профиль запуска | `/runs/new`, `/runs/$id` | «Название» первым, идентификатор — `uniqueSlug(slugFromTitle(title))` (`shared/lib/slug.ts`) до ручной правки (`idTouched`); `ready` — каталог библиотеки и образов прочитан; редко нужные разделы — в `details` «Дополнительно» |
+| Провайдер | `/environment/providers/new`, `/environment/providers/$name` | правило уровня — одно предложение над формой; «Уровни применения» — в свёрнутом `details` |
+| Сетевая группа | состояние страницы «Сеть» | `HostLines` получил пропы `showError(index)`, `onLineTouched`, `lineInputsRef`; баннер черновика на вкладке «Группы» (`useDraftKeys` по приставке `network-group:`) |
+
+Слуг идентификатора — одна реализация для хранилищ, профилей (`features/stores/model.ts` реэкспортирует её).
+
+## 10.79 Список «Образов»; массовое удаление шаблонов и таров (T-3.12.14, T-3.12.21, T-3.12.37)
+
+- `features/images/image-list-state.ts`: `imageListState(info, state)` — «Не собран» (`built === false`), «Изменён» (`outdated`), «Ошибка smoke» (есть проваленные проверки), «Готов», «Неизвестно». Список: колонки, фильтры (состояние — `useState`), «Собрать» в строке ведёт на `/images?image=<id>&build=1`, ссылки «Шаблон и тар» — с `tab=templateTar`. `features/distribution/BuildsSection.tsx`: ссылка на образ — только если образ есть в библиотеке.
+- `features/distribution/TemplatesSection.tsx`: `useRowSelection` по ссылкам шаблонов (`isDisabled` — есть песочницы), `SelectionBar` «Удалить выбранные» → существующее подтверждение и последовательное удаление с итогом; «Отметить неиспользуемые» вместо диалога-списка. `OrphanTarsSection.tsx`: таблица с выбором, копированием, публикацией и удалением (`api.removeTars`). `features/images/LifecycleTab.tsx`: «Удалить» у тара образа.
+- Ядро: `DistributionService.remove_tars` и `POST /tars/remove` (10.40, D-52): результат по каждому имени, `is_busy` — по активным операциям `image.export`, `dist.copy`, `dist.publish`, `dist.push` (`api/distribution.py`, `_tar_is_busy`), демо-режим — `409 system.demo`.

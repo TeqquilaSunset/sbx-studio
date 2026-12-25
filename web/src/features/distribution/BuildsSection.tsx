@@ -6,8 +6,10 @@
 
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import { api } from '@/shared/api'
 import type { BuildRecord, ErrorBody } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
@@ -51,6 +53,12 @@ export function BuildsSection() {
   const lang = i18n.language
   const builds = useBuildRecords()
   useRefreshBuildsOnBuildFinished()
+  // Ссылка на образ — только пока он есть в библиотеке (T-3.12.37)
+  const images = useQuery({
+    queryKey: ['library', 'images', 'list'],
+    queryFn: () => api.listImages(),
+    staleTime: 5_000,
+  })
   const [selectedRef, setSelectedRef] = useState<string | null>(null)
 
   const errorBody: ErrorBody | null = builds.isError
@@ -114,13 +122,19 @@ export function BuildsSection() {
                 <TableRow key={record.ref} data-build-ref={record.ref}>
                   <TableCell>
                     {record.image !== null ? (
-                      <Link
-                        to="/images"
-                        search={{ image: record.image }}
-                        className="font-mono underline underline-offset-2 hover:text-fg-muted"
-                      >
-                        {record.image}
-                      </Link>
+                      images.data?.some(
+                        (image) => image.id === record.image,
+                      ) === true ? (
+                        <Link
+                          to="/images"
+                          search={{ image: record.image }}
+                          className="font-mono underline underline-offset-2 hover:text-fg-muted"
+                        >
+                          {record.image}
+                        </Link>
+                      ) : (
+                        <span className="font-mono">{record.image}</span>
+                      )
                     ) : (
                       <span className="sbx-mono">{record.name}</span>
                     )}

@@ -71,7 +71,10 @@
     "scopes": "Scopes",
     "resource": "Resource",
     "yes": "yes",
-    "no": "no"
+    "no": "no",
+    "showEmpty_one": "Show empty field ({{count}})",
+    "showEmpty_other": "Show empty fields ({{count}})",
+    "hideEmpty": "Hide empty fields"
   },
   "addDialog": {
     "title": "Register an MCP server",

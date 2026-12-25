@@ -50,7 +50,7 @@ describe('DistributionBuildsPage (SC-30, T-3.5.5)', () => {
       within(table).getByRole('columnheader', { name: 'Образ' }),
     ).toBeInTheDocument()
     expect(
-      within(table).getByRole('link', { name: 'dotnet10' }),
+      await within(table).findByRole('link', { name: 'dotnet10' }),
     ).toHaveAttribute('href', '/images?image=dotnet10')
     const row = table.querySelector<HTMLElement>(
       '[data-build-ref="demo-build-dotnet10"]',

@@ -229,11 +229,7 @@ export function ServiceKeyPanel({ demo, sandboxNames }: ServiceKeyPanelProps) {
 
       {demo ? (
         <div className="flex flex-col gap-1">
-          <Field
-            label={t('keys.service.serviceLabel')}
-            hint={t('keys.service.serviceHint')}
-            className="max-w-sm"
-          >
+          <Field label={t('keys.service.serviceLabel')} className="max-w-sm">
             <Select
               value={selectedService}
               disabled
@@ -266,11 +262,7 @@ export function ServiceKeyPanel({ demo, sandboxNames }: ServiceKeyPanelProps) {
             submit()
           }}
         >
-          <Field
-            label={t('keys.service.serviceLabel')}
-            hint={t('keys.service.serviceHint')}
-            className="max-w-sm"
-          >
+          <Field label={t('keys.service.serviceLabel')} className="max-w-sm">
             <Select
               value={selectedService}
               onChange={(event) => setService(event.target.value)}

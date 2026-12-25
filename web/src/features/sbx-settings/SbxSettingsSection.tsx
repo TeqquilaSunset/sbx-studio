@@ -1,8 +1,8 @@
-// Экран «Настройки sbx» (T-3.6.9…T-3.6.11, FR-SET-01…05): карточки частых
-// настроек, таблица с фильтрами, изменение и сброс операциями на месте,
-// баннер перезапуска демона и проверка пути к реестру. Составляет части:
-// SettingCards, SbxSettingsTableView, EditSettingDialog, RestartBanner,
-// RegistryPathCheck. В демо-режиме таблица и карточки — только чтение.
+// Экран «Настройки sbx» (T-3.6.9…T-3.6.11, T-3.12.31, FR-SET-01…05): карточки
+// частых настроек, таблица остальных настроек, изменение и сброс операциями
+// на месте, баннер перезапуска демона. Составляет части: SettingCards,
+// SbxSettingsTableView, EditSettingDialog, RestartBanner. В демо-режиме
+// таблица и карточки — только чтение.
 
 import { useState } from 'react'
 import type { TFunction } from 'i18next'
@@ -19,9 +19,9 @@ import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 
 import { EditSettingDialog } from './EditSettingDialog'
-import { RegistryPathCheck } from './RegistryPathCheck'
 import { RestartBanner } from './RestartBanner'
 import { SbxSettingsTableView } from './SbxSettingsTableView'
+import { PLAINTEXT_CARDS } from './setting-view'
 import { SettingCards } from './SettingCards'
 import {
   operationRequiresRestart,
@@ -163,13 +163,13 @@ export function SbxSettingsSection() {
     })
   }
 
-  /** Из карточки: прокси-карточки — сначала предупреждение об открытом виде */
+  /** Из карточки: прокси — сначала предупреждение об открытом виде */
   const applyFromCard = (
     cardId: string,
     setting: SbxSetting,
     value: unknown,
   ) => {
-    if (cardId === 'proxy' || cardId === 'proxy_exclusions') {
+    if (PLAINTEXT_CARDS.has(cardId)) {
       setPlaintextConfirm({ setting, value })
       return
     }
@@ -225,7 +225,6 @@ export function SbxSettingsSection() {
         ) : null}
         <SbxSettingsTableView
           table={table}
-          cardTitle={(id) => cardTexts(id, t).title}
           demo={demo}
           onEdit={(setting) => {
             setEditError(null)
@@ -233,7 +232,6 @@ export function SbxSettingsSection() {
           }}
           onReset={(setting) => setResetTarget(setting)}
         />
-        <RegistryPathCheck />
       </div>
     )
   }

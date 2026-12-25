@@ -5,6 +5,13 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
@@ -12,6 +19,7 @@ import '@/app/i18n-namespaces'
 import { api } from '@/shared/api'
 import type { DocumentEnvelope, ImageState } from '@/shared/api/contracts'
 import { resetMockLibrary } from '@/shared/api/mock/world'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
 import { ImageEditor } from './ImageEditor'
 
@@ -43,22 +51,62 @@ function renderEditor(
     onOpenBuild?: (imageId: string, operationId: string) => void
     onRenamed?: (newId: string) => void
   } = {},
+  initialPath = '/images?image=dotnet10',
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  render(
-    <QueryClientProvider client={client}>
-      <ImageEditor
-        id="dotnet10"
-        onBack={props.onBack ?? (() => {})}
-        {...props}
-      />
-    </QueryClientProvider>,
-  )
+  const rootRoute = createRootRoute({
+    component: () => (
+      <QueryClientProvider client={client}>
+        <ImageEditor
+          id="dotnet10"
+          onBack={props.onBack ?? (() => {})}
+          onOpenBuild={props.onOpenBuild}
+          onRenamed={props.onRenamed}
+        />
+      </QueryClientProvider>
+    ),
+  })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; build?: string; tab?: string } => {
+      const result: { image?: string; build?: string; tab?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (typeof search.build === 'string' && search.build !== '') {
+        result.build = search.build
+      }
+      if (typeof search.tab === 'string' && search.tab !== '') {
+        result.tab = search.tab
+      }
+      return result
+    },
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([imagesRoute]),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+  })
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+async function openActions(
+  user: ReturnType<typeof userEvent.setup>,
+  itemName: string,
+) {
+  await user.click(screen.getByRole('button', { name: 'Ещё' }))
+  await user.click(screen.getByRole('menuitem', { name: itemName }))
 }
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   resetMockLibrary()
 })
 
@@ -74,7 +122,7 @@ describe('ImageEditor — расхождение с прежней сборко�
     ])
     const onOpenBuild = vi.fn()
     renderEditor({ onOpenBuild })
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
     const bannerTitle = await screen.findByText('Образ изменён после сборки')
     const banner = bannerTitle.closest('section') as HTMLElement
@@ -85,7 +133,7 @@ describe('ImageEditor — расхождение с прежней сборко�
       ),
     ).toBeInTheDocument()
 
-    const version = screen.getByLabelText('Версия')
+    const version = screen.getByLabelText(/^Версия/)
     expect(version).toHaveValue('1.0.0')
     await user.click(within(banner).getByRole('button', { name: 'Минор' }))
     expect(version).toHaveValue('1.1.0')
@@ -101,7 +149,7 @@ describe('ImageEditor — расхождение с прежней сборко�
   it('без расхождения баннера нет', async () => {
     vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
     await waitFor(() =>
       expect(
         screen.queryByText('Образ изменён после сборки'),
@@ -113,13 +161,39 @@ describe('ImageEditor — расхождение с прежней сборко�
 })
 
 describe('ImageEditor — действия с образом (T-3.9.2…4)', () => {
+  it('меню «Ещё» открывает пункты действий с доступным именем по заголовку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([])
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+
+    await user.click(screen.getByRole('button', { name: 'Ещё' }))
+    const menu = screen.getByRole('menu', {
+      name: 'Действия с образом «.NET 10 SDK + OpenCode»',
+    })
+    expect(
+      within(menu).getByRole('menuitem', {
+        name: 'Опубликовать в хранилище…',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Дублировать…' }),
+    ).toBeInTheDocument()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Переименовать…' }),
+    ).toBeInTheDocument()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Удалить…' }),
+    ).toBeInTheDocument()
+  })
+
   it('«Дублировать» открывает диалог с идентификатором и заголовком', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'listImageStates').mockResolvedValue([])
     renderEditor()
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
-    await user.click(screen.getByRole('button', { name: 'Дублировать' }))
+    await openActions(user, 'Дублировать…')
     const dialog = await screen.findByRole('dialog', {
       name: 'Дублировать образ dotnet10?',
     })
@@ -137,13 +211,16 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
       .mockResolvedValue(envelope('dotnet11'))
     const onRenamed = vi.fn()
     renderEditor({ onRenamed })
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
-    await user.click(screen.getByRole('button', { name: 'Переименовать' }))
+    await openActions(user, 'Переименовать…')
     const dialog = await screen.findByRole('dialog', {
       name: 'Переименовать образ dotnet10?',
     })
-    await user.type(within(dialog).getByLabelText('Идентификатор'), 'dotnet11')
+    await user.type(
+      within(dialog).getByLabelText('Новое имя файла'),
+      'dotnet11',
+    )
     await user.click(
       within(dialog).getByRole('button', { name: 'Переименовать' }),
     )
@@ -161,9 +238,9 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
     const remove = vi.spyOn(api, 'deleteImage').mockResolvedValue(undefined)
     const onBack = vi.fn()
     renderEditor({ onBack })
-    await screen.findByLabelText('Название')
+    await screen.findByLabelText(/^Название/)
 
-    await user.click(screen.getByRole('button', { name: 'Удалить' }))
+    await openActions(user, 'Удалить…')
     const dialog = await screen.findByRole('dialog', {
       name: 'Удалить образ dotnet10?',
     })
@@ -177,5 +254,113 @@ describe('ImageEditor — действия с образом (T-3.9.2…4)', () 
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith('dotnet10'))
     expect(onBack).toHaveBeenCalledOnce()
+  })
+})
+
+describe('ImageEditor — полоса действий, баннер сборки и предпроверка (T-3.12.18/19)', () => {
+  it('у несобранного образа баннер «Образ ещё не собран», «Собрать» открывает предпроверку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      state({ built: false }),
+    ])
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+
+    const title = await screen.findByText('Образ ещё не собран')
+    const banner = title.closest('section') as HTMLElement
+    expect(
+      within(banner).getByText(
+        'Соберите образ: проверки пройдут перед сборкой, шаблон появится в хранилище sbx.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(within(banner).getByRole('button', { name: 'Собрать' }))
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+  })
+
+  it('у собранного образа баннера «Образ ещё не собран» нет', async () => {
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+    await waitFor(() =>
+      expect(screen.queryByText('Образ ещё не собран')).not.toBeInTheDocument(),
+    )
+  })
+
+  it('?build=1 один раз открывает предпроверку и убирает параметр из адреса', async () => {
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const router = renderEditor(
+      {},
+      '/images?image=dotnet10&tab=general&build=1',
+    )
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({
+        image: 'dotnet10',
+        tab: 'general',
+      }),
+    )
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+  })
+
+  it('«Сохранить» в полосе: выключена без изменений, включается после правки, после сохранения — «Сохранено»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    renderEditor()
+    const title = await screen.findByLabelText(/^Название/)
+    const bar = screen.getByTestId('form-action-bar')
+    const save = within(bar).getByRole('button', { name: 'Сохранить' })
+    expect(save).toBeDisabled()
+
+    await user.clear(title)
+    await user.type(title, 'Изменённое название')
+    expect(save).toBeEnabled()
+    await user.click(save)
+
+    expect(await screen.findByText('Сохранено')).toBeInTheDocument()
+    expect(save).toBeDisabled()
+  })
+
+  it('«Собрать» в полосе с правками становится «Сохранить и собрать»: сначала сохранение, затем диалог', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const saveImage = vi.spyOn(api, 'saveImage')
+    const preflight = vi.spyOn(api, 'preflightImage')
+    renderEditor()
+    const title = await screen.findByLabelText(/^Название/)
+    const bar = screen.getByTestId('form-action-bar')
+
+    await user.clear(title)
+    await user.type(title, 'Перед сборкой')
+    const button = within(bar).getByRole('button', {
+      name: 'Сохранить и собрать',
+    })
+    await user.click(button)
+
+    await waitFor(() => expect(saveImage).toHaveBeenCalledOnce())
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(preflight).toHaveBeenCalledWith('dotnet10'))
+    const saveOrder = saveImage.mock.invocationCallOrder[0] ?? 0
+    const preflightOrder = preflight.mock.invocationCallOrder[0] ?? 0
+    expect(saveOrder).toBeLessThan(preflightOrder)
+  })
+
+  it('«Собрать» в полосе без правок сразу открывает предпроверку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const saveImage = vi.spyOn(api, 'saveImage')
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+    const bar = screen.getByTestId('form-action-bar')
+    await user.click(within(bar).getByRole('button', { name: 'Собрать' }))
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    expect(saveImage).not.toHaveBeenCalled()
   })
 })

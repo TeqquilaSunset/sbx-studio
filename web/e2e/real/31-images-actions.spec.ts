@@ -14,21 +14,26 @@ const TEXT = {
     images: 'Образы',
     open: 'Открыть',
     sourceTitle: 'Исходник',
+    sourceTab: 'Исходник',
+    generalTab: 'Основное',
     edit: 'Изменить',
     sourceSave: 'Сохранить',
     sourceLabel: 'Текст исходника',
     titleLabel: 'Название',
     duplicate: 'Дублировать',
+    duplicateMenu: 'Дублировать…',
     duplicateTitle: 'Дублировать образ demo-shell?',
     idLabel: 'Идентификатор',
     titleField: 'Заголовок',
     cancel: 'Отменить',
+    more: 'Ещё',
     remove: 'Удалить',
+    removeMenu: 'Удалить…',
     removeTitle: 'Удалить образ e2e-copy?',
     nameLabel: 'Введите идентификатор образа e2e-copy для подтверждения',
     copyId: 'e2e-copy',
     copyTitle: 'E2E копия',
-    backToList: 'К списку',
+    backToList: 'Назад к образам',
     lifecycleTab: 'Шаблон и тар',
     templateAbsent: 'Шаблона в хранилище sbx нет',
     tarAbsent: 'Тара нет',
@@ -37,21 +42,26 @@ const TEXT = {
     images: 'Images',
     open: 'Open',
     sourceTitle: 'Source',
+    sourceTab: 'Source',
+    generalTab: 'General',
     edit: 'Edit',
     sourceSave: 'Save',
     sourceLabel: 'Source text',
     titleLabel: 'Title',
     duplicate: 'Duplicate',
+    duplicateMenu: 'Duplicate…',
     duplicateTitle: 'Duplicate image demo-shell?',
     idLabel: 'Identifier',
     titleField: 'Title',
     cancel: 'Cancel',
+    more: 'More',
     remove: 'Delete',
+    removeMenu: 'Delete…',
     removeTitle: 'Delete image e2e-copy?',
     nameLabel: 'Type the image identifier e2e-copy to confirm',
     copyId: 'e2e-copy',
     copyTitle: 'E2E copy',
-    backToList: 'Back to list',
+    backToList: 'Back to images',
     lifecycleTab: 'Template and tar',
     templateAbsent: 'No template in the sbx store',
     tarAbsent: 'No tarball',
@@ -92,6 +102,7 @@ test('состояние образа, правка исходника и диа
     .getByRole('row', { name: new RegExp(demo.shell) })
     .getByRole('button', { name: text.open })
     .click()
+  await page.getByRole('tab', { name: text.sourceTab }).click()
   const panel = page.getByRole('complementary', { name: text.sourceTitle })
   await panel.getByRole('button', { name: text.edit }).click()
   const textarea = panel.getByLabel(text.sourceLabel)
@@ -99,14 +110,16 @@ test('состояние образа, правка исходника и диа
   const newTitle = `${text.copyTitle} (source)`
   await textarea.fill(original.replace(/^title:.*$/m, `title: ${newTitle}`))
   await panel.getByRole('button', { name: text.sourceSave }).click()
+  await page.getByRole('tab', { name: text.generalTab }).click()
   await expect(page.getByLabel(text.titleLabel)).toHaveValue(newTitle)
 
-  // Возврат к списку и дублирование образа
+  // Возврат к списку и дублирование образа: действие — в меню строки
   await page.getByRole('button', { name: text.backToList }).click()
   await page
     .getByRole('row', { name: new RegExp(demo.shell) })
-    .getByRole('button', { name: text.duplicate })
+    .getByRole('button', { name: new RegExp(`^${text.more}`) })
     .click()
+  await page.getByRole('menuitem', { name: text.duplicateMenu }).click()
   const dialog = page.getByRole('dialog')
   await expect(
     dialog.getByRole('heading', { name: text.duplicateTitle }),
@@ -135,8 +148,9 @@ test('состояние образа, правка исходника и диа
   // Удаление копии: ввод идентификатора и исчезновение строки
   await page
     .getByRole('row', { name: new RegExp(text.copyId) })
-    .getByRole('button', { name: text.remove })
+    .getByRole('button', { name: new RegExp(`^${text.more}`) })
     .click()
+  await page.getByRole('menuitem', { name: text.removeMenu }).click()
   const deleteDialog = page.getByRole('dialog')
   await expect(
     deleteDialog.getByRole('heading', { name: text.removeTitle }),

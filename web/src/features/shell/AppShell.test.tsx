@@ -1,6 +1,7 @@
 // Тесты каркаса: роли, клавиатура, панель операций, палитра команд
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -19,6 +20,8 @@ import { api } from '@/shared/api'
 import type { Settings } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
+import { clearFormState, getFormStates, setFormState } from './form-state'
+
 function renderShell(path = '/') {
   const history = createMemoryHistory({ initialEntries: [path] })
   const router = createAppRouter(history)
@@ -36,10 +39,44 @@ afterEach(async () => {
 })
 
 describe('AppShell (каркас)', () => {
+  it('на обзоре есть боковое меню и верхняя строка', async () => {
+    renderShell('/')
+    expect(
+      await screen.findByRole('navigation', { name: 'sbx-studio' }),
+    ).toBeInTheDocument()
+    expect(document.querySelector('header')).not.toBeNull()
+  })
+
+  it('мастер первого запуска — отдельный экран без меню, шапки и палитры', async () => {
+    const user = userEvent.setup()
+    renderShell('/onboarding')
+    expect(
+      await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'sbx-studio' })).toBeNull()
+    expect(document.querySelector('header')).toBeNull()
+    expect(screen.queryByTestId('operations-toggle')).toBeNull()
+    await user.keyboard('{Control>}k')
+    expect(
+      screen.queryByRole('dialog', { name: 'Открыть палитру команд' }),
+    ).toBeNull()
+  })
+
+  it('вход в Docker — отдельный экран без меню и шапки', async () => {
+    renderShell('/login')
+    expect(
+      await screen.findByRole('heading', { name: 'Вход в Docker' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'sbx-studio' })).toBeNull()
+    expect(document.querySelector('header')).toBeNull()
+  })
+
   it('показывает навигацию, метку демо и кнопку операций', async () => {
     renderShell('/')
     const nav = await screen.findByRole('navigation', { name: 'sbx-studio' })
     expect(within(nav).getByRole('link', { name: 'Обзор' })).toBeInTheDocument()
+    // Группы по умолчанию свёрнуты: «Ключи» открываются кнопкой группы
+    fireEvent.click(within(nav).getByRole('button', { name: 'Окружение' }))
     expect(within(nav).getByRole('link', { name: 'Ключи' })).toBeInTheDocument()
 
     // Демо-режим из SystemStatus демо-заглушки: в верхней строке и на обзоре
@@ -206,6 +243,12 @@ describe('AppShell (каркас)', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/onboarding')
     })
+    // Мастер — без каркаса: полосы ограниченного режима и меню нет
+    expect(
+      await screen.findByRole('heading', { name: 'Мастер первого запуска' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('limited-mode-strip')).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'sbx-studio' })).toBeNull()
   })
 
   it('упрощённый режим: скрытый раздел заменён пояснением, полный интерфейс возвращается настройкой', async () => {
@@ -291,5 +334,57 @@ describe('AppShell (каркас)', () => {
     expect(
       within(palette).getByRole('option', { name: 'Удалить песочницу' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('AppShell: несохранённые изменения формы (T-3.12.20)', () => {
+  afterEach(() => {
+    act(() => {
+      for (const key of [...getFormStates().keys()]) clearFormState(key)
+    })
+  })
+
+  it('без правок в шапке нет пометки, заголовок — путь и имя приложения', async () => {
+    renderShell('/environment/keys')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
+    const banner = await screen.findByRole('banner')
+    expect(
+      within(banner).queryByText('есть несохранённые изменения'),
+    ).toBeNull()
+    expect(document.title).toBe('Окружение › Ключи — sbx-studio')
+  })
+
+  it('при несохранённой форме в шапке «●» и подпись, заголовок — с пометкой', async () => {
+    renderShell('/environment/keys')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
+    const banner = await screen.findByRole('banner')
+
+    act(() => {
+      setFormState('provider', { dirty: true, saving: false })
+    })
+    expect(within(banner).getByText('●')).toBeInTheDocument()
+    expect(
+      within(banner).getByText('есть несохранённые изменения'),
+    ).toBeInTheDocument()
+    expect(document.title).toBe('● Окружение › Ключи — sbx-studio')
+
+    act(() => {
+      setFormState('provider', { dirty: false, saving: false })
+    })
+    expect(within(banner).queryByText('●')).toBeNull()
+    expect(document.title).toBe('Окружение › Ключи — sbx-studio')
+  })
+
+  it('на обзоре без пути заголовок — имя приложения, с правками — с «●»', async () => {
+    renderShell('/')
+    await screen.findByRole('navigation', { name: 'sbx-studio' })
+    const banner = await screen.findByRole('banner')
+    expect(document.title).toBe('sbx-studio')
+
+    act(() => {
+      setFormState('profile', { dirty: true, saving: false })
+    })
+    expect(within(banner).getByText('●')).toBeInTheDocument()
+    expect(document.title).toBe('● sbx-studio')
   })
 })

@@ -37,6 +37,7 @@ export default tseslint.config(
             'useAccent',
             'useLanguage',
             'useFieldAria',
+            'useRowSelection',
           ],
         },
       ],

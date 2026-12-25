@@ -71,7 +71,12 @@
     "scopes": "Области",
     "resource": "Ресурс",
     "yes": "да",
-    "no": "нет"
+    "no": "нет",
+    "showEmpty_one": "Показать пустое поле ({{count}})",
+    "showEmpty_few": "Показать пустые поля ({{count}})",
+    "showEmpty_many": "Показать пустые поля ({{count}})",
+    "showEmpty_other": "Показать пустые поля ({{count}})",
+    "hideEmpty": "Скрыть пустые поля"
   },
   "addDialog": {
     "title": "Регистрация MCP-сервера",

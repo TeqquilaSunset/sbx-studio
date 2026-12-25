@@ -38,6 +38,8 @@
     "sandboxExists": "Sandbox exists",
     "sandboxExistsYes": "yes",
     "sandboxExistsNo": "no (removed)",
+    "yes": "yes",
+    "no": "no",
     "remove": "Remove volume"
   },
   "delete": {

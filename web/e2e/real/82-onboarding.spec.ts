@@ -70,6 +70,10 @@ test('мастер первого запуска: шаги, пропуск, за
   for (const [id, label] of Object.entries(strings.steps)) {
     await expect(nav.locator(`[data-step-id="${id}"]`)).toContainText(label)
   }
+
+  // Мастер открывается на первом невыполненном шаге (T-3.12.42); открываем
+  // «Проверку sbx» вручную, чтобы проверить пропуск шага
+  await nav.locator('[data-step-id="sbx"]').click()
   await expect(nav.locator('[data-step-id="sbx"]')).toHaveAttribute(
     'aria-current',
     'step',
@@ -92,8 +96,11 @@ test('мастер первого запуска: шаги, пропуск, за
   ).toBeVisible()
 
   // Кнопки шага сгруппированы слева, у текста шага: «Далее», «Пропустить
-  // шаг», «Завершить». Окно сценария — 1280 px: колонка шага начинается
-  // после перечня шагов и ограничена 680 px, ряд не доходит до правого края
+  // шаг», «Завершить». Мастер без каркаса (T-3.12.42): колонка шага — вторая
+  // колонка сетки после перечня шагов, ограничена 680 px; окно сценария — 1280 px
+  const heading = await page
+    .getByRole('heading', { name: strings.steps.install })
+    .boundingBox()
   const next = await page
     .getByRole('button', { name: strings.next })
     .boundingBox()
@@ -103,9 +110,10 @@ test('мастер первого запуска: шаги, пропуск, за
   const finish = await page
     .getByRole('button', { name: strings.finish })
     .boundingBox()
-  expect(next && skip && finish).not.toBeNull()
-  expect(next!.x).toBeGreaterThan(500)
-  expect(next!.x).toBeLessThan(600)
+  expect(heading && next && skip && finish).not.toBeNull()
+  expect(Math.abs(next!.x - heading!.x)).toBeLessThan(2)
+  expect(next!.x).toBeGreaterThan(300)
+  expect(next!.x).toBeLessThan(400)
   expect(skip!.x).toBeGreaterThan(next!.x)
   expect(finish!.x).toBeGreaterThan(skip!.x)
   expect(finish!.x + finish!.width).toBeLessThan(1000)

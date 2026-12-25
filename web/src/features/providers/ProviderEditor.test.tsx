@@ -1,5 +1,6 @@
-// Тесты редактора провайдера: все поля 5.2.3 с подсказками и уровнем
-// «образ → песочница → сеанс», проверка обязательных полей и лимитов,
+// Тесты редактора провайдера: правило уровня один раз и свёрнутые уровни
+// применения, ошибки после ввода и попытки сохранить, полоса действий с
+// черновиком; все поля 5.2.3, проверка обязательных полей и лимитов,
 // таблица моделей (добавление, перестановка, удаление), сохранение нового
 // и существующего документа с baseHash, предупреждения проверки библиотеки
 // и карточка ошибки валидации.
@@ -8,13 +9,23 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { createAppRouter } from '@/app/router'
 import { ApiError, api } from '@/shared/api'
 import type { CertificateView, DocumentEnvelope } from '@/shared/api/contracts'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
+
+const RULE =
+  'Поля провайдера относятся к образу: изменения действуют после сохранения и пересборки образа, в котором провайдер указан.'
+
+// Доступные имена обязательных полей: пометка * скрыта от диктора, слово
+// «обязательно» добавлено в подпись для диктора
+const NAME_LABEL = /^Имя провайдера(?:обязательно)?$/
+const TITLE_LABEL = /^Название(?:обязательно)?$/
+const ENDPOINT_LABEL = /^Адрес(?:обязательно)?$/
 
 const CERT: CertificateView = {
   name: 'demo-ca',
@@ -76,16 +87,160 @@ function renderEditor(path: string) {
 }
 
 function mockLookups() {
+  vi.spyOn(api, 'listLibraries').mockResolvedValue([
+    {
+      id: 'lib-main',
+      name: 'Основная',
+      path: 'C:/Users/demo/library',
+      isCurrent: true,
+    },
+  ])
   vi.spyOn(api, 'listNetworkGroups').mockResolvedValue(GROUPS)
   vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
   vi.spyOn(api, 'listProviders').mockResolvedValue([])
 }
+
+function nameInput(): HTMLElement {
+  return screen.getByRole('textbox', { name: NAME_LABEL })
+}
+
+function titleInput(): HTMLElement {
+  return screen.getByRole('textbox', { name: TITLE_LABEL })
+}
+
+function endpointInput(): HTMLElement {
+  return screen.getByRole('textbox', { name: ENDPOINT_LABEL })
+}
+
+function actionBar(): HTMLElement {
+  return screen.getByRole('region', { name: 'Действия формы' })
+}
+
+function saveButton(): HTMLElement {
+  return within(actionBar()).getByRole('button', { name: 'Сохранить' })
+}
+
+beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
 describe('ProviderEditor — создание', () => {
+  it('печатает правило уровня один раз, без оговорки в подсказках; уровни применения свёрнуты и раскрываются', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    renderEditor('/environment/providers/new')
+    expect(
+      await screen.findByRole('heading', { name: 'Новый провайдер' }),
+    ).toBeInTheDocument()
+
+    const rule = screen.getByText(RULE)
+    expect(screen.getAllByText(RULE)).toHaveLength(1)
+    // Правило стоит над формой
+    const form = screen
+      .getByRole('button', { name: 'Добавить модель' })
+      .closest('form')
+    expect(form).not.toBeNull()
+    expect(
+      rule.compareDocumentPosition(form as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // Оговорки уровня в подсказках полей больше нет
+    expect(screen.queryByText(/Уровень: образ/)).not.toBeInTheDocument()
+
+    const levels = screen.getByTestId('provider-levels')
+    expect(levels.tagName).toBe('DETAILS')
+    expect(levels).not.toHaveAttribute('open')
+    const summary = screen.getByText(
+      'Уровни применения: образ → песочница → сеанс',
+    )
+    expect(levels).toContainElement(summary)
+    await user.click(summary)
+    expect(levels).toHaveAttribute('open')
+    expect(
+      screen.getByText('Где действует изменение описания провайдера.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Образ')).toBeInTheDocument()
+    expect(screen.getByText('Песочница')).toBeInTheDocument()
+    expect(screen.getByText('Сеанс')).toBeInTheDocument()
+  })
+
+  it('на только что открытой форме нет ошибок; «Сохранить» выключена без изменений и включается после ввода', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    renderEditor('/environment/providers/new')
+    await screen.findByRole('heading', { name: 'Новый провайдер' })
+
+    expect(
+      within(actionBar()).getByRole('button', {
+        name: 'Назад к провайдерам',
+      }),
+    ).toBeInTheDocument()
+    expect(saveButton()).toBeDisabled()
+    expect(screen.queryByText('Укажите имя провайдера')).toBeNull()
+    expect(screen.queryByText('Укажите название')).toBeNull()
+    expect(screen.queryByText('Укажите адрес API')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    await user.type(nameInput(), 'e2e-provider')
+    expect(saveButton()).toBeEnabled()
+  })
+
+  it('после попытки сохранить с пустыми обязательными полями показывает ошибки и не отправляет', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    const save = vi.spyOn(api, 'saveProvider').mockResolvedValue({
+      document: providerDocument(),
+      hash: 'h-new',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    renderEditor('/environment/providers/new')
+    await screen.findByRole('heading', { name: 'Новый провайдер' })
+
+    await user.type(nameInput(), 'e2e-provider')
+    expect(saveButton()).toBeEnabled()
+    await user.click(saveButton())
+
+    expect(save).not.toHaveBeenCalled()
+    expect(await screen.findByText('Укажите название')).toBeInTheDocument()
+    expect(screen.getByText('Укажите адрес API')).toBeInTheDocument()
+    expect(
+      within(actionBar()).getByRole('button', { name: 'Ошибки: 2' }),
+    ).toBeInTheDocument()
+    expect(saveButton()).toBeDisabled()
+  })
+
+  it('ошибка после ввода: пустой идентификатор модели — у поля и «Ошибка: 1» в полосе, клик ведёт к полю', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    renderEditor('/environment/providers/new')
+    await screen.findByRole('heading', { name: 'Новый провайдер' })
+
+    await user.type(nameInput(), 'e2e-provider')
+    await user.type(titleInput(), 'E2E')
+    await user.type(endpointInput(), 'https://api.e2e.test/v1')
+    await user.click(screen.getByRole('button', { name: 'Добавить модель' }))
+    const idInput = screen.getByLabelText('Идентификатор модели, строка 1')
+    // Касание поля без ввода — ошибка появляется после ухода из поля
+    expect(screen.queryByText('Укажите идентификатор модели')).toBeNull()
+    await user.click(idInput)
+    await user.tab()
+
+    expect(
+      await screen.findByText('Укажите идентификатор модели'),
+    ).toBeInTheDocument()
+    const errorButton = within(actionBar()).getByRole('button', {
+      name: 'Ошибка: 1',
+    })
+    expect(saveButton()).toBeDisabled()
+    await user.click(errorButton)
+    expect(idInput).toHaveFocus()
+  })
+
   it('собирает все поля в документ 5.2.3 и сохраняет нового провайдера', async () => {
     const user = userEvent.setup()
     mockLookups()
@@ -103,25 +258,18 @@ describe('ProviderEditor — создание', () => {
     expect(
       await screen.findByRole('heading', { name: 'Новый провайдер' }),
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(/Уровни применения: образ → песочница → сеанс/),
-    ).toBeInTheDocument()
-    // Подсказка уровня образа у полей, попадающих в кит
-    expect(screen.getAllByText(/Уровень: образ/).length).toBeGreaterThan(3)
-
-    const saveButton = () => screen.getByRole('button', { name: 'Сохранить' })
     expect(saveButton()).toBeDisabled()
 
-    await user.type(screen.getByLabelText('Имя провайдера'), 'Bad_Name')
+    await user.type(nameInput(), 'Bad_Name')
     expect(
       screen.getByText(/Имя не подходит: нужно 2–41 символ/),
     ).toBeInTheDocument()
     expect(saveButton()).toBeDisabled()
-    await user.clear(screen.getByLabelText('Имя провайдера'))
-    await user.type(screen.getByLabelText('Имя провайдера'), 'e2e-provider')
+    await user.clear(nameInput())
+    await user.type(nameInput(), 'e2e-provider')
 
-    await user.type(screen.getByLabelText('Название'), 'E2E Provider')
-    await user.type(screen.getByLabelText('Адрес'), 'https://api.e2e.test/v1')
+    await user.type(titleInput(), 'E2E Provider')
+    await user.type(endpointInput(), 'https://api.e2e.test/v1')
     await user.click(
       screen.getByRole('switch', { name: 'Служба на этой машине' }),
     )
@@ -203,9 +351,9 @@ describe('ProviderEditor — создание', () => {
     renderEditor('/environment/providers/new')
     await screen.findByRole('heading', { name: 'Новый провайдер' })
 
-    await user.type(screen.getByLabelText('Имя провайдера'), 'models-test')
-    await user.type(screen.getByLabelText('Название'), 'Models')
-    await user.type(screen.getByLabelText('Адрес'), 'http://localhost:8000/v1')
+    await user.type(nameInput(), 'models-test')
+    await user.type(titleInput(), 'Models')
+    await user.type(endpointInput(), 'http://localhost:8000/v1')
 
     await user.click(screen.getByRole('button', { name: 'Добавить модель' }))
     await user.click(screen.getByRole('button', { name: 'Добавить модель' }))
@@ -229,7 +377,7 @@ describe('ProviderEditor — создание', () => {
     expect(
       screen.getByText(/Выход — целое число больше нуля/),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    expect(saveButton()).toBeDisabled()
 
     await user.type(
       screen.getByLabelText('Идентификатор модели, строка 2'),
@@ -253,7 +401,7 @@ describe('ProviderEditor — создание', () => {
 })
 
 describe('ProviderEditor — правка', () => {
-  it('загружает документ, сохраняет с baseHash и показывает предупреждения', async () => {
+  it('загружает документ, сохраняет с baseHash и показывает «Сохранено» в полосе и предупреждения', async () => {
     const user = userEvent.setup()
     mockLookups()
     const envelope: DocumentEnvelope = {
@@ -282,9 +430,10 @@ describe('ProviderEditor — правка', () => {
       }),
     ).toBeInTheDocument()
     expect(screen.getByText('providers/corp.yaml')).toBeInTheDocument()
-    expect(screen.getByLabelText('Имя провайдера')).toHaveValue('corp')
-    expect(screen.getByLabelText('Имя провайдера')).toBeDisabled()
-    expect(screen.getByLabelText('Название')).toHaveValue('Corp Cloud')
+    expect(nameInput()).toHaveValue('corp')
+    expect(nameInput()).toBeDisabled()
+    expect(titleInput()).toHaveValue('Corp Cloud')
+    expect(endpointInput()).toHaveValue('https://ai.corp.example/v1')
     expect(screen.getByLabelText('Домен ключа')).toHaveValue('ai.corp.example')
     expect(screen.getByLabelText('Имя переменной')).toHaveValue('CORP_API_KEY')
     expect(screen.getByLabelText('Служба хоста, строка 1')).toHaveValue(
@@ -308,11 +457,12 @@ describe('ProviderEditor — правка', () => {
     )
     expect(screen.getByLabelText('Название для агента')).toHaveValue('Corp')
     expect(screen.getByLabelText('Пакет SDK (npm)')).toHaveValue('@corp/sdk')
+    expect(saveButton()).toBeDisabled()
 
-    const title = screen.getByLabelText('Название')
-    await user.clear(title)
-    await user.type(title, 'Corp Cloud 2')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.clear(titleInput())
+    await user.type(titleInput(), 'Corp Cloud 2')
+    expect(saveButton()).toBeEnabled()
+    await user.click(saveButton())
 
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     const [name, document, baseHash] = save.mock.calls[0] ?? []
@@ -320,6 +470,8 @@ describe('ProviderEditor — правка', () => {
     expect(baseHash).toBe('h1')
     expect((document as { title: string }).title).toBe('Corp Cloud 2')
     expect(await screen.findByText('Провайдер сохранён')).toBeInTheDocument()
+    expect(within(actionBar()).getByText('Сохранено')).toBeInTheDocument()
+    expect(saveButton()).toBeDisabled()
     expect(
       await screen.findByText(/Модель по умолчанию «ghost» отсутствует/),
     ).toBeInTheDocument()
@@ -353,7 +505,9 @@ describe('ProviderEditor — правка', () => {
     renderEditor('/environment/providers/corp')
     await screen.findByRole('heading', { name: 'Провайдер: Corp Cloud' })
 
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await user.clear(titleInput())
+    await user.type(titleInput(), 'Corp Cloud 2')
+    await user.click(saveButton())
 
     expect(
       await screen.findByText('Не удалось сохранить провайдера'),
@@ -366,6 +520,9 @@ describe('ProviderEditor — правка', () => {
       .closest('section')
     expect(card).not.toBeNull()
     expect(within(card as HTMLElement).getByText(/title/)).toBeInTheDocument()
+    expect(
+      within(actionBar()).getByRole('button', { name: 'Ошибка: 1' }),
+    ).toBeInTheDocument()
   })
 
   it('неизвестный провайдер — пустое состояние с возвратом к списку', async () => {
@@ -525,5 +682,25 @@ describe('ProviderEditor — правка', () => {
       'corp-model',
     )
     expect(screen.queryByLabelText('Идентификатор модели, строка 3')).toBeNull()
+  })
+
+  it('черновик: введённое название остаётся при возврате к созданию', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    const { router } = renderEditor('/environment/providers/new')
+    await screen.findByRole('heading', { name: 'Новый провайдер' })
+
+    await user.type(titleInput(), 'Черновик')
+    await user.click(
+      screen.getByRole('button', { name: 'Назад к провайдерам' }),
+    )
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/environment/providers'),
+    )
+    await user.click(
+      await screen.findByRole('link', { name: 'Создать провайдера' }),
+    )
+    await screen.findByRole('heading', { name: 'Новый провайдер' })
+    expect(titleInput()).toHaveValue('Черновик')
   })
 })

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openNavGroup } from '../nav-groups'
 
 // Мышиный проход ключевых сценариев F-01…F-05 (docs/02, 2.4) на настоящем
 // ядре в демо-режиме (NFR-MAINT-04). Шаги, которые в демо-режиме принципиально
@@ -6,7 +7,7 @@ import { expect, test } from '@playwright/test'
 // Существующие спецификации, покрывающие отдельные шаги, указаны в комментариях.
 
 import { ensureProvider, seedDotnetProfile } from './flows'
-import { t, skipWithoutCore } from './helpers'
+import { labelRe, skipWithoutCore, t } from './helpers'
 
 skipWithoutCore(test)
 
@@ -72,8 +73,10 @@ test('F-02: разрешить домен — журнал отсечённых,
     page.getByRole('heading', { name: t('navNetwork'), level: 1 }),
   ).toBeVisible()
 
-  // Шаг 2: «Сеть → Журнал отсечённых» — строка с хостом, числом обращений,
-  // временем и песочницей
+  // Шаг 2: «Сеть → вкладка «Журнал» → Журнал отсечённых» — строка с хостом,
+  // числом обращений, временем и песочницей (T-3.12.29: журнал на вкладке)
+  await page.getByRole('tab', { name: t('tabLog') }).click()
+  await expect(page).toHaveURL(/\/network\?tab=log$/)
   const logSection = page.locator(
     'section[aria-labelledby="blocked-log-heading"]',
   )
@@ -138,11 +141,12 @@ test('F-03: новый образ — мастер, предпроверка, с
     page.getByRole('heading', { name: t('wizardTitle') }),
   ).toBeVisible()
 
-  await page.getByLabel(t('fileName'), { exact: true }).fill(imageId)
-  await page.getByLabel(t('titleLabel'), { exact: true }).fill('F-03 образ')
-  await page
-    .getByLabel(t('agentLabel'), { exact: true })
-    .selectOption('opencode')
+  await page.getByLabel(t('fileName')).fill(imageId)
+  await page.getByLabel(t('titleLabel')).fill('F-03 образ')
+  // Подпись с начала строки: «Выпуск агента» и «Порт сервера агента» не подходят
+  await page.getByLabel(labelRe(t('agentLabel'))).selectOption('opencode')
+  // Инструменты, сеть, провайдер и сервер — в «Дополнительно»
+  await page.getByText(t('extraTitle')).click()
   await page.getByRole('button', { name: t('toolAdd'), exact: true }).click()
   const toolMenu = page.getByRole('group', { name: t('toolAddMenu') })
   await expect(toolMenu).toBeVisible()
@@ -156,14 +160,13 @@ test('F-03: новый образ — мастер, предпроверка, с
   await page
     .getByLabel(t('providerDefaultLabel'), { exact: true })
     .fill('flow3-provider')
-  await expect(
-    page.getByLabel(t('serverPortLabel'), { exact: true }),
-  ).toHaveValue('4096')
+  await expect(page.getByLabel(t('serverPortLabel'))).toHaveValue('4096')
   await page.getByRole('button', { name: t('create'), exact: true }).click()
 
   await expect(
     page.getByText(`images/${imageId}.yaml`, { exact: true }),
   ).toBeVisible()
+  await page.getByRole('tab', { name: t('sourceTab') }).click()
   const source = page.locator('div[role="document"]')
   await expect(source).toContainText('F-03 образ')
   await expect(source).toContainText('dotnet')
@@ -171,8 +174,8 @@ test('F-03: новый образ — мастер, предпроверка, с
   await expect(source).toContainText('opencode')
   await expect(source).toContainText('flow3-provider')
 
-  // Шаг 2: вкладка «Проверки» → проверка → рендер → «Проверить перед сборкой»:
-  // перечень ассетов, сценарий проверок и итог загрузки
+  // Шаг 2: вкладка «Проверки» → проверка → рендер → «Собрать» в полосе
+  // действий: перечень ассетов, сценарий проверок и итог загрузки
   await page.getByRole('tab', { name: t('checksTab') }).click()
   await page.getByRole('button', { name: t('validate'), exact: true }).click()
   await expect(page.getByText(t('validateOk'))).toBeVisible({
@@ -182,7 +185,8 @@ test('F-03: новый образ — мастер, предпроверка, с
   await expect(page.getByText(t('renderFiles'))).toBeVisible({
     timeout: 60_000,
   })
-  await page.getByRole('button', { name: t('preflight'), exact: true }).click()
+  const actionBar = page.getByTestId('form-action-bar')
+  await actionBar.getByRole('button', { name: t('build'), exact: true }).click()
   const dialog = page.getByRole('dialog', { name: t('preflightTitle') })
   await expect(dialog).toBeVisible()
   const assetsTable = dialog.getByRole('table', { name: t('assetsTitle') })
@@ -234,9 +238,9 @@ test('F-03: новый образ — мастер, предпроверка, с
   await expect(
     page.getByRole('heading', { name: t('profileNewTitle'), level: 1 }),
   ).toBeVisible()
-  await expect(
-    page.getByLabel(t('profileImageLabel'), { exact: true }),
-  ).toHaveValue(imageId)
+  await expect(page.getByLabel(labelRe(t('profileImageLabel')))).toHaveValue(
+    imageId,
+  )
 })
 
 test('F-04: ключ модели — провайдер передаёт имя переменной в форму ключа, в демо ввод скрыт', async ({
@@ -251,6 +255,8 @@ test('F-04: ключ модели — провайдер передаёт имя
     'FLOW4_API_KEY',
   )
   await page.goto('/')
+  // Группа «Окружение» по умолчанию свёрнута — открываем её
+  await openNavGroup(page, t('navEnvironment'))
   await page.getByRole('link', { name: t('navProviders') }).click()
   await expect(
     page.getByRole('heading', { name: t('providersTitle'), level: 1 }),

@@ -153,7 +153,7 @@ describe('VolumesSection', () => {
     expect(screen.getByText(/песочница удалена/)).toBeInTheDocument()
   })
 
-  it('открывает карточку тома со сведениями и правами', async () => {
+  it('открывает карточку тома: «Смонтирован» и «Используется» — «да»', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'listVolumes').mockResolvedValue([V1])
     renderPage()
@@ -166,14 +166,37 @@ describe('VolumesSection', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Карточка тома' })
     expect(within(dialog).getByText('2g')).toBeInTheDocument()
     expect(within(dialog).getByText('0755')).toBeInTheDocument()
-    expect(within(dialog).getByText('да')).toBeInTheDocument()
-    expect(within(dialog).getByText('используется')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Смонтирован').nextElementSibling,
+    ).toHaveTextContent('да')
+    expect(
+      within(dialog).getByText('Используется').nextElementSibling,
+    ).toHaveTextContent('да')
+    expect(within(dialog).queryByText('смонтирован')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('используется')).not.toBeInTheDocument()
 
     const closeButtons = within(dialog).getAllByRole('button', {
       name: 'Закрыть',
     })
     await user.click(closeButtons[closeButtons.length - 1] as HTMLElement)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('в карточке несмонтированного тома «Смонтирован» и «Используется» — «нет»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V2])
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'v-free' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Карточка тома' })
+    expect(
+      within(dialog).getByText('Смонтирован').nextElementSibling,
+    ).toHaveTextContent('нет')
+    expect(
+      within(dialog).getByText('Используется').nextElementSibling,
+    ).toHaveTextContent('нет')
+    expect(within(dialog).queryByText('смонтирован')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('используется')).not.toBeInTheDocument()
   })
 
   it('удаляет том после ввода имени и показывает итог', async () => {

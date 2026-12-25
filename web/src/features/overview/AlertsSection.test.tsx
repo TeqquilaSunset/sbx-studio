@@ -19,6 +19,7 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { ApiError, api } from '@/shared/api'
 import type { Alert, AlertsView } from '@/shared/api/domains/alerts'
+import { resetMockSettings } from '@/shared/api/mock/mock-api'
 import { AlertsSection } from './AlertsSection'
 
 function alert(overrides: Partial<Alert> = {}): Alert {
@@ -88,6 +89,7 @@ function renderSection() {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  resetMockSettings()
 })
 
 describe('AlertsSection (FR-DASH-04, SC-01)', () => {
@@ -236,6 +238,109 @@ describe('AlertsSection (FR-DASH-04, SC-01)', () => {
     expect(
       within(sandboxRow).getByRole('link', { name: 'Открыть песочницы' }),
     ).toHaveAttribute('href', '/sandboxes')
+  })
+
+  it('упрощённый режим: только оповещения с видимым действием, скрытые — со счётчиком и переходом в полный интерфейс', async () => {
+    const user = userEvent.setup()
+    await api.patchSettings({ simpleInterface: true })
+    const patch = vi.spyOn(api, 'patchSettings')
+    vi.spyOn(api, 'alerts').mockResolvedValue(
+      view({
+        items: [
+          alert(),
+          alert({
+            kind: 'provider_key_missing',
+            message: {
+              code: 'alert.provider_key_missing',
+              params: { provider: 'demo-cloud', env: 'DEMO_CLOUD_API_KEY' },
+            },
+            action: {
+              code: 'alert.action.add_key',
+              params: { env: 'DEMO_CLOUD_API_KEY' },
+            },
+          }),
+          alert({
+            kind: 'certificate_expired',
+            severity: 'fail',
+            message: {
+              code: 'alert.certificate_expired',
+              params: { file: 'old.pem' },
+            },
+            action: {
+              code: 'alert.action.open_certificates',
+              params: {},
+            },
+          }),
+          alert({
+            kind: 'build_sandbox_left',
+            message: {
+              code: 'alert.build_sandbox_left',
+              params: { names: 'sbx-kit-a, sbx-kit-b', count: 2 },
+            },
+            action: {
+              code: 'alert.action.open_sandboxes',
+              params: {},
+            },
+          }),
+        ],
+      }),
+    )
+    renderSection()
+
+    const block = await screen.findByTestId('overview-alerts')
+    const hidden = await within(block).findByTestId('alerts-hidden-in-simple')
+    expect(hidden).toHaveTextContent('Ещё в скрытых разделах: 3 оповещения')
+    expect(
+      within(block).getByRole('heading', {
+        name: 'Требует внимания (1)',
+      }),
+    ).toBeInTheDocument()
+    const rows = within(block).getAllByTestId('overview-alert')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveAttribute('data-kind', 'build_sandbox_left')
+    expect(rows[0]).toHaveTextContent(
+      'Сборочные песочницы остались: sbx-kit-a, sbx-kit-b — удалите их',
+    )
+    expect(within(block).queryByText(/Профиль «p1»/)).not.toBeInTheDocument()
+    await user.click(
+      within(hidden).getByRole('button', {
+        name: 'Перейти в полный интерфейс',
+      }),
+    )
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith({ simpleInterface: false }),
+    )
+  })
+
+  it('упрощённый режим: если видимых оповещений нет, карточка показывает счётчик скрытых', async () => {
+    await api.patchSettings({ simpleInterface: true })
+    vi.spyOn(api, 'alerts').mockResolvedValue(
+      view({
+        items: [
+          alert({
+            kind: 'provider_key_missing',
+            message: {
+              code: 'alert.provider_key_missing',
+              params: { provider: 'demo-cloud', env: 'DEMO_CLOUD_API_KEY' },
+            },
+            action: {
+              code: 'alert.action.add_key',
+              params: { env: 'DEMO_CLOUD_API_KEY' },
+            },
+          }),
+        ],
+      }),
+    )
+    renderSection()
+
+    const block = await screen.findByTestId('overview-alerts')
+    expect(
+      await within(block).findByTestId('alerts-hidden-in-simple'),
+    ).toHaveTextContent('Ещё в скрытых разделах: 1 оповещение')
+    expect(
+      within(block).getByRole('heading', { name: 'Требует внимания' }),
+    ).toBeInTheDocument()
+    expect(within(block).queryAllByTestId('overview-alert')).toHaveLength(0)
   })
 
   it('непроверенные виды перечисляются без повторов и без счёта', async () => {

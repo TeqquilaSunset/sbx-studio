@@ -34,6 +34,7 @@ import { SidebarNav } from './SidebarNav'
 import { TopBar } from './TopBar'
 import { OperationsPanel } from './OperationsPanel'
 import { CommandPalette } from './CommandPalette'
+import { DirtyLeftNotice } from './use-dirty-left-notice'
 import { useShellUi } from './shell-ui-state'
 import { useAppearanceActions } from '@/features/settings/use-appearance'
 import { useCancelOperation } from '@/features/operations/use-operations'
@@ -55,6 +56,10 @@ export function AppShell() {
   const authorized = session.data?.authorized ?? null
   const onboarding = useOnboarding(authorized === true)
   const firstLaunchHandledRef = useRef(false)
+  // Мастер первого запуска и вход в Docker — отдельные экраны без каркаса
+  // (T-3.12.42): без бокового меню, верхней строки и полосы ограниченного режима
+  const frameless =
+    location.pathname === '/onboarding' || location.pathname === '/login'
   // Упрощённый режим (FR-APP-08): скрытый раздел по прямому адресу открывает
   // пояснение вместо экрана. Пока настройки читаются, режим неизвестен —
   // экран по скрытому адресу не монтируем, чтобы он не мелькнул
@@ -174,7 +179,7 @@ export function AppShell() {
           groupKey: 'shell:commands.groupActions',
           label: t('commands.allowHost'),
           run: () => {
-            void navigate({ to: '/network' })
+            void navigate({ to: '/network', search: { tab: 'access' } })
           },
         },
         {
@@ -259,6 +264,34 @@ export function AppShell() {
     }
   }, [t, i18n, navigate, simple])
 
+  const content = session.isPending ? (
+    <LoadingState label={t('states.loading')} />
+  ) : session.isError ? (
+    <ErrorState error={session.error} retry={() => void session.refetch()} />
+  ) : authorized === false ? (
+    <NotAuthorizedState
+      code="auth.required"
+      retry={() => void session.refetch()}
+    />
+  ) : sectionHidden ? (
+    <SimpleModeNotice />
+  ) : sectionPending ? (
+    <LoadingState label={t('states.loading')} />
+  ) : (
+    <Outlet />
+  )
+
+  if (frameless) {
+    return (
+      <div className="sbx-shell" data-frameless="true">
+        <main id="sbx-main" tabIndex={-1} className="sbx-content">
+          <ConnectionLostBanner />
+          {content}
+        </main>
+      </div>
+    )
+  }
+
   return (
     <div className="sbx-shell">
       <a className="sbx-skip-link" href="#sbx-main">
@@ -284,29 +317,12 @@ export function AppShell() {
         ) : null}
         <ConnectionLostBanner />
         <main id="sbx-main" tabIndex={-1} className="sbx-content">
-          {session.isPending ? (
-            <LoadingState label={t('states.loading')} />
-          ) : session.isError ? (
-            <ErrorState
-              error={session.error}
-              retry={() => void session.refetch()}
-            />
-          ) : authorized === false ? (
-            <NotAuthorizedState
-              code="auth.required"
-              retry={() => void session.refetch()}
-            />
-          ) : sectionHidden ? (
-            <SimpleModeNotice />
-          ) : sectionPending ? (
-            <LoadingState label={t('states.loading')} />
-          ) : (
-            <Outlet />
-          )}
+          {content}
         </main>
       </div>
       <OperationsPanel />
       <CommandPalette />
+      <DirtyLeftNotice />
     </div>
   )
 }

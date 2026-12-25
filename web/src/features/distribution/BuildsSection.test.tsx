@@ -13,7 +13,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
@@ -138,6 +138,17 @@ function mockBrowse() {
   })
 }
 
+beforeEach(() => {
+  vi.spyOn(api, 'listImages').mockResolvedValue([
+    {
+      id: 'dotnet10',
+      title: '.NET 10',
+      hash: 'hash-dotnet10',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    },
+  ])
+})
+
 afterEach(async () => {
   vi.restoreAllMocks()
   await i18n.changeLanguage('ru')
@@ -189,6 +200,25 @@ describe('История сборок (SC-30, T-3.5.5)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Обновить' }))
     await waitFor(() => expect(listBuilds).toHaveBeenCalledTimes(2))
+  })
+
+  it('образ удалён из библиотеки — имя простым текстом без ссылки', async () => {
+    vi.spyOn(api, 'listOperations').mockResolvedValue([])
+    vi.spyOn(api, 'listBuilds').mockResolvedValue([RECORD_DONE])
+    vi.mocked(api.listImages).mockResolvedValue([])
+    renderSection()
+
+    const row = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        '[data-build-ref="build-dotnet10"]',
+      )
+      if (!found) throw new Error('no record row')
+      return found
+    })
+    expect(within(row).getByText('dotnet10')).toBeInTheDocument()
+    expect(
+      within(row).queryByRole('link', { name: 'dotnet10' }),
+    ).not.toBeInTheDocument()
   })
 
   it('пусто — подсказка, что здесь появится', async () => {

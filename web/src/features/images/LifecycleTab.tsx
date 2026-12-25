@@ -1,16 +1,18 @@
-// Вкладка «Шаблон и тар» (T-3.11.10, FR-IMG-09, FR-DST-01…05): жизненный
-// цикл сохранённого образа в одном месте — состояние шаблона в хранилище sbx
-// (с тем же удалением и защитой «используется», что у «Шаблонов sbx») и тар
-// в папке раздачи (размер, дата, сумма, паспорт) с действиями экспорта,
-// копирования в папку и публикации на GitHub. Диалоги — общие с «Раздачей»
-// (ExportDialog, CopyTarDialog, PublishDialog); публикация в хранилище
-// остаётся в шапке редактора (PublishToStoreDialog). В демо-режиме меняющие
-// действия скрыты с пояснением — как у соседних разделов.
+// Вкладка «Шаблон и тар» (T-3.11.10, T-3.12.14, FR-IMG-09, FR-DST-01…05,
+// FR-DST-09): жизненный цикл сохранённого образа в одном месте — состояние
+// шаблона в хранилище sbx (с тем же удалением и защитой «используется», что у
+// «Шаблонов sbx») и тар в папке раздачи (размер, дата, сумма, паспорт) с
+// действиями экспорта, копирования в папку, публикации на GitHub и удаления.
+// Диалоги — общие с «Раздачей» (ExportDialog, CopyTarDialog, PublishDialog);
+// публикация в хранилище остаётся в шапке редактора (PublishToStoreDialog). В
+// демо-режиме меняющие действия скрыты с пояснением — как у соседних разделов.
 
 import { useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import { api } from '@/shared/api'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { CopyTarDialog } from '@/features/distribution/CopyTarDialog'
@@ -22,11 +24,13 @@ import {
 } from '@/features/distribution/PublishDialog'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
+import { messageText } from '@/features/shell/message-text'
 import { ErrorState, LoadingState } from '@/features/shell/states'
 import { formatDate, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { CopyableRow } from '@/shared/ui/copyable-row'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
+import { Notification } from '@/shared/ui/notification'
 import { StatusBadge } from '@/shared/ui/status-badge'
 
 import {
@@ -34,6 +38,7 @@ import {
   unknownOperationError,
 } from '@/features/distribution/error-body'
 import {
+  distributionKeys,
   useDistributionOperation,
   useRemoveTemplate,
   useTemplates,
@@ -88,6 +93,7 @@ function InfoRow({
 
 export function LifecycleTab({ imageId }: { imageId: string }) {
   const { t, i18n } = useTranslation(['images', 'distribution'])
+  const queryClient = useQueryClient()
   const templateTitleId = useId()
   const tarTitleId = useId()
   const status = useSystemStatus()
@@ -103,6 +109,11 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
   const [copyOpen, setCopyOpen] = useState(false)
   const [publishTarget, setPublishTarget] = useState<PublishTarget | null>(null)
   const [active, setActive] = useState<ActiveOperation | null>(null)
+  const [tarRemoveOpen, setTarRemoveOpen] = useState(false)
+  const [tarRemoving, setTarRemoving] = useState(false)
+  const [tarRemoveFailures, setTarRemoveFailures] = useState<
+    { name: string; reason: string }[] | null
+  >(null)
   const publishSeq = useRef(0)
 
   const tracked = useDistributionOperation(active?.operation.id ?? null)
@@ -150,6 +161,38 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
     })
   }
 
+  const confirmTarRemove = async () => {
+    if (tar === null || tarRemoving) return
+    const name = tar.name
+    setTarRemoveOpen(false)
+    setTarRemoveFailures(null)
+    setTarRemoving(true)
+    try {
+      const results = await api.removeTars([name])
+      const failures = results
+        .filter((result) => !result.removed)
+        .map((result) => ({
+          name: result.name,
+          reason: messageText(
+            i18n,
+            result.error ?? distributionErrorBody(null),
+          ),
+        }))
+      setTarRemoveFailures(failures.length > 0 ? failures : null)
+    } catch (cause) {
+      setTarRemoveFailures([
+        {
+          name,
+          reason: messageText(i18n, distributionErrorBody(cause)),
+        },
+      ])
+    } finally {
+      setTarRemoving(false)
+      await queryClient.invalidateQueries({ queryKey: distributionKeys.tars })
+      await queryClient.invalidateQueries({ queryKey: ['library'] })
+    }
+  }
+
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       {demo ? (
@@ -165,7 +208,6 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
         <h3 id={templateTitleId} className="m-0 text-md font-medium">
           {t('lifecycle.templateTitle')}
         </h3>
-        <p className="sbx-muted m-0 text-sm">{t('lifecycle.templateHint')}</p>
         {templates.isPending ? (
           <LoadingState
             label={t('templates.loading', { ns: 'distribution' })}
@@ -276,7 +318,6 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
         <h3 id={tarTitleId} className="m-0 text-md font-medium">
           {t('lifecycle.tarTitle')}
         </h3>
-        <p className="sbx-muted m-0 text-sm">{t('lifecycle.tarHint')}</p>
         {tars.isPending ? (
           <LoadingState label={t('lifecycle.tarLoading')} />
         ) : tars.isError ? (
@@ -345,9 +386,41 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
                 >
                   {t('lifecycle.publishTar')}
                 </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={tarRemoving}
+                  onClick={() => {
+                    setTarRemoveFailures(null)
+                    setTarRemoveOpen(true)
+                  }}
+                >
+                  {t('lifecycle.tarRemove')}
+                </Button>
               </>
             ) : null}
           </div>
+        ) : null}
+
+        {tarRemoveFailures ? (
+          <Notification
+            tone="warning"
+            title={t('orphanTars.removeFailedTitle', { ns: 'distribution' })}
+            description={
+              <span className="flex flex-col gap-0.5">
+                {tarRemoveFailures.map((failure) => (
+                  <span key={failure.name}>
+                    {t('orphanTars.removeFailedItem', {
+                      ns: 'distribution',
+                      name: failure.name,
+                      reason: failure.reason,
+                    })}
+                  </span>
+                ))}
+              </span>
+            }
+            onDismiss={() => setTarRemoveFailures(null)}
+          />
         ) : null}
 
         {active && current ? (
@@ -422,6 +495,17 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
         description={t('templates.deleteDescription', { ns: 'distribution' })}
         destructive
         confirmLabel={t('templates.delete', { ns: 'distribution' })}
+      />
+
+      <ConfirmDialog
+        open={tarRemoveOpen && tar !== null}
+        onClose={() => setTarRemoveOpen(false)}
+        onConfirm={() => void confirmTarRemove()}
+        destructive
+        title={t('lifecycle.tarRemoveTitle', { name: tar?.name ?? '' })}
+        description={t('orphanTars.removeDescription', { ns: 'distribution' })}
+        consequences={tar !== null ? [tar.name] : []}
+        confirmLabel={t('orphanTars.removeConfirm', { ns: 'distribution' })}
       />
 
       {exportOpen ? (

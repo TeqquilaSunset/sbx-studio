@@ -66,6 +66,7 @@ export function t(key: string): string {
       images: 'Образы',
       createImage: 'Создать образ',
       wizardTitle: 'Мастер создания образа',
+      extraTitle: 'Дополнительно — необязательно',
       versionLabel: 'Версия',
       agentReleaseLabel: 'Выпуск агента',
       toolsTab: /Инструменты/,
@@ -76,6 +77,8 @@ export function t(key: string): string {
       imageOpen: 'Открыть',
       open: 'Открыть',
       titleLabel: 'Название',
+      generalTab: 'Основное',
+      sourceTab: 'Исходник',
       checksTab: /Проверки/,
       validate: 'Проверить',
       validateOk: 'Проверка прошла',
@@ -93,7 +96,7 @@ export function t(key: string): string {
       titleField: 'Название',
       hostLine: 'Хост, строка 1',
       hostSchemeError: /Схема в записи не нужна/,
-      backToList: 'К списку',
+      backToList: 'Назад к образам',
       delete: 'Удалить',
       deleteDialogTitle: 'Удаление группы e2e-del-real',
       deleteConfirmLabel: 'Введите имя группы e2e-del-real для подтверждения',
@@ -115,8 +118,12 @@ export function t(key: string): string {
       navRuns: 'Запуски',
       navRunsLink: 'Запуски',
       navNetwork: 'Сеть',
+      tabGroups: 'Группы',
+      tabAccess: 'Доступ',
+      tabLog: 'Журнал',
       navImages: 'Образы',
       navSandboxes: 'Песочницы',
+      navEnvironment: 'Окружение',
       navProviders: 'Провайдеры',
       navKeys: 'Ключи',
       paletteOpen: 'Открыть палитру команд',
@@ -149,7 +156,6 @@ export function t(key: string): string {
       groupsLabel: 'Сетевые группы',
       providerDefaultLabel: 'Провайдер по умолчанию',
       serverPortLabel: 'Порт сервера агента',
-      preflight: 'Проверить перед сборкой',
       preflightTitle: 'Проверка перед сборкой',
       assetsTitle: 'Ассеты',
       checksScriptLabel: 'Сценарий проверок',
@@ -214,6 +220,7 @@ export function t(key: string): string {
       images: 'Images',
       createImage: 'Create image',
       wizardTitle: 'Image creation wizard',
+      extraTitle: 'Extra — optional',
       versionLabel: 'Version',
       agentReleaseLabel: 'Agent release',
       toolsTab: /Tools/,
@@ -224,6 +231,8 @@ export function t(key: string): string {
       imageOpen: 'Open',
       open: 'Open',
       titleLabel: 'Title',
+      generalTab: 'General',
+      sourceTab: 'Source',
       checksTab: /Checks/,
       validate: 'Validate',
       validateOk: 'Validation passed',
@@ -241,7 +250,7 @@ export function t(key: string): string {
       titleField: 'Title',
       hostLine: 'Host, line 1',
       hostSchemeError: /No scheme needed/,
-      backToList: 'Back to list',
+      backToList: 'Back to images',
       delete: 'Delete',
       deleteDialogTitle: 'Delete group e2e-del-real',
       deleteConfirmLabel: 'Type the group name e2e-del-real to confirm',
@@ -258,13 +267,17 @@ export function t(key: string): string {
       assetFailText:
         /Asset .+ was not downloaded for image .+ — the demo download-failure scenario/,
       validateOpTitle: 'Validate image demo-shell',
-      navRuns: 'Launches',
+      navRuns: 'Runs',
       navRunsLink: 'Runs',
       navNetwork: 'Network',
+      tabGroups: 'Groups',
+      tabAccess: 'Access',
+      tabLog: 'Log',
       navImages: 'Images',
       navSandboxes: 'Sandboxes',
+      navEnvironment: 'Environment',
       navProviders: 'Providers',
-      navKeys: 'Secrets',
+      navKeys: 'Keys',
       paletteOpen: 'Open command palette',
       palettePlaceholder: 'Command or section…',
       cmdLaunchProfile: 'Launch profile',
@@ -295,7 +308,6 @@ export function t(key: string): string {
       groupsLabel: 'Network groups',
       providerDefaultLabel: 'Default provider',
       serverPortLabel: 'Agent server port',
-      preflight: 'Check before build',
       preflightTitle: 'Pre-build check',
       assetsTitle: 'Assets',
       checksScriptLabel: 'Checks script',
@@ -308,7 +320,7 @@ export function t(key: string): string {
       backToImage: 'Back to image',
       providersTitle: 'Providers',
       providerAddKey: 'Add secret',
-      keysTitle: 'Secrets',
+      keysTitle: 'Keys',
       createProfile: 'Create launch profile',
       profileNewTitle: 'New launch profile',
       profileImageLabel: 'Image',
@@ -327,7 +339,16 @@ export function t(key: string): string {
   return value
 }
 
+/** Точная подпись поля с учётом пометки обязательного (T-3.12.21): после
+ *  названия идут знак «*» и слово «обязательно» / "required". Одно начало
+ *  строки не годится: «Image» находится и в «Image version». */
+export function labelRe(text: string): RegExp {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^${escaped}[\\s*]*(обязательно|required)?$`)
+}
+
 /** Названия демо-образов — данные библиотеки, от языка не зависят */
+
 export const demo = {
   shell: 'demo-shell',
   shellTitle: 'Демо: только оболочка',

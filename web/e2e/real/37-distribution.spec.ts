@@ -11,7 +11,7 @@ skipWithoutCore(test)
 
 const TEXT = {
   ru: {
-    distribution: 'Импорт таров и шаблоны',
+    distribution: 'Шаблоны и тары',
     importSection: 'Импорт тара',
     templates: 'Шаблоны sbx',
     importDemo: /Демо-режим: импорт таров недоступен/,
@@ -21,7 +21,7 @@ const TEXT = {
     templateBigclean: '127.0.0.1:8083/bigclean:2',
   },
   en: {
-    distribution: 'Import tarballs and templates',
+    distribution: 'Templates and tars',
     importSection: 'Tarball import',
     templates: 'sbx templates',
     importDemo: /Demo mode: importing tarballs is unavailable/,
@@ -70,15 +70,15 @@ test('раздача: импорт таров и шаблоны, записи д
 const LIST_TEXT = {
   ru: {
     images: 'Образы',
-    columns: ['Шаблон', 'Тар', 'Последние проверки', 'Валидность', 'Песочницы'],
+    columns: ['Шаблон sbx', 'Тар', 'В хранилищах', 'Состояние'],
   },
   en: {
     images: 'Images',
-    columns: ['Template', 'Tarball', 'Last checks', 'Validity', 'Sandboxes'],
+    columns: ['sbx template', 'Tarball', 'In stores', 'State'],
   },
 } as const
 
-test('образы: список показывает колонки шаблона, тара, проверок, валидности и песочниц', async ({
+test('образы: список показывает колонки шаблона sbx, тара, хранилищ и состояния', async ({
   page,
 }) => {
   const text = LIST_TEXT[lang()]

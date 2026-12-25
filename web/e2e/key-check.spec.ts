@@ -8,6 +8,7 @@
 // только по ссылкам приложения, без полной перезагрузки (page.goto).
 
 import { expect, test, type Page } from '@playwright/test'
+import { openNavGroup } from './nav-groups'
 
 import { createSandboxViaProfile } from './sandbox-via-profile'
 
@@ -62,7 +63,9 @@ test.describe('Проверка ключа — заглушка', () => {
     // Создаём песочницу с именем-сценарием: badkey → вердикт invalid (401)
     await createSandboxViaProfile(page, 'e2e-badkey-check')
 
-    // Назад к ключам по ссылке раздела — без перезагрузки страницы
+    // Назад к ключам по ссылке раздела — без перезагрузки страницы.
+    // Группа «Окружение» по умолчанию свёрнута — открываем её
+    await openNavGroup(page, 'Окружение')
     await page.getByRole('link', { name: 'Ключи' }).click()
     await page.getByRole('button', { name: 'Проверить' }).click()
     const checkDialog = page.getByRole('dialog', {

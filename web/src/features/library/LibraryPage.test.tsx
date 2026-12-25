@@ -27,7 +27,7 @@ afterEach(async () => {
 })
 
 describe('LibraryPage', () => {
-  it('показывает текущую библиотеку, оглавление и пять разделов со счётчиками и переходами', async () => {
+  it('показывает текущую библиотеку, оглавление без счётчиков и пять разделов со счётчиками и переходами', async () => {
     const [images, groups, providers, certificates, stores] = await Promise.all(
       [
         api.listImages(),
@@ -69,8 +69,9 @@ describe('LibraryPage', () => {
     expect(within(contents).getAllByRole('link')).toHaveLength(5)
 
     for (const section of sections) {
+      const link = within(contents).getByRole('link', { name: section.name })
+      expect(link.textContent).toBe(section.name)
       const name = new RegExp(`^${section.name}`)
-      expect(within(contents).getByRole('link', { name })).toBeInTheDocument()
       const region = await screen.findByRole('region', { name })
       const heading = within(region).getByRole('heading', { level: 2, name })
       await waitFor(() =>
@@ -91,6 +92,28 @@ describe('LibraryPage', () => {
     const links = within(imagesTable).getAllByRole('link')
     expect(links.length).toBeGreaterThan(0)
     expect(bodyRows).toHaveLength(links.length)
+  })
+
+  it('заголовок колонки «Изменён» переведён, а не показан сырым ключом', async () => {
+    const first = renderAt('/library')
+    const imagesRegion = await screen.findByRole('region', { name: /^Образы/ })
+    const table = await within(imagesRegion).findByRole('table')
+    expect(
+      within(table).getByRole('columnheader', { name: 'Изменён' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('columns.modified')).toBeNull()
+    first.unmount()
+
+    await api.patchSettings({ language: 'en' })
+    renderAt('/library')
+    const englishRegion = await screen.findByRole('region', {
+      name: /^Images/,
+    })
+    const englishTable = await within(englishRegion).findByRole('table')
+    expect(
+      within(englishTable).getByRole('columnheader', { name: 'Modified' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('columns.modified')).toBeNull()
   })
 
   it('образ открывается в редакторе: ссылка ведёт на /images?image=<id>', async () => {
