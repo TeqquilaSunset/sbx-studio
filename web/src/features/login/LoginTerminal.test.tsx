@@ -163,6 +163,41 @@ describe('LoginTerminal', () => {
     expect(alert).toHaveTextContent('Вход уже идёт')
   })
 
+  it('смена колбэка без смены статуса не уведомляет повторно', async () => {
+    vi.spyOn(api, 'getLoginSession').mockResolvedValue(null)
+    const loginBus = new LoginEventBus()
+    const bridge = { loginBus } as unknown as EventBridge
+    const first = vi.fn()
+    const second = vi.fn()
+    const { rerender } = render(
+      <BridgeContext.Provider value={bridge}>
+        <LoginTerminal onStatusChange={first} />
+      </BridgeContext.Provider>,
+    )
+    expect(await screen.findByText('Нет авторизации')).toBeInTheDocument()
+    act(() => {
+      loginBus.publish({ session: session({ status: 'pending' }) })
+    })
+    expect(first).toHaveBeenLastCalledWith('pending')
+
+    // Новый рендер родителя с новым колбэком, статус прежний — повторного
+    // уведомления нет (иначе обработчик запускает рендеры по кругу)
+    const callsBefore = first.mock.calls.length
+    rerender(
+      <BridgeContext.Provider value={bridge}>
+        <LoginTerminal onStatusChange={second} />
+      </BridgeContext.Provider>,
+    )
+    expect(first).toHaveBeenCalledTimes(callsBefore)
+    expect(second).not.toHaveBeenCalled()
+
+    act(() => {
+      loginBus.publish({ session: session({ status: 'authenticated' }) })
+    })
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenLastCalledWith('authenticated')
+  })
+
   it('при истёкшем ожидании показывает статус и повтор', async () => {
     vi.spyOn(api, 'getLoginSession').mockResolvedValue(
       session({

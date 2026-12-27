@@ -48,9 +48,18 @@ export function LoginTerminal({ onStatusChange }: LoginTerminalProps = {}) {
   const status = login.session?.status ?? null
 
   // Мастер первого запуска узнаёт о завершении входа по смене статуса.
+  // Свежий колбэк хранится в ссылке: новый рендер родителя не должен
+  // повторно уведомлять о том же статусе и запускать обновления по кругу.
+  const onStatusChangeRef = useRef(onStatusChange)
   useEffect(() => {
-    onStatusChange?.(status)
-  }, [status, onStatusChange])
+    onStatusChangeRef.current = onStatusChange
+  })
+  const notifiedStatusRef = useRef<LoginStatus | null | undefined>(undefined)
+  useEffect(() => {
+    if (notifiedStatusRef.current === status) return
+    notifiedStatusRef.current = status
+    onStatusChangeRef.current?.(status)
+  }, [status])
   const pending = status === 'pending'
   const authUrl = login.session?.authUrl ?? null
   const canRetry =

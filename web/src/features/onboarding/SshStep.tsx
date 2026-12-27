@@ -43,7 +43,7 @@ export function SshStep({ step, onDone }: SshStepProps) {
   const [action, setAction] = useState<SshAction>('setup')
   const setup = useSetupOnboardingSsh()
   const remove = useRemoveOnboardingSsh()
-  const refresh = useRefreshOnboardingEnvironment()
+  const { mutateAsync: refreshEnvironment } = useRefreshOnboardingEnvironment()
   const operation = useOnboardingOperation(operationId)
   const handledRef = useRef<string | null>(null)
 
@@ -56,13 +56,12 @@ export function SshStep({ step, onDone }: SshStepProps) {
     const wasSetup = action === 'setup'
     // Сначала перечитываем живые факты, затем отмечаем шаг выполненным:
     // ответ отметки шага несёт уже свежие факты и не перекроет их старыми.
-    void refresh
-      .mutateAsync()
+    void refreshEnvironment()
       .catch(() => undefined)
       .then(() => {
         if (wasSetup) onDone('ssh')
       })
-  }, [currentOperation, operationId, action, onDone, refresh])
+  }, [currentOperation, operationId, action, onDone, refreshEnvironment])
 
   const submitError = errorBodyOf(
     action === 'remove' ? remove.error : setup.error,
