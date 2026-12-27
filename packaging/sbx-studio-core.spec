@@ -20,6 +20,8 @@
 import os
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files
+
 spec_dir = Path(SPECPATH).resolve()  # каталог packaging/, задаётся PyInstaller
 repo_root = spec_dir.parent
 
@@ -37,6 +39,11 @@ else:
     entry_script = str(repo_root / "core" / "sbx_studio" / "cli.py")
 
 datas = []
+# pywinpty в режиме WinPTY (10.5.5) запускает winpty-agent.exe из каталога
+# пакета, в режиме ConPTY — OpenConsole.exe. Это отдельные exe, не Python-модули
+# и не DLL-зависимости, поэтому PyInstaller их сам не собирает; без агента
+# каждая PtySession в замороженном ядре падает WinptyError (pty.start_failed).
+datas.extend(collect_data_files("winpty", includes=["*.exe"]))
 web_dist = repo_root / "web" / "dist"
 if not minimal_mode:
     # Без интерфейса ядро в заморозке не сможет открыть окно: падаем сразу

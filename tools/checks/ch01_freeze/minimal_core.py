@@ -97,10 +97,13 @@ async def check_asyncio_subprocess() -> None:
 
 
 async def check_winpty() -> None:
-    """Проверяет pywinpty в замороженном приложении: спавн и чтение."""
+    """Проверяет pywinpty в замороженном приложении: спавн и чтение (WinPTY, как в ядре)."""
+    import winpty
     from winpty import PtyProcess
 
-    proc = PtyProcess.spawn("cmd /c ver")
+    # Именно WinPTY: боевой PtySession использует этот backend (10.5.5), и без
+    # winpty-agent.exe в сборке проверка прежнего вида проходила на ConPTY впустую.
+    proc = PtyProcess.spawn("cmd /c ver", backend=winpty.Backend.WinPTY)
     # Читаем с ограничением по времени, чтобы не зависнуть: winpty блокирует.
     out = await asyncio.wait_for(asyncio.to_thread(proc.read, 4096), timeout=10)
     alive = proc.isalive()

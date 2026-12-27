@@ -453,6 +453,8 @@ web/src/
 
 Скрытые импорты PyInstaller для uvicorn, pywinpty и модулей asyncio с подпроцессами выясняет проверка CH-01.
 
+Заморозка кладёт в `datas` exe-файлы pywinpty (`collect_data_files("winpty", includes=["*.exe"])` — `winpty-agent.exe` и `OpenConsole.exe`): backend WinPTY (10.5.5) запускает агент из каталога пакета, и без него каждая `PtySession` в замороженном ядре падает `WinptyError` (`pty.start_failed`). Шаг «Проверка состава заморозки» задания `build` (`tools/check_frozen_core.py`) проверяет наличие этих файлов и библиотек pywinpty в `dist/core/sbx-studio-core`; проверка CH-01 спавнит PTY именно в режиме WinPTY.
+
 Реализация в версии 0.1 (16.12.2026):
 
 - Задание `build` конвейера (`tools/ci_local.py`, `.github/workflows/ci.yml`): интерфейс (`pnpm build`, `pnpm check:csp`), зеркало интерфейса в пакете (`tools/sync_webui.py` → `sbx_studio.webui`), пакет ядра (`uv build`), заморозка `uv run python -m PyInstaller ../packaging/sbx-studio-core.spec --noconfirm --distpath ../dist/core --workpath ../build/pyinstaller` — каталог `dist/core/sbx-studio-core`, оболочка (`desktop/`: `pnpm build`, `pnpm test`, `pnpm check:security`), артефакты и контрольные суммы (`tools/ci_artifacts.ps1`).

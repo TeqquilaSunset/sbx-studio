@@ -146,6 +146,8 @@ jobs:
       - name: Заморозка ядра (PyInstaller, режим с каталогом)
         working-directory: core
         run: uv run python -m PyInstaller ../packaging/sbx-studio-core.spec --noconfirm --distpath ../dist/core --workpath ../build/pyinstaller
+      - name: Проверка состава заморозки
+        run: uv run --no-project --python 3.12 python tools/check_frozen_core.py dist/core/sbx-studio-core
       - name: Оболочка
         working-directory: desktop
         run: |

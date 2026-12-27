@@ -154,3 +154,19 @@
 | Конвейер GitHub на `main` после PR #25 | ок | Первый прогон упал на `tests/contract/test_pty_contract.py::test_websocket_ignores_bad_messages_and_answers_ping` (`CancelledError` в контексте websocket тестового клиента) при том, что то же дерево на PR проходило; код терминала пакет не трогал. Перезапуск задания — все шесть зелёные (25.12.2026). Ранее так же падал `test_ws_stream.py::test_ch05_stream_100k_lines_without_loss` — вопрос вынесен в роадмап (8.3) |
 
 Не проверено: установка комплекта на чистой учётной записи и на Windows 10 (ручная матрица 8.4, строка 15); живьём на настоящем `sbx` — строки 17 и 18.
+
+## Исправление заморозки: агент WinPTY в комплекте (27.12.2026)
+
+В собранном приложении страница входа в Docker отвечала «Не удалось запустить процесс в псевдотерминале (WinptyError)»: PyInstaller собирал `_winpty.*.pyd` и DLL pywinpty, но не его вспомогательные exe — `winpty-agent.exe` (backend WinPTY, 10.5.5) и `OpenConsole.exe` (ConPTY). Без агента каждая `PtySession` в замороженном ядре падала до запуска процесса; в исходниках и демо-режиме дефект не проявлялся, а проверка CH-01 спавнила PTY без backend, то есть на ConPTY.
+
+Исправление: в `packaging/sbx-studio-core.spec` exe-файлы pywinpty добавлены через `collect_data_files("winpty", includes=["*.exe"])`; шаг «Проверка состава заморозки» задания `build` (`tools/check_frozen_core.py`) проверяет их наличие в `dist/core/sbx-studio-core`; CH-01 спавнит PTY именно в режиме WinPTY; тесты — `core/tests/unit/test_frozen_core_check.py`; описание — `10-technical-design.md`, 10.13.
+
+| Что | Результат | Ключевое наблюдение |
+|---|---|---|
+| Задание `build` (`tools/ci_local.py build`) | ок, 61,6 с | Все шаги зелёные, шаг проверки состава — ок. В `dist/core/sbx-studio-core/_internal/winpty/` появились `winpty-agent.exe` (2 627 338 байт) и `OpenConsole.exe` (1 089 376 байт) рядом с `_winpty.cp312-win_amd64.pyd`, `winpty.dll`, `conpty.dll` |
+| CH-01, минимальное ядро с WinPTY (`tools/checks/ch01_freeze/run.py --skip-build`) | ок | Замороженное минимальное ядро открыло сессию WinPTY и прочитало вывод `cmd /c ver` (`Microsoft Windows [Version 10.0.26300.10251]`); `alive=False` после чтения — процесс уже завершился. Старт — холодный 0,90 с, тёплые 0,36–0,42 с; перезапуск и слежка за родителем — ок |
+| Вход в Docker в замороженном ядре (поддельный `sbx.exe` в `PATH`) | ок | `POST /api/v1/system/login` → 202, сессия `pending`; `GET` → 200; отмена → 202 `cancelled`; ошибки `pty.start_failed` нет. Повторено для `dist/core/sbx-studio-core` и для ядра в `desktop/release/win-unpacked/resources/core` |
+| Комплект `desktop/release/` | ок | Установщик — 146 610 440 байт (139,8 МиБ; предел NFR-PKG-04 — 150 МБ — выполнен), портативный архив — 182 745 934 байт (174,3 МиБ); оба файла `winpty-agent.exe` и `OpenConsole.exe` есть в архиве. `SHA256SUMS.txt` пересчитан, `sha256sum -c` — ок |
+| Замер старта (`tools/checks/app_start.py`, демо-режим, 3 холодных и 5 тёплых) | ок | Первый экран: холодный — медиана 1420 мс, максимум 1468 мс; тёплый — медиана 1344 мс, максимум 1463 мс; бюджет 3 с (NFR-PERF-01) выполнен, сирот нет |
+
+Не проверено: вход в Docker в собранном приложении с настоящим `sbx` (браузерное подтверждение) — по-прежнему ручная проверка; проверка выполнена на замороженном ядре с поддельным `sbx.exe`, доказывающей запуск сессии WinPTY.

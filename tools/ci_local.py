@@ -202,6 +202,23 @@ JOBS: tuple[Job, ...] = (
                 ),
                 requires=("web/dist", "packaging/sbx-studio-core.spec"),
             ),
+            Step(
+                name="Проверка состава заморозки",
+                cwd=".",
+                commands=(
+                    (
+                        "uv",
+                        "run",
+                        "--no-project",
+                        "--python",
+                        "3.12",
+                        "python",
+                        "tools/check_frozen_core.py",
+                        "dist/core/sbx-studio-core",
+                    ),
+                ),
+                requires=("tools/check_frozen_core.py", "packaging/sbx-studio-core.spec"),
+            ),
             _run(
                 "desktop",
                 ["pnpm", "install", "--frozen-lockfile"],
