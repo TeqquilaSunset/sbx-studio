@@ -762,6 +762,7 @@ describe('StoreCatalogPage — паспорт до импорта и «испо�
     expect(
       await within(dialog).findByText('opencode 2.5.0'),
     ).toBeInTheDocument()
+    expect(within(dialog).getByText('sha256:41aa…')).toBeInTheDocument()
     await user.click(
       within(dialog).getByRole('button', { name: 'Использовать' }),
     )

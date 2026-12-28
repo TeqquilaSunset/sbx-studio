@@ -848,6 +848,19 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                   </dd>
                 </>
               ) : null}
+              {useTarget.digest !== null || passport.data?.digest ? (
+                <>
+                  <dt className="sbx-muted">{t('catalog.importDigest')}</dt>
+                  <dd className="m-0 min-w-0">
+                    <CopyableRow
+                      value={passport.data?.digest ?? useTarget.digest ?? ''}
+                      displayValue={shortDigest(
+                        passport.data?.digest ?? useTarget.digest ?? '',
+                      )}
+                    />
+                  </dd>
+                </>
+              ) : null}
               <dt className="sbx-muted">{t('catalog.importStore')}</dt>
               <dd className="m-0">{passport.data?.storeTitle ?? title}</dd>
               <dt className="sbx-muted">{t('catalog.importSource')}</dt>
