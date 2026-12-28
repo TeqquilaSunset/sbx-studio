@@ -260,6 +260,13 @@ describe('ImportSection — импорт тара (SC-20, T-3.11.10)', () => {
     ).toBeDisabled()
 
     await user.clear(file)
+    await user.type(file, 'dotnet10-1.0.0.tar.gz')
+    expect(within(reopened).getByText('Нужен файл .tar')).toBeInTheDocument()
+    expect(
+      within(reopened).getByRole('button', { name: 'Импортировать' }),
+    ).toBeDisabled()
+
+    await user.clear(file)
     await user.type(file, 'dotnet10-1.0.0.tar')
     const submit = within(reopened).getByRole('button', {
       name: 'Импортировать',

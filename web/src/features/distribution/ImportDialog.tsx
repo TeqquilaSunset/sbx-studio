@@ -30,11 +30,15 @@ function joinPath(folder: string, fileName: string): string {
   return `${base}/${fileName}`
 }
 
+/** Архивы с другим сжатием тара: ядро их не принимает — нужен именно .tar */
+const COMPRESSED_TAR_RE = /\.(tar\.gz|tgz|tar\.bz2|tar\.xz|tar\.zst)$/i
+
 function fileNameError(fileName: string): string | null {
   if (fileName === '') return null
   if (fileName.includes('/') || fileName.includes('\\')) return 'invalid'
-  if (!fileName.toLowerCase().endsWith('.tar')) return 'invalid'
-  return null
+  if (fileName.toLowerCase().endsWith('.tar')) return null
+  if (COMPRESSED_TAR_RE.test(fileName)) return 'compressed'
+  return 'invalid'
 }
 
 export function ImportDialog({ open, onClose, onStarted }: ImportDialogProps) {
@@ -46,7 +50,8 @@ export function ImportDialog({ open, onClose, onStarted }: ImportDialogProps) {
   const [error, setError] = useState<ErrorBody | null>(null)
 
   const trimmed = fileName.trim()
-  const invalid = fileNameError(trimmed) !== null
+  const fileError = fileNameError(trimmed)
+  const invalid = fileError !== null
   const canSubmit =
     folder !== null && trimmed !== '' && !invalid && !importTemplate.isPending
 
@@ -134,7 +139,13 @@ export function ImportDialog({ open, onClose, onStarted }: ImportDialogProps) {
           <Field
             label={t('tars.importFileName')}
             hint={t('tars.importFileNameHint')}
-            error={invalid ? t('tars.importFileNameInvalid') : undefined}
+            error={
+              fileError === 'compressed'
+                ? t('tars.importFileNameNeedsTar')
+                : invalid
+                  ? t('tars.importFileNameInvalid')
+                  : undefined
+            }
           >
             <Input
               mono
