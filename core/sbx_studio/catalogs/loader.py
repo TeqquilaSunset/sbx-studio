@@ -210,7 +210,45 @@ def _release_asset_ids(releases: list[Release]) -> frozenset[str]:
     return frozenset(asset.id for release in releases for asset in release.assets)
 
 
-def _check_agent(rules: _Rules, record_key: str, agent: AgentRecord) -> None:
+def _check_english_texts(
+    rules: _Rules, record_key: str, title_en: str | None, summary_en: str | None
+) -> None:
+    """Встроенный каталог обязан нести английские тексты для интерфейса."""
+    for field, value in (("titleEn", title_en), ("summaryEn", summary_en)):
+        if value is None or not value.strip():
+            rules.add(
+                f"{record_key}.{field}",
+                "catalog.translation.missing",
+                "built-in catalog requires English text",
+                field=field,
+            )
+
+
+def _check_english_schema(rules: _Rules, record_key: str, schema: dict[str, JsonValue]) -> None:
+    """Подписи и пояснения свойств формы встроенного инструмента — на двух языках."""
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return
+    for name, raw in properties.items():
+        if not isinstance(raw, dict):
+            continue
+        for base in ("title", "description"):
+            value = raw.get(base)
+            english = raw.get(f"{base}En")
+            if isinstance(value, str) and (not isinstance(english, str) or not english.strip()):
+                rules.add(
+                    f"{record_key}.paramsSchema.properties.{name}.{base}En",
+                    "catalog.translation.missing",
+                    "built-in catalog requires English text",
+                    field=f"{base}En",
+                )
+
+
+def _check_agent(
+    rules: _Rules, record_key: str, agent: AgentRecord, *, require_english: bool
+) -> None:
+    if require_english:
+        _check_english_texts(rules, record_key, agent.title_en, agent.summary_en)
     if agent.id != record_key:
         rules.add(f"{record_key}.id", "catalog.id.mismatch", "record id differs from catalog key")
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", agent.base_template.digest):
@@ -258,7 +296,10 @@ def _check_agent(rules: _Rules, record_key: str, agent: AgentRecord) -> None:
     )
 
 
-def _check_tool(rules: _Rules, record_key: str, tool: ToolRecord) -> None:
+def _check_tool(rules: _Rules, record_key: str, tool: ToolRecord, *, require_english: bool) -> None:
+    if require_english:
+        _check_english_texts(rules, record_key, tool.title_en, tool.summary_en)
+        _check_english_schema(rules, record_key, tool.params_schema)
     if tool.id != record_key:
         rules.add(f"{record_key}.id", "catalog.id.mismatch", "record id differs from catalog key")
     schema_valid = True
@@ -350,8 +391,14 @@ def _check_tool(rules: _Rules, record_key: str, tool: ToolRecord) -> None:
     )
 
 
-def build_catalog(agents_data: object, tools_data: object) -> Catalog:
-    """Проверяет разобранные данные и собирает каталог; ошибки — с кодами и ключами."""
+def build_catalog(
+    agents_data: object, tools_data: object, *, require_english: bool = False
+) -> Catalog:
+    """Проверяет разобранные данные и собирает каталог; ошибки — с кодами и ключами.
+
+    `require_english` включает требование английских текстов (встроенный каталог);
+    у сторонних записей их можно не давать — интерфейс покажет русский текст.
+    """
     catalog = _validate_shape(agents_data, "agents", "agents.yaml")
     tools = _validate_shape(tools_data, "tools", "tools.yaml")
     try:
@@ -366,11 +413,11 @@ def build_catalog(agents_data: object, tools_data: object) -> Catalog:
         ) from error
     agents_rules = _Rules("agents.yaml")
     for key, agent in agent_records.items():
-        _check_agent(agents_rules, key, agent)
+        _check_agent(agents_rules, key, agent, require_english=require_english)
     agents_rules.raise_if_any()
     tools_rules = _Rules("tools.yaml")
     for key, tool in tool_records.items():
-        _check_tool(tools_rules, key, tool)
+        _check_tool(tools_rules, key, tool, require_english=require_english)
     tools_rules.raise_if_any()
     return Catalog(agents=agent_records, tools=tool_records)
 
@@ -414,4 +461,4 @@ def load_catalogs(data_dir: Traversable | None = None) -> Catalog:
         data_dir = package_files("sbx_studio.catalogs") / "data"
     agents_data = _read_yaml(data_dir / "agents.yaml", "agents.yaml")
     tools_data = _read_yaml(data_dir / "tools.yaml", "tools.yaml")
-    return build_catalog(agents_data, tools_data)
+    return build_catalog(agents_data, tools_data, require_english=True)

@@ -132,6 +132,7 @@
   "render.kit.asset_incomplete": "У ассета {{target}} не заполнены адрес или хеш",
   "render.kit.asset_target_prefix": "Цель ассета {{target}} вне assets/ (ожидался префикс {{expected_prefix}})",
   "catalog.invalid": "Каталог инструментов повреждён",
+  "catalog.translation.missing": "В каталоге нет английского текста поля {{field}}",
   "catalog.source.missing": "Не задан источник версий метаданных",
   "catalog.id.mismatch": "Идентификатор записи не совпадает с ключом каталога",
   "catalog.kind.tool": "Запись каталога — не инструмент",

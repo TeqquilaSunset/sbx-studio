@@ -18,11 +18,34 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, PlainSerializer
 
 from sbx_studio.shared.models import CamelModel
+
+
+def _without_english_schema_texts(value: JsonValue) -> JsonValue:
+    """Убирает английские подписи свойств схемы: они только для интерфейса.
+
+    Хеш входа рендера (`render.json`) не должен меняться от перевода каталога,
+    иначе после обновления все собранные образы показались бы изменёнными.
+    """
+    if isinstance(value, dict):
+        return {
+            key: _without_english_schema_texts(item)
+            for key, item in value.items()
+            if not (key.endswith("En") and isinstance(item, str))
+        }
+    if isinstance(value, list):
+        return [_without_english_schema_texts(item) for item in value]
+    return value
+
+
+ToolParamsSchema = Annotated[
+    dict[str, JsonValue],
+    PlainSerializer(_without_english_schema_texts, return_type=dict[str, JsonValue]),
+]
 
 
 class DigestAlgorithm(StrEnum):
@@ -158,11 +181,15 @@ class VersionSource(CamelModel):
 
 
 class AgentRecord(CamelModel):
-    """Запись каталога агентов."""
+    """Запись каталога агентов; английский текст — для английского интерфейса."""
 
     id: str
     title: str
     summary: str
+    # Английские тексты — только для интерфейса: в сериализацию модели (хеш
+    # входа рендера, `render.json`) не входят, иначе все образы стали бы устаревшими.
+    title_en: str | None = Field(default=None, exclude=True)
+    summary_en: str | None = Field(default=None, exclude=True)
     version_kind: VersionKind
     server_port: int | None = None
     base_template: BaseTemplate
@@ -179,8 +206,11 @@ class ToolRecord(CamelModel):
     id: str
     title: str
     summary: str
+    # Английские тексты — только для интерфейса (см. AgentRecord).
+    title_en: str | None = Field(default=None, exclude=True)
+    summary_en: str | None = Field(default=None, exclude=True)
     version_kind: VersionKind
-    params_schema: dict[str, JsonValue] = Field(default_factory=lambda: dict(EMPTY_OBJECT_SCHEMA))
+    params_schema: ToolParamsSchema = Field(default_factory=lambda: dict(EMPTY_OBJECT_SCHEMA))
     default_params: dict[str, JsonValue] = Field(default_factory=dict)
     version_source: VersionSource | None = None
     releases: list[Release] = Field(default_factory=list)

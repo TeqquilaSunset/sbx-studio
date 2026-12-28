@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from importlib.resources import files as package_files
+from pathlib import Path
+
 import jsonschema  # type: ignore[import-untyped]
 import pytest
 
 from sbx_studio.catalogs.loader import load_catalogs
 from sbx_studio.catalogs.models import Catalog, ToolRecord, VersionKind
+from sbx_studio.shared.problems import CodeError
 
 # Официальные источники ассетов: только эти хосты допускаются в каталоге.
 OFFICIAL_URL_PREFIXES = (
@@ -30,6 +34,33 @@ def test_builtin_catalog_loads_and_has_all_records(catalog: Catalog) -> None:
         assert agent.title and agent.summary
     for tool in catalog.tools.values():
         assert tool.title and tool.summary
+
+
+def test_builtin_catalog_has_english_texts(catalog: Catalog) -> None:
+    """Встроенные записи несут и русский, и английский текст (NFR-L10N-01)."""
+    for agent in catalog.agents.values():
+        assert agent.title_en and agent.title_en.strip()
+        assert agent.summary_en and agent.summary_en.strip()
+    for tool in catalog.tools.values():
+        assert tool.title_en and tool.title_en.strip()
+        assert tool.summary_en and tool.summary_en.strip()
+    properties = catalog.tools["dotnet"].params_schema.get("properties")
+    assert isinstance(properties, dict)
+    sdk = properties.get("sdk")
+    assert isinstance(sdk, dict) and sdk.get("descriptionEn")
+
+
+def test_builtin_catalog_rejects_record_without_english_text(tmp_path: Path) -> None:
+    """Для встроенного каталога отсутствие английского текста — ошибка загрузчика."""
+    data_dir = package_files("sbx_studio.catalogs") / "data"
+    agents_yaml = (data_dir / "agents.yaml").read_bytes().replace(b"    titleEn: Shell\n", b"")
+    (tmp_path / "agents.yaml").write_bytes(agents_yaml)
+    (tmp_path / "tools.yaml").write_bytes((data_dir / "tools.yaml").read_bytes())
+    with pytest.raises(CodeError) as caught:
+        load_catalogs(tmp_path)
+    assert caught.value.body.code == "catalog.invalid"
+    codes = {(issue.key, issue.code) for issue in caught.value.body.details}
+    assert ("shell.titleEn", "catalog.translation.missing") in codes
 
 
 def test_agent_opencode_release_table(catalog: Catalog) -> None:

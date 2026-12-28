@@ -5,9 +5,14 @@ agents:
   opencode:
     id: opencode
     title: OpenCode
+    titleEn: OpenCode
     summary: >-
       Агент OpenCode с сервером на порту 4096: бинарник официального выпуска
       вшивается в образ, сервис запускается автоматически при старте оболочки.
+    summaryEn: >-
+      The OpenCode agent with a server on port 4096: the official release binary
+      is embedded into the image, and the service starts automatically when the
+      shell starts.
     versionKind: release-table
     serverPort: 4096
     baseTemplate:
@@ -104,9 +109,13 @@ agents:
   shell:
     id: shell
     title: Shell
+    titleEn: Shell
     summary: >-
       Образ без агента: только базовый шаблон и инструменты. Запуск в режиме
       терминала или по команде; сервер агента не устанавливается.
+    summaryEn: >-
+      An image without an agent: only the base template and tools. Launch in
+      terminal mode or by command; no agent server is installed.
     versionKind: none
     baseTemplate:
       image: sbx/shell-image:latest

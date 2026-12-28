@@ -7578,6 +7578,28 @@
             "type": "string",
             "title": "Summary"
           },
+          "titleEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titleen"
+          },
+          "summaryEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summaryen"
+          },
           "versionKind": {
             "$ref": "#/components/schemas/VersionKind"
           },
@@ -7610,7 +7632,7 @@
           "releases"
         ],
         "title": "AgentEntry",
-        "description": "Агент каталога для мастера и редактора образа."
+        "description": "Агент каталога для мастера и редактора образа.\n\n`titleEn` и `summaryEn` — английские тексты для английского интерфейса;\nу сторонней записи без перевода — `null`, тогда показывается русский текст."
       },
       "AgentLog": {
         "properties": {
@@ -17870,6 +17892,28 @@
           "summary": {
             "type": "string",
             "title": "Summary"
+          },
+          "titleEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titleen"
+          },
+          "summaryEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summaryen"
           },
           "versionKind": {
             "$ref": "#/components/schemas/VersionKind"

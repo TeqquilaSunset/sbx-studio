@@ -132,6 +132,7 @@
   "render.kit.asset_incomplete": "Asset {{target}} is missing its URL or digest",
   "render.kit.asset_target_prefix": "Asset target {{target}} is outside assets/ (expected prefix {{expected_prefix}})",
   "catalog.invalid": "The tool catalog is damaged",
+  "catalog.translation.missing": "Catalog field has no English text: {{field}}",
   "catalog.source.missing": "No metadata version source is set",
   "catalog.id.mismatch": "Record id differs from the catalog key",
   "catalog.kind.tool": "The catalog record is not a tool",
