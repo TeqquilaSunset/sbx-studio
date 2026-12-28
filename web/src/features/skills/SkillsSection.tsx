@@ -384,6 +384,10 @@ export function SkillsSection() {
   }
 
   const previewData = importPreview.data
+  const installedNames =
+    listing.data === undefined
+      ? null
+      : new Set(listing.data.skills.map((skill) => skill.name))
   const canImport =
     previewData !== undefined && previewData.items.length > 0 && !busy
 
@@ -665,6 +669,9 @@ export function SkillsSection() {
                         <TableHead scope="col">
                           {t('importDialog.columnSource')}
                         </TableHead>
+                        <TableHead scope="col">
+                          {t('importDialog.columnStatus')}
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -675,6 +682,15 @@ export function SkillsSection() {
                           </TableCell>
                           <TableCell className="sbx-mono">
                             {sourceLabel(item.source)}
+                          </TableCell>
+                          <TableCell>
+                            {installedNames === null
+                              ? null
+                              : installedNames.has(item.name)
+                                ? importForce
+                                  ? t('importDialog.statusUpdate')
+                                  : t('importDialog.statusInstalled')
+                                : t('importDialog.statusAdd')}
                           </TableCell>
                         </TableRow>
                       ))}

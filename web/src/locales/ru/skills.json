@@ -53,6 +53,7 @@
     "emptyHint": "В папках агентов на этой машине навыков не найдено.",
     "columnName": "Навык",
     "columnSource": "Источник",
+    "columnStatus": "Состояние",
     "force": "Заменить существующие",
     "submit": "Импортировать",
     "submitting": "Импортирую…",
@@ -66,7 +67,10 @@
       "cursor": ".cursor",
       "factory": ".factory",
       "unknown": "неизвестно"
-    }
+    },
+    "statusAdd": "будет добавлен",
+    "statusUpdate": "будет обновлён",
+    "statusInstalled": "уже установлен (без изменений)"
   },
   "removeDialog": {
     "title": "Удалить навык «{{name}}»?",
