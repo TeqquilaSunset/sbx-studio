@@ -1,7 +1,7 @@
 // Общие состояния интерфейса (6.7): загрузка со скелетом, пусто с
 // подсказкой и действием, нет входа, «ядро перезапускается», ошибка.
 
-import { type ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
@@ -15,6 +15,7 @@ import type { ErrorBody } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
 import { ErrorCard as SharedErrorCard } from '@/shared/ui/error-card'
 import { hiddenInSimpleMode, useSimpleInterface } from './interface-mode'
+import { setTrailSuppressed } from './trail-state'
 
 export function Skeleton({ width }: { width?: string }) {
   return <div className="sbx-skeleton" style={{ width }} aria-hidden="true" />
@@ -189,6 +190,14 @@ export function NotFoundState({
   hint?: ReactNode
   action?: ReactNode
 }) {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+  // Хлебная крошка несуществующего объекта имя не показывает (T-3.13.106)
+  useEffect(() => {
+    setTrailSuppressed(pathname, true)
+    return () => setTrailSuppressed(pathname, false)
+  }, [pathname])
   return (
     <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
       <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">{title}</h1>

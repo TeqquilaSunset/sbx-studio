@@ -176,10 +176,8 @@ describe('ProviderEditor — создание', () => {
     await screen.findByRole('heading', { name: 'Новый провайдер' })
 
     expect(
-      within(actionBar()).getByRole('button', {
-        name: 'Назад к провайдерам',
-      }),
-    ).toBeInTheDocument()
+      screen.getByRole('link', { name: 'К списку провайдеров' }),
+    ).toHaveAttribute('href', '/environment/providers')
     expect(saveButton()).toBeDisabled()
     expect(screen.queryByText('Укажите имя провайдера')).toBeNull()
     expect(screen.queryByText('Укажите название')).toBeNull()
@@ -691,9 +689,7 @@ describe('ProviderEditor — правка', () => {
     await screen.findByRole('heading', { name: 'Новый провайдер' })
 
     await user.type(titleInput(), 'Черновик')
-    await user.click(
-      screen.getByRole('button', { name: 'Назад к провайдерам' }),
-    )
+    await user.click(screen.getByRole('link', { name: 'К списку провайдеров' }))
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/environment/providers'),
     )

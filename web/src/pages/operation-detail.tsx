@@ -2,7 +2,7 @@
 // WP-1.8 (T-1.8.4); здесь — механизм: сведения, ошибка, шаги, журнал.
 
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { useOperation } from '@/shared/api/queries'
@@ -12,7 +12,12 @@ import { formatDateTime, formatClock, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
-import { ErrorCard, ErrorState, LoadingState } from '@/features/shell/states'
+import {
+  ErrorCard,
+  ErrorState,
+  LoadingState,
+  NotFoundState,
+} from '@/features/shell/states'
 import {
   messageText,
   paramsText,
@@ -37,14 +42,17 @@ export function OperationDetailPage() {
   if (operation.isError) {
     if (operation.error instanceof ApiError && operation.error.status === 404) {
       return (
-        <div className="flex flex-col gap-3">
-          <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
-            {t('detail.notFound')}
-          </h1>
-          <Link to="/operations" className="sbx-nav-item">
-            {t('detail.back')}
-          </Link>
-        </div>
+        <NotFoundState
+          title={t('detail.notFound')}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => void navigate({ to: '/operations' })}
+            >
+              {t('detail.back')}
+            </Button>
+          }
+        />
       )
     }
     return (

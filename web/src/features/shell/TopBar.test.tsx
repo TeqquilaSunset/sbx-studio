@@ -93,4 +93,18 @@ describe('TopBar: путь к экрану (T-3.12.24)', () => {
     const banner = await screen.findByRole('banner')
     expect(within(banner).getByText('Операции')).toBeInTheDocument()
   })
+
+  it('путь к несуществующему объекту его не называет', async () => {
+    renderShell('/sandboxes/no-such-sandbox')
+    const banner = await screen.findByRole('banner')
+    expect(
+      await screen.findByText('Песочница не найдена', undefined, {
+        timeout: 5000,
+      }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(banner).getByText('Песочницы')).toBeInTheDocument(),
+    )
+    expect(within(banner).queryByText(/no-such-sandbox/)).toBeNull()
+  })
 })

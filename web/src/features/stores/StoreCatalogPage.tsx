@@ -21,7 +21,12 @@ import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { StatusChip } from '@/features/operations/status'
 import { useSimpleInterface } from '@/features/shell/interface-mode'
-import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  NotFoundState,
+} from '@/features/shell/states'
 import { formatDate, formatNumber, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -198,10 +203,14 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
         aria-label={t('catalog.titleFallback')}
         className="flex flex-col gap-4"
       >
-        {backButton}
-        <EmptyState
+        <NotFoundState
           title={t('catalog.notFoundTitle')}
           hint={t('catalog.notFoundHint')}
+          action={
+            <Button variant="secondary" asChild>
+              <Link to="/distribution/stores">{t('catalog.back')}</Link>
+            </Button>
+          }
         />
       </section>
     )
