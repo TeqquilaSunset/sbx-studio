@@ -14,6 +14,7 @@ import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
 import { Tabs } from '@/shared/ui/tabs'
 import { ApprovalsPanel } from '@/features/network/ApprovalsPanel'
+import { ApiErrorCard, errorBodyOf } from '@/features/network/ApiErrorCard'
 import { BlockedLogPanel } from '@/features/network/BlockedLogPanel'
 import { GroupEditor } from '@/features/network/GroupEditor'
 import { GroupList } from '@/features/network/GroupList'
@@ -46,7 +47,18 @@ function GlobalPolicy() {
   if (policy.isPending) {
     return <p className="sbx-muted m-0 text-md">{t('policy.loading')}</p>
   }
-  if (policy.isError || !policy.data) {
+  if (policy.isError) {
+    return (
+      <ApiErrorCard
+        title={t('policy.unavailable')}
+        error={errorBodyOf(policy.error)}
+        namespaces={['network', 'diagnostics']}
+        onRetry={() => void policy.refetch()}
+        showDiagnostics
+      />
+    )
+  }
+  if (!policy.data) {
     return (
       <p className="sbx-muted m-0 text-md" role="status">
         {t('policy.unavailable')}

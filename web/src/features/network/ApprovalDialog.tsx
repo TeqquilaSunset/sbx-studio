@@ -18,7 +18,7 @@ import type {
 import { OperationSummary } from '@/features/operations/OperationSummary'
 import { formatDateTime } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
-import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { ApiErrorCard, errorBodyOf } from '@/features/network/ApiErrorCard'
 import {
   useApprovalDetail,
   useApprovalOperation,
@@ -163,9 +163,13 @@ export function ApprovalDialog({
         </div>
 
         {detail.isError ? (
-          <p role="status" className="sbx-muted m-0 text-md">
-            {t('approvals.detailUnavailable')}
-          </p>
+          <ApiErrorCard
+            title={t('approvals.detailUnavailable')}
+            error={errorBodyOf(detail.error)}
+            namespaces={['network', 'operations']}
+            onRetry={() => void detail.refetch()}
+            showDiagnostics
+          />
         ) : null}
         {detail.data ? (
           <dl className="m-0 flex flex-col gap-1 text-md">

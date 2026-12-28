@@ -15,6 +15,7 @@ import { useSystemStatus } from '@/shared/api/queries'
 import { queryKeys } from '@/shared/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApprovalDialog } from '@/features/network/ApprovalDialog'
+import { ApiErrorCard, errorBodyOf } from '@/features/network/ApiErrorCard'
 import { ApprovalNotificationsToggle } from '@/features/network/ApprovalNotificationsToggle'
 import { useApprovals } from '@/features/network/use-approvals'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
@@ -79,9 +80,13 @@ export function ApprovalsPanel() {
         <LoadingState label={t('approvals.loading')} />
       ) : null}
       {approvals.isError ? (
-        <p role="alert" className="m-0 text-md text-danger">
-          {t('approvals.loadFailed')}
-        </p>
+        <ApiErrorCard
+          title={t('approvals.loadFailed')}
+          error={errorBodyOf(approvals.error)}
+          namespaces={['network']}
+          onRetry={() => void approvals.refetch()}
+          showDiagnostics
+        />
       ) : null}
       {approvals.isSuccess && rows.length === 0 ? (
         <EmptyState

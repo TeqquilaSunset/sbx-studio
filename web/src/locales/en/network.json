@@ -65,6 +65,10 @@
   },
   "unknownCode": "Error {{code}}",
   "unknownHint": "Hint: {{code}}",
+  "error": {
+    "code": "Error code: {{code}}",
+    "technical": "Technical details"
+  },
   "host.empty": "Entry is empty — write a domain, IP or host:port",
   "host.spaces": "Extra spaces around the entry: “{{value}}”",
   "host.scheme": "No scheme needed: “{{value}}” — write only the domain or address",

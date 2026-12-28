@@ -109,9 +109,11 @@ function mockBase(approvals: ApprovalView[], options: { demo?: boolean } = {}) {
   const listSpy = vi
     .spyOn(api, 'listApprovals')
     .mockResolvedValue(approvals.map((item) => ({ ...item })))
-  vi.spyOn(api, 'readApproval').mockResolvedValue({ ...DETAIL })
+  const detailSpy = vi
+    .spyOn(api, 'readApproval')
+    .mockResolvedValue({ ...DETAIL })
   vi.spyOn(api, 'getOperation').mockResolvedValue(approvalOperation())
-  return { listSpy }
+  return { listSpy, detailSpy }
 }
 
 beforeEach(() => {
@@ -151,14 +153,46 @@ describe('ApprovalsPanel — список', () => {
     expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument()
   })
 
-  it('ошибка чтения списка — сообщение вместо таблицы', async () => {
-    mockBase([])
-    vi.spyOn(api, 'listApprovals').mockRejectedValue(new Error('down'))
+  it('ошибка чтения списка — карточка с кодом, переводом, повтором и журналом', async () => {
+    const user = userEvent.setup()
+    const { listSpy } = mockBase([])
+    listSpy.mockRejectedValueOnce(
+      new ApiError(503, {
+        code: 'network.approval_unavailable',
+        params: { exitCode: 1 },
+        technical: 'policy approval ls failed: exit 1',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
     renderPanel()
 
     expect(
       await screen.findByText('Список запросов не получен'),
     ).toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(
+      within(alert).getByText('Код ошибки: network.approval_unavailable'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText(
+        'Не удалось прочитать входящие запросы доступа: команда завершилась с кодом 1.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('Технические подробности'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('policy approval ls failed: exit 1'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByRole('link', { name: 'Открыть журнал операций' }),
+    ).toHaveAttribute('href', '/operations')
+
+    listSpy.mockResolvedValue([{ ...VIEW }])
+    await user.click(within(alert).getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText('demo-tls')).toBeInTheDocument()
   })
 })
 
@@ -185,6 +219,55 @@ describe('ApprovalsPanel — карточка и ответ', () => {
     expect(
       within(dialog).getByRole('button', { name: 'Отмена' }),
     ).toBeInTheDocument()
+  })
+
+  it('ошибка чтения подробностей — карточка с кодом и повтором, варианты ответа остаются', async () => {
+    const user = userEvent.setup()
+    const { detailSpy } = mockBase([VIEW])
+    detailSpy.mockRejectedValueOnce(
+      new ApiError(503, {
+        code: 'network.approval_unavailable',
+        params: { exitCode: 1 },
+        technical: 'policy approval inspect failed',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderPanel()
+
+    await screen.findByText('demo-tls')
+    await user.click(screen.getByRole('button', { name: 'Открыть' }))
+    const dialog = screen.getByRole('dialog', { name: 'Запрос доступа' })
+    expect(
+      await within(dialog).findByText(
+        'Подробности запроса недоступны — ответ можно дать по вариантам из списка.',
+      ),
+    ).toBeInTheDocument()
+    const alert = within(dialog).getByRole('alert')
+    expect(
+      within(alert).getByText('Код ошибки: network.approval_unavailable'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText(
+        'Не удалось прочитать входящие запросы доступа: команда завершилась с кодом 1.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('policy approval inspect failed'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByRole('link', { name: 'Открыть журнал операций' }),
+    ).toHaveAttribute('href', '/operations')
+    // Ошибка подробностей не мешает ответить по вариантам из списка
+    expect(
+      within(dialog).getByRole('button', { name: 'Разрешить' }),
+    ).toBeEnabled()
+
+    detailSpy.mockResolvedValue({ ...DETAIL })
+    await user.click(within(alert).getByRole('button', { name: 'Повторить' }))
+    expect(await within(dialog).findByText('tcp')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('ответ «Разрешить» подаёт операцию policy.approval, после успеха карточка закрыта', async () => {
