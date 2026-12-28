@@ -183,6 +183,7 @@
     "resume": "Resume",
     "newLines": "New lines: {{count}}",
     "autoScroll": "Auto-scroll",
+    "toNewLines": "Jump to new lines",
     "clear": "Clear",
     "shownOf": "Shown {{shown}} of {{total}}",
     "empty": "The log is empty",

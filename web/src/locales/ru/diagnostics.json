@@ -185,6 +185,7 @@
     "resume": "Продолжить",
     "newLines": "Новых строк: {{count}}",
     "autoScroll": "Автопрокрутка",
+    "toNewLines": "К новым строкам",
     "clear": "Очистить",
     "shownOf": "Показано {{shown}} из {{total}}",
     "empty": "Журнал пуст",
