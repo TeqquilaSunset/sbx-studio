@@ -46,7 +46,6 @@ from sbx_studio.distribution.passport import (
     read_checksum,
     read_passport,
     write_checksum,
-    write_passport,
 )
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image, LibraryManifest
 from sbx_studio.library.service import LibraryService
@@ -639,11 +638,6 @@ class DistributionService:
             template=template,
             tar=tar_path.name,
         )
-
-    def write_sidecars(self, tar_path: Path, digest: str, passport: TarPassport) -> None:
-        """Атомарно пишет файл суммы и паспорт рядом с таром."""
-        write_checksum(checksum_path_for(tar_path), digest, tar_path.name)
-        write_passport(passport_path_for(tar_path), passport, scrubber=self._scrubber)
 
     # --- внутреннее -----------------------------------------------------------
 

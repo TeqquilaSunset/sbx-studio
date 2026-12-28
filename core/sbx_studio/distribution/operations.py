@@ -34,6 +34,8 @@ from sbx_studio.distribution.passport import (
     passport_path_for,
     read_checksum,
     read_passport,
+    write_checksum,
+    write_passport,
 )
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
@@ -363,19 +365,44 @@ async def run_export(ctx: OperationContext, service: DistributionService, name: 
     dist_dir = service.dist_dir()
     await asyncio.to_thread(dist_dir.mkdir, parents=True, exist_ok=True)
     tar_path = dist_dir / f"{name}-{version}.tar"
+    checksum_path = checksum_path_for(tar_path)
+    passport_path = passport_path_for(tar_path)
+    suffix = uuid4().hex[:8]
+    temp_tar = tar_path.with_name(f"{tar_path.stem}.{suffix}.tmp.tar")
+    temp_checksum = checksum_path.with_name(f"{checksum_path.name}.{suffix}.tmp")
+    temp_passport = passport_path.with_name(f"{passport_path.name}.{suffix}.tmp")
+    temp_files = (temp_tar, temp_checksum, temp_passport)
     sandbox = export_sandbox_name(name, ctx.op_id)
 
     def on_step(step_id: str, status: StepStatus, detail: Params | None) -> None:
+        if step_id == "save" and status is StepStatus.SUCCEEDED and detail is not None:
+            detail = {**detail, "tar": tar_path.name}
         ctx.step(step_id, _title(_DIST_STEPS[step_id]), status, detail=detail)
 
-    async def write_passport(reference: str) -> None:
+    async def fail_replace(stage: str, target: Path, error: OSError) -> None:
+        await ctx.log(
+            f"cannot replace {target.name} at stage {stage}: {type(error).__name__}",
+            level=LogLevel.ERROR,
+        )
+        ctx.step("passport", _title(_DIST_STEPS["passport"]), StepStatus.FAILED)
+        raise CodeError(
+            ErrorBody(
+                code="tar.replace_failed",
+                params={"name": tar_path.name, "stage": stage},
+                technical=(
+                    f"cannot replace {target.name} at stage {stage}: {type(error).__name__}"
+                ),
+            )
+        ) from error
+
+    async def finish_passport(reference: str) -> None:
         await checkpoint(ctx)
         ctx.step("passport", _title(_DIST_STEPS["passport"]), StepStatus.RUNNING)
         hashing_started = time.monotonic()
-        digest = await asyncio.to_thread(file_sha256, tar_path)
+        digest = await asyncio.to_thread(file_sha256, temp_tar)
         hashing_seconds = round(time.monotonic() - hashing_started, 1)
         await ctx.log(f"sha256 {digest[:12]}… in {hashing_seconds} s")
-        size = await asyncio.to_thread(lambda: tar_path.stat().st_size)
+        size = await asyncio.to_thread(lambda: temp_tar.stat().st_size)
         sbx_version = await read_sbx_version(ctx, client)
         passport = service.build_passport(
             image=image,
@@ -387,7 +414,27 @@ async def run_export(ctx: OperationContext, service: DistributionService, name: 
             template=reference,
             sbx_version=sbx_version,
         )
-        await asyncio.to_thread(service.write_sidecars, tar_path, digest, passport)
+        try:
+            await asyncio.to_thread(write_checksum, temp_checksum, digest, tar_path.name)
+        except OSError as error:
+            await fail_replace("checksum", checksum_path, error)
+        try:
+            await asyncio.to_thread(
+                write_passport, temp_passport, passport, scrubber=service.scrubber
+            )
+        except OSError as error:
+            await fail_replace("passport", passport_path, error)
+        await checkpoint(ctx)
+        replacements = (
+            (temp_tar, tar_path, "tar"),
+            (temp_checksum, checksum_path, "checksum"),
+            (temp_passport, passport_path, "passport"),
+        )
+        for source, target, stage in replacements:
+            try:
+                await asyncio.to_thread(os.replace, source, target)
+            except OSError as error:
+                await fail_replace(stage, target, error)
         ctx.step(
             "passport",
             _title(_DIST_STEPS["passport"]),
@@ -395,17 +442,22 @@ async def run_export(ctx: OperationContext, service: DistributionService, name: 
             detail={"sha256": digest, "size": size},
         )
 
-    await save_sandbox_to_tar(
-        ctx,
-        client,
-        name=name,
-        version=version,
-        expected_reference=expected_reference,
-        tar_path=tar_path,
-        sandbox=sandbox,
-        on_step=on_step,
-        after_save=write_passport,
-    )
+    try:
+        await save_sandbox_to_tar(
+            ctx,
+            client,
+            name=name,
+            version=version,
+            expected_reference=expected_reference,
+            tar_path=temp_tar,
+            sandbox=sandbox,
+            on_step=on_step,
+            after_save=finish_passport,
+        )
+    finally:
+        for path in temp_files:
+            with contextlib.suppress(OSError):
+                await asyncio.to_thread(path.unlink, missing_ok=True)
 
 
 async def read_sbx_version(ctx: OperationContext, client: SbxApi) -> str | None:
@@ -639,10 +691,7 @@ def check_synced_destination(destination: str, *, confirmed: bool) -> None:
 
 
 def source_checksum(tar_path: Path) -> str:
-    """Сумма источника: из файла суммы рядом, а если его нет — считает по тару."""
-    digest = read_checksum(checksum_path_for(tar_path))
-    if digest is not None:
-        return digest
+    """Сумма источника по фактическому файлу тара (боковая сумма могла устареть)."""
     return file_sha256(tar_path)
 
 
@@ -751,11 +800,7 @@ async def run_copy(
     passport_source = passport_path_for(tar_path)
     if passport_source.is_file():
         sources.append(passport_source)
-    expected: str | None = None
-    if checksum_source.is_file():
-        expected = await asyncio.to_thread(read_checksum, checksum_source)
-    if expected is None:
-        expected = await asyncio.to_thread(file_sha256, tar_path)
+    expected = await asyncio.to_thread(file_sha256, tar_path)
     targets = [destination_dir / source.name for source in sources]
     total_bytes = sum(source.stat().st_size for source in sources)
     ctx.step(

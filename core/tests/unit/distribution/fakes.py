@@ -113,6 +113,8 @@ class StubClient:
         self.create_error: Exception | None = None
         self.wait_cancel = False
         self.create_started = threading.Event()
+        self.wait_save_cancel = False
+        self.save_started = threading.Event()
         self._cancel_done = threading.Event()
         self._cancel_requested = threading.Event()
 
@@ -186,6 +188,11 @@ class StubClient:
             path = Path(output)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(self.template_save_content)
+        if self.wait_save_cancel:
+            self.save_started.set()
+            self._cancel_done.wait(timeout=5.0)
+            if self._cancel_requested.is_set():
+                raise SbxError("sbx.cancelled", {"args": ["template", "save"]}, "save cancelled")
         return f"docker.io/library/{tag}"
 
     def remove_sandbox(self, name: str, *, on_output: object = None) -> None:
