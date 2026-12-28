@@ -219,7 +219,7 @@ async def test_second_same_class_waits_with_explanation(
     note = op2.steps[-1]
     assert note.id == "queued"
     assert note.title.code == "op.step.queued"
-    assert note.title.params == {"queueClass": "build", "ahead": 1}
+    assert note.title.params == {"queueClass": "render", "ahead": 1}
 
     release_first.set()
     final1 = await engine.wait_terminal(op1.id)
@@ -562,3 +562,164 @@ async def test_hard_restart_restores_running_operation_interrupted(tmp_path: Pat
     final = OperationHistory(tmp_path).read_all()
     by_id = {record.id: record for record in final}
     assert by_id[op.id].status is OperationStatus.SUCCEEDED
+
+
+async def test_same_exclusive_serializes_and_starts_after_first_finalization(
+    engine: OperationEngine,
+) -> None:
+    """Операции с одним ключом исключения не идут одновременно (T-3.13.25)."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def first(ctx: OperationContext) -> None:
+        del ctx
+        order.append("first-start")
+        started.set()
+        await release.wait()
+        order.append("first-end")
+
+    async def second(ctx: OperationContext) -> None:
+        del ctx
+        order.append("second")
+
+    op1 = engine.submit(first, type="image.validate", title=RENDER_TITLE, exclusive="image:demo")
+    op2 = engine.submit(second, type="image.validate", title=RENDER_TITLE, exclusive="image:demo")
+
+    await started.wait()
+    assert op1.status is OperationStatus.RUNNING
+    assert op2.status is OperationStatus.QUEUED
+    release.set()
+    assert (await engine.wait_terminal(op1.id)).status is OperationStatus.SUCCEEDED
+    assert (await engine.wait_terminal(op2.id)).status is OperationStatus.SUCCEEDED
+    assert order == ["first-start", "first-end", "second"]
+
+
+async def test_different_exclusive_keys_run_in_parallel(engine: OperationEngine) -> None:
+    """Разные ключи исключения не мешают друг другу (T-3.13.25)."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        del ctx
+        started.set()
+        await release.wait()
+
+    async def quick(ctx: OperationContext) -> None:
+        del ctx
+
+    first = engine.submit(holder, type="image.validate", title=RENDER_TITLE, exclusive="image:a")
+    await started.wait()
+    second = engine.submit(quick, type="image.validate", title=RENDER_TITLE, exclusive="image:b")
+
+    assert second.status is OperationStatus.RUNNING
+    assert (await engine.wait_terminal(second.id)).status is OperationStatus.SUCCEEDED
+    assert first.status is OperationStatus.RUNNING
+    release.set()
+    assert (await engine.wait_terminal(first.id)).status is OperationStatus.SUCCEEDED
+
+
+async def test_without_exclusive_runs_while_exclusive_is_held(engine: OperationEngine) -> None:
+    """Операция без ключа исключения не участвует в блокировке (T-3.13.25)."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        del ctx
+        started.set()
+        await release.wait()
+
+    async def quick(ctx: OperationContext) -> None:
+        del ctx
+
+    holder_op = engine.submit(
+        holder, type="image.validate", title=RENDER_TITLE, exclusive="image:a"
+    )
+    await started.wait()
+    plain = engine.submit(quick, type="image.validate", title=RENDER_TITLE)
+
+    assert plain.status is OperationStatus.RUNNING
+    assert (await engine.wait_terminal(plain.id)).status is OperationStatus.SUCCEEDED
+    assert holder_op.status is OperationStatus.RUNNING
+    release.set()
+    assert (await engine.wait_terminal(holder_op.id)).status is OperationStatus.SUCCEEDED
+
+
+async def test_exclusive_is_released_on_failure(engine: OperationEngine) -> None:
+    """Ключ исключения освобождается и при неуспешном исходе (T-3.13.25)."""
+
+    async def fail(ctx: OperationContext) -> None:
+        del ctx
+        raise CodeError(ErrorBody(code="op.failed", technical="boom"))
+
+    async def quick(ctx: OperationContext) -> None:
+        del ctx
+
+    first = engine.submit(fail, type="image.validate", title=RENDER_TITLE, exclusive="image:demo")
+    final = await engine.wait_terminal(first.id)
+    assert final.status is OperationStatus.FAILED
+
+    second = engine.submit(quick, type="image.validate", title=RENDER_TITLE, exclusive="image:demo")
+    assert second.status is OperationStatus.RUNNING
+    assert (await engine.wait_terminal(second.id)).status is OperationStatus.SUCCEEDED
+
+
+async def test_exclusive_is_released_on_cancel_and_queued_cancel_keeps_lock(
+    engine: OperationEngine,
+) -> None:
+    """Отмена держателя освобождает ключ; отмена стоящей в очереди ключ не трогает."""
+    started = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        started.set()
+        await ctx.cancel.wait()
+
+    async def quick(ctx: OperationContext) -> None:
+        del ctx
+
+    first = engine.submit(holder, type="image.validate", title=RENDER_TITLE, exclusive="image:demo")
+    await started.wait()
+    queued = engine.submit(quick, type="image.validate", title=RENDER_TITLE, exclusive="image:demo")
+    assert queued.status is OperationStatus.QUEUED
+
+    engine.cancel(queued.id)
+    queued_after = engine.get(queued.id)
+    assert queued_after is not None and queued_after.status is OperationStatus.INTERRUPTED
+    waiting = engine.submit(
+        quick, type="image.validate", title=RENDER_TITLE, exclusive="image:demo"
+    )
+    assert waiting.status is OperationStatus.QUEUED
+
+    engine.cancel(first.id)
+    assert (await engine.wait_terminal(first.id)).status is OperationStatus.INTERRUPTED
+    assert (await engine.wait_terminal(waiting.id)).status is OperationStatus.SUCCEEDED
+
+
+async def test_exclusive_wait_explains_queue_ahead(engine: OperationEngine) -> None:
+    """Ожидание занятого ключа исключения отражается в `ahead` пояснения очереди."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def holder(ctx: OperationContext) -> None:
+        del ctx
+        started.set()
+        await release.wait()
+
+    async def quick(ctx: OperationContext) -> None:
+        del ctx
+
+    render = engine.submit(holder, type="image.render", title=RENDER_TITLE, object="demo")
+    await started.wait()
+    build = engine.submit(quick, type="image.build", title=RENDER_TITLE, object="demo")
+
+    assert render.status is OperationStatus.RUNNING
+    assert build.status is OperationStatus.QUEUED
+    note = next(step for step in build.steps if step.id == "queued")
+    assert note.title.code == "op.step.queued"
+    assert note.title.params["queueClass"] == "build"
+    ahead = note.title.params["ahead"]
+    assert isinstance(ahead, int) and ahead > 0
+
+    release.set()
+    assert (await engine.wait_terminal(render.id)).status is OperationStatus.SUCCEEDED
+    assert (await engine.wait_terminal(build.id)).status is OperationStatus.SUCCEEDED

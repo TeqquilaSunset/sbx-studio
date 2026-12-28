@@ -157,7 +157,7 @@ def test_queue_class_is_derived_from_type() -> None:
     registry = default_registry()
     assert registry.require("image.build").queue_for(None) == "build"
     assert registry.require("image.check").queue_for(None) == "build"
-    assert registry.require("image.render").queue_for("demo") == "build"
+    assert registry.require("image.render").queue_for("demo") == "render"
     assert registry.require("sandbox.cleanup").queue_for("web") == "sandbox:web"
     assert registry.require("template.load").queue_for(None) == "template"
     assert registry.require("sandbox.start").queue_for("web") == "sandbox:web"
@@ -176,6 +176,18 @@ def test_queue_class_is_derived_from_type() -> None:
         assert registry.require(skill_type).queue_for(None) == "skills"
 
 
+def test_exclusive_key_is_derived_from_type_and_image() -> None:
+    """Ключ взаимного исключения образа: только у рендера, сборки и проверки (10.6.3)."""
+    registry = default_registry()
+    for op_type in ("image.render", "image.build", "image.check"):
+        spec = registry.require(op_type)
+        assert spec.exclusive_for("demo") == "image:demo"
+        assert spec.exclusive_for(None) is None
+    assert registry.require("image.validate").exclusive_for("demo") is None
+    assert registry.require("image.export").exclusive_for("demo") is None
+    assert registry.require("sandbox.start").exclusive_for("demo") is None
+
+
 async def test_engine_uses_registry_queue_class_by_default(tmp_path: Path) -> None:
     """Двигатель берёт класс очереди из реестра типов, когда класс не передан."""
     engine = OperationEngine(
@@ -191,8 +203,8 @@ async def test_engine_uses_registry_queue_class_by_default(tmp_path: Path) -> No
 
     op1 = engine.submit(holder, type="image.render", title=TITLE)
     op2 = engine.submit(holder, type="image.render", title=TITLE)
-    assert op1.queue_class == "build"
-    assert op2.queue_class == "build"
+    assert op1.queue_class == "render"
+    assert op2.queue_class == "render"
     assert op2.status is OperationStatus.QUEUED
 
     release.set()

@@ -70,14 +70,14 @@ async def test_queued_render_stays_bound_to_submitted_library(tmp_path: Path) ->
         scrubber=SecretScrubber(),
     )
 
-    # Занимаем класс очереди build: поданная операция подождёт в очереди.
+    # Занимаем класс очереди render: поданная операция подождёт в очереди.
     release = asyncio.Event()
 
     async def holder(ctx: OperationContext) -> None:
         await release.wait()
 
     blocker = engine.submit(
-        holder, type="image.validate", title=Localized(code="op.title.render"), queue_class="build"
+        holder, type="image.validate", title=Localized(code="op.title.render"), queue_class="render"
     )
     operation = await gateway.submit_render("opencode")
     assert operation.status is OperationStatus.QUEUED

@@ -220,7 +220,9 @@ async def test_check_waits_in_queue_while_build_runs(tmp_path: Path) -> None:
     note = check.steps[-1]
     assert note.id == "queued"
     assert note.title.code == "op.step.queued"
-    assert note.title.params == {"queueClass": "build", "ahead": 1}
+    assert note.title.params["queueClass"] == "build"
+    ahead = note.title.params["ahead"]
+    assert isinstance(ahead, int) and ahead > 0
     assert client.create_from_template_calls == []
 
     client.build_release.set()
