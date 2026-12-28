@@ -689,6 +689,7 @@ async function openLaunchProgressWindow(
       }
     });
     window.on('closed', () => {
+      shellPageKinds.delete(window.webContents.id);
       if (progressWindow === window) {
         progressWindow = null;
       }
