@@ -305,7 +305,9 @@
     "showFailed": "Could not show the password",
     "copyFailed": "Could not copy the password to clipboard",
     "actionFailed": "Password action failed",
-    "missing": "The password is not set yet — generate it"
+    "missing": "The password is not set yet — generate it",
+    "restartRequired": "The new password will take effect after the sandbox agent server restarts",
+    "openSandbox": "Open sandbox"
   },
   "launch": {
     "title": "Launch: {{title}}",
