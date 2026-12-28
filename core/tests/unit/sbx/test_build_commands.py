@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from sbx_studio.platform.processes import ProcessResult
+from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback, ProcessResult
 from sbx_studio.sbx.commands._results import command_params, ensure_ok
 from sbx_studio.sbx.commands.build import (
     CREATE_TIMEOUT_S,
+    BuildCommands,
     BuildOutcome,
     build_kit_args,
     create_from_template_args,
@@ -161,6 +163,65 @@ def test_ensure_ok_maps_outcomes_to_errors() -> None:
 
     ok = ProcessResult(exit_code=0, stdout="", stderr="", duration_ms=1)
     ensure_ok(ok, args, "stop")
+
+
+def test_ensure_ok_timeout_names_limit_and_extra_hints() -> None:
+    args = ["template", "save", "demo", "demo:1.0.0"]
+    timed_out = ProcessResult(exit_code=None, stdout="", stderr="", duration_ms=1, timed_out=True)
+
+    with pytest.raises(SbxError) as exc:
+        ensure_ok(
+            timed_out,
+            args,
+            "template save",
+            timeout_seconds=180.0,
+            timeout_hints=["build.template_save_timeout"],
+        )
+
+    body = exc.value.body
+    assert body.code == "sbx.timeout"
+    assert body.params == {"args": args, "timeoutSeconds": 180}
+    assert isinstance(body.params["timeoutSeconds"], int)
+    assert body.hints == ["cli.sbx_timeout.action", "build.template_save_timeout"]
+
+
+class _TemplateSaveHost(BuildCommands):
+    """Хост-заглушка примеси команд сборки: возвращает заданный исход вызова."""
+
+    def __init__(self, result: ProcessResult) -> None:
+        self.result = result
+        self.calls: list[tuple[list[str], float | None]] = []
+
+    def _run(
+        self,
+        args: Sequence[str],
+        *,
+        stdin: bytes | None = None,
+        timeout: float | None = TIMEOUT_NORMAL_S,
+        on_output: OutputCallback | None = None,
+    ) -> ProcessResult:
+        del stdin, on_output
+        self.calls.append((list(args), timeout))
+        return self.result
+
+
+def test_template_save_timeout_names_limit_and_hint() -> None:
+    host = _TemplateSaveHost(
+        ProcessResult(exit_code=None, stdout="", stderr="", duration_ms=1, timed_out=True)
+    )
+
+    with pytest.raises(SbxError) as exc:
+        host.template_save("sbx-demo", "demo:1.0.0")
+
+    body = exc.value.body
+    assert host.calls == [(["template", "save", "sbx-demo", "demo:1.0.0"], TIMEOUT_NORMAL_S)]
+    assert body.code == "sbx.timeout"
+    assert body.params == {
+        "args": ["template", "save", "sbx-demo", "demo:1.0.0"],
+        "timeoutSeconds": 180,
+    }
+    assert "build.template_save_timeout" in body.hints
+    assert "cli.sbx_timeout.action" in body.hints
 
 
 def test_build_fake_emits_lines_and_returns_demo_tag(tmp_path: Path) -> None:

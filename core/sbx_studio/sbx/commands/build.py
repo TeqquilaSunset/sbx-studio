@@ -356,7 +356,13 @@ class BuildCommands:
         """Сохраняет шаблон; возвращает ссылку из строки ``Saved template …``."""
         args = template_save_args(sandbox, tag, output)
         result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
-        ensure_ok(result, args, "template save")
+        ensure_ok(
+            result,
+            args,
+            "template save",
+            timeout_seconds=TIMEOUT_NORMAL_S,
+            timeout_hints=["build.template_save_timeout"],
+        )
         reference = template_reference_from_output(result.stdout)
         if reference is None:
             raise SbxError(
