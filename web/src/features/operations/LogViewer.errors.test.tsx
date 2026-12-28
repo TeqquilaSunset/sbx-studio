@@ -91,8 +91,11 @@ describe('LogViewer — сбои журнала (T-3.13.55)', () => {
     await user.click(screen.getByRole('button', { name: 'Скачать журнал' }))
 
     expect(
-      await screen.findByText('Не удалось скачать журнал операции'),
+      await screen.findByText(
+        'Не удалось получить журнал от ядра — проверьте соединение и повторите',
+      ),
     ).toBeInTheDocument()
+    expect(screen.getByText('Не удалось скачать журнал')).toBeInTheDocument()
   })
 
   it('пустой ответ при скачивании показывает карточку ошибки', async () => {

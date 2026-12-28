@@ -10,13 +10,12 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, Download, Pause, Play } from 'lucide-react'
 
-import type { ErrorBody } from '@/shared/api/contracts'
-
 import { formatTime } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
-import { ErrorCard, ErrorState, LoadingState } from '@/features/shell/states'
+import { ErrorState, LoadingState } from '@/features/shell/states'
 
-import { downloadOperationLog } from './log-download'
+import { LogDownloadError } from './LogDownloadError'
+import { downloadOperationLog, type LogDownloadFailure } from './log-download'
 import { useOperationLog } from './use-operation-log'
 
 const ROW_HEIGHT = 22
@@ -37,7 +36,9 @@ export function LogViewer({
   const [filter, setFilter] = useState('')
   const [atBottom, setAtBottom] = useState(true)
   const [downloadBusy, setDownloadBusy] = useState(false)
-  const [downloadError, setDownloadError] = useState<ErrorBody | null>(null)
+  const [downloadError, setDownloadError] = useState<LogDownloadFailure | null>(
+    null,
+  )
 
   const needle = filter.trim().toLowerCase()
   const visible = useMemo(
@@ -139,7 +140,9 @@ export function LogViewer({
         </span>
       </div>
 
-      {downloadError !== null ? <ErrorCard error={downloadError} /> : null}
+      {downloadError !== null ? (
+        <LogDownloadError failure={downloadError} />
+      ) : null}
 
       {log.loading ? <LoadingState label={t('log.loading')} /> : null}
       {log.error !== null ? (

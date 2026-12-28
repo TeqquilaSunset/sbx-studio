@@ -37,7 +37,11 @@ import {
   useNowLive,
 } from '@/features/operations/use-operations'
 import { useOperationLog } from '@/features/operations/use-operation-log'
-import { downloadOperationLog } from '@/features/operations/log-download'
+import { LogDownloadError } from '@/features/operations/LogDownloadError'
+import {
+  downloadOperationLog,
+  type LogDownloadFailure,
+} from '@/features/operations/log-download'
 import { Button } from '@/shared/ui/button'
 import { Progress } from '@/shared/ui/progress'
 
@@ -246,7 +250,9 @@ function OperationBuildView({
   const log = useOperationLog(operationId)
   const cancel = useCancelOperation()
   const [downloadBusy, setDownloadBusy] = useState(false)
-  const [downloadError, setDownloadError] = useState<ErrorBody | null>(null)
+  const [downloadError, setDownloadError] = useState<LogDownloadFailure | null>(
+    null,
+  )
 
   const report: BuildReport3 | null = reportQuery.data ?? null
   const {
@@ -484,7 +490,9 @@ function OperationBuildView({
             </section>
           ) : null}
 
-          {downloadError !== null ? <ErrorCard error={downloadError} /> : null}
+          {downloadError !== null ? (
+            <LogDownloadError failure={downloadError} />
+          ) : null}
 
           {isCancelled ? (
             <p
