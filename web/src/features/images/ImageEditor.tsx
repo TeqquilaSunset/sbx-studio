@@ -40,7 +40,6 @@ import {
 } from '@/features/environment/env-model'
 import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
 import { useExternalChange } from '@/features/library/use-external-change'
-import { PublicationsBlock } from '@/features/stores/PublicationsBlock'
 import { PublishToStoreDialog } from '@/features/stores/PublishToStoreDialog'
 import { publicationKeys } from '@/features/stores/use-stores'
 import { useDraftForm } from '@/features/shell/use-draft-form'
@@ -1024,8 +1023,6 @@ function ImageForm({
             </ul>
           </div>
         ) : null}
-        {!isNew ? <PublicationsBlock imageId={id} /> : null}
-
         <Tabs
           items={tabItems}
           value={tab}

@@ -59,6 +59,7 @@ test.describe('Хранилища и каталог', () => {
     await expect(
       page.getByRole('heading', { name: /\.NET 10 SDK/ }),
     ).toBeVisible()
+    await page.getByRole('tab', { name: 'Шаблон и тар' }).click()
     const block = page.getByTestId('publications-block')
     await expect(block).toBeVisible()
     await expect(block.getByText('Опубликован').first()).toBeVisible()
