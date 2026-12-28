@@ -52,6 +52,11 @@ export function shouldCloseToTray(
   return shouldKeepAppInTray(closeToTray, trayAvailable) && !quitting;
 }
 
+/** Заголовок окна с признаком несохранённых изменений: «●» в начале (D-51). */
+export function hasUnsavedMarker(title: string): boolean {
+  return title.trimStart().startsWith('●');
+}
+
 export interface TrayProfile {
   id: string;
   title: string;

@@ -48,6 +48,7 @@ import {
 } from './navigation';
 
 import {
+  hasUnsavedMarker,
   launchStatusPath,
   parseShellArgs,
   shouldCloseToTray,
@@ -248,6 +249,14 @@ function createWindow(target: string, show = true): BrowserWindow {
     if (shouldCloseToTray(closeToTray, tray !== null, quitting)) {
       event.preventDefault();
       window.hide();
+    }
+  });
+  // В трей окно сворачивается отменой 'close' до событий DOM — вопрос
+  // beforeunload о черновиках не появляется; при подтверждённом выходе он
+  // закрытию не мешает.
+  window.webContents.on('will-prevent-unload', (event) => {
+    if (quitting) {
+      event.preventDefault();
     }
   });
   // Уничтоженное окно нельзя показывать и загружать в него адрес: сбрасываем
@@ -802,11 +811,35 @@ function buildTrayMenuTemplate(): MenuItemConstructorOptions[] {
         return {
           label: t(shellLanguage, 'tray.quit'),
           click: () => {
-            app.quit();
+            void requestQuitFromTray();
           },
         };
     }
   });
+}
+
+// Выход из трея: при несохранённых черновиках (заголовок главного окна с
+// «●») спрашиваем подтверждение; выходим только по нему (T-3.13.85).
+async function requestQuitFromTray(): Promise<void> {
+  const current = currentWindow();
+  if (current !== null && hasUnsavedMarker(current.webContents.getTitle())) {
+    const options = {
+      type: 'warning' as const,
+      title: t(shellLanguage, 'unsaved.title'),
+      message: t(shellLanguage, 'unsaved.message'),
+      buttons: [t(shellLanguage, 'unsaved.confirm'), t(shellLanguage, 'unsaved.cancel')],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    };
+    const result = current.isVisible()
+      ? await dialog.showMessageBox(current, options)
+      : await dialog.showMessageBox(options);
+    if (result.response !== 0) {
+      return;
+    }
+  }
+  app.quit();
 }
 
 function popupTrayMenu(): void {

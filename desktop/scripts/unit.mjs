@@ -506,6 +506,16 @@ test('shouldKeepAppInTray: без сворачивания или без тре�
   assert.equal(shellOptions.shouldKeepAppInTray(false, false), false);
 });
 
+test('hasUnsavedMarker: «●» в начале заголовка — несохранённые изменения', () => {
+  assert.equal(shellOptions.hasUnsavedMarker('● Окружение › Ключи — sbx-studio'), true);
+  assert.equal(shellOptions.hasUnsavedMarker('● sbx-studio'), true);
+  assert.equal(shellOptions.hasUnsavedMarker('  ● sbx-studio'), true);
+  assert.equal(shellOptions.hasUnsavedMarker('Окружение › Ключи — sbx-studio'), false);
+  assert.equal(shellOptions.hasUnsavedMarker('sbx-studio'), false);
+  assert.equal(shellOptions.hasUnsavedMarker(''), false);
+  assert.equal(shellOptions.hasUnsavedMarker('Текст ● в середине'), false);
+});
+
 test('trayMenuItems строит меню с масштабом и профилями между открытием и выходом', () => {
   assert.deepEqual(shellOptions.trayMenuItems([]), [
     { kind: 'open' },
