@@ -288,6 +288,37 @@ describe('шаг SSH: операции', () => {
     expect(screen.getByRole('button', { name: 'Настроить' })).toBeEnabled()
   })
 
+  it('сбой перечитывания состояния после настройки показывает карточку с «Повторить»', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    const operation = sshOperation('system.ssh_setup')
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      allStepsDone(withStepData(base, 'ssh', { configured: false }), {
+        ssh: 'pending',
+      }),
+    )
+    vi.spyOn(api, 'setupOnboardingSsh').mockResolvedValue(operation)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation)
+    vi.spyOn(api, 'refreshHealth').mockRejectedValueOnce(
+      new TypeError('Network down'),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('ssh'))
+    await user.click(screen.getByRole('button', { name: 'Настроить' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(
+      within(alert).getByText(
+        'Не удалось обновить состояние после настройки SSH',
+      ),
+    ).toBeInTheDocument()
+    expect(within(alert).getByText('Network down')).toBeInTheDocument()
+    expect(
+      within(alert).getByRole('button', { name: 'Повторить' }),
+    ).toBeEnabled()
+  })
+
   it('неудачная проверка показывает код ошибки ядра', async () => {
     const user = userEvent.setup()
     const base = await currentView()

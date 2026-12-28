@@ -9,11 +9,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
 import type { ErrorBody, OnboardingView } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { useSystemStatus } from '@/shared/api/queries'
-import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import {
   SIMPLE_MODE_HIDDEN_STEPS,
   useSimpleInterface,
@@ -28,8 +26,10 @@ import {
   readSbxData,
   readVirtualizationData,
   stepOutcomeOf,
+  toErrorBody,
   type StepOutcome,
 } from './model'
+import { StepErrorCard } from './StepErrorCard'
 import {
   ImageStep,
   InstallStep,
@@ -49,10 +49,6 @@ export interface OnboardingWizardProps {
   view: OnboardingView
 }
 
-function errorBodyOf(error: unknown): ErrorBody | null {
-  return error instanceof ApiError ? error.body : null
-}
-
 export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const { t } = useTranslation('onboarding')
   const navigate = useNavigate()
@@ -64,11 +60,25 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const hidden = (stepId: string) =>
     simple && SIMPLE_MODE_HIDDEN_STEPS.has(stepId)
   const setStep = useSetOnboardingStep()
+  const { mutateAsync: setStepAsync } = setStep
   const finish = useFinishOnboarding()
   const [selectedId, setSelectedId] = useState<OnboardingStepId>(() =>
     initialStepId(view),
   )
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
+  const [retryAction, setRetryAction] = useState<(() => Promise<void>) | null>(
+    null,
+  )
+  const runAction = useCallback(async (action: () => Promise<void>) => {
+    setActionError(null)
+    setRetryAction(null)
+    try {
+      await action()
+    } catch (error) {
+      setActionError(toErrorBody(error))
+      setRetryAction(() => action)
+    }
+  }, [])
   // Пользователь сам переключил шаг (перечень, «Далее», «Пропустить») —
   // автопереход по живым данным больше не выполняется (T-3.12.42)
   const userNavigated = useRef(false)
@@ -120,10 +130,24 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
       if (entry.id === openId) break
       const step = steps.find((item) => item.id === entry.id)
       if (step?.status === 'pending' && entry.outcome === 'done') {
-        setStep.mutate({ stepId: entry.id, status: 'done' })
+        const vars = { stepId: entry.id, status: 'done' as const }
+        setStep.mutate(vars, {
+          onError: (error) => {
+            setActionError(toErrorBody(error))
+            setRetryAction(() => () => setStepAsync(vars).then(() => undefined))
+          },
+        })
       }
     }
-  }, [status.isSuccess, steps, currentIndex, currentId, sbxFound, setStep])
+  }, [
+    status.isSuccess,
+    steps,
+    currentIndex,
+    currentId,
+    sbxFound,
+    setStep,
+    setStepAsync,
+  ])
 
   // Следующий шаг после текущего — минуя скрытые режимом
   const followingStepId = (
@@ -136,63 +160,61 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
     return next ? (next.id as OnboardingStepId) : null
   }
 
-  const markStep = setStep.mutate
   const markDone = useCallback(
     (stepId: OnboardingStepId) => {
-      markStep({ stepId, status: 'done' })
+      void runAction(() =>
+        setStepAsync({ stepId, status: 'done' }).then(() => undefined),
+      )
     },
-    [markStep],
+    [runAction, setStepAsync],
   )
 
-  const skipCurrent = async (advance: boolean) => {
+  const runSkip = async (advance: boolean) => {
     userNavigated.current = true
-    setActionError(null)
-    try {
-      const updated = await setStep.mutateAsync({
-        stepId: currentId,
-        status: 'skipped',
-      })
-      if (advance) {
-        const next = followingStepId(updated, currentId)
-        if (next) setSelectedId(next)
-      }
-    } catch (error) {
-      setActionError(errorBodyOf(error))
+    const updated = await setStepAsync({
+      stepId: currentId,
+      status: 'skipped',
+    })
+    if (advance) {
+      const next = followingStepId(updated, currentId)
+      if (next) setSelectedId(next)
     }
   }
 
-  const finishNow = async (source: OnboardingView = view) => {
-    setActionError(null)
-    try {
-      const hasPending = source.steps.some((step) => step.status === 'pending')
-      await finish.mutateAsync(hasPending)
-      void navigate({ to: '/' })
-    } catch (error) {
-      setActionError(errorBodyOf(error))
-    }
+  const runFinish = async (source: OnboardingView = view) => {
+    const hasPending = source.steps.some((step) => step.status === 'pending')
+    await finish.mutateAsync(hasPending)
+    void navigate({ to: '/' })
   }
 
-  const goNext = async () => {
+  const runNext = async () => {
     if (!current) return
     userNavigated.current = true
-    setActionError(null)
-    try {
-      let updated = view
-      if (current.status === 'pending') {
-        updated = await setStep.mutateAsync({
-          stepId: currentId,
-          status: 'done',
-        })
-      }
-      const next = followingStepId(updated, currentId)
-      if (next) {
-        setSelectedId(next)
-      } else {
-        await finishNow(updated)
-      }
-    } catch (error) {
-      setActionError(errorBodyOf(error))
+    let updated = view
+    if (current.status === 'pending') {
+      updated = await setStepAsync({
+        stepId: currentId,
+        status: 'done',
+      })
     }
+    const next = followingStepId(updated, currentId)
+    if (next) {
+      setSelectedId(next)
+    } else {
+      await runFinish(updated)
+    }
+  }
+
+  const skipCurrent = (advance: boolean) => {
+    void runAction(() => runSkip(advance))
+  }
+
+  const finishNow = (source: OnboardingView = view) => {
+    void runAction(() => runFinish(source))
+  }
+
+  const goNext = () => {
+    void runAction(runNext)
   }
 
   const stepLabel = (stepId: string) =>
@@ -360,11 +382,24 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
           {current ? stepLabel(current.id) : ''}
         </h2>
         {content}
-        {actionError ? (
-          <ApiErrorCard
+        {status.isError ? (
+          <StepErrorCard
             title={t('loadError')}
+            error={toErrorBody(status.error)}
+            onRetry={() => void status.refetch()}
+          />
+        ) : null}
+        {actionError ? (
+          <StepErrorCard
+            title={t('actionFailed')}
             error={actionError}
-            namespaces={['onboarding', 'operations', 'common']}
+            onRetry={
+              retryAction
+                ? () => {
+                    void runAction(retryAction)
+                  }
+                : undefined
+            }
           />
         ) : null}
         {/* Кнопки шага — слева, рядом с текстом шага: «Далее» первой (к ней

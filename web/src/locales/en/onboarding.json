@@ -3,6 +3,11 @@
   "stepsLabel": "Wizard steps",
   "loading": "Loading the wizard state…",
   "loadError": "The wizard state is unavailable",
+  "actionFailed": "Could not complete the wizard action",
+  "error": {
+    "code": "Error code: {{code}}",
+    "technical": "Technical details"
+  },
   "demoNote": "Demo mode: sbx settings are not changed",
   "steps": {
     "sbx": "sbx check",
@@ -80,7 +85,8 @@
     "unknown": "Sign-in status is unknown",
     "already": "Already signed in — press Next",
     "intro": "Sign-in is required for sbx to pull templates and images.",
-    "showTerminal": "Sign-in terminal"
+    "showTerminal": "Sign-in terminal",
+    "refreshFailed": "Could not refresh the state after sign-in"
   },
   "policy": {
     "modeLabel": "Current mode",
@@ -132,6 +138,7 @@
       "empty": "No child folders",
       "chooseCurrent": "Choose this folder",
       "loading": "Reading the folder…",
+      "loadError": "Could not read the folder",
       "manifestMark": "library"
     },
     "imagesCount": "Images in the library: {{count}}"
@@ -194,7 +201,8 @@
     "failedSetup": "SSH access was not configured",
     "failedRemove": "SSH setup was not removed",
     "successSetup": "SSH access is configured",
-    "successRemove": "SSH setup was removed"
+    "successRemove": "SSH setup was removed",
+    "refreshFailed": "Could not refresh the state after SSH setup"
   },
   "onboarding.step_unknown": "Unknown wizard step: {{step}}",
   "onboarding.policy_not_applied": "The global policy is not deny-all: mode {{mode}}",

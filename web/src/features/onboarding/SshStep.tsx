@@ -3,20 +3,19 @@
 // операция `system.ssh_setup`, отмена — `system.ssh_remove` с подтверждением.
 // После успеха живые факты шага перечитываются.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2 } from 'lucide-react'
 
-import { ApiError } from '@/shared/api'
 import type { ErrorBody, OnboardingStepView } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
-import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { OperationSummary } from '@/features/operations/OperationSummary'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { StatusBadge } from '@/shared/ui/status-badge'
 
-import { readSshData } from './model'
+import { readSshData, toErrorBody } from './model'
+import { StepErrorCard } from './StepErrorCard'
 import {
   useOnboardingOperation,
   useRefreshOnboardingEnvironment,
@@ -31,16 +30,13 @@ export interface SshStepProps {
 
 type SshAction = 'setup' | 'remove'
 
-function errorBodyOf(error: unknown): ErrorBody | null {
-  return error instanceof ApiError ? error.body : null
-}
-
 export function SshStep({ step, onDone }: SshStepProps) {
   const { t } = useTranslation('onboarding')
   const { configured } = readSshData(step.data)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [operationId, setOperationId] = useState<string | null>(null)
   const [action, setAction] = useState<SshAction>('setup')
+  const [refreshError, setRefreshError] = useState<ErrorBody | null>(null)
   const setup = useSetupOnboardingSsh()
   const remove = useRemoveOnboardingSsh()
   const { mutateAsync: refreshEnvironment } = useRefreshOnboardingEnvironment()
@@ -48,24 +44,34 @@ export function SshStep({ step, onDone }: SshStepProps) {
   const handledRef = useRef<string | null>(null)
 
   const currentOperation = operation.data
+  const refreshAfter = useCallback(
+    (wasSetup: boolean) => {
+      setRefreshError(null)
+      // Сначала перечитываем живые факты, затем отмечаем шаг выполненным:
+      // ответ отметки шага несёт уже свежие факты и не перекроет их старыми.
+      void refreshEnvironment()
+        .then(() => {
+          if (wasSetup) onDone('ssh')
+        })
+        .catch((error: unknown) => {
+          setRefreshError(toErrorBody(error))
+        })
+    },
+    [onDone, refreshEnvironment],
+  )
   useEffect(() => {
     if (!currentOperation || currentOperation.id !== operationId) return
     if (currentOperation.status !== 'succeeded') return
     if (handledRef.current === currentOperation.id) return
     handledRef.current = currentOperation.id
-    const wasSetup = action === 'setup'
-    // Сначала перечитываем живые факты, затем отмечаем шаг выполненным:
-    // ответ отметки шага несёт уже свежие факты и не перекроет их старыми.
-    void refreshEnvironment()
-      .catch(() => undefined)
-      .then(() => {
-        if (wasSetup) onDone('ssh')
-      })
-  }, [currentOperation, operationId, action, onDone, refreshEnvironment])
+    refreshAfter(action === 'setup')
+  }, [currentOperation, operationId, action, refreshAfter])
 
-  const submitError = errorBodyOf(
-    action === 'remove' ? remove.error : setup.error,
-  )
+  const submitErrorSource = action === 'remove' ? remove.error : setup.error
+  const submitError = submitErrorSource ? toErrorBody(submitErrorSource) : null
+  const operationQueryError = operation.isError
+    ? toErrorBody(operation.error)
+    : null
   const submitPending = setup.isPending || remove.isPending
   const running =
     submitPending ||
@@ -151,12 +157,28 @@ export function SshStep({ step, onDone }: SshStepProps) {
         </p>
       ) : null}
       {submitError ? (
-        <ApiErrorCard
+        <StepErrorCard
           title={t(
             action === 'remove' ? 'ssh.failedRemove' : 'ssh.failedSetup',
           )}
           error={submitError}
-          namespaces={['onboarding', 'operations', 'common']}
+          onRetry={action === 'remove' ? startRemove : startSetup}
+        />
+      ) : null}
+      {operationQueryError ? (
+        <StepErrorCard
+          title={t(
+            action === 'remove' ? 'ssh.failedRemove' : 'ssh.failedSetup',
+          )}
+          error={operationQueryError}
+          onRetry={() => void operation.refetch()}
+        />
+      ) : null}
+      {refreshError ? (
+        <StepErrorCard
+          title={t('ssh.refreshFailed')}
+          error={refreshError}
+          onRetry={() => refreshAfter(action === 'setup')}
         />
       ) : null}
       {currentOperation ? (

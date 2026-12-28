@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, CircleAlert, XCircle } from 'lucide-react'
 
-import { ApiError, api } from '@/shared/api'
+import { api } from '@/shared/api'
 import type {
   ErrorBody,
   Issue,
@@ -16,7 +16,6 @@ import type {
 } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { issueText } from '@/features/network/issue-text'
-import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { LoginTerminal } from '@/features/login/LoginTerminal'
 import { useSimpleInterface } from '@/features/shell/interface-mode'
 import {
@@ -49,7 +48,9 @@ import {
   readSbxData,
   readTelemetryData,
   readVirtualizationData,
+  toErrorBody,
 } from './model'
+import { StepErrorCard } from './StepErrorCard'
 import {
   useApplyOnboardingPolicy,
   useCreateOnboardingLibrary,
@@ -62,10 +63,6 @@ export interface StepProps {
   step: OnboardingStepView
   isDemo: boolean
   onDone: (stepId: OnboardingStepId) => void
-}
-
-function errorBodyOf(error: unknown): ErrorBody | null {
-  return error instanceof ApiError ? error.body : null
 }
 
 function useStepOperation(
@@ -107,6 +104,12 @@ function useStepOperation(
     track,
     running,
     restartRequired,
+    operationQueryError: operation.isError
+      ? toErrorBody(operation.error)
+      : null,
+    refetchOperation: () => {
+      void operation.refetch()
+    },
   }
 }
 
@@ -191,7 +194,7 @@ export function SbxStep({
   const data = readSbxData(step.data)
   const refresh = useRefreshOnboardingEnvironment()
   const os = detectOs()
-  const refreshError = errorBodyOf(refresh.error)
+  const refreshError = refresh.error ? toErrorBody(refresh.error) : null
 
   const recheck = (
     <div className="flex flex-col gap-2">
@@ -205,10 +208,10 @@ export function SbxStep({
         </Button>
       </div>
       {refreshError ? (
-        <ApiErrorCard
+        <StepErrorCard
           title={t('loadError')}
           error={refreshError}
-          namespaces={['onboarding', 'operations', 'common']}
+          onRetry={() => refresh.mutate()}
         />
       ) : null}
     </div>
@@ -283,17 +286,25 @@ export function LoginStep({ step, onDone }: StepProps) {
   const { t } = useTranslation('onboarding')
   const auth = readAuthData(step.data)
   const [terminalOpen, setTerminalOpen] = useState(false)
+  const [refreshError, setRefreshError] = useState<ErrorBody | null>(null)
   // Стабильный mutateAsync, а не объект мутации: объект новый каждый рендер
   const { mutateAsync: refreshEnvironment } = useRefreshOnboardingEnvironment()
+
+  const completeLogin = useCallback(() => {
+    setRefreshError(null)
+    void refreshEnvironment()
+      .then(() => onDone('login'))
+      .catch((error: unknown) => {
+        setRefreshError(toErrorBody(error))
+      })
+  }, [onDone, refreshEnvironment])
 
   const onStatusChange = useCallback(
     (status: LoginStatus | null) => {
       if (status !== 'authenticated') return
-      void refreshEnvironment()
-        .catch(() => undefined)
-        .then(() => onDone('login'))
+      completeLogin()
     },
-    [onDone, refreshEnvironment],
+    [completeLogin],
   )
 
   if (auth === 'authenticated') {
@@ -334,6 +345,13 @@ export function LoginStep({ step, onDone }: StepProps) {
           <LoginTerminal onStatusChange={onStatusChange} />
         </div>
       )}
+      {refreshError ? (
+        <StepErrorCard
+          title={t('login.refreshFailed')}
+          error={refreshError}
+          onRetry={completeLogin}
+        />
+      ) : null}
     </div>
   )
 }
@@ -346,9 +364,10 @@ export function PolicyStep({ step, isDemo, onDone }: StepProps) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const submit = useApplyOnboardingPolicy()
   const runner = useStepOperation('policy', onDone)
-  const submitError = errorBodyOf(submit.error)
+  const submitError = submit.error ? toErrorBody(submit.error) : null
   const operation = runner.operation
   const operationError = operation?.status === 'failed' ? operation.error : null
+  const operationQueryError = runner.operationQueryError
   const running = submit.isPending || runner.running
 
   const start = () => {
@@ -401,17 +420,24 @@ export function PolicyStep({ step, isDemo, onDone }: StepProps) {
         </p>
       ) : null}
       {submitError ? (
-        <ApiErrorCard
+        <StepErrorCard
           title={t('policy.failed')}
           error={submitError}
-          namespaces={['onboarding', 'operations', 'common']}
+          onRetry={start}
         />
       ) : null}
       {operationError ? (
-        <ApiErrorCard
+        <StepErrorCard
           title={t('policy.failed')}
           error={operationError}
-          namespaces={['onboarding', 'operations', 'common']}
+          onRetry={start}
+        />
+      ) : null}
+      {operationQueryError ? (
+        <StepErrorCard
+          title={t('policy.failed')}
+          error={operationQueryError}
+          onRetry={runner.refetchOperation}
         />
       ) : null}
       <ConfirmDialog
@@ -513,8 +539,8 @@ export function LibraryStep({ step, onDone }: StepProps) {
   const [openedIssues, setOpenedIssues] = useState<Issue[] | null>(null)
   const [openedOk, setOpenedOk] = useState(false)
 
-  const createError = errorBodyOf(create.error)
-  const openError = errorBodyOf(openExisting.error)
+  const createError = create.error ? toErrorBody(create.error) : null
+  const openError = openExisting.error ? toErrorBody(openExisting.error) : null
 
   const submitCreate = () => {
     const path = createPath.trim()
@@ -600,10 +626,11 @@ export function LibraryStep({ step, onDone }: StepProps) {
             </p>
           ) : null}
           {createError ? (
-            <ApiErrorCard
+            <StepErrorCard
               title={t('library.createError')}
               error={createError}
               namespaces={['settings', 'onboarding', 'common']}
+              onRetry={submitCreate}
             />
           ) : null}
         </section>
@@ -665,10 +692,11 @@ export function LibraryStep({ step, onDone }: StepProps) {
             </div>
           ) : null}
           {openError ? (
-            <ApiErrorCard
+            <StepErrorCard
               title={t('library.openError')}
               error={openError}
               namespaces={['settings', 'onboarding', 'common']}
+              onRetry={submitOpen}
             />
           ) : null}
         </section>

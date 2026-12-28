@@ -2,8 +2,26 @@
 // шага, условие перехода «Далее» и итог шага в перечне по результату
 // (FR-ONB-01, FR-ONB-10, SC-23).
 
-import type { OnboardingStepView, OnboardingView } from '@/shared/api/contracts'
+import { ApiError } from '@/shared/api'
+import type {
+  ErrorBody,
+  OnboardingStepView,
+  OnboardingView,
+} from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
+
+/** Текст ошибки API или нейтральное тело для карточки ошибки */
+export function toErrorBody(error: unknown): ErrorBody {
+  if (error instanceof ApiError) return error.body
+  return {
+    code: 'api.unknown',
+    params: {},
+    technical: error instanceof Error ? error.message : String(error),
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
 
 export interface SbxStepData {
   found: boolean

@@ -11,7 +11,7 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
-import { api } from '@/shared/api'
+import { ApiError, api } from '@/shared/api'
 import type { OnboardingView, SystemStatus } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
 
@@ -1089,5 +1089,126 @@ describe('автопереход по живым данным (T-3.12.42)', () =
     expect(stepButton('policy')).toHaveAttribute('aria-current', 'step')
     expect(stepButton('image')).toHaveAttribute('data-status', 'done')
     expect(setStep).not.toHaveBeenCalled()
+  })
+})
+
+describe('ошибки действий и запросов шагов (T-3.13.56)', () => {
+  it('сбой действия мастера показывает карточку с кодом, подробностями и «Повторить»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      allStepsDone(await currentView()),
+    )
+    vi.spyOn(api, 'setOnboardingStep').mockRejectedValueOnce(
+      new TypeError('Network down'),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('sbx'))
+    await user.click(screen.getByRole('button', { name: 'Пропустить шаг' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(
+      within(alert).getByText('Не удалось выполнить действие мастера'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText(
+        'Неизвестная ошибка — подробности в журнале операций',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('Код ошибки: api.unknown'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('Технические подробности'),
+    ).toBeInTheDocument()
+    expect(within(alert).getByText('Network down')).toBeInTheDocument()
+
+    await user.click(within(alert).getByRole('button', { name: 'Повторить' }))
+    await waitFor(() =>
+      expect(stepButton('install')).toHaveAttribute('aria-current', 'step'),
+    )
+    expect(
+      screen.queryByText('Не удалось выполнить действие мастера'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('сбой создания библиотеки показывает карточку шага с переводом кода', async () => {
+    const user = userEvent.setup()
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      allStepsDone(
+        withStepData(base, 'library', {
+          connected: false,
+          id: null,
+          name: null,
+        }),
+      ),
+    )
+    vi.spyOn(api, 'createOnboardingLibrary').mockRejectedValueOnce(
+      new ApiError(409, {
+        code: 'library.already_exists',
+        params: { path: 'C:/new/lib' },
+        technical: 'C:/new/lib/library.yaml exists',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('library'))
+    const inputs = await screen.findAllByLabelText('Папка')
+    await user.type(inputs[0] as HTMLElement, 'C:/new/lib')
+    await user.click(screen.getByRole('button', { name: 'Создать' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('Библиотека не создана')).toBeInTheDocument()
+    expect(
+      within(alert).getByText(
+        'В папке C:/new/lib уже есть библиотека — подключите её вместо создания',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('Код ошибки: library.already_exists'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('C:/new/lib/library.yaml exists'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByRole('button', { name: 'Повторить' }),
+    ).toBeEnabled()
+  })
+
+  it('сбой подачи политики показывает карточку с «Повторить»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(await nonDemoStatus())
+    const base = await currentView()
+    vi.spyOn(api, 'getOnboarding').mockResolvedValue(
+      allStepsDone(withStepData(base, 'policy', 'balanced')),
+    )
+    vi.spyOn(api, 'applyOnboardingPolicy').mockRejectedValueOnce(
+      new TypeError('Network down'),
+    )
+    renderAt()
+    await screen.findByRole('navigation', { name: 'Шаги мастера' })
+    await user.click(stepButton('policy'))
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Запретить всё, что не разрешено явно',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запретить всё, что не разрешено явно?',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Запретить всё' }),
+    )
+
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('Политика не применена')).toBeInTheDocument()
+    expect(within(alert).getByText('Network down')).toBeInTheDocument()
+    expect(
+      within(alert).getByRole('button', { name: 'Повторить' }),
+    ).toBeEnabled()
   })
 })
