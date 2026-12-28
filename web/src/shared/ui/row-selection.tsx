@@ -196,6 +196,7 @@ export function SelectionCell({
           type="checkbox"
           className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
           aria-label={label}
+          aria-description={disabledReason}
           checked={checked}
           disabled={disabled}
           readOnly

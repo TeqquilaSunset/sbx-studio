@@ -357,6 +357,12 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
             {folders.length > 0
               ? t('card.foldersCount', { count: folders.length })
               : t('card.noFolders')}
+            {folders.length > 0 ? (
+              <span className="sr-only">
+                {' '}
+                {folders.map((folder) => folder.host).join(', ')}
+              </span>
+            ) : null}
           </span>
         </p>
         <SandboxActions

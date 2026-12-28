@@ -318,6 +318,7 @@ export function SkillsSection() {
       >
         {t('experimental.title')} · {t('store')}:{' '}
         <span className="sbx-mono">{view.store ?? t('storeUnknown')}</span>
+        <span className="sr-only"> {t('experimental.description')}</span>
       </p>
     )
 

@@ -198,8 +198,8 @@ describe('SkillsSection', () => {
     expect(screen.getByText('docx')).toBeInTheDocument()
     expect(screen.getByText(/agent-skills/)).toBeInTheDocument()
     expect(
-      screen.queryByText(/Команда sbx skills помечена как экспериментальная/),
-    ).not.toBeInTheDocument()
+      screen.getByText(/Команда sbx skills помечена как экспериментальная/),
+    ).toHaveClass('sr-only')
     expect(screen.getByRole('button', { name: 'Обновить все' })).toBeEnabled()
     expect(
       screen.getByRole('button', { name: 'Добавить из репозитория…' }),

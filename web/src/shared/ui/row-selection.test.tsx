@@ -248,6 +248,7 @@ describe('выбор строк', () => {
     const blocked = screen.getByRole('checkbox', { name: rowLabel('node22') })
     expect(blocked).toBeDisabled()
     expect(blocked).toHaveAttribute('title', DISABLED_REASON)
+    expect(blocked).toHaveAttribute('aria-description', DISABLED_REASON)
     await user.click(blocked)
     expect(blocked).not.toBeChecked()
   })

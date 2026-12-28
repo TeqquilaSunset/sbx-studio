@@ -399,7 +399,10 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                               stores,
                             })}
                           >
-                            {stores}
+                            <span aria-hidden="true">{stores}</span>
+                            <span className="sr-only">
+                              {t('list.publicationPublishedHint', { stores })}
+                            </span>
                           </span>
                           {row.publication.stale ? (
                             <span
@@ -411,6 +414,9 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                               <StatusBadge tone="warning" variant="pill">
                                 {t('list.publicationStale')}
                               </StatusBadge>
+                              <span className="sr-only">
+                                {t('list.publicationStaleHint', { stores })}
+                              </span>
                             </span>
                           ) : null}
                         </div>
@@ -421,6 +427,7 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                         {outdatedTitle !== null ? (
                           <span className="inline-flex" title={outdatedTitle}>
                             {stateBadge}
+                            <span className="sr-only">{outdatedTitle}</span>
                           </span>
                         ) : (
                           stateBadge
@@ -447,6 +454,10 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           ) : (
                             <span title={t('list.unknownChecksHint')}>
                               {t('list.unknown')}
+                              <span className="sr-only">
+                                {' '}
+                                {t('list.unknownChecksHint')}
+                              </span>
                             </span>
                           )}
                           <span aria-hidden="true">·</span>
@@ -459,6 +470,10 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           ) : (
                             <span title={t('list.unknownSandboxesHint')}>
                               {t('list.unknown')}
+                              <span className="sr-only">
+                                {' '}
+                                {t('list.unknownSandboxesHint')}
+                              </span>
                             </span>
                           )}
                         </span>
