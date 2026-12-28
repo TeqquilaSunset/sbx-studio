@@ -189,7 +189,14 @@ export function LibrariesSection() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      loading={makeCurrent.isPending}
+                      loading={
+                        makeCurrent.isPending &&
+                        makeCurrent.variables === library.id
+                      }
+                      disabled={
+                        makeCurrent.isPending &&
+                        makeCurrent.variables !== library.id
+                      }
                       onClick={() => makeCurrent.mutate(library.id)}
                       aria-label={t('libraries.makeCurrentAria', {
                         name: library.name,
@@ -204,6 +211,7 @@ export function LibrariesSection() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      disabled={makeCurrent.isPending}
                       onClick={() => {
                         setDialog({ kind: 'rename', library })
                         setRenameName(library.name)
@@ -218,6 +226,7 @@ export function LibrariesSection() {
                     <Button
                       variant="ghost"
                       size="sm"
+                      disabled={makeCurrent.isPending}
                       onClick={() => {
                         setDialog({ kind: 'remove', library })
                         remove.reset()

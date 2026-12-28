@@ -16,7 +16,16 @@ export const CREDENTIALS_MASK = '••••••'
 export const CREDENTIALS_PATTERN = /[a-z][a-z0-9+.-]*:\/\/[^/@\s]+:[^/@\s]+@/i
 
 /** Карточки, значения которых sbx хранит на диске в открытом виде */
-export const PLAINTEXT_CARDS = new Set(['proxy'])
+export const PLAINTEXT_CARDS = new Set(['proxy', 'proxy_exclusions'])
+
+/** Ключ предупреждения об открытом хранении для карточки */
+export function plaintextWarningKey(cardId: string): string | null {
+  if (cardId === 'proxy') return 'sbxSettings.cardPlaintextWarning'
+  if (cardId === 'proxy_exclusions') {
+    return 'sbxSettings.cardExclusionsPlaintextWarning'
+  }
+  return null
+}
 
 /** Массив из простых значений: строки, числа или логические (не пустой) */
 export function isSimpleArray(

@@ -93,6 +93,7 @@ export function EditSettingDialog({
     (setting.cards?.some((id) => PLAINTEXT_CARDS.has(id)) ?? false) ||
     openStorageRisk(setting.cards, parsed.ok ? parsed.value : draft)
   const credentialsWarning = parsed.ok && containsCredentials(serialized)
+  const exclusionsCard = setting.cards?.includes('proxy_exclusions') ?? false
   const maskedInput =
     draft.includes(CREDENTIALS_MASK) && setting.type !== 'json'
       ? true
@@ -175,7 +176,11 @@ export function EditSettingDialog({
 
         {plaintextWarning ? (
           <p role="note" className="m-0 text-sm text-warning">
-            {t('sbxSettings.editDialog.plaintextWarning')}
+            {t(
+              exclusionsCard
+                ? 'sbxSettings.cardExclusionsPlaintextWarning'
+                : 'sbxSettings.editDialog.plaintextWarning',
+            )}
           </p>
         ) : null}
         {credentialsWarning && !maskedInput ? (

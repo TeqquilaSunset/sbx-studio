@@ -252,9 +252,16 @@ describe('SecretsPage', () => {
     expect(
       await screen.findByText('Пользовательских ключей нет'),
     ).toBeInTheDocument()
+    const hostEnvEmpty = await screen.findByText('Подходящих переменных нет')
+    expect(hostEnvEmpty).toBeInTheDocument()
+    expect(hostEnvEmpty.parentElement).toHaveTextContent(
+      'Переменные окружения этой машины с именами встроенных сервисов.',
+    )
     expect(
-      await screen.findByText('Подходящих переменных нет'),
-    ).toBeInTheDocument()
+      screen.getAllByText(
+        'Переменные окружения этой машины с именами встроенных сервисов.',
+      ),
+    ).toHaveLength(1)
     expect(
       screen.queryByText('Показывать ключи выбранной области.'),
     ).not.toBeInTheDocument()

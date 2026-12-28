@@ -300,6 +300,59 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     ).toBe(false)
   })
 
+  it('«Сделать текущей»: индикатор только у строки запроса, остальные кнопки выключены', async () => {
+    const user = userEvent.setup()
+    await api.createOrAttachLibrary({
+      path: 'C:/one',
+      name: 'one',
+      create: true,
+    })
+    await api.createOrAttachLibrary({
+      path: 'C:/two',
+      name: 'two',
+      create: true,
+    })
+    const original = api.patchSettings.bind(api)
+    const pending: { release: (() => void) | null } = { release: null }
+    vi.spyOn(api, 'patchSettings').mockImplementation(async (body) => {
+      await new Promise<void>((resolve) => {
+        pending.release = resolve
+      })
+      return original(body)
+    })
+    renderPage()
+    await screen.findByText('one')
+
+    const oneButton = screen.getByRole('button', {
+      name: 'Сделать текущей библиотеку one',
+    })
+    const twoButton = screen.getByRole('button', {
+      name: 'Сделать текущей библиотеку two',
+    })
+    await user.click(oneButton)
+    await waitFor(() => expect(oneButton).toHaveAttribute('aria-busy', 'true'))
+    expect(twoButton).not.toHaveAttribute('aria-busy')
+    expect(twoButton).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Переименовать библиотеку one' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Убрать библиотеку two из списка' }),
+    ).toBeDisabled()
+
+    pending.release?.()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', {
+          name: 'Сделать текущей библиотеку one',
+        }),
+      ).toBeNull(),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Сделать текущей библиотеку two' }),
+    ).toBeEnabled()
+  })
+
   it('переименование, удаление; последнюю из списка убрать нельзя', async () => {
     const user = userEvent.setup()
     renderPage()

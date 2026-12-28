@@ -24,7 +24,7 @@ import { SbxSettingsTableView } from './SbxSettingsTableView'
 import {
   containsCredentials,
   openStorageRisk,
-  PLAINTEXT_CARDS,
+  plaintextWarningKey,
   serializeValue,
 } from './setting-view'
 import { SettingCards } from './SettingCards'
@@ -301,9 +301,10 @@ export function SbxSettingsSection() {
         }}
         title={
           plaintextConfirm
-            ? PLAINTEXT_CARDS.has(plaintextConfirm.cardId)
-              ? t('sbxSettings.cardPlaintextWarning')
-              : t('sbxSettings.editDialog.plaintextWarning')
+            ? t(
+                plaintextWarningKey(plaintextConfirm.cardId) ??
+                  'sbxSettings.editDialog.plaintextWarning',
+              )
             : ''
         }
         description={
