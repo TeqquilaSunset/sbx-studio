@@ -101,12 +101,14 @@ export function MaintenanceSection({ health }: { health: EnvironmentHealth }) {
     )
   }
 
-  // Число показываем, только если оно известно и ненулевое: список мог
-  // не прочитаться (демон не отвечал) или песочниц просто нет
+  // Неизвестное число — список не прочитался (демон не отвечал); ноль —
+  // известное «0 песочниц», а не «неизвестно»
   const sandboxesWarning =
-    runningCount === undefined || runningCount === 0
+    runningCount === undefined
       ? t('daemon.confirmSandboxesUnknown')
-      : t('daemon.confirmSandboxes', { count: runningCount })
+      : runningCount === 0
+        ? t('daemon.confirmSandboxesZero')
+        : t('daemon.confirmSandboxes', { count: runningCount })
 
   return (
     <section

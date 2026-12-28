@@ -65,4 +65,13 @@ describe('healthActionTarget (SC-18, таблица 6.6)', () => {
       kind: 'refresh',
     })
   })
+
+  it('строка «Уровень журнала демона» ведёт к карточке уровня с якорем', () => {
+    expect(
+      healthActionTarget('health.action.open_sbx_settings', {}, 'log_level'),
+    ).toEqual({ kind: 'navigate', to: '/settings/sbx', hash: 'log-level' })
+    expect(
+      healthActionTarget('health.action.open_sbx_settings', {}, 'proxy'),
+    ).toEqual({ kind: 'navigate', to: '/settings/sbx' })
+  })
 })

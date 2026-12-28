@@ -6,7 +6,8 @@
 // успеха уровни и «Доктор» перечитываются (events.ts и страховка в
 // disk-operation). В демо-режиме применение скрыто с пояснением.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import type { Operation } from '@/shared/api/contracts'
@@ -41,10 +42,31 @@ function levelOf(levels: DaemonLogLevels, category: Category): string {
 
 export function LogLevelSection() {
   const { t } = useTranslation('diagnostics')
+  const router = useRouter()
   const demo = useSystemStatus().data?.demo === true
   const levels = useLogLevels()
   const submit = useSubmitLogLevel()
   const [operation, setOperation] = useState<Operation | null>(null)
+
+  // Якорь #log-level из строки «Уровень журнала демона» на «Докторе»:
+  // карточка в поле зрения при входе и при повторном действии
+  useEffect(() => {
+    const scroll = () =>
+      document.getElementById('log-level')?.scrollIntoView({ block: 'start' })
+    let timer: number | undefined
+    const scrollToLogLevel = () => {
+      if (router.state.location.hash !== 'log-level') return
+      scroll()
+      window.clearTimeout(timer)
+      timer = window.setTimeout(scroll, 800)
+    }
+    scrollToLogLevel()
+    const unsubscribe = router.subscribe('onResolved', scrollToLogLevel)
+    return () => {
+      unsubscribe()
+      window.clearTimeout(timer)
+    }
+  }, [router])
   // Черновик выбора привязан к прочитанному ответу: после перечитывания
   // (успех операции, инвалидация) он сам становится неактуальным
   const [draft, setDraft] = useState<{
@@ -112,6 +134,7 @@ export function LogLevelSection() {
 
   return (
     <section
+      id="log-level"
       aria-label={t('logLevel.title')}
       className="sbx-surface rounded-lg p-4"
       data-testid="log-level-card"

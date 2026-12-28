@@ -3,6 +3,8 @@
   "refresh": "Check again",
   "refreshAria": "Run the full environment check, including network probes",
   "refreshing": "Checking…",
+  "checkedAt": "Checked: {{date}}",
+  "cached": "from cache",
   "refreshFailedTitle": "The check was not completed",
   "slowLoading": "Checking the environment…",
   "summaryOk": "ok",
@@ -24,6 +26,12 @@
   "reportColumnMessage": "Result",
   "reportColumnDetail": "Details",
   "reportColumnHint": "Hint",
+  "reportStatus": {
+    "pass": "passed",
+    "warn": "warning",
+    "fail": "failure",
+    "skip": "skipped"
+  },
   "checks": {
     "sbx-path": "sbx in PATH",
     "sbx-version": "sbx version",
@@ -72,7 +80,8 @@
     "stopConfirmText": "The daemon stops — sbx commands do not respond until the daemon is started.",
     "confirmSandboxes_one": "{{count}} running sandbox will be stopped.",
     "confirmSandboxes_other": "{{count}} running sandboxes will be stopped.",
-    "confirmSandboxesUnknown": "Running sandboxes will be stopped."
+    "confirmSandboxesUnknown": "Running sandboxes will be stopped.",
+    "confirmSandboxesZero": "Running sandboxes: 0."
   },
   "health.check.unknown": "unknown",
   "health.check.failed": "check did not run ({{reason}})",
@@ -82,6 +91,7 @@
   "health.problem.sbx_path_missing": "The sbx executable was not found: install sbx and check PATH",
   "health.detail.sbx_version": "{{version}}",
   "health.problem.sbx_version": "Version {{version}} is outside the verified range {{range}} — some features are unavailable",
+  "health.problem.sbx_version_newer": "The sbx version {{version}} is newer than the verified one ({{range}}). Discrepancies are possible — watch for app updates.",
   "health.detail.daemon_up": "running",
   "health.detail.daemon_up_uptime": "running, {{uptime}}",
   "health.detail.daemon_down": "not running",
@@ -296,6 +306,7 @@
     "detailsVolumes": "Volumes ({{count}})",
     "cleanupButton": "Clean up",
     "cleanupDisabledHint": "Nothing to reclaim: no stopped sandboxes or spare resources",
+    "cleanupDaemonDownHint": "Start the sbx daemon to clean up space",
     "cleanupDemo": "Cleanup is unavailable in demo mode — usage shows demo data.",
     "cleanupSuccess": "Cleanup finished",
     "cleanupChangedTitle": "The cleanup list has changed",

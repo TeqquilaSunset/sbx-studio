@@ -3,6 +3,8 @@
   "refresh": "Проверить снова",
   "refreshAria": "Выполнить полную проверку окружения, включая сетевые пробы",
   "refreshing": "Проверяю…",
+  "checkedAt": "Проверено: {{date}}",
+  "cached": "из кэша",
   "refreshFailedTitle": "Проверка не выполнена",
   "slowLoading": "Проверяю окружение…",
   "summaryOk": "в норме",
@@ -24,6 +26,12 @@
   "reportColumnMessage": "Итог",
   "reportColumnDetail": "Подробности",
   "reportColumnHint": "Подсказка",
+  "reportStatus": {
+    "pass": "пройдено",
+    "warn": "предупреждение",
+    "fail": "сбой",
+    "skip": "пропущено"
+  },
   "checks": {
     "sbx-path": "sbx в PATH",
     "sbx-version": "версия sbx",
@@ -74,7 +82,8 @@
     "confirmSandboxes_few": "Будут остановлены работающие песочницы: {{count}}.",
     "confirmSandboxes_many": "Будут остановлены работающие песочницы: {{count}}.",
     "confirmSandboxes_other": "Будут остановлены работающие песочницы: {{count}}.",
-    "confirmSandboxesUnknown": "Работающие песочницы будут остановлены."
+    "confirmSandboxesUnknown": "Работающие песочницы будут остановлены.",
+    "confirmSandboxesZero": "Работающих песочниц: 0."
   },
   "health.check.unknown": "неизвестно",
   "health.check.failed": "проверка не выполнена ({{reason}})",
@@ -84,6 +93,7 @@
   "health.problem.sbx_path_missing": "Исполняемый файл sbx не найден: установите sbx и проверьте PATH",
   "health.detail.sbx_version": "{{version}}",
   "health.problem.sbx_version": "Версия {{version}} вне проверенного диапазона {{range}} — часть возможностей недоступна",
+  "health.problem.sbx_version_newer": "Версия sbx {{version}} новее проверенной ({{range}}). Возможны расхождения — следите за обновлениями приложения.",
   "health.detail.daemon_up": "работает",
   "health.detail.daemon_up_uptime": "работает, {{uptime}}",
   "health.detail.daemon_down": "не работает",
@@ -298,6 +308,7 @@
     "detailsVolumes": "Тома ({{count}})",
     "cleanupButton": "Очистить",
     "cleanupDisabledHint": "Освобождать нечего: остановленных песочниц и лишних ресурсов нет",
+    "cleanupDaemonDownHint": "Запустите демон sbx, чтобы очистить место",
     "cleanupDemo": "В демо-режиме очистка недоступна — место показано демо-данными.",
     "cleanupSuccess": "Очистка выполнена",
     "cleanupChangedTitle": "Перечень очистки изменился",

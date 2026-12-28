@@ -313,6 +313,12 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
 
     const card = await screen.findByTestId('disk-card')
     await within(card).findByText('Занятое место не прочитано')
+    const cleanup = within(card).getByRole('button', { name: 'Очистить' })
+    expect(cleanup).toBeDisabled()
+    expect(cleanup).toHaveAttribute(
+      'title',
+      'Запустите демон sbx, чтобы очистить место',
+    )
     await user.click(
       within(card).getByRole('button', { name: 'Запустить демон' }),
     )

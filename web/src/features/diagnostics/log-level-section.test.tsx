@@ -74,7 +74,7 @@ const LOG_OPERATION: Operation = {
   error: null,
 }
 
-function renderSection() {
+function renderSection(path = '/') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -86,7 +86,7 @@ function renderSection() {
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([indexRoute]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: [path] }),
   })
   render(
     <QueryClientProvider client={client}>
@@ -198,6 +198,23 @@ describe('LogLevelSection (T-3.6.4, FR-DIA-11)', () => {
         'Демон sbx не работает — запустите его и повторите.',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('якорь #log-level прокручивает карточку в поле зрения', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getLogLevels').mockResolvedValue(levels('info', 'info'))
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation(() => {})
+    renderSection('/#log-level')
+    await screen.findByTestId('log-level-card')
+
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    })
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      document.getElementById('log-level'),
+    )
   })
 
   it('daemon.not_running: кнопка запуска демона на месте', async () => {
