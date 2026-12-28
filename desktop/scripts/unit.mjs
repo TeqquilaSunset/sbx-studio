@@ -27,6 +27,7 @@ await build({
     'shell-page': 'src/shell-page.ts',
     'shell-settings': 'src/shell-settings.ts',
     zoom: 'src/zoom.ts',
+    'tray-icon': 'src/tray-icon.ts',
   },
   outdir: outDir,
   outExtension: { '.js': '.cjs' },
@@ -46,6 +47,7 @@ const i18n = await import(pathToFileURL(path.join(outDir, 'i18n.cjs')).href);
 const shellPage = await import(pathToFileURL(path.join(outDir, 'shell-page.cjs')).href);
 const shellSettings = await import(pathToFileURL(path.join(outDir, 'shell-settings.cjs')).href);
 const zoom = await import(pathToFileURL(path.join(outDir, 'zoom.cjs')).href);
+const trayIcon = await import(pathToFileURL(path.join(outDir, 'tray-icon.cjs')).href);
 
 test('i18n: словари ru и en полны и подставляют параметры', () => {
   const ruKeys = Object.keys(i18n.SHELL_MESSAGES.ru).sort();
@@ -248,6 +250,52 @@ test('zoom: шаг 0,5 и пределы уровня −3…+3', () => {
   assert.equal(zoom.zoomFactorForLevel(0), 1);
   assert.ok(zoom.zoomFactorForLevel(-3) < 1);
   assert.ok(zoom.zoomFactorForLevel(3) > 1);
+});
+
+test('resolveWindowBounds: сохранённые границы только если окно попадает в видимый экран', () => {
+  const displays = [{ x: 0, y: 0, width: 1920, height: 1040 }];
+  const saved = { x: 100, y: 80, width: 1280, height: 800 };
+  assert.deepEqual(shellSettings.resolveWindowBounds(saved, displays), saved);
+  const partial = { x: 1820, y: 980, width: 1280, height: 800 };
+  assert.deepEqual(shellSettings.resolveWindowBounds(partial, displays), partial);
+  assert.equal(
+    shellSettings.resolveWindowBounds({ x: 5000, y: 5000, width: 1280, height: 800 }, displays),
+    null,
+  );
+  assert.equal(
+    shellSettings.resolveWindowBounds({ x: 0, y: 0, width: 200, height: 100 }, displays),
+    null,
+  );
+  assert.equal(shellSettings.resolveWindowBounds(null, displays), null);
+  assert.equal(shellSettings.resolveWindowBounds(saved, []), null);
+  const twoDisplays = [
+    { x: 0, y: 0, width: 1920, height: 1040 },
+    { x: 1920, y: 0, width: 1920, height: 1040 },
+  ];
+  const second = { x: 2000, y: 100, width: 1000, height: 700 };
+  assert.deepEqual(shellSettings.resolveWindowBounds(second, twoDisplays), second);
+});
+
+test('значок трея: PNG 16×16 и 32×32', () => {
+  const dimensions = (encoded) => {
+    const buffer = Buffer.from(encoded, 'base64');
+    return [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+  };
+  assert.deepEqual(dimensions(trayIcon.TRAY_ICON_16_PNG_BASE64), [16, 16]);
+  assert.deepEqual(dimensions(trayIcon.TRAY_ICON_32_PNG_BASE64), [32, 32]);
+});
+
+test('мост отдаёт версию приложения: main передаёт --sbx-app-version, preload читает', () => {
+  const preload = readFileSync(
+    fileURLToPath(new URL('../src/preload.ts', import.meta.url)),
+    'utf8',
+  );
+  const main = readFileSync(
+    fileURLToPath(new URL('../src/main.ts', import.meta.url)),
+    'utf8',
+  );
+  assert.match(preload, /findArg\('--sbx-app-version='\)/);
+  assert.match(main, /additionalArguments:\s*\[`--sbx-app-version=\$\{app\.getVersion\(\)\}`\]/);
 });
 
 test('splitCommandLine разбирает команду с кавычками', () => {

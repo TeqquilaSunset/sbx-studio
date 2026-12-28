@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  screen,
   session,
   shell,
   Tray,
@@ -14,7 +15,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron';
 import * as crypto from 'node:crypto';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs, watch, type FSWatcher } from 'node:fs';
 import * as path from 'node:path';
 
 import {
@@ -69,9 +70,11 @@ import {
 import { resolveShellLanguage, t, type ShellLanguage } from './i18n';
 import {
   defaultShellSettings,
+  normalizeWindowBounds,
   readCoreLanguage,
   readShellSettings,
   resolveDataDir,
+  resolveWindowBounds,
   writeShellSettings,
   type ShellSettings,
 } from './shell-settings';
@@ -89,12 +92,14 @@ import {
 } from './zoom';
 import type { ShellPageKind, ShellPageState } from './types';
 
-import { TRAY_ICON_PNG_BASE64 } from './tray-icon';
+import { TRAY_ICON_16_PNG_BASE64, TRAY_ICON_32_PNG_BASE64 } from './tray-icon';
 
 const WINDOW_WIDTH = 1280;
 const WINDOW_HEIGHT = 800;
 const CORE_READY_TIMEOUT_MS = 30_000;
 const CORE_EXIT_TIMEOUT_MS = 5_000;
+const BOUNDS_SAVE_DEBOUNCE_MS = 400;
+const SETTINGS_WATCH_DEBOUNCE_MS = 300;
 // Опросы оболочки: настройки (автозапуск, трей), список профилей трея, операция запуска.
 const SHELL_SETTINGS_POLL_MS = 10_000;
 const PROFILES_POLL_MS = 15_000;
@@ -135,6 +140,9 @@ let closeToTray = true;
 let lastAutostart: boolean | null = null;
 let settingsTimer: NodeJS.Timeout | null = null;
 let profilesTimer: NodeJS.Timeout | null = null;
+let settingsWatcher: FSWatcher | null = null;
+let settingsWatchTimer: NodeJS.Timeout | null = null;
+let boundsSaveTimer: NodeJS.Timeout | null = null;
 let launchDraining = false;
 let startHidden = startupArgs.hidden || startupArgs.launchProfile !== null;
 const pendingLaunches: string[] =
@@ -209,9 +217,10 @@ function denyExternalNavigation(window: BrowserWindow): void {
 }
 
 function createWindow(target: string, show = true): BrowserWindow {
+  const workAreas = screen.getAllDisplays().map((display) => display.workArea);
+  const bounds = resolveWindowBounds(shellSettings.windowBounds, workAreas);
   const window = new BrowserWindow({
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT,
+    ...(bounds !== null ? bounds : { width: WINDOW_WIDTH, height: WINDOW_HEIGHT }),
     show,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -245,7 +254,10 @@ function createWindow(target: string, show = true): BrowserWindow {
   });
   // Сворачивание в трей (FR-PRF-10): закрытие окна при включённой настройке
   // и доступном трее скрывает окно, а не завершает приложение.
+  window.on('resize', () => scheduleBoundsSave(window));
+  window.on('move', () => scheduleBoundsSave(window));
   window.on('close', (event) => {
+    rememberWindowBounds(window);
     if (shouldCloseToTray(closeToTray, tray !== null, quitting)) {
       event.preventDefault();
       window.hide();
@@ -301,6 +313,85 @@ function applyZoom(action: ZoomAction): void {
   const current = currentWindow();
   if (current !== null) {
     current.webContents.setZoomLevel(zoomLevel);
+  }
+}
+
+// Размер и положение главного окна запоминаются (T-3.13.114): при
+// восстановлении окно должно попадать в видимый экран, иначе — умолчания.
+function rememberWindowBounds(window: BrowserWindow): void {
+  if (window.isDestroyed() || window.isMinimized()) {
+    return;
+  }
+  const bounds = normalizeWindowBounds(window.getNormalBounds());
+  if (bounds === null) {
+    return;
+  }
+  const previous = shellSettings.windowBounds;
+  if (
+    previous !== null &&
+    previous.x === bounds.x &&
+    previous.y === bounds.y &&
+    previous.width === bounds.width &&
+    previous.height === bounds.height
+  ) {
+    return;
+  }
+  shellSettings = { ...shellSettings, windowBounds: bounds };
+  persistShellSettings();
+}
+
+function scheduleBoundsSave(window: BrowserWindow): void {
+  if (boundsSaveTimer !== null) {
+    clearTimeout(boundsSaveTimer);
+  }
+  boundsSaveTimer = setTimeout(() => {
+    boundsSaveTimer = null;
+    rememberWindowBounds(window);
+  }, BOUNDS_SAVE_DEBOUNCE_MS);
+}
+
+// Изменения settings.json ядра применяются сразу (fs.watch с дебаунсом),
+// опрос раз в 10 секунд остаётся запасным путём (T-3.13.114).
+function ensureSettingsWatcher(): void {
+  if (settingsWatcher !== null || !existsSync(dataDir)) {
+    return;
+  }
+  try {
+    const watcher = watch(dataDir, (_event, filename) => {
+      if (filename !== null && filename.toString() !== 'settings.json') {
+        return;
+      }
+      if (settingsWatchTimer !== null) {
+        clearTimeout(settingsWatchTimer);
+      }
+      settingsWatchTimer = setTimeout(() => {
+        settingsWatchTimer = null;
+        void refreshShellSettings();
+      }, SETTINGS_WATCH_DEBOUNCE_MS);
+    });
+    watcher.on('error', (error) => {
+      console.error(`settings watcher failed: ${error.message}`);
+      watcher.close();
+      if (settingsWatcher === watcher) {
+        settingsWatcher = null;
+      }
+    });
+    settingsWatcher = watcher;
+  } catch (error) {
+    console.error(
+      `settings watch unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function stopSettingsWatcher(): void {
+  if (settingsWatchTimer !== null) {
+    clearTimeout(settingsWatchTimer);
+    settingsWatchTimer = null;
+  }
+  if (settingsWatcher !== null) {
+    settingsWatcher.close();
+    settingsWatcher = null;
   }
 }
 
@@ -751,6 +842,7 @@ function applyAutostart(enabled: boolean): void {
 }
 
 async function refreshShellSettings(): Promise<void> {
+  ensureSettingsWatcher();
   const nextLanguage = resolveShellLanguage(readCoreLanguage(dataDir), app.getLocale());
   if (nextLanguage !== shellLanguage) {
     shellLanguage = nextLanguage;
@@ -855,7 +947,19 @@ function popupTrayMenu(): void {
 
 function createTray(): void {
   try {
-    const image = nativeImage.createFromBuffer(Buffer.from(TRAY_ICON_PNG_BASE64, 'base64'));
+    const image = nativeImage.createEmpty();
+    image.addRepresentation({
+      scaleFactor: 1,
+      width: 16,
+      height: 16,
+      dataURL: `data:image/png;base64,${TRAY_ICON_16_PNG_BASE64}`,
+    });
+    image.addRepresentation({
+      scaleFactor: 2,
+      width: 32,
+      height: 32,
+      dataURL: `data:image/png;base64,${TRAY_ICON_32_PNG_BASE64}`,
+    });
     const created = new Tray(image);
     created.setToolTip(t(shellLanguage, 'tray.tooltip'));
     created.on('click', () => showMainWindow());
@@ -1117,6 +1221,11 @@ async function shutdown(code: number): Promise<void> {
   quitting = true;
   clearReadyTimer();
   stopShellWatchers();
+  stopSettingsWatcher();
+  if (boundsSaveTimer !== null) {
+    clearTimeout(boundsSaveTimer);
+    boundsSaveTimer = null;
+  }
   if (tray !== null) {
     tray.destroy();
     tray = null;
@@ -1226,6 +1335,7 @@ if (!hasLock) {
     shellLanguage = resolveShellLanguage(readCoreLanguage(dataDir), app.getLocale());
     shellSettings = readShellSettings(dataDir);
     zoomLevel = shellSettings.zoomLevel;
+    ensureSettingsWatcher();
     denyPermissions();
     installDialogBridge();
     createTray();
