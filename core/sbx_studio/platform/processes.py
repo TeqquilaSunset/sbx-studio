@@ -4,6 +4,8 @@
 Контракт import-linter: внутри проекта импортирует только sbx_studio.shared.
 Публичный интерфейс (по нему кодируют адаптер и обработчики операций):
 ``ProcessRunner``, ``ProcessHandle``, ``ProcessResult``, ``CommandEvent``;
+``CommandScope``, ``command_scope``, ``current_scope``, ``register_in_scope`` —
+область команд операции, отмена которой гасит только её процессы (10.6.6);
 ``ProcessRunner.run_detached`` — запуск вне управления деревом ядра
 (демон `sbx`, T-3.6.1).
 
@@ -21,6 +23,7 @@
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import logging
 import os
 import signal
@@ -28,7 +31,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import IO, Literal
 
@@ -211,6 +214,59 @@ class ProcessHandle:
         return self._execution.wait(timeout)
 
 
+class CommandScope:
+    """Процессы, запущенные в рамках одной операции: отмена операции гасит только их (10.6.6)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._handles: set[ProcessHandle] = set()
+
+    def add(self, handle: ProcessHandle) -> None:
+        with self._lock:
+            self._handles.add(handle)
+
+    def __contains__(self, handle: object) -> bool:
+        with self._lock:
+            return handle in self._handles
+
+    def cancel(self) -> int:
+        """Останавливает деревья незавершённых процессов области; возвращает их число."""
+        with self._lock:
+            running = [handle for handle in self._handles if not handle.finished]
+        for handle in running:
+            handle.cancel()
+        return len(running)
+
+
+_current_scope: contextvars.ContextVar[CommandScope | None] = contextvars.ContextVar(
+    "command_scope", default=None
+)
+
+
+def current_scope() -> CommandScope | None:
+    """Область команд текущего контекста; вне операции (и потока операции) — ``None``."""
+    return _current_scope.get()
+
+
+@contextlib.contextmanager
+def command_scope() -> Iterator[CommandScope]:
+    """Открывает новую область команд на время блока; по выходе прежняя восстанавливается."""
+    scope = CommandScope()
+    token = _current_scope.set(scope)
+    try:
+        yield scope
+    finally:
+        _current_scope.reset(token)
+
+
+def register_in_scope(handle: ProcessHandle) -> CommandScope | None:
+    """Регистрирует процесс в текущей области команд, если она открыта."""
+    scope = _current_scope.get()
+    if scope is not None:
+        scope.add(handle)
+    return scope
+
+
 class ProcessRunner:
     """Запускает процессы списком аргументов, без оболочки (NFR-SEC-08).
 
@@ -339,9 +395,11 @@ class ProcessRunner:
             raw_stdout=raw_stdout,
         )
         execution.spawn()
+        handle = ProcessHandle(execution)
+        register_in_scope(handle)
         logger.info("start: %s", hidden_args)
         self._emit(CommandEvent(phase="start", args=list(hidden_args), pid=execution.pid))
-        return ProcessHandle(execution)
+        return handle
 
     def hide_text(self, text: str) -> str:
         """Прогоняет текст через фильтр сокрытия (или возвращает как есть)."""

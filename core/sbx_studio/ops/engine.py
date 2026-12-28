@@ -35,6 +35,7 @@ from sbx_studio.ops.models import (
     new_operation_id,
 )
 from sbx_studio.ops.types import OperationTypeRegistry, default_registry
+from sbx_studio.platform.processes import command_scope
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
@@ -106,6 +107,10 @@ class OperationContext:
     def secret(self, value: str) -> None:
         """Регистрирует значение в фильтре сокрытия на время операции."""
         self._engine._register_secret(self._runtime, value)
+
+    def set_cancellable(self, cancellable: bool) -> None:
+        """Объявляет точку невозврата: дальше операцию отменять нельзя (или снова можно)."""
+        self._engine._set_cancellable(self._runtime, cancellable)
 
 
 class _Runtime:
@@ -327,14 +332,23 @@ class OperationEngine:
         return runtime.op
 
     async def _watch(self, runtime: _Runtime) -> None:
-        """Даёт обработчику `cancel_grace` секунд, затем снимает задачу (10.6.6, NFR-REL-01)."""
+        """Даёт обработчику `cancel_grace` секунд, затем снимает задачу (10.6.6, NFR-REL-01).
+
+        Общий бюджет отмены — не больше `cancel_grace`: первая фаза отводит 0,8
+        срока, после ``task.cancel()`` — остаток (0,2 срока, не меньше 0,5 с при
+        сроке от 1 с), чтобы отмена не длилась две полные фазы.
+        """
         task = runtime.task
         if task is None:  # pragma: no cover — наблюдатель ставится только при работающей задаче
             return
-        _, pending = await asyncio.wait({task}, timeout=self._cancel_grace)
+        first_phase = self._cancel_grace * 0.8
+        second_phase = self._cancel_grace * 0.2
+        if self._cancel_grace >= 1.0:
+            second_phase = max(second_phase, 0.5)
+        _, pending = await asyncio.wait({task}, timeout=first_phase)
         if pending:
             task.cancel()
-            _, stuck = await asyncio.wait({task}, timeout=self._cancel_grace)
+            _, stuck = await asyncio.wait({task}, timeout=second_phase)
             if stuck:
                 # Обработчик проглотил CancelledError и продолжает: завершаем операцию
                 # независимо от задачи, иначе она навсегда `cancelling` (NFR-REL-01).
@@ -409,9 +423,12 @@ class OperationEngine:
             self._finalize_state(runtime, status, error)
 
     async def _execute(self, runtime: _Runtime) -> tuple[OperationStatus, ErrorBody | None]:
-        """Запускает обработчик и классифицирует исход — без финализации."""
+        """Запускает обработчик в области команд операции и классифицирует исход."""
         try:
-            await runtime.handler(OperationContext(self, runtime))
+            # Область команд операции: отмена операции (cancel_active) гасит только
+            # процессы, запущенные на пути «обработчик → поток» (10.6.6).
+            with command_scope():
+                await runtime.handler(OperationContext(self, runtime))
         except asyncio.CancelledError:
             raise
         except CodeError as error:
@@ -646,6 +663,14 @@ class OperationEngine:
     ) -> None:
         runtime.op.progress = Progress(done=done, total=total, unit=unit, rate=rate)
         self._publish_op(runtime.op)
+
+    def _set_cancellable(self, runtime: _Runtime, cancellable: bool) -> None:
+        """Меняет признак отменяемости работающей операции и публикует op.updated."""
+        op = runtime.op
+        if op.status is not OperationStatus.RUNNING or op.cancellable == cancellable:
+            return
+        op.cancellable = cancellable
+        self._publish_op(op)
 
     def _register_secret(self, runtime: _Runtime, value: str) -> None:
         """Регистрирует значение со счётчиком: маска живёт до конца последней операции."""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -109,11 +110,19 @@ class LaunchClient:
         self.create_state = "running"
         self.create_error: Exception | None = None
         self.start_error: Exception | None = None
+        self.remove_error: Exception | None = None
+        self.block_create = False
+        self.create_started = threading.Event()
+        self.create_release = threading.Event()
+        self.block_start = False
+        self.start_started = threading.Event()
+        self.start_release = threading.Event()
         self.echo_password = False
         self.events: list[str] = []
         self.calls: list[tuple[object, ...]] = []
         self.create_calls: list[dict[str, Any]] = []
         self.start_calls: list[str] = []
+        self.remove_calls: list[str] = []
         self.wake_calls: list[str] = []
         self.link_calls: list[tuple[str, str]] = []
         self.password_calls: list[str] = []
@@ -362,6 +371,11 @@ class LaunchClient:
         )
         self.calls.append(("create_sandbox", name))
         self.events.append("create_sandbox")
+        if self.block_create:
+            self.create_started.set()
+            self.create_release.wait(timeout=5.0)
+            if self.create_release.is_set() and self.cancel_active_calls:
+                raise SbxError("sbx.cancelled", {"args": []}, "create cancelled")
         if on_output is not None:
             on_output("stdout", f"Created sandbox {name}")
         if self.create_error is not None:
@@ -395,12 +409,27 @@ class LaunchClient:
         self.start_calls.append(name)
         self.calls.append(("start_sandbox", name))
         self.events.append("start_sandbox")
+        if self.block_start:
+            self.start_started.set()
+            self.start_release.wait(timeout=5.0)
+            if self.start_release.is_set() and self.cancel_active_calls:
+                raise SbxError("sbx.cancelled", {"args": []}, "start cancelled")
         if self.start_error is not None:
             raise self.start_error
         info = self.infos.get(name)
         if info is None:
             raise self._no_route_error(["run", "--name", name], f"sandbox '{name}' not found")
         info.state = "running"
+
+    def remove_sandbox(self, name: str, *, on_output: Any = None) -> None:
+        del on_output
+        self.remove_calls.append(name)
+        self.calls.append(("remove_sandbox", name))
+        self.events.append("remove_sandbox")
+        if self.remove_error is not None:
+            raise self.remove_error
+        self.infos.pop(name, None)
+        self.summaries.pop(name, None)
 
     def wake_agent(self, sandbox: str, *, on_output: Any = None) -> None:
         self.wake_calls.append(sandbox)
@@ -462,7 +491,9 @@ class LaunchClient:
 
     def cancel_active(self) -> int:
         self.cancel_active_calls += 1
-        return 0
+        self.create_release.set()
+        self.start_release.set()
+        return 1
 
 
 class FakeRegistryReleases:

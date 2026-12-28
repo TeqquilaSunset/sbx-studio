@@ -6,7 +6,8 @@
 
 Значения ключей передаются только стандартным вводом (NFR-SEC-07); таймауты —
 по классам из 10.5.3; строки вывода долгих команд уходят в ``on_output``.
-Идущая команда отменяется ``cancel_active`` (остановка дерева процессов).
+Идущая команда отменяется ``cancel_active`` (остановка дерева процессов); внутри
+области команд операции отмена гасит команды только этой операции (10.6.6).
 """
 
 from __future__ import annotations
@@ -21,10 +22,12 @@ from sbx_studio.platform.processes import (
     TIMEOUT_FAST_S,
     TIMEOUT_LONG_S,
     TIMEOUT_NORMAL_S,
+    CommandScope,
     OutputCallback,
     ProcessHandle,
     ProcessResult,
     ProcessRunner,
+    current_scope,
 )
 from sbx_studio.sbx.commands._results import stderr_only
 from sbx_studio.sbx.commands.approvals import ApprovalsApi, ApprovalsCommands
@@ -192,7 +195,7 @@ class SbxApi(
     ) -> KitValidateResult: ...
 
     def cancel_active(self) -> int:
-        """Отменяет все идущие сейчас команды; возвращает число отменённых."""
+        """Отменяет идущие сейчас команды (в области операции — только её); число отменённых."""
 
 
 class SbxClient(
@@ -214,8 +217,9 @@ class SbxClient(
 ):
     """Вызывает настоящий ``sbx`` через ProcessRunner и разбирает ответы.
 
-    Идущие команды запоминаются, чтобы потребитель мог отменить их
-    ``cancel_active`` (10.5.3: длительные команды — без таймаута, но с отменой).
+    Идущие команды запоминаются вместе с областью команд операции, чтобы
+    потребитель мог отменить их ``cancel_active``: внутри области операции
+    отменяются только команды этой операции (10.5.3, 10.6.6).
     Команды диагностики добавлены примесью ``DiagnosticsCommands``, команды
     настройки окружения — примесью ``SetupCommands``, команды SSH-доступа —
     примесью ``SshCommands``, команды конвейера сборки — примесью
@@ -234,7 +238,7 @@ class SbxClient(
         self._runner = runner
         self._executable = [executable] if isinstance(executable, str) else list(executable)
         self._env_extra = env_extra
-        self._active: set[ProcessHandle] = set()
+        self._active: dict[ProcessHandle, CommandScope | None] = {}
         self._active_lock = threading.Lock()
 
     def prefix(self) -> list[str]:
@@ -265,23 +269,35 @@ class SbxClient(
                 {"args": list(args), "reason": type(exc).__name__},
                 f"sbx failed to start: {exc}",
             ) from exc
+        scope = current_scope()
         with self._active_lock:
-            self._active.add(handle)
+            self._active[handle] = scope
         try:
             return handle.wait()
         finally:
             with self._active_lock:
-                self._active.discard(handle)
+                self._active.pop(handle, None)
 
     def cancel_active(self) -> int:
-        """Завершает деревья всех идущих сейчас команд этого клиента.
+        """Завершает деревья незавершённых команд этого клиента.
 
-        Возвращает число отменённых вызовов; уже завершившиеся не считаются.
-        Фоновые подписки (журнал демона в потоке) сюда не входят — они
-        завершаются своим событием отмены.
+        Внутри области команд операции (``command_scope``) отменяются только
+        процессы этой области — команды параллельных операций и вызовы вне
+        операций не затрагиваются. Вне области останавливаются все идущие
+        команды клиента. Возвращает число отменённых вызовов; уже завершившиеся
+        не считаются. Фоновые подписки (журнал демона в потоке) сюда не входят —
+        они завершаются своим событием отмены.
         """
+        scope = current_scope()
         with self._active_lock:
-            running = [handle for handle in self._active if not handle.finished]
+            if scope is None:
+                running = [handle for handle in self._active if not handle.finished]
+            else:
+                running = [
+                    handle
+                    for handle, handle_scope in self._active.items()
+                    if handle_scope is scope and not handle.finished
+                ]
         for handle in running:
             handle.cancel()
         return len(running)

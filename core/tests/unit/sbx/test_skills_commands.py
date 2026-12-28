@@ -297,7 +297,7 @@ class _Host(SkillsCommands):
         self._runner = runner
         self._executable = ["sbx"]
         self._env_extra = None
-        self._active: set[Any] = set()
+        self._active: dict[Any, Any] = {}
         self._active_lock = threading.Lock()
 
     def _run(
