@@ -19,6 +19,7 @@ from sbx_studio.distribution.passport import (
 from sbx_studio.distribution.service import DistributionService
 from sbx_studio.ops.models import OperationStatus, StepStatus
 from sbx_studio.sbx.models import SandboxInfo
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 
@@ -566,6 +567,33 @@ async def test_import_broken_passport_is_warning_not_error(tmp_path: Path) -> No
     assert "passport" in log
     assert "unreadable" in log
     assert "warning" in log
+
+
+async def test_import_template_load_error_keeps_output_exit_code_and_hint(
+    tmp_path: Path,
+) -> None:
+    service, client = make_service(tmp_path)
+    path = write_tar(tmp_path)
+    client.template_load_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["template", "load", str(path)], "exitCode": 7},
+        "template load: sbx exited with code 7",
+        raw="error: invalid artifact: spec.yaml (or spec.yml) is required",
+        exit_code=7,
+    )
+
+    operation = service.submit_import(str(path))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "sbx.command_failed"
+    assert final.error.output == "error: invalid artifact: spec.yaml (or spec.yml) is required"
+    assert final.error.params["exitCode"] == 7
+    assert final.error.hints == ["cli.kit_format_unsupported.action"]
+    assert final.error.details[0].code == "cli.kit_format_unsupported.cause"
+    load_step = next(step for step in final.steps if step.id == "load")
+    assert load_step.status is StepStatus.FAILED
 
 
 async def test_import_missing_template_fails_not_loaded(tmp_path: Path) -> None:
