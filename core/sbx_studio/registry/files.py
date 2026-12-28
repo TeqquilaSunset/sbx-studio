@@ -982,6 +982,43 @@ class FileStoreClient:
             return None
         return _parse_checksum_bytes(response.content)
 
+    async def release_complete(self, image: str, version: str) -> bool:
+        """Выпуск целиком на месте: запись каталога и файлы (тар, паспорт, сумма)."""
+        image, version = self._check_image_version(image, version)
+        if self._file_type == "github-release":
+            return await self._github_release_complete(image, version)
+        entries = await self._read_index()
+        if not any(item.image == image and item.version == version for item in entries):
+            return False
+        info = await self.head(image, version)
+        if not info.exists or info.sha256 is None:
+            return False
+        return await self._object_exists(self._manifest_url(image, version))
+
+    async def _object_exists(self, url: str) -> bool:
+        response = await self._request("HEAD", url)
+        status = response.status_code
+        if status == 404:
+            return False
+        if not 200 <= status < 300:
+            self._raise_status("HEAD", url, response, TRANSFER_FAILED_CODE)
+        return True
+
+    async def _github_release_complete(self, image: str, version: str) -> bool:
+        """Полнота опубликованного релиза GitHub: есть тар, паспорт и сумма."""
+        tag = self._github_tag(image, version)
+        release = await self._github_find_release(tag, error_code=TRANSFER_FAILED_CODE)
+        return release is not None and self._github_release_has_files(release, image, version)
+
+    def _github_release_has_files(
+        self, release: Mapping[str, Any], image: str, version: str
+    ) -> bool:
+        tar_name = self._tar_name(image, version)
+        return all(
+            self._github_asset_by_name(release, name) is not None
+            for name in (tar_name, MANIFEST_FILE_NAME, f"{tar_name}.sha256")
+        )
+
     # ——— публикация —————————————————————————————————————————————————
 
     async def publish(
@@ -1859,7 +1896,11 @@ class FileStoreClient:
         releases_url = self._github_releases_url()
         existing = await self._github_find_release(tag, error_code=TRANSFER_FAILED_CODE)
         _raise_if_cancelled(is_cancelled)
-        if existing is not None and not overwrite:
+        if (
+            existing is not None
+            and not overwrite
+            and self._github_release_has_files(existing, image, version)
+        ):
             raise self._fail(
                 TAG_EXISTS_CODE,
                 f"release for tag {tag} already exists",

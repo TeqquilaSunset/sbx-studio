@@ -9,11 +9,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
 import pytest
 
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.registry.files import FileStoreClient
 from sbx_studio.registry.files_models import (
     FileStoreFetchResult,
     FileStoreHead,
@@ -45,6 +47,7 @@ from unit.distribution.fakes import StubClient, add_image, make_engine, make_lib
 from unit.profiles.fakes import FakeCredentials
 
 from .helpers import build_image_tar, make_image
+from .support import capture
 
 
 def _store_document(
@@ -289,6 +292,7 @@ class FakeFileStore:
         self.check_result: list[StoreCheckStep] = _ok_file_steps()
         self.releases: list[FileStoreRelease] = []
         self.exists = False
+        self.complete = False
         self.head_calls: list[tuple[str, str]] = []
         self.head_result: FileStoreHead | None = None
         self.publish_calls: list[dict[str, Any]] = []
@@ -312,6 +316,10 @@ class FakeFileStore:
 
     async def list_releases(self) -> list[FileStoreRelease]:
         return list(self.releases)
+
+    async def release_complete(self, image: str, version: str) -> bool:
+        del image, version
+        return self.complete
 
     async def head(self, image: str, version: str) -> FileStoreHead:
         self.head_calls.append((image, version))
@@ -1487,6 +1495,130 @@ async def test_publish_manifest_sent_failure_commits_local_files(tmp_path: Path)
     digest = hashlib.sha256(b"tar-payload").hexdigest()
     assert digest in (dist / "opencode-0.1.0.tar.sha256").read_text(encoding="utf-8")
     assert "was sent to store" in engine.logs.read_text(operation.id)
+
+
+_FILE_BASE = "https://files.example.test/repository/sbx-raw/team"
+_FILE_TAR_URL = f"{_FILE_BASE}/opencode/0.1.0/opencode-0.1.0.tar"
+_FILE_MANIFEST_URL = f"{_FILE_BASE}/opencode/0.1.0/manifest.json"
+_FILE_CHECKSUM_URL = f"{_FILE_BASE}/opencode/0.1.0/opencode-0.1.0.tar.sha256"
+_FILE_INDEX_URL = f"{_FILE_BASE}/index.json"
+
+
+def _objects_http(objects: dict[str, bytes]) -> httpx.AsyncClient:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        item = await capture(request)
+        data = objects.get(item.url)
+        if request.method == "PUT":
+            objects[item.url] = item.body
+            return httpx.Response(201)
+        if request.method == "HEAD":
+            if data is None:
+                return httpx.Response(404)
+            return httpx.Response(200, headers={"Content-Length": str(len(data))})
+        if request.method == "GET":
+            if data is None:
+                return httpx.Response(404)
+            return httpx.Response(200, content=data, headers={"Content-Length": str(len(data))})
+        return httpx.Response(405)
+
+    return httpx.AsyncClient(
+        transport=httpx.MockTransport(cast(Any, handler)), follow_redirects=True
+    )
+
+
+def _object_client_factory(http: httpx.AsyncClient) -> Any:
+    def make(store: Any, password: str | None, ca_file: Path | None) -> FileStoreClient:
+        del password, ca_file
+        return FileStoreClient(store, client=http)
+
+    return make
+
+
+async def test_publish_file_partial_files_without_index_completes_repeat(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    objects: dict[str, bytes] = {
+        _FILE_TAR_URL: b"old-partial-tar",
+        _FILE_MANIFEST_URL: b"{}",
+        _FILE_CHECKSUM_URL: b"old-checksum\n",
+    }
+    http = _objects_http(objects)
+    try:
+        ops, engine, _library, _pubs, _root = _setup(
+            tmp_path,
+            kind="file",
+            client_provider=lambda: sbx.as_api(),
+            client_factory=_object_client_factory(http),
+        )
+
+        operation = await ops.submit_publish("corp", "opencode")
+        final = await _wait(engine, operation.id)
+
+        assert final.status is OperationStatus.SUCCEEDED
+        assert objects[_FILE_TAR_URL] == b"tar-payload"
+        digest = hashlib.sha256(b"tar-payload").hexdigest()
+        index_doc = json.loads(objects[_FILE_INDEX_URL].decode("utf-8"))
+        assert len(index_doc["releases"]) == 1
+        entry = index_doc["releases"][0]
+        assert entry["image"] == "opencode"
+        assert entry["version"] == "0.1.0"
+        assert entry["size"] == len(b"tar-payload")
+        assert entry["sha256"] == digest
+        assert entry["title"] == "OpenCode"
+        assert entry["createdAt"]
+
+        full = await _caught_async(lambda: ops.submit_publish("corp", "opencode"))
+        assert full.body.code == "store.tag_exists"
+        assert full.body.params == {"image": "opencode", "version": "0.1.0"}
+    finally:
+        await http.aclose()
+
+
+async def test_publish_file_index_entry_without_files_is_restored(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    digest = hashlib.sha256(b"missing-tar").hexdigest()
+    index_doc = {
+        "schema": 1,
+        "releases": [
+            {
+                "image": "opencode",
+                "version": "0.1.0",
+                "size": len(b"missing-tar"),
+                "sha256": digest,
+                "createdAt": "2026-12-18T10:00:00.000Z",
+                "title": "OpenCode",
+            }
+        ],
+    }
+    objects: dict[str, bytes] = {
+        _FILE_INDEX_URL: json.dumps(index_doc).encode("utf-8"),
+    }
+    http = _objects_http(objects)
+    try:
+        ops, engine, _library, _pubs, _root = _setup(
+            tmp_path,
+            kind="file",
+            client_provider=lambda: sbx.as_api(),
+            client_factory=_object_client_factory(http),
+        )
+
+        operation = await ops.submit_publish("corp", "opencode")
+        final = await _wait(engine, operation.id)
+
+        assert final.status is OperationStatus.SUCCEEDED
+        assert objects[_FILE_TAR_URL] == b"tar-payload"
+        assert objects[_FILE_MANIFEST_URL]
+        assert (
+            objects[_FILE_CHECKSUM_URL]
+            .decode("utf-8")
+            .startswith(hashlib.sha256(b"tar-payload").hexdigest())
+        )
+        restored = json.loads(objects[_FILE_INDEX_URL].decode("utf-8"))
+        assert len(restored["releases"]) == 1
+        assert restored["releases"][0]["sha256"] == hashlib.sha256(b"tar-payload").hexdigest()
+    finally:
+        await http.aclose()
 
 
 __all__ = ["Factory", "FakeFileStore", "FakeOciStore"]

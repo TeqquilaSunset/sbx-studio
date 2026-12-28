@@ -663,8 +663,7 @@ class RegistryOperations:
     async def _release_exists(self, client: Any, store: Store, image: str, version: str) -> bool:
         if store.kind == "oci":
             return bool(await client.tag_exists(image, version))
-        head = await client.head(image, version)  # outbound: registry.transfer
-        return bool(head.exists)
+        return bool(await client.release_complete(image, version))
 
     async def _release_exists_in_store(
         self,

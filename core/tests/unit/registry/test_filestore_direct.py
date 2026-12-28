@@ -286,6 +286,43 @@ async def test_publish_overwrites_index_entry(tmp_path: Path) -> None:
     assert listed[0].title == "Second"
 
 
+async def test_release_complete_requires_index_entry_and_files(tmp_path: Path) -> None:
+    """Полнота выпуска: запись индекса и тар, паспорт, сумма должны быть на месте."""
+    objects: dict[str, bytes] = {}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        item = await capture(request)
+        if request.method == "PUT":
+            objects[item.url] = item.body
+            return httpx.Response(201)
+        data = objects.get(item.url)
+        if data is None:
+            return httpx.Response(404)
+        if request.method == "HEAD":
+            return httpx.Response(200, headers={"Content-Length": str(len(data))})
+        if request.method == "GET":
+            return httpx.Response(200, content=data, headers={"Content-Length": str(len(data))})
+        return httpx.Response(405)
+
+    tar = tmp_path / TAR_NAME
+    tar.write_bytes(CONTENT)
+    http = mock_http(handler)
+    store = make_store("nexus-raw")
+    client = FileStoreClient(store, password="secret", client=http)
+    try:
+        assert await client.release_complete(IMAGE, VERSION) is False
+        await client.publish(IMAGE, VERSION, tar, make_manifest(CONTENT))
+        assert await client.release_complete(IMAGE, VERSION) is True
+        base = "https://nexus.example.test/repository/sbx-raw/team"
+        del objects[f"{base}/{IMAGE}/{VERSION}/manifest.json"]
+        assert await client.release_complete(IMAGE, VERSION) is False
+        objects[f"{base}/{IMAGE}/{VERSION}/manifest.json"] = b"{}"
+        objects[f"{base}/{IMAGE}/{VERSION}/{TAR_NAME}.sha256"] = b"missing"
+        assert await client.release_complete(IMAGE, VERSION) is False
+    finally:
+        await http.aclose()
+
+
 @pytest.mark.parametrize("file_type", ["nexus-raw", "s3", "webdav", "http"])
 async def test_anonymous_store_sends_no_auth_header(
     file_type: FileStoreType, tmp_path: Path
