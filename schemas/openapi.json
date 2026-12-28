@@ -17661,6 +17661,11 @@
             "type": "string",
             "minLength": 1,
             "title": "Path"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -17669,7 +17674,7 @@
           "path"
         ],
         "title": "TemplateImportBody",
-        "description": "Тело POST импорта тара: абсолютный путь к файлу `.tar`."
+        "description": "Тело POST импорта тара: абсолютный путь к файлу `.tar` и замена образа."
       },
       "TemplateRemoveBody": {
         "properties": {

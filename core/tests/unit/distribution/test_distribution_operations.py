@@ -394,16 +394,142 @@ async def test_import_checksum_matches_and_loads(tmp_path: Path) -> None:
     final = await service.engine.wait_terminal(operation.id)
 
     assert final.status is OperationStatus.SUCCEEDED
-    assert [step.id for step in final.steps] == ["check", "load", "verify"]
-    assert all(step.status is StepStatus.SUCCEEDED for step in final.steps)
+    assert [step.id for step in final.steps] == ["check", "load", "verify", "image"]
+    assert [step.status for step in final.steps] == [
+        StepStatus.SUCCEEDED,
+        StepStatus.SUCCEEDED,
+        StepStatus.SUCCEEDED,
+        StepStatus.SKIPPED,
+    ]
     assert [step.title.code for step in final.steps] == [
         "step.distribution.check",
         "step.distribution.load",
         "step.distribution.verify",
+        "step.store.fetch.image",
     ]
     assert client.template_load_calls == [str(path)]
     verify = next(step for step in final.steps if step.id == "verify")
     assert verify.detail == {"template": "docker.io/library/demo:1.0.0"}
+    image_step = next(step for step in final.steps if step.id == "image")
+    assert image_step.detail == {
+        "reason": "no_passport",
+        "hint": "template.hint.create_image",
+    }
+
+
+def write_passport_files(
+    tmp_path: Path,
+    *,
+    image: str = "restored",
+    version: str = "2.1.0",
+    title: str = "Restored",
+    agent_kind: str = "opencode",
+    agent_release: str | None = "1.2.3",
+    server_port: int = 8080,
+    network_allow: list[str] | None = None,
+) -> Path:
+    """Тар с паспортом выпуска для импорта в библиотеку."""
+    path = write_tar(tmp_path, f"{image}-{version}.tar")
+    passport = {
+        "schema": 1,
+        "image": image,
+        "version": version,
+        "title": title,
+        "agentKind": agent_kind,
+        "agentRelease": agent_release,
+        "serverPort": server_port,
+        "networkAllow": sorted(
+            network_allow
+            if network_allow is not None
+            else ["*.example.test:443", "other.test:8443"]
+        ),
+        "env": ["RESTORED_TOKEN"],
+        "provider": None,
+        "certificates": ["corp-ca"],
+        "sbxVersion": "v0.56.0",
+        "librarySchema": 1,
+        "createdAt": "2026-12-16T10:00:00.000Z",
+        "size": path.stat().st_size,
+        "sha256": file_sha256(path),
+        "template": f"docker.io/library/{image}:{version}",
+        "tar": path.name,
+    }
+    passport_path_for(path).write_text(json.dumps(passport), encoding="utf-8")
+    return path
+
+
+async def test_import_with_passport_creates_library_image(tmp_path: Path) -> None:
+    service, client = make_service(tmp_path)
+    path = write_passport_files(tmp_path)
+    client.load_adds_template = template("docker.io/library/restored", "2.1.0", "sha256:rest")
+
+    operation = service.submit_import(str(path))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    assert [step.id for step in final.steps] == ["check", "load", "verify", "image"]
+    image_step = next(step for step in final.steps if step.id == "image")
+    assert image_step.title.code == "step.store.fetch.image"
+    assert image_step.status is StepStatus.SUCCEEDED
+    assert image_step.detail == {"image": "restored", "created": True}
+    image = service.library.current().read_document("image", "restored").model
+    assert image.title == "Restored"
+    assert image.version == "2.1.0"
+    assert image.agent.kind == "opencode"
+    assert image.agent.release == "1.2.3"
+    assert image.server.port == 8080
+    assert image.network.allow == ["*.example.test:443", "other.test:8443"]
+    assert service.library.current().validate().ok
+
+
+async def test_import_existing_image_requires_replace(tmp_path: Path) -> None:
+    service, client = make_service(tmp_path)
+    add_image(service.library, "restored", "1.0.0")
+    path = write_passport_files(tmp_path)
+    client.load_adds_template = template("docker.io/library/restored", "2.1.0", "sha256:rest")
+
+    operation = service.submit_import(str(path))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "image.already_exists"
+    assert final.error.params == {"name": "restored"}
+    image_step = next(step for step in final.steps if step.id == "image")
+    assert image_step.status is StepStatus.FAILED
+    unchanged = service.library.current().read_document("image", "restored").model
+    assert unchanged.version == "1.0.0"
+    assert unchanged.title == "Image restored"
+
+    replaced = service.submit_import(str(path), replace=True)
+    final_replace = await service.engine.wait_terminal(replaced.id)
+
+    assert final_replace.status is OperationStatus.SUCCEEDED
+    image_step = next(step for step in final_replace.steps if step.id == "image")
+    assert image_step.detail == {"image": "restored", "created": False}
+    updated = service.library.current().read_document("image", "restored").model
+    assert updated.version == "2.1.0"
+    assert updated.title == "Restored"
+    assert updated.agent.kind == "opencode"
+    assert updated.server.port == 8080
+    assert updated.network.allow == ["*.example.test:443", "other.test:8443"]
+
+
+async def test_import_without_passport_logs_and_skips_image(tmp_path: Path) -> None:
+    service, client = make_service(tmp_path)
+    path = write_tar(tmp_path, "restored-2.1.0.tar")
+    client.load_adds_template = template("docker.io/library/restored", "2.1.0", "sha256:rest")
+
+    operation = service.submit_import(str(path))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    image_step = next(step for step in final.steps if step.id == "image")
+    assert image_step.status is StepStatus.SKIPPED
+    assert image_step.detail == {"reason": "no_passport", "hint": "template.hint.create_image"}
+    log = service.engine.logs.read_text(operation.id)
+    assert "passport is not found in tar; image is not created" in log
+    assert not (service.library.current().root / "images" / "restored.yaml").exists()
 
 
 async def test_import_checksum_mismatch_stops_before_load(tmp_path: Path) -> None:

@@ -422,12 +422,12 @@ class DistributionService:
             params={"name": image_id},
         )
 
-    def submit_import(self, path: str) -> Operation:
-        """Подать операцию `template.load`: проверка тара → загрузка → сверка."""
+    def submit_import(self, path: str, *, replace: bool = False) -> Operation:
+        """Подать операцию `template.load`: проверка тара → загрузка → сверка → образ."""
         self.require_client()
         name = Path(path).name or path
         return self._engine.submit(
-            lambda ctx: run_load(ctx, self, path),
+            lambda ctx: run_load(ctx, self, path, replace=replace),
             type="template.load",
             title=Localized(code="op.template.load", params={"name": name}),
             object=path,
@@ -528,8 +528,8 @@ class DistributionService:
     def export_image(self, image_id: str) -> Operation:
         return self.submit_export(image_id)
 
-    def import_template(self, path: str) -> Operation:
-        return self.submit_import(path)
+    def import_template(self, path: str, *, replace: bool = False) -> Operation:
+        return self.submit_import(path, replace=replace)
 
     # --- упаковка и публикация кита -------------------------------------------
 

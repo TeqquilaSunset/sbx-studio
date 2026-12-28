@@ -41,6 +41,10 @@ from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
 from sbx_studio.platform import folders
+from sbx_studio.registry.release import (
+    release_passport_from_tar_passport,
+    save_image_from_passport,
+)
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
@@ -65,6 +69,7 @@ _DIST_STEPS = {
     "check": "step.distribution.check",
     "load": "step.distribution.load",
     "verify": "step.distribution.verify",
+    "image": "step.store.fetch.image",
     "copy": "step.distribution.copy",
     "gh": "step.distribution.gh",
     "token": "step.distribution.token",
@@ -555,7 +560,13 @@ async def verify_template_loaded(
         )
 
 
-async def run_load(ctx: OperationContext, service: DistributionService, path_text: str) -> None:
+async def run_load(
+    ctx: OperationContext,
+    service: DistributionService,
+    path_text: str,
+    *,
+    replace: bool = False,
+) -> None:
     client = service.require_client()
     await checkpoint(ctx)
     ctx.step("check", _title(_DIST_STEPS["check"]), StepStatus.RUNNING)
@@ -602,23 +613,52 @@ async def run_load(ctx: OperationContext, service: DistributionService, path_tex
             StepStatus.SKIPPED,
             detail={"reason": "name"},
         )
-        return
-    try:
-        await verify_template_loaded(ctx, client, expected_reference)
-    except CodeError:
+    else:
+        try:
+            await verify_template_loaded(ctx, client, expected_reference)
+        except CodeError:
+            ctx.step(
+                "verify",
+                _title(_DIST_STEPS["verify"]),
+                StepStatus.FAILED,
+                detail={"reference": expected_reference},
+            )
+            raise
         ctx.step(
             "verify",
             _title(_DIST_STEPS["verify"]),
-            StepStatus.FAILED,
-            detail={"reference": expected_reference},
+            StepStatus.SUCCEEDED,
+            detail={"template": expected_reference},
         )
+    await checkpoint(ctx)
+    ctx.step("image", _title(_DIST_STEPS["image"]), StepStatus.RUNNING)
+    passport = inspection.passport
+    if passport is None:
+        await ctx.log("passport is not found in tar; image is not created")
+        ctx.step(
+            "image",
+            _title(_DIST_STEPS["image"]),
+            StepStatus.SKIPPED,
+            detail={"reason": "no_passport", "hint": "template.hint.create_image"},
+        )
+        return
+    try:
+        image_id, created = await asyncio.to_thread(
+            save_image_from_passport,
+            service.library.current(),
+            release_passport_from_tar_passport(passport),
+            replace=replace,
+        )
+    except CodeError:
+        ctx.step("image", _title(_DIST_STEPS["image"]), StepStatus.FAILED)
         raise
     ctx.step(
-        "verify",
-        _title(_DIST_STEPS["verify"]),
+        "image",
+        _title(_DIST_STEPS["image"]),
         StepStatus.SUCCEEDED,
-        detail={"template": expected_reference},
+        detail={"image": image_id, "created": created},
     )
+    await ctx.log(f"image {image_id} {'created' if created else 'updated'} in library")
 
 
 # --- копирование выпуска в папку --------------------------------------------
