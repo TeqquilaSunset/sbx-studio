@@ -17,6 +17,7 @@ import {
   shareOperations,
 } from './operations'
 import type {
+  CurrentLibraryOut,
   LibraryOut,
   Operation,
   Settings,
@@ -34,6 +35,17 @@ export function useLibraries(): UseQueryResult<LibraryOut[]> {
   return useQuery({
     queryKey: librariesKey,
     queryFn: () => api.listLibraries(),
+  })
+}
+
+/** Ключ кеша: сводка текущей библиотеки (GET /library) */
+export const currentLibraryKey = ['library', 'current'] as const
+
+/** Сводка текущей библиотеки: свойства, счётчики и число битых файлов */
+export function useCurrentLibrary(): UseQueryResult<CurrentLibraryOut> {
+  return useQuery({
+    queryKey: currentLibraryKey,
+    queryFn: () => api.currentLibrary(),
   })
 }
 

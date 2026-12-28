@@ -389,4 +389,20 @@ describe('RunsPage', () => {
     expect(within(alert).getByText('profile.file_invalid')).toBeInTheDocument()
     expect(screen.getByTestId('profile-card')).toBeInTheDocument()
   })
+
+  it('показывает предупреждение о нечитаемых файлах библиотеки со ссылкой на «Библиотеку»', async () => {
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 3,
+    })
+    renderRuns()
+
+    expect(
+      await screen.findByText('3 файла библиотеки не читаются'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть «Библиотеку»' }),
+    ).toHaveAttribute('href', '/library')
+  })
 })

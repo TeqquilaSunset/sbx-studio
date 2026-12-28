@@ -3,7 +3,10 @@
   "library": {
     "loading": "Reading the library…",
     "switch": "Switch library",
-    "brokenFiles": "Unreadable files: {{count}}"
+    "brokenFiles": "Unreadable files: {{count}}",
+    "brokenWarning_one": "{{countText}} library file cannot be read",
+    "brokenWarning_other": "{{countText}} library files cannot be read",
+    "brokenWarningLink": "Open the library"
   },
   "contents": {
     "title": "Library contents"

@@ -103,6 +103,11 @@ function renderPage() {
       path: '/environment/providers',
       component: () => null,
     }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/library',
+      component: () => null,
+    }),
   ]
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
@@ -449,5 +454,21 @@ describe('CertificatesPage', () => {
     expect(
       screen.getAllByText(/Сертификат «corp-ca» используется/).length,
     ).toBeGreaterThan(0)
+  })
+
+  it('показывает предупреждение о нечитаемых файлах библиотеки со ссылкой на «Библиотеку»', async () => {
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 5,
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('5 файлов библиотеки не читаются'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть «Библиотеку»' }),
+    ).toHaveAttribute('href', '/library')
   })
 })

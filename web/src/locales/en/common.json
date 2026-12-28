@@ -159,6 +159,8 @@
   "store.checksum_missing": "The release has no sha256 checksum: integrity cannot be verified",
   "store.manifest_invalid": "The release manifest is invalid or does not match the file",
   "store.index_conflict": "The catalog was changed by another client: repeat the publication",
+  "store.storage_corrupt": "The {{kind}} records file is corrupted: {{file}} — a copy has been kept next to it",
+  "store.hint.storage_corrupt": "Check the {{file}} file and restore the records from the copy next to it if needed, then retry",
   "store.check.dns.ok": "The store host name {{host}} resolves and the connection is established",
   "store.check.dns.failed": "Could not connect to {{host}}: the name does not resolve or the connection is refused",
   "store.check.dns.timeout": "Connecting to {{host}} timed out: the network, proxy or channel is not responding",
