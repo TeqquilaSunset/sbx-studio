@@ -10,7 +10,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, toErrorBody } from '@/shared/api'
 import type {
   DocumentEnvelope,
   ErrorBody,
@@ -330,13 +330,7 @@ function GroupForm({
           setSaveError(error.body)
         }
       } else {
-        setSaveError({
-          code: 'api.unknown',
-          technical: String(error),
-          details: [],
-          hints: [],
-          output: '',
-        })
+        setSaveError(toErrorBody(error))
       }
     } finally {
       form.setSaving(false)
@@ -358,17 +352,7 @@ function GroupForm({
     } catch (error) {
       // Группу в использовании не удаляем: список ссылающихся — над формой
       setConfirmDelete(false)
-      setDeleteError(
-        error instanceof ApiError
-          ? error.body
-          : {
-              code: 'api.unknown',
-              technical: String(error),
-              details: [],
-              hints: [],
-              output: '',
-            },
-      )
+      setDeleteError(toErrorBody(error))
     }
   }
 

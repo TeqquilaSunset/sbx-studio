@@ -9,7 +9,7 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import { ApiError, api, applyOperation, toErrorBody } from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -32,18 +32,6 @@ import { StatusBadge } from '@/shared/ui/status-badge'
 import { TlsCheckPanel } from './TlsCheckPanel'
 
 const ISSUE_NAMESPACES = ['certificates', 'common']
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 function certificateDate(
   entry: SandboxCertificate,

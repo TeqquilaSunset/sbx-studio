@@ -117,6 +117,7 @@
   "operation.repeat_confirm_required": "Для повтора удаления песочницы подтвердите имя песочницы «{{name}}»",
   "operation.hint.not_repeatable": "Повтор доступен только для операций с сохранёнными параметрами из поддерживающего перечня",
   "operation.unknown_type": "Неизвестный тип операции: {{type}}",
+  "operation.wait_timeout": "Операция не завершилась за отведённое время",
   "asset.download.failed": "Ассет не скачан: {{url}}",
   "asset.hash.mismatch": "Хеш ассета не совпал: ожидался {{expected}}, получен {{actual}}",
   "render.image_not_found": "Образ {{name}} не найден",

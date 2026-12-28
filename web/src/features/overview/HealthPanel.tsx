@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
 import { TriangleAlert } from 'lucide-react'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import { useUpdateSettings } from '@/shared/api/queries'
 import type {
   DaemonAction,
@@ -336,18 +336,6 @@ function VersionWarning({
   )
 }
 
-function errorBodyOf(error: unknown) {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'internal.error',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
-
 export function HealthPanel() {
   const { t } = useTranslation('overview')
   const titleId = useId()
@@ -364,7 +352,7 @@ export function HealthPanel() {
       {health.isError ? (
         <div className="flex flex-col items-start gap-2">
           <p className="m-0 text-md font-medium">{t('healthError')}</p>
-          <ErrorCard error={errorBodyOf(health.error)} />
+          <ErrorCard error={toErrorBody(health.error, 'internal.error')} />
           <Button
             variant="secondary"
             size="sm"

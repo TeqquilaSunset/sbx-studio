@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { api } from '@/shared/api'
+import { api, unknownOperationError } from '@/shared/api'
 import type {
   ErrorBody,
   PasswordInfo,
@@ -96,14 +96,7 @@ export function PasswordBlock({ profileId, sandbox }: PasswordBlockProps) {
       if (ok) {
         setNotice(t('password.copied'))
       } else {
-        setError({
-          code: 'api.unknown',
-          params: {},
-          technical: 'clipboard is unavailable',
-          details: [],
-          hints: [],
-          output: '',
-        })
+        setError(unknownOperationError('clipboard is unavailable'))
       }
     } catch (cause) {
       setError(profileErrorBody(cause))

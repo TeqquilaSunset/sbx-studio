@@ -15,6 +15,7 @@ import {
   applyOperation,
   queryKeys,
   shareOperation,
+  toErrorBody,
 } from '@/shared/api'
 import type { ErrorBody, Operation, VolumeView } from '@/shared/api/contracts'
 import { isTerminalOperationStatus } from '@/shared/api/operations'
@@ -40,18 +41,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/ui/table'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 const OPERATION_POLL_MS = 400
 

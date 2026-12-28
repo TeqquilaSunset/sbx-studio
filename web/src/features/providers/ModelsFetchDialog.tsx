@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
+import { api, toErrorBody } from '@/shared/api'
 import type { ErrorBody, ProviderModelsFetched } from '@/shared/api/contracts'
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -27,18 +27,6 @@ export interface ModelsFetchDialogProps {
   existingIds: string[]
   /** Добавить выбранные идентификаторы в таблицу моделей формы */
   onAdd: (ids: string[]) => void
-}
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
 }
 
 export function ModelsFetchDialog({

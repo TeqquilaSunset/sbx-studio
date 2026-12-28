@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { toErrorBody } from '@/shared/api'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import type {
   ArchiveEntryId,
@@ -115,16 +116,7 @@ export function ArchiveDialog({
         setFieldReason(destinationReason(body))
         return
       }
-      setSubmitError(
-        body ?? {
-          code: 'api.unknown',
-          params: {},
-          technical: error instanceof Error ? error.message : String(error),
-          details: [],
-          hints: [],
-          output: '',
-        },
-      )
+      setSubmitError(toErrorBody(error))
     }
   }
 

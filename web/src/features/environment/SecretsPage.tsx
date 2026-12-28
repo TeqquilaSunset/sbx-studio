@@ -12,7 +12,7 @@ import { useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { FileUp, Plus } from 'lucide-react'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import { ApiError, api, applyOperation, toErrorBody } from '@/shared/api'
 import type {
   CustomSecretView,
   ErrorBody,
@@ -66,18 +66,6 @@ import {
   splitHosts,
 } from './secrets-model'
 import { KeyCheckDialog } from './KeyCheckDialog'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 type ActionKind = 'set' | 'remove' | 'import'
 

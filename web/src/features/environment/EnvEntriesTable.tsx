@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
+import { api, toErrorBody } from '@/shared/api'
 import type { EnvEntry, ErrorBody } from '@/shared/api/contracts'
 import { issueText } from '@/features/network/issue-text'
 import { EmptyState } from '@/features/shell/states'
@@ -64,18 +64,7 @@ export function EnvEntriesTable({
         setRevealed((previous) => new Map(previous).set(variable, result.value))
       })
       .catch((error: unknown) => {
-        const body: ErrorBody =
-          error instanceof ApiError
-            ? error.body
-            : {
-                code: 'api.unknown',
-                params: {},
-                technical:
-                  error instanceof Error ? error.message : String(error),
-                details: [],
-                hints: [],
-                output: '',
-              }
+        const body = toErrorBody(error)
         setRevealError({ name: variable, body })
       })
       .finally(() => {

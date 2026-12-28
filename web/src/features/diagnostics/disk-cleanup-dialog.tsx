@@ -12,6 +12,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Hammer, Package, type LucideIcon } from 'lucide-react'
 
+import { toErrorBody } from '@/shared/api'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import type {
   DiskCleanupCandidate,
@@ -129,16 +130,7 @@ export function DiskCleanupDialog({
         onPreviewChanged(body)
         return
       }
-      setSubmitError(
-        body ?? {
-          code: 'api.unknown',
-          params: {},
-          technical: error instanceof Error ? error.message : String(error),
-          details: [],
-          hints: [],
-          output: '',
-        },
-      )
+      setSubmitError(toErrorBody(error))
     }
   }
 

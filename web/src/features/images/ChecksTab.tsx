@@ -28,6 +28,8 @@ import {
   applyOperation,
   queryKeys,
   shareOperation,
+  toErrorBody,
+  unknownOperationError,
 } from '@/shared/api'
 import type {
   ErrorBody,
@@ -105,18 +107,6 @@ function manifestFile(path: string, content: string): RenderFile {
   return { path, content, truncated: false, binary: false }
 }
 
-function renderFileErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
-
 /** Файл кита из рендера: contents манифеста (демо) или запрос render/file */
 function useRenderFileQuery(
   imageId: string,
@@ -181,17 +171,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
       applyOperation(queryClient, operation)
     },
     onError: (error) => {
-      setCheckError(
-        error instanceof ApiError
-          ? error.body
-          : {
-              code: 'api.unknown',
-              technical: String(error),
-              details: [],
-              hints: [],
-              output: '',
-            },
-      )
+      setCheckError(toErrorBody(error))
     },
   })
   const checkRunning =
@@ -203,15 +183,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     if (checkError !== null) return checkError
     const op = checkOp.data
     if (op === undefined || op.status !== 'failed') return null
-    return (
-      op.error ?? {
-        code: 'api.unknown',
-        technical: 'image check operation failed',
-        details: [],
-        hints: [],
-        output: '',
-      }
-    )
+    return op.error ?? unknownOperationError('image check operation failed')
   }, [checkError, checkOp.data])
 
   useEffect(() => {
@@ -243,17 +215,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
       applyOperation(queryClient, operation)
     },
     onError: (error) => {
-      setValidateError(
-        error instanceof ApiError
-          ? error.body
-          : {
-              code: 'api.unknown',
-              technical: String(error),
-              details: [],
-              hints: [],
-              output: '',
-            },
-      )
+      setValidateError(toErrorBody(error))
     },
   })
 
@@ -320,17 +282,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
         return
       }
       setRenderUnavailable(false)
-      setRenderError(
-        error instanceof ApiError
-          ? error.body
-          : {
-              code: 'api.unknown',
-              technical: String(error),
-              details: [],
-              hints: [],
-              output: '',
-            },
-      )
+      setRenderError(toErrorBody(error))
     },
   })
 
@@ -669,13 +621,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
         <ApiErrorCard
           title={t('render.failed')}
           error={
-            renderOp.data.error ?? {
-              code: 'api.unknown',
-              technical: 'render operation failed',
-              details: [],
-              hints: [],
-              output: '',
-            }
+            renderOp.data.error ??
+            unknownOperationError('render operation failed')
           }
           namespaces={['images', 'network']}
         />
@@ -827,7 +774,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
                       expandedFileQuery.isError ? (
                         <ApiErrorCard
                           title={t('render.fileFailed')}
-                          error={renderFileErrorBody(expandedFileQuery.error)}
+                          error={toErrorBody(expandedFileQuery.error)}
                           namespaces={['images', 'network']}
                         />
                       ) : null}

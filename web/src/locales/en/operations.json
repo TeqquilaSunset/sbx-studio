@@ -117,6 +117,7 @@
   "operation.repeat_confirm_required": "To repeat sandbox removal, confirm the sandbox name “{{name}}”",
   "operation.hint.not_repeatable": "Repeat is available only for operations with saved parameters of a supported type",
   "operation.unknown_type": "Unknown operation type: {{type}}",
+  "operation.wait_timeout": "The operation did not finish within the time limit",
   "asset.download.failed": "Asset was not downloaded: {{url}}",
   "asset.hash.mismatch": "Asset digest mismatch: expected {{expected}}, got {{actual}}",
   "render.image_not_found": "Image {{name}} not found",

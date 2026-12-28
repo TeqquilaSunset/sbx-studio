@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Check, CircleAlert, CircleDot } from 'lucide-react'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import { api, applyOperation, toErrorBody } from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -31,18 +31,6 @@ import { Select } from '@/shared/ui/select'
 
 const ISSUE_NAMESPACES = ['certificates', 'common']
 const PROVIDERS_QUERY_KEY = ['tls', 'providers'] as const
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 function isActiveStatus(status: Operation['status']): boolean {
   return status === 'queued' || status === 'running' || status === 'cancelling'

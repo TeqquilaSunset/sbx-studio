@@ -9,7 +9,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
+import { api, toErrorBody } from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -31,18 +31,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/ui/table'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 const ACCEPTABLE = new Set(['new', 'update'])
 

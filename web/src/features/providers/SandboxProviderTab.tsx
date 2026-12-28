@@ -11,7 +11,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import { ApiError, api, applyOperation, toErrorBody } from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -36,18 +36,6 @@ import {
 } from './use-providers'
 
 const ISSUE_NAMESPACES = ['providers', 'common']
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 export interface SandboxProviderTabProps {
   sandbox: string

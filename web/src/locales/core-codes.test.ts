@@ -203,10 +203,13 @@ describe('коды ядра покрыты словарями интерфейс
       'sbx.',
       'demo.',
     ]
+    // Коды, которые выдаёт сам интерфейс (ожидание операции), а не ядро
+    const clientCodes = new Set(['operation.wait_timeout'])
     const emitted = new Set([
       ...codes.keys(),
       ...coreHintCodes().keys(),
       ...registeredOperationCodes(),
+      ...clientCodes,
     ])
     for (const lang of ['ru', 'en'] as const) {
       const dict = dictionary('operations', lang)

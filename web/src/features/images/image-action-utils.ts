@@ -3,21 +3,10 @@
 
 import type { QueryClient } from '@tanstack/react-query'
 
-import { ApiError, queryKeys } from '@/shared/api'
-import type { ErrorBody } from '@/shared/api/contracts'
+import { queryKeys } from '@/shared/api'
 
 /** Тело ошибки для карточки: тело ApiError или нейтральная заглушка */
-export function imageActionErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
+export { toErrorBody as imageActionErrorBody } from '@/shared/api'
 
 /** После действия с образом перечитать список, состояния и профили */
 export async function invalidateImageActionQueries(

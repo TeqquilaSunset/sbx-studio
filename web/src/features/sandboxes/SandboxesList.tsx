@@ -61,8 +61,7 @@ import {
 } from '@/shared/ui/table'
 
 import { CleanupDialog } from './CleanupDialog'
-import { api } from '@/shared/api'
-import { waitForTerminalOperation } from '@/shared/api/operations'
+import { api, waitForOperation } from '@/shared/api'
 
 import { sandboxErrorBody } from './error-body'
 import { isSystemSandbox, matchSandboxTemplate, memoryDisplay } from './model'
@@ -560,9 +559,7 @@ export function SandboxesList() {
           kind: 'remove',
           name,
         })
-        const operation = await waitForTerminalOperation(submitted, (id) =>
-          api.getOperation(id),
-        )
+        const operation = await waitForOperation(submitted)
         if (
           operation.status === 'failed' ||
           operation.status === 'interrupted'
