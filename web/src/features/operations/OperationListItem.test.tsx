@@ -191,3 +191,64 @@ describe('OperationListItem — отмена операции (T-3.13.53)', () =
     vi.restoreAllMocks()
   })
 })
+
+describe('OperationListItem — причина провала (T-3.13.54)', () => {
+  const failure = {
+    code: 'render.kit_invalid',
+    params: { name: 'alpine-tools:0.3' },
+    technical: 'own kit check found 1 issue(s)',
+    details: [],
+    hints: [],
+    output: '',
+  }
+
+  it('переводит код ошибки, прячет техническую строку под раскрытием', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithClient(
+      <OperationListItem
+        operation={operation({
+          status: 'failed',
+          params: { name: 'demo:1' },
+          error: failure,
+        })}
+      />,
+    )
+
+    expect(
+      screen.getByText('Проверка кита alpine-tools:0.3 нашла проблемы'),
+    ).toBeInTheDocument()
+    const details = container.querySelector('details')
+    expect(details).not.toBeNull()
+    expect(details?.open).toBe(false)
+    await user.click(screen.getByText('Технические подробности'))
+    expect(details?.open).toBe(true)
+    expect(
+      screen.getByText('own kit check found 1 issue(s)'),
+    ).toBeInTheDocument()
+  })
+
+  it('предлагает действия «Открыть» и «Повторить»', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    const repeat = vi
+      .spyOn(api, 'repeatOperation')
+      .mockResolvedValue(operation({ id: 'op-repeat' }))
+    renderWithClient(
+      <OperationListItem
+        operation={operation({
+          id: 'op-fail',
+          status: 'failed',
+          params: { name: 'demo:1' },
+          error: failure,
+        })}
+        onOpen={onOpen}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Открыть' }))
+    expect(onOpen).toHaveBeenCalledWith('op-fail')
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(repeat).toHaveBeenCalledWith('op-fail', undefined)
+    vi.restoreAllMocks()
+  })
+})

@@ -18,6 +18,10 @@
   "cancelAria": "Cancel operation {{name}}",
   "cancelBusy": "Cancelling…",
   "openLog": "Open operation log {{name}}",
+  "failure": {
+    "open": "Open",
+    "technical": "Technical details"
+  },
   "repeat": {
     "button": "Repeat",
     "busy": "Repeating…",

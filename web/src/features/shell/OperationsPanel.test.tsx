@@ -64,4 +64,48 @@ describe('OperationsPanel', () => {
     ).toHaveLength(1)
     expect(within(dialog).queryByText('Завершённые')).not.toBeInTheDocument()
   })
+
+  it('проваленная операция: переведённая причина и действия «Открыть» и «Повторить»', async () => {
+    vi.spyOn(api, 'listOperations').mockResolvedValue([
+      {
+        id: 'op-fail',
+        type: 'image.validate',
+        status: 'failed',
+        title: { code: 'op.image.validate', params: { name: 'alpine:0.3' } },
+        object: 'alpine:0.3',
+        params: { name: 'alpine:0.3' },
+        queueClass: 'build',
+        createdAt: '2026-12-14T09:00:00.000Z',
+        startedAt: '2026-12-14T09:00:01.000Z',
+        finishedAt: '2026-12-14T09:00:20.000Z',
+        steps: [],
+        progress: null,
+        cancellable: false,
+        logSize: 0,
+        logLines: 0,
+        error: {
+          code: 'render.kit_invalid',
+          params: { name: 'alpine-tools:0.3' },
+          technical: 'own kit check found 1 issue(s)',
+          details: [],
+          hints: [],
+          output: '',
+        },
+      },
+    ])
+    renderPanel()
+
+    const dialog = await screen.findByRole('dialog', { name: 'Операции' })
+    expect(
+      await within(dialog).findByText(
+        'Проверка кита alpine-tools:0.3 нашла проблемы',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Открыть' }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Повторить' }),
+    ).toBeInTheDocument()
+  })
 })
