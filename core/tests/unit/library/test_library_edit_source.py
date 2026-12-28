@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,24 @@ def test_write_source_preserves_comments_and_history(library: LibraryService) ->
     assert bound.read_document("image", "opencode").model.version == "0.2.0"
     history = bound.root / ".studio" / "history" / "images" / "opencode.yaml.1"
     assert history.read_text(encoding="utf-8") == original.content
+
+
+def test_write_source_history_failure_still_saves(
+    library: LibraryService, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    bound = library.current()
+    original = bound.source("images/opencode.yaml")
+    updated_text = original.content.replace('version: "0.1.0"', 'version: "0.2.0"')
+
+    def failing_history(*args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr("sbx_studio.library.yaml_io.save_history", failing_history)
+    with caplog.at_level(logging.WARNING, logger="sbx_studio.library.yaml_io"):
+        saved = bound.write_source("images/opencode.yaml", updated_text, original.hash)
+
+    assert 'version: "0.2.0"' in saved.content
+    assert any("history write failed" in record.getMessage() for record in caplog.records)
 
 
 def test_write_source_rejects_stale_base_hash(library: LibraryService) -> None:

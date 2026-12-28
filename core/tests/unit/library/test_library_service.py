@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from sbx_studio.library.validate import validate_document
 from sbx_studio.library.watcher import LibraryChange
 from sbx_studio.library.yaml_io import load_file
 from sbx_studio.shared.problems import CodeError, Issue
+from sbx_studio.store.atomic import atomic_write_bytes as real_write
 from sbx_studio.store.settings import SettingsStore
 
 
@@ -262,6 +264,27 @@ def test_source_rejects_escaping_paths(settings: SettingsStore, workspace: Path)
     with pytest.raises(CodeError) as caught:
         library.source("groups/nothing.yaml")
     assert code_of(caught.value) == "file.not_found"
+
+
+def test_source_locked_file_gives_coded_error(
+    settings: SettingsStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+
+    def locked(path: Path) -> bytes:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(Path, "read_bytes", locked)
+    with pytest.raises(CodeError) as caught:
+        library.source("groups/opencode.yaml")
+    monkeypatch.undo()
+
+    body = caught.value.body
+    assert body.code == "file.unreadable"
+    assert body.params == {"file": "groups/opencode.yaml", "reason": "PermissionError"}
+    assert body.technical.startswith("PermissionError")
 
 
 def test_list_documents_and_counts(settings: SettingsStore, workspace: Path) -> None:
@@ -540,6 +563,61 @@ def test_locked_file_gives_coded_error(
     monkeypatch.undo()
     assert caught.value.body.code == "file.unreadable"
     assert caught.value.body.technical.startswith("PermissionError")
+
+
+def test_write_document_history_failure_returns_warning_and_saves(
+    settings: SettingsStore,
+    workspace: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service = LibraryService(settings)
+    service.create_library(workspace / "demo")
+    library = service.current()
+    document = library.read_document("group", "opencode")
+    data = document.document_json()
+    data["title"] = "Другая"
+
+    def failing_history(*args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr("sbx_studio.library.yaml_io.save_history", failing_history)
+    with caplog.at_level(logging.WARNING, logger="sbx_studio.library.yaml_io"):
+        saved = library.write_document("group", "opencode", data, document.hash)
+
+    assert saved.model.title == "Другая"
+    assert [issue.code for issue in saved.warnings] == ["library.history_failed"]
+    assert saved.warnings[0].params == {"file": "groups/opencode.yaml"}
+    saved_text = (library.root / "groups" / "opencode.yaml").read_text("utf-8")
+    assert "Другая" in saved_text
+    assert any("history write failed" in record.getMessage() for record in caplog.records)
+
+
+def test_create_library_retry_after_partial_failure_succeeds(
+    settings: SettingsStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = LibraryService(settings)
+    calls = 0
+
+    def flaky_write(path: Path, data: bytes) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise PermissionError(13, "Access is denied")
+        real_write(path, data)
+
+    monkeypatch.setattr(library_service_module, "atomic_write_bytes", flaky_write)
+    target = workspace / "demo"
+    with pytest.raises(CodeError) as caught:
+        service.create_library(target, "Демо")
+    assert code_of(caught.value) == "library.path_invalid"
+    assert not target.exists()
+    assert list(workspace.iterdir()) == []
+
+    monkeypatch.setattr(library_service_module, "atomic_write_bytes", real_write)
+    info = service.create_library(target, "Демо")
+    assert info.is_current
+    assert (target / MANIFEST_NAME).is_file()
 
 
 def test_create_library_in_protected_root_gives_coded_error(

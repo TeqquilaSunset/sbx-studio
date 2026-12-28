@@ -16,6 +16,7 @@ ruamel.yaml в режиме круга: комментарии, порядок �
 from __future__ import annotations
 
 import io
+import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -28,9 +29,12 @@ from ruamel.yaml.emitter import RoundTripEmitter
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import ScalarString
 
+from sbx_studio.shared.problems import Issue
 from sbx_studio.store.atomic import atomic_write_bytes
 
 HISTORY_LIMIT = 5
+
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -213,13 +217,20 @@ def dump_bytes(node: CommentedMap, formatting: YamlFormatting) -> bytes:
 
 
 def save_document(
-    root: Path, relative: PurePosixPath, node: CommentedMap, formatting: YamlFormatting
+    root: Path,
+    relative: PurePosixPath,
+    node: CommentedMap,
+    formatting: YamlFormatting,
+    *,
+    warnings: list[Issue] | None = None,
 ) -> bool:
     """Атомарно заменяет файл; предыдущая версия — в `.studio/history/` (10.7.4).
 
     Возвращает истину, если файл изменился; неизменённый документ не пишется.
     Ротация истории выполняется после успешной записи: иначе падение записи
-    оставило бы текущую версию в истории как «предыдущую».
+    оставило бы текущую версию в истории как «предыдущую». Сбой самой истории
+    уже после сохранённого документа не роняет запись — журналируется и (если
+    передан список предупреждений) даёт предупреждение `library.history_failed`.
     """
     path = root.joinpath(*relative.parts)
     data = dump_bytes(node, formatting)
@@ -231,7 +242,23 @@ def save_document(
         previous = current
     atomic_write_bytes(path, data)
     if previous is not None:
-        save_history(root, relative, previous)
+        try:
+            save_history(root, relative, previous)
+        except Exception as error:
+            _logger.warning(
+                "history write failed for %s: %s: %s",
+                relative,
+                type(error).__name__,
+                error,
+            )
+            if warnings is not None:
+                warnings.append(
+                    Issue(
+                        code="library.history_failed",
+                        file=str(relative),
+                        params={"file": str(relative)},
+                    )
+                )
     return True
 
 

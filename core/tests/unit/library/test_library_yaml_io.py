@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -253,3 +254,30 @@ def test_save_document_writes_history_only_after_successful_write(
     assert save_document(tmp_path, relative, node, formatting) is True
     assert path.read_bytes() == BASE_DOC.replace("Тест".encode(), "Другой".encode())
     assert history.read_bytes() == BASE_DOC  # прежняя версия попала в историю после записи
+
+
+def test_save_document_history_failure_is_logged_and_document_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "groups").mkdir()
+    path = tmp_path / "groups" / "opencode.yaml"
+    path.write_bytes(BASE_DOC)
+    relative = PurePosixPath("groups/opencode.yaml")
+    node, formatting = load_file(path)
+    data = to_plain(node)
+    assert isinstance(data, dict)
+    data["title"] = "Другой"
+    merge_map(node, data)
+
+    def failing_history(*args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr("sbx_studio.library.yaml_io.save_history", failing_history)
+    with caplog.at_level(logging.WARNING, logger="sbx_studio.library.yaml_io"):
+        assert save_document(tmp_path, relative, node, formatting) is True
+
+    assert path.read_bytes() == BASE_DOC.replace("Тест".encode(), "Другой".encode())
+    assert any(
+        "history write failed for groups/opencode.yaml" in record.getMessage()
+        for record in caplog.records
+    )

@@ -365,12 +365,22 @@ class Library:
         path = self.resolve_path(relative)
         if not path.is_file():
             raise CodeError(_error_body("file.not_found", {"file": relative}))
-        raw = path.read_bytes()
+        try:
+            raw = path.read_bytes()
+            stat = path.stat()
+        except OSError as error:
+            # Файл, запертый другой программой, — кодированная ошибка, не 500.
+            raise CodeError(
+                _error_body(
+                    "file.unreadable",
+                    {"file": relative, "reason": type(error).__name__},
+                    technical=_os_error(error),
+                )
+            ) from error
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError as error:
             raise CodeError(_error_body("file.not_text", {"file": relative})) from error
-        stat = path.stat()
         return SourceFile(
             path=PurePosixPath(relative).as_posix(),
             content=text,
@@ -530,7 +540,7 @@ class Library:
                     )
                 )
             warnings = validate_document_warnings(kind, name, node)
-            save_document(self.root, relative, node, formatting)
+            save_document(self.root, relative, node, formatting, warnings=warnings)
             document = self.read_document(kind, name)
             document.warnings = list(warnings)
             # Снимок после своего сохранения: таймер не увидит изменения повторно,
@@ -593,7 +603,7 @@ class Library:
                     )
                 )
             warnings = validate_document_warnings(kind, new_name, source.node)
-            save_document(self.root, relative, source.node, source.formatting)
+            save_document(self.root, relative, source.node, source.formatting, warnings=warnings)
             document = self.read_document(kind, new_name)
             document.warnings = list(warnings)
             self.watcher.snapshot()
