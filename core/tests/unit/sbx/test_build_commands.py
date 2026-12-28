@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import itertools
+import re
 import threading
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback, ProcessResult
+from sbx_studio.sbx.commands import build as build_commands
 from sbx_studio.sbx.commands._results import command_params, ensure_ok
 from sbx_studio.sbx.commands.build import (
     CREATE_TIMEOUT_S,
@@ -222,6 +226,130 @@ def test_template_save_timeout_names_limit_and_hint() -> None:
     }
     assert "build.template_save_timeout" in body.hints
     assert "cli.sbx_timeout.action" in body.hints
+
+
+class _QuietHandle:
+    """Дескриптор процесса-заглушки: ждёт без вывода заданное время."""
+
+    def __init__(self, duration: float, on_output: OutputCallback | None) -> None:
+        self._end = time.monotonic() + duration
+        self._on_output = on_output
+        self.cancelled = False
+
+    def cancel(self) -> None:
+        self.cancelled = True
+
+    def wait(self, timeout: float | None = None) -> ProcessResult:
+        remaining = self._end - time.monotonic()
+        if remaining <= 0:
+            return ProcessResult(exit_code=0, stdout="", stderr="", duration_ms=1)
+        time.sleep(min(timeout if timeout is not None else remaining, remaining))
+        if time.monotonic() >= self._end:
+            return ProcessResult(exit_code=0, stdout="", stderr="", duration_ms=1)
+        raise TimeoutError
+
+
+class _ChattyHandle:
+    """Дескриптор процесса-заглушки: отдаёт строки вывода по одной за такт."""
+
+    def __init__(self, lines: list[str], on_output: OutputCallback | None) -> None:
+        self._lines = lines
+        self._on_output = on_output
+        self._index = 0
+        self.cancelled = False
+
+    def cancel(self) -> None:
+        self.cancelled = True
+
+    def wait(self, timeout: float | None = None) -> ProcessResult:
+        time.sleep(min(timeout if timeout is not None else 0.005, 0.005))
+        if self._index < len(self._lines):
+            if self._on_output is not None:
+                self._on_output("stdout", self._lines[self._index])
+            self._index += 1
+            raise TimeoutError
+        return ProcessResult(exit_code=0, stdout="", stderr="", duration_ms=1)
+
+
+class _BuildRunnerStub:
+    """Бегунок-заглушка: один процесс за вызов, поведение задаёт фабрика."""
+
+    def __init__(self, make_handle: Callable[[OutputCallback | None], Any]) -> None:
+        self._make_handle = make_handle
+        self.handle: Any = None
+        self.starts: list[dict[str, Any]] = []
+
+    def start(
+        self,
+        args: Sequence[str],
+        *,
+        timeout: float | None = None,
+        env_extra: dict[str, str] | None = None,
+        on_output: OutputCallback | None = None,
+    ) -> Any:
+        self.starts.append(
+            {"args": list(args), "timeout": timeout, "env_extra": env_extra, "on_output": on_output}
+        )
+        self.handle = self._make_handle(on_output)
+        return self.handle
+
+
+class _BuildHost(BuildCommands):
+    """Хост-заглушка примеси команд сборки с подставным бегунком."""
+
+    def __init__(self, runner: _BuildRunnerStub) -> None:
+        self._executable = ["sbx"]
+        self._env_extra = None
+        self._active: set[Any] = set()
+        self._active_lock = threading.Lock()
+        self._runner = cast(Any, runner)
+
+
+def test_build_kit_idle_watch_warns_with_interval(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(build_commands, "BUILD_POLL_SEC", 0.005)
+    monkeypatch.setattr(build_commands, "BUILD_IDLE_WARN_S", 0.04)
+    runner = _BuildRunnerStub(lambda on_output: _QuietHandle(0.25, on_output))
+    host = _BuildHost(runner)
+    lines: list[tuple[str, str]] = []
+    moments: list[float] = []
+
+    def on_output(stream: str, line: str) -> None:
+        lines.append((stream, line))
+        if line.startswith("no build output"):
+            moments.append(time.monotonic())
+
+    with caplog.at_level("WARNING", logger="sbx_studio.sbx.build"):
+        outcome = host.build_kit("sbx-demo", "/kit", on_output=on_output)
+
+    assert outcome == BuildOutcome(kit_tag=None)
+    warnings = [(stream, line) for stream, line in lines if line.startswith("no build output")]
+    assert len(warnings) >= 3
+    assert all(stream == "stderr" for stream, _ in warnings)
+    assert all(re.fullmatch(r"no build output for \d+ s", line) for _, line in warnings)
+    assert all(later - earlier >= 0.03 for earlier, later in itertools.pairwise(moments))
+    assert runner.starts[0]["timeout"] is None
+    assert runner.handle.cancelled is False
+    assert any("no build output for" in record.getMessage() for record in caplog.records)
+
+
+def test_build_kit_with_output_has_no_idle_warnings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(build_commands, "BUILD_POLL_SEC", 0.005)
+    monkeypatch.setattr(build_commands, "BUILD_IDLE_WARN_S", 1.0)
+    outputs = [f"step {index}" for index in range(10)]
+    runner = _BuildRunnerStub(lambda on_output: _ChattyHandle(outputs, on_output))
+    host = _BuildHost(runner)
+    lines: list[tuple[str, str]] = []
+
+    outcome = host.build_kit(
+        "sbx-demo", "/kit", on_output=lambda stream, line: lines.append((stream, line))
+    )
+
+    assert outcome == BuildOutcome(kit_tag=None)
+    assert [line for _, line in lines] == outputs
+    assert all("no build output" not in line for _, line in lines)
+    assert runner.handle.cancelled is False
 
 
 def test_build_fake_emits_lines_and_returns_demo_tag(tmp_path: Path) -> None:
