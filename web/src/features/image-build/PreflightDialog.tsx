@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, Info } from 'lucide-react'
 
 import { api } from '@/shared/api'
 import type {
@@ -54,6 +54,17 @@ export interface PreflightDialogProps {
   renderStatus?: Operation['status'] | null
   /** Ошибка рендера, запущенной из диалога */
   renderError?: ErrorBody | null
+}
+
+const INFO_CODES = new Set([
+  'host.duplicate',
+  'host.covered',
+  'env.empty_value',
+  'volume.inside_workspace',
+])
+
+function isInfoProblem(code: string): boolean {
+  return INFO_CODES.has(code) || code.startsWith('env.warning.')
 }
 
 function notReadyReason(
@@ -377,10 +388,17 @@ export function PreflightDialog({
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {report.problems.map((problem, index) => (
                   <li key={index} className="flex items-start gap-2 text-sm">
-                    <CircleAlert
-                      aria-hidden
-                      className="mt-0.5 size-4 flex-none text-danger"
-                    />
+                    {isInfoProblem(problem.code) ? (
+                      <Info
+                        aria-hidden
+                        className="mt-0.5 size-4 flex-none text-fg-muted"
+                      />
+                    ) : (
+                      <CircleAlert
+                        aria-hidden
+                        className="mt-0.5 size-4 flex-none text-danger"
+                      />
+                    )}
                     <span>
                       {messageText(i18n, {
                         code: problem.code,
