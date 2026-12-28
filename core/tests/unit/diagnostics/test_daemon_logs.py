@@ -16,6 +16,7 @@ from sbx_studio.diagnostics.daemon_logs import (
 )
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.shared.models import CamelModel
+from sbx_studio.shared.scrubber import MASK, SecretScrubber
 
 
 class _TailClient:
@@ -65,6 +66,20 @@ def test_tail_models_serialize_camel_case() -> None:
         "truncated": True,
     }
     assert isinstance(tail, CamelModel)
+
+
+def test_tail_hides_authorization_secret() -> None:
+    scrubber = SecretScrubber()
+    tail = daemon_log_tail(
+        cast(SbxApi, _TailClient(["Authorization: Basic dXNlcjpwYXNz", "plain line"])),
+        5,
+        scrubber=scrubber,
+    )
+    assert [line.text for line in tail.lines] == [
+        f"Authorization: Basic {MASK}",
+        "plain line",
+    ]
+    assert "dXNlcjpwYXNz" not in tail.model_dump_json(by_alias=True)
 
 
 class _FollowClient:
@@ -140,6 +155,22 @@ def test_align_tail_ends_at_counter() -> None:
     assert watcher.align_tail(5) == 1  # длиннее счётчика: номера 1-5
     watcher._on_output("stdout", "next")
     assert watcher.align_tail(1) == 6  # счётчик подтянут хвостом: следующее событие — 6
+
+
+def test_watcher_hides_secret_line_in_events() -> None:
+    received: list[tuple[str, Any]] = []
+    watcher = DaemonLogWatcher(
+        cast(SbxApi, _FollowClient()),
+        subscriber_count=lambda _topic: 0,
+        publish=lambda kind, data: received.append((kind, data)),
+        scrubber=SecretScrubber(),
+    )
+
+    watcher._on_output("stdout", "Authorization: Bearer abc")
+
+    assert received == [
+        (TOPIC_DAEMON_LOG, {"lines": [{"n": 1, "text": f"Authorization: Bearer {MASK}"}]})
+    ]
 
 
 async def test_watcher_stop_cancels_tree() -> None:

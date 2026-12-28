@@ -8,6 +8,11 @@ export interface ShellLaunchOptions {
   hidden: boolean;
 }
 
+/** Адрес страницы хода запуска профиля для окна прогресса (T-3.13.79). */
+export function launchStatusPath(profileId: string, operationId: string): string {
+  return `launch-status?profile=${encodeURIComponent(profileId)}&operation=${encodeURIComponent(operationId)}`;
+}
+
 export function parseShellArgs(argv: readonly string[]): ShellLaunchOptions {
   let launchProfile: string | null = null;
   let hidden = false;
@@ -47,6 +52,11 @@ export function shouldCloseToTray(
   return shouldKeepAppInTray(closeToTray, trayAvailable) && !quitting;
 }
 
+/** Заголовок окна с признаком несохранённых изменений: «●» в начале (D-51). */
+export function hasUnsavedMarker(title: string): boolean {
+  return title.trimStart().startsWith('●');
+}
+
 export interface TrayProfile {
   id: string;
   title: string;
@@ -54,13 +64,14 @@ export interface TrayProfile {
 
 export type TrayMenuItem =
   | { kind: 'open' }
+  | { kind: 'zoom' }
   | { kind: 'profile'; id: string; label: string }
   | { kind: 'separator' }
   | { kind: 'quit' };
 
-/** Пункты меню трея: открыть окно, список профилей, выход. */
+/** Пункты меню трея: открыть окно, масштаб, список профилей, выход. */
 export function trayMenuItems(profiles: readonly TrayProfile[]): TrayMenuItem[] {
-  const items: TrayMenuItem[] = [{ kind: 'open' }];
+  const items: TrayMenuItem[] = [{ kind: 'open' }, { kind: 'zoom' }];
   if (profiles.length > 0) {
     items.push({ kind: 'separator' });
     for (const profile of profiles) {

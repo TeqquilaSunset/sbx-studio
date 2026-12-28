@@ -33,7 +33,7 @@ test.describe('Запуски', () => {
     await page.getByLabel('Название', { exact: true }).fill('E2E запуск')
     await page.getByLabel(/^Образ/).selectOption('opencode')
     await page.getByLabel('Основная папка', { exact: true }).fill('C:/work/e2e')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
 
     await expect(page).toHaveURL(/\/runs$/)
     const card = page.locator(

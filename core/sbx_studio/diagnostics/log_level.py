@@ -196,6 +196,8 @@ async def _run_set(
                 )
             ) from error
         ctx.step("command", _step("step.log_level.command"), OpStepStatus.SUCCEEDED)
+        ctx.set_cancellable(False)
+        await ctx.log("daemon log-level set is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         ctx.step("verify", _step("step.log_level.verify"), OpStepStatus.RUNNING)

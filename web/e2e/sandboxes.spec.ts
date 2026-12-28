@@ -31,7 +31,7 @@ test.describe('Песочницы', () => {
     await page
       .getByRole('button', { name: 'Создать профиль и запустить' })
       .click()
-    await expect(page).toHaveURL(/\/runs\/new$/)
+    await expect(page).toHaveURL(/\/runs\/new\?launch=1$/)
     await expect(
       page.getByRole('heading', { name: 'Новый профиль запуска' }),
     ).toBeVisible()
@@ -42,7 +42,7 @@ test.describe('Песочницы', () => {
     await page
       .getByLabel('Основная папка', { exact: true })
       .fill('C:/work/proj')
-    await page.getByRole('button', { name: 'Сохранить' }).click()
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
 
     // Профиль сохранён и запускается одной кнопкой
     await expect(page).toHaveURL(/\/runs$/)

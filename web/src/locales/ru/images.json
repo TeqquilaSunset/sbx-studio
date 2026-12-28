@@ -19,6 +19,8 @@
     "searchPlaceholder": "Название, идентификатор или инструмент",
     "filter": {
       "label": "Фильтр образов",
+      "stateLabel": "Состояние",
+      "placementLabel": "Положение",
       "all": "Все",
       "notBuilt": "Не собраны",
       "outdated": "Изменены",
@@ -37,6 +39,7 @@
     "distributionLink": "Шаблон и тар",
     "checksNever": "не проверялись",
     "checksSummary": "Проверки: {{passed}} из {{total}}",
+    "validationFailed": "Ошибка проверки",
     "toolsCount": "Инструментов: {{count}}",
     "sandboxesCount_one": "Песочница: {{count}}",
     "sandboxesCount_few": "Песочницы: {{count}}",
@@ -106,7 +109,8 @@
     "publishTar": "Опубликовать на GitHub…",
     "tarRemove": "Удалить",
     "demoHint": "Демо-режим: удаление шаблона и действия с таром недоступны.",
-    "tarRemoveTitle": "Удалить тар «{{name}}»?"
+    "tarRemoveTitle": "Удалить тар «{{name}}»?",
+    "operationInterrupted": "Операция прервана"
   },
   "source": {
     "title": "Исходник",
@@ -237,7 +241,9 @@
     "render": "Предпросмотр рендера",
     "repeat": "Повторить проверки без сборки",
     "repeatRunning": "Повтор проверок идёт: операция запущена в ядре…",
-    "repeatFailed": "Повторить проверки не удалось"
+    "repeatFailed": "Повторить проверки не удалось",
+    "interrupted": "Прервано",
+    "interruptedHint": "Проверка прервана — запустите её снова."
   },
   "render": {
     "filesTitle": "Файлы кита",
@@ -254,7 +260,25 @@
     "writeSummary": "Записано: {{written}} · без изменений: {{unchanged}}",
     "unavailable": "Предпросмотр рендера недоступен в этой сборке",
     "unavailableHint": "Эта версия sbx не поддерживает предпросмотр рендера; описанные файлы строятся при сборке образа.",
-    "failed": "Предпросмотр не получен"
+    "failed": "Предпросмотр не получен",
+    "interrupted": "Рендер прерван — запустите его снова.",
+    "showAll": "Показать полностью",
+    "collapse": "Свернуть",
+    "fileLoading": "Читаю файл…",
+    "fileFailed": "Файл не прочитан",
+    "binaryFile": "Двоичный файл, содержание не показывается",
+    "truncatedFile": "Показаны первые 256 КиБ файла",
+    "noPrevious": "Предыдущего рендера нет — различия покажутся после следующего рендера",
+    "diffBinary": "Двоичный файл — различия не строятся",
+    "diffTruncated": "Файл обрезан до 256 КиБ — различия не строятся",
+    "fileNew": "новый",
+    "fileChanged": "изменён",
+    "changesTitle": "Изменения с прошлого рендера",
+    "changesNone": "Файлы не изменились",
+    "changesAdded": "Новые: {{files}}",
+    "changesChanged": "Изменены: {{files}}",
+    "changesRemoved": "Удалены: {{files}}",
+    "showDiff": "Показать различия"
   },
   "actions": {
     "idLabel": "Идентификатор",
@@ -293,7 +317,12 @@
       "referencesProfiles": "Профили: {{items}}",
       "referencesSandboxes": "Песочницы: {{items}}",
       "referencesTars": "Тары: {{items}}",
-      "referencesTemplates": "Шаблоны: {{items}}"
+      "referencesTemplates": "Шаблоны: {{items}}",
+      "inUseDescription": "Образ {{id}} используется профилями запуска или песочницами. Удалить его вместе со ссылками?",
+      "inUseConsequence": "Профили перестанут запускаться, пока не выберут другой образ.",
+      "sandboxReferencesTitle": "Песочницы:",
+      "sandboxReference": "{{name}} — {{status}}",
+      "sandboxStatusUnknown": "статус неизвестен"
     }
   },
   "dialog": {
@@ -315,9 +344,12 @@
   "env.warning.proxy": "«{{name}}» задаёт прокси сам sbx при запуске песочницы — значение из образа может быть перекрыто или нарушить путь запросов через прокси",
   "env.warning.sbx_managed": "«{{name}}» задаёт сам sbx — значение из образа может быть перекрыто служебным",
   "env.sandbox_stopped": "Песочница «{{name}}» остановлена — её переменные не читаются, чтобы не запускать песочницу",
+  "env.var_not_found": "Переменная «{{name}}» не найдена в песочнице — обновите список переменных",
   "image.name_invalid": "Имя образа недопустимо: {{name}} — буквы, цифры и дефисы, 2–41 символ",
   "image.already_exists": "Образ «{{name}}» уже есть в библиотеке",
   "image.in_use": "Образ «{{name}}» используется и не может быть удалён: профили — {{profiles}}, песочницы — {{sandboxes}}",
+  "image.in_use.profile": "Профиль запуска «{{name}}»",
+  "image.in_use.sandbox": "Песочница «{{name}}»",
   "image.rename_failed": "Переименовать образ не удалось",
   "image.delete_failed": "Удалить образ не удалось",
   "tool.version_invalid": "Недопустимая версия инструмента: {{version}}",

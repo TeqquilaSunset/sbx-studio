@@ -57,7 +57,6 @@ describe('useVerifiedVersion (FR-GEN-12)', () => {
     expect(result.current.hiddenFeatures).toEqual(UNVERIFIED_HIDDEN_FEATURES)
     expect(result.current.hiddenFeatures.map((item) => item.id)).toEqual([
       'kit-build-v3',
-      'tar-import',
     ])
   })
 

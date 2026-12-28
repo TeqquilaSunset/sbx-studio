@@ -6,8 +6,10 @@
 // В свёрнутом виде группа с вложенными пунктами — кнопка с тем же значком:
 // открывает рядом список своих пунктов (T-3.11.13). В развёрнутом меню
 // группы сворачиваются кнопкой-названием; состояние запоминается, открытый
-// раздел разворачивает свою группу сам (T-3.12.23). Точка у пункта — у его
-// экранной формы есть несохранённые изменения (T-3.12.20).
+// раздел разворачивает свою группу сам (T-3.12.23). Группы работают
+// аккордеоном (T-3.13.67): вручную открытая группа сворачивает остальные
+// раскрытые вручную, группа открытого раздела остаётся раскрытой. Точка у
+// пункта — у его экранной формы есть несохранённые изменения (T-3.12.20).
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
@@ -23,10 +25,13 @@ import { navItemsForMode, useSimpleInterface } from './interface-mode'
 import { navHasDirtyForms } from './dirty-forms'
 import { useFormStates, type FormState } from './form-state'
 import { activeNavId, navItems, type NavItem } from './nav'
+import { readStorage, writeStorage } from './storage'
 
 const COLLAPSE_KEY = 'sbx.nav.collapsed'
 /** Свёрнутые группы развёрнутого меню (JSON-массив id); записи нет — все свёрнуты */
 const CLOSED_GROUPS_KEY = 'sbx.nav.closedGroups'
+/** Последняя группа, открытая вручную: остаётся раскрытой рядом с разделом */
+const MANUAL_GROUP_KEY = 'sbx.nav.manualGroup'
 
 /** Группы меню по полному реестру — состояние переживает упрощённый режим,
  *  где часть групп скрыта */
@@ -37,7 +42,7 @@ function allGroupIds(): string[] {
 }
 
 function readClosedGroups(): Set<string> {
-  const raw = window.localStorage.getItem(CLOSED_GROUPS_KEY)
+  const raw = readStorage(CLOSED_GROUPS_KEY)
   if (raw === null) return new Set(allGroupIds())
   try {
     const parsed: unknown = JSON.parse(raw)
@@ -53,7 +58,16 @@ function readClosedGroups(): Set<string> {
 }
 
 function saveClosedGroups(closed: ReadonlySet<string>): void {
-  window.localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify([...closed]))
+  writeStorage(CLOSED_GROUPS_KEY, JSON.stringify([...closed]))
+}
+
+function readManualGroup(): string | null {
+  const raw = readStorage(MANUAL_GROUP_KEY)
+  return raw === null || raw === '' ? null : raw
+}
+
+function saveManualGroup(groupId: string | null): void {
+  writeStorage(MANUAL_GROUP_KEY, groupId ?? '')
 }
 
 /** Строка пункта с просветом и поле до края окна — прикидка, поместится ли
@@ -225,9 +239,10 @@ export function SidebarNav() {
   const { t } = useTranslation('shell')
   const states = useFormStates()
   const [collapsed, setCollapsed] = useState(
-    () => window.localStorage.getItem(COLLAPSE_KEY) === 'true',
+    () => readStorage(COLLAPSE_KEY) === 'true',
   )
   const [closedGroups, setClosedGroups] = useState(readClosedGroups)
+  const [manualGroup, setManualGroup] = useState(readManualGroup)
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
@@ -250,16 +265,48 @@ export function SidebarNav() {
   // адреса — при рендере (шаблон React «подстройка под изменившийся вход»)
   const [lastPathname, setLastPathname] = useState<string | null>(null)
   if (lastPathname !== pathname) {
-    setLastPathname(pathname)
-    if (activeGroupId !== null && closedGroups.has(activeGroupId)) {
-      const next = new Set(closedGroups)
-      next.delete(activeGroupId)
-      setClosedGroups(next)
+    const groupOf = (path: string): string | null => {
+      const id = activeNavId(path, items)
+      if (id === null) return null
+      return (
+        items.find(
+          (item) => item.children?.some((child) => child.id === id) === true,
+        )?.id ?? null
+      )
     }
+    const previousGroup = lastPathname === null ? null : groupOf(lastPathname)
+    setLastPathname(pathname)
+    const next = new Set(closedGroups)
+    let changed = false
+    if (activeGroupId !== null && next.has(activeGroupId)) {
+      next.delete(activeGroupId)
+      changed = true
+    }
+    // Аккордеон: при уходе из раздела его группа сворачивается; вручную
+    // открытая группа остаётся — одновременно раскрыты не более двух
+    if (
+      previousGroup !== null &&
+      previousGroup !== activeGroupId &&
+      !next.has(previousGroup)
+    ) {
+      next.add(previousGroup)
+      changed = true
+    }
+    for (const groupId of allGroupIds()) {
+      if (
+        groupId !== activeGroupId &&
+        groupId !== manualGroup &&
+        !next.has(groupId)
+      ) {
+        next.add(groupId)
+        changed = true
+      }
+    }
+    if (changed) setClosedGroups(next)
   }
 
   useEffect(() => {
-    window.localStorage.setItem(COLLAPSE_KEY, String(collapsed))
+    writeStorage(COLLAPSE_KEY, String(collapsed))
   }, [collapsed])
 
   useEffect(() => {
@@ -268,8 +315,22 @@ export function SidebarNav() {
 
   const toggleGroup = (id: string) => {
     const next = new Set(closedGroups)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
+    if (next.has(id)) {
+      next.delete(id)
+      // Аккордеон: открытие вручную сворачивает остальные раскрытые
+      // вручную группы; группа открытого раздела остаётся раскрытой
+      for (const groupId of allGroupIds()) {
+        if (groupId !== id && groupId !== activeGroupId) next.add(groupId)
+      }
+      setManualGroup(id)
+      saveManualGroup(id)
+    } else {
+      next.add(id)
+      if (manualGroup === id) {
+        setManualGroup(null)
+        saveManualGroup(null)
+      }
+    }
     setClosedGroups(next)
   }
 

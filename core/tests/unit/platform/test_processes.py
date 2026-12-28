@@ -1,7 +1,7 @@
 """Тесты ProcessRunner: запуск, окружение, кодировка, таймауты, отмена дерева (T-1.3.1, CH-05).
 
 Все процессы — настоящий ProcessRunner против интерпретатора Python; установленного
-sbx не требуется (NFR-MAINT-01).
+sbx не требуется (NFR-MAINT-01). Окружение детей без телеметрии — NFR-SEC-13.
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ from sbx_studio.platform.processes import (
     ProcessHandle,
     ProcessResult,
     ProcessRunner,
+    command_scope,
+    current_scope,
 )
 from sbx_studio.shared.scrubber import MASK, SecretScrubber
 
@@ -420,3 +422,30 @@ def test_timeout_constants_match_the_documented_classes() -> None:
     """10.5.3: быстрый — 10 с, обычный — 180 с, длительный — без таймаута."""
     assert TIMEOUT_FAST_S == 10.0
     assert TIMEOUT_NORMAL_S == 180.0
+
+
+def test_runner_registers_process_in_current_command_scope() -> None:
+    """Процесс внутри command_scope попадает в область, после выхода из блока — нет (10.6.6)."""
+    runner = ProcessRunner()
+    inside: ProcessHandle | None = None
+    outside: ProcessHandle | None = None
+    try:
+        assert current_scope() is None
+        with command_scope() as scope:
+            inside = runner.start(_script(SLEEP_SCRIPT.format(seconds=30)))
+            assert inside in scope
+            assert current_scope() is scope
+        assert current_scope() is None
+        outside = runner.start(_script(SLEEP_SCRIPT.format(seconds=30)))
+
+        assert outside not in scope
+        assert scope.cancel() == 1
+        result = inside.wait()
+        assert result.cancelled is True
+        assert scope.cancel() == 0
+        assert outside.finished is False
+    finally:
+        for handle in (inside, outside):
+            if handle is not None and not handle.finished:
+                handle.cancel()
+                handle.wait()

@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import zipfile
@@ -46,7 +47,6 @@ from sbx_studio.distribution.passport import (
     read_checksum,
     read_passport,
     write_checksum,
-    write_passport,
 )
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image, LibraryManifest
 from sbx_studio.library.service import LibraryService
@@ -80,6 +80,8 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 TAG_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,255}$")
 #: Фиксированное время файлов в zip кита — воспроизводимый архив (T-3.5.3).
 KIT_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+
+_logger = logging.getLogger(__name__)
 
 
 class KitPublisher(Protocol):
@@ -380,17 +382,38 @@ class DistributionService:
                 continue
             try:
                 tar_path.unlink()
-                checksum_path_for(tar_path).unlink(missing_ok=True)
-                passport_path_for(tar_path).unlink(missing_ok=True)
+            except FileNotFoundError:
+                pass
             except OSError as error:
+                if tar_path.exists():
+                    results.append(
+                        TarRemoveResult(
+                            name=name,
+                            removed=False,
+                            error=ErrorBody(
+                                code="tar.failed",
+                                params={"name": name, "reason": str(error)},
+                                technical=f"cannot remove tar {name}: {error}",
+                            ),
+                        )
+                    )
+                    continue
+            for sidecar in (checksum_path_for(tar_path), passport_path_for(tar_path)):
+                try:
+                    sidecar.unlink(missing_ok=True)
+                except OSError as error:
+                    _logger.warning(
+                        "cannot remove tar sidecar %s: %s", sidecar.name, type(error).__name__
+                    )
+            if tar_path.exists():
                 results.append(
                     TarRemoveResult(
                         name=name,
                         removed=False,
                         error=ErrorBody(
                             code="tar.failed",
-                            params={"name": name, "reason": str(error)},
-                            technical=f"cannot remove tar {name}: {error}",
+                            params={"name": name, "reason": "tar file is still present"},
+                            technical=f"cannot remove tar {name}: file is still present",
                         ),
                     )
                 )
@@ -423,12 +446,12 @@ class DistributionService:
             params={"name": image_id},
         )
 
-    def submit_import(self, path: str) -> Operation:
-        """Подать операцию `template.load`: проверка тара → загрузка → сверка."""
+    def submit_import(self, path: str, *, replace: bool = False) -> Operation:
+        """Подать операцию `template.load`: проверка тара → загрузка → сверка → образ."""
         self.require_client()
         name = Path(path).name or path
         return self._engine.submit(
-            lambda ctx: run_load(ctx, self, path),
+            lambda ctx: run_load(ctx, self, path, replace=replace),
             type="template.load",
             title=Localized(code="op.template.load", params={"name": name}),
             object=path,
@@ -529,8 +552,8 @@ class DistributionService:
     def export_image(self, image_id: str) -> Operation:
         return self.submit_export(image_id)
 
-    def import_template(self, path: str) -> Operation:
-        return self.submit_import(path)
+    def import_template(self, path: str, *, replace: bool = False) -> Operation:
+        return self.submit_import(path, replace=replace)
 
     # --- упаковка и публикация кита -------------------------------------------
 
@@ -639,11 +662,6 @@ class DistributionService:
             template=template,
             tar=tar_path.name,
         )
-
-    def write_sidecars(self, tar_path: Path, digest: str, passport: TarPassport) -> None:
-        """Атомарно пишет файл суммы и паспорт рядом с таром."""
-        write_checksum(checksum_path_for(tar_path), digest, tar_path.name)
-        write_passport(passport_path_for(tar_path), passport, scrubber=self._scrubber)
 
     # --- внутреннее -----------------------------------------------------------
 

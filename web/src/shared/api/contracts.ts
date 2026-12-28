@@ -278,8 +278,11 @@ export type LibraryOut = components['schemas']['LibraryOut']
 /** Тело POST /libraries: путь и признак «создать со стартовым набором» */
 export type LibraryCreateRequest = components['schemas']['LibraryCreateRequest']
 
-/** Текущая библиотека: свойства, манифест и счётчики сущностей */
-export type CurrentLibraryOut = components['schemas']['CurrentLibraryOut']
+/** Текущая библиотека: свойства, манифест, счётчики и число битых файлов */
+export type CurrentLibraryOut = components['schemas']['CurrentLibraryOut'] & {
+  /** Файлы документов, не прошедшие чтение (T-3.13.40); поле аддитивное */
+  brokenCount?: number
+}
 
 /** Краткое описание документа для списков библиотеки */
 export type DocumentSummary = components['schemas']['DocumentSummary']
@@ -303,6 +306,12 @@ export type EnvEntry = components['schemas']['EnvEntry']
 
 /** Фактические переменные песочницы (GET /sandboxes/{name}/env) */
 export type SandboxEnv = components['schemas']['SandboxEnv']
+
+/** Настоящее значение одной переменной песочницы (POST /sandboxes/{name}/env/reveal) */
+export interface SandboxEnvValue {
+  name: string
+  value: string
+}
 
 /** Сервисный или реестровый ключ в списке ключей */
 export type ServiceSecretView = components['schemas']['ServiceSecretView']
@@ -520,6 +529,13 @@ export type SandboxState = components['schemas']['SandboxState']
 /** Профиль и живые факты: состояние песочницы и адрес сервера агента */
 export type ProfileView = components['schemas']['ProfileView']
 
+/** Нечитаемый файл профиля: имя файла и код ошибки (T-3.13.31) */
+export type UnreadableProfileFile =
+  components['schemas']['UnreadableProfileFile']
+
+/** Список профилей с живыми фактами и перечнем нечитаемых файлов */
+export type ProfileList = components['schemas']['ProfileList']
+
 /** Публикация порта профиля на 127.0.0.1: порт песочницы и порт хоста */
 export type ProfilePort = components['schemas']['ProfilePort']
 
@@ -641,7 +657,18 @@ export interface RenderManifest {
   /** Относительный путь файла кита → sha256 содержания */
   outputs: Record<string, string>
   assets: RenderManifestAsset[]
+  /**
+   * Тексты файлов кита для предпросмотра (аддитивное поле T-3.13.88;
+   * ядро может не присылать — тогда доступны только хеши и список изменений)
+   */
+  contents?: Record<string, string>
 }
+
+/** Ревизия рендера для манифеста и файла кита: текущая или предыдущая */
+export type RenderRevision = 'current' | 'previous'
+
+/** Файл кита в предпросмотре рендера: содержание, обрезка и двоичность */
+export type RenderFile = components['schemas']['RenderFile']
 
 // ——— Этап 3, первая волна: до регенерации схемы (10.38) ——————————————————
 // Типы контракта пакета 3.9: правка исходника, состояния образа, действия
@@ -665,6 +692,11 @@ export type ImageDuplicateBody = components['schemas']['ImageDuplicateBody']
 
 /** Тело POST /images/{id}/rename: новый идентификатор */
 export type ImageRenameBody = components['schemas']['ImageRenameBody']
+
+/** Признаки действия DELETE /images/{id}: подтверждённое удаление при ссылках */
+export interface ImageDeleteOptions {
+  confirmReferences?: boolean
+}
 
 /** Тело POST /images/{id}/build: создавать ли шаблон и временные подмены версий */
 export type BuildRequest = components['schemas']['BuildRequest']
@@ -803,6 +835,33 @@ export interface StorePublishPreview {
   passport: ReleasePassport
 }
 
+/** Паспорт выпуска хранилища до импорта и источник выпуска (T-3.13.89) */
+export interface StoreReleasePassport {
+  store: string
+  storeTitle: string | null
+  reference: string
+  digest: string | null
+  passport: ReleasePassport
+}
+
+/** Тело POST /stores/{id}/use: образ, версия и замена образа (T-3.13.89) */
+export interface StoreUseBody {
+  image: string
+  version: string
+  replace?: boolean
+}
+
+/** Итог создания или обновления образа библиотеки по выпуску реестра */
+export interface StoreUseResult {
+  store: string
+  image: string
+  version: string
+  reference: string
+  digest: string | null
+  created: boolean
+  updated: boolean
+}
+
 /** Состояние публикации выпуска (GET /publications, FR-REG-09) */
 export interface PublicationView {
   store: string
@@ -838,24 +897,19 @@ export interface LogPage {
   next: number
 }
 
-/** Список операций: в схеме ядро отдаёт `Record<string, Operation[]>` */
+/** Виды событий шины (10.6.5); `notify` и `system.status` ядро не шлёт */
 export type EventKind =
   | 'op.updated'
   | 'op.log'
   | 'library.changed'
   | 'sandbox.updated'
+  | 'sandboxes.changed'
+  | 'templates.changed'
+  | 'secrets.changed'
   | 'approval.updated'
-  | 'system.status'
-  | 'notify'
   | 'login'
   | 'daemon.log'
   | 'pty.changed'
-
-export interface NotifyData {
-  level: 'info' | 'warning' | 'error'
-  code: string
-  params?: Record<string, string | number>
-}
 
 /**
  * Событие шины (10.6.5); `op` — идентификатор операции для событий операции.

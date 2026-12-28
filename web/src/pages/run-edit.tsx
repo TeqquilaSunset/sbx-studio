@@ -15,7 +15,7 @@ import { PasswordBlock } from '@/features/runs/PasswordBlock'
 import { ProfileForm } from '@/features/runs/ProfileForm'
 import { profileErrorBody } from '@/features/runs/error-body'
 import { useProfile } from '@/features/runs/use-profiles'
-import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
+import { ErrorCard, LoadingState, NotFoundState } from '@/features/shell/states'
 import { messageText } from '@/features/shell/message-text'
 import { Button } from '@/shared/ui/button'
 
@@ -42,7 +42,7 @@ export function RunEditPage() {
       profile.error.body.code === 'profile.not_found'
     if (notFound) {
       return (
-        <EmptyState
+        <NotFoundState
           title={t('form.notFound')}
           hint={t('form.notFoundHint', { id })}
           action={
@@ -96,7 +96,7 @@ export function RunEditPage() {
         </section>
       ) : null}
       <ProfileForm profileId={id} initial={profile.data.profile} />
-      <PasswordBlock profileId={id} />
+      <PasswordBlock profileId={id} sandbox={profile.data.sandbox ?? null} />
     </div>
   )
 }

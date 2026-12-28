@@ -12,8 +12,7 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import Literal
 
 from sbx_studio.network.rules import (
@@ -23,6 +22,7 @@ from sbx_studio.network.rules import (
 )
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.pipeline.runtime import call_cli, without_output
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import PolicyRules
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -91,26 +91,6 @@ async def _checkpoint(ctx: OperationContext) -> None:
         raise asyncio.CancelledError
 
 
-async def _call_cli[T](ctx: OperationContext, api: SbxApi, call: Callable[[], T]) -> T:
-    """Вызов CLI в потоке с отменой: ``cancel_active`` останавливает дерево процессов."""
-    await _checkpoint(ctx)
-    task = asyncio.ensure_future(asyncio.to_thread(call))
-    cancelled = asyncio.ensure_future(ctx.cancel.wait())
-    try:
-        await asyncio.wait({task, cancelled}, return_when=asyncio.FIRST_COMPLETED)
-        if ctx.cancel.is_set():
-            # Команда короткая, но её процесс должен умереть вместе с операцией.
-            await asyncio.to_thread(api.cancel_active)
-            raise asyncio.CancelledError
-        return task.result()
-    finally:
-        cancelled.cancel()
-        if not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
-
-
 async def _log_output(ctx: OperationContext, output: str, command: str) -> None:
     await ctx.log(f"command: {command}")
     lines = output.splitlines()
@@ -130,7 +110,7 @@ async def _run_rule(
     api = service.require_client()
     await _checkpoint(ctx)
     ctx.step("check", _step_title("check"), StepStatus.RUNNING)
-    current = await _call_cli(ctx, api, api.policy_list)
+    current = await call_cli(ctx, api, api.policy_list)
     await ctx.log(f"policy ls: {len(current.rules)} rules")
     conflicts = conflicting_rules(current, sandbox, decision, resources)
     if conflicts:
@@ -159,10 +139,14 @@ async def _run_rule(
     await _checkpoint(ctx)
     ctx.step("apply", _step_title("apply"), StepStatus.RUNNING)
     if decision == "allow":
-        output = await _call_cli(ctx, api, lambda: api.policy_allow(resources, sandbox=sandbox))
+        output = await call_cli(
+            ctx, api, without_output(lambda: api.policy_allow(resources, sandbox=sandbox))
+        )
         command = f"sbx policy allow network --sandbox {sandbox} {','.join(resources)}"
     else:
-        output = await _call_cli(ctx, api, lambda: api.policy_deny(resources, sandbox=sandbox))
+        output = await call_cli(
+            ctx, api, without_output(lambda: api.policy_deny(resources, sandbox=sandbox))
+        )
         command = f"sbx policy deny network --sandbox {sandbox} {','.join(resources)}"
     await _log_output(ctx, output, command)
     ctx.step(
@@ -174,7 +158,7 @@ async def _run_rule(
 
     await _checkpoint(ctx)
     ctx.step("verify", _step_title("verify"), StepStatus.RUNNING)
-    fresh: PolicyRules = await _call_cli(ctx, api, api.policy_list)
+    fresh: PolicyRules = await call_cli(ctx, api, api.policy_list)
     if not rule_applied(fresh, sandbox, decision, resources):
         await ctx.log(
             f"rule not found after apply: decision={decision}, resources={','.join(resources)}",
@@ -202,7 +186,7 @@ async def _run_remove(
     api = service.require_client()
     await _checkpoint(ctx)
     ctx.step("check", _step_title("check"), StepStatus.RUNNING)
-    current = await _call_cli(ctx, api, api.policy_list)
+    current = await call_cli(ctx, api, api.policy_list)
     target = next(
         (rule for rule in sandbox_rule_records(current, sandbox) if rule.id == rule_id),
         None,
@@ -229,13 +213,15 @@ async def _run_remove(
 
     await _checkpoint(ctx)
     ctx.step("remove", _step_title("remove"), StepStatus.RUNNING)
-    output = await _call_cli(ctx, api, lambda: api.policy_remove(rule_id=rule_id, sandbox=sandbox))
+    output = await call_cli(
+        ctx, api, without_output(lambda: api.policy_remove(rule_id=rule_id, sandbox=sandbox))
+    )
     await _log_output(ctx, output, f"sbx policy rm network --sandbox {sandbox} --id {rule_id}")
     ctx.step("remove", _step_title("remove"), StepStatus.SUCCEEDED, detail={"removed": 1})
 
     await _checkpoint(ctx)
     ctx.step("verify", _step_title("verify"), StepStatus.RUNNING)
-    fresh = await _call_cli(ctx, api, api.policy_list)
+    fresh = await call_cli(ctx, api, api.policy_list)
     still = any(rule.id == rule_id for rule in sandbox_rule_records(fresh, sandbox))
     if still:
         await ctx.log(f"rule {rule_id} is still present after removal", level=LogLevel.ERROR)

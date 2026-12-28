@@ -24,7 +24,10 @@ import type {
   StorePublishBody,
   StorePublishPreview,
   StorePutRequest,
+  StoreReleasePassport,
   StoreSummary,
+  StoreUseBody,
+  StoreUseResult,
 } from '../contracts'
 import {
   immediateMockOperation,
@@ -51,7 +54,10 @@ export type {
   StorePublishBody,
   StorePublishPreview,
   StorePutRequest,
+  StoreReleasePassport,
   StoreSummary,
+  StoreUseBody,
+  StoreUseResult,
 } from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
@@ -73,8 +79,16 @@ export interface StoresApi {
   checkStore(id: string): Promise<Operation>
   /** Каталог выпусков хранилища (GET /stores/{id}/catalog, FR-REG-05) */
   catalog(storeId: string): Promise<StoreCatalog>
+  /** Паспорт выпуска до импорта (GET /stores/{id}/catalog/passport, T-3.13.89) */
+  releasePassport(
+    storeId: string,
+    image: string,
+    version: string,
+  ): Promise<StoreReleasePassport>
   /** Импортировать выпуск операцией `store.fetch` (FR-REG-07) */
   fetchFromStore(storeId: string, body: StoreFetchBody): Promise<Operation>
+  /** Создать образ по выпуску без загрузки тара (POST /stores/{id}/use, T-3.13.89) */
+  useRelease(storeId: string, body: StoreUseBody): Promise<StoreUseResult>
   /** Опубликовать выпуск операцией `store.publish` (FR-REG-06) */
   publishToStore(storeId: string, body: StorePublishBody): Promise<Operation>
   /** Предпросмотр паспорта публикации (GET /stores/{id}/publish-preview) */
@@ -181,9 +195,31 @@ export function createHttpStoresApi({
       )
     },
 
+    releasePassport(storeId, image, version) {
+      return unwrap<StoreReleasePassport>(() =>
+        get('/api/v1/stores/{store_id}/catalog/passport', {
+          ...REQUEST_INIT,
+          params: {
+            path: { store_id: storeId },
+            query: { image, version },
+          },
+        }),
+      )
+    },
+
     fetchFromStore(storeId, body) {
       return unwrap<Operation>(() =>
         post('/api/v1/stores/{store_id}/fetch', {
+          ...REQUEST_INIT,
+          params: { path: { store_id: storeId } },
+          body,
+        }),
+      )
+    },
+
+    useRelease(storeId, body) {
+      return unwrap<StoreUseResult>(() =>
+        post('/api/v1/stores/{store_id}/use', {
           ...REQUEST_INIT,
           params: { path: { store_id: storeId } },
           body,
@@ -827,6 +863,47 @@ function storeReleaseNotFoundError(image: string, version: string): ApiError {
   )
 }
 
+function storePassportUnavailableError(
+  storeId: string,
+  image: string,
+  version: string,
+  reason: string,
+): ApiError {
+  return storeError(
+    404,
+    'store.passport_unavailable',
+    { store: storeId, image, version, reason },
+    `mock: release passport of ${image}:${version} is unavailable: ${reason}`,
+  )
+}
+
+function storeKindUnsupportedError(kind: string): ApiError {
+  return storeError(
+    400,
+    'store.kind_unsupported',
+    { kind },
+    `mock: use without download is supported only for OCI stores, got kind=${kind}`,
+  )
+}
+
+function storeImageAlreadyExistsError(name: string): ApiError {
+  return storeError(
+    409,
+    'image.already_exists',
+    { name },
+    `mock: image ${name} already exists in the library`,
+  )
+}
+
+function storeDemoError(action: string): ApiError {
+  return storeError(
+    409,
+    'system.demo',
+    { action },
+    `mock: store action ${action} is unavailable in demo`,
+  )
+}
+
 function storeImageNotFoundError(image: string): ApiError {
   return storeError(
     404,
@@ -973,6 +1050,28 @@ export function createMockStoresApi(
     storeTitle: find(item.store)?.summary.title ?? item.storeTitle,
   })
 
+  const passportFor = (item: CatalogItem): ReleasePassport => {
+    const info = MOCK_IMAGE_INFO[item.image]
+    return {
+      schema: 1,
+      image: item.image,
+      version: item.version,
+      title: item.title ?? info?.title ?? item.image,
+      agentKind: info?.agentKind ?? 'opencode',
+      agentRelease: info?.agentRelease ?? null,
+      serverPort: info?.serverPort ?? null,
+      networkAllow: [...(info?.networkAllow ?? [])],
+      env: [...(info?.env ?? [])],
+      provider: info?.provider ?? null,
+      certificates: [...(info?.certificates ?? [])],
+      sbxVersion: 'v0.56.0',
+      librarySchema: 1,
+      createdAt: item.createdAt,
+      size: item.size,
+      sha256: item.digest,
+    }
+  }
+
   const previewFor = (
     record: MockStoreRecord,
     imageId: string,
@@ -1117,6 +1216,24 @@ export function createMockStoresApi(
       }
     },
 
+    async releasePassport(storeId, image, version) {
+      const record = find(storeId)
+      if (!record) throw storeNotFoundError(storeId)
+      if (!interactive) throw storeDemoError('catalog')
+      const item = catalogOf(storeId).find(
+        (entry) => entry.image === image && entry.version === version,
+      )
+      if (!item)
+        throw storePassportUnavailableError(storeId, image, version, 'missing')
+      return {
+        store: storeId,
+        storeTitle: record.summary.title,
+        reference: item.reference,
+        digest: item.digest,
+        passport: passportFor(item),
+      }
+    },
+
     async fetchFromStore(storeId, body) {
       const record = find(storeId)
       if (!record) throw storeNotFoundError(storeId)
@@ -1130,6 +1247,33 @@ export function createMockStoresApi(
       return runOperation(
         fetchSpec(record.summary, body.image, body.version, item.size),
       )
+    },
+
+    async useRelease(storeId, body) {
+      const record = find(storeId)
+      if (!record) throw storeNotFoundError(storeId)
+      if (!interactive) throw storeDemoError('use')
+      if (record.summary.kind !== 'oci') {
+        throw storeKindUnsupportedError(record.summary.kind)
+      }
+      const item = catalogOf(storeId).find(
+        (entry) => entry.image === body.image && entry.version === body.version,
+      )
+      if (!item) throw storeReleaseNotFoundError(body.image, body.version)
+      if (item.present && body.replace !== true) {
+        throw storeImageAlreadyExistsError(body.image)
+      }
+      const created = !item.present
+      item.present = true
+      return {
+        store: storeId,
+        image: body.image,
+        version: body.version,
+        reference: item.reference,
+        digest: item.digest,
+        created,
+        updated: !created,
+      }
     },
 
     async publishToStore(storeId, body) {

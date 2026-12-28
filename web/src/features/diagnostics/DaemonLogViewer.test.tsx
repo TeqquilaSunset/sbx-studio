@@ -124,6 +124,13 @@ function giveScrollAreaSize(clientHeight = 240) {
   }
 }
 
+function setScrollHeight(scrollArea: Element, height: number) {
+  Object.defineProperty(scrollArea, 'scrollHeight', {
+    value: height,
+    configurable: true,
+  })
+}
+
 const LINES: DaemonLogLine[] = [
   { n: 1, text: '{"runtime":"alpha","msg":"started"}' },
   { n: 2, text: '{"runtime":"beta","msg":"started"}' },
@@ -224,6 +231,30 @@ describe('DaemonLogViewer (SC-19, T-2.1.12)', () => {
     expect(await screen.findByText('Показано 5 из 5')).toBeInTheDocument()
   })
 
+  it('новые строки добавляют имя песочницы в фильтр без пересчёта старых', async () => {
+    vi.spyOn(api, 'getDaemonLogTail').mockResolvedValue(tail(LINES))
+    const { daemonLogBus } = renderViewer()
+    expect(await screen.findByText('Показано 5 из 5')).toBeInTheDocument()
+    const select = screen.getByRole('combobox', {
+      name: 'Фильтр журнала по песочнице',
+    })
+
+    act(() => {
+      daemonLogBus.publish({
+        lines: [{ n: 6, text: '{"runtime":"gamma","msg":"started"}' }],
+      })
+    })
+    expect(await screen.findByText('Показано 6 из 6')).toBeInTheDocument()
+    expect(
+      within(select).getByRole('option', { name: 'gamma' }),
+    ).toBeInTheDocument()
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Все', 'alpha', 'alpha-2', 'beta', 'gamma'])
+  })
+
   it('пауза переключается, новые строки копятся в буфере со счётчиком', async () => {
     vi.spyOn(api, 'getDaemonLogTail').mockResolvedValue(tail(LINES.slice(0, 2)))
     const { daemonLogBus } = renderViewer()
@@ -250,6 +281,55 @@ describe('DaemonLogViewer (SC-19, T-2.1.12)', () => {
     expect(await screen.findByText('Показано 4 из 4')).toBeInTheDocument()
     expect(screen.queryByText('Новых строк: 2')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Пауза' })).toBeInTheDocument()
+  })
+
+  it('автопрокрутка не перетягивает вверх: кнопка «К новым строкам» и возврат к низу', async () => {
+    const many: DaemonLogLine[] = Array.from({ length: 100 }, (_, index) => ({
+      n: index + 1,
+      text: `line ${index + 1}`,
+    }))
+    const user = userEvent.setup()
+    vi.spyOn(api, 'getDaemonLogTail').mockResolvedValue(tail(many))
+    const { daemonLogBus } = renderViewer()
+    expect(await screen.findByText('Показано 100 из 100')).toBeInTheDocument()
+    const scrollArea = document.querySelector('.sbx-log-scroll') as HTMLElement
+    giveScrollAreaSize(240)
+    setScrollHeight(scrollArea, 2200)
+
+    // У низа журнала: новые строки прижаты ко дну
+    scrollArea.scrollTop = 2200
+    fireEvent.scroll(scrollArea)
+    setScrollHeight(scrollArea, 2300)
+    act(() => {
+      daemonLogBus.publish({ lines: [{ n: 101, text: 'line 101' }] })
+    })
+    expect(await screen.findByText('Показано 101 из 101')).toBeInTheDocument()
+    await waitFor(() => expect(scrollArea.scrollTop).toBe(2300))
+    expect(screen.queryByRole('button', { name: 'К новым строкам' })).toBeNull()
+
+    // Прокрутка вверх выключает автопрокрутку и показывает кнопку
+    scrollArea.scrollTop = 0
+    fireEvent.scroll(scrollArea)
+    expect(
+      await screen.findByRole('button', { name: 'К новым строкам' }),
+    ).toBeInTheDocument()
+    setScrollHeight(scrollArea, 2400)
+    act(() => {
+      daemonLogBus.publish({ lines: [{ n: 102, text: 'line 102' }] })
+    })
+    expect(await screen.findByText('Показано 102 из 102')).toBeInTheDocument()
+    expect(scrollArea.scrollTop).toBe(0)
+
+    // Кнопка возвращает к низу и снова включает автопрокрутку
+    await user.click(screen.getByRole('button', { name: 'К новым строкам' }))
+    expect(scrollArea.scrollTop).toBe(2400)
+    expect(screen.queryByRole('button', { name: 'К новым строкам' })).toBeNull()
+    setScrollHeight(scrollArea, 2500)
+    act(() => {
+      daemonLogBus.publish({ lines: [{ n: 103, text: 'line 103' }] })
+    })
+    expect(await screen.findByText('Показано 103 из 103')).toBeInTheDocument()
+    await waitFor(() => expect(scrollArea.scrollTop).toBe(2500))
   })
 
   it('ошибка запроса: карточка из трёх частей с повтором', async () => {
@@ -350,7 +430,7 @@ describe('DaemonLogViewer (SC-19, T-2.1.12)', () => {
       navLeaves()
         .filter((leaf) => leaf.id.startsWith('diagnostics'))
         .map((leaf) => leaf.path),
-    ).toEqual(['/diagnostics', '/diagnostics/logs'])
+    ).toEqual(['/diagnostics', '/operations', '/diagnostics/logs'])
   })
 
   it('100 тысяч строк: в DOM только видимое окно, фильтр меняет показанный счётчик', async () => {

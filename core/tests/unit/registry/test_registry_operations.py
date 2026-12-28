@@ -1,18 +1,23 @@
-"""Операции хранилищ, каталог, публикации и предпросмотр публикации (T-3.1.7, T-3.1.8)."""
+"""Операции хранилищ: публикация и импорт выпуска, каталог (T-3.1.7, T-3.1.8, FR-DST-08)."""
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
 import pytest
 
 from sbx_studio.library.models import Image
 from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.registry import operations as operations_module
+from sbx_studio.registry.files import FileStoreClient
 from sbx_studio.registry.files_models import (
     FileStoreFetchResult,
     FileStoreHead,
@@ -22,6 +27,7 @@ from sbx_studio.registry.files_models import (
 )
 from sbx_studio.registry.oci import (
     FetchResult,
+    OciRegistryClient,
     PublishResult,
     ReleaseInfo,
     StepResult,
@@ -44,6 +50,7 @@ from unit.distribution.fakes import StubClient, add_image, make_engine, make_lib
 from unit.profiles.fakes import FakeCredentials
 
 from .helpers import build_image_tar, make_image
+from .support import capture
 
 
 def _store_document(
@@ -101,6 +108,7 @@ def _setup(
     client_factory: Any = None,
     demo: bool = False,
     store_overrides: dict[str, Any] | None = None,
+    catalog_timeout: float | None = None,
 ) -> tuple[RegistryOperations, Any, LibraryService, PublicationStore, Path]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     library = make_library(tmp_path)
@@ -125,6 +133,7 @@ def _setup(
         demo=demo,
         data_dir=data_dir,
         store_client_factory=client_factory,
+        catalog_timeout=catalog_timeout,
     )
     return operations, engine, library, publications, bound.root
 
@@ -192,6 +201,8 @@ class FakeOciStore:
         self.publish_error: BaseException | None = None
         self.publish_digest = "sha256:" + "a" * 64
         self.publish_size = 64
+        self.publish_paused: asyncio.Event | None = None
+        self.publish_release: asyncio.Event | None = None
         self.manifest_calls: list[tuple[str, str]] = []
         self.manifest_digest: str | None = None
         self.fetch_bytes: bytes = b""
@@ -237,6 +248,10 @@ class FakeOciStore:
             raise self.publish_error
         if progress is not None:
             progress(0, self.publish_size)
+        if self.publish_paused is not None and self.publish_release is not None:
+            self.publish_paused.set()
+            await self.publish_release.wait()
+        if progress is not None:
             progress(self.publish_size, self.publish_size)
         return PublishResult(
             image=image,
@@ -288,6 +303,7 @@ class FakeFileStore:
         self.check_result: list[StoreCheckStep] = _ok_file_steps()
         self.releases: list[FileStoreRelease] = []
         self.exists = False
+        self.complete = False
         self.head_calls: list[tuple[str, str]] = []
         self.head_result: FileStoreHead | None = None
         self.publish_calls: list[dict[str, Any]] = []
@@ -311,6 +327,10 @@ class FakeFileStore:
 
     async def list_releases(self) -> list[FileStoreRelease]:
         return list(self.releases)
+
+    async def release_complete(self, image: str, version: str) -> bool:
+        del image, version
+        return self.complete
 
     async def head(self, image: str, version: str) -> FileStoreHead:
         self.head_calls.append((image, version))
@@ -435,7 +455,7 @@ async def _caught_async(action: Any) -> CodeError:
 
 
 async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Path) -> None:
-    """401 без учётных данных — failed-шаг с объяснением, но операция успешна."""
+    """401 без учётных данных — успешный шаг с признаком authRequired, операция успешна."""
     client = FakeOciStore()
     client.check_result = [
         StepResult(name="dns", status=OciStepStatus.OK, code="store.step.dns_ok"),
@@ -471,7 +491,7 @@ async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Pa
     assert [step.status for step in final.steps] == [
         StepStatus.SUCCEEDED,
         StepStatus.SUCCEEDED,
-        StepStatus.FAILED,
+        StepStatus.SUCCEEDED,
         StepStatus.SKIPPED,
     ]
     auth = final.steps[2]
@@ -479,6 +499,7 @@ async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Pa
         "status": "requires_auth",
         "code": "store.step.auth_required",
         "hint": "store.hint.add_credentials",
+        "authRequired": True,
     }
     assert final.steps[3].detail == {"status": "skipped", "code": "store.step.skipped"}
     assert client.closed is True
@@ -520,6 +541,7 @@ async def test_check_credential_failure_fails_without_client(tmp_path: Path) -> 
     assert final.status is OperationStatus.FAILED
     assert final.error is not None
     assert final.error.code == "store.credential_failed"
+    assert final.error.params == {"reason": "os_store_unavailable"}
     assert final.error.hints == ["store.hint.credential_failed"]
     assert factory.calls == []
 
@@ -665,6 +687,53 @@ async def test_catalog_demo_and_errors(tmp_path: Path) -> None:
     assert missing.value.body.code == "store.not_found"
 
 
+async def test_catalog_invalid_store_config_becomes_coded_error(tmp_path: Path) -> None:
+    ops, _engine, _library, _pubs, root = _setup(tmp_path)
+    bad_document = {
+        "schema": 1,
+        "title": "Bad registry",
+        "kind": "oci",
+        "endpoint": "http://user:pass@registry.example.test",
+        "namespace": "sbx",
+        "auth": {"method": "anonymous"},
+    }
+    (root / "stores" / "bad.yaml").write_text(json.dumps(bad_document), encoding="utf-8")
+
+    error = await _caught_async(lambda: ops.catalog("bad"))
+
+    assert error.body.code == "store.config_invalid"
+    assert error.body.params == {"store": "bad", "reason": "ValueError"}
+    assert "ValueError" in error.body.technical
+
+
+async def test_catalog_times_out_with_coded_error(tmp_path: Path) -> None:
+    async def slow(request: httpx.Request) -> httpx.Response:
+        del request
+        await asyncio.sleep(1.0)
+        return httpx.Response(200, json={"repositories": []})
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(slow))
+    oci_client = OciRegistryClient(
+        endpoint="nexus.corp.local:8443",
+        namespace="sbx",
+        client=http_client,
+    )
+    ops, _engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        client_factory=lambda _store, _password, _ca: oci_client,
+        catalog_timeout=0.05,
+    )
+
+    started = time.monotonic()
+    error = await _caught_async(lambda: ops.catalog("corp"))
+    elapsed = time.monotonic() - started
+
+    assert error.body.code == "store.catalog_timeout"
+    assert error.body.params == {"store": "corp", "timeout": 1}
+    assert elapsed < 0.5
+    await http_client.aclose()
+
+
 # --- публикация ---------------------------------------------------------------
 
 
@@ -721,9 +790,17 @@ async def test_publish_oci_prepares_tar_passport_uploads_verifies_and_records(
     published = client.publish_calls[0]
     assert published["image"] == "opencode"
     assert published["version"] == "0.1.0"
-    assert published["tar_path"].is_file()
-    tar_bytes = published["tar_path"].read_bytes()
+    local_tar = root / ".studio" / "dist" / "opencode-0.1.0.tar"
+    assert local_tar.is_file()
+    tar_bytes = local_tar.read_bytes()
     assert tar_bytes == b"tar-payload"
+    local_sum = root / ".studio" / "dist" / "opencode-0.1.0.tar.sha256"
+    assert local_sum.read_text(encoding="utf-8") == (
+        f"{hashlib.sha256(tar_bytes).hexdigest()}  {local_tar.name}\n"
+    )
+    local_passport = root / ".studio" / "dist" / "opencode-0.1.0.txt"
+    assert local_passport.is_file()
+    assert not list((root / ".studio" / "dist").glob("*.tmp.*"))
     passport = cast(ReleasePassport, published["passport"])
     assert passport.image == "opencode"
     assert passport.version == "0.1.0"
@@ -930,9 +1007,17 @@ async def test_publish_upload_error_and_verify_mismatch(tmp_path: Path) -> None:
     assert second_final.error.params == {
         "expected": client.publish_digest,
         "actual": client.manifest_digest,
+        "stage": "verify",
+        "tagSent": True,
     }
     verify = next(step for step in second_final.steps if step.id == "verify")
     assert verify.status is StepStatus.FAILED
+    published_tar = root / ".studio" / "dist" / "opencode-0.1.0.tar"
+    assert published_tar.is_file()
+    published_bytes = published_tar.read_bytes()
+    assert hashlib.sha256(published_bytes).hexdigest() in (
+        root / ".studio" / "dist" / "opencode-0.1.0.tar.sha256"
+    ).read_text(encoding="utf-8")
 
 
 # --- импорт -------------------------------------------------------------------
@@ -945,6 +1030,15 @@ async def _wait_event(event: Any, timeout: float = 4.0) -> None:
             return
         await asyncio.sleep(0.01)
     raise AssertionError("event was not set in time")
+
+
+async def _wait_until(predicate: Any, timeout: float = 4.0) -> None:
+    deadline = asyncio.get_running_loop().time() + timeout
+    while asyncio.get_running_loop().time() < deadline:
+        if predicate():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("condition was not met in time")
 
 
 async def test_fetch_oci_verifies_and_creates_image(tmp_path: Path) -> None:
@@ -1148,11 +1242,52 @@ async def test_fetch_template_load_failed_cleans_temp_and_fails(tmp_path: Path) 
     assert final.status is OperationStatus.FAILED
     assert final.error is not None
     assert final.error.code == "store.template_load_failed"
-    assert final.error.params == {"image": "dotnet10", "version": "1.0.0"}
+    assert final.error.params == {"image": "dotnet10", "version": "1.0.0", "exitCode": None}
     load = next(step for step in final.steps if step.id == "load")
     assert load.status is StepStatus.FAILED
     assert not (tmp_path / "data" / "registry" / "tmp" / operation.id).exists()
     assert passport.image == "dotnet10"
+
+
+async def test_fetch_template_load_failed_keeps_cli_output_exit_code_and_hints(
+    tmp_path: Path,
+) -> None:
+    from sbx_studio.sbx.parsers import SbxError
+
+    raw = "error: request failed: 401 Unauthorized"
+    sbx = StubClient()
+    sbx.template_load_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["template", "load"], "exitCode": 2},
+        "template load: sbx exited with code 2",
+        raw=raw,
+        exit_code=2,
+    )
+    _, manifest = _file_passport_and_manifest()
+    content = b"imported-tar"
+    client = FakeFileStore()
+    client.fetch_bytes = content
+    client.fetch_manifest = manifest
+    client.fetch_sha256 = hashlib.sha256(content).hexdigest()
+    client.fetch_size = len(content)
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        kind="file",
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_fetch("corp", "dotnet10", "1.0.0")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    error = final.error
+    assert error is not None
+    assert error.code == "store.template_load_failed"
+    assert error.params == {"image": "dotnet10", "version": "1.0.0", "exitCode": 2}
+    assert error.output == raw
+    assert error.hints == ["cli.registry_unauthorized_401.action"]
+    assert [detail.code for detail in error.details] == ["cli.registry_unauthorized_401.cause"]
 
 
 # --- публикации и предпросмотр ------------------------------------------------
@@ -1311,6 +1446,365 @@ async def test_store_ca_file_passed_to_client_and_missing_ca_is_coded(tmp_path: 
     assert error.body.code == "store.ca_missing"
     assert error.body.params == {"name": "corp-ca"}
     assert error.body.hints == ["store.hint.check_ca"]
+
+
+async def test_publish_upload_failure_keeps_previous_local_files(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_error = CodeError(
+        ErrorBody(code="store.transfer_failed", technical="upload failed")
+    )
+    ops, engine, _library, _pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+    dist = root / ".studio" / "dist"
+    dist.mkdir(parents=True)
+    old_tar = dist / "opencode-0.1.0.tar"
+    old_sum = dist / "opencode-0.1.0.tar.sha256"
+    old_passport = dist / "opencode-0.1.0.txt"
+    old_tar.write_bytes(b"old-tar")
+    old_sum.write_text("old-checksum\n", encoding="utf-8")
+    old_passport.write_text("old-passport", encoding="utf-8")
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert old_tar.read_bytes() == b"old-tar"
+    assert old_sum.read_text(encoding="utf-8") == "old-checksum\n"
+    assert old_passport.read_text(encoding="utf-8") == "old-passport"
+    assert not list(dist.glob("*.tmp.*"))
+
+
+async def test_publish_verify_failure_keeps_published_tar_and_reports_stage(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_digest = "sha256:" + "d" * 64
+    client.publish_size = 42
+    client.manifest_digest = "sha256:" + "e" * 64
+    ops, engine, _library, pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "store.digest_mismatch"
+    assert final.error.params["stage"] == "verify"
+    assert final.error.params["tagSent"] is True
+    assert pubs.list_records() == []
+    dist = root / ".studio" / "dist"
+    tar_path = dist / "opencode-0.1.0.tar"
+    assert tar_path.read_bytes() == b"tar-payload"
+    digest = hashlib.sha256(b"tar-payload").hexdigest()
+    assert (dist / "opencode-0.1.0.tar.sha256").read_text(encoding="utf-8") == (
+        f"{digest}  {tar_path.name}\n"
+    )
+    passport = json.loads((dist / "opencode-0.1.0.txt").read_text(encoding="utf-8"))
+    assert passport["sha256"] == digest
+    assert passport["size"] == len(b"tar-payload")
+    assert passport["tar"] == tar_path.name
+    assert "was sent to store" in engine.logs.read_text(operation.id)
+    assert not list(dist.glob("*.tmp.*"))
+
+
+async def test_publish_record_failure_keeps_files_and_repeat_with_replace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_digest = "sha256:" + "d" * 64
+    client.publish_size = 42
+    ops, engine, library, pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+    original_record = pubs.record
+    attempts = {"count": 0}
+
+    def failing_record(publication: Publication) -> None:
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise OSError("disk full")
+        original_record(publication)
+
+    monkeypatch.setattr(pubs, "record", failing_record)
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "store.transfer_failed"
+    assert final.error.params == {
+        "operation": "record",
+        "stage": "record",
+        "tagSent": True,
+    }
+    assert "recording the publication failed" in engine.logs.read_text(operation.id)
+    dist = root / ".studio" / "dist"
+    tar_path = dist / "opencode-0.1.0.tar"
+    assert tar_path.read_bytes() == b"tar-payload"
+    digest = hashlib.sha256(b"tar-payload").hexdigest()
+    assert (dist / "opencode-0.1.0.tar.sha256").read_text(encoding="utf-8") == (
+        f"{digest}  {tar_path.name}\n"
+    )
+    assert pubs.list_records() == []
+
+    retry = await ops.submit_publish("corp", "opencode", replace=True, confirmed_tag="0.1.0")
+    retry_final = await _wait(engine, retry.id)
+
+    assert retry_final.status is OperationStatus.SUCCEEDED
+    records = pubs.list_records(library_id=library.current().id)
+    assert len(records) == 1
+    assert records[0].digest == client.publish_digest
+
+
+async def test_publish_manifest_sent_failure_commits_local_files(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_error = CodeError(
+        ErrorBody(
+            code="store.digest_mismatch",
+            params={
+                "expected": "sha256:" + "d" * 64,
+                "actual": "sha256:" + "e" * 64,
+                "manifestSent": True,
+            },
+            technical="manifest digest mismatch after upload",
+        )
+    )
+    ops, engine, _library, _pubs, root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "store.digest_mismatch"
+    assert final.error.params["stage"] == "verify"
+    assert final.error.params["tagSent"] is True
+    dist = root / ".studio" / "dist"
+    tar_path = dist / "opencode-0.1.0.tar"
+    assert tar_path.read_bytes() == b"tar-payload"
+    digest = hashlib.sha256(b"tar-payload").hexdigest()
+    assert digest in (dist / "opencode-0.1.0.tar.sha256").read_text(encoding="utf-8")
+    assert "was sent to store" in engine.logs.read_text(operation.id)
+
+
+_FILE_BASE = "https://files.example.test/repository/sbx-raw/team"
+_FILE_TAR_URL = f"{_FILE_BASE}/opencode/0.1.0/opencode-0.1.0.tar"
+_FILE_MANIFEST_URL = f"{_FILE_BASE}/opencode/0.1.0/manifest.json"
+_FILE_CHECKSUM_URL = f"{_FILE_BASE}/opencode/0.1.0/opencode-0.1.0.tar.sha256"
+_FILE_INDEX_URL = f"{_FILE_BASE}/index.json"
+
+
+def _objects_http(objects: dict[str, bytes]) -> httpx.AsyncClient:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        item = await capture(request)
+        data = objects.get(item.url)
+        if request.method == "PUT":
+            objects[item.url] = item.body
+            return httpx.Response(201)
+        if request.method == "HEAD":
+            if data is None:
+                return httpx.Response(404)
+            return httpx.Response(200, headers={"Content-Length": str(len(data))})
+        if request.method == "GET":
+            if data is None:
+                return httpx.Response(404)
+            return httpx.Response(200, content=data, headers={"Content-Length": str(len(data))})
+        return httpx.Response(405)
+
+    return httpx.AsyncClient(
+        transport=httpx.MockTransport(cast(Any, handler)), follow_redirects=True
+    )
+
+
+def _object_client_factory(http: httpx.AsyncClient) -> Any:
+    def make(store: Any, password: str | None, ca_file: Path | None) -> FileStoreClient:
+        del password, ca_file
+        return FileStoreClient(store, client=http)
+
+    return make
+
+
+async def test_publish_file_partial_files_without_index_completes_repeat(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    objects: dict[str, bytes] = {
+        _FILE_TAR_URL: b"old-partial-tar",
+        _FILE_MANIFEST_URL: b"{}",
+        _FILE_CHECKSUM_URL: b"old-checksum\n",
+    }
+    http = _objects_http(objects)
+    try:
+        ops, engine, _library, _pubs, _root = _setup(
+            tmp_path,
+            kind="file",
+            client_provider=lambda: sbx.as_api(),
+            client_factory=_object_client_factory(http),
+        )
+
+        operation = await ops.submit_publish("corp", "opencode")
+        final = await _wait(engine, operation.id)
+
+        assert final.status is OperationStatus.SUCCEEDED
+        assert objects[_FILE_TAR_URL] == b"tar-payload"
+        digest = hashlib.sha256(b"tar-payload").hexdigest()
+        index_doc = json.loads(objects[_FILE_INDEX_URL].decode("utf-8"))
+        assert len(index_doc["releases"]) == 1
+        entry = index_doc["releases"][0]
+        assert entry["image"] == "opencode"
+        assert entry["version"] == "0.1.0"
+        assert entry["size"] == len(b"tar-payload")
+        assert entry["sha256"] == digest
+        assert entry["title"] == "OpenCode"
+        assert entry["createdAt"]
+
+        full = await _caught_async(lambda: ops.submit_publish("corp", "opencode"))
+        assert full.body.code == "store.tag_exists"
+        assert full.body.params == {"image": "opencode", "version": "0.1.0"}
+    finally:
+        await http.aclose()
+
+
+async def test_publish_file_index_entry_without_files_is_restored(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    digest = hashlib.sha256(b"missing-tar").hexdigest()
+    index_doc = {
+        "schema": 1,
+        "releases": [
+            {
+                "image": "opencode",
+                "version": "0.1.0",
+                "size": len(b"missing-tar"),
+                "sha256": digest,
+                "createdAt": "2026-12-18T10:00:00.000Z",
+                "title": "OpenCode",
+            }
+        ],
+    }
+    objects: dict[str, bytes] = {
+        _FILE_INDEX_URL: json.dumps(index_doc).encode("utf-8"),
+    }
+    http = _objects_http(objects)
+    try:
+        ops, engine, _library, _pubs, _root = _setup(
+            tmp_path,
+            kind="file",
+            client_provider=lambda: sbx.as_api(),
+            client_factory=_object_client_factory(http),
+        )
+
+        operation = await ops.submit_publish("corp", "opencode")
+        final = await _wait(engine, operation.id)
+
+        assert final.status is OperationStatus.SUCCEEDED
+        assert objects[_FILE_TAR_URL] == b"tar-payload"
+        assert objects[_FILE_MANIFEST_URL]
+        assert (
+            objects[_FILE_CHECKSUM_URL]
+            .decode("utf-8")
+            .startswith(hashlib.sha256(b"tar-payload").hexdigest())
+        )
+        restored = json.loads(objects[_FILE_INDEX_URL].decode("utf-8"))
+        assert len(restored["releases"]) == 1
+        assert restored["releases"][0]["sha256"] == hashlib.sha256(b"tar-payload").hexdigest()
+    finally:
+        await http.aclose()
+
+
+async def test_publish_prepare_reports_byte_progress(tmp_path: Path) -> None:
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    payload = b"tar-payload"
+    sbx.template_save_content = payload
+    client = FakeOciStore()
+    client.publish_size = 42
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_publish("corp", "opencode")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    progress_events: list[dict[str, Any]] = []
+    for envelope in engine.bus.events_for_op(operation.id):
+        if envelope.kind != "op.updated":
+            continue
+        current = envelope.data.get("operation")
+        if not isinstance(current, dict):
+            continue
+        progress = current.get("progress")
+        if isinstance(progress, dict):
+            progress_events.append(cast(dict[str, Any], progress))
+    prepare_progress = [
+        item
+        for item in progress_events
+        if item.get("unit") == "bytes" and item.get("total") == len(payload)
+    ]
+    assert prepare_progress
+    assert prepare_progress[-1]["done"] == len(payload)
+
+
+async def test_publish_upload_reports_stalled_and_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(operations_module, "PUBLISH_STALL_SECONDS", 0.05)
+    sbx = StubClient()
+    sbx.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    client = FakeOciStore()
+    client.publish_size = 42
+    client.publish_paused = asyncio.Event()
+    client.publish_release = asyncio.Event()
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_publish("corp", "opencode")
+    await _wait_event(client.publish_paused)
+
+    def upload_step() -> Any:
+        current = engine.get(operation.id)
+        assert current is not None
+        return next(step for step in current.steps if step.id == "upload")
+
+    await _wait_until(lambda: upload_step().detail.get("stalled") is True)
+    assert upload_step().detail == {"stalled": True}
+    state = engine.get(operation.id)
+    assert state is not None and state.progress is not None
+    assert state.progress.rate == 0.0
+
+    client.publish_release.set()
+    await _wait_until(lambda: not upload_step().detail.get("stalled"))
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    log = engine.logs.read_text(operation.id)
+    assert "stalled: no data for" in log
+    assert "resumed" in log
 
 
 __all__ = ["Factory", "FakeFileStore", "FakeOciStore"]

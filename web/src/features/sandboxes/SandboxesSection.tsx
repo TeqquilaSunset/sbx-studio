@@ -7,7 +7,7 @@ import { useId } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import type {
   PortMapping,
   SandboxSummary,
@@ -104,18 +104,6 @@ function SandboxRow({ sandbox }: { sandbox: SandboxSummary }) {
   )
 }
 
-function errorBodyOf(error: unknown) {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'internal.error',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
-
 export function SandboxesSection() {
   const { t } = useTranslation('overview')
   const navigate = useNavigate()
@@ -145,7 +133,9 @@ export function SandboxesSection() {
           {sandboxes.isError ? (
             <div className="flex flex-col items-start gap-2">
               <p className="m-0 text-md font-medium">{t('sandboxesError')}</p>
-              <ErrorCard error={errorBodyOf(sandboxes.error)} />
+              <ErrorCard
+                error={toErrorBody(sandboxes.error, 'internal.error')}
+              />
               <Button
                 variant="secondary"
                 size="sm"

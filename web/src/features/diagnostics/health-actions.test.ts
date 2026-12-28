@@ -22,6 +22,12 @@ const EXPECTED: Record<string, HealthActionTarget> = {
   'health.action.setup_ssh': { kind: 'navigate', to: '/onboarding' },
   'health.action.bootstrap_builder': { kind: 'navigate', to: '/images' },
   'health.action.open_sbx_settings': { kind: 'navigate', to: '/settings/sbx' },
+  // Версия sbx ниже проверенной — блок «Обслуживание sbx» с «Обновить sbx»
+  'health.action.update_sbx': {
+    kind: 'navigate',
+    to: '/diagnostics',
+    hash: 'maintenance',
+  },
   'health.action.open_library': { kind: 'navigate', to: '/settings' },
   'health.action.open_image': { kind: 'navigate', to: '/images' },
   // Блок «Занятое место» открывается в поле зрения — якорь (пакет 3.6)
@@ -64,5 +70,14 @@ describe('healthActionTarget (SC-18, таблица 6.6)', () => {
     expect(healthActionTarget('health.action.unknown')).toEqual({
       kind: 'refresh',
     })
+  })
+
+  it('строка «Уровень журнала демона» ведёт к карточке уровня с якорем', () => {
+    expect(
+      healthActionTarget('health.action.open_sbx_settings', {}, 'log_level'),
+    ).toEqual({ kind: 'navigate', to: '/settings/sbx', hash: 'log-level' })
+    expect(
+      healthActionTarget('health.action.open_sbx_settings', {}, 'proxy'),
+    ).toEqual({ kind: 'navigate', to: '/settings/sbx' })
   })
 })

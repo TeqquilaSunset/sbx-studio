@@ -13,6 +13,7 @@ from pydantic import JsonValue
 
 from sbx_studio.platform.processes import OutputCallback, OutputStream, ProcessResult
 from sbx_studio.sbx.parsers import SbxError, combine_fragments, raw_fragment
+from sbx_studio.shared.scrubber import hidden_args
 from sbx_studio.shared.text import Params
 
 
@@ -32,17 +33,37 @@ def stderr_only(on_output: OutputCallback | None) -> OutputCallback | None:
     return forward
 
 
-def ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:
-    """Проверяет исход текстовой команды: отменён, таймаут или ненулевой код."""
+def ensure_ok(
+    result: ProcessResult,
+    args: Sequence[str],
+    what: str,
+    *,
+    timeout_seconds: float | None = None,
+    timeout_hints: Sequence[str] = (),
+) -> None:
+    """Проверяет исход текстовой команды: отменён, таймаут или ненулевой код.
+
+    ``timeout_seconds`` добавляет к параметрам ошибки таймаута названный предел
+    в секундах, ``timeout_hints`` — подсказки-коды поверх общей подсказки
+    справочника (``cli.sbx_timeout.action``).
+    """
     if result.cancelled:
         raise SbxError(
             "sbx.cancelled",
-            {"args": list(args)},
+            {"args": cast(JsonValue, hidden_args(args))},
             f"{what}: command was cancelled",
             raw=raw_fragment(combine_fragments(result.stderr, result.stdout)),
         )
     if result.timed_out:
-        raise SbxError("sbx.timeout", {"args": list(args)}, f"{what}: command timed out")
+        params: Params = {"args": cast(JsonValue, hidden_args(args))}
+        if timeout_seconds is not None:
+            params["timeoutSeconds"] = _seconds_param(timeout_seconds)
+        error = SbxError("sbx.timeout", params, f"{what}: command timed out")
+        if timeout_hints:
+            error.body = error.body.model_copy(
+                update={"hints": [*error.body.hints, *timeout_hints]}
+            )
+        raise error
     if result.exit_code != 0:
         raise SbxError(
             "sbx.command_failed",
@@ -54,9 +75,14 @@ def ensure_ok(result: ProcessResult, args: Sequence[str], what: str) -> None:
 
 
 def command_params(args: Sequence[str], exit_code: int | None) -> Params:
-    """Параметры ошибки команды: аргументы и код выхода."""
+    """Параметры ошибки команды: скрытые аргументы и код выхода."""
     # Список строк валиден как JsonValue; cast повторяет стиль client.py.
-    return {"args": cast(JsonValue, list(args)), "exitCode": exit_code}
+    return {"args": cast(JsonValue, hidden_args(args)), "exitCode": exit_code}
+
+
+def _seconds_param(seconds: float) -> int | float:
+    """Предел в секундах для параметров ошибки: целое число — без дробной части."""
+    return int(seconds) if float(seconds).is_integer() else seconds
 
 
 __all__ = ["command_params", "ensure_ok"]

@@ -22,7 +22,7 @@ import { SandboxEnvView } from '@/features/environment/SandboxEnvView'
 import { SandboxProviderTab } from '@/features/providers/SandboxProviderTab'
 import { SandboxRulesPanel } from '@/features/network/SandboxRulesPanel'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
-import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
+import { ErrorCard, LoadingState, NotFoundState } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { formatDateTime, formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
@@ -247,21 +247,18 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
         info.error.body.code === 'sandbox.not_found')
     if (notFound) {
       return (
-        <div className="flex flex-col gap-3">
-          {backLink}
-          <EmptyState
-            title={t('card.notFound')}
-            hint={t('card.notFoundHint', { name })}
-            action={
-              <Button
-                variant="secondary"
-                onClick={() => void navigate({ to: '/sandboxes' })}
-              >
-                {t('card.toList')}
-              </Button>
-            }
-          />
-        </div>
+        <NotFoundState
+          title={t('card.notFound')}
+          hint={t('card.notFoundHint', { name })}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => void navigate({ to: '/sandboxes' })}
+            >
+              {t('card.toList')}
+            </Button>
+          }
+        />
       )
     }
     return (
@@ -357,6 +354,12 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
             {folders.length > 0
               ? t('card.foldersCount', { count: folders.length })
               : t('card.noFolders')}
+            {folders.length > 0 ? (
+              <span className="sr-only">
+                {' '}
+                {folders.map((folder) => folder.host).join(', ')}
+              </span>
+            ) : null}
           </span>
         </p>
         <SandboxActions
@@ -379,7 +382,9 @@ export function SandboxCard({ name, onRemoved }: SandboxCardProps) {
           // Старые ссылки ?tab=state открывают «Подробности» раскрытыми
           <OverviewTab info={data} openDetails={search.tab === 'state'} />
         ) : null}
-        {activeTab === 'ports' ? <SandboxPortsTab name={name} /> : null}
+        {activeTab === 'ports' ? (
+          <SandboxPortsTab name={name} state={data.state} />
+        ) : null}
         {activeTab === 'network' ? <SandboxRulesPanel sandbox={name} /> : null}
         {activeTab === 'env' ? (
           <SandboxEnvView name={data.name} state={data.state} />

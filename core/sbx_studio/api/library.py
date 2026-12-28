@@ -64,8 +64,11 @@ STATUS_BY_CODE: dict[str, int] = {
     "store.already_present": 409,
     "store.ca_invalid": 409,
     "store.ca_missing": 409,
+    "store.config_invalid": 409,
     "store.catalog_failed": 502,
+    "store.catalog_timeout": 502,
     "store.credential_failed": 409,
+    "store.index_conflict": 409,
     "store.kind_unsupported": 400,
     "store.name_invalid": 400,
     "store.not_found": 404,
@@ -132,13 +135,18 @@ class LibraryOut(CamelModel):
 
 
 class CurrentLibraryOut(CamelModel):
-    """Текущая библиотека: свойства, манифест и счётчики сущностей."""
+    """Текущая библиотека: свойства, манифест, счётчики и число битых файлов.
+
+    ``brokenCount`` — файлы документов, не прошедшие чтение: в счётчики разделов
+    они не входят, интерфейс показывает их отдельно со ссылкой на проверку.
+    """
 
     id: str
     name: str
     path: str
     manifest: dict[str, JsonValue]
     counters: dict[str, int]
+    broken_count: int = 0
 
 
 class ValidateOut(CamelModel):
@@ -236,12 +244,14 @@ def build_library_router(
         def action() -> CurrentLibraryOut:
             library = service.current()
             manifest = library.manifest()
+            counters, broken = library.counts_and_broken()
             return CurrentLibraryOut(
                 id=library.id,
                 name=library.name,
                 path=str(library.root),
                 manifest=manifest.document_json(),
-                counters=library.counts(),
+                counters=counters,
+                broken_count=broken,
             )
 
         return await asyncio.to_thread(call_service, action)

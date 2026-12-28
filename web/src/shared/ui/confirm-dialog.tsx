@@ -1,11 +1,5 @@
 import { CircleCheck, CircleX } from 'lucide-react'
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/shared/ui/button'
@@ -28,6 +22,8 @@ export interface ConfirmDialogProps {
   description?: ReactNode
   /** Что пропадёт — списком */
   consequences?: readonly ReactNode[]
+  /** Заголовок списка последствий (по умолчанию — «Что пропадёт») */
+  consequencesTitle?: ReactNode
   /** Что сохранится — списком */
   keeps?: readonly ReactNode[]
   destructive?: boolean
@@ -37,6 +33,8 @@ export interface ConfirmDialogProps {
   nameLabel?: ReactNode
   confirmLabel?: ReactNode
   cancelLabel?: ReactNode
+  /** Кнопка подтверждения недоступна (например, действие уже не отменить) */
+  confirmDisabled?: boolean
   className?: string
   /** Дополнительно после списков: например, карточка ошибки действия */
   children?: ReactNode
@@ -118,12 +116,14 @@ export function ConfirmDialog({
   title,
   description,
   consequences,
+  consequencesTitle,
   keeps,
   destructive = false,
   requireName,
   nameLabel,
   confirmLabel,
   cancelLabel,
+  confirmDisabled = false,
   className,
   children,
 }: ConfirmDialogProps) {
@@ -133,10 +133,13 @@ export function ConfirmDialog({
   const nameMatches =
     requireName === undefined || typedName.trim() === requireName
 
-  const onKeyDown = (event: ReactKeyboardEvent) => {
-    if (event.ctrlKey && event.key === 'Enter' && nameMatches) {
-      event.preventDefault()
-      onConfirm()
+  // Родитель может закрыть диалог и сам, мимо onClose (смена open на false):
+  // подстраиваем состояние при рендере, чтобы к открытию поле было пустым
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (!open) {
+      setTypedName('')
     }
   }
 
@@ -154,6 +157,7 @@ export function ConfirmDialog({
       title={title}
       size={requireName ? 'md' : 'sm'}
       className={className}
+      onPrimary={nameMatches ? onConfirm : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={handleClose}>
@@ -162,7 +166,7 @@ export function ConfirmDialog({
           <Button
             variant={destructive ? 'destructive' : 'primary'}
             onClick={onConfirm}
-            disabled={!nameMatches}
+            disabled={!nameMatches || confirmDisabled}
           >
             {confirmLabel ??
               (destructive
@@ -172,11 +176,11 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-4" onKeyDown={onKeyDown}>
+      <div className="flex flex-col gap-4">
         {description && <p className="text-md text-fg">{description}</p>}
         {consequences && consequences.length > 0 && (
           <CheckList
-            title={t('ui:dialog.consequencesTitle')}
+            title={consequencesTitle ?? t('ui:dialog.consequencesTitle')}
             items={consequences}
             icon="lost"
           />

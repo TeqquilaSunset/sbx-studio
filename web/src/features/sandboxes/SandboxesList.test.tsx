@@ -359,15 +359,40 @@ describe('SandboxesList — таблица и фильтры', () => {
     const builder = await findRow('sbx-kit-builder')
     expect(within(builder).getByText('системная')).toBeInTheDocument()
     // Префикс реестра по умолчанию скрыт, полная ссылка шаблона — в подсказке
+    // и скрытом описании для диктора
     const reference = within(builder).getByText('other:1.0.0')
     expect(reference).toBeInTheDocument()
-    expect(reference).toHaveAttribute('title', 'docker.io/library/other:1.0.0')
+    expect(reference.closest('[title]')).toHaveAttribute(
+      'title',
+      'docker.io/library/other:1.0.0',
+    )
+    expect(
+      within(builder).getByText('docker.io/library/other:1.0.0'),
+    ).toHaveClass('sr-only')
     expect(within(builder).getByText(/4\s*CPU/)).toBeInTheDocument()
 
     const web = await findRow('web')
     expect(within(web).getByText('вне приложения')).toBeInTheDocument()
     expect(within(web).getByText('работает')).toBeInTheDocument()
     expect(within(web).getAllByText('—').length).toBeGreaterThan(0)
+  })
+
+  it('длинное имя агента переносится, полное имя — в подсказке ячейки', async () => {
+    mockBase([
+      summary({
+        name: 'web',
+        agent: 'sbx-kit-builder',
+        status: 'stopped',
+        workspaces: [],
+        mounts: [],
+      }),
+    ])
+    renderList()
+    const row = await findRow('web')
+    const agent = within(row).getByText('sbx-kit-builder')
+    expect(agent).toHaveClass('break-all')
+    expect(agent).not.toHaveClass('truncate')
+    expect(agent.closest('td')).toHaveAttribute('title', 'sbx-kit-builder')
   })
 
   it('показывает даты создания и последнего использования в одной ячейке', async () => {
@@ -395,6 +420,12 @@ describe('SandboxesList — таблица и фильтры', () => {
     const cell = createdCell.closest('td')
     expect(cell).toBe(usedCell.closest('td'))
     expect(usedCell).toHaveClass('text-fg-muted')
+    expect(within(cell as HTMLElement).getByText(/^Создана:/)).toHaveClass(
+      'sr-only',
+    )
+    expect(
+      within(cell as HTMLElement).getByText(/^Последнее использование:/),
+    ).toHaveClass('sr-only')
     expect(normalized(cell?.getAttribute('title') ?? '')).toBe(
       `Создана: ${normalized(
         formatDateTime(new Date('2026-12-13T14:57:23Z'), { lang: 'ru' }),
@@ -459,6 +490,7 @@ describe('SandboxesList — таблица и фильтры', () => {
     )
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/runs/new')
+      expect(router.state.location.search).toMatchObject({ launch: 1 })
     })
   })
 
@@ -574,8 +606,8 @@ describe('SandboxesList — действия и классы опасности'
       name: 'Действия с песочницей «dotnet10»',
     })
     expect(
-      within(menu).getByRole('menuitem', { name: 'Перезапустить…' }),
-    ).toBeInTheDocument()
+      within(menu).queryByRole('menuitem', { name: 'Перезапустить…' }),
+    ).not.toBeInTheDocument()
     await user.click(within(menu).getByRole('menuitem', { name: 'Удалить…' }))
     const dialog = await screen.findByRole('dialog')
     expect(
@@ -660,8 +692,8 @@ describe('SandboxesList — действия и классы опасности'
       within(menu).getByRole('menuitem', { name: 'Удалить…' }),
     ).toBeDisabled()
     expect(
-      within(menu).getByRole('menuitem', { name: 'Перезапустить…' }),
-    ).toBeEnabled()
+      within(menu).queryByRole('menuitem', { name: 'Перезапустить…' }),
+    ).not.toBeInTheDocument()
   })
 
   it('системная песочница с разрешёнными опасными действиями: удаление доступно', async () => {
@@ -1094,6 +1126,51 @@ describe('SandboxesList — выбор строк и удаление выбра
     await user.click(selectAll)
     expect(selectAll).not.toBeChecked()
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  it('перед удалением сверяет состояние: запущенную пропускает с итогом', async () => {
+    const user = userEvent.setup()
+    const { list } = mockBase(SELECTION_ROWS)
+    let cleanARemoved = false
+    list.mockImplementation(async () =>
+      SELECTION_ROWS.map((row) =>
+        row.name === 'clean-b' && cleanARemoved
+          ? { ...row, status: 'running' as const }
+          : row,
+      ),
+    )
+    const remove = vi
+      .spyOn(api, 'removeSandbox')
+      .mockImplementation(async (name) => {
+        if (name === 'clean-a') cleanARemoved = true
+        return operation(
+          `op-${name}`,
+          'sandbox.remove',
+          'op.sandbox.remove',
+          name,
+        )
+      })
+    renderList()
+    await findRow('clean-a')
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-a' }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Отметить песочницу clean-b' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Удалить остановленные песочницы? (2)',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+    expect(remove).toHaveBeenCalledWith('clean-a', {})
+    expect(await screen.findByText('Удалено песочниц: 1')).toBeInTheDocument()
+    expect(
+      await screen.findByText('clean-b: пропущена: уже запущена'),
+    ).toBeInTheDocument()
   })
 
   it('Esc снимает выбор', async () => {

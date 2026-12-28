@@ -198,8 +198,8 @@ describe('SkillsSection', () => {
     expect(screen.getByText('docx')).toBeInTheDocument()
     expect(screen.getByText(/agent-skills/)).toBeInTheDocument()
     expect(
-      screen.queryByText(/Команда sbx skills помечена как экспериментальная/),
-    ).not.toBeInTheDocument()
+      screen.getByText(/Команда sbx skills помечена как экспериментальная/),
+    ).toHaveClass('sr-only')
     expect(screen.getByRole('button', { name: 'Обновить все' })).toBeEnabled()
     expect(
       screen.getByRole('button', { name: 'Добавить из репозитория…' }),
@@ -415,6 +415,42 @@ describe('SkillsSection', () => {
       await within(dialog).findByText(/Адрес репозитория «bad» не подходит/),
     ).toBeInTheDocument()
     expect(dialog).toBeInTheDocument()
+  })
+
+  it('предпросмотр импорта помечает уже установленные навыки и обновление при замене', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSkills').mockResolvedValue(view())
+    vi.spyOn(api, 'previewSkillsImport').mockResolvedValue(
+      preview({
+        items: [
+          { name: 'pdf', source: 'claude' },
+          { name: 'example-skill-a', source: 'agents' },
+        ],
+        total: 2,
+      }),
+    )
+    renderPage()
+    await screen.findByText('pdf')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Импортировать с компьютера…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импортировать навыки с компьютера',
+    })
+    const installedRow = (await within(dialog).findByText('pdf')).closest(
+      'tr',
+    ) as HTMLElement
+    expect(installedRow).toHaveTextContent('уже установлен (без изменений)')
+    const newRow = within(dialog)
+      .getByText('example-skill-a')
+      .closest('tr') as HTMLElement
+    expect(newRow).toHaveTextContent('будет добавлен')
+
+    await user.click(
+      within(dialog).getByRole('switch', { name: 'Заменить существующие' }),
+    )
+    expect(installedRow).toHaveTextContent('будет обновлён')
   })
 
   it('импортирует с компьютера после предпросмотра и переключателя замены', async () => {

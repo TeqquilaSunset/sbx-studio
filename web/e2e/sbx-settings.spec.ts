@@ -221,7 +221,11 @@ test.describe('Настройки sbx (SC-22, FR-SET-01…05)', () => {
     // Сценарий по умолчанию — демо (demo: true в статусе)
     await page.goto('/settings/sbx')
 
-    await expect(page.getByText(/Демо-режим: таблицу и карточки/)).toBeVisible()
+    // Оговорка демо-режима одна — над разделами страницы
+    await expect(page.getByTestId('sbx-settings-demo-note')).toBeVisible()
+    await expect(page.getByText(/Демо-режим: таблицу и карточки/)).toHaveCount(
+      1,
+    )
     const table = page.getByRole('region', {
       name: 'Остальные настройки',
     })

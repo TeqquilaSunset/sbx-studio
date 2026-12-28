@@ -26,12 +26,9 @@ from typing import cast
 from fastapi import APIRouter
 from pydantic import JsonValue
 
-from sbx_studio.api.archive import router as archive_router
-from sbx_studio.api.disk import router as disk_router
 from sbx_studio.api.events import build_events_router
 from sbx_studio.api.images import build_images_router
 from sbx_studio.api.library import build_library_router
-from sbx_studio.api.log_level import router as log_level_router
 from sbx_studio.api.maintenance import router as maintenance_router
 from sbx_studio.api.network import build_network_router
 from sbx_studio.api.ops import build_operation_router
@@ -105,7 +102,8 @@ from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.registry.launches import LaunchRecordStore
 from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.registry.resolution import DefaultRegistryReleaseResolver
-from sbx_studio.render.operations import RenderService
+from sbx_studio.render.file import RenderFile
+from sbx_studio.render.operations import RenderRevision, RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
 from sbx_studio.render.sources import SourceInputs
 from sbx_studio.sandboxes.service import SandboxService
@@ -279,6 +277,7 @@ class RenderGateway:
                     metadata_fetcher=self._metadata_fetcher,
                     library_checker=library_checker(bound),
                     verify_assets=self._verify_assets,
+                    scrubber=self._scrubber,
                 ),
             )
         return self._cached[1]
@@ -295,8 +294,13 @@ class RenderGateway:
     def ensure_image(self, name: str) -> Image:
         return self._service().ensure_image(name)
 
-    def read_manifest(self, name: str) -> dict[str, object]:
-        return self._service().read_manifest(name)
+    def read_manifest(self, name: str, revision: RenderRevision = "current") -> dict[str, object]:
+        return self._service().read_manifest(name, revision)
+
+    def read_file(
+        self, name: str, relative: str, revision: RenderRevision = "current"
+    ) -> RenderFile:
+        return self._service().read_file(name, relative, revision)
 
     def kit_dir(self, name: str) -> Path:
         return self._service().kit_dir(name)
@@ -491,7 +495,7 @@ def compose(
         if sbx_api is not None:
             client = sbx_api
         else:
-            runner = ProcessRunner()
+            runner = ProcessRunner(scrubber=state.scrubber)
             client = SbxClient(runner=runner)
         capabilities = _make_capabilities(state.config.data_dir, client, runner)
     # Вход в Docker (FR-ONB-04): служба, маршруты и закрытие сессии на остановке.
@@ -523,6 +527,7 @@ def compose(
         approvals=late_approvals.pending,
         sandboxes_busy=sandbox_ops_busy,
         stores=lambda: store_health(stores.service.list_stores()),
+        scrubber=state.scrubber,
     )
 
     # Часть «Управление демоном» (T-3.6.1, FR-DIA-07): операции start/restart/stop
@@ -598,7 +603,7 @@ def compose(
     pty = build_pty_part(client, publish=bridge.publish)
 
     # Часть «Тома» (пакет 3.7, FR-VOL-01…03): список, карточка и удаление.
-    volumes = build_volumes_part(client)
+    volumes = build_volumes_part(client, engine=engine)
 
     # Часть «Сеть» (T-2.6): правила песочницы, журнал отсечённых, хосты образа.
     # Служба входящих разрешений (T-3.2.1) — источник «Доктора» и опроса
@@ -905,14 +910,11 @@ def compose(
             image_actions.actions,
             alerts.router,
             extra=(
-                disk_router,
-                log_level_router,
-                archive_router,
+                # --- пакет 3.6: место, скорость, журнал, архив ---
+                disk.router,
                 sbx_settings_router,
                 registry_router,
                 maintenance_router,
-                # --- пакет 3.6: место, скорость, журнал, архив ---
-                disk.router,
                 # --- пакет 3.3: встроенный терминал ---
                 pty.router,
             ),

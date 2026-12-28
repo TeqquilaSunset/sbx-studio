@@ -4,10 +4,10 @@
 ввод, сверка списка. Источник значения (FR-SEC-07) разрешается на подаче
 (``environment.secret_sources.resolve_source``): ``value`` и ``env`` дают
 значение в памяти — оно регистрируется в фильтре сокрытия до первой строки
-журнала, в объект операции и её параметры не входит и живёт только замыканием
-обработчика до конца операции; ``command`` и ``ref`` идут аргументами CLI.
-Сервисный ключ и OAuth — обработчики ``environment.service_secrets``, импорт —
-``environment.secret_import``.
+журнала, в объект операции и её параметры не входит и живёт только в
+одноразовом носителе обработчика до конца операции; ``command`` и ``ref`` идут
+аргументами CLI. Сервисный ключ и OAuth — обработчики
+``environment.service_secrets``, импорт — ``environment.secret_import``.
 
 ``secret.remove``: поиск ключа в списке, интерактивный выбор в псевдотерминале
 (``environment.secret_removal``), проверка повторным списком. Вывод терминала в
@@ -72,6 +72,23 @@ _STEP_TITLES: dict[str, str] = {
 
 def _step_title(step_id: str) -> Localized:
     return Localized(code=_STEP_TITLES[step_id])
+
+
+class _SecretValue:
+    """Одноразовый носитель значения: обработчик забирает его, поле очищается."""
+
+    __slots__ = ("_value",)
+
+    def __init__(self, value: str | None) -> None:
+        self._value = value
+
+    def take(self) -> str | None:
+        value = self._value
+        self._value = None
+        return value
+
+    def clear(self) -> None:
+        self._value = None
 
 
 class SecretService:
@@ -203,13 +220,15 @@ class SecretService:
             ref=resolved.ref,
             refresh=resolved.refresh,
         )
-        secret = [resolved.value or ""]
+        secret = _SecretValue(resolved.value)
 
         async def handler(ctx: OperationContext) -> None:
+            value = secret.take()
             try:
-                await _run_set(ctx, self, spec, secret[0] if resolved.value is not None else None)
+                await _run_set(ctx, self, spec, value)
             finally:
-                secret[0] = ""
+                value = None
+                secret.clear()
 
         return self._engine.submit(
             handler,
@@ -270,13 +289,15 @@ class SecretService:
             ref=resolved.ref,
             refresh=resolved.refresh,
         )
-        secret = [resolved.value or ""]
+        secret = _SecretValue(resolved.value)
 
         async def handler(ctx: OperationContext) -> None:
+            value = secret.take()
             try:
-                await run_service_set(ctx, self, spec=spec, value=secret[0] or None)
+                await run_service_set(ctx, self, spec=spec, value=value or None)
             finally:
-                secret[0] = ""
+                value = None
+                secret.clear()
 
         return self._engine.submit(
             handler,
@@ -399,11 +420,21 @@ class SecretService:
                     technical="none of the selected entries is in the file",
                 )
             )
+        payload = _SecretValue(content)
 
         async def handler(ctx: OperationContext) -> None:
-            await run_import_file(
-                ctx, self, content=content, entries=selected, stop_on_error=stop_on_error
-            )
+            body = payload.take()
+            try:
+                await run_import_file(
+                    ctx,
+                    self,
+                    content=body or "",
+                    entries=selected,
+                    stop_on_error=stop_on_error,
+                )
+            finally:
+                body = None
+                payload.clear()
 
         return self._engine.submit(
             handler,

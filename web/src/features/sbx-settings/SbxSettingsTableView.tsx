@@ -65,6 +65,19 @@ export function SbxSettingsTableView({
     })
   }, [table, cardKeys, text, t])
 
+  // Однотипные строки kit.shortcuts.* — одной свёрнутой группой под таблицей
+  const groups = useMemo(
+    () => ({
+      regular: filtered.filter(
+        (setting) => !setting.key.startsWith('kit.shortcuts.'),
+      ),
+      shortcuts: filtered.filter((setting) =>
+        setting.key.startsWith('kit.shortcuts.'),
+      ),
+    }),
+    [filtered],
+  )
+
   return (
     <section
       aria-label={t('sbxSettings.table.title')}
@@ -74,7 +87,7 @@ export function SbxSettingsTableView({
         <h2 className="m-0 text-lg font-medium">
           {t('sbxSettings.table.title')}
         </h2>
-        <p className="m-0 text-sm text-fg-muted">
+        <p className="m-0 text-md text-fg-muted">
           {t('sbxSettings.table.subtitle')}
         </p>
       </div>
@@ -104,7 +117,7 @@ export function SbxSettingsTableView({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((setting) => (
+            {groups.regular.map((setting) => (
               <SettingRow
                 key={setting.key}
                 setting={setting}
@@ -113,7 +126,7 @@ export function SbxSettingsTableView({
                 onReset={onReset}
               />
             ))}
-            {filtered.length === 0 ? (
+            {groups.regular.length === 0 && groups.shortcuts.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="text-fg-muted">
                   {t('sbxSettings.table.empty')}
@@ -123,6 +136,31 @@ export function SbxSettingsTableView({
           </TableBody>
         </Table>
       </div>
+      {groups.shortcuts.length > 0 ? (
+        <details
+          className="sbx-surface rounded-lg p-3"
+          data-testid="sbx-shortcuts-group"
+        >
+          <summary className="cursor-pointer text-md font-medium">
+            {t('sbxSettings.table.shortcutsTitle')}
+          </summary>
+          <div className="mt-2 overflow-x-auto">
+            <Table aria-label={t('sbxSettings.table.shortcutsTitle')}>
+              <TableBody>
+                {groups.shortcuts.map((setting) => (
+                  <SettingRow
+                    key={setting.key}
+                    setting={setting}
+                    demo={demo}
+                    onEdit={onEdit}
+                    onReset={onReset}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </details>
+      ) : null}
     </section>
   )
 }

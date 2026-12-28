@@ -45,6 +45,7 @@ import { Notification } from '@/shared/ui/notification'
 import {
   SelectionBar,
   SelectionCell,
+  SelectionCheckbox,
   useRowSelection,
   type RowSelection,
   type SelectionCellProps,
@@ -61,8 +62,7 @@ import {
 } from '@/shared/ui/table'
 
 import { CleanupDialog } from './CleanupDialog'
-import { api } from '@/shared/api'
-import { waitForTerminalOperation } from '@/shared/api/operations'
+import { api, waitForOperation } from '@/shared/api'
 
 import { sandboxErrorBody } from './error-body'
 import { isSystemSandbox, matchSandboxTemplate, memoryDisplay } from './model'
@@ -150,7 +150,7 @@ function PortsCell({ name }: { name: string }) {
   if (ports.isError || !ports.data) {
     return (
       <span className="text-fg-muted" title={t('list.unknownTemplate')}>
-        —
+        —<span className="sr-only"> {t('list.unknownTemplate')}</span>
       </span>
     )
   }
@@ -193,7 +193,8 @@ function TemplateCell({ sandbox }: { sandbox: SandboxSummary }) {
   // ссылка не растягивает колонку за край области содержания
   return (
     <span className="sbx-mono text-sm break-all" title={match.reference}>
-      {shortTemplateRef(match.reference)}
+      <span aria-hidden="true">{shortTemplateRef(match.reference)}</span>
+      <span className="sr-only">{match.reference}</span>
     </span>
   )
 }
@@ -209,7 +210,12 @@ function FoldersCell({ sandbox }: { sandbox: SandboxSummary }) {
   if (folders.length === 0) {
     return <span className="text-fg-muted">{t('list.workspacesNone')}</span>
   }
-  return <span>{t('list.foldersCount', { count: folders.length })}</span>
+  return (
+    <span>
+      {t('list.foldersCount', { count: folders.length })}
+      <span className="sr-only"> {folders.join(', ')}</span>
+    </span>
+  )
 }
 
 function SandboxCell({
@@ -245,7 +251,7 @@ function SandboxCell({
 }
 
 // В виртуальной сетке строки — div, поэтому td из SelectionCell недопустим:
-// та же ячейка флажка элементом сетки
+// тот же флажок элементом сетки
 function GridSelectionCell({
   checked,
   disabled = false,
@@ -256,17 +262,12 @@ function GridSelectionCell({
 }: SelectionCellProps) {
   return (
     <div className={cn('sbx-select-cell flex items-center', className)}>
-      <input
-        type="checkbox"
-        className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
-        aria-label={label}
+      <SelectionCheckbox
         checked={checked}
         disabled={disabled}
-        readOnly
-        title={disabledReason}
-        onClick={(event) => {
-          onToggle({ shift: event.shiftKey })
-        }}
+        disabledReason={disabledReason}
+        label={label}
+        onToggle={onToggle}
       />
     </div>
   )
@@ -340,10 +341,10 @@ function SandboxCells({
       </SandboxCell>
       <SandboxCell
         table={table}
-        className="whitespace-nowrap font-mono"
+        className="font-mono"
         title={sandbox.agent || undefined}
       >
-        <span className="block max-w-[6.5rem] truncate">
+        <span className="block min-w-0 break-all whitespace-normal">
           {sandbox.agent || '—'}
         </span>
       </SandboxCell>
@@ -378,9 +379,25 @@ function SandboxCells({
         })}`}
       >
         <span className="flex flex-col">
-          <span>{dateOnlyText(sandbox.createdAt, i18n.language)}</span>
-          <span className="text-fg-muted">
-            {dateOnlyText(sandbox.lastUsedAt, i18n.language)}
+          <span>
+            <span className="sr-only">
+              {t('list.createdTitle', {
+                date: dateText(sandbox.createdAt, i18n.language),
+              })}
+            </span>
+            <span aria-hidden="true">
+              {dateOnlyText(sandbox.createdAt, i18n.language)}
+            </span>
+          </span>
+          <span>
+            <span className="sr-only">
+              {t('list.usedTitle', {
+                date: dateText(sandbox.lastUsedAt, i18n.language),
+              })}
+            </span>
+            <span aria-hidden="true" className="text-fg-muted">
+              {dateOnlyText(sandbox.lastUsedAt, i18n.language)}
+            </span>
           </span>
         </span>
       </SandboxCell>
@@ -513,15 +530,31 @@ export function SandboxesList() {
     for (const name of names) {
       setDeleting(name)
       try {
+        // Перед каждой подачей состояние сверяется заново: песочница могла
+        // запуститься или исчезнуть, пока шло предыдущее удаление
+        const fresh = await api.listSandboxes()
+        const current = fresh.find((item) => item.name === name)
+        if (current === undefined) {
+          failures.push({ name, reason: t('bulk.skippedMissing') })
+          continue
+        }
+        if (!isRemovableSandbox(current)) {
+          failures.push({
+            name,
+            reason:
+              current.status !== 'stopped'
+                ? t('bulk.skippedRunning')
+                : t('bulk.skippedChanged'),
+          })
+          continue
+        }
         // Удаление засчитывается только по терминальному статусу операции:
         // поданная операция ещё может выполниться с ошибкой
         const submitted = await removeAction.mutateAsync({
           kind: 'remove',
           name,
         })
-        const operation = await waitForTerminalOperation(submitted, (id) =>
-          api.getOperation(id),
-        )
+        const operation = await waitForOperation(submitted)
         if (
           operation.status === 'failed' ||
           operation.status === 'interrupted'
@@ -631,7 +664,8 @@ export function SandboxesList() {
           <Button
             variant="secondary"
             onClick={() => {
-              void navigate({ to: '/runs/new' })
+              // Число, а не строка: маршрутизатор кодирует строку как «"1"» в адресе
+              void navigate({ to: '/runs/new', search: { launch: 1 } })
             }}
           >
             {t('list.create')}

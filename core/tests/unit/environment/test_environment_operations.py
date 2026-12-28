@@ -199,6 +199,50 @@ def _files_with_marker(root: Path, marker: str) -> list[Path]:
     return leaked
 
 
+def _closure_holds(handler: object, marker: str, *, skip: object | None = None) -> bool:
+    """Ищет маркер в замыкании обработчика, не обходя саму службу и функции."""
+    seen: set[int] = set()
+
+    def scan(obj: object) -> bool:
+        if obj is skip or id(obj) in seen:
+            return False
+        seen.add(id(obj))
+        if isinstance(obj, str):
+            return marker in obj
+        if isinstance(obj, (bytes, bytearray)):
+            return marker.encode() in obj
+        if isinstance(obj, dict):
+            return any(scan(key) or scan(value) for key, value in obj.items())
+        if isinstance(obj, (list, tuple, set, frozenset)):
+            return any(scan(item) for item in obj)
+        if obj is None or isinstance(obj, (bool, int, float)) or callable(obj):
+            return False
+        if isinstance(obj, type):
+            return False
+        for slot in getattr(type(obj), "__slots__", ()):
+            if hasattr(obj, slot) and scan(getattr(obj, slot)):
+                return True
+        if hasattr(obj, "__dict__"):
+            return any(scan(value) for value in vars(obj).values())
+        return False
+
+    for cell in getattr(handler, "__closure__", None) or ():
+        try:
+            content = cell.cell_contents
+        except ValueError:
+            continue
+        if scan(content):
+            return True
+    return False
+
+
+def _handler_contains(
+    service: SecretService, engine: OperationEngine, op_id: str, marker: str
+) -> bool:
+    handler = engine._ops[op_id].handler
+    return _closure_holds(handler, marker, skip=service)
+
+
 def _item(
     *,
     scope: str = "global",
@@ -255,6 +299,20 @@ async def test_secret_set_steps_value_only_in_memory(tmp_path: Path) -> None:
     assert MARKER not in done.model_dump_json()
     assert _files_with_marker(tmp_path, MARKER) == []
     assert engine.scrubber.contains_registered(MARKER) is False
+
+
+async def test_secret_set_value_is_released_from_handler(tmp_path: Path) -> None:
+    """После операции замыкание обработчика не держит введённое значение (NFR-SEC-07)."""
+    service, _client, engine = _setup(tmp_path)
+
+    op = service.submit_set(hosts=["api.example.com"], env="API_KEY", value=MARKER)
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert done.params is None
+    assert MARKER not in done.model_dump_json()
+    assert _handler_contains(service, engine, op.id, MARKER) is False
+    assert _files_with_marker(tmp_path, MARKER) == []
 
 
 async def test_secret_set_invalid_spec_fails_before_cli(tmp_path: Path) -> None:

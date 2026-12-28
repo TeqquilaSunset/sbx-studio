@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from pathlib import Path
 from typing import Any, cast
 
@@ -45,6 +46,7 @@ class _StubClient:
         read_error: SbxError | None = None,
         set_error: SbxError | None = None,
         verify_error: SbxError | None = None,
+        read_gate: threading.Event | None = None,
     ) -> None:
         self.running = running
         defaults = {GENERAL_CATEGORY: "info", PROXY_CATEGORY: "info"}
@@ -52,6 +54,7 @@ class _StubClient:
         self.read_error = read_error
         self.set_error = set_error
         self.verify_error = verify_error
+        self.read_gate = read_gate
         self.calls: list[list[str]] = []
 
     def version(self, *, on_output: Any = None) -> VersionInfo:
@@ -66,6 +69,8 @@ class _StubClient:
 
     def daemon_log_level(self, *, on_output: Any = None) -> dict[str, str]:
         self.calls.append(["daemon", "log-level"])
+        if self.read_gate is not None:
+            self.read_gate.wait(timeout=5)
         if self.read_error is not None:
             raise self.read_error
         if self.verify_error is not None:
@@ -259,6 +264,28 @@ async def test_cancel_interrupts_running_operation(tmp_path: Path) -> None:
     engine.cancel(operation.id)
     done = await _terminal(engine, operation)
     assert done.status.value in {"interrupted", "failed", "succeeded"}
+
+
+async def test_set_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После daemon log-level set отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(read_gate=gate)
+    service, engine, _health = _service(tmp_path, stub)
+
+    operation = service.submit("general", "debug")
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 5.0
+    while operation.cancellable and loop.time() < deadline:
+        await asyncio.sleep(0.01)
+    assert operation.cancellable is False
+    assert engine.cancel(operation.id) is None
+    gate.set()
+    done = await _terminal(engine, operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "daemon log-level set is done; the operation continues without cancellation" in logs
 
 
 # --- строка «Доктора» ---------------------------------------------------------

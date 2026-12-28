@@ -24,7 +24,26 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         r"\1=" + MASK,
     ),
+    (
+        re.compile(r"(?i)\b((?:proxy-)?authorization)(\s*[:=]\s*)(basic|bearer)(\s+)([^\s'\",;]+)"),
+        r"\1\2\3\4" + MASK,
+    ),
+    (
+        re.compile(r"(?i)\b(proxy-authorization)(\s*[:=]\s*)(?!basic\s|bearer\s)([^\s'\",;]+)"),
+        r"\1\2" + MASK,
+    ),
 )
+
+
+def _hide_header_value(value: str) -> str:
+    """Значение заголовка: часть после первого `:` или `=` заменяется маркером."""
+    for separator in (":", "="):
+        name, found, rest = value.partition(separator)
+        if found and name and rest.strip():
+            if separator == ":":
+                return f"{name}: {MASK}"
+            return f"{name}={MASK}"
+    return value
 
 
 def _variants(value: str) -> tuple[str, ...]:
@@ -91,11 +110,29 @@ class SecretScrubber:
         return text
 
     def hide_args(self, args: Iterable[str]) -> list[str]:
-        """Скрывает значения в аргументах команды: целый аргумент или часть после `=`."""
-        hidden = []
+        """Скрывает значения в аргументах команды: целый аргумент, часть после `=`, заголовки.
+
+        Значение после флага ``--header``/``--headers`` (и в форме ``--header=…``)
+        скрывается целиком после первого `:` или `=`: ключ заголовка остаётся.
+        """
+        hidden: list[str] = []
+        header_next = False
         for arg in args:
+            if header_next:
+                header_next = False
+                if ":" in arg or "=" in arg:
+                    hidden.append(_hide_header_value(arg))
+                else:
+                    hidden.append(self.hide(arg))
+                continue
+            if arg in ("--header", "--headers"):
+                header_next = True
+                hidden.append(arg)
+                continue
             name, sep, value = arg.partition("=")
-            if arg in self._values:
+            if name in ("--header", "--headers") and sep:
+                hidden.append(name + sep + _hide_header_value(value))
+            elif arg in self._values:
                 hidden.append(MASK)
             elif sep and value in self._values:
                 hidden.append(name + sep + MASK)
@@ -104,8 +141,27 @@ class SecretScrubber:
         return hidden
 
     def contains_registered(self, text: str) -> bool:
-        """Ищет зарегистрированное значение в тексте; так работает автотест с маркером."""
+        """Ищет зарегистрированное значение или строку, похожую на ключ.
+
+        Так работает автотест с маркером; архив включает сокрытие и для
+        незарегистрированных заголовков вроде ``Authorization: Basic …``.
+        """
         if any(value in text for value in self._values):
             return True
         folded = self._case_insensitive()
-        return folded is not None and folded.search(text) is not None
+        if folded is not None and folded.search(text) is not None:
+            return True
+        return any(pattern.search(text) for pattern, _ in _PATTERNS)
+
+
+#: Статический фильтр для аргументов в теле ошибки: зарегистрированные значения
+#: операции сюда не приходят, но заголовки и ключеподобные строки скрываются всегда.
+_STATIC_SCRUBBER = SecretScrubber()
+
+
+def hidden_args(args: Iterable[str]) -> list[str]:
+    """Аргументы для тела ошибки — без значений заголовков и ключей."""
+    return _STATIC_SCRUBBER.hide_args(args)
+
+
+__all__ = ["CASE_INSENSITIVE_MIN_LENGTH", "MASK", "MIN_LENGTH", "SecretScrubber", "hidden_args"]

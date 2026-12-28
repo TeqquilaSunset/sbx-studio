@@ -170,11 +170,12 @@ describe('ImageEditor — хранилища и публикации', () => {
     const title = await screen.findByLabelText(/^Название/)
     expect(title).toHaveValue('.NET 10 SDK + OpenCode')
 
+    // Публикации — на вкладке «Шаблон и тар»: форму над вкладками не отодвигают
+    expect(screen.queryByTestId('publications-block')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Шаблон и тар' }))
     const block = await screen.findByTestId('publications-block')
     expect(within(block).getByText('Публикации')).toBeInTheDocument()
-    expect(
-      within(block).getByText('Опубликованная версия устарела'),
-    ).toBeInTheDocument()
+    expect(within(block).getByText('Устарела')).toBeInTheDocument()
     expect(within(block).getByText('Корпоративный Nexus')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Ещё' }))

@@ -137,6 +137,7 @@ describe('ProviderEditor — создание', () => {
     expect(
       await screen.findByRole('heading', { name: 'Новый провайдер' }),
     ).toBeInTheDocument()
+    expect(screen.getByText('providers/<имя>.yaml')).toBeInTheDocument()
 
     const rule = screen.getByText(RULE)
     expect(screen.getAllByText(RULE)).toHaveLength(1)
@@ -176,10 +177,8 @@ describe('ProviderEditor — создание', () => {
     await screen.findByRole('heading', { name: 'Новый провайдер' })
 
     expect(
-      within(actionBar()).getByRole('button', {
-        name: 'Назад к провайдерам',
-      }),
-    ).toBeInTheDocument()
+      screen.getByRole('link', { name: 'К списку провайдеров' }),
+    ).toHaveAttribute('href', '/environment/providers')
     expect(saveButton()).toBeDisabled()
     expect(screen.queryByText('Укажите имя провайдера')).toBeNull()
     expect(screen.queryByText('Укажите название')).toBeNull()
@@ -525,6 +524,38 @@ describe('ProviderEditor — правка', () => {
     ).toBeInTheDocument()
   })
 
+  it('library.file_changed для провайдера советует перечитать провайдера', async () => {
+    const user = userEvent.setup()
+    mockLookups()
+    vi.spyOn(api, 'readProvider').mockResolvedValue({
+      document: providerDocument(),
+      hash: 'h1',
+      modifiedAt: '2026-12-16T10:00:00.000Z',
+    })
+    vi.spyOn(api, 'saveProvider').mockRejectedValue(
+      new ApiError(409, {
+        code: 'library.file_changed',
+        params: { file: 'providers/corp.yaml' },
+        technical: 'file changed outside the app',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderEditor('/environment/providers/corp')
+    await screen.findByRole('heading', { name: 'Провайдер: Corp Cloud' })
+
+    await user.clear(titleInput())
+    await user.type(titleInput(), 'Corp Cloud 2')
+    await user.click(saveButton())
+
+    expect(
+      await screen.findByText(
+        'Файл providers/corp.yaml изменён вне приложения — перечитайте провайдера и повторите',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('неизвестный провайдер — пустое состояние с возвратом к списку', async () => {
     mockLookups()
     vi.spyOn(api, 'readProvider').mockRejectedValue(
@@ -691,9 +722,7 @@ describe('ProviderEditor — правка', () => {
     await screen.findByRole('heading', { name: 'Новый провайдер' })
 
     await user.type(titleInput(), 'Черновик')
-    await user.click(
-      screen.getByRole('button', { name: 'Назад к провайдерам' }),
-    )
+    await user.click(screen.getByRole('link', { name: 'К списку провайдеров' }))
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/environment/providers'),
     )

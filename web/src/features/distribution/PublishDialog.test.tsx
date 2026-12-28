@@ -194,6 +194,7 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
     })
     expect(dotnet).toBeChecked()
     expect(opencode).not.toBeChecked()
+    expect(within(dialog).getByText('До лимита: 1 из 20')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('Тег')).toHaveValue('vdotnet10-1.0.0')
     const submit = within(dialog).getByRole('button', {
       name: 'Опубликовать',
@@ -202,6 +203,7 @@ describe('Публикация релиза на GitHub (T-3.5.2)', () => {
 
     await user.click(opencode)
     expect(opencode).toBeChecked()
+    expect(within(dialog).getByText('До лимита: 2 из 20')).toBeInTheDocument()
     await user.type(
       within(dialog).getByLabelText('Репозиторий'),
       'owner/sbx-images',

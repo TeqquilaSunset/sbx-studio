@@ -1,14 +1,16 @@
 // Действия образа (T-3.9.2…4, FR-IMG-16, FR-GEN-04, NFR-SEC-09):
 // «Дублировать» — новый идентификатор и заголовок; «Переименовать» — новый
 // идентификатор с пояснением о пересборке; «Удалить» — опасное действие с
-// вводом идентификатора, ссылки из состояния образа и карточка при отказе
-// image.in_use. После действия — инвалидация списка, состояний и профилей.
+// вводом идентификатора; при отказе image.in_use — подтверждение второго
+// класса с перечнем ссылок и повторением запроса с confirmReferences.
+// После действия — инвалидация списка, состояний и профилей.
 // Диалоги монтируются при открытии, поэтому состояние сбрасывается само.
 
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import { ApiError, api, queryKeys } from '@/shared/api'
 import type { ErrorBody, ImageState } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { Button } from '@/shared/ui/button'
@@ -87,6 +89,7 @@ export function DuplicateImageDialog({
       onClose={close}
       title={t('actions.duplicate.title', { id: imageId })}
       size="md"
+      onPrimary={() => void submit()}
       footer={
         <>
           <Button variant="secondary" onClick={close} disabled={saving}>
@@ -207,6 +210,7 @@ export function RenameImageDialog({
       onClose={close}
       title={t('actions.rename.title', { id: imageId })}
       size="md"
+      onPrimary={() => void submit()}
       footer={
         <>
           <Button variant="secondary" onClick={close} disabled={saving}>
@@ -267,6 +271,24 @@ export interface DeleteImageDialogProps {
   onDeleted?: (imageId: string) => void
 }
 
+interface InUseReferences {
+  profiles: string[]
+  sandboxes: string[]
+}
+
+/** Ссылки из подробностей отказа image.in_use: коды image.in_use.profile/sandbox */
+function inUseReferencesFrom(body: ErrorBody): InUseReferences {
+  const profiles = new Set<string>()
+  const sandboxes = new Set<string>()
+  for (const detail of body.details ?? []) {
+    const name = detail.params?.['name']
+    if (typeof name !== 'string' || name === '') continue
+    if (detail.code === 'image.in_use.profile') profiles.add(name)
+    if (detail.code === 'image.in_use.sandbox') sandboxes.add(name)
+  }
+  return { profiles: [...profiles], sandboxes: [...sandboxes] }
+}
+
 export function DeleteImageDialog({
   open,
   onClose,
@@ -274,10 +296,12 @@ export function DeleteImageDialog({
   state: knownState,
   onDeleted,
 }: DeleteImageDialogProps) {
-  const { t } = useTranslation(['images', 'common'])
+  const { t } = useTranslation(['images', 'common', 'sandboxes'])
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<ErrorBody | null>(null)
+  // Подтверждение второго класса: ядро перечислило ссылки и ждёт признак
+  const [inUse, setInUse] = useState<InUseReferences | null>(null)
 
   const stateQuery = useQuery({
     queryKey: ['library', 'images', 'states', imageId],
@@ -309,38 +333,91 @@ export function DeleteImageDialog({
     },
   ].filter((group) => group.items.length > 0)
 
+  const sandboxNames = inUse?.sandboxes ?? []
+  const sandboxesQuery = useQuery({
+    queryKey: queryKeys.sandboxes,
+    queryFn: () => api.listSandboxes(),
+    enabled: open && sandboxNames.length > 0,
+  })
+
+  const sandboxStatus = (name: string): string => {
+    const found = sandboxesQuery.data?.find((item) => item.name === name)
+    if (found === undefined) {
+      return t('actions.delete.sandboxStatusUnknown')
+    }
+    if (found.status === 'running') return t('sandboxes:list.statusRunning')
+    if (found.status === 'stopped') return t('sandboxes:list.statusStopped')
+    return found.status === ''
+      ? t('actions.delete.sandboxStatusUnknown')
+      : found.status
+  }
+
   const close = () => {
     if (deleting) return
     setError(null)
+    setInUse(null)
     onClose()
   }
 
-  const remove = async () => {
+  const remove = async (confirmReferences: boolean) => {
     if (deleting) return
     setDeleting(true)
     setError(null)
     try {
-      await deleteImage(imageId)
+      if (confirmReferences) {
+        await deleteImage(imageId, { confirmReferences: true })
+      } else {
+        await deleteImage(imageId)
+      }
       await invalidateImageActionQueries(queryClient, imageId)
       setDeleting(false)
       onClose()
       onDeleted?.(imageId)
     } catch (cause) {
-      setError(imageActionErrorBody(cause))
+      if (cause instanceof ApiError && cause.body.code === 'image.in_use') {
+        const parsed = inUseReferencesFrom(cause.body)
+        if (parsed.profiles.length > 0 || parsed.sandboxes.length > 0) {
+          setInUse(parsed)
+          setError(null)
+        } else if (
+          (references?.profiles.length ?? 0) > 0 ||
+          (references?.sandboxes.length ?? 0) > 0
+        ) {
+          setInUse({
+            profiles: references?.profiles ?? [],
+            sandboxes: references?.sandboxes ?? [],
+          })
+          setError(null)
+        } else {
+          setError(cause.body)
+        }
+      } else {
+        setError(imageActionErrorBody(cause))
+      }
       setDeleting(false)
     }
   }
+
+  const secondClass = inUse !== null
 
   return (
     <ConfirmDialog
       open={open}
       onClose={close}
-      onConfirm={() => void remove()}
+      onConfirm={() => void remove(secondClass)}
       destructive
       title={t('actions.delete.title', { id: imageId })}
-      description={t('actions.delete.description', { id: imageId })}
-      consequences={[t('actions.delete.consequence')]}
-      requireName={imageId}
+      description={
+        secondClass
+          ? t('actions.delete.inUseDescription', { id: imageId })
+          : t('actions.delete.description', { id: imageId })
+      }
+      consequences={[
+        secondClass
+          ? t('actions.delete.inUseConsequence')
+          : t('actions.delete.consequence'),
+      ]}
+      requireName={secondClass ? undefined : imageId}
       nameLabel={t('actions.delete.nameLabel', { id: imageId })}
       confirmLabel={t('actions.delete.confirm')}
     >
@@ -351,7 +428,40 @@ export function DeleteImageDialog({
           namespaces={['images', 'network']}
         />
       ) : null}
-      {referenceGroups.length > 0 ? (
+      {secondClass ? (
+        <section
+          aria-label={t('actions.delete.referencesTitle')}
+          className="flex flex-col gap-1"
+        >
+          <p className="m-0 text-sm font-medium">
+            {t('actions.delete.referencesTitle')}
+          </p>
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-md">
+            {inUse.profiles.length > 0 ? (
+              <li>
+                {t('actions.delete.referencesProfiles', {
+                  items: inUse.profiles.join(', '),
+                })}
+              </li>
+            ) : null}
+            {inUse.sandboxes.length > 0 ? (
+              <li>
+                {t('actions.delete.sandboxReferencesTitle')}
+                <ul className="mt-1 flex list-disc flex-col gap-1 pl-5">
+                  {inUse.sandboxes.map((name) => (
+                    <li key={name}>
+                      {t('actions.delete.sandboxReference', {
+                        name,
+                        status: sandboxStatus(name),
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      ) : referenceGroups.length > 0 ? (
         <section
           aria-label={t('actions.delete.referencesTitle')}
           className="flex flex-col gap-1"

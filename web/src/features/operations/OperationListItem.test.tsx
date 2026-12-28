@@ -1,13 +1,15 @@
 // Тесты пункта списка операций: у идущей операции кольцо прогресса,
 // у законченной — значок результата (12.8, T-3.12.13).
 
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
+import { api } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 
 import { OperationListItem } from './OperationListItem'
@@ -105,4 +107,148 @@ describe('OperationListItem — значок операции', () => {
       expect(mark).toHaveAttribute('data-tone', tone)
     },
   )
+})
+
+describe('OperationListItem — отмена операции (T-3.13.53)', () => {
+  it.each(['queued', 'running'] as const)(
+    'у очереди и идущей отменяемой операции — кнопка «Отменить»',
+    (status) => {
+      renderWithClient(
+        <OperationListItem
+          operation={operation({
+            status,
+            finishedAt: null,
+            cancellable: true,
+          })}
+        />,
+      )
+
+      expect(
+        screen.getByRole('button', {
+          name: 'Отменить операцию Предпросмотр рендера demo:1',
+        }),
+      ).toBeInTheDocument()
+    },
+  )
+
+  it('у прерывающейся операции кнопки отмены нет', () => {
+    renderWithClient(
+      <OperationListItem
+        operation={operation({
+          status: 'cancelling',
+          finishedAt: null,
+          cancellable: true,
+        })}
+      />,
+    )
+
+    expect(
+      screen.queryByRole('button', {
+        name: 'Отменить операцию Предпросмотр рендера demo:1',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('у неуменяемой операции кнопки отмены нет', () => {
+    renderWithClient(
+      <OperationListItem
+        operation={operation({
+          status: 'running',
+          finishedAt: null,
+          cancellable: false,
+        })}
+      />,
+    )
+
+    expect(
+      screen.queryByRole('button', {
+        name: 'Отменить операцию Предпросмотр рендера demo:1',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('отмена очереди подаёт существующий запрос отмены', async () => {
+    const user = userEvent.setup()
+    const cancel = vi
+      .spyOn(api, 'cancelOperation')
+      .mockResolvedValue(operation({ status: 'queued', cancellable: false }))
+    renderWithClient(
+      <OperationListItem
+        operation={operation({
+          status: 'queued',
+          finishedAt: null,
+          cancellable: true,
+        })}
+      />,
+    )
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Отменить операцию Предпросмотр рендера demo:1',
+      }),
+    )
+    expect(cancel).toHaveBeenCalledWith('op-test')
+    vi.restoreAllMocks()
+  })
+})
+
+describe('OperationListItem — причина провала (T-3.13.54)', () => {
+  const failure = {
+    code: 'render.kit_invalid',
+    params: { name: 'alpine-tools:0.3' },
+    technical: 'own kit check found 1 issue(s)',
+    details: [],
+    hints: [],
+    output: '',
+  }
+
+  it('переводит код ошибки, прячет техническую строку под раскрытием', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithClient(
+      <OperationListItem
+        operation={operation({
+          status: 'failed',
+          params: { name: 'demo:1' },
+          error: failure,
+        })}
+      />,
+    )
+
+    expect(
+      screen.getByText('Проверка кита alpine-tools:0.3 нашла проблемы'),
+    ).toBeInTheDocument()
+    const details = container.querySelector('details')
+    expect(details).not.toBeNull()
+    expect(details?.open).toBe(false)
+    await user.click(screen.getByText('Технические подробности'))
+    expect(details?.open).toBe(true)
+    expect(
+      screen.getByText('own kit check found 1 issue(s)'),
+    ).toBeInTheDocument()
+  })
+
+  it('предлагает действия «Открыть» и «Повторить»', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    const repeat = vi
+      .spyOn(api, 'repeatOperation')
+      .mockResolvedValue(operation({ id: 'op-repeat' }))
+    renderWithClient(
+      <OperationListItem
+        operation={operation({
+          id: 'op-fail',
+          status: 'failed',
+          params: { name: 'demo:1' },
+          error: failure,
+        })}
+        onOpen={onOpen}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Открыть' }))
+    expect(onOpen).toHaveBeenCalledWith('op-fail')
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(repeat).toHaveBeenCalledWith('op-fail', undefined)
+    vi.restoreAllMocks()
+  })
 })

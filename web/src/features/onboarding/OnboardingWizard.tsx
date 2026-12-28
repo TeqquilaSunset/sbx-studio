@@ -6,14 +6,17 @@
 // В упрощённом режиме интерфейса (FR-APP-08) шагов про образ, SSH и ключ нет.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
 import type { ErrorBody, OnboardingView } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { useSystemStatus } from '@/shared/api/queries'
-import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import {
+  imageListInfoKey,
+  loadImageListInfo,
+} from '@/features/images/image-list-info'
 import {
   SIMPLE_MODE_HIDDEN_STEPS,
   useSimpleInterface,
@@ -25,11 +28,15 @@ import {
   canAdvance,
   firstOpenStep,
   initialStepId,
+  isReadyImage,
+  readImageData,
   readSbxData,
   readVirtualizationData,
   stepOutcomeOf,
+  toErrorBody,
   type StepOutcome,
 } from './model'
+import { StepErrorCard } from './StepErrorCard'
 import {
   ImageStep,
   InstallStep,
@@ -49,10 +56,6 @@ export interface OnboardingWizardProps {
   view: OnboardingView
 }
 
-function errorBodyOf(error: unknown): ErrorBody | null {
-  return error instanceof ApiError ? error.body : null
-}
-
 export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const { t } = useTranslation('onboarding')
   const navigate = useNavigate()
@@ -64,11 +67,26 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const hidden = (stepId: string) =>
     simple && SIMPLE_MODE_HIDDEN_STEPS.has(stepId)
   const setStep = useSetOnboardingStep()
+  const { mutateAsync: setStepAsync } = setStep
   const finish = useFinishOnboarding()
   const [selectedId, setSelectedId] = useState<OnboardingStepId>(() =>
     initialStepId(view),
   )
+  const [selectedImageId, setSelectedImageId] = useState('')
   const [actionError, setActionError] = useState<ErrorBody | null>(null)
+  const [retryAction, setRetryAction] = useState<(() => Promise<void>) | null>(
+    null,
+  )
+  const runAction = useCallback(async (action: () => Promise<void>) => {
+    setActionError(null)
+    setRetryAction(null)
+    try {
+      await action()
+    } catch (error) {
+      setActionError(toErrorBody(error))
+      setRetryAction(() => action)
+    }
+  }, [])
   // Пользователь сам переключил шаг (перечень, «Далее», «Пропустить») —
   // автопереход по живым данным больше не выполняется (T-3.12.42)
   const userNavigated = useRef(false)
@@ -77,6 +95,26 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   const steps = simple
     ? view.steps.filter((step) => !hidden(step.id))
     : view.steps
+  const imageStep = steps.find((step) => step.id === 'image')
+  const imageCount = imageStep ? readImageData(imageStep.data).count : 0
+  // Готовность первого образа — по списку образов библиотеки: нужны и
+  // шаблон, и тар; без списка готовность неизвестна
+  const imageListQuery = useQuery({
+    queryKey: imageListInfoKey,
+    queryFn: loadImageListInfo,
+    enabled: imageStep !== undefined && imageCount > 0,
+  })
+  const readyImages = (imageListQuery.data ?? []).filter(isReadyImage)
+  const imageReady: boolean | null =
+    imageStep === undefined
+      ? null
+      : imageCount === 0
+        ? false
+        : imageListQuery.data !== undefined
+          ? readyImages.length > 0
+          : null
+  const imageListPending =
+    imageStep !== undefined && imageCount > 0 && imageListQuery.isPending
   // Открытый шаг скрыт режимом (мастер открылся на нём до чтения настроек) —
   // первый незавершённый из видимых
   const current =
@@ -92,7 +130,13 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   ).found
   const currentIndex = steps.findIndex((step) => step.id === currentId)
   const busy = setStep.isPending || finish.isPending
-  const advanceEnabled = canAdvance(current ?? undefined)
+  const selectedImageReady = readyImages.some(
+    (image) => image.id === selectedImageId,
+  )
+  const advanceEnabled =
+    current?.id === 'image'
+      ? selectedImageReady
+      : canAdvance(current ?? undefined)
 
   // Автопереход по живым данным: один раз за открытие мастера (после чтения
   // данных) открыть первый шаг, где условие ещё не выполнено или нарушено;
@@ -101,6 +145,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
   useEffect(() => {
     if (autoOpened.current) return
     if (!status.isSuccess) return
+    if (imageListPending) return
     autoOpened.current = true
     if (userNavigated.current) return
     const outcomes = steps.map((step, index) => ({
@@ -109,6 +154,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         current: false,
         passed: index < currentIndex || step.status !== 'pending',
         sbxFound,
+        imageReady,
       }),
     }))
     const openId = firstOpenStep(outcomes)
@@ -120,10 +166,26 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
       if (entry.id === openId) break
       const step = steps.find((item) => item.id === entry.id)
       if (step?.status === 'pending' && entry.outcome === 'done') {
-        setStep.mutate({ stepId: entry.id, status: 'done' })
+        const vars = { stepId: entry.id, status: 'done' as const }
+        setStep.mutate(vars, {
+          onError: (error) => {
+            setActionError(toErrorBody(error))
+            setRetryAction(() => () => setStepAsync(vars).then(() => undefined))
+          },
+        })
       }
     }
-  }, [status.isSuccess, steps, currentIndex, currentId, sbxFound, setStep])
+  }, [
+    status.isSuccess,
+    imageListPending,
+    imageReady,
+    steps,
+    currentIndex,
+    currentId,
+    sbxFound,
+    setStep,
+    setStepAsync,
+  ])
 
   // Следующий шаг после текущего — минуя скрытые режимом
   const followingStepId = (
@@ -136,63 +198,61 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
     return next ? (next.id as OnboardingStepId) : null
   }
 
-  const markStep = setStep.mutate
   const markDone = useCallback(
     (stepId: OnboardingStepId) => {
-      markStep({ stepId, status: 'done' })
+      void runAction(() =>
+        setStepAsync({ stepId, status: 'done' }).then(() => undefined),
+      )
     },
-    [markStep],
+    [runAction, setStepAsync],
   )
 
-  const skipCurrent = async (advance: boolean) => {
+  const runSkip = async (advance: boolean) => {
     userNavigated.current = true
-    setActionError(null)
-    try {
-      const updated = await setStep.mutateAsync({
-        stepId: currentId,
-        status: 'skipped',
-      })
-      if (advance) {
-        const next = followingStepId(updated, currentId)
-        if (next) setSelectedId(next)
-      }
-    } catch (error) {
-      setActionError(errorBodyOf(error))
+    const updated = await setStepAsync({
+      stepId: currentId,
+      status: 'skipped',
+    })
+    if (advance) {
+      const next = followingStepId(updated, currentId)
+      if (next) setSelectedId(next)
     }
   }
 
-  const finishNow = async (source: OnboardingView = view) => {
-    setActionError(null)
-    try {
-      const hasPending = source.steps.some((step) => step.status === 'pending')
-      await finish.mutateAsync(hasPending)
-      void navigate({ to: '/' })
-    } catch (error) {
-      setActionError(errorBodyOf(error))
-    }
+  const runFinish = async (source: OnboardingView = view) => {
+    const hasPending = source.steps.some((step) => step.status === 'pending')
+    await finish.mutateAsync(hasPending)
+    void navigate({ to: '/' })
   }
 
-  const goNext = async () => {
+  const runNext = async () => {
     if (!current) return
     userNavigated.current = true
-    setActionError(null)
-    try {
-      let updated = view
-      if (current.status === 'pending') {
-        updated = await setStep.mutateAsync({
-          stepId: currentId,
-          status: 'done',
-        })
-      }
-      const next = followingStepId(updated, currentId)
-      if (next) {
-        setSelectedId(next)
-      } else {
-        await finishNow(updated)
-      }
-    } catch (error) {
-      setActionError(errorBodyOf(error))
+    let updated = view
+    if (current.status === 'pending') {
+      updated = await setStepAsync({
+        stepId: currentId,
+        status: 'done',
+      })
     }
+    const next = followingStepId(updated, currentId)
+    if (next) {
+      setSelectedId(next)
+    } else {
+      await runFinish(updated)
+    }
+  }
+
+  const skipCurrent = (advance: boolean) => {
+    void runAction(() => runSkip(advance))
+  }
+
+  const finishNow = (source: OnboardingView = view) => {
+    void runAction(() => runFinish(source))
+  }
+
+  const goNext = () => {
+    void runAction(runNext)
   }
 
   const stepLabel = (stepId: string) =>
@@ -236,9 +296,8 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
         return (
           <ImageStep
             step={current}
-            onDefer={() => {
-              void skipCurrent(true)
-            }}
+            selectedImageId={selectedImageId}
+            onSelectImage={setSelectedImageId}
             onOpenBuild={(imageId) => {
               void navigate({
                 to: '/images/$imageId/build',
@@ -295,6 +354,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
               current: isCurrent,
               passed,
               sbxFound,
+              imageReady,
             })
             const done = outcome === 'done'
             const skipped = outcome === 'skipped'
@@ -319,7 +379,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                 >
                   <span
                     className={cn(
-                      'flex size-5 flex-none items-center justify-center rounded-full border text-xs',
+                      'flex size-5 flex-none items-center justify-center rounded-full border text-sm',
                       done && 'border-success bg-success text-surface',
                       skipped && 'border-border bg-surface-2 text-fg-muted',
                       failed && 'border-danger bg-danger-bg text-danger',
@@ -338,7 +398,7 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
                   </span>
                   <span
                     className={cn(
-                      'flex-none text-xs',
+                      'flex-none text-sm',
                       done && 'text-success',
                       failed && 'text-danger',
                       (skipped || numbered) && 'sbx-subtle',
@@ -360,11 +420,24 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
           {current ? stepLabel(current.id) : ''}
         </h2>
         {content}
-        {actionError ? (
-          <ApiErrorCard
+        {status.isError ? (
+          <StepErrorCard
             title={t('loadError')}
+            error={toErrorBody(status.error)}
+            onRetry={() => void status.refetch()}
+          />
+        ) : null}
+        {actionError ? (
+          <StepErrorCard
+            title={t('actionFailed')}
             error={actionError}
-            namespaces={['onboarding', 'operations', 'common']}
+            onRetry={
+              retryAction
+                ? () => {
+                    void runAction(retryAction)
+                  }
+                : undefined
+            }
           />
         ) : null}
         {/* Кнопки шага — слева, рядом с текстом шага: «Далее» первой (к ней
@@ -374,6 +447,11 @@ export function OnboardingWizard({ view }: OnboardingWizardProps) {
           <Button
             variant="primary"
             disabled={!advanceEnabled || busy}
+            title={
+              current?.id === 'image' && !advanceEnabled
+                ? t('image.selectRequired')
+                : undefined
+            }
             onClick={() => {
               void goNext()
             }}

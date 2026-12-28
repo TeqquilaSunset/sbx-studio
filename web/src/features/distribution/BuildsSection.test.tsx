@@ -230,6 +230,10 @@ describe('История сборок (SC-30, T-3.5.5)', () => {
     expect(
       screen.getByText(/Соберите образ — запись появится в истории сборок/),
     ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Собрать образ' })).toHaveAttribute(
+      'href',
+      '/images',
+    )
   })
 
   it('нет Docker (builder.*) — карточка с пояснением об инфраструктуре Docker', async () => {
@@ -312,9 +316,15 @@ describe('История сборок (SC-30, T-3.5.5)', () => {
       within(dialog).getByRole('button', { name: 'Скачать трассировку' }),
     ).toBeInTheDocument()
 
+    // Журнал свёрнут по умолчанию
+    expect(within(dialog).queryByTestId('build-log')).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Журнал' }))
     const log = await within(dialog).findByTestId('build-log')
     expect(log).toHaveTextContent('#1 RUN apt-get update')
     expect(log).toHaveTextContent('#2 RUN dotnet build')
+    expect(
+      within(dialog).getByRole('button', { name: 'Скачать журнал' }),
+    ).toBeEnabled()
     const filter = within(dialog).getByLabelText(
       'Фильтр строк журнала по тексту',
     )

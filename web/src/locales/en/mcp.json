@@ -87,7 +87,9 @@
     "urlHint": "An endpoint, registry reference, manifest or DHI image.",
     "local": "Run registry image locally",
     "sandboxIdentityHeaders": "Sandbox identity headers",
-    "skipSsrfCheck": "Skip SSRF check",
+    "skipSsrfCheck": "Skip server address check",
+    "skipSsrfCheckHint": "The app checks the server address so that it does not point to an internal network or the local machine. Skip the check only if the server really resides on an internal network.",
+    "skipSsrfCheckWarning": "The address check is off: the app will not verify that the server does not point to an internal network or the local machine.",
     "commandLabel": "Executable",
     "commandHint": "Command of a local stdio server on the host.",
     "argsLabel": "Arguments",
@@ -145,6 +147,13 @@
     "failed": "Could not start authorization",
     "remove": "Remove authorization",
     "demo": "Demo mode: authorization is unavailable without a real sbx."
+  },
+  "authAbort": {
+    "title": "Cancel authorization?",
+    "description": "Authorization is still in progress. You can keep waiting or cancel the operation and close the dialog.",
+    "cancel": "Keep waiting",
+    "confirm": "Cancel and close",
+    "notCancellable": "The operation can no longer be cancelled — wait for it to finish."
   },
   "removeDialog": {
     "title": "Remove MCP server “{{name}}”?",

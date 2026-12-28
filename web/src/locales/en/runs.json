@@ -34,7 +34,8 @@
     "stateNotCreated": "not created",
     "stateUnknown": "state: {{state}}",
     "demoActions": "Demo mode: launching and stopping sandboxes is unavailable — data comes from demo records.",
-    "openLog": "Open operation log"
+    "openLog": "Open operation log",
+    "unreadable": "Profile cannot be read: {{file}}"
   },
   "modes": {
     "server": "Server and client",
@@ -153,7 +154,11 @@
       "emptySimple": "The library has no images — importing a release from a store creates an image entry.",
       "createImage": "Create an image",
       "openStores": "Open stores",
-      "option": "{{title}} ({{id}})"
+      "option": "{{title}} ({{id}})",
+      "draftConflict": "The draft contains another image",
+      "draftConflictText": "The draft uses image {{draft}}, while the link points to {{url}}. Choose which one to use.",
+      "useFromLink": "Use the image from the link ({{image}})",
+      "keepDraft": "Keep the draft image ({{image}})"
     },
     "imageVersion": {
       "label": "Image version",
@@ -170,7 +175,13 @@
     "sandboxName": {
       "label": "Sandbox name",
       "hint": "Sandbox name in sbx, 2–63 characters; defaults to the image name.",
-      "taken": "Sandbox “{{name}}” already exists"
+      "taken": "Sandbox “{{name}}” already exists",
+      "reason": {
+        "length": "The name must be 2–63 characters long",
+        "characters": "The name may contain only ASCII letters, digits, hyphens and dots",
+        "part": "Each part between dots must start and end with a letter or digit",
+        "reserved": "The name is reserved (default or a Windows device name)"
+      }
     },
     "mode": {
       "label": "Mode",
@@ -226,7 +237,21 @@
       "keyRequired": "Enter the variable name",
       "duplicate": "Variable “{{key}}” is already set",
       "remove": "Remove variable {{number}}",
-      "add": "Add variable"
+      "add": "Add variable",
+      "applyHint": "Variables are applied when the sandbox is created; for an existing sandbox — after it is recreated.",
+      "import": "Import from file…",
+      "importTitle": "Import variables from file",
+      "importHint": "Choose a .env or text file with KEY=VALUE lines. Blank and comment lines are skipped.",
+      "importChoose": "Choose file…",
+      "importFileRead": "Selected file: {{name}}",
+      "importReadFailed": "Could not read the file",
+      "importEmpty": "The file has no KEY=VALUE lines",
+      "importPreview": "Lines to add: {{count}}",
+      "importOverwrite": "Keys already defined in the table will receive values from the file.",
+      "importColumnKey": "Key",
+      "importColumnValue": "Value",
+      "importSubmit": "Add to table",
+      "importCancel": "Cancel"
     },
     "ports": {
       "hint": "Port publication on 127.0.0.1. A different host port is needed when the image port is taken by a second sandbox.",
@@ -269,7 +294,13 @@
         "memory": "in app memory until it restarts",
         "file": "in the profile file"
       }
-    }
+    },
+    "existingSandbox": {
+      "title": "Sandbox “{{name}}” already exists",
+      "text": "Changes will take effect the next time the sandbox is created. To apply them now, delete sandbox {{name}} and launch the profile again.",
+      "onRestart": "The provider, mode, client and workspace link are applied on the next profile launch; the password and server port — after the sandbox is restarted."
+    },
+    "saveAndLaunch": "Save and launch"
   },
   "password": {
     "title": "Server password",
@@ -298,7 +329,9 @@
     "showFailed": "Could not show the password",
     "copyFailed": "Could not copy the password to clipboard",
     "actionFailed": "Password action failed",
-    "missing": "The password is not set yet — generate it"
+    "missing": "The password is not set yet — generate it",
+    "restartRequired": "The new password will take effect after the sandbox agent server restarts",
+    "openSandbox": "Open sandbox"
   },
   "launch": {
     "title": "Launch: {{title}}",
@@ -382,6 +415,19 @@
     "sessionShell": "shell",
     "sessionOpencode": "OpenCode",
     "kindWindowsTerminal": "Windows Terminal",
-    "kindConsole": "classic console"
+    "kindConsole": "classic console",
+    "launched": "Launched",
+    "cancelFailed": "Could not cancel the launch",
+    "sandboxLaunchedContinuing": "The sandbox is launched — the launch continues"
+  },
+  "launchStatus": {
+    "windowTitle": "Launching sbx-studio",
+    "title": "Launch status",
+    "loading": "Reading the launch operation…",
+    "missingParams": "The address has no launch profile or operation",
+    "openApp": "Open sbx-studio",
+    "close": "Close",
+    "openLog": "Open operation log",
+    "cancelFailed": "Could not cancel the launch"
   }
 }

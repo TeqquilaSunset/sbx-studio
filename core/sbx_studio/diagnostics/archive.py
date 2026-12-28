@@ -27,6 +27,7 @@ from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from pydantic import Field
 
@@ -298,7 +299,7 @@ async def _run_export(
     """Сбор → сокрытие → запись zip (10.50); недописанный файл удаляется."""
     collected: dict[str, str] = {}
     archive_path: Path | None = None
-    written = False
+    temp_path: Path | None = None
     try:
         await checkpoint(ctx)
         ctx.step("collect", _step("step.archive.collect"), OpStepStatus.RUNNING)
@@ -347,9 +348,11 @@ async def _run_export(
         await checkpoint(ctx)
         ctx.step("write", _step("step.archive.write"), OpStepStatus.RUNNING)
         archive_path = _unique_path(Path(destination), _archive_name(service._clock))
-        await asyncio.to_thread(service._zip_writer, archive_path, redacted)
+        temp_path = _temporary_path(archive_path)
+        await asyncio.to_thread(service._zip_writer, temp_path, redacted)
+        os.replace(temp_path, archive_path)
+        temp_path = None
         size = archive_path.stat().st_size
-        written = True
         ctx.step(
             "write",
             _step("step.archive.write"),
@@ -358,10 +361,8 @@ async def _run_export(
         )
         await ctx.log(f"archive written: {archive_path}")
     except CodeError:
-        _cleanup_partial(archive_path, written)
         raise
     except OSError as error:
-        _cleanup_partial(archive_path, written)
         raise CodeError(
             ErrorBody(
                 code=FAILED_CODE,
@@ -369,6 +370,8 @@ async def _run_export(
                 technical=f"archive build failed: {type(error).__name__}",
             )
         ) from error
+    finally:
+        _cleanup_partial(temp_path)
 
 
 def _require_destination(destination: str, writable: Callable[[Path], bool]) -> None:
@@ -423,6 +426,11 @@ def _manifest(
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
+def _temporary_path(target: Path) -> Path:
+    """Временный файл в той же папке: замена на целевое имя атомарна."""
+    return target.with_name(f".{target.name}.{uuid4().hex}.tmp")
+
+
 def _write_zip(path: Path, files: dict[str, str]) -> None:
     """Запись zip: файлы текстом в UTF-8; сбой оставляет сборщику недописанный файл."""
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -430,11 +438,11 @@ def _write_zip(path: Path, files: dict[str, str]) -> None:
             archive.writestr(name, text)
 
 
-def _cleanup_partial(path: Path | None, written: bool) -> None:
-    """Недописанный файл удаляется; записанный архив остаётся."""
-    if path is not None and not written:
+def _cleanup_partial(path: Path | None) -> None:
+    """Недописанный временный файл удаляется; записанный архив остаётся."""
+    if path is not None:
         with contextlib.suppress(OSError):
-            path.unlink()
+            path.unlink(missing_ok=True)
 
 
 def _read_text(path: Path, name: str) -> dict[str, str] | None:

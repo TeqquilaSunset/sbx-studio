@@ -151,6 +151,19 @@ export function isProcessAlive(pid: number): Promise<boolean> {
   });
 }
 
+/** Жива ли группа процессов на POSIX: сигнал 0 отрицательному pid лидера группы. */
+export function isProcessGroupAlive(pid: number): boolean {
+  if (process.platform === 'win32') {
+    return false;
+  }
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Аргументы запуска ядра, переданные приложению: демо-режим и каталог данных. */
 export interface CoreLaunchOptions {
   demo: boolean;
@@ -290,6 +303,9 @@ export function startCore(options: CoreStartOptions): CoreHandle {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
+    // POSIX: отдельная группа процессов, чтобы при остановке завершить всё
+    // дерево ядра (не только прямой процесс); на Windows — прежнее поведение.
+    detached: process.platform !== 'win32',
   });
 
   let ready: CoreReady | null = null;
@@ -417,15 +433,27 @@ export function startCore(options: CoreStartOptions): CoreHandle {
           );
         });
       } else {
+        // Группа процессов ядра: лидер группы — сам процесс ядра.
         try {
-          child.kill('SIGKILL');
+          process.kill(-pid, 'SIGKILL');
         } catch {
-          // уже завершён
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // уже завершён
+          }
         }
       }
       await waitExit(3000);
       if (exited || taskkillNotFound) {
-        return true;
+        if (process.platform === 'win32') {
+          return true;
+        }
+        // Дереву нужно мгновение, чтобы завершиться после SIGKILL группы.
+        for (let attempt = 0; attempt < 10 && isProcessGroupAlive(pid); attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        return !isProcessGroupAlive(pid);
       }
       return !(await isProcessAlive(pid));
     },

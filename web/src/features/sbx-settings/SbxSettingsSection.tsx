@@ -8,7 +8,7 @@ import { useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, toErrorBody } from '@/shared/api'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import type { SbxSetting } from '@/shared/api/domains/sbx-settings'
 import { useSbxSettingsTable, useSystemStatus } from '@/shared/api/queries'
@@ -21,7 +21,12 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { EditSettingDialog } from './EditSettingDialog'
 import { RestartBanner } from './RestartBanner'
 import { SbxSettingsTableView } from './SbxSettingsTableView'
-import { PLAINTEXT_CARDS } from './setting-view'
+import {
+  containsCredentials,
+  openStorageRisk,
+  PLAINTEXT_CARDS,
+  serializeValue,
+} from './setting-view'
 import { SettingCards } from './SettingCards'
 import {
   operationRequiresRestart,
@@ -30,18 +35,6 @@ import {
   useSettingOperation,
   useUnsetSetting,
 } from './use-sbx-settings'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 /** Заголовок и описание карточки по идентификатору; неизвестный — запасные */
 function cardTexts(
@@ -111,10 +104,11 @@ export function SbxSettingsSection() {
   const [editTarget, setEditTarget] = useState<SbxSetting | null>(null)
   const [editError, setEditError] = useState<ErrorBody | null>(null)
   const [resetTarget, setResetTarget] = useState<SbxSetting | null>(null)
-  /** Карточка прокси: подтверждение с предупреждением об открытом виде */
+  /** Карточка с открытым хранением: подтверждение с предупреждением */
   const [plaintextConfirm, setPlaintextConfirm] = useState<{
     setting: SbxSetting
     value: unknown
+    cardId: string
   } | null>(null)
   const [pending, setPending] = useState<PendingOperation | null>(null)
   /** Баннер перезапуска скрыт по кнопке «Скрыть» до следующей операции */
@@ -157,20 +151,22 @@ export function SbxSettingsSection() {
 
   const submitUnset = (setting: SbxSetting) => {
     setResetTarget(null)
+    setEditError(null)
     unset.mutate(setting.key, {
       onSuccess: (started) =>
         setPending({ kind: 'unset', key: setting.key, id: started.id }),
+      onError: (error) => setEditError(toErrorBody(error)),
     })
   }
 
-  /** Из карточки: прокси — сначала предупреждение об открытом виде */
+  /** Из карточки: прокси и секретоподобные значения — сначала предупреждение */
   const applyFromCard = (
     cardId: string,
     setting: SbxSetting,
     value: unknown,
   ) => {
-    if (PLAINTEXT_CARDS.has(cardId)) {
-      setPlaintextConfirm({ setting, value })
+    if (openStorageRisk([cardId], value)) {
+      setPlaintextConfirm({ setting, value, cardId })
       return
     }
     submitApply(setting, value)
@@ -220,7 +216,10 @@ export function SbxSettingsSection() {
               setEditError(null)
               setEditTarget(setting)
             }}
-            onReset={(setting) => setResetTarget(setting)}
+            onReset={(setting) => {
+              setEditError(null)
+              setResetTarget(setting)
+            }}
           />
         ) : null}
         <SbxSettingsTableView
@@ -230,7 +229,10 @@ export function SbxSettingsSection() {
             setEditError(null)
             setEditTarget(setting)
           }}
-          onReset={(setting) => setResetTarget(setting)}
+          onReset={(setting) => {
+            setEditError(null)
+            setResetTarget(setting)
+          }}
         />
       </div>
     )
@@ -238,14 +240,19 @@ export function SbxSettingsSection() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="sbx-settings-section">
-      {demo ? (
-        <p role="note" className="m-0 max-w-[70ch] text-md text-fg-muted">
-          {t('sbxSettings.demoReadonly')}
-        </p>
-      ) : null}
-
       {pending ? (
         <SettingOperationView pending={pending} operation={operation.data} />
+      ) : null}
+
+      {/* Ошибка сброса приходит без диалога: карточка на месте операции */}
+      {editError !== null && editTarget === null ? (
+        <div data-testid="sbx-unset-error">
+          <ApiErrorCard
+            title={t('sbxSettings.operation.unsetFailed')}
+            error={editError}
+            namespaces={['settings', 'common']}
+          />
+        </div>
       ) : null}
 
       {content()}
@@ -287,8 +294,19 @@ export function SbxSettingsSection() {
           setPlaintextConfirm(null)
           if (confirmed) submitApply(confirmed.setting, confirmed.value)
         }}
-        title={t('sbxSettings.cardPlaintextWarning')}
-        description={t('sbxSettings.editDialog.credentialsWarning')}
+        title={
+          plaintextConfirm
+            ? PLAINTEXT_CARDS.has(plaintextConfirm.cardId)
+              ? t('sbxSettings.cardPlaintextWarning')
+              : t('sbxSettings.editDialog.plaintextWarning')
+            : ''
+        }
+        description={
+          plaintextConfirm !== null &&
+          containsCredentials(serializeValue(plaintextConfirm.value))
+            ? t('sbxSettings.editDialog.credentialsWarning')
+            : undefined
+        }
         confirmLabel={t('sbxSettings.editDialog.save')}
       />
     </div>

@@ -6,6 +6,9 @@ import { useSearch } from '@tanstack/react-router'
 import { ProfileForm } from '@/features/runs/ProfileForm'
 
 export function RunNewPage() {
-  const { image } = useSearch({ strict: false }) as { image?: string }
-  return <ProfileForm initialImage={image} />
+  const { image, launch } = useSearch({ strict: false }) as {
+    image?: string
+    launch?: 1
+  }
+  return <ProfileForm initialImage={image} launchAfterSave={launch === 1} />
 }

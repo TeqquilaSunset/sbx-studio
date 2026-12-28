@@ -1,24 +1,19 @@
-// Тесты панели исходника (T-3.9.1, FR-LIB-07): правка текста с номерами
-// строк, сохранение с baseHash, отмена, read-only для прочих файлов,
-// library.file_changed с перечитыванием и ошибки с переходом к строке.
+// Тесты панели исходника (T-3.9.1, T-3.13.65, FR-LIB-07): просмотр, начало
+// правки по «Изменить», текст и номера строк из черновика, действий панели,
+// read-only для прочих файлов, library.file_changed с перечитыванием и ошибки
+// с переходом к строке.
 
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
-import { ApiError, api } from '@/shared/api'
-import type { SourceFile } from '@/shared/api/contracts'
+import { api } from '@/shared/api'
+import type { ErrorBody, SourceFile } from '@/shared/api/contracts'
 
-import { SourcePanel } from './SourcePanel'
+import { SourcePanel, type SourcePanelProps } from './SourcePanel'
 
 function sourceFile(
   content = 'schema: 1\ntitle: Old\n',
@@ -33,23 +28,27 @@ function sourceFile(
   }
 }
 
-function renderPanel(props: {
-  editable?: boolean
-  onSaved?: (source: SourceFile) => void
-  path?: string
-}) {
+function renderPanel(props: Partial<SourcePanelProps> = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  const defaults: SourcePanelProps = {
+    path: 'images/demo.yaml',
+    highlightLine: null,
+    title: 'Исходник',
+    editable: true,
+    value: '',
+    editing: false,
+    onStartEdit: vi.fn(),
+    onChangeText: vi.fn(),
+    onCancelEdit: vi.fn(),
+    onSave: vi.fn(),
+    saving: false,
+    saveError: null,
+  }
   render(
     <QueryClientProvider client={client}>
-      <SourcePanel
-        path={props.path ?? 'images/demo.yaml'}
-        highlightLine={null}
-        title="Исходник"
-        editable={props.editable}
-        onSaved={props.onSaved}
-      />
+      <SourcePanel {...defaults} {...props} />
     </QueryClientProvider>,
   )
   return client
@@ -59,77 +58,54 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('SourcePanel — правка исходника (T-3.9.1)', () => {
-  it('«Изменить» открывает поле с номерами строк, «Сохранить» пишет с baseHash', async () => {
+describe('SourcePanel — исходник и правка (T-3.9.1, T-3.13.65)', () => {
+  it('показывает исходник, «Изменить» передаёт содержимое файла родителю', async () => {
     const user = userEvent.setup()
-    const read = vi
-      .spyOn(api, 'libraryFileSource')
-      .mockResolvedValueOnce(sourceFile())
-      .mockResolvedValue(sourceFile('schema: 1\ntitle: New\n', 'hash-2'))
-    const save = vi
-      .spyOn(api, 'saveFileSource')
-      .mockResolvedValue(sourceFile('schema: 1\ntitle: New\n', 'hash-2'))
-    const onSaved = vi.fn()
-    renderPanel({ editable: true, onSaved })
+    vi.spyOn(api, 'libraryFileSource').mockResolvedValue(sourceFile())
+    const onStartEdit = vi.fn()
+    renderPanel({ onStartEdit })
 
     expect(await screen.findByText(/title: Old/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Изменить' }))
 
-    const textarea = screen.getByLabelText('Текст исходника')
-    expect(textarea).toHaveValue('schema: 1\ntitle: Old\n')
-    expect(document.getElementById('src-edit-line-1')).toHaveTextContent('1')
-    expect(document.getElementById('src-edit-line-2')).toHaveTextContent('2')
-
-    fireEvent.change(textarea, {
-      target: { value: 'schema: 1\ntitle: New\n' },
-    })
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
-
-    await waitFor(() =>
-      expect(save).toHaveBeenCalledWith({
-        path: 'images/demo.yaml',
-        content: 'schema: 1\ntitle: New\n',
-        baseHash: 'hash-1',
-      }),
-    )
-    expect(onSaved).toHaveBeenCalledWith(
-      sourceFile('schema: 1\ntitle: New\n', 'hash-2'),
-    )
-    // После сохранения форма возвращается к просмотру, исходник перечитан
-    await waitFor(() =>
-      expect(
-        screen.queryByLabelText('Текст исходника'),
-      ).not.toBeInTheDocument(),
-    )
-    expect(await screen.findByText(/title: New/)).toBeInTheDocument()
-    await waitFor(() =>
-      expect(read.mock.calls.length).toBeGreaterThanOrEqual(2),
-    )
+    expect(onStartEdit).toHaveBeenCalledWith('schema: 1\ntitle: Old\n')
   })
 
-  it('«Отмена» закрывает правку без сохранения', async () => {
+  it('в правке показывает текст черновика и номера строк, отдаёт изменения и действия', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'libraryFileSource').mockResolvedValue(sourceFile())
-    const save = vi.spyOn(api, 'saveFileSource')
-    renderPanel({ editable: true })
-
-    await screen.findByText(/title: Old/)
-    await user.click(screen.getByRole('button', { name: 'Изменить' }))
-    fireEvent.change(screen.getByLabelText('Текст исходника'), {
-      target: { value: 'title: Changed' },
+    const onChangeText = vi.fn()
+    const onCancelEdit = vi.fn()
+    const onSave = vi.fn()
+    renderPanel({
+      editing: true,
+      value: 'schema: 1\ntitle: New\n',
+      onChangeText,
+      onCancelEdit,
+      onSave,
     })
-    await user.click(screen.getByRole('button', { name: 'Отмена' }))
 
-    expect(screen.queryByLabelText('Текст исходника')).not.toBeInTheDocument()
-    expect(screen.getByText(/title: Old/)).toBeInTheDocument()
-    expect(save).not.toHaveBeenCalled()
+    const textarea = await screen.findByLabelText('Текст исходника')
+    expect(textarea).toHaveValue('schema: 1\ntitle: New\n')
+    expect(document.getElementById('src-edit-line-1')).toHaveTextContent('1')
+    expect(document.getElementById('src-edit-line-2')).toHaveTextContent('2')
+    expect(document.getElementById('src-edit-line-3')).toHaveTextContent('3')
+
+    await user.type(textarea, 'x')
+    expect(onChangeText).toHaveBeenCalled()
+    expect(onChangeText).toHaveBeenLastCalledWith('schema: 1\ntitle: New\nx')
+
+    await user.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(onCancelEdit).toHaveBeenCalledOnce()
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(onSave).toHaveBeenCalledOnce()
   })
 
   it('панель файла группы только для чтения — кнопки «Изменить» нет', async () => {
     vi.spyOn(api, 'libraryFileSource').mockResolvedValue(
       sourceFile('schema: 1\ntitle: Old\n', 'hash-1', 'groups/demo.yaml'),
     )
-    renderPanel({ path: 'groups/demo.yaml' })
+    renderPanel({ path: 'groups/demo.yaml', editable: undefined })
 
     expect(await screen.findByText(/title: Old/)).toBeInTheDocument()
     expect(
@@ -140,45 +116,42 @@ describe('SourcePanel — правка исходника (T-3.9.1)', () => {
 
   it('файл образа редактируем и без явного признака editable', async () => {
     vi.spyOn(api, 'libraryFileSource').mockResolvedValue(sourceFile())
-    renderPanel({})
+    renderPanel({ editable: undefined })
 
     expect(await screen.findByText(/title: Old/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Изменить' })).toBeInTheDocument()
   })
 
-  it('library.file_changed предлагает перечитать файл', async () => {
+  it('library.file_changed предлагает перечитать файл и передаёт новый исходник', async () => {
     const user = userEvent.setup()
     const read = vi
       .spyOn(api, 'libraryFileSource')
       .mockResolvedValueOnce(sourceFile())
       .mockResolvedValue(sourceFile('schema: 1\ntitle: External\n', 'hash-ext'))
-    vi.spyOn(api, 'saveFileSource').mockRejectedValue(
-      new ApiError(409, {
-        code: 'library.file_changed',
-        params: { file: 'images/demo.yaml' },
-        technical: 'changed',
-        details: [],
-        hints: [],
-        output: '',
-      }),
-    )
-    renderPanel({ editable: true })
-
-    await screen.findByText(/title: Old/)
-    await user.click(screen.getByRole('button', { name: 'Изменить' }))
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    const onReload = vi.fn()
+    const saveError: ErrorBody = {
+      code: 'library.file_changed',
+      params: { file: 'images/demo.yaml' },
+      technical: 'changed',
+      details: [],
+      hints: [],
+      output: '',
+    }
+    renderPanel({
+      editing: true,
+      value: 'schema: 1\ntitle: Old\n',
+      saveError,
+      onReload,
+    })
 
     expect(
       await screen.findByText(/Файл images\/demo\.yaml изменён вне приложения/),
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Перечитать' }))
 
-    await waitFor(() =>
-      expect(screen.getByLabelText('Текст исходника')).toHaveValue(
-        'schema: 1\ntitle: External\n',
-      ),
+    expect(onReload).toHaveBeenCalledWith(
+      sourceFile('schema: 1\ntitle: External\n', 'hash-ext'),
     )
-    expect(screen.queryByText(/изменён вне приложения/)).not.toBeInTheDocument()
     expect(read.mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 
@@ -187,44 +160,43 @@ describe('SourcePanel — правка исходника (T-3.9.1)', () => {
     vi.spyOn(api, 'libraryFileSource').mockResolvedValue(
       sourceFile('schema: 1\nversion: bad\ntitle: x\nmode: bad\n'),
     )
-    vi.spyOn(api, 'saveFileSource').mockRejectedValue(
-      new ApiError(400, {
-        code: 'library.validation_failed',
-        params: { file: 'images/demo.yaml' },
-        technical: 'validation failed',
-        details: [
-          {
-            file: 'images/demo.yaml',
+    const saveError: ErrorBody = {
+      code: 'library.validation_failed',
+      params: { file: 'images/demo.yaml' },
+      technical: 'validation failed',
+      details: [
+        {
+          file: 'images/demo.yaml',
+          key: 'version',
+          line: 2,
+          code: 'schema.field_invalid',
+          params: {
             key: 'version',
-            line: 2,
-            code: 'schema.field_invalid',
-            params: {
-              key: 'version',
-              reason: 'string_pattern',
-              message: 'bad',
-            },
+            reason: 'string_pattern',
+            message: 'bad',
           },
-          {
-            file: 'images/demo.yaml',
-            key: 'mode',
-            line: 4,
-            code: 'schema.field_invalid',
-            params: { key: 'mode', reason: 'string_pattern', message: 'bad' },
-          },
-        ],
-        hints: [],
-        output: '',
-      }),
-    )
-    renderPanel({ editable: true })
-
-    await screen.findByText(/version: bad/)
-    await user.click(screen.getByRole('button', { name: 'Изменить' }))
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+        },
+        {
+          file: 'images/demo.yaml',
+          key: 'mode',
+          line: 4,
+          code: 'schema.field_invalid',
+          params: { key: 'mode', reason: 'string_pattern', message: 'bad' },
+        },
+      ],
+      hints: [],
+      output: '',
+    }
+    renderPanel({
+      editing: true,
+      value: 'schema: 1\nversion: bad\ntitle: x\nmode: bad\n',
+      saveError,
+    })
 
     expect(
       await screen.findByText('Сохранить исходник не удалось'),
     ).toBeInTheDocument()
+    expect(await screen.findByLabelText('Текст исходника')).toBeInTheDocument()
     expect(screen.getAllByText(/Значение поля .* не подходит/)).toHaveLength(2)
     expect(document.getElementById('src-edit-line-2')).toHaveClass(
       'bg-accent-bg',
@@ -238,6 +210,32 @@ describe('SourcePanel — правка исходника (T-3.9.1)', () => {
       within(
         document.getElementById('src-edit-line-2') as HTMLElement,
       ).getByText('2'),
+    ).toBeInTheDocument()
+  })
+
+  it('подсказка yaml.source_roundtrip показывается в карточке ошибки исходника', async () => {
+    vi.spyOn(api, 'libraryFileSource').mockResolvedValue(sourceFile())
+    const saveError: ErrorBody = {
+      code: 'yaml.unsupported',
+      params: { file: 'images/demo.yaml', reason: 'multi_document' },
+      technical: 'source has more than one YAML document',
+      details: [],
+      hints: ['yaml.source_roundtrip'],
+      output: '',
+    }
+    renderPanel({
+      editing: true,
+      value: 'schema: 1\ntitle: Old\n---\nschema: 1\n',
+      saveError,
+    })
+
+    expect(
+      await screen.findByText('Сохранить исходник не удалось'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Исходник содержит то, что приложение не сохранит без потерь/,
+      ),
     ).toBeInTheDocument()
   })
 })

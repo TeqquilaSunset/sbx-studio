@@ -1,16 +1,22 @@
 """Служба фактических переменных песочницы (FR-ENV-05).
 
-Перед чтением ``printenv`` проверяется состояние песочницы по списку ``sbx ls``:
-остановленная песочница не будится (``sbx exec`` над остановленной запускает её,
-M-3) — вместо этого ответ ``env.sandbox_stopped``. Значения переменных никуда
-не логируются и в параметры ошибок CLI не попадают.
+Перед чтением ``printenv`` проверяется состояние песочницы: остановленная
+песочница не будится (``sbx exec`` над остановленной запускает её, M-3) —
+вместо этого ответ ``env.sandbox_stopped``. Значения переменных никуда не
+логируются и в параметры ошибок CLI не попадают. Список отдаёт секретоподобные
+значения под маской; настоящее значение одной переменной читает только явный
+показ (``reveal_env``).
 """
 
 from __future__ import annotations
 
-from sbx_studio.environment.env import SandboxEnv, sandbox_env_entry
+from sbx_studio.environment.env import SandboxEnv, SandboxEnvValue, sandbox_env_entry
 from sbx_studio.sbx.client import SbxApi
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.sbx.parsers import SbxError
+from sbx_studio.shared.problems import CodeError, ErrorBody, is_sandbox_not_found
+
+#: Код ответа: переменной нет среди фактических переменных песочницы.
+VAR_NOT_FOUND_CODE = "env.var_not_found"
 
 
 class EnvironmentService:
@@ -51,5 +57,51 @@ class EnvironmentService:
             entries=[sandbox_env_entry(key, value) for key, value in pairs],
         )
 
+    def reveal_env(self, name: str, variable: str) -> SandboxEnvValue:
+        """Настоящее значение одной переменной работающей песочницы (FR-ENV-05).
 
-__all__ = ["EnvironmentService"]
+        Состояние проверяется ``sbx inspect``: остановленную песочницу чтение не
+        будит. Значение читается ``printenv ИМЯ`` в песочнице; переменной нет —
+        ``env.var_not_found``.
+        """
+        client = self.require_client()
+        self._require_running(client, name)
+        value = client.sandbox_env_value(name, variable)
+        if value is None:
+            raise CodeError(
+                ErrorBody(
+                    code=VAR_NOT_FOUND_CODE,
+                    params={"name": variable},
+                    technical=f"variable {variable} is not set in sandbox {name}",
+                )
+            )
+        return SandboxEnvValue(name=variable, value=value)
+
+    def _require_running(self, client: SbxApi, name: str) -> None:
+        """Работающая песочница; отсутствующая — ``sandbox.not_found``, остановленная — 409."""
+        try:
+            info = client.inspect(name)
+        except SbxError as error:
+            if is_sandbox_not_found(error.body, error.raw):
+                raise CodeError(
+                    ErrorBody(
+                        code="sandbox.not_found",
+                        params={"name": name},
+                        technical=error.body.technical or f"sandbox {name} not found",
+                        details=list(error.body.details),
+                        hints=list(error.body.hints),
+                        output=error.body.output,
+                    )
+                ) from error
+            raise
+        if info.state != "running":
+            raise CodeError(
+                ErrorBody(
+                    code="env.sandbox_stopped",
+                    params={"name": name},
+                    technical=f"sandbox {name} is {info.state or 'not running'}",
+                )
+            )
+
+
+__all__ = ["VAR_NOT_FOUND_CODE", "EnvironmentService"]

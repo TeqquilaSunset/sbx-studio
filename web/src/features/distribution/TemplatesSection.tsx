@@ -9,6 +9,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import { waitForOperation } from '@/shared/api'
 import type { ErrorBody, Operation, TemplateView } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -41,7 +42,6 @@ import {
   useDistributionOperation,
   useRemoveTemplate,
   useTemplates,
-  waitForOperation,
 } from './use-distribution'
 
 interface ActiveRemove {
@@ -94,6 +94,7 @@ export function TemplatesSection() {
     isDisabled: (reference) =>
       (byReference.get(reference)?.sandboxes.length ?? 0) > 0,
   })
+  const selecting = selection.selected.length > 0
 
   useEffect(() => {
     if (selectAllRef.current) {
@@ -461,6 +462,7 @@ export function TemplatesSection() {
                         <Button
                           variant="destructive"
                           size="sm"
+                          disabled={selecting}
                           onClick={() => {
                             setActionError(null)
                             setDeleteTarget(item)
@@ -501,7 +503,8 @@ export function TemplatesSection() {
         description={t('templates.cleanup.confirmDescription', {
           count: formatNumber(selection.selected.length, { lang: locale }),
         })}
-        consequences={[t('templates.cleanup.confirmConsequence')]}
+        consequences={selection.selected}
+        keeps={[t('templates.cleanup.confirmKeeps')]}
         confirmLabel={t('templates.cleanup.confirmAction')}
       />
     </section>

@@ -64,9 +64,7 @@ describe('PublicationsBlock', () => {
     expect(within(block).getByText('Корпоративный Nexus')).toBeInTheDocument()
     expect(within(block).getByText('Резервные тары')).toBeInTheDocument()
     expect(within(block).getByText('Опубликован')).toBeInTheDocument()
-    expect(
-      within(block).getByText('Опубликованная версия устарела'),
-    ).toBeInTheDocument()
+    expect(within(block).getByText('Устарела')).toBeInTheDocument()
     expect(
       within(block).getByText('nexus.corp.local:8443/sbx/dotnet10:1.0.0'),
     ).toBeInTheDocument()

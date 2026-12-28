@@ -15,7 +15,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, Query
 
 from sbx_studio.api.errors import ApiError
-from sbx_studio.api.sandboxes import _is_sandbox_not_found, _raise_not_found
+from sbx_studio.api.sandboxes import _raise_not_found
 from sbx_studio.sandboxes.files import (
     DEFAULT_LOG_LINES,
     MAX_LOG_LINES,
@@ -23,7 +23,7 @@ from sbx_studio.sandboxes.files import (
     SandboxDirListing,
 )
 from sbx_studio.sandboxes.service import SandboxService
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.problems import CodeError, is_sandbox_not_found
 
 
 def _translate(error: CodeError) -> ApiError:
@@ -49,7 +49,7 @@ def _call[T](name: str, action: Callable[[], T]) -> T:
     try:
         return action()
     except CodeError as error:
-        if _is_sandbox_not_found(error):
+        if is_sandbox_not_found(error.body, getattr(error, "raw", "")):
             _raise_not_found(error, name)
         raise _translate(error) from error
 

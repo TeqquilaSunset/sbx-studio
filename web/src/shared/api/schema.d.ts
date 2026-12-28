@@ -588,6 +588,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/images/{image_id}/render/manifest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Render Manifest */
+        get: operations["read_render_manifest_api_v1_images__image_id__render_manifest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/images/{image_id}/render/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Render File */
+        get: operations["read_render_file_api_v1_images__image_id__render_file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/health": {
         parameters: {
             query?: never;
@@ -1038,6 +1072,26 @@ export interface paths {
         get: operations["read_sandbox_env_api_v1_sandboxes__name__env_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sandboxes/{name}/env/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal Sandbox Env
+         * @description Показать настоящее значение одной переменной (FR-ENV-05).
+         */
+        post: operations["reveal_sandbox_env_api_v1_sandboxes__name__env_reveal_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2769,6 +2823,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stores/{store_id}/catalog/passport": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Release Passport
+         * @description Паспорт выпуска из хранилища до импорта, без скачивания тара.
+         */
+        get: operations["release_passport_api_v1_stores__store_id__catalog_passport_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{store_id}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use Release
+         * @description Создать образ библиотеки по выпуску реестра без загрузки тара.
+         */
+        post: operations["use_release_api_v1_stores__store_id__use_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stores/{store_id}/publish": {
         parameters: {
             query?: never;
@@ -3153,6 +3247,9 @@ export interface components {
         /**
          * AgentEntry
          * @description Агент каталога для мастера и редактора образа.
+         *
+         *     `titleEn` и `summaryEn` — английские тексты для английского интерфейса;
+         *     у сторонней записи без перевода — `null`, тогда показывается русский текст.
          */
         AgentEntry: {
             /** Id */
@@ -3161,6 +3258,10 @@ export interface components {
             title: string;
             /** Summary */
             summary: string;
+            /** Titleen */
+            titleEn?: string | null;
+            /** Summaryen */
+            summaryEn?: string | null;
             versionKind: components["schemas"]["VersionKind"];
             /** Serverport */
             serverPort?: number | null;
@@ -3769,7 +3870,10 @@ export interface components {
         CredentialRef: "keyring" | "memory" | "file";
         /**
          * CurrentLibraryOut
-         * @description Текущая библиотека: свойства, манифест и счётчики сущностей.
+         * @description Текущая библиотека: свойства, манифест, счётчики и число битых файлов.
+         *
+         *     ``brokenCount`` — файлы документов, не прошедшие чтение: в счётчики разделов
+         *     они не входят, интерфейс показывает их отдельно со ссылкой на проверку.
          */
         CurrentLibraryOut: {
             /** Id */
@@ -3786,6 +3890,11 @@ export interface components {
             counters: {
                 [key: string]: number;
             };
+            /**
+             * Brokencount
+             * @default 0
+             */
+            brokenCount: number;
         };
         /**
          * CustomSecretView
@@ -4146,6 +4255,14 @@ export interface components {
         EnvKeyCandidates: {
             /** Entries */
             entries: components["schemas"]["EnvKeyCandidate"][];
+        };
+        /**
+         * EnvRevealRequest
+         * @description Тело POST /sandboxes/{name}/env/reveal: имя переменной для показа.
+         */
+        EnvRevealRequest: {
+            /** Name */
+            name: string;
         };
         /**
          * EnvironmentHealth
@@ -5336,6 +5453,16 @@ export interface components {
             name: string;
         };
         /**
+         * ProfileList
+         * @description Список профилей с живыми фактами и перечнем нечитаемых файлов.
+         */
+        ProfileList: {
+            /** Profiles */
+            profiles?: components["schemas"]["ProfileView"][];
+            /** Unreadablefiles */
+            unreadableFiles?: components["schemas"]["UnreadableProfileFile"][];
+        };
+        /**
          * ProfilePolicyView
          * @description Политика в составе профиля управления с пометкой источника.
          */
@@ -5837,6 +5964,20 @@ export interface components {
             account: string | null;
         };
         /**
+         * RenderFile
+         * @description Файл кита в предпросмотре рендера: путь, содержание и признаки обрезки и двоичности.
+         */
+        RenderFile: {
+            /** Path */
+            path: string;
+            /** Content */
+            content: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Binary */
+            binary: boolean;
+        };
+        /**
          * RepeatBody
          * @description Тело повтора операции: подтверждение имени для удаления песочницы.
          */
@@ -6070,6 +6211,16 @@ export interface components {
             name: string;
             /** Entries */
             entries: components["schemas"]["EnvEntry"][];
+        };
+        /**
+         * SandboxEnvValue
+         * @description Настоящее значение одной переменной песочницы, показанное по запросу (FR-ENV-05).
+         */
+        SandboxEnvValue: {
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
         };
         /**
          * SandboxInfo
@@ -6980,6 +7131,21 @@ export interface components {
             secret?: string | null;
         };
         /**
+         * StoreReleasePassport
+         * @description Паспорт выпуска хранилища до импорта и источник выпуска.
+         */
+        StoreReleasePassport: {
+            /** Store */
+            store: string;
+            /** Storetitle */
+            storeTitle?: string | null;
+            /** Reference */
+            reference: string;
+            /** Digest */
+            digest?: string | null;
+            passport: components["schemas"]["ReleasePassport"];
+        };
+        /**
          * StoreSummary
          * @description Хранилище в списке: поля документа, хеш основы и состояние подключения.
          */
@@ -7012,6 +7178,47 @@ export interface components {
             publicationCount: number;
             /** Credentialpresent */
             credentialPresent?: boolean | null;
+        };
+        /**
+         * StoreUseBody
+         * @description Тело POST «использовать без загрузки»: образ, версия и замена образа.
+         */
+        StoreUseBody: {
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+        };
+        /**
+         * StoreUseResult
+         * @description Итог создания или обновления образа библиотеки по выпуску реестра.
+         */
+        StoreUseResult: {
+            /** Store */
+            store: string;
+            /** Image */
+            image: string;
+            /** Version */
+            version: string;
+            /** Reference */
+            reference: string;
+            /** Digest */
+            digest?: string | null;
+            /**
+             * Created
+             * @default false
+             */
+            created: boolean;
+            /**
+             * Updated
+             * @default false
+             */
+            updated: boolean;
         };
         /**
          * SystemStatus
@@ -7157,11 +7364,16 @@ export interface components {
         };
         /**
          * TemplateImportBody
-         * @description Тело POST импорта тара: абсолютный путь к файлу `.tar`.
+         * @description Тело POST импорта тара: абсолютный путь к файлу `.tar` и замена образа.
          */
         TemplateImportBody: {
             /** Path */
             path: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
         };
         /**
          * TemplateRemoveBody
@@ -7254,6 +7466,10 @@ export interface components {
             title: string;
             /** Summary */
             summary: string;
+            /** Titleen */
+            titleEn?: string | null;
+            /** Summaryen */
+            summaryEn?: string | null;
             versionKind: components["schemas"]["VersionKind"];
             /** Versionparam */
             versionParam?: string | null;
@@ -7267,6 +7483,16 @@ export interface components {
             };
             /** Releases */
             releases: components["schemas"]["ReleaseEntry"][];
+        };
+        /**
+         * UnreadableProfileFile
+         * @description Файл профиля, который не удалось прочитать: имя файла и код ошибки.
+         */
+        UnreadableProfileFile: {
+            /** File */
+            file: string;
+            /** Code */
+            code: string;
         };
         /**
          * ValidateOut
@@ -8286,7 +8512,9 @@ export interface operations {
     };
     delete_image_api_v1_images__image_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                confirmReferences?: boolean;
+            };
             header?: never;
             path: {
                 image_id: string;
@@ -8465,6 +8693,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Operation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_render_manifest_api_v1_images__image_id__render_manifest_get: {
+        parameters: {
+            query?: {
+                revision?: "current" | "previous";
+            };
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_render_file_api_v1_images__image_id__render_file_get: {
+        parameters: {
+            query: {
+                path: string;
+                revision?: "current" | "previous";
+            };
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderFile"];
                 };
             };
             /** @description Validation Error */
@@ -9377,6 +9674,41 @@ export interface operations {
             };
         };
     };
+    reveal_sandbox_env_api_v1_sandboxes__name__env_reveal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvRevealRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxEnvValue"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_secrets_api_v1_secrets_get: {
         parameters: {
             query?: {
@@ -10242,11 +10574,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            204: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -11712,7 +12046,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProfileView"][];
+                    "application/json": components["schemas"]["ProfileList"];
                 };
             };
         };
@@ -12585,6 +12919,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_passport_api_v1_stores__store_id__catalog_passport_get: {
+        parameters: {
+            query: {
+                image: string;
+                version: string;
+            };
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReleasePassport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_release_api_v1_stores__store_id__use_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreUseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreUseResult"];
                 };
             };
             /** @description Validation Error */

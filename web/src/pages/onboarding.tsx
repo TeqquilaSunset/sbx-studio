@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next'
 
 import { useOnboarding } from '@/features/onboarding/use-onboarding'
 import { OnboardingWizard } from '@/features/onboarding/OnboardingWizard'
-import { ErrorState, LoadingState } from '@/features/shell/states'
+import { StepErrorCard } from '@/features/onboarding/StepErrorCard'
+import { toErrorBody } from '@/features/onboarding/model'
+import { LoadingState } from '@/features/shell/states'
 
 export function OnboardingPage() {
   const { t } = useTranslation('onboarding')
@@ -19,9 +21,10 @@ export function OnboardingPage() {
       {onboarding.isPending ? (
         <LoadingState label={t('loading')} />
       ) : onboarding.isError ? (
-        <ErrorState
-          error={onboarding.error}
-          retry={() => void onboarding.refetch()}
+        <StepErrorCard
+          title={t('loadError')}
+          error={toErrorBody(onboarding.error)}
+          onRetry={() => void onboarding.refetch()}
         />
       ) : (
         <OnboardingWizard view={onboarding.data} />

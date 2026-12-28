@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -356,6 +358,83 @@ async def test_refresh_command_failure_maps_to_network_code(tmp_path: Path) -> N
     assert final.error.params["exitCode"] == 1
     failed = [step for step in final.steps if step.status.value == "failed"]
     assert failed and failed[0].id == "command"
+
+
+class _BlockingResetStub(_PolicyStub):
+    """Сброс политики ждёт разрешения теста: отмена проверяется после его начала."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.reset_started = threading.Event()
+        self.reset_release = threading.Event()
+
+    def policy_reset(self, *, force: bool = True, on_output: Any = None) -> str:
+        del on_output
+        self.calls.append(("policy_reset", force))
+        self.reset_started.set()
+        self.reset_release.wait(timeout=5.0)
+        return "Policy reset complete\n"
+
+
+class _BlockingCheckStub(_PolicyStub):
+    """Шаг ``check`` ждёт разрешения теста: отмена до сброса работает как прежде."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.check_started = threading.Event()
+        self.check_release = threading.Event()
+
+    def list_sandboxes(self, *, on_output: Any = None) -> list[SandboxSummary]:
+        del on_output
+        self.calls.append(("list_sandboxes", None))
+        self.check_started.set()
+        self.check_release.wait(timeout=5.0)
+        return list(self._sandboxes)
+
+
+async def test_cancel_after_reset_started_is_refused_and_init_runs(tmp_path: Path) -> None:
+    """После начала сброса отмена невозможна: операция доходит до ``policy init`` (10.6.6)."""
+    client = _BlockingResetStub(
+        reports=[_report("pass", "initialized (deny-all)")],
+        rules=_rules(editable=1),
+        sandboxes=[],
+    )
+    service, engine = _service(tmp_path, client)
+    op = service.submit_mode("deny-all")
+    try:
+        assert await asyncio.to_thread(client.reset_started.wait, 5.0)
+        assert op.cancellable is False
+        assert engine.cancel(op.id) is None
+    finally:
+        client.reset_release.set()
+    final = await _run(engine, op.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    assert final.cancellable is False
+    assert ("policy_reset", True) in client.calls
+    assert ("policy_init", "deny-all") in client.calls
+    log = engine.logs.read_text(op.id)
+    assert "policy reset is irreversible for this operation: cancellation disabled" in log
+
+
+async def test_cancel_during_check_stops_before_reset(tmp_path: Path) -> None:
+    """Шаг ``check`` остаётся отменяемым: сброс и инициализация не запускаются."""
+    client = _BlockingCheckStub(
+        reports=[_report("pass", "initialized (deny-all)")],
+        rules=_rules(editable=1),
+        sandboxes=[],
+    )
+    service, engine = _service(tmp_path, client)
+    op = service.submit_mode("deny-all")
+    try:
+        assert await asyncio.to_thread(client.check_started.wait, 5.0)
+        assert engine.cancel(op.id) is not None
+    finally:
+        client.check_release.set()
+    final = await _run(engine, op.id)
+
+    assert final.status is OperationStatus.INTERRUPTED
+    assert not any(name in ("policy_reset", "policy_init") for name, _ in client.calls)
 
 
 async def test_demo_refuses_mode_change_and_refresh(tmp_path: Path) -> None:

@@ -250,6 +250,8 @@ async def _run_logout(ctx: OperationContext, client: SbxApi, service: Maintenanc
         await ctx.log("running sbx logout --yes (running sandboxes will stop)", LogLevel.WARNING)
         await _command(ctx, client, client.logout, what="logout")
         ctx.step("command", _step("step.logout.command"), OpStepStatus.SUCCEEDED)
+        ctx.set_cancellable(False)
+        await ctx.log("logout is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         # Кеш «Доктора» сбрасывается до проверки: иначе diagnose мог бы отдать
@@ -257,7 +259,10 @@ async def _run_logout(ctx: OperationContext, client: SbxApi, service: Maintenanc
         service.invalidate_health()
         ctx.step("verify", _step("step.logout.verify"), OpStepStatus.RUNNING)
         check = await asyncio.to_thread(_authentication_check, client)
-        if check is None or check.status == "pass":
+        if check is None:
+            # Проверки авторизации в отчёте нет — отсутствие проверки не сбой выхода.
+            await ctx.log("authorization check is absent in diagnose; logout treated as done")
+        elif check.status == "pass":
             ctx.step("verify", _step("step.logout.verify"), OpStepStatus.FAILED)
             await ctx.log("diagnose still reports an authenticated session", LogLevel.ERROR)
             raise CodeError(
@@ -267,13 +272,14 @@ async def _run_logout(ctx: OperationContext, client: SbxApi, service: Maintenanc
                     technical="authentication check still passes after logout",
                 )
             )
+        else:
+            await ctx.log("sign-in state is verified: no authenticated session")
         ctx.step(
             "verify",
             _step("step.logout.verify"),
             OpStepStatus.SUCCEEDED,
             detail={"signedOut": True},
         )
-        await ctx.log("sign-in state is verified: no authenticated session")
         service.reset_login_state()
         service.publish(LOGOUT_TOPIC, {"reason": "system.logout"})
     finally:
@@ -299,6 +305,8 @@ async def _run_update(ctx: OperationContext, client: SbxApi, service: Maintenanc
         )
         await _command(ctx, client, client.update, what="update")
         ctx.step("command", _step("step.update.command"), OpStepStatus.SUCCEEDED)
+        ctx.set_cancellable(False)
+        await ctx.log("update is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         ctx.step("wait", _step("step.update.wait"), OpStepStatus.RUNNING)
@@ -380,18 +388,22 @@ async def _run_reset(
             timeout_sec=service._stop_verify_sec,
             slice_sec=service._wait_slice_sec,
         )
+        verify_error: CodeError | None = None
         if not stopped.ready:
             ctx.step("verify", _step("step.reset.verify"), OpStepStatus.FAILED)
             await ctx.log("daemon is still running after reset", LogLevel.ERROR)
-            raise _not_ready(
+            verify_error = _not_ready(
                 service._stop_verify_sec,
                 technical=(
                     f"daemon did not stop within {service._stop_verify_sec:.0f} s after reset"
                 ),
             )
-        ctx.step("verify", _step("step.reset.verify"), OpStepStatus.SUCCEEDED)
-        await ctx.log("daemon is stopped")
+        else:
+            ctx.step("verify", _step("step.reset.verify"), OpStepStatus.SUCCEEDED)
+            await ctx.log("daemon is stopped")
 
+        # Сброс уже уничтожил состояние sbx: refresh приложения выполняется всегда,
+        # успешна верификация или нет; иначе приложение считало бы окружение настроенным.
         await checkpoint(ctx)
         ctx.step("refresh", _step("step.reset.refresh"), OpStepStatus.RUNNING)
         steps_reset = await asyncio.to_thread(service.reset_app_state)
@@ -417,6 +429,8 @@ async def _run_reset(
             f"application state refreshed: steps reset [{', '.join(steps_reset) or 'none'}]; "
             f"daemon start submitted: {daemon_started}"
         )
+        if verify_error is not None:
+            raise verify_error
     finally:
         service.invalidate_health()
 

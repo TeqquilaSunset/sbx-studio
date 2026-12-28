@@ -101,7 +101,8 @@ test('F-02: разрешить домен — журнал отсечённых,
     row.getByRole('button', { name: t('allowAction') }),
   ).toBeDisabled()
 
-  await cells.nth(0).click()
+  // Клик по имени хоста (не по кнопке копирования в той же ячейке)
+  await row.getByText('example.com:443', { exact: true }).click()
   const card = page.getByRole('dialog')
   await expect(card).toBeVisible()
   await expect(card.getByRole('heading', { level: 2 })).toContainText(

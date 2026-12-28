@@ -52,7 +52,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 from pydantic import Field
 
-from sbx_studio.platform.http import create_client
+from sbx_studio.platform.http import DEFAULT_TIMEOUT, create_client
 from sbx_studio.registry.oci_layout import (
     MANIFEST_ACCEPT,
     OCI_MANIFEST_MEDIA_TYPE,
@@ -83,6 +83,8 @@ logger = logging.getLogger("sbx_studio.registry.oci")
 
 _CATALOG_PAGE_SIZE = 100
 _CHUNK_SIZE = 8 * 1024 * 1024
+#: Таймаут каждого HTTP-запроса к реестру (класс normal, как у HTTP-клиента ядра).
+REQUEST_TIMEOUT = DEFAULT_TIMEOUT
 _HASH_CHUNK_SIZE = 1024 * 1024
 _PROGRESS_INTERVAL = 0.1
 _ERROR_TEXT_LIMIT = 300
@@ -284,6 +286,14 @@ def _ensure_not_cancelled(is_cancelled: Callable[[], bool] | None) -> None:
         raise _cancelled_error()
 
 
+class _PatchUnsupported(Exception):
+    """PATCH загрузки блоба отклонён реестром (405/501): нужен однократный путь."""
+
+    def __init__(self, error: CodeError) -> None:
+        super().__init__(error.body.technical)
+        self.error = error
+
+
 def _normalize_path_prefix(value: str | None) -> str:
     if not value:
         return ""
@@ -439,7 +449,11 @@ class OciRegistryClient:
         if client is not None:
             self._client = client
         else:
-            self._client = create_client(scrubber=self._scrubber, ca_file=ca_file)
+            self._client = create_client(
+                timeout=REQUEST_TIMEOUT,
+                scrubber=self._scrubber,
+                ca_file=ca_file,
+            )
         self._endpoint_display = parts.netloc + self._endpoint_path + self._prefix
 
     def __repr__(self) -> str:
@@ -1493,6 +1507,14 @@ class OciRegistryClient:
                     },
                     scope=scope,
                 )
+                if response.status_code in (405, 501):
+                    raise _PatchUnsupported(
+                        self._error_for_response(
+                            response,
+                            operation="blob upload",
+                            failure_code="store.transfer_failed",
+                        )
+                    )
                 if response.status_code != 202:
                     raise self._error_for_response(
                         response,
@@ -1517,6 +1539,45 @@ class OciRegistryClient:
                 with suppress(Exception):
                     handle.close()
         return current_url
+
+    async def _upload_blob_monolithic(
+        self,
+        layout: OciLayout,
+        descriptor: BlobDescriptor,
+        repo_url: str,
+        *,
+        scope: str,
+        is_cancelled: Callable[[], bool] | None,
+        on_progress: Callable[[int], None],
+        data: bytes | None = None,
+    ) -> None:
+        """Однократная загрузка блоба: ``POST …/blobs/uploads/?digest=…`` с телом.
+
+        Запасной путь OCI Distribution для реестров, отклоняющих PATCH (405/501).
+        """
+        _ensure_not_cancelled(is_cancelled)
+        if data is None:
+            try:
+                content = layout.read_blob(descriptor.digest)
+            except OciLayoutError as error:
+                raise _layout_code_error(error) from error
+        else:
+            content = data
+        url = _append_query_param(f"{repo_url}/blobs/uploads/", "digest", descriptor.digest)
+        response = await self._request(
+            "POST",
+            url,
+            content=content,
+            headers={"Content-Type": "application/octet-stream"},
+            scope=scope,
+        )
+        if response.status_code != 201:
+            raise self._error_for_response(
+                response,
+                operation="blob upload",
+                failure_code="store.transfer_failed",
+            )
+        on_progress(len(content))
 
     async def publish(
         self,
@@ -1635,16 +1696,36 @@ class OciRegistryClient:
                 def report_chunk(offset: int, base: int = done) -> None:
                     reporter.update(base + offset)
 
-                final_location = await self._upload_blob_chunks(
-                    layout,
-                    descriptor,
-                    upload_url,
-                    scope=scope,
-                    chunk_size=blob_chunk,
-                    is_cancelled=is_cancelled,
-                    on_progress=report_chunk,
-                    data=override,
-                )
+                try:
+                    final_location = await self._upload_blob_chunks(
+                        layout,
+                        descriptor,
+                        upload_url,
+                        scope=scope,
+                        chunk_size=blob_chunk,
+                        is_cancelled=is_cancelled,
+                        on_progress=report_chunk,
+                        data=override,
+                    )
+                except _PatchUnsupported as unsupported:
+                    try:
+                        await self._upload_blob_monolithic(
+                            layout,
+                            descriptor,
+                            repo_url,
+                            scope=scope,
+                            is_cancelled=is_cancelled,
+                            on_progress=report_chunk,
+                            data=override,
+                        )
+                    except CodeError as fallback_error:
+                        if fallback_error.body.code == "store.transfer_cancelled":
+                            raise
+                        raise unsupported.error from fallback_error
+                    uploaded += 1
+                    done += descriptor.size
+                    reporter.update(done)
+                    continue
                 _ensure_not_cancelled(is_cancelled)
                 final_url = _append_query_param(final_location, "digest", descriptor.digest)
                 finish = await self._request(
@@ -1684,7 +1765,11 @@ class OciRegistryClient:
                     raise CodeError(
                         ErrorBody(
                             code="store.digest_mismatch",
-                            params={"expected": manifest_digest, "actual": declared},
+                            params={
+                                "expected": manifest_digest,
+                                "actual": declared,
+                                "manifestSent": True,
+                            },
                             technical=self._scrub("manifest digest mismatch after upload"),
                         )
                     )

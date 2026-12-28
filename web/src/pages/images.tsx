@@ -1,9 +1,8 @@
 // Экран «Образы» (T-2.2.3): список образов и редактор образа. Маршрут
 // /images; мастер создания открывается своим маршрутом /images/new
 // (T-3.12.18). Параметр адреса `image` открывает редактор указанного образа
-// (переход «К образу» с экрана сборки).
+// (переход «К образу» с экрана сборки): адрес — источник истины.
 
-import { useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
@@ -16,7 +15,7 @@ import { Button } from '@/shared/ui/button'
 import { ImageEditor } from '@/features/images/ImageEditor'
 import { ImageList } from '@/features/images/ImageList'
 
-function initialImageId(search: Record<string, unknown>): string | null {
+function imageIdFromSearch(search: Record<string, unknown>): string | null {
   const image = search.image
   return typeof image === 'string' && image !== '' ? image : null
 }
@@ -25,28 +24,26 @@ export function ImagesPage() {
   const { t } = useTranslation('images')
   const navigate = useNavigate()
   const search = useSearch({ strict: false })
-  const searchImage = initialImageId(search)
-  // Редактор открывается ссылкой /images?image=<имя> — из «Раздачи» и с экрана
-  // сборки («К образу»).
-  const [selectedId, setSelectedId] = useState<string | null>(searchImage)
+  const searchImage = imageIdFromSearch(search)
   const draftExists = useDraftExists('image-new')
   const discardDraft = useDiscardDraft()
 
   const closeEditor = () => {
-    setSelectedId(null)
-    if (searchImage !== null) {
-      void navigate({ to: '/images', search: {} })
-    }
+    void navigate({ to: '/images', search: {} })
   }
 
-  if (selectedId !== null) {
+  const openImage = (id: string) => {
+    void navigate({ to: '/images', search: { image: id } })
+  }
+
+  if (searchImage !== null) {
     return (
       <section
         aria-label={t('title')}
         className="flex min-h-full flex-col gap-4"
       >
         <ImageEditor
-          id={selectedId}
+          id={searchImage}
           onBack={closeEditor}
           onOpenBuild={(imageId, operationId) => {
             void navigate({
@@ -56,10 +53,7 @@ export function ImagesPage() {
             })
           }}
           onRenamed={(newId) => {
-            setSelectedId(newId)
-            if (searchImage !== null) {
-              void navigate({ to: '/images', search: { image: newId } })
-            }
+            void navigate({ to: '/images', search: { image: newId } })
           }}
         />
       </section>
@@ -104,7 +98,7 @@ export function ImagesPage() {
         />
       ) : null}
       <ImageList
-        onOpen={(id) => setSelectedId(id)}
+        onOpen={openImage}
         onCreate={() => void navigate({ to: '/images/new' })}
       />
     </section>

@@ -169,7 +169,14 @@ async def test_copy_checksum_mismatch_removes_copied_files(
     destination.mkdir()
     expected = file_sha256(tar)
     actual = "0" * 64
-    monkeypatch.setattr(operations_module, "file_sha256", lambda _path: actual)
+    real_hash = file_sha256
+
+    def altered_hash(path: Path) -> str:
+        if path == destination / tar.name:
+            return actual
+        return real_hash(path)
+
+    monkeypatch.setattr(operations_module, "file_sha256", altered_hash)
 
     operation = service.submit_copy(tar.name, str(destination))
     final = await service.engine.wait_terminal(operation.id)
@@ -264,6 +271,23 @@ async def test_copy_destination_exists_with_other_checksum(tmp_path: Path) -> No
     final = await service.engine.wait_terminal(operation.id)
     assert final.status is OperationStatus.SUCCEEDED
     assert existing.read_bytes() == tar.read_bytes()
+
+
+async def test_copy_verifies_actual_tar_not_stale_checksum(tmp_path: Path) -> None:
+    service = make_copy_service(tmp_path)
+    tar, checksum, passport = write_release(service)
+    assert checksum is not None and passport is not None
+    stale = "0" * 64
+    write_checksum(checksum, stale, tar.name)
+    destination = tmp_path / "out"
+    destination.mkdir()
+
+    operation = service.submit_copy(tar.name, str(destination))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    assert (destination / tar.name).read_bytes() == tar.read_bytes()
+    assert read_checksum(destination / checksum.name) == stale
 
 
 async def test_copy_synced_folder_requires_confirmation(tmp_path: Path) -> None:

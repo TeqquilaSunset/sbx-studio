@@ -2,10 +2,15 @@
 // копирование в буфер и замена; предупреждение места хранения показывается.
 
 import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { api } from '@/shared/api'
-import type { ErrorBody, PasswordInfo } from '@/shared/api/contracts'
+import { api, unknownOperationError } from '@/shared/api'
+import type {
+  ErrorBody,
+  PasswordInfo,
+  SandboxState,
+} from '@/shared/api/contracts'
 import { copyText } from '@/shared/lib/clipboard'
 import { messageText } from '@/features/shell/message-text'
 import { ErrorCard } from '@/features/shell/states'
@@ -18,9 +23,11 @@ import { profileErrorBody } from './error-body'
 
 export interface PasswordBlockProps {
   profileId: string
+  /** Живые факты песочницы профиля: работающей нужен перезапуск сервера */
+  sandbox?: SandboxState | null
 }
 
-export function PasswordBlock({ profileId }: PasswordBlockProps) {
+export function PasswordBlock({ profileId, sandbox }: PasswordBlockProps) {
   const { t, i18n } = useTranslation(['runs', 'common'])
   const [info, setInfo] = useState<PasswordInfo | null>(null)
   const [value, setValue] = useState<string | null>(null)
@@ -32,6 +39,7 @@ export function PasswordBlock({ profileId }: PasswordBlockProps) {
   >(null)
   const [error, setError] = useState<ErrorBody | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [restartRequired, setRestartRequired] = useState(false)
 
   const generate = async () => {
     setBusy('ensure')
@@ -88,14 +96,7 @@ export function PasswordBlock({ profileId }: PasswordBlockProps) {
       if (ok) {
         setNotice(t('password.copied'))
       } else {
-        setError({
-          code: 'api.unknown',
-          params: {},
-          technical: 'clipboard is unavailable',
-          details: [],
-          hints: [],
-          output: '',
-        })
+        setError(unknownOperationError('clipboard is unavailable'))
       }
     } catch (cause) {
       setError(profileErrorBody(cause))
@@ -122,6 +123,7 @@ export function PasswordBlock({ profileId }: PasswordBlockProps) {
       setNotice(
         result.generated ? t('password.generated') : t('password.replaced'),
       )
+      setRestartRequired(sandbox?.state === 'running' && sandbox.name !== '')
     } catch (cause) {
       setError(profileErrorBody(cause))
     } finally {
@@ -233,6 +235,23 @@ export function PasswordBlock({ profileId }: PasswordBlockProps) {
           title={notice}
           onDismiss={() => setNotice(null)}
         />
+      ) : null}
+
+      {restartRequired && sandbox ? (
+        <p
+          role="status"
+          data-testid="password-restart-required"
+          className="m-0 max-w-[70ch] rounded-sm border border-warning bg-surface-2 p-3 text-sm text-warning"
+        >
+          {t('password.restartRequired')}{' '}
+          <Link
+            to="/sandboxes/$name"
+            params={{ name: sandbox.name }}
+            className="underline underline-offset-2"
+          >
+            {t('password.openSandbox')}
+          </Link>
+        </p>
       ) : null}
 
       {error ? <ErrorCard error={error} /> : null}

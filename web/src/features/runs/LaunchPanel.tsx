@@ -3,7 +3,7 @@
 // сервера, живой журнал, отмена, итог с адресом, паролем и командой
 // подключения, предупреждение о защите и причина сбоя.
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, CircleAlert, CircleDot } from 'lucide-react'
 
@@ -16,6 +16,7 @@ import { messageText } from '@/features/shell/message-text'
 import { useNowLive } from '@/features/operations/use-operations'
 import { LogViewer } from '@/features/operations/LogViewer'
 import { ErrorCard } from '@/features/shell/states'
+import { trapTabKey } from '@/shared/lib/focus-trap'
 import { Button, buttonVariants } from '@/shared/ui/button'
 import { Notification, type NotificationTone } from '@/shared/ui/notification'
 import { Progress } from '@/shared/ui/progress'
@@ -38,16 +39,27 @@ function isActiveStatus(status: Operation['status']): boolean {
   return status === 'queued' || status === 'running' || status === 'cancelling'
 }
 
+/** Вид окна прогресса запуска: действия итога задаёт страница (T-3.13.79) */
+export interface LaunchPanelWindowMode {
+  /** Кнопки успешного итога: «Открыть sbx-studio» и «Закрыть» */
+  successActions: ReactNode
+  /** Действие неудачного итога: «Открыть журнал операций» */
+  failureAction?: ReactNode
+}
+
 export interface LaunchPanelProps {
   profile: Profile
   operation: Operation
   startedAt: number
+  /** Окно прогресса запуска: без модальной подложки, свои действия итога */
+  windowMode?: LaunchPanelWindowMode
 }
 
 export function LaunchPanel({
   profile,
   operation,
   startedAt,
+  windowMode,
 }: LaunchPanelProps) {
   const { t, i18n } = useTranslation(['runs', 'operations'])
   const locale = useLocale()
@@ -61,6 +73,7 @@ export function LaunchPanel({
     description?: string
   } | null>(null)
   const autoCopiedRef = useRef<string | null>(null)
+  const inWindow = windowMode !== undefined
 
   const active = isActiveStatus(operation.status)
   const terminal = !active
@@ -70,10 +83,17 @@ export function LaunchPanel({
   const elapsedSeconds = Math.max(0, (now - startMs) / 1000)
 
   useEffect(() => {
-    panelRef.current?.focus()
+    const panel = panelRef.current
+    if (!panel) return
+    const previousFocus = document.activeElement as HTMLElement | null
+    panel.focus()
+    return () => {
+      previousFocus?.focus()
+    }
   }, [])
 
   useEffect(() => {
+    if (inWindow) return
     if (operation.status !== 'succeeded') return
     if ((profile.sandbox?.mode ?? 'server') !== 'server') return
     if (autoCopiedRef.current === operation.id) return
@@ -94,27 +114,48 @@ export function LaunchPanel({
     return () => {
       cancelled = true
     }
-  }, [operation.id, operation.status, profile.id, profile.sandbox?.mode, t])
+  }, [
+    inWindow,
+    operation.id,
+    operation.status,
+    profile.id,
+    profile.sandbox?.mode,
+    t,
+  ])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (terminal) {
+      const panel = panelRef.current
+      if (!panel) return
+      if (event.key === 'Escape') {
         event.stopPropagation()
         controller.close()
+        return
       }
+      trapTabKey(panel, event)
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => document.removeEventListener('keydown', onKeyDown, true)
-  }, [controller, terminal])
+  }, [controller])
 
-  const failureBody: ErrorBody | null =
+  const launchSandboxName = profile.sandbox?.name || profile.image || profile.id
+  const rawFailureBody: ErrorBody | null =
     operation.status === 'failed' || operation.status === 'interrupted'
       ? (operation.error ??
         (operation.status === 'failed'
           ? unknownLaunchError('profile launch failed')
           : null))
       : null
+  const failureBody: ErrorBody | null =
+    rawFailureBody?.code === 'launch.server_not_ready' &&
+    (rawFailureBody.params?.sandbox === undefined ||
+      rawFailureBody.params.sandbox === null ||
+      rawFailureBody.params.sandbox === '')
+      ? {
+          ...rawFailureBody,
+          params: { ...rawFailureBody.params, sandbox: launchSandboxName },
+        }
+      : rawFailureBody
 
   const steps = operation.steps ?? []
   const progress = operation.progress
@@ -191,15 +232,27 @@ export function LaunchPanel({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
-      <div aria-hidden className="absolute inset-0 bg-overlay/40" />
+    <div
+      className={
+        inWindow
+          ? 'flex min-h-full flex-col p-4'
+          : 'fixed inset-0 z-50 flex items-center justify-center p-6'
+      }
+    >
+      {inWindow ? null : (
+        <div aria-hidden className="absolute inset-0 bg-overlay/40" />
+      )}
       <div
         ref={panelRef}
-        role="dialog"
-        aria-modal="true"
+        role={inWindow ? 'region' : 'dialog'}
+        aria-modal={inWindow ? undefined : true}
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative flex max-h-full w-full max-w-[760px] flex-col gap-4 overflow-y-auto rounded-md border border-border bg-surface p-6 shadow-layer outline-none"
+        className={
+          inWindow
+            ? 'flex flex-col gap-4 rounded-sm border border-border bg-surface p-4 outline-none'
+            : 'relative flex max-h-full w-full max-w-[760px] flex-col gap-4 overflow-y-auto rounded-md border border-border bg-surface p-6 shadow-layer outline-none'
+        }
       >
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h2 id={titleId} className="m-0 flex-1 text-lg font-medium">
@@ -214,17 +267,29 @@ export function LaunchPanel({
             })}
           </span>
           {active ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={operation.status === 'cancelling'}
-              loading={operation.status === 'cancelling'}
-              onClick={() => void controller.cancel()}
-            >
-              {operation.status === 'cancelling'
-                ? t('launch.cancelling')
-                : t('launch.cancel')}
-            </Button>
+            operation.status === 'cancelling' ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled
+                loading
+                onClick={() => void controller.cancel()}
+              >
+                {t('launch.cancelling')}
+              </Button>
+            ) : operation.cancellable ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void controller.cancel()}
+              >
+                {t('launch.cancel')}
+              </Button>
+            ) : (
+              <span role="status" className="sbx-muted text-sm">
+                {t('launch.sandboxLaunchedContinuing')}
+              </span>
+            )
           ) : null}
         </div>
 
@@ -334,7 +399,22 @@ export function LaunchPanel({
           </p>
         ) : null}
 
-        {operation.status === 'succeeded' ? (
+        {operation.status === 'succeeded' && inWindow ? (
+          <section
+            aria-label={t('launch.successTitle')}
+            className="flex flex-col gap-3 rounded-sm border border-border bg-surface-2 p-4"
+            data-testid="launch-success"
+          >
+            <p className="m-0 font-medium text-success">
+              {t('launch.launched')}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {windowMode?.successActions}
+            </div>
+          </section>
+        ) : null}
+
+        {operation.status === 'succeeded' && !inWindow ? (
           <section
             aria-label={t('launch.successTitle')}
             className="flex flex-col gap-3 rounded-sm border border-border bg-surface-2 p-4"
@@ -451,7 +531,20 @@ export function LaunchPanel({
           />
         ) : null}
 
-        {terminal ? (
+        {terminal && inWindow && operation.status !== 'succeeded' ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
+            {windowMode?.failureAction ?? null}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => controller.close()}
+            >
+              {t('launch.close')}
+            </Button>
+          </div>
+        ) : null}
+
+        {terminal && !inWindow ? (
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
             {operation.status !== 'succeeded' ? (
               <Button

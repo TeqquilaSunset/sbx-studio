@@ -201,6 +201,9 @@ export function StoreCheckDialog({
       onClose={onClose}
       title={t('check.title', { title: store.title || store.id })}
       size="md"
+      onPrimary={() => {
+        if (!submitting && !active) void runCheck()
+      }}
       footer={
         <>
           {onEdit ? (

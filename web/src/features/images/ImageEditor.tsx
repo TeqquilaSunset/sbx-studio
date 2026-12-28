@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, toErrorBody } from '@/shared/api'
 import type {
   DocumentEnvelope,
   ErrorBody,
@@ -40,12 +40,11 @@ import {
 } from '@/features/environment/env-model'
 import { ExternalChangeBanner } from '@/features/library/ExternalChangeBanner'
 import { useExternalChange } from '@/features/library/use-external-change'
-import { PublicationsBlock } from '@/features/stores/PublicationsBlock'
 import { PublishToStoreDialog } from '@/features/stores/PublishToStoreDialog'
-import { publicationKeys } from '@/features/stores/use-stores'
+import { publicationKeys, usePublications } from '@/features/stores/use-stores'
 import { useDraftForm } from '@/features/shell/use-draft-form'
 
-import { readImage, readFileSource, saveImage } from './api'
+import { readImage, readFileSource, saveFileSource, saveImage } from './api'
 import { ChecksTab } from './ChecksTab'
 import { LifecycleTab } from './LifecycleTab'
 import { isVolumeIssueKey } from './volumes-model'
@@ -227,6 +226,19 @@ interface ImageLoad {
   source: SourceFile | null
 }
 
+/** Черновик формы образа: документ и текст исходника (T-3.12.18, T-3.13.65) */
+interface ImageFormDraft extends ImageDocument {
+  /** Текст исходника YAML; null — исходник не загружен (новый образ) */
+  sourceDraft: string | null
+}
+
+function withSourceDraft(
+  document: ImageDocument,
+  sourceDraft: string | null,
+): ImageFormDraft {
+  return { ...document, sourceDraft }
+}
+
 export function ImageEditor({
   id,
   isNew = false,
@@ -341,11 +353,14 @@ function ImageForm({
   const search = useSearch({ strict: false }) as Record<string, unknown>
   const fields = useTouchedFields()
 
-  const draftForm = useDraftForm<ImageDocument>({
+  const initialSourceText = initialSource?.content ?? null
+  const draftForm = useDraftForm<ImageFormDraft>({
     formKey: 'image-edit',
     draftKey: isNew ? 'new' : id,
-    saved: isNew ? null : initial,
-    initial: isNew ? emptyImageDocument('') : initial,
+    saved: isNew ? null : withSourceDraft(initial, initialSourceText),
+    initial: isNew
+      ? withSourceDraft(emptyImageDocument(''), null)
+      : withSourceDraft(initial, initialSourceText),
     ready: true,
   })
   const draft = draftForm.value
@@ -361,9 +376,10 @@ function ImageForm({
   } | null>(null)
   const [warnings, setWarnings] = useState<Issue[]>(initialWarnings)
   // Исходник версии, из которой загружена форма: база диалога различий
-  const [baseText, setBaseText] = useState<string | null>(
-    initialSource?.content ?? null,
-  )
+  const [baseText, setBaseText] = useState<string | null>(initialSourceText)
+  const [sourceEditing, setSourceEditing] = useState(false)
+  const [sourceSaveError, setSourceSaveError] = useState<ErrorBody | null>(null)
+  const sourceDraftDirty = draft.sourceDraft !== baseText
   const tab = tabFromSearch(search, isNew)
   const setTab = (next: TabId) => {
     const nextSearch: Record<string, unknown> = {
@@ -401,6 +417,12 @@ function ImageForm({
   const envRowsKey = baseHash ?? 'new'
   const envRows = envRowsState?.key === envRowsKey ? envRowsState.rows : null
   const imageState = useImageState(isNew ? undefined : id)
+  const publications = usePublications(
+    isNew ? undefined : id,
+    undefined,
+    !isNew,
+  )
+  const hasPublications = (publications.data?.length ?? 0) > 0
   const build = useImageBuild(id, { onOpenBuild })
 
   const titleInputRef = useRef<HTMLInputElement>(null)
@@ -416,13 +438,13 @@ function ImageForm({
 
   const sourcePath = `images/${id}.yaml`
 
-  // Одноразовый признак `?build=1`: открыть предпроверку и убрать из адреса
+  // Признак `?build=1` из адреса: открыть предпроверку и убрать из адреса.
+  // Повторный переход с `build=1` снова открывает диалог (адрес — источник истины)
   const buildRequested = String(search.build) === '1'
-  const buildHandled = useRef(false)
+  const openPreflight = build.openPreflight
   useEffect(() => {
-    if (!buildRequested || buildHandled.current) return
-    buildHandled.current = true
-    if (!isNew) build.openPreflight()
+    if (!buildRequested) return
+    if (!isNew) openPreflight()
     const nextSearch: Record<string, unknown> = { ...search, image: id }
     delete nextSearch.build
     void navigate({
@@ -430,7 +452,7 @@ function ImageForm({
       search: nextSearch as { image?: string; build?: string; tab?: string },
       replace: true,
     })
-  }, [buildRequested, build, isNew, navigate, search, id])
+  }, [buildRequested, openPreflight, isNew, navigate, search, id])
 
   // FR-LIB-06: файл изменён вне приложения — баннер при несохранённых правках
   const { external, keepMine, reload, markLoaded } = useExternalChange({
@@ -443,13 +465,19 @@ function ImageForm({
     currentSource: initialSource,
     dirty,
     onLoadVersion: (version) => {
+      const source = version.source?.content ?? null
       draftForm.markSaved(
-        normalizeImageDocument(
-          version.document as unknown as Record<string, unknown>,
+        withSourceDraft(
+          normalizeImageDocument(
+            version.document as unknown as Record<string, unknown>,
+          ),
+          source,
         ),
       )
       setBaseHash(version.hash)
-      setBaseText(version.source?.content ?? null)
+      setBaseText(source)
+      setSourceEditing(false)
+      setSourceSaveError(null)
       setTouchedTabs(new Set<TabId>())
       setSavedNow(false)
       setServerIssues(null)
@@ -486,15 +514,34 @@ function ImageForm({
   }
 
   // Исходник сохранён правкой текста: форма показывает сохранённые значения
-  const onSourceSaved = async (saved: SourceFile) => {
+  const applySourceSaved = async (saved: SourceFile): Promise<void> => {
+    await queryClient.invalidateQueries({
+      queryKey: ['library', 'source', sourcePath],
+    })
+    await queryClient.invalidateQueries({
+      queryKey: ['library', 'images', 'list'],
+    })
+    await queryClient.invalidateQueries({
+      queryKey: ['library', 'images', 'states'],
+    })
+    queryClient.removeQueries({
+      queryKey: ['library', 'images', id, 'validate'],
+    })
     try {
       const envelope = await readImage(id)
       setOwnHash({ from: initialHash, to: envelope.hash })
       markLoaded(envelope.hash)
-      draftForm.markSaved(normalizeImageDocument(envelope.document))
+      draftForm.markSaved(
+        withSourceDraft(
+          normalizeImageDocument(envelope.document),
+          saved.content,
+        ),
+      )
       setBaseHash(envelope.hash)
       setWarnings(envelope.warnings ?? [])
       setBaseText(saved.content)
+      setSourceEditing(false)
+      setSourceSaveError(null)
       setTouchedTabs(new Set<TabId>())
       setSavedNow(true)
       setServerIssues(null)
@@ -504,6 +551,18 @@ function ImageForm({
     } catch {
       // Запросы уже инвалидированы правкой; форма обновится при следующем чтении
     }
+  }
+
+  // Файл перечитан после library.file_changed: текст — из новой версии
+  const onSourceReloaded = (reloaded: SourceFile) => {
+    setBaseHash(reloaded.hash)
+    setSavedNow(false)
+    setSourceSaveError(null)
+    setSourceEditing(true)
+    draftForm.set((current) => ({
+      ...current,
+      sourceDraft: reloaded.content,
+    }))
   }
 
   const bumpVersion = (part: ImageVersionPart) => {
@@ -622,6 +681,10 @@ function ImageForm({
     }
   }
 
+  if (sourceSaveError !== null) {
+    serverErrorEntries.push({ tab: 'source', key: 'source' })
+  }
+
   const errorEntries = [...clientErrors.entries, ...serverErrorEntries].sort(
     (left, right) =>
       (TAB_ORDER.get(left.tab) ?? 0) - (TAB_ORDER.get(right.tab) ?? 0),
@@ -681,11 +744,25 @@ function ImageForm({
     setFocusTick((tick) => tick + 1)
   }
 
-  const save = async (): Promise<boolean> => {
-    fields.markSubmitted()
-    if (saving) return false
-    if (clientErrors.hasErrors) return false
-    draftForm.setSaving(true)
+  const saveSourceDraft = async (): Promise<boolean> => {
+    try {
+      const saved = await saveFileSource({
+        path: sourcePath,
+        content: draft.sourceDraft ?? '',
+        baseHash,
+      })
+      await applySourceSaved(saved)
+      return true
+    } catch (error) {
+      setSavedNow(false)
+      setSourceEditing(true)
+      setSourceSaveError(toErrorBody(error))
+      if (tab !== 'source') setTab('source')
+      return false
+    }
+  }
+
+  const saveDocument = async (): Promise<boolean> => {
     setSaveError(null)
     try {
       const saved = await saveImage(
@@ -713,8 +790,13 @@ function ImageForm({
       // прежний документ родителя за внешнее изменение до нового хеша
       await queryClient.invalidateQueries({ queryKey: ['library'] })
       await queryClient.invalidateQueries({ queryKey: publicationKeys.all })
-      setBaseText(savedSource?.content ?? null)
-      draftForm.markSaved(normalizeImageDocument(saved.document))
+      const sourceText = savedSource?.content ?? null
+      setBaseText(sourceText)
+      draftForm.markSaved(
+        withSourceDraft(normalizeImageDocument(saved.document), sourceText),
+      )
+      setSourceEditing(false)
+      setSourceSaveError(null)
       setBaseHash(saved.hash)
       setWarnings(saved.warnings ?? [])
       setTouchedTabs(new Set<TabId>())
@@ -732,15 +814,20 @@ function ImageForm({
           setSaveError(error.body)
         }
       } else {
-        setSaveError({
-          code: 'api.unknown',
-          technical: String(error),
-          details: [],
-          hints: [],
-          output: '',
-        })
+        setSaveError(toErrorBody(error))
       }
       return false
+    }
+  }
+
+  const save = async (): Promise<boolean> => {
+    fields.markSubmitted()
+    if (saving) return false
+    const sourceDirty = draft.sourceDraft !== baseText
+    if (!sourceDirty && clientErrors.hasErrors) return false
+    draftForm.setSaving(true)
+    try {
+      return sourceDirty ? await saveSourceDraft() : await saveDocument()
     } finally {
       draftForm.setSaving(false)
     }
@@ -788,7 +875,8 @@ function ImageForm({
     id: tabId,
     label: t(`tabs.${tabId}`),
     error: errorEntries.some((entry) => entry.tab === tabId),
-    dirty: dirty && touchedTabs.has(tabId),
+    dirty:
+      dirty && (tabId === 'source' ? sourceDraftDirty : touchedTabs.has(tabId)),
   }))
 
   return (
@@ -861,7 +949,7 @@ function ImageForm({
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() => onOpenBuild?.(id, '')}
+                  onClick={() => build.openPreflight()}
                 >
                   {t('editor.outdatedBuild')}
                 </Button>
@@ -869,7 +957,10 @@ function ImageForm({
             }
           />
         ) : null}
-        {!isNew && imageState?.built === false && outdatedState === null ? (
+        {!isNew &&
+        imageState?.built === false &&
+        outdatedState === null &&
+        !hasPublications ? (
           <Banner
             title={t('editor.notBuiltTitle')}
             description={t('editor.notBuiltDescription')}
@@ -930,8 +1021,6 @@ function ImageForm({
             </ul>
           </div>
         ) : null}
-        {!isNew ? <PublicationsBlock imageId={id} /> : null}
-
         <Tabs
           items={tabItems}
           value={tab}
@@ -1039,7 +1128,40 @@ function ImageForm({
               highlightLine={highlightLine}
               title={t('source.title')}
               editable
-              onSaved={(saved) => void onSourceSaved(saved)}
+              value={draft.sourceDraft ?? ''}
+              editing={sourceEditing || sourceDraftDirty}
+              onStartEdit={(content) => {
+                setSourceEditing(true)
+                setSourceSaveError(null)
+                if (draft.sourceDraft === null) {
+                  if (baseText === null) setBaseText(content)
+                  draftForm.set((current) => ({
+                    ...current,
+                    sourceDraft: content,
+                  }))
+                }
+              }}
+              onChangeText={(text) => {
+                setSavedNow(false)
+                setSourceEditing(true)
+                setSourceSaveError(null)
+                draftForm.set((current) => ({
+                  ...current,
+                  sourceDraft: text,
+                }))
+              }}
+              onCancelEdit={() => {
+                setSourceEditing(false)
+                setSourceSaveError(null)
+                draftForm.set((current) => ({
+                  ...current,
+                  sourceDraft: baseText,
+                }))
+              }}
+              onSave={() => void save()}
+              saving={saving}
+              saveError={sourceSaveError}
+              onReload={onSourceReloaded}
               className="flex min-h-80 min-w-0 flex-col gap-2 rounded-sm border border-border bg-surface-2 p-3"
             />
           ) : null}

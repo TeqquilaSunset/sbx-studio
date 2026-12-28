@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -61,15 +62,21 @@ class _StubClient:
         restart_error: SbxError | None = None,
         stop_error: SbxError | None = None,
         version_error: Exception | None = None,
+        daemon_status_gate: threading.Event | None = None,
+        version_gate: threading.Event | None = None,
     ) -> None:
         self.daemon_state = state
         self.start_error = start_error
         self.restart_error = restart_error
         self.stop_error = stop_error
         self.version_error = version_error
+        self.daemon_status_gate = daemon_status_gate
+        self.version_gate = version_gate
         self.calls: list[list[str]] = []
 
     def version(self, *, on_output: Any = None) -> VersionInfo:
+        if self.version_gate is not None:
+            self.version_gate.wait(timeout=5)
         if self.version_error is not None:
             raise self.version_error
         return VersionInfo(
@@ -78,6 +85,8 @@ class _StubClient:
         )
 
     def daemon_status(self, *, on_output: Any = None) -> DaemonStatus:
+        if self.daemon_status_gate is not None:
+            self.daemon_status_gate.wait(timeout=5)
         return DaemonStatus(raw=f"Status:  ● {self.daemon_state}", state=self.daemon_state)
 
     def daemon_start(self, *, detach: bool = True, on_output: Any = None) -> str:
@@ -156,6 +165,15 @@ def _harness(
 
 async def _terminal(engine: OperationEngine, operation: Any) -> Any:
     return await engine.wait_terminal(operation.id, timeout=10.0)
+
+
+async def _wait_uncancellable(operation: Any) -> None:
+    """Ждёт точку невозврата: операция идёт, но уже не отменяется."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 5.0
+    while operation.cancellable and loop.time() < deadline:
+        await asyncio.sleep(0.01)
+    assert operation.cancellable is False
 
 
 def _stub_capability(detach: bool) -> Any:
@@ -291,6 +309,42 @@ async def test_stop_failure_and_still_running(tmp_path: Path) -> None:
     assert done.error is not None
     assert done.error.code == "daemon.not_ready"
     assert [step.id for step in done.steps] == ["command", "verify"]
+
+
+async def test_restart_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После daemon restart отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(state="running", daemon_status_gate=gate)
+    service, engine, _health = _harness(tmp_path, stub)
+
+    operation = service.submit("restart")
+    await _wait_uncancellable(operation)
+    assert engine.cancel(operation.id) is None
+    gate.set()
+    done = await _terminal(engine, operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "daemon restart is done; the operation continues without cancellation" in logs
+
+
+async def test_stop_point_of_no_return_disables_cancel(tmp_path: Path) -> None:
+    """После daemon stop отмена уже не принимается — операция доводится до конца."""
+    gate = threading.Event()
+    stub = _StubClient(state="running", version_gate=gate)
+    service, engine, _health = _harness(tmp_path, stub)
+
+    operation = service.submit("stop")
+    await _wait_uncancellable(operation)
+    assert engine.cancel(operation.id) is None
+    gate.set()
+    done = await _terminal(engine, operation)
+
+    assert done.status.value == "succeeded"
+    assert done.cancellable is False
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "daemon stop is done; the operation continues without cancellation" in logs
 
 
 async def test_demo_completes_without_cli_calls(tmp_path: Path) -> None:

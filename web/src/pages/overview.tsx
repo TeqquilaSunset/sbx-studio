@@ -79,7 +79,7 @@ export function OverviewPage() {
             {t('operations')}
           </h2>
           {operations.isPending ? (
-            <LoadingState label={t('operations')} />
+            <LoadingState label={t('operationsSlowLoading')} />
           ) : operations.isError ? (
             <ErrorState
               error={operations.error}

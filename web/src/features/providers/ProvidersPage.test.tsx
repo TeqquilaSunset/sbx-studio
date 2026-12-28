@@ -229,6 +229,9 @@ describe('ProvidersPage', () => {
     expect(
       await screen.findByText('Не удалось прочитать провайдеров'),
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /Создать провайдера/ }),
+    ).toHaveAttribute('href', '/environment/providers/new')
     const retry = screen.getByRole('button', { name: 'Повторить' })
     spy.mockResolvedValue([])
     await user.click(retry)

@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
+import { api, toErrorBody } from '@/shared/api'
 import type { ErrorBody } from '@/shared/api/contracts'
 import type { RegistryPath } from '@/shared/api/domains/sbx-settings'
 import { useSystemStatus } from '@/shared/api/queries'
@@ -16,18 +16,6 @@ import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { hintText } from '@/features/shell/message-text'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge } from '@/shared/ui/status-badge'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 export function RegistryPathCheck() {
   const { t, i18n } = useTranslation(['settings', 'common'])

@@ -250,15 +250,28 @@ describe('DaemonCard (T-3.6.1, FR-DIA-07)', () => {
 
     await user.click(within(card).getByRole('button', { name: 'Остановить' }))
     const dialog = await screen.findByRole('dialog')
-    // Список песочниц пуст — предупреждение без числа
+    // Список песочниц прочитан и пуст — известное «0 песочниц»
     expect(
-      within(dialog).getByText('Работающие песочницы будут остановлены.'),
+      within(dialog).getByText('Работающих песочниц: 0.'),
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Остановить' }))
     await waitFor(() => {
       expect(daemonAction).toHaveBeenCalledWith('stop')
     })
     expect(await screen.findByText('Демон sbx остановлен')).toBeInTheDocument()
+  })
+
+  it('список песочниц не прочитан: предупреждение без числа', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSandboxes').mockRejectedValue(new Error('unavailable'))
+    renderCard(healthFixture('ok'))
+    const card = await screen.findByTestId('daemon-card')
+
+    await user.click(within(card).getByRole('button', { name: 'Остановить' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText('Работающие песочницы будут остановлены.'),
+    ).toBeInTheDocument()
   })
 
   it('без sbx блока нет: строка проверки объясняет ограниченный режим', async () => {

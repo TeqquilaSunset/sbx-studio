@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import time
 from collections.abc import Iterator
@@ -623,10 +624,11 @@ def test_check_catalog_preview_and_publications_routes(
         assert [step.status.value for step in final.steps] == [
             "succeeded",
             "succeeded",
-            "failed",
+            "succeeded",
             "skipped",
         ]
         assert final.steps[2].detail["code"] == "store.step.auth_required"
+        assert final.steps[2].detail["authRequired"] is True
 
         catalog = h.http.get(f"{PREFIX}/stores/corp/catalog")
         assert catalog.status_code == 200
@@ -725,6 +727,68 @@ def test_check_catalog_preview_and_publications_routes(
         assert views[0]["store"] == "corp"
         assert views[0]["storeTitle"] == "Corp Nexus"
         assert views[0]["stale"] is False
+
+
+def test_catalog_invalid_store_config_is_coded_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = Harness(tmp_path)
+
+    def broken(store: Any, **kwargs: Any) -> Any:
+        del store, kwargs
+        raise ValueError("invalid registry endpoint")
+
+    monkeypatch.setattr(operations_module, "build_store_client", broken)
+    with h:
+        created = h.http.put(
+            f"{PREFIX}/stores/corp",
+            json={"document": _oci_document(auth={"method": "anonymous"})},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert created.status_code == 200
+
+        response = h.http.get(f"{PREFIX}/stores/corp/catalog")
+
+        assert response.status_code == 409
+        error = response.json()["error"]
+        assert error["code"] == "store.config_invalid"
+        assert error["params"] == {"store": "corp", "reason": "ValueError"}
+
+
+def test_catalog_timeout_route_is_502(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    h = Harness(tmp_path)
+
+    class SlowClient:
+        async def list_releases(self) -> list[Any]:
+            await asyncio.sleep(1.0)
+            return []
+
+        async def aclose(self) -> None:
+            return None
+
+    def slow_factory(store: Any, **kwargs: Any) -> Any:
+        del store, kwargs
+        return SlowClient()
+
+    monkeypatch.setattr(operations_module, "build_store_client", slow_factory)
+    monkeypatch.setattr(operations_module, "CATALOG_TIMEOUT_S", 0.05)
+    with h:
+        created = h.http.put(
+            f"{PREFIX}/stores/corp",
+            json={"document": _oci_document(auth={"method": "anonymous"})},
+            headers=STATE_HEADER_ONLY,
+        )
+        assert created.status_code == 200
+
+        started = time.monotonic()
+        response = h.http.get(f"{PREFIX}/stores/corp/catalog")
+        elapsed = time.monotonic() - started
+
+        assert response.status_code == 502
+        error = response.json()["error"]
+        assert error["code"] == "store.catalog_timeout"
+        assert error["params"] == {"store": "corp", "timeout": 1}
+        assert elapsed < 0.8
 
 
 def test_publish_and_fetch_routes_run_operations(

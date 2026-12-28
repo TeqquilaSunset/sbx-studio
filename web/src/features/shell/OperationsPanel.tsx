@@ -9,6 +9,7 @@ import { X } from 'lucide-react'
 
 import { useOperations } from '@/shared/api/queries'
 import type { Operation } from '@/shared/api/contracts'
+import { Button } from '@/shared/ui/button'
 
 import { EmptyState, ErrorState, LoadingState } from './states'
 import { useShellUi } from './shell-ui-state'
@@ -66,6 +67,11 @@ export function OperationsPanel() {
   const openLog = (id: string) => {
     setPanelOpen(false)
     void navigate({ to: '/operations/$id', params: { id } })
+  }
+
+  const openAll = () => {
+    setPanelOpen(false)
+    void navigate({ to: '/operations' })
   }
 
   const all = operations.data ?? []
@@ -142,6 +148,16 @@ export function OperationsPanel() {
               ))}
             </>
           ) : null}
+        </div>
+        <div className="border-t border-border-subtle p-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full"
+            onClick={openAll}
+          >
+            {t('panel.allOperations')}
+          </Button>
         </div>
       </aside>
     </>

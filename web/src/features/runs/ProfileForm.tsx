@@ -31,11 +31,13 @@ import {
   folderWarnings,
   parseCpus,
   parsePort,
+  validateSandboxName,
   type FolderWarningKind,
 } from '@/features/sandboxes/model'
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
+import { Dialog } from '@/shared/ui/dialog'
 import { Field } from '@/shared/ui/field'
 import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Input } from '@/shared/ui/input'
@@ -50,12 +52,14 @@ import {
 } from '@/shared/ui/table'
 
 import { profileErrorBody } from './error-body'
+import { useLaunch } from './launch-context'
 import {
   buildProfileRequest,
   collectEnvRows,
   collectPortRows,
   emptyProfileForm,
   memoryError,
+  parseEnvFileText,
   parseProfileValues,
   PROFILE_ID_PATTERN,
   profileToForm,
@@ -81,7 +85,11 @@ interface FolderWarningItem {
 
 /** Видимая ошибка формы: куда перейти по клику на счётчик в полосе действий */
 type ErrorTarget =
-  | { key: string; inExtra: false; kind: 'id' | 'image' | 'cpus' | 'memory' }
+  | {
+      key: string
+      inExtra: false
+      kind: 'id' | 'image' | 'sandboxName' | 'cpus' | 'memory'
+    }
   | { key: string; inExtra: false; kind: 'primaryPath' }
   | { key: string; inExtra: false; kind: 'additionalPath'; rowId: number }
   | {
@@ -110,15 +118,19 @@ export interface ProfileFormProps {
   initial?: Profile
   /** Предвыбранный образ при создании (переход после сборки образа) */
   initialImage?: string
+  /** Основное действие — «Сохранить и запустить» (переход с «Песочниц») */
+  launchAfterSave?: boolean
 }
 
 export function ProfileForm({
   profileId,
   initial,
   initialImage,
+  launchAfterSave = false,
 }: ProfileFormProps) {
   const { t } = useTranslation('runs')
   const navigate = useNavigate()
+  const launchController = useLaunch()
   const simple = useSimpleInterface()
   const editing = profileId !== undefined && initial !== undefined
   const libraries = useLibraries()
@@ -155,13 +167,22 @@ export function ProfileForm({
   })
   const setDraft = draft.set
   const [picker, setPicker] = useState<PickerTarget | null>(null)
-  const [submitting, setSubmitting] = useState(false)
+  const [envImportOpen, setEnvImportOpen] = useState(false)
+  const [envImportFileName, setEnvImportFileName] = useState('')
+  const [envImportText, setEnvImportText] = useState('')
+  const [envImportError, setEnvImportError] = useState<string | null>(null)
+  const [submittingMode, setSubmittingMode] = useState<
+    'save' | 'launch' | null
+  >(null)
+  const submitting = submittingMode !== null
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
   const [idTouched, setIdTouched] = useState(false)
+  const [imageConflictResolved, setImageConflictResolved] = useState(false)
   const fields = useTouchedFields()
   const idInputRef = useRef<HTMLInputElement>(null)
   const imageSelectRef = useRef<HTMLSelectElement>(null)
+  const sandboxNameRef = useRef<HTMLInputElement>(null)
   const primaryPathRef = useRef<HTMLInputElement>(null)
   const additionalPathRefs = useRef(new Map<number, HTMLInputElement>())
   const cpusRef = useRef<HTMLInputElement>(null)
@@ -182,6 +203,34 @@ export function ProfileForm({
   }
 
   const form = draft.value
+  const envImportRows = useMemo(
+    () => parseEnvFileText(envImportText),
+    [envImportText],
+  )
+  const closeEnvImport = () => {
+    setEnvImportOpen(false)
+    setEnvImportFileName('')
+    setEnvImportText('')
+    setEnvImportError(null)
+  }
+  const applyEnvImport = () => {
+    if (envImportRows.length === 0) return
+    setForm((previous) => {
+      if (previous === null) return previous
+      const rows = previous.envRows.map((row) => ({ ...row }))
+      for (const item of envImportRows) {
+        const index = rows.findIndex((row) => row.key.trim() === item.key)
+        const row = index === -1 ? undefined : rows[index]
+        if (row !== undefined) {
+          rows[index] = { ...row, key: item.key, value: item.value }
+        } else {
+          rows.push({ id: createRowId(), key: item.key, value: item.value })
+        }
+      }
+      return { ...previous, envRows: rows }
+    })
+    closeEnvImport()
+  }
   const patch = (changes: Partial<ProfileFormState>) => {
     setDraft(changes)
   }
@@ -192,7 +241,7 @@ export function ProfileForm({
   }
 
   const takenIds = useMemo(
-    () => (profiles.data ?? []).map((view) => view.profile.id),
+    () => (profiles.data?.profiles ?? []).map((view) => view.profile.id),
     [profiles.data],
   )
   // Автозаполнение идентификатора при создании: пока его не правили вручную
@@ -205,6 +254,25 @@ export function ProfileForm({
       setDraft({ id: nextId })
     }
   }, [editing, form.id, form.title, idTouched, setDraft, takenIds])
+
+  // Черновик без образа не спорит с образом из ссылки: он применяется сразу
+  useEffect(() => {
+    if (editing || presetImage === '' || !catalogReady) return
+    if (draft.value.image !== '') return
+    const sandboxName =
+      draft.value.sandboxName === '' ||
+      draft.value.sandboxName === draft.value.image
+        ? presetImage
+        : draft.value.sandboxName
+    setDraft({ image: presetImage, sandboxName })
+  }, [
+    catalogReady,
+    draft.value.image,
+    draft.value.sandboxName,
+    editing,
+    presetImage,
+    setDraft,
+  ])
 
   const changeTitle = (next: string) => {
     if (editing || idTouched) {
@@ -290,6 +358,7 @@ export function ProfileForm({
 
   const changeImage = (next: string) => {
     fields.touch('image')
+    setImageConflictResolved(true)
     setForm((previous) => {
       if (previous === null) return previous
       const sandboxName =
@@ -386,6 +455,15 @@ export function ProfileForm({
   // Занятость имени и порта хоста — некритичные подсказки: имя песочницы,
   // которую создаст запуск, и порт хоста может совпадать с чужой песочницей
   const sandboxNameTrimmed = form.sandboxName.trim()
+  const sandboxNameProblem =
+    sandboxNameTrimmed === '' ? null : validateSandboxName(sandboxNameTrimmed)
+  const sandboxNameError =
+    sandboxNameProblem === null
+      ? undefined
+      : t(`form.sandboxName.reason.${sandboxNameProblem}`)
+  const visibleSandboxNameError = fields.showError('sandboxName')
+    ? sandboxNameError
+    : undefined
   const ownSandboxName = initial?.sandbox?.name ?? ''
   const sandboxNameTaken =
     sandboxNameTrimmed !== '' &&
@@ -408,6 +486,13 @@ export function ProfileForm({
   }
   if (visibleImageError !== undefined) {
     errorTargets.push({ key: 'image', inExtra: false, kind: 'image' })
+  }
+  if (visibleSandboxNameError !== undefined) {
+    errorTargets.push({
+      key: 'sandboxName',
+      inExtra: false,
+      kind: 'sandboxName',
+    })
   }
   for (const warning of pendingWarnings) {
     errorTargets.push(
@@ -463,6 +548,9 @@ export function ProfileForm({
         case 'image':
           imageSelectRef.current?.focus()
           break
+        case 'sandboxName':
+          sandboxNameRef.current?.focus()
+          break
         case 'primaryPath':
           primaryPathRef.current?.focus()
           break
@@ -502,6 +590,7 @@ export function ProfileForm({
   const hasErrors =
     idError !== undefined ||
     imageError !== undefined ||
+    sandboxNameError !== undefined ||
     cpusError !== undefined ||
     memoryErrorText !== undefined ||
     envComputed.issues.size > 0 ||
@@ -511,32 +600,61 @@ export function ProfileForm({
 
   const canSubmit = !submitting && !hasErrors && draft.dirty
 
-  const submit = () => {
+  const save = async (intent: 'save' | 'launch') => {
     fields.markSubmitted()
     if (!canSubmit) return
     setSubmitError(null)
     const normalizedForm = { ...form, openClient }
     const values = parseProfileValues(normalizedForm)
     const request = buildProfileRequest(normalizedForm, values)
-    setSubmitting(true)
-    const action = editing
-      ? updateProfile.mutateAsync({
-          profileId: profileId as string,
-          request: { ...request, id: profileId as string },
-        })
-      : createProfile.mutateAsync(request)
-    void action
-      .then(() => {
-        draft.markSaved(normalizedForm)
+    setSubmittingMode(intent)
+    try {
+      const view = editing
+        ? await updateProfile.mutateAsync({
+            profileId: profileId as string,
+            request: { ...request, id: profileId as string },
+          })
+        : await createProfile.mutateAsync(request)
+      draft.markSaved(normalizedForm)
+      if (intent === 'launch') {
+        void launchController.launch(view.profile)
+        void navigate({ to: '/runs/$id', params: { id: view.profile.id } })
+      } else {
         void navigate({ to: '/runs' })
-      })
-      .catch((error: unknown) => {
-        setSubmitError(profileErrorBody(error))
-      })
-      .finally(() => {
-        setSubmitting(false)
-      })
+      }
+    } catch (error) {
+      setSubmitError(profileErrorBody(error))
+    } finally {
+      setSubmittingMode(null)
+    }
   }
+
+  const submit = () => {
+    void save(launchAfterSave ? 'launch' : 'save')
+  }
+  const saveOnly = () => {
+    void save('save')
+  }
+  const saveAndLaunch = () => {
+    void save('launch')
+  }
+
+  // Правки профиля с уже созданной песочницей: часть полей фиксируется при
+  // создании, остальное применяется при следующем запуске или перезапуске
+  const existingSandboxName = editing
+    ? initial?.sandbox?.name || initial?.image || initial?.id || ''
+    : ''
+  const existingSandbox =
+    existingSandboxName !== '' &&
+    (sandboxes.data ?? []).some(
+      (sandbox) => sandbox.name === existingSandboxName,
+    )
+  const imageConflict =
+    !editing &&
+    presetImage !== '' &&
+    !imageConflictResolved &&
+    draft.value.image !== '' &&
+    draft.value.image !== presetImage
 
   const libraryMissing =
     form.library !== '' &&
@@ -575,6 +693,58 @@ export function ProfileForm({
           {editing ? t('form.editSubtitle') : t('form.newSubtitle')}
         </p>
       </div>
+
+      {existingSandbox ? (
+        <div
+          role="status"
+          data-testid="profile-sandbox-banner"
+          className="sbx-banner flex max-w-3xl flex-col gap-1"
+          data-tone="warning"
+        >
+          <p className="m-0 font-medium">
+            {t('form.existingSandbox.title', { name: existingSandboxName })}
+          </p>
+          <p className="sbx-muted m-0 text-sm">
+            {t('form.existingSandbox.text', { name: existingSandboxName })}
+          </p>
+          <p className="sbx-muted m-0 text-sm">
+            {t('form.existingSandbox.onRestart')}
+          </p>
+        </div>
+      ) : null}
+
+      {imageConflict ? (
+        <div
+          role="status"
+          data-testid="profile-image-conflict"
+          className="sbx-banner flex max-w-3xl flex-col items-start gap-1"
+          data-tone="warning"
+        >
+          <p className="m-0 font-medium">{t('form.image.draftConflict')}</p>
+          <p className="sbx-muted m-0 text-sm">
+            {t('form.image.draftConflictText', {
+              draft: draft.value.image,
+              url: presetImage,
+            })}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => changeImage(presetImage)}
+            >
+              {t('form.image.useFromLink', { image: presetImage })}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setImageConflictResolved(true)}
+            >
+              {t('form.image.keepDraft', { image: draft.value.image })}
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <form
         className="flex max-w-4xl flex-1 flex-col gap-6"
@@ -736,19 +906,25 @@ export function ProfileForm({
                 label={t('form.sandboxName.label')}
                 optional
                 hint={t('form.sandboxName.hint')}
+                error={visibleSandboxNameError}
               >
                 <Input
+                  ref={sandboxNameRef}
                   mono
                   autoComplete="off"
                   spellCheck={false}
                   value={form.sandboxName}
                   disabled={submitting}
-                  onChange={(event) =>
-                    patch({ sandboxName: event.target.value })
+                  aria-invalid={
+                    visibleSandboxNameError === undefined ? undefined : true
                   }
+                  onChange={(event) => {
+                    fields.touch('sandboxName')
+                    patch({ sandboxName: event.target.value })
+                  }}
                 />
               </Field>
-              {sandboxNameTaken ? (
+              {sandboxNameTaken && sandboxNameProblem === null ? (
                 <p role="status" className="m-0 text-sm text-warning">
                   {t('form.sandboxName.taken', { name: sandboxNameTrimmed })}
                 </p>
@@ -1083,6 +1259,9 @@ export function ProfileForm({
               <p className="sbx-muted m-0 max-w-[70ch] text-sm">
                 {t('form.env.hint')}
               </p>
+              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+                {t('form.env.applyHint')}
+              </p>
               {form.envRows.length === 0 ? (
                 <p className="sbx-muted m-0 text-sm">{t('form.env.empty')}</p>
               ) : (
@@ -1197,6 +1376,7 @@ export function ProfileForm({
                                 variant="ghost"
                                 size="sm"
                                 disabled={submitting}
+                                aria-label={t('form.env.remove', { number })}
                                 onClick={() =>
                                   setForm((previous) =>
                                     previous === null
@@ -1220,11 +1400,12 @@ export function ProfileForm({
                   </Table>
                 </div>
               )}
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
                   disabled={submitting}
+                  aria-label={t('form.env.add')}
                   onClick={() =>
                     setForm((previous) =>
                       previous === null
@@ -1240,6 +1421,17 @@ export function ProfileForm({
                   }
                 >
                   {t('form.env.add')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={submitting}
+                  aria-label={t('form.env.import')}
+                  onClick={() => {
+                    setEnvImportOpen(true)
+                  }}
+                >
+                  {t('form.env.import')}
                 </Button>
               </div>
             </section>
@@ -1408,6 +1600,7 @@ export function ProfileForm({
                                 variant="ghost"
                                 size="sm"
                                 disabled={submitting}
+                                aria-label={t('form.ports.remove', { number })}
                                 onClick={() =>
                                   setForm((previous) =>
                                     previous === null
@@ -1436,6 +1629,7 @@ export function ProfileForm({
                   variant="secondary"
                   size="sm"
                   disabled={submitting}
+                  aria-label={t('form.ports.add')}
                   onClick={() =>
                     setForm((previous) =>
                       previous === null
@@ -1557,7 +1751,11 @@ export function ProfileForm({
                   {t('form.server.passwordHint', {
                     store: t(`form.server.store.${passwordStore}`),
                   })}{' '}
-                  <Link to="/settings" className="underline underline-offset-2">
+                  <Link
+                    to="/settings"
+                    aria-label={t('form.server.passwordSettings')}
+                    className="underline underline-offset-2"
+                  >
                     {t('form.server.passwordSettings')}
                   </Link>
                 </p>
@@ -1587,13 +1785,37 @@ export function ProfileForm({
       <FormActionBar
         onBack={() => void navigate({ to: '/runs' })}
         backAria={t('form.backAria')}
-        submitLabel={t('form.save')}
+        submitLabel={launchAfterSave ? t('form.saveAndLaunch') : t('form.save')}
         onSubmit={submit}
-        disabled={!draft.dirty}
-        loading={submitting}
+        disabled={!canSubmit}
+        loading={
+          launchAfterSave
+            ? submittingMode === 'launch'
+            : submittingMode === 'save'
+        }
         errorCount={errorCount}
         onErrorClick={focusFirstError}
-      />
+      >
+        {launchAfterSave ? (
+          <Button
+            variant="secondary"
+            loading={submittingMode === 'save'}
+            disabled={!canSubmit}
+            onClick={saveOnly}
+          >
+            {t('form.save')}
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            loading={submittingMode === 'launch'}
+            disabled={!canSubmit}
+            onClick={saveAndLaunch}
+          >
+            {t('form.saveAndLaunch')}
+          </Button>
+        )}
+      </FormActionBar>
 
       {picker ? (
         <FolderPicker
@@ -1622,6 +1844,113 @@ export function ProfileForm({
           }}
         />
       ) : null}
+
+      <Dialog
+        open={envImportOpen}
+        onClose={closeEnvImport}
+        title={t('form.env.importTitle')}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeEnvImport}>
+              {t('form.env.importCancel')}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={envImportRows.length === 0}
+              onClick={applyEnvImport}
+            >
+              {t('form.env.importSubmit')}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.env.importHint')}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xs border border-border bg-surface px-2 py-1 text-sm hover:bg-surface-2">
+              <span>{t('form.env.importChoose')}</span>
+              <input
+                type="file"
+                accept=".env,.txt,.conf,text/plain"
+                aria-label={t('form.env.importChoose')}
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (!file) return
+                  setEnvImportError(null)
+                  setEnvImportFileName(file.name)
+                  void file
+                    .text()
+                    .then((text) => {
+                      setEnvImportText(text)
+                    })
+                    .catch(() => {
+                      setEnvImportError(t('form.env.importReadFailed'))
+                    })
+                }}
+              />
+            </label>
+            {envImportFileName !== '' ? (
+              <span role="status" className="text-sm text-fg-muted">
+                {t('form.env.importFileRead', { name: envImportFileName })}
+              </span>
+            ) : null}
+          </div>
+          {envImportError ? (
+            <p role="alert" className="m-0 text-sm text-danger">
+              {envImportError}
+            </p>
+          ) : null}
+          {envImportFileName !== '' && envImportRows.length === 0 ? (
+            <p role="status" className="m-0 text-sm text-warning">
+              {t('form.env.importEmpty')}
+            </p>
+          ) : null}
+          {envImportRows.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <p className="m-0 text-sm font-medium">
+                {t('form.env.importPreview', {
+                  count: envImportRows.length,
+                })}
+              </p>
+              <p className="sbx-muted m-0 text-sm">
+                {t('form.env.importOverwrite')}
+              </p>
+              <div className="max-h-64 overflow-auto">
+                <Table
+                  aria-label={t('form.env.importPreview', {
+                    count: envImportRows.length,
+                  })}
+                >
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">
+                        {t('form.env.importColumnKey')}
+                      </TableHead>
+                      <TableHead scope="col">
+                        {t('form.env.importColumnValue')}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {envImportRows.map((row, index) => (
+                      <TableRow key={`${row.key}:${index}`}>
+                        <TableCell className="sbx-mono">{row.key}</TableCell>
+                        <TableCell className="sbx-mono break-all">
+                          {row.value}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </Dialog>
     </section>
   )
 }

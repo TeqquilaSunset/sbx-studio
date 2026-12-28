@@ -74,6 +74,7 @@ import type {
   DocumentEnvelope,
   DocumentSummary,
   FileNode,
+  ImageDeleteOptions,
   ImageDuplicateBody,
   ImageRenameBody,
   ImageState,
@@ -82,7 +83,9 @@ import type {
   LogPage,
   Operation,
   OperationList,
+  RenderFile,
   RenderManifest,
+  RenderRevision,
   SbxEvent,
   Settings,
   SettingsPatch,
@@ -231,11 +234,23 @@ export interface SbxApi
   submitImageValidate(id: string): Promise<Operation>
   /**
    * Запустить предпросмотр рендера: 202 и операция `image.render`.
-   * Результат читается после завершения — readImageRender.
+   * Результат читается после завершения — readImageRenderManifest.
    */
   submitImageRender(id: string): Promise<Operation>
-  /** render.json последнего рендера; рендера не было — 404 render.not_rendered */
-  readImageRender(id: string): Promise<RenderManifest>
+  /**
+   * render.json рендера: текущего или предыдущего (GET .../render/manifest).
+   * Рендера не было — 404 render.not_rendered, предыдущего нет — render.previous_missing
+   */
+  readImageRenderManifest(
+    id: string,
+    revision?: RenderRevision,
+  ): Promise<RenderManifest>
+  /** Файл кита из рендера: содержание, обрезка, двоичность (GET .../render/file) */
+  readImageRenderFile(
+    id: string,
+    path: string,
+    revision?: RenderRevision,
+  ): Promise<RenderFile>
   /** Состояния образов: собран ли, расходится ли состав, ссылки и отчёт */
   listImageStates(): Promise<ImageState[]>
   /** Состояние образа; неизвестный — 404 render.image_not_found */
@@ -247,8 +262,8 @@ export interface SbxApi
   ): Promise<DocumentEnvelope>
   /** Переименовать образ: новый идентификатор файла и документа */
   renameImage(id: string, body: ImageRenameBody): Promise<DocumentEnvelope>
-  /** Удалить образ; при ссылках — 409 image.in_use */
-  deleteImage(id: string): Promise<void>
+  /** Удалить образ; при ссылках — 409 image.in_use, с confirmReferences — удалить */
+  deleteImage(id: string, options?: ImageDeleteOptions): Promise<void>
 }
 
 // Cookie сессии отправляется с каждым запросом того же источника; для
@@ -384,9 +399,10 @@ export function createEventsConnection(
   return {
     connect,
     setTopics(next: string[]) {
+      const previous = topics
       topics = [...next]
       if (ws?.readyState === WebSocket.OPEN) {
-        send({ type: 'unsubscribe', topics })
+        send({ type: 'unsubscribe', topics: previous })
         send({ type: 'subscribe', topics })
       }
     },
@@ -767,7 +783,7 @@ export function createHttpApi(): SbxApi {
     },
 
     async submitImageRender(id: string) {
-      // 202 и объект операции; результат — после завершения, readImageRender
+      // 202 и объект операции; результат — после завершения, readImageRenderManifest
       return unwrap<Operation>(() =>
         client.POST('/api/v1/images/{image_id}/render', {
           ...REQUEST_INIT,
@@ -776,11 +792,20 @@ export function createHttpApi(): SbxApi {
       )
     },
 
-    async readImageRender(id: string) {
+    async readImageRenderManifest(id: string, revision = 'current') {
       return unwrap<RenderManifest>(() =>
-        client.GET('/api/v1/images/{image_id}/render', {
+        client.GET('/api/v1/images/{image_id}/render/manifest', {
           ...REQUEST_INIT,
-          params: { path: { image_id: id } },
+          params: { path: { image_id: id }, query: { revision } },
+        }),
+      )
+    },
+
+    async readImageRenderFile(id: string, path: string, revision = 'current') {
+      return unwrap<RenderFile>(() =>
+        client.GET('/api/v1/images/{image_id}/render/file', {
+          ...REQUEST_INIT,
+          params: { path: { image_id: id }, query: { path, revision } },
         }),
       )
     },
@@ -820,11 +845,16 @@ export function createHttpApi(): SbxApi {
       )
     },
 
-    async deleteImage(id: string) {
+    async deleteImage(id: string, options?: ImageDeleteOptions) {
       await unwrap<null>(() =>
         raw.DELETE('/api/v1/images/{image_id}', {
           ...REQUEST_INIT,
-          params: { path: { image_id: id } },
+          params: {
+            path: { image_id: id },
+            ...(options?.confirmReferences === true
+              ? { query: { confirmReferences: true } }
+              : {}),
+          },
         }),
       )
     },

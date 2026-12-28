@@ -174,6 +174,8 @@ function mockBase(demo: boolean) {
     },
   ])
   vi.spyOn(api, 'listStores').mockResolvedValue([])
+  // Блок публикаций проверяется отдельно (ImageEditorStore.test)
+  vi.spyOn(api, 'publications').mockResolvedValue([])
 }
 
 afterEach(async () => {
@@ -446,6 +448,87 @@ describe('LifecycleTab — тар образа', () => {
         'dotnet10-1.0.0.tar: Тар «dotnet10-1.0.0.tar» занят идущей операцией — дождитесь её окончания',
       ),
     ).toBeInTheDocument()
+  })
+
+  it('отменяемая идущая операция экспорта: кнопка отмены подаёт отмену', async () => {
+    const user = userEvent.setup()
+    mockBase(false)
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([
+      template(['dotnet10'], []),
+    ])
+    vi.spyOn(api, 'listTars').mockResolvedValue([TAR_DOTNET])
+    const running: Operation = {
+      ...operation('op-export', 'image.export', 'running'),
+      cancellable: true,
+      progress: { done: 1, total: 4, unit: 'steps', rate: null },
+    }
+    vi.spyOn(api, 'exportImage').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    const cancel = vi.spyOn(api, 'cancelOperation').mockResolvedValue({
+      ...running,
+      status: 'cancelling',
+      cancellable: false,
+    })
+    renderTab()
+
+    await screen.findByText('dotnet10-1.0.0.tar')
+    await user.click(
+      screen.getByRole('button', { name: 'Экспортировать в тар…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Экспорт образа в тар',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Экспортировать' }),
+    )
+    expect(await screen.findByText('выполняется')).toBeInTheDocument()
+    const cancelButton = await screen.findByRole('button', {
+      name: 'Отменить',
+    })
+    await user.click(cancelButton)
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith('op-export'))
+  })
+
+  it('неотменяемая идущая операция без кнопки, прерванная показывает строку', async () => {
+    const user = userEvent.setup()
+    mockBase(false)
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([
+      template(['dotnet10'], []),
+    ])
+    vi.spyOn(api, 'listTars').mockResolvedValue([TAR_DOTNET])
+    const running: Operation = {
+      ...operation('op-export', 'image.export', 'running'),
+      cancellable: false,
+    }
+    vi.spyOn(api, 'exportImage').mockResolvedValue(running)
+    let resolveGet!: (operation: Operation) => void
+    const pending = new Promise<Operation>((resolve) => {
+      resolveGet = resolve
+    })
+    vi.spyOn(api, 'getOperation').mockReturnValue(pending)
+    renderTab()
+
+    await screen.findByText('dotnet10-1.0.0.tar')
+    await user.click(
+      screen.getByRole('button', { name: 'Экспортировать в тар…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Экспорт образа в тар',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Экспортировать' }),
+    )
+    expect(await screen.findByText('выполняется')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Отменить' }),
+    ).not.toBeInTheDocument()
+
+    resolveGet({
+      ...running,
+      status: 'interrupted',
+      finishedAt: '2026-12-16T10:00:02.000Z',
+    })
+    expect(await screen.findByText('Операция прервана')).toBeInTheDocument()
   })
 })
 

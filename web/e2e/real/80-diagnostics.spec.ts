@@ -106,21 +106,18 @@ test('уровень журнала демона: карточка в «Наст
   await expect(page.getByTestId('log-level-card')).toHaveCount(0)
 
   // В «Настройках sbx» карточка на месте: уровни читаются (в демо —
-  // модельные), применение скрыто с пояснением
+  // модельные), применение скрыто; оговорка демо-режима одна — над разделами
   await page.goto('/settings/sbx')
+  await expect(page.getByTestId('sbx-settings-demo-note')).toContainText(
+    ru ? /Демо-режим: таблицу и карточки/ : /Demo mode: the table and cards/,
+  )
   const card = page.getByTestId('log-level-card')
   await expect(card).toBeVisible()
   await expect(
     card.getByText(ru ? 'Общий журнал' : 'General log'),
   ).toBeVisible()
   await expect(card.getByText(ru ? 'Журнал прокси' : 'Proxy log')).toBeVisible()
-  await expect(
-    card.getByText(
-      ru
-        ? /В демо-режиме уровень журнала демона изменить нельзя/
-        : /The daemon log level cannot be changed in demo mode/,
-    ),
-  ).toBeVisible()
+  await expect(card.getByText(/демо-режим|demo mode/i)).toHaveCount(0)
   await expect(
     card.getByRole('button', { name: ru ? 'Применить' : 'Apply' }),
   ).toHaveCount(0)

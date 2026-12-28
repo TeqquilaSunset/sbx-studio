@@ -2,7 +2,7 @@
 // WP-1.8 (T-1.8.4); здесь — механизм: сведения, ошибка, шаги, журнал.
 
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { useOperation } from '@/shared/api/queries'
@@ -12,7 +12,12 @@ import { formatDateTime, formatClock, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
-import { ErrorCard, ErrorState, LoadingState } from '@/features/shell/states'
+import {
+  ErrorCard,
+  ErrorState,
+  LoadingState,
+  NotFoundState,
+} from '@/features/shell/states'
 import {
   messageText,
   paramsText,
@@ -20,7 +25,10 @@ import {
 } from '@/features/shell/message-text'
 import { StatusChip, StepChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
-import { useRepeatOperation } from '@/features/operations/use-operations'
+import {
+  useCancelOperation,
+  useRepeatOperation,
+} from '@/features/operations/use-operations'
 
 export function OperationDetailPage() {
   const { id } = useParams({ from: '/operations/$id' })
@@ -29,6 +37,7 @@ export function OperationDetailPage() {
   const operation = useOperation(id)
   const navigate = useNavigate()
   const repeat = useRepeatOperation()
+  const cancel = useCancelOperation()
   const [confirmRemove, setConfirmRemove] = useState(false)
 
   if (operation.isPending) {
@@ -37,14 +46,17 @@ export function OperationDetailPage() {
   if (operation.isError) {
     if (operation.error instanceof ApiError && operation.error.status === 404) {
       return (
-        <div className="flex flex-col gap-3">
-          <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
-            {t('detail.notFound')}
-          </h1>
-          <Link to="/operations" className="sbx-nav-item">
-            {t('detail.back')}
-          </Link>
-        </div>
+        <NotFoundState
+          title={t('detail.notFound')}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => void navigate({ to: '/operations' })}
+            >
+              {t('detail.back')}
+            </Button>
+          }
+        />
       )
     }
     return (
@@ -69,7 +81,10 @@ export function OperationDetailPage() {
     item.status === 'failed' ||
     item.status === 'interrupted'
   const canRepeat = terminal && item.params != null
+  const canCancel =
+    item.cancellable && (item.status === 'running' || item.status === 'queued')
   const repeatError = repeat.error instanceof ApiError ? repeat.error : null
+  const cancelError = cancel.error instanceof ApiError ? cancel.error : null
 
   const submitRepeat = (confirmName?: string) => {
     repeat.mutate(
@@ -95,20 +110,39 @@ export function OperationDetailPage() {
     <>
       <article className="flex flex-col gap-4">
         <header className="flex flex-col gap-2">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
               {messageText(i18n, item.title)}
             </h1>
             <StatusChip status={item.status} />
-            {canRepeat ? (
-              <Button
-                variant="secondary"
-                className="ml-auto"
-                loading={repeat.isPending}
-                onClick={onRepeat}
-              >
-                {repeat.isPending ? t('repeat.busy') : t('repeat.button')}
-              </Button>
+            {item.status === 'cancelling' ? (
+              <span role="status" className="sbx-muted text-sm">
+                {t('detail.cancelling')}
+              </span>
+            ) : null}
+            {canCancel || canRepeat ? (
+              <div className="ml-auto flex items-center gap-2">
+                {canCancel ? (
+                  <Button
+                    variant="destructive"
+                    loading={cancel.isPending && cancel.variables === item.id}
+                    onClick={() => cancel.mutate(item.id)}
+                  >
+                    {cancel.isPending && cancel.variables === item.id
+                      ? t('cancelBusy')
+                      : t('cancel')}
+                  </Button>
+                ) : null}
+                {canRepeat ? (
+                  <Button
+                    variant="secondary"
+                    loading={repeat.isPending}
+                    onClick={onRepeat}
+                  >
+                    {repeat.isPending ? t('repeat.busy') : t('repeat.button')}
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
           <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -161,6 +195,7 @@ export function OperationDetailPage() {
           <ErrorCard error={item.error} logLink={{ href: '#operation-log' }} />
         ) : null}
         {repeatError ? <ErrorCard error={repeatError.body} /> : null}
+        {cancelError ? <ErrorCard error={cancelError.body} /> : null}
 
         {(item.steps ?? []).length > 0 ? (
           <section

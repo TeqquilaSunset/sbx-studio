@@ -17,6 +17,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import JsonValue
@@ -24,6 +25,12 @@ from pydantic import JsonValue
 from sbx_studio.catalogs.models import AssetArch, Catalog, Release, ToolRecord, VersionKind
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.render.file import (
+    MAX_CONTENT_BYTES,
+    RenderFile,
+    decode_render_file,
+    resolve_kit_file,
+)
 from sbx_studio.render.ports import (
     AssetFetcher,
     AssetRef,
@@ -49,10 +56,19 @@ from sbx_studio.render.versions import (
     validate_params,
     version_param_name,
 )
-from sbx_studio.render.writer import read_manifest_json, verify_kit, write_kit
+from sbx_studio.render.writer import (
+    previous_kit_dir,
+    read_manifest_json,
+    verify_kit,
+    write_kit,
+)
 from sbx_studio.shared.models import DownloadProgress
 from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
+from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Localized
+
+#: Ревизия рендера для чтения манифеста и файла кита: текущая или архивная.
+RenderRevision = Literal["current", "previous"]
 
 #: Такт, с которым журнал операции выгребает строки о прогрессе загрузки.
 PROGRESS_PUMP_SEC = 0.2
@@ -99,6 +115,7 @@ class RenderService:
         library_checker: LibraryChecker | None = None,
         arch: AssetArch = AssetArch.X64,
         verify_assets: bool = True,
+        scrubber: SecretScrubber | None = None,
     ) -> None:
         self._engine = engine
         self._library = library
@@ -109,6 +126,7 @@ class RenderService:
         self._metadata_fetcher = metadata_fetcher
         self._library_checker = library_checker
         self._arch = arch
+        self._scrubber = scrubber if scrubber is not None else SecretScrubber()
         # В демо-режиме ассеты — имитация загрузки: их байты не совпадают с
         # контрольными суммами каталога, поэтому проверяются только файлы кита.
         self._verify_assets = verify_assets
@@ -116,6 +134,13 @@ class RenderService:
     def kit_dir(self, name: str) -> Path:
         """Каталог кита образа: `<библиотека>/.studio/images/<имя>/kit/` (5.2.6)."""
         return self._studio_dir / "images" / name / "kit"
+
+    def previous_dir(self, name: str) -> Path:
+        """Каталог архива предыдущего рендера: `<библиотека>/.studio/images/<имя>/previous-kit/`."""
+        return previous_kit_dir(self.kit_dir(name))
+
+    def _render_root(self, name: str, revision: RenderRevision) -> Path:
+        return self.previous_dir(name) if revision == "previous" else self.kit_dir(name)
 
     def asset_cached(self, digest: str) -> bool:
         """Есть ли файл ассета в кэше хоста (предпроверка сборки, T-2.3.2)."""
@@ -317,19 +342,51 @@ class RenderService:
         payload = await self._metadata_fetcher.fetch_json(url)
         return parse_dotnet_metadata(payload, record, version, self._arch)
 
-    def read_manifest(self, name: str) -> dict[str, object]:
-        """`render.json` последнего рендера; рендера не было — render.not_rendered."""
+    def read_manifest(self, name: str, revision: RenderRevision = "current") -> dict[str, object]:
+        """`render.json` выбранного рендера; нет его — render.not_rendered или previous_missing."""
         self.ensure_image(name)
+        root = self._render_root(name, revision)
         try:
-            return read_manifest_json(self.kit_dir(name))
+            return read_manifest_json(root)
         except (OSError, ValueError) as error:
+            previous = revision == "previous"
             raise CodeError(
                 ErrorBody(
-                    code="render.not_rendered",
+                    code="render.previous_missing" if previous else "render.not_rendered",
                     params={"name": name},
-                    technical=f"no render manifest for image {name}: {error}",
+                    technical=(
+                        f"no previous render manifest for image {name}: {error}"
+                        if previous
+                        else f"no render manifest for image {name}: {error}"
+                    ),
                 )
             ) from error
+
+    def read_file(
+        self, name: str, relative: str, revision: RenderRevision = "current"
+    ) -> RenderFile:
+        """Файл кита для предпросмотра (FR-IMG-07): только из outputs выбранного рендера.
+
+        Содержание пропускается через фильтр сокрытия и в журнал ядра не пишется.
+        """
+        self.ensure_image(name)
+        root = self._render_root(name, revision)
+        normalized, target = resolve_kit_file(root, relative)
+        manifest = self.read_manifest(name, revision)
+        outputs = manifest.get("outputs")
+        if not isinstance(outputs, dict) or normalized not in outputs:
+            raise _file_not_found(normalized)
+        if not target.is_file():
+            raise _file_not_found(normalized)
+        try:
+            with target.open("rb") as handle:
+                data = handle.read(MAX_CONTENT_BYTES + 1)
+        except OSError as error:
+            raise _file_not_found(normalized) from error
+        truncated = len(data) > MAX_CONTENT_BYTES
+        render_file = decode_render_file(normalized, data[:MAX_CONTENT_BYTES], truncated=truncated)
+        # Значения ключей скрываются фильтром ядра, как в отчёте рендера (10.23).
+        return render_file.model_copy(update={"content": self._scrubber.hide(render_file.content)})
 
     def place_asset(self, name: str, target: str) -> Path:
         """Целевой путь ассета в каталоге кита (target — относительный путь ассета)."""
@@ -342,6 +399,16 @@ def _image_not_found(name: str) -> CodeError:
             code="render.image_not_found",
             params={"name": name},
             technical=f"image {name} not found",
+        )
+    )
+
+
+def _file_not_found(path: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="render.file_not_found",
+            params={"path": path},
+            technical=f"kit file {path!r} is missing or not in the render outputs",
         )
     )
 

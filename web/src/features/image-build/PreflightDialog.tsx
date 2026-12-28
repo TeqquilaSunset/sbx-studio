@@ -5,14 +5,17 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, Info } from 'lucide-react'
 
 import { api } from '@/shared/api'
 import type {
   BuildAsset,
   BuildRequest,
+  ErrorBody,
+  Operation,
   PreflightReport,
 } from '@/shared/api/contracts'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { LoadingState, ErrorState } from '@/features/shell/states'
@@ -47,6 +50,21 @@ export interface PreflightDialogProps {
   /** Рендер из редактора (та же операция, что «Предпросмотр рендера») */
   onRender?: () => void
   renderRunning?: boolean
+  /** Статус операции рендера, запущенной из диалога */
+  renderStatus?: Operation['status'] | null
+  /** Ошибка рендера, запущенной из диалога */
+  renderError?: ErrorBody | null
+}
+
+const INFO_CODES = new Set([
+  'host.duplicate',
+  'host.covered',
+  'env.empty_value',
+  'volume.inside_workspace',
+])
+
+function isInfoProblem(code: string): boolean {
+  return INFO_CODES.has(code) || code.startsWith('env.warning.')
 }
 
 function notReadyReason(
@@ -79,6 +97,8 @@ export function PreflightDialog({
   onBuild,
   onRender,
   renderRunning = false,
+  renderStatus = null,
+  renderError = null,
 }: PreflightDialogProps) {
   const { t, i18n } = useTranslation('build')
   const locale = useLocale()
@@ -98,6 +118,12 @@ export function PreflightDialog({
     if (!open) return
     runPreflight()
   }, [open, imageId, runPreflight])
+
+  // Рендер, запущенный из диалога, завершился успехом — перепроверяем образ
+  useEffect(() => {
+    if (!open || !renderRequested || renderStatus !== 'succeeded') return
+    runPreflight()
+  }, [open, renderRequested, renderStatus, runPreflight])
 
   // Инструменты образа с выпусками в каталоге: для них доступна подмена версии
   const overrideTools = (() => {
@@ -147,12 +173,18 @@ export function PreflightDialog({
     setOverrides({})
   }
 
+  const renderFinished =
+    renderStatus === 'succeeded' ||
+    renderStatus === 'failed' ||
+    renderStatus === 'interrupted'
+
   return (
     <Dialog
       open={open}
       onClose={handleClose}
       title={t('preflight.title')}
       size="md"
+      onPrimary={handleBuild}
       footer={
         <>
           <Button
@@ -192,21 +224,34 @@ export function PreflightDialog({
               <p className="m-0 font-medium">{t('preflight.renderRequired')}</p>
               {renderRunning ? (
                 <p className="sbx-muted m-0">{t('preflight.renderRunning')}</p>
-              ) : renderRequested ? (
-                <p className="sbx-muted m-0">{t('preflight.renderDone')}</p>
-              ) : onRender ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setRenderRequested(true)
-                    onRender()
-                  }}
-                >
-                  {t('preflight.renderAction')}
-                </Button>
               ) : (
-                <p className="sbx-muted m-0">{t('preflight.renderHint')}</p>
+                <>
+                  {renderError ? (
+                    <ApiErrorCard
+                      title={t('preflight.renderFailed')}
+                      error={renderError}
+                      namespaces={['images', 'network']}
+                    />
+                  ) : null}
+                  {renderRequested &&
+                  renderError === null &&
+                  !renderFinished ? (
+                    <p className="sbx-muted m-0">{t('preflight.renderDone')}</p>
+                  ) : onRender ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setRenderRequested(true)
+                        onRender()
+                      }}
+                    >
+                      {t('preflight.renderAction')}
+                    </Button>
+                  ) : (
+                    <p className="sbx-muted m-0">{t('preflight.renderHint')}</p>
+                  )}
+                </>
               )}
             </div>
           ) : null}
@@ -344,10 +389,17 @@ export function PreflightDialog({
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {report.problems.map((problem, index) => (
                   <li key={index} className="flex items-start gap-2 text-sm">
-                    <CircleAlert
-                      aria-hidden
-                      className="mt-0.5 size-4 flex-none text-danger"
-                    />
+                    {isInfoProblem(problem.code) ? (
+                      <Info
+                        aria-hidden
+                        className="mt-0.5 size-4 flex-none text-fg-muted"
+                      />
+                    ) : (
+                      <CircleAlert
+                        aria-hidden
+                        className="mt-0.5 size-4 flex-none text-danger"
+                      />
+                    )}
                     <span>
                       {messageText(i18n, {
                         code: problem.code,

@@ -2,6 +2,7 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  redirect,
   type RouterHistory,
 } from '@tanstack/react-router'
 
@@ -23,6 +24,7 @@ import { ImageBuildPage } from '@/pages/image-build'
 import { ImageNewPage } from '@/pages/image-new'
 import { ImagesPage } from '@/pages/images'
 import { LibraryRoute } from '@/pages/library'
+import { LaunchStatusPage } from '@/pages/launch-status'
 import { LoginPage } from '@/pages/login'
 import { McpPage } from '@/pages/mcp'
 import { NetworkPage } from '@/pages/network'
@@ -41,7 +43,12 @@ import { SkillsPage } from '@/pages/skills'
 import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
+import { PageNotFoundState, RenderErrorState } from '@/features/shell/states'
 import { ThemeProvider } from '@/shared/lib/theme-context'
+import {
+  parseOperationStatusFilter,
+  type OperationStatusFilter,
+} from '@/features/operations/list-query'
 
 /** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
 function buildRouteTree() {
@@ -73,7 +80,7 @@ function buildRouteTree() {
     component: SbxSettingsPage,
   })
 
-  // Витрина компонентов дизайн-системы (T-1.7.2)
+  // Витрина компонентов дизайн-системы (T-1.7.2) — только в разработке
   const galleryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/gallery',
@@ -83,6 +90,17 @@ function buildRouteTree() {
   const operationsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/operations',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { q?: string; status?: OperationStatusFilter } => {
+      const result: { q?: string; status?: OperationStatusFilter } = {}
+      if (typeof search['q'] === 'string' && search['q'] !== '') {
+        result.q = search['q']
+      }
+      const status = parseOperationStatusFilter(search['status'])
+      if (status !== 'all') result.status = status
+      return result
+    },
     component: OperationsPage,
   })
 
@@ -109,8 +127,20 @@ function buildRouteTree() {
     path: '/images',
     validateSearch: (
       search: Record<string, unknown>,
-    ): { image?: string; build?: string; tab?: string } => {
-      const result: { image?: string; build?: string; tab?: string } = {}
+    ): {
+      image?: string
+      build?: string
+      tab?: string
+      state?: string
+      placement?: string
+    } => {
+      const result: {
+        image?: string
+        build?: string
+        tab?: string
+        state?: string
+        placement?: string
+      } = {}
       if (typeof search.image === 'string' && search.image !== '') {
         result.image = search.image
       }
@@ -121,6 +151,18 @@ function buildRouteTree() {
       }
       if (typeof search.tab === 'string' && search.tab !== '') {
         result.tab = search.tab
+      }
+      if (
+        typeof search.state === 'string' &&
+        ['notBuilt', 'outdated', 'ready'].includes(search.state)
+      ) {
+        result.state = search.state
+      }
+      if (
+        typeof search.placement === 'string' &&
+        ['local', 'stored'].includes(search.placement)
+      ) {
+        result.placement = search.placement
       }
       return result
     },
@@ -239,10 +281,19 @@ function buildRouteTree() {
     component: SkillsPage,
   })
 
-  // Тома (SC-29, пакет 3.7): постоянные тома песочниц
+  // Тома (SC-29, пакет 3.7): постоянные тома песочниц; канонический адрес —
+  // /integrations/volumes, старый адрес перенаправляет (T-3.13.106)
+  const integrationsVolumesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/integrations/volumes',
+    component: VolumesPage,
+  })
   const environmentVolumesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/environment/volumes',
+    beforeLoad: () => {
+      throw redirect({ to: '/integrations/volumes', replace: true })
+    },
     component: VolumesPage,
   })
 
@@ -265,10 +316,24 @@ function buildRouteTree() {
   const runNewRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/runs/new',
-    // После сборки образа приходят с ?image=<идентификатор> — образ предвыбран
-    validateSearch: (search: Record<string, unknown>): { image?: string } => {
-      const image = search.image
-      return typeof image === 'string' && image !== '' ? { image } : {}
+    // После сборки образа приходят с ?image=<идентификатор> — образ предвыбран;
+    // ?launch=1 делает основным действием «Сохранить и запустить». Флаг —
+    // число: строку маршрутизатор записал бы в адрес как «"1"»
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; launch?: 1 } => {
+      const result: { image?: string; launch?: 1 } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (
+        search.launch === '1' ||
+        search.launch === 1 ||
+        search.launch === true
+      ) {
+        result.launch = 1
+      }
+      return result
     },
     component: RunNewPage,
   })
@@ -321,11 +386,25 @@ function buildRouteTree() {
     component: OnboardingPage,
   })
 
-  return rootRoute.addChildren([
+  // Ход запуска профиля в окне прогресса оболочки (FR-PRF-09, T-3.13.79)
+  const launchStatusRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/launch-status',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { profile: string; operation: string } => ({
+      profile: typeof search['profile'] === 'string' ? search['profile'] : '',
+      operation:
+        typeof search['operation'] === 'string' ? search['operation'] : '',
+    }),
+    component: LaunchStatusPage,
+  })
+
+  const children = [
     overviewRoute,
     settingsRoute,
     sbxSettingsRoute,
-    galleryRoute,
+    ...(import.meta.env.DEV ? [galleryRoute] : []),
     operationsRoute,
     operationDetailRoute,
     networkRoute,
@@ -347,6 +426,7 @@ function buildRouteTree() {
     environmentProviderEditRoute,
     environmentCertificatesRoute,
     environmentSkillsRoute,
+    integrationsVolumesRoute,
     environmentVolumesRoute,
     integrationsMcpRoute,
     sandboxesRoute,
@@ -355,7 +435,9 @@ function buildRouteTree() {
     daemonLogRoute,
     loginRoute,
     onboardingRoute,
-  ])
+    launchStatusRoute,
+  ]
+  return rootRoute.addChildren(children)
 }
 
 /** Свой экземпляр маршрутизатора; тесты передают историю в памяти.
@@ -365,6 +447,11 @@ export function createAppRouter(history?: RouterHistory) {
   return createRouter({
     routeTree: buildRouteTree(),
     history,
+    // Граница ошибок отрисовки: любая страница при исключении показывает
+    // карточку с повтором и ссылкой на журнал операций (P2-31)
+    defaultErrorComponent: RenderErrorState,
+    // Неизвестный адрес — локализованный экран «Страница не найдена» (P2-32)
+    defaultNotFoundComponent: PageNotFoundState,
     scrollToTopSelectors: [() => document.getElementById('sbx-main')],
   })
 }

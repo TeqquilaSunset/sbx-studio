@@ -5,6 +5,7 @@ import {
   RouterProvider,
   createMemoryHistory,
   createRootRoute,
+  createRoute,
   createRouter,
 } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +17,7 @@ import { ApiError, api, type NetworkLogQuery } from '@/shared/api'
 import type {
   DocumentEnvelope,
   DocumentSummary,
+  ImageState,
   LogEntry,
   Operation,
   PolicyLogView,
@@ -141,11 +143,17 @@ function renderPanel() {
       </QueryClientProvider>
     ),
   })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    component: () => <div>Редактор образа</div>,
+  })
   const router = createRouter({
-    routeTree: rootRoute,
+    routeTree: rootRoute.addChildren([imagesRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
-  return render(<RouterProvider router={router} />)
+  render(<RouterProvider router={router} />)
+  return router
 }
 
 function mockBase(options: { demo?: boolean; hiddenHosts?: string[] } = {}) {
@@ -303,7 +311,7 @@ describe('BlockedLogPanel — действия из журнала', () => {
       ...envelope,
       hash: 'h2',
     })
-    renderPanel()
+    const router = renderPanel()
 
     const row = (await screen.findByText('example.com:443')).closest('tr')
     await user.click(
@@ -324,9 +332,16 @@ describe('BlockedLogPanel — действия из журнала', () => {
     expect(savedDoc.network.allow).toEqual(['example.com:443'])
     expect(savedHash).toBe('h1')
     expect(await screen.findByText(/Образ изменён/)).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: 'Открыть редактор образа' }),
-    ).toHaveAttribute('href', '/images')
+    const editorLink = screen.getByRole('link', {
+      name: 'Открыть редактор образа',
+    })
+    expect(editorLink).toHaveAttribute('href', '/images?image=opencode')
+    // Переход клиентский: редактор открывается без перезагрузки страницы
+    await user.click(editorLink)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/images')
+      expect(router.state.location.search).toEqual({ image: 'opencode' })
+    })
   })
 
   it('«Добавить в группу» дописывает хост в список группы', async () => {
@@ -435,7 +450,7 @@ describe('BlockedLogPanel — действия из журнала', () => {
     )
   })
 
-  it('«Копировать хост» кладёт хост в буфер обмена', async () => {
+  it('«Копировать» в строке (общий CopyableRow) кладёт хост в буфер обмена', async () => {
     const user = userEvent.setup()
     mockBase()
     const writeText = vi.fn().mockResolvedValue(undefined)
@@ -448,12 +463,289 @@ describe('BlockedLogPanel — действия из журнала', () => {
     const row = (await screen.findByText('example.com:443')).closest('tr')
     await user.click(
       within(row as HTMLElement).getByRole('button', {
-        name: 'Копировать хост',
+        name: 'Копировать',
       }),
     )
 
     expect(writeText).toHaveBeenCalledWith('example.com:443')
     expect(await screen.findByText('Скопировано')).toBeInTheDocument()
+  })
+
+  it('строка журнала открывает карточку причины с клавиатуры (Enter и Space)', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest(
+      'tr',
+    ) as HTMLElement
+    row.focus()
+    expect(row).toHaveFocus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(/Хост example\.com:443 отсечён/),
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+
+    row.focus()
+    await user.keyboard(' ')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('«Добавить в образ» в строке сразу открывает диалог с областью образа', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const summaries: DocumentSummary[] = [
+      {
+        id: 'opencode',
+        title: 'OpenCode',
+        hash: 'h1',
+        modifiedAt: '2026-12-14T10:00:00.000Z',
+      },
+    ]
+    const envelope: DocumentEnvelope = {
+      document: {
+        schema: 1,
+        title: 'OpenCode',
+        version: '0.1.0',
+        agent: { kind: 'shell' },
+        tools: [],
+        network: { groups: [], allow: [], deny: [], hostServices: [] },
+        env: {},
+        certificates: [],
+        provider: null,
+        server: { autostart: true, port: 4096 },
+        instructions: null,
+      },
+      hash: 'h1',
+      modifiedAt: '2026-12-14T10:00:00.000Z',
+    }
+    vi.spyOn(api, 'listImages').mockResolvedValue(summaries)
+    vi.spyOn(api, 'readImage').mockResolvedValue(envelope)
+    const save = vi.spyOn(api, 'saveImage').mockResolvedValue({
+      ...envelope,
+      hash: 'h2',
+    })
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Добавить в образ',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Разрешить хост example.com:443',
+    })
+    expect(
+      within(dialog).getByLabelText('В образ (нужна пересборка)'),
+    ).toBeChecked()
+    await user.selectOptions(
+      await within(dialog).findByLabelText('Образ'),
+      'opencode',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Применить' }))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+  })
+
+  it('«Добавить в группу» в строке сразу открывает выбор группы', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    vi.spyOn(api, 'listNetworkGroups').mockResolvedValue([
+      {
+        id: 'opencode',
+        title: 'OpenCode',
+        hash: 'g1',
+        modifiedAt: '2026-12-14T10:00:00.000Z',
+      },
+    ])
+    vi.spyOn(api, 'readNetworkGroup').mockResolvedValue({
+      document: {
+        schema: 1,
+        title: 'OpenCode',
+        hosts: ['opencode.ai:443'],
+        comment: null,
+        probe: null,
+      },
+      hash: 'g1',
+      modifiedAt: '2026-12-14T10:00:00.000Z',
+    })
+    const save = vi.spyOn(api, 'saveNetworkGroup').mockResolvedValue({
+      document: { schema: 1, title: 'OpenCode', hosts: ['opencode.ai:443'] },
+      hash: 'g2',
+      modifiedAt: '2026-12-14T10:00:00.000Z',
+    })
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Добавить в группу',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Разрешить хост example.com:443',
+    })
+    expect(within(dialog).getByLabelText('В сетевую группу')).toBeChecked()
+    await user.selectOptions(
+      await within(dialog).findByLabelText('Сетевая группа'),
+      'opencode',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Применить' }))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+  })
+
+  it('хост уже в образе: файл не переписывается, при изменённых правилах — предложение пересборки', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const summaries: DocumentSummary[] = [
+      {
+        id: 'opencode',
+        title: 'OpenCode',
+        hash: 'h1',
+        modifiedAt: '2026-12-14T10:00:00.000Z',
+      },
+    ]
+    const envelope: DocumentEnvelope = {
+      document: {
+        schema: 1,
+        title: 'OpenCode',
+        version: '0.1.0',
+        agent: { kind: 'shell' },
+        tools: [],
+        network: {
+          groups: [],
+          allow: ['example.com:443'],
+          deny: [],
+          hostServices: [],
+        },
+        env: {},
+        certificates: [],
+        provider: null,
+        server: { autostart: true, port: 4096 },
+        instructions: null,
+      },
+      hash: 'h1',
+      modifiedAt: '2026-12-14T10:00:00.000Z',
+    }
+    vi.spyOn(api, 'listImages').mockResolvedValue(summaries)
+    vi.spyOn(api, 'readImage').mockResolvedValue(envelope)
+    const save = vi.spyOn(api, 'saveImage').mockResolvedValue(envelope)
+    const imageState: ImageState = {
+      id: 'opencode',
+      version: '0.1.0',
+      built: true,
+      outdated: true,
+      changedInputs: ['image'],
+      lastBuiltAt: '2026-12-14T10:00:00.000Z',
+      report: null,
+      references: { profiles: [], sandboxes: [], tars: [], templates: [] },
+    }
+    vi.spyOn(api, 'readImageState').mockResolvedValue(imageState)
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Разрешить…',
+      }),
+    )
+    await user.click(await screen.findByLabelText('В образ (нужна пересборка)'))
+    await user.selectOptions(await screen.findByLabelText('Образ'), 'opencode')
+    await user.click(screen.getByRole('button', { name: 'Применить' }))
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Хост уже в образе',
+    })
+    expect(
+      within(dialog).getByText('Хост уже есть в образе opencode.'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        'Правила образа изменены — соберите образ заново.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('link', { name: 'Открыть редактор образа' }),
+    ).toHaveAttribute('href', '/images?image=opencode')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('хост уже в образе и правила не менялись: только сообщение без пересборки', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const summaries: DocumentSummary[] = [
+      {
+        id: 'opencode',
+        title: 'OpenCode',
+        hash: 'h1',
+        modifiedAt: '2026-12-14T10:00:00.000Z',
+      },
+    ]
+    const envelope: DocumentEnvelope = {
+      document: {
+        schema: 1,
+        title: 'OpenCode',
+        version: '0.1.0',
+        agent: { kind: 'shell' },
+        tools: [],
+        network: {
+          groups: [],
+          allow: ['example.com:443'],
+          deny: [],
+          hostServices: [],
+        },
+        env: {},
+        certificates: [],
+        provider: null,
+        server: { autostart: true, port: 4096 },
+        instructions: null,
+      },
+      hash: 'h1',
+      modifiedAt: '2026-12-14T10:00:00.000Z',
+    }
+    vi.spyOn(api, 'listImages').mockResolvedValue(summaries)
+    vi.spyOn(api, 'readImage').mockResolvedValue(envelope)
+    const save = vi.spyOn(api, 'saveImage').mockResolvedValue(envelope)
+    const imageState: ImageState = {
+      id: 'opencode',
+      version: '0.1.0',
+      built: true,
+      outdated: false,
+      changedInputs: [],
+      lastBuiltAt: '2026-12-14T10:00:00.000Z',
+      report: null,
+      references: { profiles: [], sandboxes: [], tars: [], templates: [] },
+    }
+    vi.spyOn(api, 'readImageState').mockResolvedValue(imageState)
+    renderPanel()
+
+    const row = (await screen.findByText('example.com:443')).closest('tr')
+    await user.click(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Разрешить…',
+      }),
+    )
+    await user.click(await screen.findByLabelText('В образ (нужна пересборка)'))
+    await user.selectOptions(await screen.findByLabelText('Образ'), 'opencode')
+    await user.click(screen.getByRole('button', { name: 'Применить' }))
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Хост уже в образе',
+    })
+    expect(
+      within(dialog).getByText('Хост уже есть в образе opencode.'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(
+        'Правила образа изменены — соберите образ заново.',
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('link', { name: 'Открыть редактор образа' }),
+    ).not.toBeInTheDocument()
+    expect(save).not.toHaveBeenCalled()
   })
 
   it('в демо-режиме действие «Разрешить» недоступно с объяснением', async () => {

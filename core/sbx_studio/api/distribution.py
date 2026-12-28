@@ -48,9 +48,10 @@ class TemplateRemoveBody(CamelModel):
 
 
 class TemplateImportBody(CamelModel):
-    """Тело POST импорта тара: абсолютный путь к файлу `.tar`."""
+    """Тело POST импорта тара: абсолютный путь к файлу `.tar` и замена образа."""
 
     path: str = Field(min_length=1)
+    replace: bool = False
 
 
 class TarCopyBody(CamelModel):
@@ -267,7 +268,7 @@ def build_dist_router(service: DistributionService) -> APIRouter:
     @router.post("/templates/import", status_code=202, response_model=Operation)
     async def import_template(request: TemplateImportBody) -> Operation:
         """Подать операцию импорта тара шаблона."""
-        return _submit(lambda: service.submit_import(request.path))
+        return _submit(lambda: service.submit_import(request.path, replace=request.replace))
 
     @router.post("/tars/{name}/copy", status_code=202, response_model=Operation)
     async def copy_tar(name: str, request: TarCopyBody) -> Operation:

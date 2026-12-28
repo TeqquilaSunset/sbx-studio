@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
+import { api, toErrorBody } from '@/shared/api'
 import type { ErrorBody, ProviderModelsFetched } from '@/shared/api/contracts'
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -27,18 +27,6 @@ export interface ModelsFetchDialogProps {
   existingIds: string[]
   /** Добавить выбранные идентификаторы в таблицу моделей формы */
   onAdd: (ids: string[]) => void
-}
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
 }
 
 export function ModelsFetchDialog({
@@ -110,6 +98,17 @@ export function ModelsFetchDialog({
       onClose={onClose}
       size="md"
       title={t('editor.modelsFetch.title', { name: providerName })}
+      onPrimary={() => {
+        if (fetched !== null) {
+          if (selectedCount > 0) addSelected()
+          return
+        }
+        if (loading || effectiveSandbox === '' || fetchMutation.isPending) {
+          return
+        }
+        setError(null)
+        fetchMutation.mutate(effectiveSandbox)
+      }}
       footer={
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={onClose}>

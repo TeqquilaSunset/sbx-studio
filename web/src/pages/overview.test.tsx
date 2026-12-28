@@ -1,7 +1,7 @@
-// Тесты обзора (SC-01, T-2.1.14/17/18, FR-DASH-04): панель здоровья (норма,
-// отклонение с действием, версия вне диапазона), блок «Требует внимания»,
-// таблица песочниц (состояния, ленивые порты только у работающих, пустое
-// состояние), операции и «Обновить».
+// Тесты обзора (SC-01, T-2.1.14/17/18, FR-DASH-04, FR-DASH-05, FR-DASH-06):
+// панель здоровья (норма, отклонение с действием, версия вне диапазона),
+// блок «Требует внимания», таблица песочниц (состояния, ленивые порты только
+// у работающих, пустое состояние), операции и «Обновить».
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -308,7 +308,8 @@ describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
     await user.click(screen.getByTestId('hidden-features-link'))
     const list = await screen.findByTestId('hidden-features-list')
     expect(within(list).getByText('сборка китов v3')).toBeInTheDocument()
-    expect(within(list).getByText('импорт таров')).toBeInTheDocument()
+    // Импорт таров доступен всегда — в скрытых его нет (T-3.13.68)
+    expect(within(list).queryByText('импорт таров')).not.toBeInTheDocument()
   })
 
   it('ошибка окружения — карточка с повтором', async () => {
@@ -323,9 +324,10 @@ describe('OverviewPage — панель здоровья (T-2.1.14)', () => {
         { timeout: 3000 },
       ),
     ).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toBeInTheDocument()
+    const panel = screen.getByRole('region', { name: 'Окружение' })
+    expect(within(panel).getByRole('alert')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Повторить' }),
+      within(panel).getByRole('button', { name: 'Повторить' }),
     ).toBeInTheDocument()
   })
 
@@ -622,6 +624,21 @@ describe('OverviewPage — операции и обновление (T-2.1.18)',
     refresh.focus()
     expect(refresh).toHaveFocus()
   })
+
+  it('медленная загрузка операций показывает текст о долгом разделе, а не заголовок', async () => {
+    vi.spyOn(api, 'getHealth').mockResolvedValue(healthFixture())
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([])
+    vi.spyOn(api, 'listOperations').mockReturnValue(new Promise(() => {}))
+    renderOverview()
+
+    expect(
+      await screen.findByText(
+        'Раздел загружается дольше обычного…',
+        {},
+        { timeout: 3_500 },
+      ),
+    ).toBeInTheDocument()
+  }, 8_000)
 })
 
 describe('OverviewPage — оповещения (FR-DASH-04, T-3.6.13)', () => {

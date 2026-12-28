@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { OperationSummary } from '@/features/operations/OperationSummary'
 import { Button } from '@/shared/ui/button'
@@ -46,17 +46,14 @@ export function DiskOperationView({
   const data = operation.data
 
   if (submitError !== undefined && submitError !== null) {
-    const body = submitError instanceof ApiError ? submitError.body : null
-    if (body !== null) {
-      return (
-        <ApiErrorCard
-          title={failedTitle}
-          error={body}
-          namespaces={['diagnostics', 'operations', 'common']}
-          className={className}
-        />
-      )
-    }
+    return (
+      <ApiErrorCard
+        title={failedTitle}
+        error={toErrorBody(submitError)}
+        namespaces={['diagnostics', 'operations', 'common']}
+        className={className}
+      />
+    )
   }
   if (!data || operationId === null) return null
 

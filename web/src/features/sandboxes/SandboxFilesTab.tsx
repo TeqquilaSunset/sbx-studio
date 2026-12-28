@@ -83,7 +83,7 @@ function FilesError({ error }: { error: unknown }) {
     <div role="alert" className="flex flex-col items-start gap-1">
       <p className="m-0 text-sm font-medium text-danger">{t(key)}</p>
       {body.technical !== '' ? (
-        <p className="sbx-mono sbx-muted m-0 text-xs break-all">
+        <p className="sbx-mono sbx-muted m-0 text-sm break-all">
           {body.technical}
         </p>
       ) : null}

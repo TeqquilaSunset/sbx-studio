@@ -21,6 +21,7 @@ import {
   CREDENTIALS_MASK,
   containsCredentials,
   draftText,
+  openStorageRisk,
   PLAINTEXT_CARDS,
   valueText,
 } from './setting-view'
@@ -88,7 +89,9 @@ export function EditSettingDialog({
   )
 
   const serialized = JSON.stringify(parsed.ok ? parsed.value : draft) ?? ''
-  const plaintextWarning = setting.cards?.some((id) => PLAINTEXT_CARDS.has(id))
+  const plaintextWarning =
+    (setting.cards?.some((id) => PLAINTEXT_CARDS.has(id)) ?? false) ||
+    openStorageRisk(setting.cards, parsed.ok ? parsed.value : draft)
   const credentialsWarning = parsed.ok && containsCredentials(serialized)
   const maskedInput =
     draft.includes(CREDENTIALS_MASK) && setting.type !== 'json'
@@ -111,6 +114,9 @@ export function EditSettingDialog({
       onClose={onClose}
       title={t('sbxSettings.editDialog.title', { key: setting.key })}
       size="md"
+      onPrimary={() => {
+        if (parsed.ok && !maskedInput && !saving) onSave(parsed.value)
+      }}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

@@ -9,7 +9,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
+import { api, toErrorBody } from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -31,18 +31,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/ui/table'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 const ACCEPTABLE = new Set(['new', 'update'])
 
@@ -73,7 +61,12 @@ export function ImportFileDialog({
   const { t, i18n } = useTranslation('environment')
   const [content, setContent] = useState('')
   const [fileName, setFileName] = useState('')
-  const [preview, setPreview] = useState<SecretImportPreview | null>(null)
+  // Предпросмотр привязан к тексту, для которого получен: после правки текста
+  // старые индексы записей не годятся для импорта
+  const [preview, setPreview] = useState<{
+    data: SecretImportPreview
+    text: string
+  } | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [previewError, setPreviewError] = useState<ErrorBody | null>(null)
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
@@ -94,8 +87,8 @@ export function ImportFileDialog({
 
   const previewMutation = useMutation({
     mutationFn: (text: string) => api.previewImport(text),
-    onSuccess: (next) => {
-      setPreview(next)
+    onSuccess: (next, text) => {
+      setPreview({ data: next, text })
       setSelected(
         new Set(
           next.entries
@@ -156,6 +149,7 @@ export function ImportFileDialog({
   }
 
   const submit = (): void => {
+    if (preview === null || preview.text !== content) return
     const entries = [...selected].sort((a, b) => a - b)
     if (entries.length === 0) {
       setNothingSelected(true)
@@ -163,10 +157,12 @@ export function ImportFileDialog({
     }
     setNothingSelected(false)
     if (importMutation.isPending) return
-    importMutation.mutate({ text: content, entries })
+    importMutation.mutate({ text: preview.text, entries })
   }
 
-  const entries = preview?.entries ?? []
+  const previewStale = preview !== null && preview.text !== content
+  const previewData = previewStale ? null : (preview?.data ?? null)
+  const entries = previewData?.entries ?? []
   const acceptableCount = entries.filter(isAcceptable).length
 
   return (
@@ -175,6 +171,9 @@ export function ImportFileDialog({
       onClose={close}
       title={t('keys.importFile.title')}
       size="md"
+      onPrimary={() => {
+        if (preview !== null) submit()
+      }}
       footer={
         <>
           <Button
@@ -186,7 +185,7 @@ export function ImportFileDialog({
           </Button>
           <Button
             variant="primary"
-            disabled={preview === null}
+            disabled={previewData === null}
             loading={importMutation.isPending}
             onClick={submit}
           >
@@ -254,17 +253,25 @@ export function ImportFileDialog({
               ? t('keys.importFile.previewing')
               : t('keys.importFile.preview')}
           </Button>
-          {preview ? (
+          {previewData ? (
             <span role="status" className="text-sm text-fg-muted">
               {t('keys.importFile.summary', {
-                total: formatNumber(preview.total, { lang: i18n.language }),
-                accepted: formatNumber(preview.accepted, {
+                total: formatNumber(previewData.total, {
+                  lang: i18n.language,
+                }),
+                accepted: formatNumber(previewData.accepted, {
                   lang: i18n.language,
                 }),
               })}
             </span>
           ) : null}
         </div>
+
+        {previewStale ? (
+          <p role="status" className="m-0 text-sm text-fg-muted">
+            {t('keys.importFile.previewStale')}
+          </p>
+        ) : null}
 
         {previewError ? (
           <ApiErrorCard
@@ -281,7 +288,7 @@ export function ImportFileDialog({
           />
         ) : null}
 
-        {preview !== null && entries.length > 0 ? (
+        {previewData !== null && entries.length > 0 ? (
           <div className="overflow-x-auto">
             <Table aria-label={t('keys.importFile.tableLabel')}>
               <TableHeader>
@@ -346,7 +353,7 @@ export function ImportFileDialog({
             {t('keys.importFile.nothingSelected')}
           </p>
         ) : null}
-        {preview !== null && acceptableCount === 0 ? (
+        {previewData !== null && acceptableCount === 0 ? (
           <p role="alert" className="m-0 text-sm text-danger">
             {t('keys.importFile.nothingSelected')}
           </p>

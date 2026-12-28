@@ -262,6 +262,9 @@ def test_delete_route_blocked_by_profile_then_removes_directory(harness: Harness
     assert error["code"] == "image.in_use"
     assert error["params"] == {"name": "opencode", "profiles": 1, "sandboxes": 0}
     assert error["hints"] == ["image.hint.in_use"]
+    assert [(item["code"], item["params"]) for item in error["details"]] == [
+        ("image.in_use.profile", {"name": "p1"})
+    ]
     assert (harness.root / "images" / "opencode.yaml").is_file()
 
     store.delete("p1")
@@ -272,6 +275,24 @@ def test_delete_route_blocked_by_profile_then_removes_directory(harness: Harness
     missing = harness.http.delete(f"{PREFIX}/images/opencode", headers=STATE_HEADER_ONLY)
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "render.image_not_found"
+
+
+def test_delete_route_with_references_confirmed(harness: Harness) -> None:
+    kit = harness.root / ".studio" / "images" / "opencode" / "kit"
+    kit.mkdir(parents=True)
+    (kit / "kit.yaml").write_text("# kit\n", encoding="utf-8")
+    store = add_profile(harness.data_dir, "p1", "opencode")
+
+    confirmed = harness.http.delete(
+        f"{PREFIX}/images/opencode",
+        params={"confirmReferences": "true"},
+        headers=STATE_HEADER_ONLY,
+    )
+
+    assert confirmed.status_code == 204
+    assert not (harness.root / "images" / "opencode.yaml").exists()
+    assert not (harness.root / ".studio" / "images" / "opencode").exists()
+    assert store.get("p1") is not None
 
 
 def test_rename_missing_and_invalid_request(harness: Harness) -> None:

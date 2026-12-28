@@ -2,7 +2,11 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ticketFromHash, restoreSessionFromHash } from './session'
+import {
+  ticketFromHash,
+  restoreSessionFromHash,
+  restoreSessionOnce,
+} from './session'
 import type { SbxApi } from './client'
 
 afterEach(() => {
@@ -61,5 +65,26 @@ describe('restoreSessionFromHash', () => {
     const api = { exchangeTicket: exchange } as unknown as SbxApi
 
     await expect(restoreSessionFromHash(api)).resolves.toBe(true)
+  })
+})
+
+describe('restoreSessionOnce', () => {
+  it('повторный вызов ждёт уже идущий обмен, а не теряет билет', async () => {
+    window.location.hash = '#t=once'
+    let finish: (() => void) | undefined
+    const exchange = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const api = { exchangeTicket: exchange } as unknown as SbxApi
+
+    const first = restoreSessionOnce(api)
+    const second = restoreSessionOnce(api)
+    expect(exchange).toHaveBeenCalledTimes(1)
+    finish?.()
+
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true])
   })
 })

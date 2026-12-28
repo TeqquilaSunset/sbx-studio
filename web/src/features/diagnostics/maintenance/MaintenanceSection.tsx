@@ -7,7 +7,7 @@
 // скрыты с пояснением.
 
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
@@ -32,6 +32,7 @@ const ACTIVE_STATUSES = ['queued', 'running', 'cancelling']
 export function MaintenanceSection({ health }: { health: EnvironmentHealth }) {
   const { t } = useTranslation('diagnostics')
   const navigate = useNavigate()
+  const router = useRouter()
   const demo = useSystemStatus().data?.demo === true
   const [confirm, setConfirm] = useState<'logout' | 'update' | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
@@ -60,6 +61,26 @@ export function MaintenanceSection({ health }: { health: EnvironmentHealth }) {
   // Ход операции следит тот же запрос, что и представление ниже
   const operation = useMaintenanceOperation(pending?.id ?? null)
   useRefreshAfterMaintenanceOperation(operation.data)
+
+  // Якорь #maintenance из строки «sbx-version» («Обновить sbx»): блок в поле
+  // зрения при входе и при повторном действии на самом «Докторе»
+  useEffect(() => {
+    const scroll = () =>
+      document.getElementById('maintenance')?.scrollIntoView({ block: 'start' })
+    let timer: number | undefined
+    const scrollToMaintenance = () => {
+      if (router.state.location.hash !== 'maintenance') return
+      scroll()
+      window.clearTimeout(timer)
+      timer = window.setTimeout(scroll, 800)
+    }
+    scrollToMaintenance()
+    const unsubscribe = router.subscribe('onResolved', scrollToMaintenance)
+    return () => {
+      unsubscribe()
+      window.clearTimeout(timer)
+    }
+  }, [router])
 
   // После успешного сброса — на мастер первого запуска: он доведёт
   // окружение до готовности (вход, политика, телеметрия, SSH)
@@ -101,15 +122,18 @@ export function MaintenanceSection({ health }: { health: EnvironmentHealth }) {
     )
   }
 
-  // Число показываем, только если оно известно и ненулевое: список мог
-  // не прочитаться (демон не отвечал) или песочниц просто нет
+  // Неизвестное число — список не прочитался (демон не отвечал); ноль —
+  // известное «0 песочниц», а не «неизвестно»
   const sandboxesWarning =
-    runningCount === undefined || runningCount === 0
+    runningCount === undefined
       ? t('daemon.confirmSandboxesUnknown')
-      : t('daemon.confirmSandboxes', { count: runningCount })
+      : runningCount === 0
+        ? t('daemon.confirmSandboxesZero')
+        : t('daemon.confirmSandboxes', { count: runningCount })
 
   return (
     <section
+      id="maintenance"
       aria-label={t('maintenance.title')}
       className="sbx-surface rounded-lg p-4"
       data-testid="maintenance-card"

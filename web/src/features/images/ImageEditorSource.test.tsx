@@ -18,12 +18,14 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 
+import { api } from '@/shared/api'
 import { resetMockLibrary } from '@/shared/api/mock/world'
+import { librariesKey } from '@/shared/api/queries'
 import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 import { ImageEditor } from './ImageEditor'
 
@@ -64,7 +66,8 @@ function renderEditor() {
       initialEntries: ['/images?image=dotnet10'],
     }),
   })
-  render(<RouterProvider router={router} />)
+  const view = render(<RouterProvider router={router} />)
+  return { client, router, unmount: view.unmount }
 }
 
 async function openSourceTab(user: ReturnType<typeof userEvent.setup>) {
@@ -140,6 +143,124 @@ describe('ImageEditor — правка исходника (T-3.9.1)', () => {
     // Правка остаётся открытой: текст не потерян
     expect(within(panel).getByLabelText('Текст исходника')).toHaveValue(
       'title: [unclosed\nversion: 1.0.0\n',
+    )
+  })
+
+  it('правка исходника переживает смену вкладки и помечает вкладку точкой', async () => {
+    const user = userEvent.setup()
+    renderEditor()
+    const panel = await openSourceTab(user)
+
+    await within(panel).findByText(/DOTNET_CLI_TELEMETRY_OPTOUT/)
+    await user.click(within(panel).getByRole('button', { name: 'Изменить' }))
+    const textarea = within(panel).getByLabelText('Текст исходника')
+    const initial = (textarea as HTMLTextAreaElement).value
+    const changed = initial.replace(
+      /^title:.*$/m,
+      'title: Образ после смены вкладки',
+    )
+    fireEvent.change(textarea, { target: { value: changed } })
+
+    expect(
+      screen.getByRole('tab', { name: /Исходник/ }).querySelector('.sbx-dot'),
+    ).not.toBeNull()
+    await user.click(screen.getByRole('tab', { name: 'Основное' }))
+    expect(screen.queryByLabelText('Текст исходника')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Исходник/ }))
+    expect(await screen.findByLabelText('Текст исходника')).toHaveValue(changed)
+  })
+
+  it('«Сохранить» в полосе действий сохраняет исходник и обновляет форму', async () => {
+    const user = userEvent.setup()
+    const saveSource = vi.spyOn(api, 'saveFileSource')
+    renderEditor()
+    const panel = await openSourceTab(user)
+
+    await within(panel).findByText(/DOTNET_CLI_TELEMETRY_OPTOUT/)
+    await user.click(within(panel).getByRole('button', { name: 'Изменить' }))
+    const textarea = within(panel).getByLabelText('Текст исходника')
+    const initial = (textarea as HTMLTextAreaElement).value
+    fireEvent.change(textarea, {
+      target: {
+        value: initial.replace(/^title:.*$/m, 'title: Образ из полосы'),
+      },
+    })
+
+    await user.click(screen.getByRole('tab', { name: 'Основное' }))
+    const bar = screen.getByTestId('form-action-bar')
+    await user.click(within(bar).getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(saveSource).toHaveBeenCalledOnce())
+    expect(saveSource.mock.calls[0]?.[0]).toMatchObject({
+      path: 'images/dotnet10.yaml',
+      content: expect.stringContaining('Образ из полосы'),
+    })
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Название/)).toHaveValue('Образ из полосы'),
+    )
+    await waitFor(() =>
+      expect(
+        screen.getByRole('tab', { name: /Исходник/ }).querySelector('.sbx-dot'),
+      ).toBeNull(),
+    )
+  })
+
+  it('ошибка исходника показывается после попытки сохранить из полосы действий', async () => {
+    const user = userEvent.setup()
+    renderEditor()
+    const panel = await openSourceTab(user)
+
+    await within(panel).findByText(/DOTNET_CLI_TELEMETRY_OPTOUT/)
+    await user.click(within(panel).getByRole('button', { name: 'Изменить' }))
+    fireEvent.change(within(panel).getByLabelText('Текст исходника'), {
+      target: { value: 'title: [unclosed\nversion: 1.0.0\n' },
+    })
+    expect(
+      screen.queryByText('Сохранить исходник не удалось'),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Основное' }))
+    await user.click(
+      within(screen.getByTestId('form-action-bar')).getByRole('button', {
+        name: 'Сохранить',
+      }),
+    )
+
+    expect(
+      await screen.findByText('Сохранить исходник не удалось'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Исходник/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(within(sourcePanel()).getByLabelText('Текст исходника')).toHaveValue(
+      'title: [unclosed\nversion: 1.0.0\n',
+    )
+  })
+
+  it('черновик исходника переживает размонтирование редактора', async () => {
+    const user = userEvent.setup()
+    const { client, unmount } = renderEditor()
+    const panel = await openSourceTab(user)
+    await within(panel).findByText(/DOTNET_CLI_TELEMETRY_OPTOUT/)
+    await waitFor(() =>
+      expect(client.getQueryState(librariesKey)?.status).toBe('success'),
+    )
+    await user.click(within(panel).getByRole('button', { name: 'Изменить' }))
+    const textarea = within(panel).getByLabelText('Текст исходника')
+    const initial = (textarea as HTMLTextAreaElement).value
+    const changed = initial.replace(
+      /^title:.*$/m,
+      'title: Исходник из черновика',
+    )
+    fireEvent.change(textarea, { target: { value: changed } })
+
+    unmount()
+
+    renderEditor()
+    const again = await openSourceTab(user)
+    expect(await within(again).findByLabelText('Текст исходника')).toHaveValue(
+      changed,
     )
   })
 })

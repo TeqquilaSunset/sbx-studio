@@ -492,7 +492,7 @@ def test_publish_port_cli_error_is_error_body(tmp_path: Path) -> None:
             "sbx.command_failed",
             {"args": ["port", "publish"], "exitCode": 1},
             "port publish failed",
-            raw="error: port 14096 is already in use",
+            raw="error: sandbox demo is not running",
             exit_code=1,
         )
 
@@ -505,7 +505,42 @@ def test_publish_port_cli_error_is_error_body(tmp_path: Path) -> None:
         assert response.status_code == 409
         error = response.json()["error"]
         assert error["code"] == "sbx.command_failed"
-        assert "already in use" in error["output"]
+        assert "not running" in error["output"]
+
+
+def test_publish_port_busy_is_coded_error(tmp_path: Path) -> None:
+    with Harness(tmp_path) as h:
+        assert h.stub is not None
+        h.stub.add("demo", state="running")
+        h.stub.add("other", state="running")
+        h.stub.ports = [
+            PortMapping(
+                host_ip="127.0.0.1",
+                host_port=14096,
+                sandbox_port=4096,
+                protocol="tcp4",
+                inactive=False,
+            )
+        ]
+        h.stub.publish_error = SbxError(
+            "sbx.command_failed",
+            {"args": ["port", "publish"], "exitCode": 1},
+            "port publish failed",
+            raw="Bind for 127.0.0.1:14096 failed: port is already allocated",
+            exit_code=1,
+        )
+
+        response = h.http.post(
+            f"{PREFIX}/sandboxes/demo/ports",
+            json={"sandboxPort": 4096, "hostPort": 14096},
+            headers=STATE_HEADER_ONLY,
+        )
+
+        assert response.status_code == 409
+        error = response.json()["error"]
+        assert error["code"] == "sandbox.port_busy"
+        assert error["params"] == {"port": 14096, "sandbox": "other"}
+        assert error["hints"] == ["sandbox.hint.port_busy"]
 
 
 def test_create_passes_skills_mode(tmp_path: Path) -> None:

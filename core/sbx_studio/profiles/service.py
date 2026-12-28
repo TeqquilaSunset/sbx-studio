@@ -23,9 +23,13 @@ import re
 import secrets
 import string
 import threading
+from functools import lru_cache
+from time import monotonic
 from typing import cast
 
 from sbx_studio import __version__
+from sbx_studio.catalogs import Catalog, load_catalogs
+from sbx_studio.launch.plan import server_sandbox_port
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.platform.credentials import CredentialStore, server_password_key
@@ -37,6 +41,7 @@ from sbx_studio.profiles.models import (
     ProfileExport,
     ProfileImportResult,
     ProfileLibraryRef,
+    ProfileList,
     ProfileRequest,
     ProfileView,
     SandboxState,
@@ -56,6 +61,8 @@ _logger = logging.getLogger(__name__)
 
 PASSWORD_LENGTH = 32
 _PASSWORD_ALPHABET = string.ascii_letters + string.digits
+#: Срок кэша портов песочницы для живых фактов профилей (секунды).
+PORTS_CACHE_TTL_S = 2.0
 
 
 def generate_password() -> str:
@@ -84,6 +91,8 @@ class ProfileService:
         # пока хранилище было недоступно
         self._stale_keyring: set[str] = set()
         self._lock = threading.RLock()
+        self._ports_cache: dict[str, tuple[float, list[PortMapping]]] = {}
+        self._ports_lock = threading.Lock()
 
     # --- чтение и запись профилей --------------------------------------------
 
@@ -91,13 +100,18 @@ class ProfileService:
         """Число профилей в хранилище (живой факт шага мастера)."""
         return len(self._store.list())
 
-    def views(self) -> list[ProfileView]:
-        """Все профили с живыми фактами; ошибка CLI оставляет факты пустыми."""
-        profiles = self._store.list()
-        if not profiles:
-            return []
+    def views(self) -> ProfileList:
+        """Все профили с живыми фактами и перечень нечитаемых файлов.
+
+        Ошибка CLI оставляет живые факты пустыми; ошибка фактов одного профиля
+        не роняет карточки остальных — он показывается без фактов.
+        """
+        scanned = self._store.scan()
+        if not scanned.profiles:
+            return ProfileList(profiles=[], unreadable_files=scanned.unreadable)
         sandboxes = self._live_sandboxes()
-        return [self._view_of(profile, sandboxes) for profile in profiles]
+        views = [self._safe_view_of(profile, sandboxes) for profile in scanned.profiles]
+        return ProfileList(profiles=views, unreadable_files=scanned.unreadable)
 
     def view(self, profile_id: str) -> ProfileView:
         """Профиль с живыми фактами; нет - `profile.not_found`."""
@@ -383,6 +397,19 @@ class ProfileService:
             return {}
         return {item.name: item for item in summaries}
 
+    def _safe_view_of(self, profile: Profile, sandboxes: dict[str, SandboxSummary]) -> ProfileView:
+        """Карточка профиля; сбой живых фактов оставляет её без фактов, не роняя список."""
+        try:
+            return self._view_of(profile, sandboxes)
+        except Exception as error:
+            _logger.warning(
+                "profile %s live facts unavailable: %s: %s",
+                profile.id,
+                type(error).__name__,
+                error,
+            )
+            return ProfileView(profile=profile, sandbox=None, address=None)
+
     def _view_of(self, profile: Profile, sandboxes: dict[str, SandboxSummary]) -> ProfileView:
         sandbox_name = profile.sandbox.name or ""
         summary = sandboxes.get(sandbox_name)
@@ -391,19 +418,77 @@ class ProfileService:
         state = SandboxState(name=summary.name, state=summary.status, agent=summary.agent)
         address: str | None = None
         client = self._client
-        if client is not None and summary.status == "running" and profile.server.port is not None:
-            try:
-                ports = client.list_ports(summary.name)
-            except Exception as error:
-                _logger.warning(
-                    "profile port lookup failed for %s: %s: %s",
-                    summary.name,
-                    type(error).__name__,
-                    error,
-                )
-                ports = []
-            address = _server_address(ports, profile.server.port)
+        if client is not None and summary.status == "running":
+            server_port = self._effective_server_port(profile)
+            if server_port is not None:
+                try:
+                    ports = self._ports_for(summary.name)
+                except Exception as error:
+                    _logger.warning(
+                        "profile port lookup failed for %s: %s: %s",
+                        summary.name,
+                        type(error).__name__,
+                        error,
+                    )
+                    ports = []
+                address = _server_address(ports, server_port)
         return ProfileView(profile=profile, sandbox=state, address=address)
+
+    def _ports_for(self, sandbox: str) -> list[PortMapping]:
+        """Порты песочницы: один вызов ``port ls`` на обновление и срок кэша.
+
+        Кэш с малым сроком и общей блокировкой не даёт параллельным читателям
+        и повторным обновлениям дублировать вызов CLI; ответ при тех же портах
+        тот же.
+        """
+        client = self._client
+        if client is None:
+            return []
+        with self._ports_lock:
+            now = monotonic()
+            cached = self._ports_cache.get(sandbox)
+            if cached is not None and now - cached[0] < PORTS_CACHE_TTL_S:
+                return list(cached[1])
+            ports = list(client.list_ports(sandbox))
+            self._ports_cache[sandbox] = (now, ports)
+            return list(ports)
+
+    def _effective_server_port(self, profile: Profile) -> int | None:
+        """Порт сервера агента для живых фактов: профиль, иначе порт образа.
+
+        Для агента без сервера (`shell`) порт по умолчанию не подставляется:
+        поведение таких профилей прежнее — адрес только при явном порте.
+        """
+        if profile.server.port is not None:
+            return profile.server.port
+        if self._library is None:
+            # Библиотеки нет (упрощённые среды и тесты): имя образа как имя
+            # агента каталога — порт по умолчанию, если у агента есть сервер.
+            agent = _agents_catalog().agents.get(profile.image)
+            if agent is None or agent.server_port is None:
+                return None
+            return agent.server_port
+        image = self._image_for_facts(profile)
+        if image is None:
+            return None
+        agent = _agents_catalog().agents.get(image.agent.kind)
+        if agent is None or agent.server_port is None:
+            return None
+        return server_sandbox_port(profile, image)
+
+    def _image_for_facts(self, profile: Profile) -> Image | None:
+        """Образ профиля для вычисления порта; недоступный образ — без порта."""
+        if self._library is None:
+            return None
+        try:
+            return self._resolve_image(profile)
+        except CodeError as error:
+            _logger.warning(
+                "profile %s image unavailable for server address: %s",
+                profile.id,
+                error.body.code,
+            )
+            return None
 
     def _library_ref(self, profile: Profile) -> ProfileLibraryRef | None:
         if not profile.library:
@@ -632,18 +717,20 @@ class ProfileService:
 
     def _shared_value_in_use(self, profile_id: str, key: str) -> bool:
         """Другой профиль с тем же ключом ещё пользуется общим значением: своей
-        копии в файле у него нет. Список профилей не читается — считаем, что
-        пользуется: общее значение не трогаем."""
+        копии в файле у него нет. Нечитаемый профиль может пользоваться ключом —
+        считаем, что пользуется: общее значение не трогаем."""
         try:
-            others = self._store.list()
+            scanned = self._store.scan()
         except CodeError as error:
             _logger.warning("profiles unreadable, shared password kept: %s", error.body.code)
+            return True
+        if scanned.unreadable:
             return True
         return any(
             item.id != profile_id
             and self._password_key(item) == key
             and item.server.password is None
-            for item in others
+            for item in scanned.profiles
         )
 
     def _forget_password(self, key: str, profile_id: str) -> None:
@@ -750,6 +837,12 @@ def _image_not_found(name: str) -> CodeError:
             technical=f"image {name} not found",
         )
     )
+
+
+@lru_cache(maxsize=1)
+def _agents_catalog() -> Catalog:
+    """Встроенный каталог агентов: порт сервера агента по умолчанию."""
+    return load_catalogs()
 
 
 def _server_address(ports: list[PortMapping], port: int) -> str | None:

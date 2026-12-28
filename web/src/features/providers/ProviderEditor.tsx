@@ -19,13 +19,17 @@ import {
   X,
 } from 'lucide-react'
 
-import { ApiError, api } from '@/shared/api'
+import { ApiError, api, toErrorBody } from '@/shared/api'
 import type { ErrorBody, ErrorDetail, Issue } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { listNetworkGroups } from '@/features/network/api'
 import { checkHostService } from '@/features/network/host-entry'
 import { issueText } from '@/features/network/issue-text'
-import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
+import {
+  ErrorState,
+  LoadingState,
+  NotFoundState,
+} from '@/features/shell/states'
 import { useDraftForm } from '@/features/shell/use-draft-form'
 import { useTouchedFields } from '@/shared/lib/use-touched-fields'
 import { Button } from '@/shared/ui/button'
@@ -63,18 +67,6 @@ import {
 } from './use-providers'
 
 const ISSUE_NAMESPACES = ['providers', 'network', 'common']
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 /** Следующий свободный ключ строки модели — с учётом восстановленного черновика */
 function nextModelKey(rows: ProviderModelRow[]): number {
@@ -123,18 +115,15 @@ export function ProviderEditor({
       (error.status === 404 || error.body.code === 'provider.not_found')
     if (notFound) {
       return (
-        <div className="flex flex-col gap-3">
-          <BackLink />
-          <EmptyState
-            title={t('editor.notFound')}
-            hint={t('editor.notFoundHint', { name })}
-            action={
-              <Button asChild variant="secondary">
-                <Link to="/environment/providers">{t('editor.toList')}</Link>
-              </Button>
-            }
-          />
-        </div>
+        <NotFoundState
+          title={t('editor.notFound')}
+          hint={t('editor.notFoundHint', { name })}
+          action={
+            <Button asChild variant="secondary">
+              <Link to="/environment/providers">{t('editor.toList')}</Link>
+            </Button>
+          }
+        />
       )
     }
     return (
@@ -564,7 +553,9 @@ function ProviderForm({
     }
   }
 
-  const pathName = isNew ? nameTrimmed || '<имя>' : providerName
+  const pathName = isNew
+    ? nameTrimmed || t('editor.fileNamePlaceholder')
+    : providerName
 
   return (
     <div className="flex min-h-full flex-col gap-4">
@@ -1360,8 +1351,6 @@ function ProviderForm({
         ) : null}
 
         <FormActionBar
-          onBack={() => void navigate({ to: '/environment/providers' })}
-          backAria={t('editor.backAria')}
           submitLabel={t('editor.save')}
           onSubmit={() => void submit()}
           disabled={!draft.dirty}

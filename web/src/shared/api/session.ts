@@ -31,3 +31,17 @@ export async function restoreSessionFromHash(api: SbxApi): Promise<boolean> {
     return false
   }
 }
+
+// Идущий обмен билета: повторный вызов (StrictMode) ждёт тот же обмен,
+// а не видит уже пустой фрагмент адреса (T-3.13.106)
+let pendingRestore: Promise<boolean> | null = null
+
+/** Обмен билета из адреса с ожиданием уже идущего обмена */
+export function restoreSessionOnce(api: SbxApi): Promise<boolean> {
+  if (pendingRestore === null) {
+    pendingRestore = restoreSessionFromHash(api).finally(() => {
+      pendingRestore = null
+    })
+  }
+  return pendingRestore
+}

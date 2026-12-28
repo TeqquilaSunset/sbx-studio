@@ -103,6 +103,24 @@ describe('createEventsConnection', () => {
     connection.close()
   })
 
+  it('setTopics отписывает от прежних тем и подписывает на новые', () => {
+    const connection = createEventsConnection(fakeSocketFactory())
+    connection.setHandlers(noopHandlers)
+    connection.setTopics(['operations'])
+    connection.connect()
+    const socket = FakeWebSocket.instances[0]
+    socket?.simulateOpen()
+    socket!.sent.length = 0
+
+    connection.setTopics(['sandboxes', 'templates'])
+
+    expect(socket?.sent.map((message) => JSON.parse(message))).toEqual([
+      { type: 'unsubscribe', topics: ['operations'] },
+      { type: 'subscribe', topics: ['sandboxes', 'templates'] },
+    ])
+    connection.close()
+  })
+
   it('доставляет события по порядку и игнорирует повторы seq', () => {
     const received: SbxEvent[] = []
     const connection = createEventsConnection(fakeSocketFactory())

@@ -169,6 +169,20 @@ class ProfileView(CamelModel):
     address: str | None = None
 
 
+class UnreadableProfileFile(CamelModel):
+    """Файл профиля, который не удалось прочитать: имя файла и код ошибки."""
+
+    file: str
+    code: str
+
+
+class ProfileList(CamelModel):
+    """Список профилей с живыми фактами и перечнем нечитаемых файлов."""
+
+    profiles: list[ProfileView] = Field(default_factory=list)
+    unreadable_files: list[UnreadableProfileFile] = Field(default_factory=list)
+
+
 # Поле schema перекрывает устаревший метод BaseModel.schema: предупреждение Pydantic подавляется.
 with warnings.catch_warnings():
     warnings.filterwarnings("ignore", message='Field name "schema"')
@@ -250,6 +264,7 @@ __all__ = [
     "ProfileImportResult",
     "ProfileLaunch",
     "ProfileLibraryRef",
+    "ProfileList",
     "ProfilePort",
     "ProfileRequest",
     "ProfileResources",
@@ -262,6 +277,7 @@ __all__ = [
     "SandboxState",
     "SbxenvExport",
     "SkillsMode",
+    "UnreadableProfileFile",
     "require_profile_id",
     "validate_profile_id",
 ]

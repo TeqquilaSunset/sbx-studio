@@ -339,7 +339,7 @@ async def test_output_streams_into_log_while_command_runs(tmp_path: Path) -> Non
     assert "[stderr] warning from build" in log
 
 
-async def test_wait_for_active_render_of_same_image(tmp_path: Path) -> None:
+async def test_build_waits_in_queue_behind_active_render_of_same_image(tmp_path: Path) -> None:
     render = FakeRender(tmp_path / "studio")
     service, client, _, _ = make_service(tmp_path, render=render)
     release = asyncio.Event()
@@ -354,15 +354,135 @@ async def test_wait_for_active_render_of_same_image(tmp_path: Path) -> None:
         title=Localized(code="op.image.render", params={"name": "demo"}),
         object="demo",
     )
+    assert render_op.status is OperationStatus.RUNNING
     operation = await service.submit_build("demo")
-    # Сборка ждёт чужой рендер и не успела даже до шага сборщика.
-    await wait_log(service, operation.id, f"waiting for operation {render_op.id}")
+    # Сборка стоит в очереди класса build, пока идёт рендер того же образа.
+    assert operation.status is OperationStatus.QUEUED
+    note = operation.steps[-1]
+    assert note.id == "queued"
+    assert note.title.code == "op.step.queued"
+    assert note.title.params == {"queueClass": "build", "ahead": 1}
     assert render.render_calls == []
     release.set()
     await service._engine.wait_terminal(render_op.id)
     final = await service._engine.wait_terminal(operation.id)
     assert final.status is OperationStatus.SUCCEEDED
+    assert render.render_calls == ["demo"]
     assert client.build_calls
+
+
+async def test_second_build_waits_in_queue_behind_first(tmp_path: Path) -> None:
+    client = StubClient()
+    client.block_build = True
+    service, client, _, _ = make_service(tmp_path, client=client)
+
+    first = await service.submit_build("demo")
+    await wait_event(client.build_started)
+    second = await service.submit_build("demo")
+    other = await service.submit_build("other")
+
+    assert first.status is OperationStatus.RUNNING
+    assert second.status is OperationStatus.QUEUED
+    assert other.status is OperationStatus.QUEUED
+    second_note = second.steps[-1].title.params
+    other_note = other.steps[-1].title.params
+    assert second_note["queueClass"] == "build"
+    assert other_note["queueClass"] == "build"
+    for ahead in (second_note["ahead"], other_note["ahead"]):
+        assert isinstance(ahead, int) and ahead > 0
+    assert len(client.build_calls) == 1
+
+    client.build_release.set()
+    finals = [await service._engine.wait_terminal(op.id) for op in (first, second, other)]
+    assert all(final.status is OperationStatus.SUCCEEDED for final in finals)
+    assert len(client.build_calls) == 3
+
+
+async def test_render_waits_in_queue_behind_build_of_same_image(tmp_path: Path) -> None:
+    client = StubClient()
+    client.block_build = True
+    service, client, _, _ = make_service(tmp_path, client=client)
+
+    async def quick(ctx: OperationContext) -> None:
+        del ctx
+
+    build = await service.submit_build("demo")
+    await wait_event(client.build_started)
+    render = service._engine.submit(
+        quick,
+        type="image.render",
+        title=Localized(code="op.image.render", params={"name": "demo"}),
+        object="demo",
+    )
+
+    assert build.status is OperationStatus.RUNNING
+    assert render.status is OperationStatus.QUEUED
+    note = render.steps[-1]
+    assert note.id == "queued"
+    assert note.title.params == {"queueClass": "render", "ahead": 1}
+
+    client.build_release.set()
+    assert (await service._engine.wait_terminal(build.id)).status is OperationStatus.SUCCEEDED
+    assert (await service._engine.wait_terminal(render.id)).status is OperationStatus.SUCCEEDED
+
+
+async def test_render_of_other_image_runs_parallel_with_build(tmp_path: Path) -> None:
+    client = StubClient()
+    client.block_build = True
+    service, client, _, _ = make_service(tmp_path, client=client)
+
+    async def quick(ctx: OperationContext) -> None:
+        del ctx
+
+    build = await service.submit_build("demo")
+    await wait_event(client.build_started)
+    render = service._engine.submit(
+        quick,
+        type="image.render",
+        title=Localized(code="op.image.render", params={"name": "other"}),
+        object="other",
+    )
+
+    assert build.status is OperationStatus.RUNNING
+    assert render.status is OperationStatus.RUNNING
+    assert (await service._engine.wait_terminal(render.id)).status is OperationStatus.SUCCEEDED
+    assert build.status is OperationStatus.RUNNING
+    client.build_release.set()
+    assert (await service._engine.wait_terminal(build.id)).status is OperationStatus.SUCCEEDED
+
+
+async def test_render_build_and_check_of_same_image_go_in_order(tmp_path: Path) -> None:
+    client = StubClient()
+    service, client, _, _ = make_service(tmp_path, client=client)
+    first = await service.submit_build("demo")
+    assert (await service._engine.wait_terminal(first.id)).status is OperationStatus.SUCCEEDED
+    release = asyncio.Event()
+
+    async def active_render(ctx: OperationContext) -> None:
+        del ctx
+        await release.wait()
+
+    render = service._engine.submit(
+        active_render,
+        type="image.render",
+        title=Localized(code="op.image.render", params={"name": "demo"}),
+        object="demo",
+    )
+    assert render.status is OperationStatus.RUNNING
+    check = await service.submit_check("demo")
+    build = await service.submit_build("demo")
+    assert check.status is OperationStatus.QUEUED
+    assert build.status is OperationStatus.QUEUED
+    for op in (check, build):
+        ahead = op.steps[-1].title.params["ahead"]
+        assert isinstance(ahead, int) and ahead > 0
+
+    client.events.clear()
+    release.set()
+    assert (await service._engine.wait_terminal(render.id)).status is OperationStatus.SUCCEEDED
+    assert (await service._engine.wait_terminal(check.id)).status is OperationStatus.SUCCEEDED
+    assert (await service._engine.wait_terminal(build.id)).status is OperationStatus.SUCCEEDED
+    assert client.events.index("create_from_template") < client.events.index("build_kit")
 
 
 async def test_demo_build_with_fake_sbx_writes_report(tmp_path: Path) -> None:

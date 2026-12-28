@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import { ApiError, api, applyOperation, toErrorBody } from '@/shared/api'
 import type {
   BuiltInServiceView,
   ErrorBody,
@@ -33,18 +33,6 @@ import {
   sourceRequestFields,
   type SecretSourceState,
 } from './secret-source-model'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 /** Сбрасывает мутацию: её переменные со значением не остаются в кеше мутаций */
 function dropMutation(mutation: { reset: () => void }): void {

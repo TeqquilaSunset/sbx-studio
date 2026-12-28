@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, toErrorBody } from '@/shared/api'
 import type { ErrorBody, ErrorDetail } from '@/shared/api/contracts'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { issueText } from '@/features/network/issue-text'
@@ -447,13 +447,7 @@ export function ImageWizard() {
           setSaveError(error.body)
         }
       } else {
-        setSaveError({
-          code: 'api.unknown',
-          technical: String(error),
-          details: [],
-          hints: [],
-          output: '',
-        })
+        setSaveError(toErrorBody(error))
       }
     } finally {
       setSaving(false)
@@ -570,9 +564,20 @@ export function ImageWizard() {
             </p>
           ) : null}
           {catalog.isError ? (
-            <p className="m-0 text-md text-danger">
-              {t('editor.catalogLoadFailed')}
-            </p>
+            <div className="flex flex-col items-start gap-2">
+              <ApiErrorCard
+                title={t('editor.catalogLoadFailed')}
+                error={toErrorBody(catalog.error)}
+                namespaces={['images', 'network']}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void catalog.refetch()}
+              >
+                {t('common:actions.retry')}
+              </Button>
+            </div>
           ) : null}
           <Field
             label={t('wizard.agentLabel')}
@@ -857,6 +862,8 @@ export function ImageWizard() {
         disabled={false}
         loading={saving}
         errorCount={errors.length}
+        showErrorCount={fields.hasInteracted}
+        requiredCount={errors.length}
         onErrorClick={handleErrorClick}
       >
         <Button

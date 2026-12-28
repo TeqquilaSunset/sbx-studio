@@ -19,6 +19,7 @@ from sbx_studio.catalogs.models import (
     VersionKind,
 )
 from sbx_studio.environment.env import (
+    SECRET_MASK,
     image_effective_env,
     is_secret_like,
     parse_printenv,
@@ -31,11 +32,12 @@ from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.sandboxes import SandboxesCommands
 from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
-from sbx_studio.sbx.models import SandboxSummary
+from sbx_studio.sbx.models import SandboxInfo, SandboxSummary
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError
 
 CASES = Path(__file__).resolve().parents[2] / "golden" / "render" / "cases"
+FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "sbx"
 _loader = YAML(typ="safe", pure=True)
 _ENV_LINE = re.compile(r'^ENV ([A-Za-z_][A-Za-z0-9_]*)="(.*)"$')
 
@@ -144,18 +146,28 @@ def test_secret_like_heuristic(name: str, value: str, expected: bool) -> None:
 def test_sandbox_env_entry_marks_sbx_source_and_secret_like() -> None:
     assert sandbox_env_entry("HTTP_PROXY", "http://proxy:3128").source == "sbx"
     assert sandbox_env_entry("bash_env", "/etc/profile").source == "sbx"
-    assert sandbox_env_entry("MY_TOKEN", "x").secret_like is True
+    token = sandbox_env_entry("MY_TOKEN", "sk-secret-value")
+    assert token.secret_like is True
+    assert token.value == SECRET_MASK
     entry = sandbox_env_entry("PLAIN", "value")
     assert entry.source == "sandbox"
     assert entry.secret_like is False
+    assert entry.value == "value"
 
 
 class StubClient:
     """Заглушка SbxApi для службы переменных песочницы."""
 
-    def __init__(self, status: str, pairs: list[tuple[str, str]]) -> None:
+    def __init__(
+        self,
+        status: str,
+        pairs: list[tuple[str, str]],
+        *,
+        values: dict[str, str] | None = None,
+    ) -> None:
         self.status = status
         self.pairs = pairs
+        self.values = dict(pairs) if values is None else values
         self.calls: list[object] = []
 
     def list_sandboxes(self, *, on_output: object = None) -> list[SandboxSummary]:
@@ -163,10 +175,28 @@ class StubClient:
         self.calls.append("ls")
         return [SandboxSummary(name="demo", status=self.status)]
 
+    def inspect(self, name: str, *, on_output: object = None) -> SandboxInfo:
+        del on_output
+        self.calls.append(("inspect", name))
+        if name != "demo":
+            raise SbxError(
+                "sbx.command_failed",
+                {"args": ["inspect", name, "--format", "json"], "exitCode": 1},
+                f"inspect {name} failed",
+                raw=f"error: sandbox '{name}' not found\n",
+                exit_code=1,
+            )
+        return SandboxInfo(id="id-demo", name=name, state=self.status)
+
     def sandbox_env(self, sandbox: str, *, on_output: object = None) -> list[tuple[str, str]]:
         del on_output
         self.calls.append(("env", sandbox))
         return list(self.pairs)
+
+    def sandbox_env_value(self, sandbox: str, env: str, *, on_output: object = None) -> str | None:
+        del on_output
+        self.calls.append(("value", sandbox, env))
+        return self.values.get(env)
 
 
 def test_stopped_sandbox_is_not_woken() -> None:
@@ -196,7 +226,62 @@ def test_running_sandbox_env_entries() -> None:
         ("CUSTOM_TOKEN", "sandbox", True),
         ("PLAIN", "sandbox", False),
     ]
+    assert [e.value for e in result.entries] == [
+        "http://proxy:3128",
+        SECRET_MASK,
+        "value",
+    ]
     assert client.calls == ["ls", ("env", "demo")]
+
+
+def test_reveal_env_returns_value_and_marks_missing() -> None:
+    secret_value = "sk-reveal-MARKER-1234567890"
+    client = StubClient(
+        "running",
+        [("CUSTOM_TOKEN", secret_value), ("PLAIN", "value")],
+        values={"CUSTOM_TOKEN": secret_value, "PLAIN": "value"},
+    )
+    service = EnvironmentService(cast(SbxApi, client))
+
+    revealed = service.reveal_env("demo", "CUSTOM_TOKEN")
+
+    assert revealed.name == "CUSTOM_TOKEN"
+    assert revealed.value == secret_value
+    assert client.calls == [("inspect", "demo"), ("value", "demo", "CUSTOM_TOKEN")]
+
+    with pytest.raises(CodeError) as missing:
+        service.reveal_env("demo", "ABSENT")
+    assert missing.value.body.code == "env.var_not_found"
+    assert missing.value.body.params == {"name": "ABSENT"}
+
+
+def test_reveal_env_does_not_wake_stopped_or_missing_sandbox() -> None:
+    client = StubClient("stopped", [("CUSTOM_TOKEN", "secret")])
+    service = EnvironmentService(cast(SbxApi, client))
+
+    with pytest.raises(CodeError) as stopped:
+        service.reveal_env("demo", "CUSTOM_TOKEN")
+    assert stopped.value.body.code == "env.sandbox_stopped"
+    assert stopped.value.body.params == {"name": "demo"}
+    assert ("value", "demo", "CUSTOM_TOKEN") not in client.calls
+
+    with pytest.raises(CodeError) as missing:
+        service.reveal_env("ghost", "CUSTOM_TOKEN")
+    assert missing.value.body.code == "sandbox.not_found"
+    assert missing.value.body.params == {"name": "ghost"}
+    assert client.calls == [("inspect", "demo"), ("inspect", "ghost")]
+
+
+def test_reveal_env_demo_answers_demo_data() -> None:
+    service = EnvironmentService(cast(SbxApi, FakeSbx(RecordStore(FIXTURES))))
+
+    revealed = service.reveal_env("demo-tls", "HTTPS_PROXY")
+
+    assert revealed.name == "HTTPS_PROXY"
+    assert revealed.value == "http://gateway.docker.internal:3128"
+    with pytest.raises(CodeError) as missing:
+        service.reveal_env("demo-tls", "ABSENT")
+    assert missing.value.body.code == "env.var_not_found"
 
 
 def test_missing_sandbox_is_not_found() -> None:

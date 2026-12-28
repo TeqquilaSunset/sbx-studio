@@ -6,7 +6,6 @@
 // элемент справа». Язык, тема и акцент применяются сразу, без перезагрузки.
 
 import { useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import type { Settings } from '@/shared/api/contracts'
@@ -26,7 +25,6 @@ import { SettingsSaveProvider } from '@/features/settings/settings-save-context'
 import { ShellSection } from '@/features/settings/ShellSection'
 import { WorkspacesSection } from '@/features/settings/WorkspacesSection'
 import { ErrorState, LoadingState } from '@/features/shell/states'
-import { Button } from '@/shared/ui/button'
 
 export function SettingsPage() {
   const { t } = useTranslation('settings')
@@ -109,10 +107,6 @@ function SettingsForm({ settings }: { settings: Settings }) {
         <LoggingSection settings={settings} />
       </section>
 
-      <div>
-        <OnboardingWizardButton label={t('onboardingWizard')} />
-      </div>
-
       <FormActionBar
         submitLabel={t('saveAll')}
         onSubmit={() => void submit()}
@@ -121,24 +115,5 @@ function SettingsForm({ settings }: { settings: Settings }) {
         saved={saved && !dirty}
       />
     </>
-  )
-}
-
-/** Переход в мастер первого запуска (кнопка остаётся кнопкой и без маршрутизатора) */
-function OnboardingWizardButton({ label }: { label: string }) {
-  const router = useRouter({ warn: false })
-  return (
-    <Button
-      variant="secondary"
-      onClick={() => {
-        if (router) {
-          void router.navigate({ to: '/onboarding' })
-        } else {
-          window.location.assign('/onboarding')
-        }
-      }}
-    >
-      {label}
-    </Button>
   )
 }

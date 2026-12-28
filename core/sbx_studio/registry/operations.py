@@ -11,10 +11,14 @@
   ожидаемые сетевые сбои не поднимают исключение — шаг получает статус и
   объяснение кодом, операция при этом завершается `succeeded` (FR-REG-04);
 - публикация готовит тар выпуска общей функцией экспорта
-  (`distribution.operations.save_sandbox_to_tar`), собирает паспорт
-  (`registry.release`), отправляет его клиентом (OCI — подписями конфигурации,
-  файловое хранилище — `manifest.json`), сверяет digest после отправки и
-  пишет запись о публикации;
+  (`distribution.operations.save_sandbox_to_tar`) во временном файле, собирает
+  паспорт (`registry.release`), отправляет его клиентом (OCI — подписями
+  конфигурации, файловое хранилище — `manifest.json`), сверяет digest после
+  отправки и пишет запись о публикации; локальные тар, сумма и паспорт
+  раздачи заменяются вместе только после успешной загрузки содержимого, а сбой
+  сверки или записи оставляет их нетронутыми и сообщает `stage` и `tagSent`;
+  ход подготовки и отправки виден по байтам, скорость считается по скользящему
+  окну, простой передачи отмечается признаком `stalled` в `detail` шага;
 - публикация кита собирает каталог кита в OCI-layout тар через Buildx
   (`BuilderManager.build_kit_oci`, CH-25), отправляет его OCI-клиентом как
   образ `<образ>-kit:<версия>` и сверяет digest; паспорт и запись о публикации
@@ -39,11 +43,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
+import math
 import os
 import re
 import shutil
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -62,7 +69,12 @@ from sbx_studio.distribution.operations import (
     save_sandbox_to_tar,
     verify_template_loaded,
 )
-from sbx_studio.distribution.passport import file_sha256
+from sbx_studio.distribution.passport import (
+    checksum_path_for,
+    passport_path_for,
+    write_checksum,
+    write_passport,
+)
 from sbx_studio.launch.operations import template_for_image_present
 from sbx_studio.library.models import (
     IMAGE_NAME_PATTERN,
@@ -74,9 +86,14 @@ from sbx_studio.library.models import (
 from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.pipeline.models import TarPassport
 from sbx_studio.pipeline.ports import BuilderPort
 from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
-from sbx_studio.platform.credentials import CredentialStore, registry_password_key
+from sbx_studio.platform.credentials import (
+    CredentialStore,
+    credential_failure_reason,
+    registry_password_key,
+)
 from sbx_studio.registry.files_models import (
     FileStoreFetchResult,
     FileStoreRelease,
@@ -156,12 +173,29 @@ _BUILDER_HINTS: dict[str, str] = {
 }
 #: Описатель каталога кита: без него рендер образа не выполнялся.
 _KIT_DESCRIPTOR_NAME = "kit.yaml"
+#: Предельный возраст остатков импорта в ``<data_dir>/registry/tmp`` (секунды).
+REGISTRY_TMP_MAX_AGE_S = 3600.0
+#: Предел чтения каталога хранилища в HTTP-маршруте ``GET /stores/{id}/catalog`` (секунды).
+CATALOG_TIMEOUT_S = 30.0
 _CHECK_STATUS: dict[str, StepStatus] = {
     "ok": StepStatus.SUCCEEDED,
     "skipped": StepStatus.SKIPPED,
-    "requires_auth": StepStatus.FAILED,
+    # «Требует входа» — не сбой: путь до хранилища исправен, нужны учётные данные.
+    "requires_auth": StepStatus.SUCCEEDED,
     "failed": StepStatus.FAILED,
 }
+#: Окно скользящей скорости прогресса передачи (последние байты), секунды.
+PROGRESS_WINDOW_SECONDS = 5.0
+#: Порог простоя передачи: после него прогресс помечается «стоит», секунды.
+PUBLISH_STALL_SECONDS = 10.0
+#: Период проверки простоя передачи, секунды.
+PUBLISH_WATCH_SECONDS = 0.5
+#: Период опроса размера собираемого тара, секунды.
+PREPARE_POLL_SECONDS = 0.2
+#: Период событий прогресса при расчёте суммы тара, секунды.
+HASH_PROGRESS_SECONDS = 0.1
+#: Размер блока чтения тара при расчёте суммы, байты (1 МиБ).
+HASH_CHUNK_BYTES = 1024 * 1024
 
 
 class CatalogItem(CamelModel):
@@ -236,6 +270,129 @@ class _CheckStep:
         self.error = error
 
 
+class _RateWindow:
+    """Скользящая скорость по байтам за последние `window` секунд."""
+
+    __slots__ = ("_samples", "_window")
+
+    def __init__(self, window: float | None = None) -> None:
+        self._window = PROGRESS_WINDOW_SECONDS if window is None else window
+        self._samples: deque[tuple[float, int]] = deque()
+
+    def add(self, now: float, done: int) -> float | None:
+        """Добавляет отсчёт `(время, байты)` и возвращает скорость по окну."""
+        self._samples.append((now, done))
+        cutoff = now - self._window
+        while len(self._samples) > 1 and self._samples[0][0] < cutoff:
+            self._samples.popleft()
+        if len(self._samples) < 2:
+            return None
+        base_time, base_done = self._samples[0]
+        moved = done - base_done
+        if moved <= 0:
+            return None
+        span = now - base_time
+        if span <= 0:
+            return 0.0
+        return moved / span
+
+
+class _UploadProgress:
+    """Прогресс байтов шага публикации: скользящая скорость, простой и его снятие."""
+
+    def __init__(
+        self,
+        ctx: OperationContext,
+        *,
+        step_id: str | None = None,
+        title: Localized | None = None,
+        subject: str = "upload",
+        stall_seconds: float | None = None,
+    ) -> None:
+        self._ctx = ctx
+        self._step_id = step_id
+        self._title = title
+        self._subject = subject
+        self._stall_seconds = PUBLISH_STALL_SECONDS if stall_seconds is None else stall_seconds
+        self._window = _RateWindow()
+        self._done = 0
+        self._total: int | None = None
+        self._last_done: int | None = None
+        self._last_change = time.monotonic()
+        self._stalled = False
+        self._closed = False
+        self._window.add(self._last_change, 0)
+        self._watcher: asyncio.Task[None] | None = None
+        self._logs: set[asyncio.Task[None]] = set()
+        if step_id is not None and title is not None:
+            self._watcher = asyncio.get_running_loop().create_task(self._watch())
+
+    def __call__(self, done: int, total: int | None) -> None:
+        self._report(done, total)
+
+    def report_download(self, progress: DownloadProgress) -> None:
+        self._report(progress.done, progress.total)
+
+    async def close(self) -> None:
+        self._closed = True
+        if self._watcher is not None:
+            self._watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._watcher
+            self._watcher = None
+        if self._logs:
+            await asyncio.gather(*self._logs, return_exceptions=True)
+
+    def _report(self, done: int, total: int | None) -> None:
+        now = time.monotonic()
+        self._done = done
+        if total is not None:
+            self._total = total
+        increased = self._last_done is None or done > self._last_done
+        if increased:
+            self._last_done = done
+            self._last_change = now
+        rate = self._window.add(now, done)
+        if increased and self._stalled:
+            self._stalled = False
+            self._set_stalled_detail(False)
+            self._spawn_log(f"{self._subject} resumed")
+        self._ctx.progress(done, self._total, unit="bytes", rate=rate)
+
+    async def _watch(self) -> None:
+        interval = min(PUBLISH_WATCH_SECONDS, max(self._stall_seconds / 4, 0.01))
+        while True:
+            await asyncio.sleep(interval)
+            if self._closed:
+                return
+            if self._stalled:
+                continue
+            if time.monotonic() - self._last_change < self._stall_seconds:
+                continue
+            self._stalled = True
+            self._ctx.progress(self._done, self._total, unit="bytes", rate=0.0)
+            self._set_stalled_detail(True)
+            await self._ctx.log(
+                f"{self._subject} stalled: no data for {self._stall_seconds:g} s",
+                level=LogLevel.WARNING,
+            )
+
+    def _set_stalled_detail(self, stalled: bool) -> None:
+        if self._step_id is None or self._title is None:
+            return
+        detail: Params = {"stalled": True} if stalled else {}
+        self._ctx.step(self._step_id, self._title, StepStatus.RUNNING, detail=detail)
+
+    def _spawn_log(self, text: str) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        task = loop.create_task(self._ctx.log(text))
+        self._logs.add(task)
+        task.add_done_callback(self._logs.discard)
+
+
 class RegistryOperations:
     """Операции хранилищ, каталог, публикации и проверка соединения."""
 
@@ -254,6 +411,7 @@ class RegistryOperations:
         store_client_factory: StoreClientFactory | None = None,
         kit_dir: Callable[[str], Path] | None = None,
         builder: BuilderPort | None = None,
+        catalog_timeout: float | None = None,
     ) -> None:
         self._engine = engine
         self._library = library
@@ -267,6 +425,7 @@ class RegistryOperations:
         self._store_client_factory = store_client_factory
         self._kit_dir = kit_dir
         self._builder = builder
+        self._catalog_timeout = catalog_timeout
 
     @property
     def engine(self) -> OperationEngine:
@@ -487,8 +646,13 @@ class RegistryOperations:
         model = self._read_store(bound, store_id)
         password = self._password_for(store_id, model)
         ca_file = store_ca_file(bound, model)
-        async with self._opened(model, password, ca_file) as client:
-            releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
+        timeout = CATALOG_TIMEOUT_S if self._catalog_timeout is None else self._catalog_timeout
+        try:
+            async with asyncio.timeout(timeout):
+                async with self._opened(model, password, ca_file, store_id=store_id) as client:
+                    releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
+        except TimeoutError as error:
+            raise _catalog_timeout(store_id, timeout) from error
         templates = await self._local_templates()
         records = await asyncio.to_thread(self._publications.list_records, None, store_id, bound.id)
         published_keys = {(record.image, record.version) for record in records}
@@ -619,14 +783,17 @@ class RegistryOperations:
 
     @asynccontextmanager
     async def _opened(
-        self, store: Store, password: str | None, ca_file: Path | None
+        self, store: Store, password: str | None, ca_file: Path | None, *, store_id: str
     ) -> AsyncIterator[Any]:
         """Клиент на время запроса вне операции: пароль в фильтре и закрытие."""
         registered = bool(password and self._scrubber.register(password))
         client: Any = None
         try:
             try:
-                client = self._make_client(store, password, ca_file)
+                try:
+                    client = self._make_client(store, password, ca_file)
+                except ValueError as error:
+                    raise _config_invalid(store_id, error) from error
                 yield client
             except CodeError as error:
                 raise scrub_error(error, self._scrubber) from error
@@ -647,7 +814,10 @@ class RegistryOperations:
         ca_file = store_ca_file(bound, store)
         client: Any = None
         try:
-            client = self._make_client(store, password, ca_file)
+            try:
+                client = self._make_client(store, password, ca_file)
+            except ValueError as error:
+                raise _config_invalid(store_id, error) from error
             yield client
         finally:
             if client is not None:
@@ -656,8 +826,7 @@ class RegistryOperations:
     async def _release_exists(self, client: Any, store: Store, image: str, version: str) -> bool:
         if store.kind == "oci":
             return bool(await client.tag_exists(image, version))
-        head = await client.head(image, version)  # outbound: registry.transfer
-        return bool(head.exists)
+        return bool(await client.release_complete(image, version))
 
     async def _release_exists_in_store(
         self,
@@ -669,7 +838,7 @@ class RegistryOperations:
     ) -> bool:
         password = self._password_for(store_id, store)
         ca_file = store_ca_file(bound, store)
-        async with self._opened(store, password, ca_file) as client:
+        async with self._opened(store, password, ca_file, store_id=store_id) as client:
             return await self._release_exists(client, store, image, version)
 
     def _fetch_dir(self, op_id: str) -> Path:
@@ -690,15 +859,14 @@ class RegistryOperations:
         return bound.root / ".studio" / "images" / image_id / "kit"
 
     @staticmethod
-    def _oci_progress(ctx: OperationContext) -> Callable[[int, int | None], None]:
-        started = time.monotonic()
-
-        def report(done: int, total: int | None) -> None:
-            elapsed = time.monotonic() - started
-            rate = done / elapsed if elapsed > 0 else 0.0
-            ctx.progress(done, total, unit="bytes", rate=rate)
-
-        return report
+    def _oci_progress(
+        ctx: OperationContext,
+        *,
+        step_id: str | None = None,
+        title: Localized | None = None,
+        subject: str = "upload",
+    ) -> _UploadProgress:
+        return _UploadProgress(ctx, step_id=step_id, title=title, subject=subject)
 
     @staticmethod
     def _file_progress(ctx: OperationContext) -> Callable[[DownloadProgress], None]:
@@ -768,11 +936,15 @@ async def run_publish(
     sbx = service._require_sbx()
     dist_dir = bound.root / ".studio" / "dist"
     tar_path = dist_dir / f"{image}-{version}.tar"
-    tar_preexisted = await asyncio.to_thread(tar_path.is_file)
-    work_temp: Path | None = None
+    checksum_path = checksum_path_for(tar_path)
+    passport_path = passport_path_for(tar_path)
+    token = uuid4().hex[:8]
+    temp_tar = dist_dir / f"{image}-{version}.{token}.tmp.tar"
+    temp_checksum = dist_dir / f"{image}-{version}.{token}.tmp.sha256"
+    temp_passport = dist_dir / f"{image}-{version}.{token}.tmp.txt"
+    temps = (temp_tar, temp_checksum, temp_passport)
     size = 0
     digest = ""
-    succeeded = False
     try:
         async with service._client_ctx(ctx, bound, model, store_id) as client:
             ctx.step("prepare", _title(_PUBLISH_STEPS["prepare"]), StepStatus.RUNNING)
@@ -795,34 +967,42 @@ async def run_publish(
                         )
                     )
                 await asyncio.to_thread(dist_dir.mkdir, parents=True, exist_ok=True)
-                temp_tar = dist_dir / f"{image}-{version}.{uuid4().hex[:8]}.tmp.tar"
-                work_temp = temp_tar
+                ctx.progress(0, None, unit="bytes")
                 sandbox = export_sandbox_name(image, ctx.op_id)
-                await save_sandbox_to_tar(
-                    ctx,
-                    sbx,
-                    name=image,
-                    version=version,
-                    expected_reference=template_ref,
-                    tar_path=temp_tar,
-                    sandbox=sandbox,
-                )
+                async with _poll_tar_bytes(ctx, temp_tar):
+                    await save_sandbox_to_tar(
+                        ctx,
+                        sbx,
+                        name=image,
+                        version=version,
+                        expected_reference=template_ref,
+                        tar_path=temp_tar,
+                        sandbox=sandbox,
+                    )
                 await checkpoint(ctx)
-                hashing_started = time.monotonic()
-                digest = await asyncio.to_thread(file_sha256, temp_tar)
-                hashing_seconds = round(time.monotonic() - hashing_started, 1)
                 try:
                     size = await asyncio.to_thread(lambda: temp_tar.stat().st_size)
-                    await asyncio.to_thread(os.replace, temp_tar, tar_path)
                 except OSError as error:
                     raise CodeError(
                         ErrorBody(
                             code="store.transfer_failed",
                             params={"operation": "prepare"},
-                            technical=f"cannot store release tar: {type(error).__name__}",
+                            technical=f"cannot stat release tar: {type(error).__name__}",
                         )
                     ) from error
-                work_temp = None
+                hashing_started = time.monotonic()
+                digest = await _hash_tar_with_progress(ctx, temp_tar, size)
+                hashing_seconds = round(time.monotonic() - hashing_started, 1)
+                try:
+                    await asyncio.to_thread(write_checksum, temp_checksum, digest, tar_path.name)
+                except OSError as error:
+                    raise CodeError(
+                        ErrorBody(
+                            code="store.transfer_failed",
+                            params={"operation": "prepare"},
+                            technical=f"cannot store release files: {type(error).__name__}",
+                        )
+                    ) from error
                 await ctx.log(f"sha256 {digest[:12]}… in {hashing_seconds} s ({size} bytes)")
                 ctx.step(
                     "prepare",
@@ -861,9 +1041,26 @@ async def run_publish(
                     size=size,
                     sha256=digest,
                 )
+                tar_passport = _tar_passport_for(
+                    passport,
+                    template=template_ref,
+                    tar_name=tar_path.name,
+                )
+                await asyncio.to_thread(
+                    write_passport, temp_passport, tar_passport, scrubber=service._scrubber
+                )
             except CodeError:
                 ctx.step("passport", _title(_PUBLISH_STEPS["passport"]), StepStatus.FAILED)
                 raise
+            except OSError as error:
+                ctx.step("passport", _title(_PUBLISH_STEPS["passport"]), StepStatus.FAILED)
+                raise CodeError(
+                    ErrorBody(
+                        code="store.transfer_failed",
+                        params={"operation": "passport"},
+                        technical=f"cannot store release passport: {type(error).__name__}",
+                    )
+                ) from error
             ctx.step(
                 "passport",
                 _title(_PUBLISH_STEPS["passport"]),
@@ -882,36 +1079,74 @@ async def run_publish(
                     exists = await service._release_exists(client, model, image, version)
                     if exists:
                         raise _tag_exists(image, version)
-                if model.kind == "oci":
-                    oci_result = await client.publish(
-                        tar_path,
-                        image,
-                        version,
-                        progress=service._oci_progress(ctx),
-                        is_cancelled=ctx.cancel.is_set,
-                        passport=passport,
-                    )
-                    reference = str(oci_result.url)
-                    digest_value = str(oci_result.digest)
-                    size_value = int(oci_result.size)
-                else:
-                    file_result = await client.publish(
-                        image,
-                        version,
-                        tar_path,
-                        manifest_json_for_passport(passport),
-                        progress=service._file_progress(ctx),
-                        is_cancelled=ctx.cancel.is_set,
-                        overwrite=replace,
-                    )
-                    reference = str(file_result.url)
-                    digest_value = str(file_result.sha256)
-                    size_value = int(file_result.size)
+                upload_progress = service._oci_progress(
+                    ctx,
+                    step_id="upload",
+                    title=_title(_PUBLISH_STEPS["upload"]),
+                    subject=f"upload {image}:{version}",
+                )
+                try:
+                    if model.kind == "oci":
+                        oci_result = await client.publish(
+                            temp_tar,
+                            image,
+                            version,
+                            progress=upload_progress,
+                            is_cancelled=ctx.cancel.is_set,
+                            passport=passport,
+                        )
+                        reference = str(oci_result.url)
+                        digest_value = str(oci_result.digest)
+                        size_value = int(oci_result.size)
+                    else:
+                        file_result = await client.publish(
+                            image,
+                            version,
+                            temp_tar,
+                            manifest_json_for_passport(passport),
+                            progress=upload_progress.report_download,
+                            is_cancelled=ctx.cancel.is_set,
+                            overwrite=replace,
+                        )
+                        reference = str(file_result.url)
+                        digest_value = str(file_result.sha256)
+                        size_value = int(file_result.size)
+                finally:
+                    await upload_progress.close()
+                await _commit_published_files(
+                    temp_tar,
+                    temp_checksum,
+                    temp_passport,
+                    tar_path,
+                    checksum_path,
+                    passport_path,
+                )
             except asyncio.CancelledError:
                 raise
             except CodeError as error:
                 if _is_cancel_error(error, ctx):
                     raise
+                if error.body.params.get("manifestSent") is True:
+                    ctx.step(
+                        "upload",
+                        _title(_PUBLISH_STEPS["upload"]),
+                        StepStatus.FAILED,
+                        detail={"stage": "verify", "tagSent": True},
+                    )
+                    await ctx.log(
+                        f"tag {image}:{version} was sent to store {store_id}, "
+                        f"but publication failed: {error.body.code}",
+                        level=LogLevel.ERROR,
+                    )
+                    await _commit_published_files(
+                        temp_tar,
+                        temp_checksum,
+                        temp_passport,
+                        tar_path,
+                        checksum_path,
+                        passport_path,
+                    )
+                    raise _publish_stage_error(error, "verify") from error
                 ctx.step("upload", _title(_PUBLISH_STEPS["upload"]), StepStatus.FAILED)
                 raise
             ctx.step(
@@ -927,9 +1162,19 @@ async def run_publish(
                 await _verify_published(client, model, image, version, digest_value, size_value)
             except asyncio.CancelledError:
                 raise
-            except CodeError:
-                ctx.step("verify", _title(_PUBLISH_STEPS["verify"]), StepStatus.FAILED)
-                raise
+            except CodeError as error:
+                ctx.step(
+                    "verify",
+                    _title(_PUBLISH_STEPS["verify"]),
+                    StepStatus.FAILED,
+                    detail={"stage": "verify", "tagSent": True},
+                )
+                await ctx.log(
+                    f"tag {image}:{version} was sent to store {store_id}, "
+                    f"but verification failed: {error.body.code}",
+                    level=LogLevel.ERROR,
+                )
+                raise _publish_stage_error(error, "verify") from error
             ctx.step(
                 "verify",
                 _title(_PUBLISH_STEPS["verify"]),
@@ -953,11 +1198,21 @@ async def run_publish(
             try:
                 await asyncio.to_thread(service._publications.record, publication)
             except OSError as error:
-                ctx.step("record", _title(_PUBLISH_STEPS["record"]), StepStatus.FAILED)
+                ctx.step(
+                    "record",
+                    _title(_PUBLISH_STEPS["record"]),
+                    StepStatus.FAILED,
+                    detail={"stage": "record", "tagSent": True},
+                )
+                await ctx.log(
+                    f"tag {image}:{version} was sent to store {store_id}, "
+                    f"but recording the publication failed: {type(error).__name__}",
+                    level=LogLevel.ERROR,
+                )
                 raise CodeError(
                     ErrorBody(
                         code="store.transfer_failed",
-                        params={"operation": "record"},
+                        params={"operation": "record", "stage": "record", "tagSent": True},
                         technical=f"publication record failed: {type(error).__name__}",
                     )
                 ) from error
@@ -968,14 +1223,10 @@ async def run_publish(
                 detail={"reference": reference, "digest": digest_value},
             )
             await ctx.log(f"published {image}:{version} to store {store_id}: {reference}")
-            succeeded = True
     finally:
-        if work_temp is not None:
+        for temp_path in temps:
             with contextlib.suppress(OSError):
-                await asyncio.to_thread(work_temp.unlink, missing_ok=True)
-        if not succeeded and not tar_preexisted:
-            with contextlib.suppress(OSError):
-                await asyncio.to_thread(tar_path.unlink, missing_ok=True)
+                await asyncio.to_thread(temp_path.unlink, missing_ok=True)
 
 
 async def run_publish_kit(
@@ -1277,11 +1528,28 @@ async def run_fetch(
                     raise
                 await ctx.log(f"template load failed: {error.body.code}", level=LogLevel.ERROR)
                 ctx.step("load", _title(_FETCH_STEPS["load"]), StepStatus.FAILED)
+                exit_code = error.body.params.get("exitCode")
+                if (
+                    exit_code is None
+                    and isinstance(error, SbxError)
+                    and error.exit_code is not None
+                ):
+                    exit_code = error.exit_code
+                technical = f"template load failed: {error.body.code}"
+                if error.body.technical:
+                    technical = f"{technical}: {error.body.technical}"
                 raise CodeError(
                     ErrorBody(
                         code="store.template_load_failed",
-                        params={"image": image, "version": version},
-                        technical=f"template load failed: {error.body.code}",
+                        params={
+                            "image": image,
+                            "version": version,
+                            "exitCode": exit_code,
+                        },
+                        technical=technical,
+                        details=list(error.body.details),
+                        hints=list(error.body.hints),
+                        output=service._scrubber.hide(error.body.output),
                     )
                 ) from error
             ctx.step(
@@ -1311,7 +1579,137 @@ async def run_fetch(
         await asyncio.to_thread(shutil.rmtree, workdir, ignore_errors=True)
 
 
+# --- подготовка тара и проверка публикации ---------------------------------
+
+
+@asynccontextmanager
+async def _poll_tar_bytes(ctx: OperationContext, path: Path) -> AsyncIterator[None]:
+    """Сообщает о росте собираемого тара, пока внешняя команда пишет файл."""
+    window = _RateWindow()
+    last = -1
+
+    async def poll() -> None:
+        nonlocal last
+        while True:
+            try:
+                size = (await asyncio.to_thread(path.stat)).st_size
+            except OSError:
+                size = 0
+            if size != last:
+                last = size
+                rate = window.add(time.monotonic(), size)
+                ctx.progress(size, None, unit="bytes", rate=rate)
+            await asyncio.sleep(PREPARE_POLL_SECONDS)
+
+    task = asyncio.create_task(poll())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+async def _hash_tar_with_progress(ctx: OperationContext, path: Path, size: int) -> str:
+    """Считает sha256 тара блоками, сообщая прогресс в байтах и скользящую скорость."""
+    hasher = hashlib.sha256()
+    window = _RateWindow()
+    done = 0
+    last_emit = 0.0
+    ctx.progress(0, size, unit="bytes")
+    handle = await asyncio.to_thread(path.open, "rb")
+    try:
+        while True:
+            await checkpoint(ctx)
+            block = await asyncio.to_thread(handle.read, HASH_CHUNK_BYTES)
+            if not block:
+                break
+            hasher.update(block)
+            done += len(block)
+            now = time.monotonic()
+            if now - last_emit >= HASH_PROGRESS_SECONDS:
+                last_emit = now
+                ctx.progress(done, size, unit="bytes", rate=window.add(now, done))
+    finally:
+        with contextlib.suppress(OSError):
+            await asyncio.to_thread(handle.close)
+    digest = hasher.hexdigest()
+    ctx.progress(done, size, unit="bytes", rate=window.add(time.monotonic(), done))
+    return digest
+
+
 # --- проверка публикации и импорта ------------------------------------------
+
+
+def _tar_passport_for(
+    passport: ReleasePassport,
+    *,
+    template: str,
+    tar_name: str,
+) -> TarPassport:
+    """Локальный паспорт тара раздачи по паспорту выпуска (5.9.1)."""
+    return TarPassport(
+        schema=passport.schema,
+        image=passport.image,
+        version=passport.version,
+        title=passport.title,
+        agent_kind=passport.agent_kind,
+        agent_release=passport.agent_release,
+        server_port=passport.server_port,
+        network_allow=list(passport.network_allow),
+        env=list(passport.env),
+        provider=passport.provider,
+        certificates=list(passport.certificates),
+        sbx_version=passport.sbx_version,
+        library_schema=passport.library_schema if passport.library_schema is not None else 1,
+        created_at=utcnow(),
+        size=passport.size if passport.size is not None else 0,
+        sha256=passport.sha256 if passport.sha256 is not None else "",
+        template=template,
+        tar=tar_name,
+    )
+
+
+async def _commit_published_files(
+    temp_tar: Path,
+    temp_checksum: Path,
+    temp_passport: Path,
+    tar_path: Path,
+    checksum_path: Path,
+    passport_path: Path,
+) -> None:
+    """Заменяет локальные тар, сумму и паспорт вместе после успешной отправки."""
+    try:
+        await asyncio.to_thread(os.replace, temp_checksum, checksum_path)
+        await asyncio.to_thread(os.replace, temp_passport, passport_path)
+        await asyncio.to_thread(os.replace, temp_tar, tar_path)
+    except OSError as error:
+        raise CodeError(
+            ErrorBody(
+                code="store.transfer_failed",
+                params={"operation": "publish", "tagSent": True},
+                technical=f"cannot store release files: {type(error).__name__}",
+            )
+        ) from error
+
+
+def _publish_stage_error(error: CodeError, stage: str) -> CodeError:
+    """Добавляет к ошибке после отправки тега стадию и признак `tagSent`."""
+    body = error.body
+    params = dict(body.params)
+    params["stage"] = stage
+    params["tagSent"] = True
+    params.pop("manifestSent", None)
+    return CodeError(
+        ErrorBody(
+            code=body.code,
+            params=params,
+            technical=body.technical,
+            details=list(body.details),
+            hints=list(body.hints),
+            output=body.output,
+        )
+    )
 
 
 async def _verify_published(
@@ -1553,6 +1951,9 @@ def _check_detail(step: _CheckStep) -> Params:
         detail["params"] = step.params
     if step.hint is not None:
         detail["hint"] = step.hint
+    if step.status == "requires_auth":
+        # Шаг успешен, но интерфейс показывает его предупреждением: не хватает входа.
+        detail["authRequired"] = True
     return detail
 
 
@@ -1572,6 +1973,68 @@ def _require_image(bound: Library, image: str) -> Image:
     except (CodeError, OSError) as error:
         raise _image_not_found(image) from error
     return cast(Image, document.model)
+
+
+# --- очистка временных каталогов --------------------------------------------
+
+
+def cleanup_stale_tmp(
+    data_dir: Path,
+    *,
+    max_age: float = REGISTRY_TMP_MAX_AGE_S,
+    now: float | None = None,
+) -> int:
+    """Удаляет записи ``<data_dir>/registry/tmp`` старше ``max_age`` секунд.
+
+    Возвращает число удалённых записей верхнего уровня. Ошибки чтения и
+    удаления журналируются и не поднимаются: очистка при старте ядра не
+    должна мешать запуску. Каталог удаляется, только если старше порога всё
+    его содержимое, — идущий импорт с более свежими файлами остаётся.
+    """
+    tmp_dir = data_dir / "registry" / "tmp"
+    if not tmp_dir.is_dir():
+        return 0
+    reference = time.time() if now is None else now
+    try:
+        entries = list(os.scandir(tmp_dir))
+    except OSError as error:
+        _logger.warning("registry tmp cleanup: cannot read directory: %s", type(error).__name__)
+        return 0
+    removed = 0
+    for entry in entries:
+        try:
+            path = Path(entry.path)
+            if reference - _newest_mtime(path) <= max_age:
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
+            removed += 1
+        except OSError as error:
+            _logger.warning(
+                "registry tmp cleanup: cannot remove %s: %s",
+                entry.name,
+                type(error).__name__,
+            )
+    return removed
+
+
+def _newest_mtime(path: Path) -> float:
+    """Самая свежая метка времени в записи (без перехода по символическим ссылкам)."""
+    newest = path.lstat().st_mtime
+    if path.is_symlink() or not path.is_dir():
+        return newest
+    try:
+        children = list(os.scandir(path))
+    except OSError:
+        return newest
+    for child in children:
+        try:
+            newest = max(newest, _newest_mtime(Path(child.path)))
+        except OSError:
+            continue
+    return newest
 
 
 def _title(code: str) -> Localized:
@@ -1708,29 +2171,55 @@ def _layout_error(error: OciLayoutError) -> CodeError:
     return CodeError(ErrorBody(code=error.code, params=params, technical=error.reason))
 
 
+def _catalog_timeout(store_id: str, timeout: float) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.catalog_timeout",
+            params={"store": store_id, "timeout": max(1, math.ceil(timeout))},
+            technical=f"store {store_id} catalog read timed out after {timeout:g} s",
+        )
+    )
+
+
+def _config_invalid(store_id: str, error: BaseException) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.config_invalid",
+            params={"store": store_id, "reason": type(error).__name__},
+            technical=(
+                f"store {store_id} configuration is invalid: {type(error).__name__}: {error}"
+            ),
+        )
+    )
+
+
 def _credential_failed(target: str, error: BaseException | None) -> CodeError:
+    reason = credential_failure_reason(target, error)
     if isinstance(error, CodeError):
-        reason = error.body.code
+        detail = error.body.code
     elif error is not None:
-        reason = type(error).__name__
+        detail = type(error).__name__
     else:
-        reason = "unavailable"
+        detail = "unavailable"
     return CodeError(
         ErrorBody(
             code="store.credential_failed",
-            params={},
-            technical=f"store credential {target} failed: {reason}",
+            params={"reason": reason},
+            technical=f"store credential {target} failed: {reason} ({detail})",
             hints=["store.hint.credential_failed"],
         )
     )
 
 
 __all__ = [
+    "CATALOG_TIMEOUT_S",
+    "REGISTRY_TMP_MAX_AGE_S",
     "CatalogItem",
     "PublicationView",
     "RegistryOperations",
     "StoreCatalog",
     "StorePublishPreview",
+    "cleanup_stale_tmp",
     "run_check",
     "run_fetch",
     "run_publish",

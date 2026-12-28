@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
-import { api } from '@/shared/api'
+import { ApiError, api } from '@/shared/api'
 import type {
   AgentLog,
   DaemonLogTail,
@@ -166,5 +166,43 @@ describe('SandboxJournalTab (FR-SBX-06)', () => {
     expect(
       screen.queryByText('В журнале демона нет строк об этой песочнице.'),
     ).not.toBeInTheDocument()
+  })
+
+  it('ошибка журнала демона показывается карточкой ошибки с повтором', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'readAgentLog').mockResolvedValue({
+      sandbox: 'dotnet10',
+      path: AGENT_PATH,
+      exists: false,
+      lines: [],
+    })
+    const daemon = vi
+      .spyOn(api, 'getDaemonLogTail')
+      .mockRejectedValueOnce(
+        new ApiError(503, {
+          code: 'system.no_sbx',
+          params: {},
+          technical: 'no sbx',
+          details: [],
+          hints: [],
+          output: '',
+        }),
+      )
+      .mockResolvedValueOnce(
+        tail([{ n: 1, text: 'starting sandbox dotnet10: ok' }]),
+      )
+    renderTab()
+
+    expect(
+      await screen.findByText('Не удалось прочитать журнал демона'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('В журнале демона нет строк об этой песочнице.'),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(
+      await screen.findByText(/starting sandbox dotnet10: ok/),
+    ).toBeInTheDocument()
+    expect(daemon).toHaveBeenCalledTimes(2)
   })
 })

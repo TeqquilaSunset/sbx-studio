@@ -21,6 +21,17 @@ export function messageText(
   if (typeof params.queueClass === 'string') {
     params.queueClass = queueLabel(i18next, params.queueClass)
   }
+  // Адрес агента может быть неизвестен (null): тогда называем песочницу
+  if (message.code === 'launch.server_not_ready') {
+    const address = params.address
+    if (typeof address !== 'string' || address === '') {
+      return i18next.t('launch.server_not_ready_sandbox', {
+        ns: 'common',
+        keySeparator: false as const,
+        ...params,
+      })
+    }
+  }
   for (const ns of [OPERATIONS_NS, 'common']) {
     const options = { ns, keySeparator: false as const, ...params }
     if (i18next.exists(message.code, options)) {
@@ -63,10 +74,14 @@ export function paramsText(params: Params): string {
 }
 
 /** Текст подсказки по коду; неизвестный код — нейтральная заглушка */
-export function hintText(i18next: I18nInstance, code: string): string {
+export function hintText(
+  i18next: I18nInstance,
+  code: string,
+  params: Record<string, unknown> = {},
+): string {
   for (const ns of [OPERATIONS_NS, 'common']) {
     if (i18next.exists(code, { ns, keySeparator: false })) {
-      return i18next.t(code, { ns, keySeparator: false })
+      return i18next.t(code, { ns, keySeparator: false, ...params })
     }
   }
   return i18next.t('error.unknownHint', {

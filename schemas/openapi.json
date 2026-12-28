@@ -1175,6 +1175,16 @@
               "type": "string",
               "title": "Image Id"
             }
+          },
+          {
+            "name": "confirmReferences",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Confirmreferences"
+            }
           }
         ],
         "responses": {
@@ -1392,6 +1402,123 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/render/manifest": {
+      "get": {
+        "summary": "Read Render Manifest",
+        "operationId": "read_render_manifest_api_v1_images__image_id__render_manifest_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current",
+                "previous"
+              ],
+              "type": "string",
+              "default": "current",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Read Render Manifest Api V1 Images  Image Id  Render Manifest Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/render/file": {
+      "get": {
+        "summary": "Read Render File",
+        "operationId": "read_render_file_api_v1_images__image_id__render_file_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current",
+                "previous"
+              ],
+              "type": "string",
+              "default": "current",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderFile"
                 }
               }
             }
@@ -2599,6 +2726,56 @@
         }
       }
     },
+    "/api/v1/sandboxes/{name}/env/reveal": {
+      "post": {
+        "summary": "Reveal Sandbox Env",
+        "description": "Показать настоящее значение одной переменной (FR-ENV-05).",
+        "operationId": "reveal_sandbox_env_api_v1_sandboxes__name__env_reveal_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvRevealRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEnvValue"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/secrets": {
       "get": {
         "summary": "List Secrets",
@@ -3702,8 +3879,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -5565,11 +5749,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ProfileView"
-                  },
-                  "type": "array",
-                  "title": "Response List Profiles Api V1 Profiles Get"
+                  "$ref": "#/components/schemas/ProfileList"
                 }
               }
             }
@@ -6729,6 +6909,116 @@
         }
       }
     },
+    "/api/v1/stores/{store_id}/catalog/passport": {
+      "get": {
+        "summary": "Release Passport",
+        "description": "Паспорт выпуска из хранилища до импорта, без скачивания тара.",
+        "operationId": "release_passport_api_v1_stores__store_id__catalog_passport_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "image",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Image"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReleasePassport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{store_id}/use": {
+      "post": {
+        "summary": "Use Release",
+        "description": "Создать образ библиотеки по выпуску реестра без загрузки тара.",
+        "operationId": "use_release_api_v1_stores__store_id__use_post",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreUseBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreUseResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stores/{store_id}/publish": {
       "post": {
         "summary": "Publish Store",
@@ -7578,6 +7868,28 @@
             "type": "string",
             "title": "Summary"
           },
+          "titleEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titleen"
+          },
+          "summaryEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summaryen"
+          },
           "versionKind": {
             "$ref": "#/components/schemas/VersionKind"
           },
@@ -7610,7 +7922,7 @@
           "releases"
         ],
         "title": "AgentEntry",
-        "description": "Агент каталога для мастера и редактора образа."
+        "description": "Агент каталога для мастера и редактора образа.\n\n`titleEn` и `summaryEn` — английские тексты для английского интерфейса;\nу сторонней записи без перевода — `null`, тогда показывается русский текст."
       },
       "AgentLog": {
         "properties": {
@@ -9138,6 +9450,11 @@
             },
             "type": "object",
             "title": "Counters"
+          },
+          "brokenCount": {
+            "type": "integer",
+            "title": "Brokencount",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -9150,7 +9467,7 @@
           "counters"
         ],
         "title": "CurrentLibraryOut",
-        "description": "Текущая библиотека: свойства, манифест и счётчики сущностей."
+        "description": "Текущая библиотека: свойства, манифест, счётчики и число битых файлов.\n\n``brokenCount`` — файлы документов, не прошедшие чтение: в счётчики разделов\nони не входят, интерфейс показывает их отдельно со ссылкой на проверку."
       },
       "CustomSecretView": {
         "properties": {
@@ -10048,6 +10365,23 @@
         ],
         "title": "EnvKeyCandidates",
         "description": "Найденные в окружении хоста переменные-ключи (FR-SEC-08); значений нет."
+      },
+      "EnvRevealRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "EnvRevealRequest",
+        "description": "Тело POST /sandboxes/{name}/env/reveal: имя переменной для показа."
       },
       "EnvironmentHealth": {
         "properties": {
@@ -12955,6 +13289,28 @@
         "title": "ProfileLibraryRef",
         "description": "Ссылка на библиотеку в файле экспорта профиля: идентификатор и имя."
       },
+      "ProfileList": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileView"
+            },
+            "type": "array",
+            "title": "Profiles"
+          },
+          "unreadableFiles": {
+            "items": {
+              "$ref": "#/components/schemas/UnreadableProfileFile"
+            },
+            "type": "array",
+            "title": "Unreadablefiles"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileList",
+        "description": "Список профилей с живыми фактами и перечнем нечитаемых файлов."
+      },
       "ProfilePolicyView": {
         "properties": {
           "name": {
@@ -14176,6 +14532,36 @@
         "title": "ReleaseStatus",
         "description": "Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2)."
       },
+      "RenderFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "binary": {
+            "type": "boolean",
+            "title": "Binary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "content",
+          "truncated",
+          "binary"
+        ],
+        "title": "RenderFile",
+        "description": "Файл кита в предпросмотре рендера: путь, содержание и признаки обрезки и двоичности."
+      },
       "RepeatBody": {
         "properties": {
           "confirmName": {
@@ -14863,6 +15249,26 @@
         ],
         "title": "SandboxEnv",
         "description": "Фактические переменные песочницы (FR-ENV-05)."
+      },
+      "SandboxEnvValue": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "SandboxEnvValue",
+        "description": "Настоящее значение одной переменной песочницы, показанное по запросу (FR-ENV-05)."
       },
       "SandboxInfo": {
         "properties": {
@@ -17159,6 +17565,52 @@
         "title": "StorePutRequest",
         "description": "Тело PUT: документ формы, хеш основы и необязательное значение ключа.\n\n``secret`` — только значение ключа реестра (FR-REG-02, FR-SEC-09); в\nдокумент, ответы и журналы оно не попадает и передаётся службе аргументом."
       },
+      "StoreReleasePassport": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store"
+          },
+          "storeTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storetitle"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "passport": {
+            "$ref": "#/components/schemas/ReleasePassport"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store",
+          "reference",
+          "passport"
+        ],
+        "title": "StoreReleasePassport",
+        "description": "Паспорт выпуска хранилища до импорта и источник выпуска."
+      },
       "StoreSummary": {
         "properties": {
           "id": {
@@ -17254,6 +17706,84 @@
         ],
         "title": "StoreSummary",
         "description": "Хранилище в списке: поля документа, хеш основы и состояние подключения."
+      },
+      "StoreUseBody": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "image",
+          "version"
+        ],
+        "title": "StoreUseBody",
+        "description": "Тело POST «использовать без загрузки»: образ, версия и замена образа."
+      },
+      "StoreUseResult": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created",
+            "default": false
+          },
+          "updated": {
+            "type": "boolean",
+            "title": "Updated",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store",
+          "image",
+          "version",
+          "reference"
+        ],
+        "title": "StoreUseResult",
+        "description": "Итог создания или обновления образа библиотеки по выпуску реестра."
       },
       "SystemStatus": {
         "properties": {
@@ -17661,6 +18191,11 @@
             "type": "string",
             "minLength": 1,
             "title": "Path"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -17669,7 +18204,7 @@
           "path"
         ],
         "title": "TemplateImportBody",
-        "description": "Тело POST импорта тара: абсолютный путь к файлу `.tar`."
+        "description": "Тело POST импорта тара: абсолютный путь к файлу `.tar` и замена образа."
       },
       "TemplateRemoveBody": {
         "properties": {
@@ -17871,6 +18406,28 @@
             "type": "string",
             "title": "Summary"
           },
+          "titleEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titleen"
+          },
+          "summaryEn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summaryen"
+          },
           "versionKind": {
             "$ref": "#/components/schemas/VersionKind"
           },
@@ -17920,6 +18477,26 @@
         ],
         "title": "ToolEntry",
         "description": "Инструмент каталога: описание формы, параметры и выпуски для выбора."
+      },
+      "UnreadableProfileFile": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "file",
+          "code"
+        ],
+        "title": "UnreadableProfileFile",
+        "description": "Файл профиля, который не удалось прочитать: имя файла и код ошибки."
       },
       "ValidateOut": {
         "properties": {

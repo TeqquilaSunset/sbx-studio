@@ -109,10 +109,13 @@
     "confirm": "Delete",
     "progress": "Deleting: {{name}}",
     "done": "Deleted sandboxes: {{count}}",
-    "failedItem": "{{name}}: {{reason}}"
+    "failedItem": "{{name}}: {{reason}}",
+    "skippedRunning": "skipped: already running",
+    "skippedMissing": "skipped: already deleted",
+    "skippedChanged": "skipped: changed"
   },
   "card": {
-    "back": "Back to list",
+    "back": "Back to sandboxes",
     "title": "Sandbox: {{name}}",
     "loading": "Reading the sandbox…",
     "notFound": "Sandbox not found",
@@ -218,7 +221,8 @@
       "daemon": {
         "title": "Daemon log",
         "empty": "The daemon log has no lines about this sandbox.",
-        "loading": "Reading daemon log…"
+        "loading": "Reading daemon log…",
+        "loadFailed": "Could not read the daemon journal"
       }
     },
     "state": {
@@ -287,7 +291,20 @@
       "publishFailed": "Could not publish the port",
       "unpublishFailed": "Could not unpublish the port",
       "checkFailed": "Port availability check failed",
-      "demoHint": "Demo mode: publishing and unpublishing ports is unavailable — data comes from the demo records."
+      "demoHint": "Demo mode: publishing and unpublishing ports is unavailable — data comes from the demo records.",
+      "startTitle": "The sandbox will be started",
+      "startDescription": "Publishing a port starts the stopped sandbox.",
+      "startConfirm": "Start and publish",
+      "startCancel": "Cancel",
+      "openOwner": "Open sandbox",
+      "stopOwner": "Stop the blocking sandbox",
+      "stopOwnerTitle": "Stop sandbox {{name}}?",
+      "stopOwnerDescription": "Sandbox {{name}} holds port {{port}}, so publishing failed. Stopping it will free the port.",
+      "stopOwnerConsequence": "Sessions and connections to sandbox {{name}} will be interrupted.",
+      "stopOwnerConfirm": "Stop",
+      "stopOwnerCancel": "Cancel",
+      "stopOwnerFailed": "Could not stop the sandbox",
+      "openInBrowser": "Open in browser"
     }
   }
 }

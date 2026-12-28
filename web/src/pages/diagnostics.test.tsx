@@ -105,6 +105,8 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     expect(within(approvals).getByTestId('check-problem')).toHaveTextContent(
       'Входящие разрешения ожидают решения: 1',
     )
+    // Строка состояния не повторяется в пояснении: только проблема
+    expect(within(approvals).queryByText('ожидают: 1')).toBeNull()
     expect(
       within(approvals).getByRole('button', { name: 'Открыть' }),
     ).toBeInTheDocument()
@@ -181,6 +183,44 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     })
   })
 
+  it('«Проверить снова» при ошибке показывает причину и «Повторить»', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const refresh = vi
+      .spyOn(api, 'refreshHealth')
+      .mockRejectedValueOnce(
+        new ApiError(503, {
+          code: 'daemon.not_running',
+          params: {},
+          technical: 'test: daemon down',
+          details: [],
+          hints: [],
+          output: '',
+        }),
+      )
+      .mockResolvedValue({
+        ...base,
+        checkedAt: '2026-12-16T10:00:00.000Z',
+      })
+    renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    await user.click(screen.getByRole('button', { name: 'Проверить снова' }))
+    const error = await screen.findByTestId('refresh-error')
+    expect(within(error).getByText('Проверка не выполнена')).toBeInTheDocument()
+    expect(
+      within(error).getByText(
+        'Демон sbx не работает — запустите его и повторите.',
+      ),
+    ).toBeInTheDocument()
+
+    await user.click(within(error).getByRole('button', { name: 'Повторить' }))
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.queryByTestId('refresh-error')).toBeNull(),
+    )
+  })
+
   it('у проверки уровня журнала без чтения — «Открыть настройки sbx» ведёт в «Настройки sbx»', async () => {
     const user = userEvent.setup()
     const base = await api.getHealth()
@@ -215,6 +255,7 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/sbx')
     })
+    expect(router.state.location.hash).toBe('log-level')
   })
 
   it('под проверкой пути к реестру — проба пути: кнопка выполняется, кнопки настроек нет', async () => {
@@ -295,8 +336,104 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(
       report.checks.length + 1,
     )
+    // Заголовки таблицы — с областью действия столбца
+    const headers = within(table).getAllByRole('columnheader')
+    expect(headers).toHaveLength(5)
+    for (const header of headers) {
+      expect(header).toHaveAttribute('scope', 'col')
+    }
+    // Статус в таблице — переведённый по коду, а не сырой pass/skip
     const firstRow = within(table).getByText('CLI binary').closest('tr')
     expect(firstRow).toHaveTextContent('found')
+    expect(firstRow).toHaveTextContent('пройдено')
+    expect(within(table).getAllByText('пропущено').length).toBeGreaterThan(0)
+    expect(within(table).queryByText('pass')).toBeNull()
+  })
+
+  it('в шапке — время проверки и признак кеша', async () => {
+    const base = await api.getHealth()
+    const checked = new Date(2026, 11, 19, 15, 30, 0)
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checkedAt: checked.toISOString(),
+      cached: true,
+    })
+    renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    const meta = screen.getByTestId('health-meta')
+    expect(meta).toHaveTextContent(/Проверено: 19\.12\.2026\s15:30/)
+    expect(meta).toHaveTextContent('из кэша')
+  })
+
+  it('версия sbx новее проверенной — предупреждение без действия', async () => {
+    const base = await api.getHealth()
+    const checks = base.checks.map((check) =>
+      check.id === 'sbx-version'
+        ? {
+            ...check,
+            status: 'warn' as const,
+            problem: {
+              code: 'health.problem.sbx_version_newer',
+              params: {
+                version: 'v0.60.0',
+                range: '0.55.2–0.57.0',
+                kind: 'newer',
+              },
+            },
+            action: null,
+          }
+        : check,
+    )
+    vi.spyOn(api, 'getHealth').mockResolvedValue({
+      ...base,
+      checks,
+    })
+    renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    const versionRow = row('sbx-version')
+    expect(within(versionRow).getByTestId('check-problem')).toHaveTextContent(
+      'Версия sbx v0.60.0 новее проверенной (0.55.2–0.57.0). Возможны расхождения — следите за обновлениями приложения.',
+    )
+    expect(within(versionRow).queryByRole('button')).toBeNull()
+  })
+
+  it('действие «Обновить sbx» ведёт к блоку «Обслуживание sbx»', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const checks = base.checks.map((check) =>
+      check.id === 'sbx-version'
+        ? {
+            ...check,
+            status: 'warn' as const,
+            problem: {
+              code: 'health.problem.sbx_version',
+              params: { version: 'v0.50.0', range: '0.55.2–0.57.0' },
+            },
+            action: { code: 'health.action.update_sbx', params: {} },
+          }
+        : check,
+    )
+    vi.spyOn(api, 'getHealth').mockResolvedValue({ ...base, checks })
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation(() => {})
+    const router = renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    await user.click(
+      within(row('sbx-version')).getByRole('button', { name: 'Обновить sbx' }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.hash).toBe('maintenance')
+    })
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    })
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(
+      document.getElementById('maintenance'),
+    )
   })
 
   it('без sbx страница открывается, отчёт diagnose показывает ошибку ядра', async () => {
@@ -340,7 +477,8 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
     ).toBeInTheDocument()
     await screen.findByTestId('health-checks')
     const pathRow = row('sbx-path')
-    expect(within(pathRow).getByText('Не найден')).toBeInTheDocument()
+    // Строка состояния «Не найден» не повторяется рядом с пояснением
+    expect(within(pathRow).queryByText('Не найден')).toBeNull()
     expect(
       within(pathRow).getByText(
         'Исполняемый файл sbx не найден: установите sbx и проверьте PATH',
@@ -412,7 +550,7 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
       name: 'Перезапустить демона sbx?',
     })
     expect(
-      within(dialog).getByText(/Работающие песочницы будут остановлены/),
+      within(dialog).getByText('Работающих песочниц: 0.'),
     ).toBeInTheDocument()
 
     // Отмена — действие не подаётся

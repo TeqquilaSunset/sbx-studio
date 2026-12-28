@@ -10,8 +10,9 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import Field, JsonValue
 
 from sbx_studio.api.library import DocumentEnvelope, call_service, envelope_of
@@ -97,8 +98,14 @@ def build_images_router(service: LibraryService, actions: ImageActions | None = 
             return await asyncio.to_thread(call_service, action)
 
         @router.delete("/images/{image_id}", status_code=204)
-        async def delete_image(image_id: str) -> None:
-            await asyncio.to_thread(call_service, lambda: actions.delete(image_id))
+        async def delete_image(
+            image_id: str,
+            confirm_references: Annotated[bool, Query(alias="confirmReferences")] = False,
+        ) -> None:
+            await asyncio.to_thread(
+                call_service,
+                lambda: actions.delete(image_id, confirm_references=confirm_references),
+            )
 
     return router
 

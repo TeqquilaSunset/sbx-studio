@@ -11,6 +11,9 @@ export const MOCK_CATALOG: Catalog = {
       title: 'OpenCode',
       summary:
         'Агент OpenCode с сервером на порту 4096: сервер запускается при старте оболочки.',
+      titleEn: 'OpenCode',
+      summaryEn:
+        'The OpenCode agent with a server on port 4096: the server starts when the shell starts.',
       versionKind: 'release-table',
       serverPort: 4096,
       releases: [
@@ -23,6 +26,9 @@ export const MOCK_CATALOG: Catalog = {
       title: 'Shell',
       summary:
         'Образ без агента: только базовый шаблон и инструменты, сервер не устанавливается.',
+      titleEn: 'Shell',
+      summaryEn:
+        'An image without an agent: only the base template and tools, no server is installed.',
       versionKind: 'none',
       serverPort: null,
       releases: [],
@@ -34,6 +40,9 @@ export const MOCK_CATALOG: Catalog = {
       title: '.NET SDK',
       summary:
         'Официальный тарболл SDK Microsoft: ставится в /usr/share/dotnet, версия из метаданных выпусков.',
+      titleEn: '.NET SDK',
+      summaryEn:
+        'The official Microsoft SDK tarball: installed into /usr/share/dotnet, the version comes from release metadata.',
       versionKind: 'metadata',
       versionParam: 'sdk',
       paramsSchema: {
@@ -44,6 +53,8 @@ export const MOCK_CATALOG: Catalog = {
             pattern: '^[0-9]+\\.[0-9]+\\.[0-9]{3}$',
             description:
               'Версия SDK, например 10.0.405; линия версии определяет канал метаданных.',
+            descriptionEn:
+              'SDK version, for example 10.0.405; the version line selects the metadata channel.',
           },
         },
         required: ['sdk'],
@@ -60,6 +71,9 @@ export const MOCK_CATALOG: Catalog = {
       title: 'Python',
       summary:
         'CPython из python-build-standalone: распаковывается в /usr/local, даёт python3 и pip3.',
+      titleEn: 'Python',
+      summaryEn:
+        'CPython from python-build-standalone: unpacked into /usr/local, provides python3 and pip3.',
       versionKind: 'fixed',
       versionParam: null,
       paramsSchema: {
@@ -75,6 +89,9 @@ export const MOCK_CATALOG: Catalog = {
       title: 'Node.js',
       summary:
         'Официальный дистрибутив Node.js: распаковывается в /usr/local, даёт node и npm.',
+      titleEn: 'Node.js',
+      summaryEn:
+        'The official Node.js distribution: unpacked into /usr/local, provides node and npm.',
       versionKind: 'fixed',
       versionParam: null,
       paramsSchema: {

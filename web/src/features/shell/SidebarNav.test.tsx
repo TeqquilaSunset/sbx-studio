@@ -69,8 +69,9 @@ describe('SidebarNav: одно выделение', () => {
     expect(await highlighted('/diagnostics#disk')).toEqual(['Доктор'])
   })
 
-  it('экран журнала операций не подсвечивает ничего', () => {
-    expect(activeNavId('/operations/abc')).toBeNull()
+  it('журнал операций — отдельный пункт меню, подсвечен на своём экране', () => {
+    expect(activeNavId('/operations')).toBe('diagnostics-operations')
+    expect(activeNavId('/operations/abc')).toBe('diagnostics-operations')
   })
 })
 
@@ -108,16 +109,23 @@ describe('SidebarNav: упрощённый режим (FR-APP-08)', () => {
       'Песочницы',
       'Хранилища',
       'Доктор',
+      'Операции',
       'Журнал демона',
     ])
+    expect(within(nav).getByRole('link', { name: 'Операции' })).toHaveAttribute(
+      'href',
+      '/operations',
+    )
+    // Аккордеон: открытие «Настроек» сворачивает «Диагностику»
     await user.click(within(nav).getByRole('button', { name: 'Настройки' }))
+    expect(
+      within(nav).getByRole('button', { name: 'Диагностика' }),
+    ).toHaveAttribute('aria-expanded', 'false')
     expect(labels()).toEqual([
       'Обзор',
       'Запуски',
       'Песочницы',
       'Хранилища',
-      'Доктор',
-      'Журнал демона',
       'Настройки приложения',
       'Настройки sbx',
     ])
@@ -184,6 +192,25 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     ).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('«Операции» — пункт «Диагностики» между «Доктором» и «Журналом демона»', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderAt('/')
+    await user.click(within(nav).getByRole('button', { name: 'Диагностика' }))
+    const links = within(nav)
+      .getAllByRole('link')
+      .filter((link) =>
+        ['Доктор', 'Операции', 'Журнал демона'].includes(
+          (link.textContent ?? '').trim(),
+        ),
+      )
+    expect(links.map((link) => (link.textContent ?? '').trim())).toEqual([
+      'Доктор',
+      'Операции',
+      'Журнал демона',
+    ])
+    expect(links[1]).toHaveAttribute('href', '/operations')
+  })
+
   it('«Тома» лежат в «Интеграции»: в «Окружении» их нет', async () => {
     const user = userEvent.setup()
     const { nav } = await renderAt('/')
@@ -196,7 +223,7 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     ).toHaveAttribute('href', '/integrations/mcp')
     expect(within(nav).getByRole('link', { name: 'Тома' })).toHaveAttribute(
       'href',
-      '/environment/volumes',
+      '/integrations/volumes',
     )
   })
 
@@ -218,6 +245,93 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
         within(nav).getByRole('button', { name: 'Настройки' }),
       ).toHaveAttribute('aria-expanded', 'true'),
     )
+  })
+
+  it('аккордеон: ручное открытие группы сворачивает прежнюю, группа раздела остаётся', async () => {
+    const user = userEvent.setup()
+    const { nav } = await renderAt('/settings/sbx')
+    const button = (name: string) => within(nav).getByRole('button', { name })
+    await waitFor(() =>
+      expect(button('Настройки')).toHaveAttribute('aria-expanded', 'true'),
+    )
+
+    // Группа открытого раздела остаётся раскрытой рядом с ручной
+    await user.click(button('Окружение'))
+    expect(button('Окружение')).toHaveAttribute('aria-expanded', 'true')
+    expect(button('Настройки')).toHaveAttribute('aria-expanded', 'true')
+
+    // Следующая ручная группа сворачивает прежнюю ручную, не трогая раздел
+    await user.click(button('Интеграции'))
+    expect(button('Интеграции')).toHaveAttribute('aria-expanded', 'true')
+    expect(button('Окружение')).toHaveAttribute('aria-expanded', 'false')
+    expect(button('Настройки')).toHaveAttribute('aria-expanded', 'true')
+
+    const open = within(nav)
+      .getAllByRole('button')
+      .filter((item) => item.getAttribute('aria-expanded') === 'true')
+      .map((item) => (item.textContent ?? '').trim())
+    expect(open.sort()).toEqual(['Интеграции', 'Настройки'])
+  })
+
+  it('аккордеон: без группы раздела открыта только последняя ручная группа', async () => {
+    const user = userEvent.setup()
+    const { nav, view } = await renderAt('/')
+    const button = (name: string) => within(nav).getByRole('button', { name })
+
+    await user.click(button('Окружение'))
+    expect(button('Окружение')).toHaveAttribute('aria-expanded', 'true')
+    await user.click(button('Раздача'))
+    expect(button('Раздача')).toHaveAttribute('aria-expanded', 'true')
+    expect(button('Окружение')).toHaveAttribute('aria-expanded', 'false')
+
+    // Состояние по-прежнему запоминается: после перемонтирования открыта «Раздача»
+    view.unmount()
+    const again = await renderAt('/')
+    expect(
+      within(again.nav).getByRole('button', { name: 'Раздача' }),
+    ).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      within(again.nav).getByRole('button', { name: 'Окружение' }),
+    ).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('аккордеон: при переходе в другой раздел прежняя группа сворачивается, ручная остаётся', async () => {
+    const user = userEvent.setup()
+    const { nav, router } = await renderAt('/settings/sbx')
+    const button = (name: string) => within(nav).getByRole('button', { name })
+    await waitFor(() =>
+      expect(button('Настройки')).toHaveAttribute('aria-expanded', 'true'),
+    )
+    // Ручная группа «Интеграции» рядом с группой раздела
+    await user.click(button('Интеграции'))
+    expect(button('Настройки')).toHaveAttribute('aria-expanded', 'true')
+    expect(button('Интеграции')).toHaveAttribute('aria-expanded', 'true')
+
+    // Уход из «Настроек» сворачивает их, ручная группа остаётся
+    await router.navigate({ to: '/runs' })
+    await waitFor(() =>
+      expect(button('Настройки')).toHaveAttribute('aria-expanded', 'false'),
+    )
+    expect(button('Интеграции')).toHaveAttribute('aria-expanded', 'true')
+
+    // Группа нового раздела открывается рядом с ручной
+    await router.navigate({ to: '/environment/keys' })
+    await waitFor(() =>
+      expect(button('Окружение')).toHaveAttribute('aria-expanded', 'true'),
+    )
+    expect(button('Интеграции')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('при запрете локального хранения меню рисуется по умолчанию', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage denied')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage denied')
+    })
+    const { nav } = await renderAt('/')
+    const group = within(nav).getByRole('button', { name: 'Окружение' })
+    expect(group).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('значки всех пунктов меню различны', () => {

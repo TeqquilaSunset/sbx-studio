@@ -55,13 +55,13 @@ function CheckRow({ check }: { check: CheckResult }) {
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-baseline gap-2">
           <span className="sbx-mono font-medium break-all">{check.id}</span>
-          <span className="sbx-subtle text-xs">{statusLabel}</span>
+          <span className="sbx-subtle text-sm">{statusLabel}</span>
         </div>
         {detail !== '' ? (
           check.status === 'fail' ? (
             <p className="m-0 text-sm break-words text-danger">{detail}</p>
           ) : (
-            <p className="sbx-muted m-0 text-xs break-words">{detail}</p>
+            <p className="sbx-muted m-0 text-sm break-words">{detail}</p>
           )
         ) : null}
       </div>
@@ -90,7 +90,7 @@ export function BuildChecks({
   if (!report) return null
   return (
     <div className="flex flex-col gap-2">
-      <div className="sbx-mono flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted">
+      <div className="sbx-mono flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
         <span>{t('checks.passed', { count: report.passed })}</span>
         <span className={report.failed > 0 ? 'text-danger' : undefined}>
           {t('checks.failed', { count: report.failed })}

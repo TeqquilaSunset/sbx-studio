@@ -11,13 +11,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Check, CircleAlert, CircleDot } from 'lucide-react'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import { api, applyOperation, toErrorBody } from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
   OperationStep,
   ProviderView,
 } from '@/shared/api/contracts'
+import { useSystemStatus } from '@/shared/api/queries'
 import { useSandboxOperation } from '@/features/sandboxes/use-sandboxes-actions'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { messageText } from '@/features/shell/message-text'
@@ -30,18 +31,6 @@ import { Select } from '@/shared/ui/select'
 
 const ISSUE_NAMESPACES = ['certificates', 'common']
 const PROVIDERS_QUERY_KEY = ['tls', 'providers'] as const
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 function isActiveStatus(status: Operation['status']): boolean {
   return status === 'queued' || status === 'running' || status === 'cancelling'
@@ -77,6 +66,7 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
   const { t, i18n } = useTranslation(['certificates', 'operations', 'common'])
   const lang = i18n.language
   const queryClient = useQueryClient()
+  const demo = useSystemStatus().data?.demo === true
   const stopped = state !== '' && state !== 'running'
 
   const providersQuery = useQuery({
@@ -199,12 +189,12 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
   const renderInstallOffer = () =>
     certificate ? (
       <div className="flex flex-col gap-2">
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="primary"
             size="sm"
             loading={installing}
-            disabled={installing}
+            disabled={installing || demo}
             onClick={() => installCertificate(certificate)}
           >
             {installing
@@ -212,6 +202,11 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
               : t('tls.verdict.install', { name: certificate })}
           </Button>
         </div>
+        {demo ? (
+          <p role="status" className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('sandboxTab.demo')}
+          </p>
+        ) : null}
         {installError ? (
           <ApiErrorCard
             title={t('tls.verdict.installFailed')}
@@ -399,7 +394,7 @@ export function TlsCheckPanel({ sandbox, state }: TlsCheckPanelProps) {
 
   return (
     <section
-      aria-label={t('tls.titleNoProvider', { sandbox })}
+      aria-label={heading}
       className="flex flex-col gap-3 rounded-sm border border-border p-3"
       data-testid="tls-check-panel"
     >

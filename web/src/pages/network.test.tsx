@@ -3,7 +3,7 @@
 // политики из GET /api/v1/network/policy; правила песочницы — только в её
 // карточке.
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
-import { api } from '@/shared/api'
+import { ApiError, api } from '@/shared/api'
 import type { SystemStatus } from '@/shared/api/contracts'
 import type {
   EnvironmentHealth,
@@ -150,18 +150,45 @@ describe('NetworkPage — глобальная политика (T-2.6.7)', () =
     expect(await screen.findByText(label)).toBeInTheDocument()
   })
 
-  it('при недоступном ответе объясняет, что режим не определён', async () => {
+  it('при недоступном ответе — карточка ошибки с кодом, повтором и журналом', async () => {
+    const user = userEvent.setup()
     mockEmptyPage()
-    vi.spyOn(api, 'getGlobalPolicy').mockRejectedValue(new Error('no health'))
+    const policy = vi.spyOn(api, 'getGlobalPolicy').mockRejectedValue(
+      new ApiError(503, {
+        code: 'diagnose.unavailable',
+        params: {},
+        technical: 'health service is not available',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
     renderNetwork()
+    const alert = await screen.findByRole(
+      'alert',
+      {},
+      // Запрос повторяется с паузой (retry: 1 в провайдерах приложения)
+      { timeout: 4_000 },
+    )
     expect(
-      await screen.findByText(
-        'Режим глобальной политики не определён',
-        {},
-        // Запрос повторяется с паузой (retry: 1 в провайдерах приложения)
-        { timeout: 4_000 },
-      ),
+      within(alert).getByText('Режим глобальной политики не определён'),
     ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('Код ошибки: diagnose.unavailable'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('Отчёт diagnose недоступен: sbx не найден'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByText('health service is not available'),
+    ).toBeInTheDocument()
+    expect(
+      within(alert).getByRole('link', { name: 'Открыть журнал операций' }),
+    ).toHaveAttribute('href', '/operations')
+
+    policy.mockResolvedValue({ mode: 'deny-all', source: 'diagnose' })
+    await user.click(within(alert).getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText('запрет по умолчанию')).toBeInTheDocument()
   })
 })
 
@@ -233,6 +260,36 @@ describe('NetworkPage — вкладки (T-3.12.29)', () => {
       expect(router.state.location.pathname).toBe('/network')
       expect(router.state.location.search).toEqual({ tab: 'log' })
     })
+  })
+
+  it('ошибка входящих разрешений не скрывает остальные разделы вкладки «Доступ»', async () => {
+    mockEmptyPage()
+    vi.spyOn(api, 'getGlobalPolicy').mockResolvedValue({
+      mode: 'deny-all',
+      source: 'diagnose',
+    })
+    vi.spyOn(api, 'listApprovals').mockRejectedValue(
+      new ApiError(503, {
+        code: 'network.approval_unavailable',
+        params: { exitCode: 1 },
+        technical: 'policy approval ls failed',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderNetwork('/network?tab=access')
+
+    expect(
+      await screen.findByRole('alert', {}, { timeout: 4_000 }),
+    ).toHaveTextContent('Список запросов не получен')
+    expect(
+      screen.getByRole('heading', { name: 'Проверка доступа («что если»)' }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Адрес')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Проверить' }),
+    ).toBeInTheDocument()
   })
 
   it('подзаголовок экрана напечатан один раз', async () => {

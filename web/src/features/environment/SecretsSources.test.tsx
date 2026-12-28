@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { api } from '@/shared/api'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 import type {
   BuiltInServicesView,
   EnvKeyCandidates,
@@ -257,10 +258,14 @@ function mockBase() {
 }
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   mockBase()
 })
 
 afterEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   vi.restoreAllMocks()
 })
 
@@ -503,10 +508,19 @@ describe('SecretsPage — ключи в окружении хоста (FR-SEC-08
       ],
     })
     const importFromEnv = vi.spyOn(api, 'importFromEnv').mockResolvedValue(
-      operation('secret.import', {
-        code: 'op.secret.import_env',
-        params: { count: '2' },
-      }),
+      operation(
+        'secret.import',
+        {
+          code: 'op.secret.import_env',
+          params: { count: '2' },
+        },
+        [
+          {
+            id: 'verify',
+            detail: { written: 1, skipped: 1, failed: 0 },
+          },
+        ],
+      ),
     )
     renderPage()
 
@@ -553,7 +567,7 @@ describe('SecretsPage — ключи в окружении хоста (FR-SEC-08
       }),
     )
     expect(
-      await screen.findByText('Ключи из окружения записаны: 2.'),
+      await screen.findByText('Записано: 1. Пропущено: 1. Не удалось: 0.'),
     ).toBeInTheDocument()
   })
 })
@@ -564,10 +578,19 @@ describe('SecretsPage — пакетная настройка из файла (F
     vi.spyOn(api, 'listSecrets').mockResolvedValue(view())
     vi.spyOn(api, 'previewImport').mockResolvedValue(preview())
     const importFromFile = vi.spyOn(api, 'importFromFile').mockResolvedValue(
-      operation('secret.import', {
-        code: 'op.secret.import',
-        params: { count: '2' },
-      }),
+      operation(
+        'secret.import',
+        {
+          code: 'op.secret.import',
+          params: { count: '2' },
+        },
+        [
+          {
+            id: 'verify',
+            detail: { written: 2, skipped: 0, failed: 0 },
+          },
+        ],
+      ),
     )
     renderPage()
 
@@ -626,8 +649,65 @@ describe('SecretsPage — пакетная настройка из файла (F
     )
     await waitFor(() => expect(dialog).not.toBeInTheDocument())
     expect(
-      await screen.findByText('Импортированы записи: 2.'),
+      await screen.findByText('Записано: 2. Пропущено: 0. Не удалось: 0.'),
     ).toBeInTheDocument()
     expect(document.body.textContent ?? '').not.toContain('one-value-MARKER')
+  })
+
+  it('после правки текста сбрасывает предпросмотр и требует нового', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(view())
+    const previewImport = vi
+      .spyOn(api, 'previewImport')
+      .mockResolvedValue(preview())
+    renderPage()
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Пакетная настройка из файла…',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Пакетная настройка из файла',
+    })
+    const text = within(dialog).getByLabelText('Файл или текст')
+    await user.type(text, 'api.example.com A_KEY=one-value-MARKER')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Предпросмотр' }),
+    )
+    expect(
+      await within(dialog).findByRole('table', {
+        name: 'Предпросмотр: переменная → хосты',
+      }),
+    ).toBeInTheDocument()
+    const importButton = within(dialog).getAllByRole('button', {
+      name: 'Импортировать',
+    })[0] as HTMLElement
+    expect(importButton).toBeEnabled()
+
+    await user.type(text, ' ')
+    expect(
+      within(dialog).getByText('Текст изменён — повторите предпросмотр'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('table', {
+        name: 'Предпросмотр: переменная → хосты',
+      }),
+    ).not.toBeInTheDocument()
+    expect(importButton).toBeDisabled()
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Предпросмотр' }),
+    )
+    await waitFor(() => expect(previewImport).toHaveBeenCalledTimes(2))
+    expect(
+      await within(dialog).findByRole('table', {
+        name: 'Предпросмотр: переменная → хосты',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText('Текст изменён — повторите предпросмотр'),
+    ).not.toBeInTheDocument()
+    expect(importButton).toBeEnabled()
   })
 })

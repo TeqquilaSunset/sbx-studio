@@ -7,6 +7,8 @@
 import { replaceEqualDeep } from '@tanstack/react-query'
 
 import type { Operation, OperationStatus } from './contracts'
+import { ApiError } from './errors'
+import { api } from './index'
 
 const STATUS_STAGE: Record<OperationStatus, number> = {
   queued: 0,
@@ -70,21 +72,78 @@ export function isTerminalOperationStatus(status: OperationStatus): boolean {
   )
 }
 
+/** Интервал опроса операции при ожидании, мс */
+export const OPERATION_POLL_MS = 400
+/** Предельное время ожидания операции по умолчанию: 15 минут */
+export const OPERATION_WAIT_TIMEOUT_MS = 15 * 60 * 1000
+
+export interface WaitForOperationOptions {
+  /** Отмена ожидания: запрос прерывается, ожидание отклоняется */
+  signal?: AbortSignal
+  /** Предельное время ожидания, мс; по умолчанию 15 минут */
+  timeoutMs?: number
+}
+
+function abortReason(signal: AbortSignal): unknown {
+  return (
+    signal.reason ?? new DOMException('The operation was aborted', 'AbortError')
+  )
+}
+
+function waitTimeoutError(id: string, timeoutMs: number): ApiError {
+  return new ApiError(504, {
+    code: 'operation.wait_timeout',
+    params: {},
+    technical: `operation ${id} did not finish in ${timeoutMs} ms`,
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortReason(signal))
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(abortReason(signal as AbortSignal))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 /**
- * Дождаться терминального статуса поданной операции. `read` возвращает свежую
- * операцию по идентификатору (GET /operations/{id}); между опросами — `pollMs`.
+ * Дождаться терминального статуса операции, поданной объектом или по id:
+ * опрос GET /operations/{id} с интервалом OPERATION_POLL_MS. Остановка по
+ * signal (abort) и по предельному времени — отказ с кодом operation.wait_timeout.
  */
-export async function waitForTerminalOperation(
-  submitted: Operation,
-  read: (id: string) => Promise<Operation>,
-  pollMs = 400,
+export async function waitForOperation(
+  target: Operation | string,
+  options: WaitForOperationOptions = {},
 ): Promise<Operation> {
-  let current = submitted
+  const { signal, timeoutMs = OPERATION_WAIT_TIMEOUT_MS } = options
+  if (signal?.aborted) throw abortReason(signal)
+  const deadline = Date.now() + Math.max(0, timeoutMs)
+  let current =
+    typeof target === 'string' ? await api.getOperation(target) : target
+  if (signal?.aborted) throw abortReason(signal)
   while (!isTerminalOperationStatus(current.status)) {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, pollMs)
-    })
-    current = await read(current.id)
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) throw waitTimeoutError(current.id, timeoutMs)
+    await delay(Math.min(OPERATION_POLL_MS, remaining), signal)
+    if (signal?.aborted) throw abortReason(signal)
+    current = await api.getOperation(current.id)
+    if (signal?.aborted) throw abortReason(signal)
+    if (!isTerminalOperationStatus(current.status) && Date.now() >= deadline) {
+      throw waitTimeoutError(current.id, timeoutMs)
+    }
   }
   return current
 }

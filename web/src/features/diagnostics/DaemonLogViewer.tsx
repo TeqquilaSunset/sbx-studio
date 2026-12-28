@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
-import { Pause, Play, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, Pause, Play, RefreshCw, Trash2 } from 'lucide-react'
 
 import { ApiError } from '@/shared/api'
 import type { DaemonLogLine } from '@/shared/api/contracts'
@@ -26,13 +26,15 @@ import { LoadingState } from '@/features/shell/states'
 
 import {
   ALL_SANDBOXES,
-  collectSandboxNames,
+  sandboxNamesInLine,
   splitHighlight,
 } from './daemon-log-filter'
 import { useDaemonLog } from './use-daemon-log'
 
 const ROW_HEIGHT = 22
 const FILTER_DEBOUNCE_MS = 150
+/** Порог «у низа журнала»: прокрутка вверх дальше выключает автопрокрутку */
+const AUTO_SCROLL_THRESHOLD_PX = 40
 
 /** Отложенное значение строкового фильтра */
 function useDebouncedValue(value: string, delayMs: number): string {
@@ -148,11 +150,38 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
     [deferredText],
   )
 
-  // Имена песочниц — из загруженных строк (живой JSON-формат sandboxd)
-  const sandboxNames = useMemo(
-    () => collectSandboxNames(log.lines),
-    [log.lines],
-  )
+  // Имена песочниц — из загруженных строк (живой JSON-формат sandboxd).
+  // Новые строки приходят каждые 200 мс: уже разобранные не пересчитываются,
+  // к прежним именам добавляются имена только из хвоста списка
+  const sandboxCacheRef = useRef<{
+    lines: DaemonLogLine[]
+    count: number
+    names: string[]
+  } | null>(null)
+  const sandboxNames = useMemo(() => {
+    const lines = log.lines
+    const cache = sandboxCacheRef.current
+    if (cache !== null && cache.lines === lines) return cache.names
+    let names = new Set<string>()
+    let start = 0
+    if (
+      cache !== null &&
+      cache.count > 0 &&
+      lines.length >= cache.count &&
+      lines[cache.count - 1] === cache.lines[cache.count - 1]
+    ) {
+      names = new Set(cache.names)
+      start = cache.count
+    }
+    for (let index = start; index < lines.length; index += 1) {
+      const line = lines[index]
+      if (!line) continue
+      for (const name of sandboxNamesInLine(line.text)) names.add(name)
+    }
+    const sorted = [...names].sort((a, b) => a.localeCompare(b))
+    sandboxCacheRef.current = { lines, count: lines.length, names: sorted }
+    return sorted
+  }, [log.lines])
   useEffect(() => {
     if (
       sandboxFilter !== ALL_SANDBOXES &&
@@ -184,6 +213,7 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
     })
   }, [log.lines, needle, deferredSandbox, sandboxMatcher])
 
+  const [atBottom, setAtBottom] = useState(true)
   const scrollRef = useRef<HTMLDivElement>(null)
   const virtualizer = useVirtualizer({
     count: visible.length,
@@ -192,11 +222,12 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
     overscan: 8,
   })
 
-  // Автопрокрутка прижата ко дну, пока флаг включён и журнал не на паузе
+  // Автопрокрутка прижата ко дну, пока флаг включён, журнал не на паузе и
+  // пользователь сам не прокрутил вверх (порог — «у низа журнала»)
   const visibleCount = visible.length
   const lastVisibleNumber = visible.at(-1)?.n
   useEffect(() => {
-    if (!log.autoScroll || log.paused) return
+    if (!log.autoScroll || log.paused || !atBottom) return
     const element = scrollRef.current
     if (!element) return
     element.scrollTop = element.scrollHeight
@@ -205,15 +236,32 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
     lastVisibleNumber,
     log.autoScroll,
     log.paused,
+    atBottom,
     needle,
     deferredSandbox,
   ])
+
+  const handleScroll = () => {
+    const element = scrollRef.current
+    if (!element) return
+    const distance =
+      element.scrollHeight - element.scrollTop - element.clientHeight
+    setAtBottom(distance <= AUTO_SCROLL_THRESHOLD_PX)
+  }
+
+  const scrollToNewLines = () => {
+    const element = scrollRef.current
+    if (!element) return
+    element.scrollTop = element.scrollHeight
+    setAtBottom(true)
+  }
 
   const total = formatNumber(log.lines.length, { lang: locale })
   const shown = formatNumber(visible.length, { lang: locale })
   const resetFilters = () => {
     setTextFilter('')
     setSandboxFilter(ALL_SANDBOXES)
+    setAtBottom(true)
   }
   const hasFilter = needle !== '' || deferredSandbox !== ALL_SANDBOXES
 
@@ -230,7 +278,10 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
             <Input
               type="search"
               value={textFilter}
-              onChange={(event) => setTextFilter(event.target.value)}
+              onChange={(event) => {
+                setTextFilter(event.target.value)
+                setAtBottom(true)
+              }}
               placeholder={t('daemonLog.filterPlaceholder')}
               aria-label={t('daemonLog.filterAria')}
               className="w-64 max-w-full"
@@ -238,7 +289,10 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
             <div className="w-44 max-w-full">
               <Select
                 value={sandboxFilter}
-                onChange={(event) => setSandboxFilter(event.target.value)}
+                onChange={(event) => {
+                  setSandboxFilter(event.target.value)
+                  setAtBottom(true)
+                }}
                 aria-label={t('daemonLog.sandboxFilterAria')}
               >
                 <option value={ALL_SANDBOXES}>
@@ -287,7 +341,7 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
               {t('daemonLog.clear')}
             </Button>
             <span
-              className="sbx-mono sbx-subtle text-xs"
+              className="sbx-mono sbx-subtle text-sm"
               data-testid="daemon-log-count"
             >
               {t('daemonLog.shownOf', { shown, total })}
@@ -317,6 +371,7 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
               className="sbx-log-scroll"
               style={{ height }}
               tabIndex={0}
+              onScroll={handleScroll}
             >
               <div
                 className="sbx-log-rows"
@@ -346,6 +401,17 @@ export function DaemonLogViewer({ height = 480 }: { height?: number }) {
                   )
                 })}
               </div>
+              {!atBottom ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="sbx-log-end"
+                  onClick={scrollToNewLines}
+                >
+                  <ArrowDownToLine aria-hidden />
+                  {t('daemonLog.toNewLines')}
+                </Button>
+              ) : null}
             </div>
           )}
         </>

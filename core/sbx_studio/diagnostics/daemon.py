@@ -263,6 +263,8 @@ async def _run_restart(ctx: OperationContext, client: SbxApi, service: DaemonSer
         await ctx.log("running sbx daemon restart (running sandboxes will stop)", LogLevel.WARNING)
         await _command(ctx, client, client.daemon_restart, what="restart")
         ctx.step("command", _step("step.daemon.command"), OpStepStatus.SUCCEEDED)
+        ctx.set_cancellable(False)
+        await ctx.log("daemon restart is done; the operation continues without cancellation")
         await _wait_running(ctx, client, service, what="restart")
     finally:
         service._health.invalidate()
@@ -279,6 +281,8 @@ async def _run_stop(ctx: OperationContext, client: SbxApi, service: DaemonServic
         await ctx.log("running sbx daemon stop (running sandboxes will stop)", LogLevel.WARNING)
         await _command(ctx, client, client.daemon_stop, what="stop")
         ctx.step("command", _step("step.daemon.command"), OpStepStatus.SUCCEEDED)
+        ctx.set_cancellable(False)
+        await ctx.log("daemon stop is done; the operation continues without cancellation")
 
         await checkpoint(ctx)
         ctx.step("verify", _step("step.daemon.verify"), OpStepStatus.RUNNING)

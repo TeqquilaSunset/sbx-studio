@@ -3,8 +3,9 @@
 Эффективные переменные образа собираются тем же сборщиком слоёв, что и строки
 ENV рендера (FR-ENV-03): слои агента и инструментов, затем переменные образа;
 последняя запись перекрывает предыдущую. Фактические переменные песочницы
-читаются ``sbx exec -- printenv``; значения, похожие на секреты, лишь
-помечаются (FR-ENV-05) — маску накладывает интерфейс.
+читаются ``sbx exec -- printenv``; значения, похожие на секреты, помечаются и
+заменяются маской уже в ядре (FR-ENV-05) — настоящее значение отдаёт только
+явный запрос показа одной переменной.
 """
 
 from __future__ import annotations
@@ -35,6 +36,9 @@ _SECRET_NAME_PARTS: tuple[str, ...] = (
 #: Длинное значение из букв, цифр и ``-_`` с цифрами и буквами разных регистров.
 _SECRET_VALUE_RE = re.compile(r"^[A-Za-z0-9_-]{20,}$")
 
+#: Маска значения секретоподобной переменной в списке фактических переменных.
+SECRET_MASK = "••••••••"
+
 
 class EnvEntry(CamelModel):
     """Строка переменных: имя, значение, источник и признак секретоподобности."""
@@ -50,6 +54,13 @@ class SandboxEnv(CamelModel):
 
     name: str
     entries: list[EnvEntry]
+
+
+class SandboxEnvValue(CamelModel):
+    """Настоящее значение одной переменной песочницы, показанное по запросу (FR-ENV-05)."""
+
+    name: str
+    value: str
 
 
 def image_effective_env(image: Image, catalog: Catalog) -> list[EnvEntry]:
@@ -78,13 +89,18 @@ def parse_printenv(text: str) -> list[tuple[str, str]]:
 
 
 def sandbox_env_entry(name: str, value: str) -> EnvEntry:
-    """Строка фактических переменных: источник (``sbx`` или ``sandbox``) и признак секрета."""
+    """Строка фактических переменных: источник (``sbx`` или ``sandbox``) и маска секрета.
+
+    Значение, похожее на секрет, из ядра не отдаётся: в ``value`` — маска,
+    настоящее значение получает только явный показ одной переменной (FR-ENV-05).
+    """
     source = "sbx" if name.upper() in SBX_ENV_NAMES else "sandbox"
+    secret_like = is_secret_like(name, value)
     return EnvEntry(
         name=name,
-        value=value,
+        value=SECRET_MASK if secret_like else value,
         source=source,
-        secret_like=is_secret_like(name, value),
+        secret_like=secret_like,
     )
 
 
@@ -104,8 +120,10 @@ def is_secret_like(name: str, value: str) -> bool:
 
 __all__ = [
     "SBX_ENV_NAMES",
+    "SECRET_MASK",
     "EnvEntry",
     "SandboxEnv",
+    "SandboxEnvValue",
     "image_effective_env",
     "is_secret_like",
     "parse_printenv",

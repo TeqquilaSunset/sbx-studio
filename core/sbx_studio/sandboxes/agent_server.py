@@ -38,12 +38,16 @@ async def restart_agent_server(
     sandbox: str,
     wake: WakeCallback,
     wait_ready: WaitReadyCallback,
+    *,
+    address: str | None = None,
 ) -> None:
     """Останавливает сервер агента, поднимает его вызовом оболочки и ждёт готовности.
 
     ``wake`` - функция вызова оболочки входа (хук образа запускает сервер),
     ``wait_ready`` - функция ожидания готовности; её выполнение ограничено
-    таймаутом ``AGENT_READY_TIMEOUT_S``.
+    таймаутом ``AGENT_READY_TIMEOUT_S``. ``address`` — адрес сервера, если
+    вызывающая сторона его знает: ошибка готовности называет и песочницу, и
+    адрес (``null``, если адрес не известен).
     """
     await checkpoint(ctx)
     await ctx.log(f"stopping agent server in sandbox {sandbox}")
@@ -64,7 +68,7 @@ async def restart_agent_server(
         raise CodeError(
             ErrorBody(
                 code="launch.server_not_ready",
-                params={"address": sandbox, "name": sandbox},
+                params={"sandbox": sandbox, "address": address},
                 hints=["launch.hint.service_status"],
                 technical=(
                     f"agent server in sandbox {sandbox} is not ready after "

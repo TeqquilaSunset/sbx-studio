@@ -6,7 +6,7 @@ test.use({ locale: 'ru-RU' })
 
 test('главная страница открывается и показывает обзор', async ({ page }) => {
   await page.goto('/')
-  await expect(page).toHaveTitle('sbx-studio')
+  await expect(page).toHaveTitle('Обзор — sbx-studio')
   await expect(page.getByRole('heading', { name: 'Обзор' })).toBeVisible()
   // Сводная строка панели здоровья из заглушки
   await expect(page.getByTestId('health-summary')).toContainText('sbx 0.56.0')

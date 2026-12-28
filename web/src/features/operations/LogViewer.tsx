@@ -10,12 +10,12 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, Download, Pause, Play } from 'lucide-react'
 
-import { api } from '@/shared/api'
-
 import { formatTime } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { ErrorState, LoadingState } from '@/features/shell/states'
 
+import { LogDownloadError } from './LogDownloadError'
+import { downloadOperationLog, type LogDownloadFailure } from './log-download'
 import { useOperationLog } from './use-operation-log'
 
 const ROW_HEIGHT = 22
@@ -36,6 +36,9 @@ export function LogViewer({
   const [filter, setFilter] = useState('')
   const [atBottom, setAtBottom] = useState(true)
   const [downloadBusy, setDownloadBusy] = useState(false)
+  const [downloadError, setDownloadError] = useState<LogDownloadFailure | null>(
+    null,
+  )
 
   const needle = filter.trim().toLowerCase()
   const visible = useMemo(
@@ -85,18 +88,10 @@ export function LogViewer({
 
   const download = async () => {
     setDownloadBusy(true)
-    try {
-      const text = await api.logText(operationId)
-      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `operation-${operationId}.log`
-      anchor.click()
-      URL.revokeObjectURL(url)
-    } finally {
-      setDownloadBusy(false)
-    }
+    setDownloadError(null)
+    const failure = await downloadOperationLog(operationId)
+    setDownloadError(failure)
+    setDownloadBusy(false)
   }
 
   const lastLine = visible.at(-1)
@@ -140,10 +135,14 @@ export function LogViewer({
           <Download size={14} aria-hidden="true" />
           {t('log.download')}
         </button>
-        <span className="sbx-mono sbx-subtle text-xs">
+        <span className="sbx-mono sbx-subtle text-sm">
           {t('log.linesCount', { count: visible.length })}
         </span>
       </div>
+
+      {downloadError !== null ? (
+        <LogDownloadError failure={downloadError} />
+      ) : null}
 
       {log.loading ? <LoadingState label={t('log.loading')} /> : null}
       {log.error !== null ? (

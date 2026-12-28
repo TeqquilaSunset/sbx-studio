@@ -3,6 +3,9 @@
   "refresh": "Check again",
   "refreshAria": "Run the full environment check, including network probes",
   "refreshing": "Checking…",
+  "checkedAt": "Checked: {{date}}",
+  "cached": "from cache",
+  "refreshFailedTitle": "The check was not completed",
   "slowLoading": "Checking the environment…",
   "summaryOk": "ok",
   "summaryWarn": "warnings",
@@ -23,6 +26,12 @@
   "reportColumnMessage": "Result",
   "reportColumnDetail": "Details",
   "reportColumnHint": "Hint",
+  "reportStatus": {
+    "pass": "passed",
+    "warn": "warning",
+    "fail": "failure",
+    "skip": "skipped"
+  },
   "checks": {
     "sbx-path": "sbx in PATH",
     "sbx-version": "sbx version",
@@ -71,7 +80,8 @@
     "stopConfirmText": "The daemon stops — sbx commands do not respond until the daemon is started.",
     "confirmSandboxes_one": "{{count}} running sandbox will be stopped.",
     "confirmSandboxes_other": "{{count}} running sandboxes will be stopped.",
-    "confirmSandboxesUnknown": "Running sandboxes will be stopped."
+    "confirmSandboxesUnknown": "Running sandboxes will be stopped.",
+    "confirmSandboxesZero": "Running sandboxes: 0."
   },
   "health.check.unknown": "unknown",
   "health.check.failed": "check did not run ({{reason}})",
@@ -81,6 +91,7 @@
   "health.problem.sbx_path_missing": "The sbx executable was not found: install sbx and check PATH",
   "health.detail.sbx_version": "{{version}}",
   "health.problem.sbx_version": "Version {{version}} is outside the verified range {{range}} — some features are unavailable",
+  "health.problem.sbx_version_newer": "The sbx version {{version}} is newer than the verified one ({{range}}). Discrepancies are possible — watch for app updates.",
   "health.detail.daemon_up": "running",
   "health.detail.daemon_up_uptime": "running, {{uptime}}",
   "health.detail.daemon_down": "not running",
@@ -157,6 +168,7 @@
   "health.action.setup_ssh": "Set up SSH",
   "health.action.bootstrap_builder": "Wake the builder",
   "health.action.open_sbx_settings": "Open sbx settings",
+  "health.action.update_sbx": "Update sbx",
   "health.action.open_library": "Open the library",
   "health.action.open_image": "Open the description",
   "health.action.free_space": "Free up space",
@@ -182,6 +194,7 @@
     "resume": "Resume",
     "newLines": "New lines: {{count}}",
     "autoScroll": "Auto-scroll",
+    "toNewLines": "Jump to new lines",
     "clear": "Clear",
     "shownOf": "Shown {{shown}} of {{total}}",
     "empty": "The log is empty",
@@ -294,15 +307,15 @@
     "detailsVolumes": "Volumes ({{count}})",
     "cleanupButton": "Clean up",
     "cleanupDisabledHint": "Nothing to reclaim: no stopped sandboxes or spare resources",
+    "cleanupDaemonDownHint": "Start the sbx daemon to clean up space",
     "cleanupDemo": "Cleanup is unavailable in demo mode — usage shows demo data.",
     "cleanupSuccess": "Cleanup finished",
     "cleanupChangedTitle": "The cleanup list has changed",
     "cleanup": {
       "title": "Clean up space",
-      "description": "Cleanup removes the listed stopped sandboxes and their resources. Removal cannot be undone — choose what to remove.",
+      "description": "Cleanup removes all listed stopped sandboxes and their resources. Removal cannot be undone.",
       "loading": "Looking for reclaimable space…",
       "empty": "Nothing to clean: no cleanup candidates",
-      "selectAll": "Select all",
       "kind": {
         "kit_builder": "sbx kit builder",
         "kit_builderHint": "The kit builder will be recreated on the next build",
@@ -314,15 +327,13 @@
       "stoppedAt": "Stopped: {{time}}",
       "paths": "Folders: {{paths}}",
       "skippedUnknownStop": "Stop time unknown for {{count}} — shown without it",
-      "selected": "Selected: {{count}}",
       "running": "Cleaning up…",
-      "nextButton": "Continue",
-      "confirmTitle": "Clean up {{count}}?",
-      "confirmDescription": "The selected sandboxes and their resources will be removed.",
       "confirmSsh": "Open SSH connections to the removed sandboxes will be cut.",
       "confirmAction": "Clean up",
       "failedTitle": "Cleanup failed",
-      "showAgain": "Show the list again"
+      "showAgain": "Show the list again",
+      "confirmAll": "All listed items will be removed.",
+      "confirmCheckbox": "Remove the listed items"
     }
   },
   "speed": {
@@ -348,7 +359,6 @@
     "success": "Log level updated",
     "failedTitle": "Log level not changed",
     "readFailedTitle": "Log levels not read",
-    "demo": "The daemon log level cannot be changed in demo mode.",
     "category": {
       "general": "General log",
       "proxy": "Proxy log"

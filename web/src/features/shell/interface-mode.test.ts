@@ -36,7 +36,11 @@ describe('interface-mode (FR-APP-08)', () => {
       items
         .find((item) => item.id === 'diagnostics')
         ?.children?.map((child) => child.id),
-    ).toEqual(['diagnostics-doctor', 'diagnostics-logs'])
+    ).toEqual([
+      'diagnostics-doctor',
+      'diagnostics-operations',
+      'diagnostics-logs',
+    ])
     expect(
       items
         .find((item) => item.id === 'settings')
@@ -50,7 +54,7 @@ describe('interface-mode (FR-APP-08)', () => {
       '/images/dotnet10/build',
       '/network',
       '/environment/keys',
-      '/environment/volumes',
+      '/integrations/volumes',
       '/distribution/tars',
       '/distribution/builds',
       '/integrations/mcp',

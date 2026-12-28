@@ -4,20 +4,26 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
+from sbx_studio.library.service import LibraryService
 from sbx_studio.platform.credentials import server_password_key
+from sbx_studio.profiles import service as service_module
 from sbx_studio.profiles.models import (
     CredentialRef,
     Profile,
     ProfileRequest,
     ProfileSandbox,
     ProfileServer,
+    ProfileView,
 )
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
+from sbx_studio.sbx.models import PortMapping, SandboxSummary
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.store.settings import LibraryRef, Settings, SettingsStore
@@ -66,8 +72,10 @@ def test_views_live_facts_running_stopped_missing_and_single_list_call(tmp_path:
     store.create(make_profile("two", sandbox_name="sbx2", server_port=4096))
     store.create(make_profile("three", sandbox_name="sbx-missing", server_port=4096))
 
-    views = service.views()
+    listed = service.views()
+    views = listed.profiles
 
+    assert listed.unreadable_files == []
     assert [view.profile.id for view in views] == ["one", "three", "two"]
     one, two, three = views[0], views[2], views[1]
     assert one.sandbox is not None
@@ -94,7 +102,9 @@ def test_view_single_and_port_errors(tmp_path: Path) -> None:
     assert view.address == "http://127.0.0.1:18080"
 
     stub.ports_error = SbxError("sbx.command_failed", {"args": [], "exitCode": 1}, "ports failed")
-    broken = service.view("one")
+    # Новый экземпляр службы — без кэша портов, чтобы проверить сбой CLI.
+    broken_service, _broken_store, _broken_settings = make_service(tmp_path, client=stub)
+    broken = broken_service.view("one")
     assert broken.sandbox is not None and broken.sandbox.state == "running"
     assert broken.address is None
 
@@ -107,7 +117,7 @@ def test_view_single_and_port_errors(tmp_path: Path) -> None:
 def test_views_without_client_and_with_cli_error(tmp_path: Path) -> None:
     service, store, _settings = make_service(tmp_path)
     store.create(make_profile("one", sandbox_name="sbx1"))
-    view = service.views()[0]
+    view = service.views().profiles[0]
     assert view.sandbox is None
     assert view.address is None
 
@@ -115,10 +125,51 @@ def test_views_without_client_and_with_cli_error(tmp_path: Path) -> None:
     stub.list_error = SbxError("sbx.command_failed", {"args": [], "exitCode": 1}, "ls failed")
     service2, store2, _settings2 = make_service(tmp_path / "second", client=stub)
     store2.create(make_profile("one", sandbox_name="sbx1"))
-    views = service2.views()
+    views = service2.views().profiles
     assert len(views) == 1
     assert views[0].sandbox is None
     assert views[0].address is None
+
+
+def test_views_broken_profile_keeps_readable_one_and_names_file(tmp_path: Path) -> None:
+    """Битый YAML не роняет список: остальные профили читаются, файл в перечне."""
+    service, store, _settings = make_service(tmp_path)
+    store.create(make_profile("one", sandbox_name="sbx1"))
+    (tmp_path / "data" / "profiles" / "broken.yaml").write_text(
+        "schema: 1\n  bad: [\n", encoding="utf-8"
+    )
+
+    listed = service.views()
+
+    assert [view.profile.id for view in listed.profiles] == ["one"]
+    assert [item.model_dump() for item in listed.unreadable_files] == [
+        {"file": "broken.yaml", "code": "profile.file_invalid"}
+    ]
+    assert service.count() == 1
+
+
+def test_views_one_profile_live_facts_error_does_not_drop_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub = StubSbx(sandboxes=[summary("sbx1", status="running")])
+    service, store, _settings = make_service(tmp_path, client=stub)
+    store.create(make_profile("good", sandbox_name="sbx1"))
+    store.create(make_profile("broken", sandbox_name="sbx1"))
+    original = service._view_of
+
+    def flaky(profile: Profile, sandboxes: dict[str, SandboxSummary]) -> ProfileView:
+        if profile.id == "broken":
+            raise RuntimeError("live facts failed")
+        return original(profile, sandboxes)
+
+    monkeypatch.setattr(service, "_view_of", flaky)
+
+    views = {view.profile.id: view for view in service.views().profiles}
+
+    assert set(views) == {"good", "broken"}
+    assert views["good"].sandbox is not None
+    assert views["broken"].sandbox is None
+    assert views["broken"].address is None
 
 
 def test_address_requires_running_sandbox_and_matching_port(tmp_path: Path) -> None:
@@ -133,6 +184,180 @@ def test_address_requires_running_sandbox_and_matching_port(tmp_path: Path) -> N
 
     assert view.sandbox is not None
     assert view.address is None
+
+
+def make_service_with_library(
+    tmp_path: Path, client: StubSbx
+) -> tuple[ProfileService, ProfileStore, SettingsStore]:
+    data_dir = tmp_path / "data"
+    settings = SettingsStore(data_dir / "settings.json")
+    store = ProfileStore(data_dir)
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "lib")
+    service = ProfileService(
+        store=store,
+        settings=settings,
+        client=client.as_api(),
+        library=library,
+    )
+    return service, store, settings
+
+
+def test_facts_use_agent_default_port_when_profile_port_is_not_set(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="opencode")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    service, _store, _settings = make_service_with_library(tmp_path, stub)
+
+    created = service.create(
+        ProfileRequest(
+            id="demo",
+            image="opencode",
+            sandbox=ProfileSandbox(name="sbx1"),
+        )
+    )
+
+    assert created.profile.server.port is None
+    assert created.address == "http://127.0.0.1:18080"
+    assert service.view("demo").address == "http://127.0.0.1:18080"
+
+
+def test_facts_without_library_use_agent_name_as_default_port(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="opencode")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    service, store, _settings = make_service(tmp_path, client=stub)
+    store.create(make_profile("demo", image="opencode", sandbox_name="sbx1", server_port=None))
+
+    assert service.view("demo").address == "http://127.0.0.1:18080"
+
+    shell_store = store.create(
+        make_profile("shell-demo", image="shell", sandbox_name="sbx1", server_port=None)
+    )
+    assert shell_store.server.port is None
+    assert service.view("shell-demo").address is None
+
+
+def test_facts_use_explicit_profile_port_without_catalog_fallback(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="opencode")],
+        ports={"sbx1": [port(host=18081, sandbox=4100)]},
+    )
+    service, _store, _settings = make_service_with_library(tmp_path, stub)
+
+    created = service.create(
+        ProfileRequest(
+            id="demo",
+            image="opencode",
+            sandbox=ProfileSandbox(name="sbx1"),
+            server=ProfileServer(port=4100),
+        )
+    )
+
+    assert created.address == "http://127.0.0.1:18081"
+
+
+def test_shell_agent_keeps_old_address_behavior(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="shell")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    service, _store, _settings = make_service_with_library(tmp_path, stub)
+    (tmp_path / "lib" / "images" / "shell.yaml").write_text(
+        'schema: 1\ntitle: "Shell"\nversion: "1.0.0"\nagent:\n  kind: shell\n',
+        encoding="utf-8",
+    )
+
+    without_port = service.create(
+        ProfileRequest(
+            id="no-port",
+            image="shell",
+            sandbox=ProfileSandbox(name="sbx1"),
+        )
+    )
+    with_port = service.create(
+        ProfileRequest(
+            id="with-port",
+            image="shell",
+            sandbox=ProfileSandbox(name="sbx1"),
+            server=ProfileServer(port=4096),
+        )
+    )
+
+    assert without_port.address is None
+    assert with_port.address == "http://127.0.0.1:18080"
+
+
+def test_views_shares_ports_snapshot_and_caches_it_briefly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub = StubSbx(
+        sandboxes=[
+            summary("sbx1", status="running"),
+            summary("sbx2", status="running"),
+        ],
+        ports={
+            "sbx1": [port(host=18080, sandbox=4096)],
+            "sbx2": [port(host=18081, sandbox=4096)],
+        },
+    )
+    service, store, _settings = make_service(tmp_path, client=stub)
+    store.create(make_profile("one", sandbox_name="sbx1", server_port=4096))
+    store.create(make_profile("two", sandbox_name="sbx1", server_port=4096))
+    store.create(make_profile("three", sandbox_name="sbx2", server_port=4096))
+    moment = 1000.0
+    monkeypatch.setattr(service_module, "monotonic", lambda: moment)
+
+    first = service.views()
+
+    addresses = {view.profile.id: view.address for view in first.profiles}
+    assert addresses == {
+        "one": "http://127.0.0.1:18080",
+        "two": "http://127.0.0.1:18080",
+        "three": "http://127.0.0.1:18081",
+    }
+    assert stub.list_ports_calls == ["sbx1", "sbx2"]
+
+    second = service.views()
+    assert [view.address for view in second.profiles] == [view.address for view in first.profiles]
+    assert stub.list_ports_calls == ["sbx1", "sbx2"]
+
+    moment = 1002.1
+    service.views()
+    assert stub.list_ports_calls == ["sbx1", "sbx2", "sbx1", "sbx2"]
+
+
+def test_concurrent_views_do_not_duplicate_port_call(tmp_path: Path) -> None:
+    class SlowSbx(StubSbx):
+        def list_ports(self, name: str, *, on_output: object = None) -> list[PortMapping]:
+            del on_output
+            self.list_ports_calls.append(name)
+            time.sleep(0.05)
+            return list(self.ports.get(name, []))
+
+    stub = SlowSbx(
+        sandboxes=[summary("sbx1", status="running")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    service, store, _settings = make_service(tmp_path, client=stub)
+    store.create(make_profile("one", sandbox_name="sbx1", server_port=4096))
+    results: list[str | None] = []
+    barrier = threading.Barrier(2)
+
+    def read() -> None:
+        barrier.wait()
+        results.append(service.view("one").address)
+
+    threads = [threading.Thread(target=read) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert results == ["http://127.0.0.1:18080", "http://127.0.0.1:18080"]
+    assert stub.list_ports_calls == ["sbx1"]
 
 
 def test_create_uses_current_library_and_update_preserves_created_at(tmp_path: Path) -> None:

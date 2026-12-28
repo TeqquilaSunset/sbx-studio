@@ -197,6 +197,7 @@ function StoreFormContent({
   const [reloadError, setReloadError] = useState<ErrorBody | null>(null)
   const [idTaken, setIdTaken] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [manualFields, setManualFields] = useState<Set<string>>(new Set())
   const takenRef = useRef<string[] | null>(null)
 
   const certificatesQuery = useQuery({
@@ -236,6 +237,15 @@ function StoreFormContent({
     setReloadError(null)
   }
 
+  const markManual = (fields: string[]) => {
+    setManualFields((previous) => {
+      if (fields.every((field) => previous.has(field))) return previous
+      const next = new Set(previous)
+      for (const field of fields) next.add(field)
+      return next
+    })
+  }
+
   const patch = (changes: Partial<StoreFormState>) => {
     touch()
     if (changes.id !== undefined) setIdTaken(false)
@@ -257,13 +267,27 @@ function StoreFormContent({
     if (preset === 'nexus') {
       const parsed = parseNexusAddress(form.address)
       if (parsed) {
+        // Пресет заполняет только незаполненные вручную поля: введённые
+        // в режиме «Другое» значения не затираются
         patch({
           preset,
-          kind: parsed.kind,
-          endpoint: parsed.endpoint,
-          pathPrefix: parsed.pathPrefix,
-          repository: parsed.repository,
-          ...(parsed.fileType ? { fileType: parsed.fileType } : {}),
+          ...(!manualFields.has('kind') && form.kind === 'oci'
+            ? { kind: parsed.kind }
+            : {}),
+          ...(!manualFields.has('endpoint') && form.endpoint.trim() === ''
+            ? { endpoint: parsed.endpoint }
+            : {}),
+          ...(!manualFields.has('pathPrefix') && form.pathPrefix.trim() === ''
+            ? { pathPrefix: parsed.pathPrefix }
+            : {}),
+          ...(!manualFields.has('repository') && form.repository.trim() === ''
+            ? { repository: parsed.repository }
+            : {}),
+          ...(!manualFields.has('fileType') &&
+          parsed.fileType &&
+          form.fileType === 'nexus-raw'
+            ? { fileType: parsed.fileType }
+            : {}),
         })
         return
       }
@@ -372,6 +396,7 @@ function StoreFormContent({
     try {
       const envelope: DocumentEnvelope = await api.getStore(storeId)
       setForm(storeFormFromDocument(storeId, envelope.document))
+      setManualFields(new Set())
       setBaseHash(envelope.hash)
       setFileChanged(false)
       setSaveError(null)
@@ -509,7 +534,10 @@ function StoreFormContent({
       <Select
         value={form.kind}
         disabled={saving || (isNew && form.preset === 'nexus')}
-        onChange={(event) => patch({ kind: event.target.value as StoreKind })}
+        onChange={(event) => {
+          patch({ kind: event.target.value as StoreKind })
+          markManual(['kind'])
+        }}
       >
         <option value="oci">{t('kinds.oci')}</option>
         <option value="file">{t('kinds.file')}</option>
@@ -540,7 +568,10 @@ function StoreFormContent({
         value={form.endpoint}
         disabled={saving}
         aria-invalid={endpointError ? true : undefined}
-        onChange={(event) => patch({ endpoint: event.target.value })}
+        onChange={(event) => {
+          patch({ endpoint: event.target.value })
+          markManual(['endpoint'])
+        }}
       />
     </Field>
   )
@@ -621,7 +652,10 @@ function StoreFormContent({
         value={form.pathPrefix}
         disabled={saving}
         aria-invalid={fieldError('pathPrefix') ? true : undefined}
-        onChange={(event) => patch({ pathPrefix: event.target.value })}
+        onChange={(event) => {
+          patch({ pathPrefix: event.target.value })
+          markManual(['pathPrefix'])
+        }}
       />
     </Field>
   )
@@ -635,9 +669,10 @@ function StoreFormContent({
       <Select
         value={form.fileType}
         disabled={saving || (isNew && form.preset === 'nexus')}
-        onChange={(event) =>
+        onChange={(event) => {
           patch({ fileType: event.target.value as StoreFileType })
-        }
+          markManual(['fileType'])
+        }}
       >
         {STORE_FILE_TYPES.map((type) => (
           <option key={type} value={type}>
@@ -662,7 +697,10 @@ function StoreFormContent({
         value={form.repository}
         disabled={saving}
         aria-invalid={repositoryError ? true : undefined}
-        onChange={(event) => patch({ repository: event.target.value })}
+        onChange={(event) => {
+          patch({ repository: event.target.value })
+          markManual(['repository'])
+        }}
       />
     </Field>
   )
@@ -779,6 +817,9 @@ function StoreFormContent({
       onClose={handleClose}
       title={dialogTitle}
       size="md"
+      onPrimary={() => {
+        if (canSubmit) void submit()
+      }}
       footer={
         <>
           <Button variant="secondary" disabled={saving} onClick={handleClose}>

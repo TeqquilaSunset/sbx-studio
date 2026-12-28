@@ -20,6 +20,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
 import type {
+  Operation,
   PortCheck,
   PortMapping,
   RuleView,
@@ -153,6 +154,11 @@ function renderCard(name = 'dotnet10', entry = '/') {
     }),
     createRoute({
       getParentRoute: () => rootRoute,
+      path: '/sandboxes/$name',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
       path: '/settings',
       component: () => null,
     }),
@@ -231,14 +237,14 @@ function mockBase() {
   } as Settings)
   vi.spyOn(api, 'listSandboxes').mockResolvedValue([summary()])
   vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE])
-  vi.spyOn(api, 'getSandbox').mockResolvedValue(info())
+  const getSandbox = vi.spyOn(api, 'getSandbox').mockResolvedValue(info())
   // Блок томов в «Подробностях» грузится отдельно: здесь он не нужен
   vi.spyOn(api, 'listVolumes').mockReturnValue(new Promise(() => {}))
   const listPorts = vi
     .spyOn(api, 'listSandboxPorts')
     .mockResolvedValue([{ ...PORT }])
   const listRules = vi.spyOn(api, 'listSandboxRules').mockResolvedValue([])
-  return { listPorts, listRules }
+  return { listPorts, listRules, getSandbox }
 }
 
 beforeEach(() => {
@@ -264,6 +270,12 @@ describe('SandboxCard — шапка и вкладки', () => {
       await screen.findByRole('heading', { name: 'Песочница: dotnet10' }),
     ).toBeInTheDocument()
     expect(screen.getByText('остановлена')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Запустить' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Перезапустить' }),
+    ).not.toBeInTheDocument()
     expect(screen.getByText('Агент: shell')).toBeInTheDocument()
     expect(screen.getAllByText(/2\s*CPU/).length).toBeGreaterThan(0)
     expect(screen.getByText('Папки: 3')).toBeInTheDocument()
@@ -280,10 +292,9 @@ describe('SandboxCard — шапка и вкладки', () => {
     expect(
       screen.queryByRole('tab', { name: 'Провайдер' }),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'К списку' })).toHaveAttribute(
-      'href',
-      '/sandboxes',
-    )
+    expect(
+      screen.getByRole('link', { name: 'К списку песочниц' }),
+    ).toHaveAttribute('href', '/sandboxes')
 
     // Обзор показывает поля карточки, но не переменные окружения
     expect(await screen.findByText(TEMPLATE.reference)).toBeInTheDocument()
@@ -319,6 +330,12 @@ describe('SandboxCard — шапка и вкладки', () => {
     )
     renderCard()
     await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    expect(
+      screen.getByRole('button', { name: 'Остановить' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Перезапустить' }),
+    ).toBeInTheDocument()
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Обзор',
@@ -336,7 +353,7 @@ describe('SandboxCard — шапка и вкладки', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('шапка показывает число папок, а пути — только в подсказке', async () => {
+  it('шапка показывает число папок, пути — в подсказке и скрытом описании', async () => {
     const path = 'C:/work/proj'
     mockBase()
     vi.spyOn(api, 'getSandbox').mockResolvedValue(
@@ -353,12 +370,17 @@ describe('SandboxCard — шапка и вкладки', () => {
 
     const folders = screen.getByText('Папка: 1')
     expect(folders).toHaveAttribute('title', path)
+    expect(folders.querySelector('.sr-only')).toHaveTextContent(path)
     const header = folders.closest('header')
     expect(header).not.toBeNull()
-    expect(header?.textContent).not.toContain(path)
+    const visibleHeader = header?.cloneNode(true) as HTMLElement
+    visibleHeader.querySelectorAll('.sr-only').forEach((node) => node.remove())
+    expect(visibleHeader.textContent).not.toContain(path)
     // В «Обзоре» путь напечатан один раз — без повтора точек монтирования
     const article = screen.getByRole('article', { name: 'Песочница: dotnet10' })
-    expect(article.textContent?.split(path)).toHaveLength(2)
+    const visibleArticle = article.cloneNode(true) as HTMLElement
+    visibleArticle.querySelectorAll('.sr-only').forEach((node) => node.remove())
+    expect(visibleArticle.textContent?.split(path)).toHaveLength(2)
   })
 
   it('для opencode вкладка провайдера показывает провайдера песочницы', async () => {
@@ -510,7 +532,8 @@ describe('SandboxCard — «Обзор» и «Подробности»', () => {
 describe('SandboxCard — порты', () => {
   it('публикует и снимает публикацию, проверяет доступность и копирует адрес', async () => {
     const user = userEvent.setup()
-    const { listPorts } = mockBase()
+    const { listPorts, getSandbox } = mockBase()
+    getSandbox.mockResolvedValue(info({ state: 'running' }))
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -518,7 +541,13 @@ describe('SandboxCard — порты', () => {
     })
     const published: PortMapping[] = [
       { ...PORT },
-      { ...PORT, hostPort: 14096, sandboxPort: 4096, inactive: false },
+      {
+        ...PORT,
+        hostIp: '127.0.0.2',
+        hostPort: 14096,
+        sandboxPort: 4096,
+        inactive: false,
+      },
     ]
     const publish = vi.spyOn(api, 'publishPort').mockResolvedValue(published)
     const unpublish = vi.spyOn(api, 'unpublishPort').mockResolvedValue([])
@@ -544,6 +573,12 @@ describe('SandboxCard — порты', () => {
     ).toBeInTheDocument()
     expect(check).toHaveBeenCalledWith('dotnet10', 4096)
 
+    expect(
+      within(row()).getByRole('link', { name: 'Открыть в браузере' }),
+    ).toHaveAttribute('href', 'http://127.0.0.1:4096')
+    expect(
+      within(row()).getByRole('link', { name: 'Открыть в браузере' }),
+    ).toHaveAttribute('target', '_blank')
     await user.click(
       within(row()).getByRole('button', { name: 'Копировать адрес' }),
     )
@@ -553,7 +588,6 @@ describe('SandboxCard — порты', () => {
     expect(
       await within(row()).findByText('Адрес скопирован'),
     ).toBeInTheDocument()
-
     // Публикация: пустой порт — ошибка у поля
     await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
     expect(
@@ -573,7 +607,18 @@ describe('SandboxCard — порты', () => {
     expect(
       await screen.findByText('Порт 14096 опубликован на 127.0.0.1'),
     ).toBeInTheDocument()
-    expect(await screen.findByText('127.0.0.1:14096')).toBeInTheDocument()
+    expect(await screen.findByText('127.0.0.2:14096')).toBeInTheDocument()
+    const secondRow = () =>
+      document.querySelector<HTMLElement>('[data-host-port="14096"]')!
+    expect(
+      within(secondRow()).getByRole('link', { name: 'Открыть в браузере' }),
+    ).toHaveAttribute('href', 'http://127.0.0.2:14096')
+    await user.click(
+      within(secondRow()).getByRole('button', { name: 'Копировать адрес' }),
+    )
+    await waitFor(() =>
+      expect(writeText).toHaveBeenLastCalledWith('http://127.0.0.2:14096'),
+    )
 
     // Ошибка проверки доступности
     check.mockRejectedValueOnce(
@@ -603,6 +648,109 @@ describe('SandboxCard — порты', () => {
     expect(
       await screen.findByText('Публикация порта 4096 снята'),
     ).toBeInTheDocument()
+  })
+
+  it('публикация порта у остановленной песочницы просит подтверждение и запускает её', async () => {
+    const user = userEvent.setup()
+    mockBase()
+    const publish = vi
+      .spyOn(api, 'publishPort')
+      .mockResolvedValue([{ ...PORT, inactive: false }])
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    await user.click(screen.getByRole('tab', { name: 'Порты' }))
+    await screen.findByText('127.0.0.1:4096')
+
+    await user.type(screen.getByLabelText('Порт песочницы'), '4096')
+    await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Песочница будет запущена',
+    })
+    expect(
+      within(dialog).getByText(
+        'Чтобы опубликовать порт, остановленная песочница будет запущена.',
+      ),
+    ).toBeInTheDocument()
+    expect(publish).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+    expect(
+      screen.queryByRole('dialog', { name: 'Песочница будет запущена' }),
+    ).not.toBeInTheDocument()
+    expect(publish).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
+    const again = await screen.findByRole('dialog', {
+      name: 'Песочница будет запущена',
+    })
+    await user.click(
+      within(again).getByRole('button', { name: 'Запустить и опубликовать' }),
+    )
+    await waitFor(() =>
+      expect(publish).toHaveBeenCalledWith('dotnet10', { sandboxPort: 4096 }),
+    )
+  })
+
+  it('занятый порт: имя мешающей песочницы и действия открыть или остановить', async () => {
+    const user = userEvent.setup()
+    const { getSandbox } = mockBase()
+    getSandbox.mockResolvedValue(info({ state: 'running' }))
+    vi.spyOn(api, 'publishPort').mockRejectedValue(
+      new ApiError(409, {
+        code: 'sandbox.port_busy',
+        params: { port: 14096, sandbox: 'other-sbx' },
+        technical: 'port 14096 is busy',
+        details: [],
+        hints: ['sandbox.hint.port_busy'],
+        output: '',
+      }),
+    )
+    const stop = vi.spyOn(api, 'stopSandbox').mockResolvedValue({
+      id: 'op-stop',
+      type: 'sandbox.stop',
+      status: 'succeeded',
+      title: { code: 'op.sandbox.stop', params: { name: 'other-sbx' } },
+      object: 'other-sbx',
+      queueClass: 'sandbox:other-sbx',
+      createdAt: '2026-12-28T10:00:00.000Z',
+      startedAt: '2026-12-28T10:00:00.000Z',
+      finishedAt: '2026-12-28T10:00:01.000Z',
+      steps: [],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    } satisfies Operation)
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    await user.click(screen.getByRole('tab', { name: 'Порты' }))
+    await screen.findByText('127.0.0.1:4096')
+
+    await user.type(screen.getByLabelText('Порт песочницы'), '14096')
+    await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
+    expect(
+      await screen.findByText(
+        'Порт 14096 на этой машине уже занят песочницей «other-sbx»',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть песочницу' }),
+    ).toHaveAttribute('href', '/sandboxes/other-sbx')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Остановить мешающую песочницу' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Остановить песочницу other-sbx?',
+    })
+    expect(
+      within(dialog).getByText(
+        'Песочница other-sbx держит порт 14096, поэтому публикация не удалась. Её остановка освободит порт.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Остановить' }))
+    await waitFor(() => expect(stop).toHaveBeenCalledWith('other-sbx'))
   })
 
   it('в демо-режиме публикация и снятие недоступны с пояснением', async () => {

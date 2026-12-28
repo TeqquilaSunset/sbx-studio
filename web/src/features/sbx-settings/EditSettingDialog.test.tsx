@@ -153,6 +153,30 @@ describe('EditSettingDialog — поле по типу', () => {
     expect(onSave).toHaveBeenCalledWith('http://user:secret@host:3128')
   })
 
+  it('обычное поле с учётными данными — предупреждение об открытом хранении', async () => {
+    const user = userEvent.setup()
+    renderDialog(
+      setting({
+        key: 'platform.images.registryMirror',
+        type: 'string',
+        value: '',
+      }),
+    )
+    const field = screen.getByLabelText('Значение')
+    expect(
+      screen.queryByText(
+        /sbx хранит значение этой настройки на диске в открытом виде/,
+      ),
+    ).toBeNull()
+
+    await user.type(field, 'http://user:secret@mirror.local')
+    expect(
+      screen.getByText(
+        /sbx хранит значение этой настройки на диске в открытом виде/,
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('маска во вводе — ошибка у поля и «Сохранить» неактивна', async () => {
     renderDialog(
       setting({ key: 'proxy', type: 'string', value: 'http://u:••••••@h:1' }),
@@ -169,6 +193,28 @@ describe('EditSettingDialog — поле по типу', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Значение настройки «proxy» должно быть типа string, а получено bool',
+    )
+  })
+
+  it('ошибка проверки значения sbx_setting.verify_mismatch переведена', () => {
+    const verifyError: ErrorBody = {
+      code: 'sbx_setting.verify_mismatch',
+      params: {
+        key: 'proxy',
+        expected: 'http://a:3128',
+        actual: 'http://b:3128',
+      },
+      technical: '',
+      details: [],
+      hints: [],
+      output: '',
+    }
+    renderDialog(setting({ key: 'proxy', type: 'string', value: '' }), {
+      submitError: verifyError,
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Настройка proxy прочиталась с другим значением: ожидалось http://a:3128, получено http://b:3128.',
     )
   })
 

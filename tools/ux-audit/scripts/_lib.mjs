@@ -94,15 +94,25 @@ const scrollerMeta = new Function(`const el = (${findScroller})();
   const isDoc = el === document.scrollingElement
   const r = isDoc ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect()
   return { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }`)
-const scrollTo = new Function('y', `(${findScroller}).scrollTop = y`)
+const scrollTo = new Function(
+  'y',
+  `const el = (${findScroller})(); el.scrollTop = y; return el.scrollTop`,
+)
 
-/** Кадры области содержания: первый — окно целиком, дальше по высоте видимой части */
+// Предел кадров длинной страницы — защита от бесконечной прокрутки
+const MAX_TILES = 12
+
+/** Кадры области содержания: первый — окно целиком, дальше по высоте видимой части.
+ *  Перед каждым следующим кадром содержимое прокручивается на высоту кадра;
+ *  на низе (положение прокрутки не растёт) съёмка прекращается. */
 async function tiles(page, dir) {
   mkdirSync(dir, { recursive: true })
   const m = await page.evaluate(scrollerMeta)
   let index = 0
-  for (let y = 0; y < m.scrollHeight && index < 14; y += m.clientHeight) {
-    await page.evaluate(scrollTo, y)
+  let previous = -1
+  while (index < MAX_TILES) {
+    const actual = await page.evaluate(scrollTo, index === 0 ? 0 : previous + m.clientHeight)
+    if (index > 0 && actual <= previous) break
     await sleep(350)
     const clip =
       index === 0
@@ -110,6 +120,8 @@ async function tiles(page, dir) {
         : { x: m.left, y: m.top, width: m.width, height: m.height }
     await page.screenshot({ path: join(dir, `${String(index).padStart(2, '0')}.png`), clip })
     index += 1
+    previous = actual
+    if (actual + m.clientHeight >= m.scrollHeight) break
   }
   await page.evaluate(scrollTo, 0)
   return { height: m.scrollHeight, tiles: index }

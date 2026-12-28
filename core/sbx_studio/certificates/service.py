@@ -41,14 +41,13 @@ from sbx_studio.sbx.commands.sandboxes import CERT_FILE_PREFIX, CERT_FILE_SUFFIX
 from sbx_studio.sbx.models import SandboxInfo, TemplateImage
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import utcnow
-from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue, is_sandbox_not_found
 from sbx_studio.shared.text import Localized, Params
 
 #: Шапка-комментарий файла сертификата (по образцу документов библиотеки).
 CERTIFICATE_HEADER = "# Сертификат библиотеки sbx-studio: формат PEM, возможна цепочка.\n"
 
 _CERTIFICATE_DIR = DIR_BY_KIND["certificate"]
-_NOT_FOUND_DETAIL = "cli.sandbox_not_found.cause"
 
 
 class CertificateService:
@@ -217,7 +216,7 @@ class CertificateService:
         try:
             info = client.inspect(sandbox)
         except SbxError as error:
-            if _is_sandbox_not_found(error):
+            if is_sandbox_not_found(error.body, error.raw):
                 raise _sandbox_not_found(sandbox, error) from error
             raise
         moment = _utc_now(now)
@@ -247,7 +246,7 @@ class CertificateService:
             try:
                 files = client.list_certificate_files(sandbox)
             except SbxError as error:
-                if _is_sandbox_not_found(error):
+                if is_sandbox_not_found(error.body, error.raw):
                     raise _sandbox_not_found(sandbox, error) from error
                 raise
             manual_names = sorted(
@@ -431,15 +430,6 @@ def _content_bytes(content: str) -> bytes:
         return content.encode("latin-1")
     except UnicodeEncodeError:
         return content.encode("utf-8")
-
-
-def _is_sandbox_not_found(error: SbxError) -> bool:
-    if error.body.code == "sandbox.not_found":
-        return True
-    if any(detail.code == _NOT_FOUND_DETAIL for detail in error.body.details):
-        return True
-    lowered = error.raw.lower()
-    return "sandbox" in lowered and "not found" in lowered
 
 
 def _sandbox_not_found(name: str, error: SbxError) -> CodeError:

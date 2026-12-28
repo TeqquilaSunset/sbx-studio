@@ -96,7 +96,7 @@ export function CommandPalette() {
     <>
       <div
         className="sbx-palette-backdrop"
-        onClick={() => close(false)}
+        onClick={() => close(true)}
         aria-hidden="true"
       />
       <div
@@ -167,7 +167,7 @@ export function CommandPalette() {
             </div>
           ) : null}
         </div>
-        <div className="sbx-muted px-4 pb-2 pt-1 text-xs">
+        <div className="sbx-muted px-4 pb-2 pt-1 text-sm">
           {t('palette.hint')}
         </div>
       </div>

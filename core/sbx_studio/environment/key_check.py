@@ -27,9 +27,10 @@ from sbx_studio.sbx.commands.sandboxes import (
     PROBE_EXIT_NO_CURL,
     PROBE_EXIT_NO_ENV,
 )
+from sbx_studio.sbx.commands.secrets import scope_matches
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.sbx.service_catalog import find_service
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, is_sandbox_not_found
 from sbx_studio.shared.text import Localized, Params
 
 Verdict = Literal["ok", "invalid", "network", "unresolved", "unknown"]
@@ -50,6 +51,7 @@ TARGET_REQUIRED_CODE = "secret.target_required"
 TARGET_AMBIGUOUS_CODE = "secret.target_ambiguous"
 SERVICE_UNCHECKABLE_CODE = "secret.service_uncheckable"
 SANDBOX_NOT_RUNNING_CODE = "secret.sandbox_not_running"
+NOT_FOUND_IN_SCOPE_CODE = "secret.not_found_in_scope"
 CHECK_FAILED_CODE = "secret.check_failed"
 
 #: Коды службы, означающие неверный запрос (400); отсутствует — 404,
@@ -61,7 +63,9 @@ CHECK_VALIDATION_CODES = frozenset(
         "secret.service_unknown",
     }
 )
-CHECK_NOT_FOUND_CODES = frozenset({"sandbox.not_found", "provider.not_found", "secret.not_found"})
+CHECK_NOT_FOUND_CODES = frozenset(
+    {"sandbox.not_found", "provider.not_found", "secret.not_found", NOT_FOUND_IN_SCOPE_CODE}
+)
 CHECK_CONFLICT_CODES = frozenset({SANDBOX_NOT_RUNNING_CODE, SERVICE_UNCHECKABLE_CODE})
 
 #: Коды чтения списка моделей с сервера провайдера (FR-PRV-03, T-3.8.6).
@@ -150,15 +154,6 @@ class KeyCheckTarget:
         return {"target": target}
 
 
-def _is_sandbox_not_found(error: SbxError) -> bool:
-    if error.body.code == "sandbox.not_found":
-        return True
-    if any(detail.code == "cli.sandbox_not_found.cause" for detail in error.body.details):
-        return True
-    lowered = error.raw.lower()
-    return "sandbox" in lowered and "not found" in lowered
-
-
 def _sandbox_not_found(name: str, error: SbxError) -> CodeError:
     body = error.body
     return CodeError(
@@ -169,6 +164,18 @@ def _sandbox_not_found(name: str, error: SbxError) -> CodeError:
             details=list(body.details),
             hints=list(body.hints),
             output=body.output,
+        )
+    )
+
+
+def _sandbox_not_running(name: str, state: str) -> CodeError:
+    """Остановленная песочница не будится: подсказка запустить её саму."""
+    return CodeError(
+        ErrorBody(
+            code=SANDBOX_NOT_RUNNING_CODE,
+            params={"name": name, "state": state},
+            hints=["sandbox.hint.start_first"],
+            technical=f"sandbox {name} is not running: {state}",
         )
     )
 
@@ -188,6 +195,28 @@ async def run_key_check(
     """
     await checkpoint(ctx)
     ctx.step("check", _check_step_title("check"), StepStatus.RUNNING)
+    try:
+        info = await call_cli(ctx, client, client.inspect, sandbox)
+    except SbxError as error:
+        if is_sandbox_not_found(error.body, error.raw):
+            await ctx.log(f"sandbox {sandbox} was not found", level=LogLevel.ERROR)
+            ctx.step(
+                "check",
+                _check_step_title("check"),
+                StepStatus.FAILED,
+                detail={"found": False},
+            )
+            raise _sandbox_not_found(sandbox, error) from error
+        raise
+    if info.state != "running":
+        await ctx.log(f"sandbox {sandbox} is not running: {info.state}", level=LogLevel.ERROR)
+        ctx.step(
+            "check",
+            _check_step_title("check"),
+            StepStatus.FAILED,
+            detail={"state": info.state},
+        )
+        raise _sandbox_not_running(sandbox, info.state)
     await ctx.log(
         f"key check: sandbox={sandbox} target={target.kind}:{target.name} url={target.url}"
     )
@@ -211,10 +240,19 @@ async def run_key_check(
     except SbxError as error:
         await ctx.log(f"key probe command failed: {error.body.code}", level=LogLevel.ERROR)
         ctx.step("request", _check_step_title("request"), StepStatus.FAILED)
+        params: Params = dict(error.body.params)
+        if error.exit_code is not None and "exitCode" not in params:
+            params["exitCode"] = error.exit_code
+        # Тело ошибки CLI переносится целиком: вывод (через фильтр сокрытия
+        # операции), код выхода, причина и действие из справочника (FR-GEN-03).
         raise CodeError(
             ErrorBody(
                 code=CHECK_FAILED_CODE,
+                params=params,
                 technical=f"key probe failed in sandbox {sandbox}: {error.body.code}",
+                details=list(error.body.details),
+                hints=list(error.body.hints),
+                output=error.body.output,
             )
         ) from error
     if probe.exit_code == PROBE_EXIT_NO_CURL:
@@ -313,7 +351,7 @@ class KeyCheckService:
             return self._provider_target(provider)
         if service is not None:
             return self._service_target(service)
-        return self._env_target(client, env or "")
+        return self._env_target(client, env or "", sandbox)
 
     def submit_check(self, sandbox: str, target: KeyCheckTarget) -> Operation:
         """Подача операции ``secret.check``; вызывается из цикла событий."""
@@ -331,17 +369,11 @@ class KeyCheckService:
         try:
             info = client.inspect(sandbox)
         except SbxError as error:
-            if _is_sandbox_not_found(error):
+            if is_sandbox_not_found(error.body, error.raw):
                 raise _sandbox_not_found(sandbox, error) from error
             raise
         if info.state != "running":
-            raise CodeError(
-                ErrorBody(
-                    code=SANDBOX_NOT_RUNNING_CODE,
-                    params={"name": sandbox, "state": info.state},
-                    technical=f"sandbox {sandbox} is not running: {info.state}",
-                )
-            )
+            raise _sandbox_not_running(sandbox, info.state)
 
     def _provider_target(self, name: str) -> KeyCheckTarget:
         try:
@@ -387,7 +419,7 @@ class KeyCheckService:
         # Сервисный ключ прокси подставляет сам: заголовка и переменной нет.
         return KeyCheckTarget(kind="service", name=spec.name, url=spec.probe_url)
 
-    def _env_target(self, client: SbxApi, env: str) -> KeyCheckTarget:
+    def _env_target(self, client: SbxApi, env: str, sandbox: str) -> KeyCheckTarget:
         try:
             listing = client.list_secrets()
         except SbxError as error:
@@ -397,8 +429,35 @@ class KeyCheckService:
                     technical=f"cannot read secret list: {error.body.code}",
                 )
             ) from error
-        item = next((entry for entry in listing.custom_secrets if entry.env == env), None)
-        if item is None or not item.targets:
+        same_env = [entry for entry in listing.custom_secrets if entry.env == env]
+        # Ключ песочницы — в её области, глобальный — в глобальной; ключ чужой
+        # песочницы для этой проверки не годится (его переменная здесь не действует).
+        item = next((entry for entry in same_env if scope_matches(entry.scope, sandbox)), None)
+        if item is None:
+            item = next(
+                (entry for entry in same_env if scope_matches(entry.scope, None)),
+                None,
+            )
+        if item is None:
+            if same_env:
+                raise CodeError(
+                    ErrorBody(
+                        code=NOT_FOUND_IN_SCOPE_CODE,
+                        params={"env": env, "sandbox": sandbox},
+                        technical=(
+                            f"custom secret for {env} exists only in other scopes; "
+                            f"sandbox {sandbox} has no such key"
+                        ),
+                    )
+                )
+            raise CodeError(
+                ErrorBody(
+                    code="secret.not_found",
+                    params={"env": env},
+                    technical=f"custom secret for {env} was not found in sbx secret ls",
+                )
+            )
+        if not item.targets:
             raise CodeError(
                 ErrorBody(
                     code="secret.not_found",
@@ -434,6 +493,7 @@ __all__ = [
     "MODELS_REQUEST_FAILED_CODE",
     "MODELS_SANDBOX_NOT_RUNNING_CODE",
     "MODELS_UNPARSABLE_CODE",
+    "NOT_FOUND_IN_SCOPE_CODE",
     "REQUEST_SKIP_REASONS",
     "SANDBOX_NOT_RUNNING_CODE",
     "SERVICE_UNCHECKABLE_CODE",

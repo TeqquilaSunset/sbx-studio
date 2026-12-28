@@ -18,6 +18,7 @@ import { Button } from '@/shared/ui/button'
 import {
   SelectionBar,
   SelectionCell,
+  SelectionCheckbox,
   useRowSelection,
 } from '@/shared/ui/row-selection'
 
@@ -31,6 +32,27 @@ function rowLabel(id: string): string {
 interface TestTableProps {
   ids?: readonly string[]
   disabled?: readonly string[]
+}
+
+/** Виртуальная сетка: строки и ячейки — div, флажок — общий SelectionCheckbox */
+function TestGrid({ ids = DEFAULT_IDS }: TestTableProps) {
+  const selection = useRowSelection({ ids })
+  return (
+    <div role="grid">
+      {ids.map((id) => (
+        <div role="row" key={id}>
+          <div role="cell" className="sbx-select-cell flex items-center">
+            <SelectionCheckbox
+              checked={selection.isSelected(id)}
+              label={rowLabel(id)}
+              onToggle={(modifiers) => selection.toggle(id, modifiers)}
+            />
+          </div>
+          <div role="cell">{id}</div>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function TestTable({ ids = DEFAULT_IDS, disabled = [] }: TestTableProps) {
@@ -115,6 +137,41 @@ describe('выбор строк', () => {
     expect(first).toBeChecked()
     await user.keyboard(' ')
     expect(first).not.toBeChecked()
+  })
+
+  it('Shift+Space на флажке отмечает диапазон от якоря', async () => {
+    const user = userEvent.setup()
+    render(<TestTable />)
+    const first = screen.getByRole('checkbox', { name: rowLabel('dotnet10') })
+    const second = screen.getByRole('checkbox', {
+      name: rowLabel('sbx-kit-builder'),
+    })
+    const third = screen.getByRole('checkbox', { name: rowLabel('node22') })
+    await user.click(first)
+    third.focus()
+    await user.keyboard('{Shift>} {/Shift}')
+    expect(first).toBeChecked()
+    expect(second).toBeChecked()
+    expect(third).toBeChecked()
+  })
+
+  it('в сетке (div вместо td) тот же флажок: Shift+Space и зона нажатия 24×24', async () => {
+    const user = userEvent.setup()
+    render(<TestGrid />)
+    const first = screen.getByRole('checkbox', { name: rowLabel('dotnet10') })
+    const second = screen.getByRole('checkbox', {
+      name: rowLabel('sbx-kit-builder'),
+    })
+    const third = screen.getByRole('checkbox', { name: rowLabel('node22') })
+    // Зона нажатия — прозрачное поле 24×24 (size-6) вокруг флажка 16×16
+    expect(first.closest('label')).toHaveClass('size-6')
+    expect(first).toHaveClass('size-4')
+    await user.click(first)
+    third.focus()
+    await user.keyboard('{Shift>} {/Shift}')
+    expect(first).toBeChecked()
+    expect(second).toBeChecked()
+    expect(third).toBeChecked()
   })
 
   it('Shift-клик отмечает диапазон от якоря, не снимая уже отмеченные', async () => {
@@ -232,6 +289,7 @@ describe('выбор строк', () => {
     const blocked = screen.getByRole('checkbox', { name: rowLabel('node22') })
     expect(blocked).toBeDisabled()
     expect(blocked).toHaveAttribute('title', DISABLED_REASON)
+    expect(blocked).toHaveAttribute('aria-description', DISABLED_REASON)
     await user.click(blocked)
     expect(blocked).not.toBeChecked()
   })

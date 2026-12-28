@@ -51,12 +51,15 @@ from sbx_studio.library.yaml_io import (
     NEW_FORMATTING,
     YamlDecodeError,
     YamlFormatting,
+    YamlMultipleDocumentsError,
     YamlReadError,
     dump_bytes,
     load_bytes,
     load_file,
     merge_map,
     new_map,
+    replace_values,
+    round_trip_equal,
     save_document,
     save_history,
     to_plain,
@@ -287,13 +290,46 @@ class Library:
         return summaries
 
     def counts(self) -> dict[str, int]:
-        """Число сущностей по видам — для карточки библиотеки."""
+        """Число читаемых сущностей по видам — для карточки библиотеки."""
+        counts, _ = self.counts_and_broken()
+        return counts
+
+    def counts_and_broken(self) -> tuple[dict[str, int], int]:
+        """Счётчики по видам и число битых файлов (не прошедших чтение).
+
+        Счётчики разделов считают только показываемые записи — как и списки;
+        файлы документов, не прошедшие чтение, попадают в отдельное число (T-3.13.40).
+        """
         result: dict[str, int] = {}
+        broken = 0
         for kind, directory in DIR_BY_KIND.items():
-            folder = self.root if directory == "." else self.root / directory
-            pattern = "*.pem" if kind == "certificate" else "*.yaml"
-            result[kind] = len(list(folder.glob(pattern))) if folder.is_dir() else 0
-        return result
+            if kind == "certificate":
+                folder = self.root / directory
+                result[kind] = len(list(folder.glob("*.pem"))) if folder.is_dir() else 0
+                continue
+            if kind == "manifest":
+                count = 0
+                if (self.root / MANIFEST_NAME).is_file():
+                    try:
+                        self.read_document("manifest", None, check_changes=False)
+                    except CodeError:
+                        broken += 1
+                    else:
+                        count = 1
+                result[kind] = count
+                continue
+            folder = self.root / directory
+            count = 0
+            if folder.is_dir():
+                for path in sorted(folder.glob("*.yaml")):
+                    try:
+                        self.read_document(kind, path.stem, check_changes=False)
+                    except CodeError:
+                        broken += 1
+                        continue
+                    count += 1
+            result[kind] = count
+        return result, broken
 
     def files_tree(self) -> FileNode:
         """Дерево файлов библиотеки без генерируемого `.studio/` и скрытых каталогов.
@@ -330,12 +366,22 @@ class Library:
         path = self.resolve_path(relative)
         if not path.is_file():
             raise CodeError(_error_body("file.not_found", {"file": relative}))
-        raw = path.read_bytes()
+        try:
+            raw = path.read_bytes()
+            stat = path.stat()
+        except OSError as error:
+            # Файл, запертый другой программой, — кодированная ошибка, не 500.
+            raise CodeError(
+                _error_body(
+                    "file.unreadable",
+                    {"file": relative, "reason": type(error).__name__},
+                    technical=_os_error(error),
+                )
+            ) from error
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError as error:
             raise CodeError(_error_body("file.not_text", {"file": relative})) from error
-        stat = path.stat()
         return SourceFile(
             path=PurePosixPath(relative).as_posix(),
             content=text,
@@ -380,6 +426,17 @@ class Library:
                     )
                 )
             node, formatting = _parse_source_text(content, relative_text)
+            if not round_trip_equal(dump_bytes(node, formatting), content.encode("utf-8")):
+                # Круг не воспроизводит текст: сохранение переписало бы файл за
+                # пределами правки. Как и у правки формой — отказ до записи.
+                raise CodeError(
+                    _error_body(
+                        "yaml.unsupported",
+                        {"file": relative_text, "reason": "round_trip"},
+                        technical=f"round trip of {relative_text} is not byte-identical",
+                        hints=["yaml.source_roundtrip"],
+                    )
+                )
             issues = validate_document(kind, name, node)
             if issues:
                 raise CodeError(
@@ -460,7 +517,7 @@ class Library:
                         )
                     )
                 node, formatting = _parse_document(raw, relative)
-                if dump_bytes(node, formatting) != raw:
+                if not round_trip_equal(dump_bytes(node, formatting), raw):
                     # Круг не воспроизводит исходник: правка через форму переписала бы
                     # файл за пределами правки. Чтение и проверка продолжают работать.
                     raise CodeError(
@@ -484,13 +541,74 @@ class Library:
                     )
                 )
             warnings = validate_document_warnings(kind, name, node)
-            save_document(self.root, relative, node, formatting)
+            save_document(self.root, relative, node, formatting, warnings=warnings)
             document = self.read_document(kind, name)
             document.warnings = list(warnings)
             # Снимок после своего сохранения: таймер не увидит изменения повторно,
             # событие `library.changed` об изменении — одно (10.7.5).
             self.watcher.snapshot()
             return document
+
+    def copy_document(
+        self,
+        kind: str,
+        source: LibraryDocument,
+        new_name: str,
+        changes: dict[str, Any] | None = None,
+    ) -> tuple[LibraryDocument, bool]:
+        """Копия документа под новым именем с сохранением исходника (10.7.4).
+
+        Если исходник проходит обратный круг, пишется его узел с заменой только
+        перечисленных ключей — комментарии и форматирование сохраняются. Иначе
+        документ собирается из модели прежним путём. Возвращает документ и
+        признак «исходник сохранён».
+        """
+        _check_model_kind(kind)
+        relative = _relative_path(kind, new_name)
+        data = source.document_json()
+        if changes:
+            data.update(changes)
+        with self._lock:
+            source_path = self._contained_path(source.relative)
+            raw: bytes | None = None
+            try:
+                raw = source_path.read_bytes()
+            except OSError:
+                raw = None
+            preserved = (
+                raw is not None
+                and content_hash(raw) == source.hash
+                and round_trip_equal(dump_bytes(source.node, source.formatting), raw)
+            )
+            if not preserved:
+                document = self.write_document(kind, new_name, data, None)
+                return document, False
+            path = self._contained_path(relative)
+            if path.is_file():
+                raise CodeError(
+                    _error_body(
+                        "library.file_changed",
+                        {"file": str(relative)},
+                        technical=f"target document already exists: {relative}",
+                    )
+                )
+            if changes:
+                replace_values(source.node, changes)
+            issues = validate_document(kind, new_name, source.node)
+            if issues:
+                raise CodeError(
+                    _error_body(
+                        "library.validation_failed",
+                        {"file": str(relative)},
+                        details=list(issues),
+                    )
+                )
+            warnings = validate_document_warnings(kind, new_name, source.node)
+            save_document(self.root, relative, source.node, source.formatting, warnings=warnings)
+            document = self.read_document(kind, new_name)
+            document.warnings = list(warnings)
+            self.watcher.snapshot()
+            return document, True
 
     def delete_document(self, kind: str, name: str) -> None:
         """Удаляет файл документа; предыдущая версия остаётся в истории (10.7.4)."""
@@ -926,8 +1044,10 @@ _SOURCE_KINDS: dict[str, str] = {
 }
 
 
-def _source_document_kind(relative: PurePosixPath, relative_text: str) -> tuple[str, str]:
-    """Вид и имя документа из пути `<каталог>/<имя>.yaml`; иное — `file.kind_invalid`."""
+def _source_document_kind(relative: PurePosixPath, relative_text: str) -> tuple[str, str | None]:
+    """Вид и имя документа из пути: `library.yaml` — манифест, иные — из своего каталога."""
+    if relative == PurePosixPath(MANIFEST_NAME):
+        return "manifest", None
     parts = relative.parts
     kind = _SOURCE_KINDS.get(parts[0]) if len(parts) == 2 else None
     if kind is None or relative.suffix != ".yaml":
@@ -942,6 +1062,15 @@ def _parse_source_text(content: str, relative: str) -> tuple[CommentedMap, YamlF
     """Разбор текста исходника: синтаксис — `yaml.syntax`, не отображение — `schema.invalid`."""
     try:
         return load_bytes(content.encode("utf-8"))
+    except YamlMultipleDocumentsError as error:
+        raise CodeError(
+            _error_body(
+                "yaml.unsupported",
+                {"file": relative, "reason": "multi_document"},
+                technical=f"source of {relative} has more than one YAML document",
+                hints=["yaml.source_roundtrip"],
+            )
+        ) from error
     except YamlDecodeError as error:
         raise CodeError(
             _error_body(

@@ -10,6 +10,7 @@ import {
   collectPortRows,
   emptyProfileForm,
   memoryError,
+  parseEnvFileText,
   profileToForm,
   validateProfileId,
 } from './model'
@@ -72,6 +73,28 @@ describe('profile-model', () => {
     expect(result.issues.get(2)).toEqual({ kind: 'duplicate', key: 'A' })
     expect(result.issues.get(3)).toEqual({ kind: 'required' })
     expect(result.issues.has(4)).toBe(false)
+  })
+
+  it('разбирает файл переменных: KEY=VALUE, export, комментарии и пустые строки', () => {
+    expect(
+      parseEnvFileText(
+        [
+          '# комментарий',
+          '',
+          'PLAIN=value',
+          'CONNECTION=host=db;port=5432',
+          'export EXPORTED=ok',
+          'BROKEN',
+          '  SPACED = value with spaces  ',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      { key: 'PLAIN', value: 'value' },
+      { key: 'CONNECTION', value: 'host=db;port=5432' },
+      { key: 'EXPORTED', value: 'ok' },
+      { key: 'SPACED', value: ' value with spaces  ' },
+    ])
+    expect(parseEnvFileText('')).toEqual([])
   })
 
   it('разбирает порты: пустой порт хоста равен порту песочницы', () => {

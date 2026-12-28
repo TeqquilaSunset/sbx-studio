@@ -48,8 +48,9 @@ test.describe('Обслуживание sbx (T-3.6.5, T-3.6.8, T-3.6.6)', () => 
     await card.getByRole('button', { name: 'Выйти из Docker' }).click()
     const dialog = page.getByRole('dialog', { name: 'Выйти из Docker?' })
     await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('Пропадёт')).toBeVisible()
     await expect(
-      dialog.getByText('Работающие песочницы будут остановлены.'),
+      dialog.getByRole('listitem').filter({ hasText: 'Работающих песочниц' }),
     ).toBeVisible()
     await expect(
       dialog.getByText(

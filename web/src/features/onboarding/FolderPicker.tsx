@@ -11,14 +11,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ArrowUp, Folder, HardDrive } from 'lucide-react'
 
-import { ApiError, api } from '@/shared/api'
-import type { ErrorBody } from '@/shared/api/contracts'
+import { api } from '@/shared/api'
 import { hasSystemFolderPicker, pickSystemFolder } from '@/shared/desktop'
-import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { Button } from '@/shared/ui/button'
 import { Dialog } from '@/shared/ui/dialog'
 import { LoadingState } from '@/features/shell/states'
 import { cn } from '@/shared/lib/cn'
+
+import { toErrorBody } from './model'
+import { StepErrorCard } from './StepErrorCard'
 
 export interface FolderPickerProps {
   open: boolean
@@ -87,8 +88,7 @@ export function FolderPicker({
   const currentPath = listing.data?.path ?? null
   const data = listing.data
   const entries = data?.entries ?? []
-  const errorBody =
-    listing.error instanceof ApiError ? listing.error.body : null
+  const errorBody = listing.error ? toErrorBody(listing.error) : null
 
   // Пока открыт системный диалог (он модален окну), свой не показывается
   if (systemPending) return null
@@ -99,6 +99,9 @@ export function FolderPicker({
       onClose={onClose}
       title={t('library.picker.title')}
       size="md"
+      onPrimary={() => {
+        if (currentPath !== null && !listing.isFetching) onChoose(currentPath)
+      }}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -134,10 +137,11 @@ export function FolderPicker({
         {listing.isPending ? (
           <LoadingState label={t('library.picker.loading')} />
         ) : errorBody ? (
-          <ApiErrorCard
-            title={t('library.picker.title')}
-            error={errorBody as ErrorBody}
-            namespaces={['settings', 'onboarding']}
+          <StepErrorCard
+            title={t('library.picker.loadError')}
+            error={errorBody}
+            namespaces={['settings', 'onboarding', 'common']}
+            onRetry={() => void listing.refetch()}
           />
         ) : entries.length === 0 ? (
           <p className="sbx-muted m-0 text-sm">{t('library.picker.empty')}</p>

@@ -5,10 +5,10 @@
 import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
-import type { EnvEntry, SandboxEnv } from '../contracts'
+import type { EnvEntry, SandboxEnv, SandboxEnvValue } from '../contracts'
 import type { paths } from '../schema'
 
-export type { EnvEntry, SandboxEnv } from '../contracts'
+export type { EnvEntry, SandboxEnv, SandboxEnvValue } from '../contracts'
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
 export interface EnvironmentApi {
@@ -16,6 +16,8 @@ export interface EnvironmentApi {
   imageEnv(imageId: string): Promise<EnvEntry[]>
   /** Фактические переменные работающей песочницы (FR-ENV-05) */
   sandboxEnv(name: string): Promise<SandboxEnv>
+  /** Настоящее значение одной переменной по явному показу (FR-ENV-05) */
+  revealSandboxEnv(name: string, variable: string): Promise<SandboxEnvValue>
 }
 
 export interface EnvironmentHttpDeps {
@@ -29,11 +31,20 @@ export interface EnvironmentHttpDeps {
   ) => Promise<T>
 }
 
+const REQUEST_INIT = { credentials: 'same-origin' } as const
+
 /** HTTP-реализация домена: адреса и разбор ошибок — общие из client.ts */
 export function createHttpEnvironmentApi({
   client,
   unwrap,
 }: EnvironmentHttpDeps): EnvironmentApi {
+  // Маршрут показа значения (T-3.13.11): до обновления schema.d.ts вызов без
+  // типов пути; клиент ядра сам добавляет заголовок изменяющих запросов.
+  const rawPost = client.POST as unknown as (
+    path: string,
+    init?: Record<string, unknown>,
+  ) => Promise<{ data?: unknown; error?: unknown; response: Response }>
+
   return {
     imageEnv(imageId) {
       return unwrap<EnvEntry[]>(() =>
@@ -47,6 +58,16 @@ export function createHttpEnvironmentApi({
       return unwrap<SandboxEnv>(() =>
         client.GET('/api/v1/sandboxes/{name}/env', {
           params: { path: { name } },
+        }),
+      )
+    },
+
+    revealSandboxEnv(name, variable) {
+      return unwrap<SandboxEnvValue>(() =>
+        rawPost('/api/v1/sandboxes/{name}/env/reveal', {
+          ...REQUEST_INIT,
+          params: { path: { name } },
+          body: { name: variable },
         }),
       )
     },
@@ -182,6 +203,19 @@ function sandboxStoppedError(name: string): ApiError {
   })
 }
 
+function envVarNotFoundError(variable: string): ApiError {
+  return new ApiError(404, {
+    code: 'env.var_not_found',
+    params: { name: variable },
+    technical: `mock: variable ${variable} not found in sandbox env`,
+    details: [],
+    hints: [],
+    output: '',
+  })
+}
+
+const MOCK_SECRET_MASK = '••••••••'
+
 function cloneEntry(entry: EnvEntry): EnvEntry {
   return { ...entry }
 }
@@ -213,7 +247,25 @@ export function createMockEnvironmentApi(
       if (name === 'sbx-kit-builder') throw sandboxStoppedError(name)
       const entries = MOCK_SANDBOX_ENV[name]
       if (entries === undefined) throw sandboxNotFoundError(name)
-      return cloneSandboxEnv({ name, entries })
+      // Секретоподобные значения, как и ядро, отдаются только под маской
+      return cloneSandboxEnv({
+        name,
+        entries: entries.map((entry) =>
+          entry.secretLike
+            ? { ...entry, value: MOCK_SECRET_MASK }
+            : cloneEntry(entry),
+        ),
+      })
+    },
+
+    async revealSandboxEnv(name, variable) {
+      if (noSbx) throw noSbxError()
+      if (name === 'sbx-kit-builder') throw sandboxStoppedError(name)
+      const entries = MOCK_SANDBOX_ENV[name]
+      if (entries === undefined) throw sandboxNotFoundError(name)
+      const entry = entries.find((item) => item.name === variable)
+      if (entry === undefined) throw envVarNotFoundError(variable)
+      return { name: variable, value: entry.value }
     },
   }
 }

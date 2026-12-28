@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import { ApiError, api, applyOperation, toErrorBody } from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -41,18 +41,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/ui/table'
-
-function toErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    params: {},
-    technical: error instanceof Error ? error.message : String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 function splitNames(text: string): string[] {
   return text
@@ -318,6 +306,7 @@ export function SkillsSection() {
       >
         {t('experimental.title')} · {t('store')}:{' '}
         <span className="sbx-mono">{view.store ?? t('storeUnknown')}</span>
+        <span className="sr-only"> {t('experimental.description')}</span>
       </p>
     )
 
@@ -384,6 +373,10 @@ export function SkillsSection() {
   }
 
   const previewData = importPreview.data
+  const installedNames =
+    listing.data === undefined
+      ? null
+      : new Set(listing.data.skills.map((skill) => skill.name))
   const canImport =
     previewData !== undefined && previewData.items.length > 0 && !busy
 
@@ -440,6 +433,7 @@ export function SkillsSection() {
         }}
         title={t('addDialog.title')}
         size="md"
+        onPrimary={submitAdd}
         footer={
           <>
             <Button
@@ -574,6 +568,9 @@ export function SkillsSection() {
         }}
         title={t('importDialog.title')}
         size="md"
+        onPrimary={() => {
+          if (canImport) submitImport()
+        }}
         footer={
           <>
             <Button
@@ -665,6 +662,9 @@ export function SkillsSection() {
                         <TableHead scope="col">
                           {t('importDialog.columnSource')}
                         </TableHead>
+                        <TableHead scope="col">
+                          {t('importDialog.columnStatus')}
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -675,6 +675,15 @@ export function SkillsSection() {
                           </TableCell>
                           <TableCell className="sbx-mono">
                             {sourceLabel(item.source)}
+                          </TableCell>
+                          <TableCell>
+                            {installedNames === null
+                              ? null
+                              : installedNames.has(item.name)
+                                ? importForce
+                                  ? t('importDialog.statusUpdate')
+                                  : t('importDialog.statusInstalled')
+                                : t('importDialog.statusAdd')}
                           </TableCell>
                         </TableRow>
                       ))}

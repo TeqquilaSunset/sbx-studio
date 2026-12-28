@@ -439,6 +439,91 @@ async def test_publish_skips_existing_blobs_by_head(tmp_path: Path) -> None:
     assert len(upload_posts) == 1
 
 
+@pytest.mark.parametrize("patch_status", [405, 501])
+async def test_publish_falls_back_to_monolithic_upload_without_patch(
+    tmp_path: Path, patch_status: int
+) -> None:
+    registry = FakeRegistry(prefix=PREFIX)
+    registry.patch_rejection = patch_status
+    image = make_image(labels=labels_for(), layers=[b"fallback-layer"])
+    tar_path = build_image_tar(tmp_path / "demo-1.0.0.tar", image)
+    client = make_client(registry, path_prefix=PREFIX, chunk_size=4)
+
+    result = await client.publish(tar_path, "demo", "1.0.0")
+
+    assert result.digest == image.manifest_digest
+    assert result.uploaded_blobs == 2
+    assert registry.blobs[image.config_digest] == image.config_bytes
+    assert registry.blobs[image.layer_digests[0]] == image.layers[0]
+    monolithic = [
+        request
+        for request in registry.requests
+        if request.method == "POST"
+        and request.url.path.endswith("/blobs/uploads/")
+        and "digest" in request.url.params
+    ]
+    assert len(monolithic) == 2
+    patches = [request for request in registry.requests if request.method == "PATCH"]
+    assert len(patches) == 2
+    assert not [
+        request
+        for request in registry.requests
+        if request.method == "PUT" and "/blobs/uploads/" in request.url.path
+    ]
+
+
+@pytest.mark.parametrize("patch_status", [405, 501])
+async def test_publish_monolithic_fallback_failure_keeps_patch_error(
+    tmp_path: Path, patch_status: int
+) -> None:
+    registry = FakeRegistry(prefix=PREFIX)
+    registry.patch_rejection = patch_status
+    registry.monolithic_rejection = 500
+    image = make_image(labels=labels_for(), layers=[b"fallback-layer"])
+    tar_path = build_image_tar(tmp_path / "demo-1.0.0.tar", image)
+    client = make_client(registry, path_prefix=PREFIX, chunk_size=4)
+
+    with pytest.raises(CodeError) as error:
+        await client.publish(tar_path, "demo", "1.0.0")
+
+    assert code_of(error.value) == "store.transfer_failed"
+    assert error.value.body.params["status"] == patch_status
+    assert error.value.body.params["operation"] == "blob upload"
+
+
+async def test_publish_patch_fallback_respects_cancellation(tmp_path: Path) -> None:
+    registry = FakeRegistry(prefix=PREFIX)
+    registry.patch_rejection = 405
+    cancelled = {"value": False}
+
+    def mark_cancelled(request: httpx.Request) -> httpx.Response | None:
+        if request.method == "PATCH":
+            cancelled["value"] = True
+        return None
+
+    registry.override = mark_cancelled
+    image = make_image(labels=labels_for(), layers=[b"fallback-layer"])
+    tar_path = build_image_tar(tmp_path / "demo-1.0.0.tar", image)
+    client = make_client(registry, path_prefix=PREFIX, chunk_size=4)
+
+    with pytest.raises(CodeError) as error:
+        await client.publish(
+            tar_path,
+            "demo",
+            "1.0.0",
+            is_cancelled=lambda: cancelled["value"],
+        )
+
+    assert code_of(error.value) == "store.transfer_cancelled"
+    assert not [
+        request
+        for request in registry.requests
+        if request.method == "POST"
+        and request.url.path.endswith("/blobs/uploads/")
+        and "digest" in request.url.params
+    ]
+
+
 async def test_publish_resumes_after_dropped_connection_via_head(tmp_path: Path) -> None:
     registry = FakeRegistry(prefix=PREFIX)
     image = make_image(labels=labels_for(), layers=[b"layer-a", b"layer-b"])
@@ -580,6 +665,7 @@ async def test_publish_manifest_digest_mismatch(tmp_path: Path) -> None:
     assert code_of(error.value) == "store.digest_mismatch"
     assert error.value.body.params["expected"] == image.manifest_digest
     assert error.value.body.params["actual"] == registry.manifest_digest_override
+    assert error.value.body.params["manifestSent"] is True
 
 
 async def test_publish_verifies_local_blob_before_sending(tmp_path: Path) -> None:

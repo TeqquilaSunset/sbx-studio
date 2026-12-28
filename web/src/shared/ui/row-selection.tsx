@@ -175,6 +175,48 @@ export interface SelectionCellProps {
   className?: string
 }
 
+/** Флажок строки с зоной нажатия 24×24; таблица и виртуальная сетка используют его одинаково */
+export function SelectionCheckbox({
+  checked,
+  disabled = false,
+  disabledReason,
+  label,
+  onToggle,
+}: SelectionCellProps) {
+  return (
+    <label
+      className={cn(
+        'flex size-6 items-center justify-center',
+        disabled ? 'cursor-default' : 'cursor-pointer',
+      )}
+    >
+      {/* Прозрачное поле вокруг флажка: зона нажатия 24×24 при размере 16 */}
+      <input
+        type="checkbox"
+        className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
+        aria-label={label}
+        aria-description={disabledReason}
+        checked={checked}
+        disabled={disabled}
+        readOnly
+        title={disabledReason}
+        onClick={(event) => {
+          // Состояние меняет только хук: управляемый флажок React возвращает
+          // к значению checked после события (preventDefault сломал бы это)
+          onToggle({ shift: event.shiftKey })
+        }}
+        onKeyDown={(event) => {
+          // Shift+Space с клавиатуры — тот же диапазон от якоря, что Shift-клик
+          if (event.key === ' ' && event.shiftKey) {
+            event.preventDefault()
+            onToggle({ shift: true })
+          }
+        }}
+      />
+    </label>
+  )
+}
+
 export function SelectionCell({
   checked,
   disabled = false,
@@ -185,19 +227,12 @@ export function SelectionCell({
 }: SelectionCellProps) {
   return (
     <td className={cn('sbx-select-cell', className)}>
-      <input
-        type="checkbox"
-        className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
-        aria-label={label}
+      <SelectionCheckbox
         checked={checked}
         disabled={disabled}
-        readOnly
-        title={disabledReason}
-        onClick={(event) => {
-          // Состояние меняет только хук: управляемый флажок React возвращает
-          // к значению checked после события (preventDefault сломал бы это)
-          onToggle({ shift: event.shiftKey })
-        }}
+        disabledReason={disabledReason}
+        label={label}
+        onToggle={onToggle}
       />
     </td>
   )

@@ -75,7 +75,13 @@ export function useExportImage() {
 export function useImportTemplate() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (path: string): Promise<Operation> => api.importTemplate(path),
+    mutationFn: (variables: {
+      path: string
+      replace?: boolean
+    }): Promise<Operation> =>
+      variables.replace === true
+        ? api.importTemplate(variables.path, true)
+        : api.importTemplate(variables.path),
     onSuccess: (operation) => {
       applyOperation(queryClient, operation)
     },
@@ -143,32 +149,6 @@ export function usePublishKit() {
 
 const isActiveStatus = (status: Operation['status']): boolean =>
   status === 'queued' || status === 'running' || status === 'cancelling'
-
-/** Терминальный статус операции: дальнейшее ожидание бессмысленно */
-export function isTerminalOperationStatus(
-  status: Operation['status'],
-): boolean {
-  return (
-    status === 'succeeded' || status === 'failed' || status === 'interrupted'
-  )
-}
-
-/**
- * Дождаться завершения поданной операции: опрос GET /operations/{id}
- * с интервалом OPERATION_POLL_MS, пока статус не станет терминальным.
- */
-export async function waitForOperation(
-  submitted: Operation,
-): Promise<Operation> {
-  let current = submitted
-  while (!isTerminalOperationStatus(current.status)) {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, OPERATION_POLL_MS)
-    })
-    current = await api.getOperation(current.id)
-  }
-  return current
-}
 
 /**
  * Слежение за операцией раздачи: состояние читается из общего кеша операций

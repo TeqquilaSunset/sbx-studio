@@ -26,11 +26,17 @@ class ReleaseEntry(CamelModel):
 
 
 class AgentEntry(CamelModel):
-    """Агент каталога для мастера и редактора образа."""
+    """Агент каталога для мастера и редактора образа.
+
+    `titleEn` и `summaryEn` — английские тексты для английского интерфейса;
+    у сторонней записи без перевода — `null`, тогда показывается русский текст.
+    """
 
     id: str
     title: str
     summary: str
+    title_en: str | None = None
+    summary_en: str | None = None
     version_kind: VersionKind
     server_port: int | None = None
     releases: list[ReleaseEntry]
@@ -42,6 +48,8 @@ class ToolEntry(CamelModel):
     id: str
     title: str
     summary: str
+    title_en: str | None = None
+    summary_en: str | None = None
     version_kind: VersionKind
     version_param: str | None = None
     params_schema: dict[str, JsonValue]

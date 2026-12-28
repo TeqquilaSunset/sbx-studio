@@ -1,22 +1,27 @@
-// Сборка образа из редактора (T-3.12.18/19, FR-IMG-08): активная сборка
-// образа, подача сборки, предпроверка и признак скрытой функции сборки.
-// Диалог предпроверки и отказ подачи рендерятся один раз — в редакторе.
+// Сборка образа из редактора (T-3.12.18/19, T-3.13.72, FR-IMG-08): активная
+// сборка образа, подача сборки, предпроверка с запуском рендера и признак
+// скрытой функции сборки. Диалог предпроверки и отказ подачи рендерятся один
+// раз — в редакторе.
 
 import {
   createElement,
   Fragment,
   useCallback,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
-import type { BuildRequest, ErrorBody } from '@/shared/api/contracts'
+import { api, toErrorBody, unknownOperationError } from '@/shared/api'
+import type { BuildRequest, ErrorBody, Operation } from '@/shared/api/contracts'
 import { PreflightDialog } from '@/features/image-build/PreflightDialog'
 import {
+  isTerminalOperation,
   useActiveBuild,
   useSubmitBuild,
+  useTrackedOperation,
 } from '@/features/image-build/use-build'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { useVerifiedVersion } from '@/features/shell/version-features'
@@ -44,12 +49,62 @@ export function useImageBuild(
   { onOpenBuild }: ImageBuildOptions = {},
 ): ImageBuild {
   const { t } = useTranslation('build')
+  const queryClient = useQueryClient()
   const { hiddenFeatures } = useVerifiedVersion()
   const hidden = hiddenFeatures.some((feature) => feature.id === 'kit-build-v3')
   const activeBuild = useActiveBuild(imageId)
   const submitBuild = useSubmitBuild()
   const [preflightOpen, setPreflightOpen] = useState(false)
   const [buildError, setBuildError] = useState<ErrorBody | null>(null)
+  const [renderOpId, setRenderOpId] = useState<string | null>(null)
+  const [renderSubmitError, setRenderSubmitError] = useState<ErrorBody | null>(
+    null,
+  )
+  const renderOp = useTrackedOperation(renderOpId)
+  const renderSubmit = useMutation({
+    mutationFn: () => api.submitImageRender(imageId),
+    onSuccess: (operation) => {
+      setRenderSubmitError(null)
+      setRenderOpId(operation.id)
+    },
+    onError: (error) => {
+      setRenderSubmitError(toErrorBody(error))
+    },
+  })
+
+  const renderRunning =
+    renderSubmit.isPending ||
+    (renderOpId !== null &&
+      (renderOp.isPending ||
+        (renderOp.data !== undefined &&
+          !isTerminalOperation(renderOp.data.status))))
+  const renderStatus: Operation['status'] | null = renderSubmit.isPending
+    ? 'running'
+    : (renderOp.data?.status ??
+      (renderOpId !== null && renderOp.isPending
+        ? 'running'
+        : renderSubmitError !== null
+          ? 'failed'
+          : null))
+  const renderError =
+    renderSubmitError ??
+    (renderOp.data?.status === 'failed'
+      ? (renderOp.data.error ??
+        unknownOperationError('render operation failed'))
+      : null)
+
+  useEffect(() => {
+    if (renderOp.data?.status !== 'succeeded') return
+    void queryClient.invalidateQueries({
+      queryKey: ['library', 'images', imageId, 'render'],
+    })
+  }, [renderOp.data?.status, imageId, queryClient])
+
+  const startRender = useCallback(() => {
+    if (hidden || renderRunning) return
+    setRenderSubmitError(null)
+    renderSubmit.mutate()
+  }, [hidden, renderRunning, renderSubmit])
 
   const openPreflight = useCallback(() => {
     if (hidden) return
@@ -71,17 +126,7 @@ export function useImageBuild(
             onOpenBuild?.(imageId, operation.id)
           },
           onError: (error) => {
-            setBuildError(
-              error instanceof ApiError
-                ? error.body
-                : {
-                    code: 'api.unknown',
-                    technical: String(error),
-                    details: [],
-                    hints: [],
-                    output: '',
-                  },
-            )
+            setBuildError(toErrorBody(error))
           },
         },
       )
@@ -109,6 +154,10 @@ export function useImageBuild(
             onClose: () => setPreflightOpen(false),
             imageId,
             onBuild: startBuild,
+            onRender: startRender,
+            renderRunning,
+            renderStatus,
+            renderError,
           }),
         )
 

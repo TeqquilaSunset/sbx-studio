@@ -21,14 +21,13 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from collections.abc import Callable
 from typing import Protocol
 
 from pydantic import Field
 
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
+from sbx_studio.pipeline.runtime import call_cli, without_output
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.approvals import ApprovalRecord
 from sbx_studio.sbx.parsers import SbxError
@@ -260,26 +259,6 @@ async def _checkpoint(ctx: OperationContext) -> None:
         raise asyncio.CancelledError
 
 
-async def _call_cli[T](ctx: OperationContext, api: SbxApi, call: Callable[[], T]) -> T:
-    """Вызов CLI в потоке с отменой: ``cancel_active`` останавливает дерево процессов."""
-    await _checkpoint(ctx)
-    task = asyncio.ensure_future(asyncio.to_thread(call))
-    cancelled = asyncio.ensure_future(ctx.cancel.wait())
-    try:
-        await asyncio.wait({task, cancelled}, return_when=asyncio.FIRST_COMPLETED)
-        if ctx.cancel.is_set():
-            # Команда короткая, но её процесс должен умереть вместе с операцией.
-            await asyncio.to_thread(api.cancel_active)
-            raise asyncio.CancelledError
-        return task.result()
-    finally:
-        cancelled.cancel()
-        if not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
-
-
 async def _log_output(ctx: OperationContext, output: str, command: str) -> None:
     await ctx.log(f"command: {command}")
     lines = output.splitlines()
@@ -296,7 +275,9 @@ async def _run_respond(
     await _checkpoint(ctx)
     ctx.step("respond", _step_title("respond"), StepStatus.RUNNING)
     try:
-        output = await _call_cli(ctx, client, lambda: client.approval_respond(approval_id, option))
+        output = await call_cli(
+            ctx, client, without_output(lambda: client.approval_respond(approval_id, option))
+        )
     except SbxError as error:
         await ctx.log(f"respond failed: {error.body.code}", level=LogLevel.ERROR)
         ctx.step("respond", _step_title("respond"), StepStatus.FAILED)
@@ -317,7 +298,7 @@ async def _run_respond(
     await _checkpoint(ctx)
     ctx.step("verify", _step_title("verify"), StepStatus.RUNNING)
     try:
-        fresh = await _call_cli(ctx, client, client.approval_list)
+        fresh = await call_cli(ctx, client, without_output(client.approval_list))
     except SbxError as error:
         await ctx.log(f"verify failed: {error.body.code}", level=LogLevel.ERROR)
         ctx.step("verify", _step_title("verify"), StepStatus.FAILED)

@@ -21,7 +21,8 @@ export function RunsPage() {
   const [importError, setImportError] = useState<ErrorBody | string | null>(
     null,
   )
-  const rows = profiles.data ?? []
+  const rows = profiles.data?.profiles ?? []
+  const unreadable = profiles.data?.unreadableFiles ?? []
 
   const onImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
@@ -108,6 +109,21 @@ export function RunsPage() {
         )
       ) : null}
 
+      {unreadable.length > 0 ? (
+        <div
+          role="alert"
+          data-testid="profiles-unreadable"
+          className="flex flex-col gap-1 rounded-sm border border-warning bg-surface-2 px-4 py-3 text-sm"
+        >
+          {unreadable.map((item) => (
+            <p key={item.file} className="m-0">
+              <span>{t('list.unreadable', { file: item.file })}</span>{' '}
+              <span className="sbx-mono text-fg-muted">{item.code}</span>
+            </p>
+          ))}
+        </div>
+      ) : null}
+
       {profiles.isPending ? (
         <LoadingState label={t('list.loading')} />
       ) : profiles.isError ? (
@@ -123,20 +139,9 @@ export function RunsPage() {
           </Button>
         </div>
       ) : rows.length === 0 ? (
-        <EmptyState
-          title={t('list.empty')}
-          hint={t('list.emptyHint')}
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void navigate({ to: '/runs/new' })
-              }}
-            >
-              {t('list.create')}
-            </Button>
-          }
-        />
+        unreadable.length > 0 ? null : (
+          <EmptyState title={t('list.empty')} hint={t('list.emptyHint')} />
+        )
       ) : (
         <div className="flex flex-col gap-3" data-testid="profiles-list">
           {rows.map((view) => (

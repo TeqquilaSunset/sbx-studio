@@ -31,6 +31,28 @@ describe('messageText', () => {
     expect(hintText(i18n, 'no.such_hint')).toBe('Подсказка ядра: no.such_hint')
   })
 
+  it('launch.server_not_ready: адрес или песочница, подсказка с именем песочницы', () => {
+    expect(
+      messageText(i18n, {
+        code: 'launch.server_not_ready',
+        params: { sandbox: 'demo', address: 'http://127.0.0.1:4096' },
+      }),
+    ).toBe(
+      'Сервер агента не ответил по адресу http://127.0.0.1:4096 за 60 секунд',
+    )
+    expect(
+      messageText(i18n, {
+        code: 'launch.server_not_ready',
+        params: { sandbox: 'demo', address: null },
+      }),
+    ).toBe('Сервер агента в песочнице demo не ответил за 60 секунд')
+    expect(
+      hintText(i18n, 'launch.hint.service_status', { sandbox: 'demo' }),
+    ).toBe(
+      'Проверьте сервис агента командой: sbx exec demo -- opencode service status',
+    )
+  })
+
   it('причина и действие известной ошибки CLI переводятся из common (T-2.1.13)', () => {
     expect(
       messageText(i18n, {

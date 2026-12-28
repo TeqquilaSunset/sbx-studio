@@ -46,6 +46,7 @@
   "sandboxSystem": "системная",
   "warningTitle": "Предупреждение ядра",
   "operations": "Последние операции",
+  "operationsSlowLoading": "Раздел загружается дольше обычного…",
   "operationsEmpty": "Операций пока нет",
   "operationsEmptyHint": "Сборки, запуски и загрузки появятся здесь",
   "alerts": {

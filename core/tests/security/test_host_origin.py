@@ -1,4 +1,4 @@
-"""Проверка Host и Origin: защита от подмены DNS и межсайтовых запросов.
+"""Проверка Host и Origin: защита от подмены DNS и межсайтовых запросов (NFR-SEC-03).
 
 Пункты 10.4.4: запрос с чужим Host и с чужим Origin отклоняется; адрес
 разработки допускается только с флагом --dev-origin (10.4.2).
@@ -6,9 +6,11 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sbx_studio.app.state import AppState
@@ -79,6 +81,88 @@ def test_null_origin_rejected(
     client = make_client(state)
     response = _status(client, Origin="null")
     assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "http://127.0.0.1:99999",
+        "http://127.0.0.1:999999999999999999999999",
+        "http://127.0.0.1:notaport",
+        "http://[::1",
+        "http://127.0.0.1:8123/path",
+        "http://user@127.0.0.1:8123",
+        "http://127.0.0.1:",
+    ],
+)
+def test_malformed_origin_rejected_as_foreign(
+    make_state: Callable[..., AppState],
+    make_client: Callable[..., TestClient],
+    origin: str,
+) -> None:
+    """Неполный или некорректный Origin — тот же 403, что у чужого, без исключения."""
+    state = make_state()
+    client = make_client(state)
+    response = _status(client, Origin=origin)
+    assert response.status_code == 403, origin
+    assert response.json()["error"]["code"] == "auth.origin_not_allowed"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "127.0.0.1:99999",
+        "127.0.0.1:notaport",
+        "127.0.0.1:",
+        "[::1",
+        "127.0.0.1:8123:9",
+        "bad host:8123",
+        "[127.0.0.1]:8123",
+        "",
+    ],
+)
+def test_malformed_host_rejected_as_foreign(
+    make_state: Callable[..., AppState],
+    make_client: Callable[..., TestClient],
+    host: str,
+) -> None:
+    """Неполный или некорректный Host — тот же 421, что у чужого, без исключения."""
+    state = make_state()
+    client = make_client(state)
+    response = client.get("/api/v1/system/status", headers={"Host": host})
+    assert response.status_code == 421, host
+    assert response.json()["error"]["code"] == "auth.host_not_allowed"
+
+
+def test_long_rejected_headers_logged_as_one_short_line(
+    make_state: Callable[..., AppState],
+    make_client: Callable[..., TestClient],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Длинные Origin и Host не попадают в журнал и technical целиком."""
+    state = make_state()
+    client = make_client(state)
+    long_tail = "x" * 5000
+    with caplog.at_level(logging.WARNING, logger="sbx_studio.api.security"):
+        origin_response = _status(client, Origin=f"http://evil.example/{long_tail}")
+        host_response = client.get(
+            "/api/v1/system/status", headers={"Host": f"evil.{long_tail}:8123"}
+        )
+    assert origin_response.status_code == 403
+    assert host_response.status_code == 421
+    for response in (origin_response, host_response):
+        technical = response.json()["error"]["technical"]
+        assert "\n" not in technical
+        assert len(technical) < 300
+        assert "x" * 100 not in technical
+        assert "chars" in technical
+    records = [r for r in caplog.records if r.name == "sbx_studio.api.security"]
+    assert len(records) == 2
+    for record in records:
+        message = record.getMessage()
+        assert "\n" not in message
+        assert len(message) < 300
+        assert "x" * 100 not in message
 
 
 def test_same_origin_accepted(

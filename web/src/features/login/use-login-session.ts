@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { ApiError, api } from '@/shared/api'
+import { api, toErrorBody } from '@/shared/api'
 import { useBridge } from '@/shared/api/bridge-context'
 import type {
   ErrorBody,
@@ -42,19 +42,6 @@ export const isTerminalLoginStatus = (status: LoginStatus): boolean =>
 
 const tailText = (session: LoginSessionInfo | null): string =>
   (session?.tail ?? []).join('\n')
-
-function toErrorBody(cause: unknown): ErrorBody {
-  if (cause instanceof ApiError) return cause.body
-  const technical = cause instanceof Error ? cause.message : String(cause)
-  return {
-    code: 'internal.error',
-    params: {},
-    technical,
-    details: [],
-    hints: [],
-    output: '',
-  }
-}
 
 export function useLoginSession(): LoginSessionController {
   const { loginBus } = useBridge()
@@ -94,7 +81,7 @@ export function useLoginSession(): LoginSessionController {
       })
       .catch((cause: unknown) => {
         if (cancelled) return
-        setError(toErrorBody(cause))
+        setError(toErrorBody(cause, 'internal.error'))
         setLoading(false)
       })
     return () => {
@@ -123,7 +110,7 @@ export function useLoginSession(): LoginSessionController {
       setOutput(tailText(info))
     } catch (cause) {
       if (!mountedRef.current) return
-      const body = toErrorBody(cause)
+      const body = toErrorBody(cause, 'internal.error')
       setError(body)
       if (body.code === 'login.already_running') {
         // Идёт другая попытка — показываем её сессию
@@ -148,7 +135,7 @@ export function useLoginSession(): LoginSessionController {
     try {
       await api.sendLoginInput(current.id, text)
     } catch (cause) {
-      if (mountedRef.current) setError(toErrorBody(cause))
+      if (mountedRef.current) setError(toErrorBody(cause, 'internal.error'))
     }
   }, [])
 
@@ -158,7 +145,7 @@ export function useLoginSession(): LoginSessionController {
     try {
       await api.resizeLogin(current.id, cols, rows)
     } catch (cause) {
-      if (mountedRef.current) setError(toErrorBody(cause))
+      if (mountedRef.current) setError(toErrorBody(cause, 'internal.error'))
     }
   }, [])
 
@@ -171,7 +158,7 @@ export function useLoginSession(): LoginSessionController {
       const info = await api.cancelLogin(current.id)
       if (mountedRef.current) setCurrent(info)
     } catch (cause) {
-      if (mountedRef.current) setError(toErrorBody(cause))
+      if (mountedRef.current) setError(toErrorBody(cause, 'internal.error'))
     } finally {
       if (mountedRef.current) setAction('idle')
     }

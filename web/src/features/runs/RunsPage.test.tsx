@@ -87,16 +87,19 @@ describe('RunsPage', () => {
 
   it('пустое состояние ведёт к созданию профиля', async () => {
     const user = userEvent.setup()
-    vi.spyOn(api, 'listProfiles').mockResolvedValue([])
+    vi.spyOn(api, 'listProfiles').mockResolvedValue({
+      profiles: [],
+      unreadableFiles: [],
+    })
     const router = renderRuns()
 
     expect(
       await screen.findByText('Профилей запуска пока нет'),
     ).toBeInTheDocument()
-    const createButtons = screen.getAllByRole('button', {
+    const createButton = screen.getByRole('button', {
       name: 'Создать профиль',
     })
-    await user.click(createButtons[createButtons.length - 1] as HTMLElement)
+    await user.click(createButton)
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/runs/new'),
     )
@@ -108,7 +111,10 @@ describe('RunsPage', () => {
       sandbox: { name: 'demo-opencode', state: 'running', agent: 'opencode' },
       address: 'http://127.0.0.1:4096',
     }
-    vi.spyOn(api, 'listProfiles').mockResolvedValue([view])
+    vi.spyOn(api, 'listProfiles').mockResolvedValue({
+      profiles: [view],
+      unreadableFiles: [],
+    })
     renderRuns()
 
     const card = await screen.findByTestId('profile-card')
@@ -172,6 +178,9 @@ describe('RunsPage', () => {
       name: 'Дублировать',
     })
     expect(confirm).toBeDisabled()
+    expect(
+      within(duplicateDialog).getByText('Укажите идентификатор копии'),
+    ).toBeInTheDocument()
     await user.type(
       within(duplicateDialog).getByLabelText('Новый идентификатор'),
       'copy',
@@ -310,7 +319,10 @@ describe('RunsPage', () => {
       .spyOn(api, 'importProfile')
       .mockResolvedValue(result)
     vi.spyOn(api, 'readProfile').mockResolvedValue(result.view)
-    vi.spyOn(api, 'listProfiles').mockResolvedValue([result.view])
+    vi.spyOn(api, 'listProfiles').mockResolvedValue({
+      profiles: [result.view],
+      unreadableFiles: [],
+    })
     const router = renderRuns()
 
     const input = await screen.findByLabelText('Файл профиля')
@@ -360,5 +372,21 @@ describe('RunsPage', () => {
       await screen.findByText('Файл не содержит корректный JSON профиля'),
     ).toBeInTheDocument()
     expect(importProfile).not.toHaveBeenCalled()
+  })
+
+  it('нечитаемый файл профиля — строкой с кодом ошибки, остальные профили видны', async () => {
+    const base = await api.readProfile('demo-opencode')
+    vi.spyOn(api, 'listProfiles').mockResolvedValue({
+      profiles: [base],
+      unreadableFiles: [{ file: 'broken.yaml', code: 'profile.file_invalid' }],
+    })
+    renderRuns()
+
+    const alert = await screen.findByTestId('profiles-unreadable')
+    expect(
+      within(alert).getByText('Профиль не читается: broken.yaml'),
+    ).toBeInTheDocument()
+    expect(within(alert).getByText('profile.file_invalid')).toBeInTheDocument()
+    expect(screen.getByTestId('profile-card')).toBeInTheDocument()
   })
 })

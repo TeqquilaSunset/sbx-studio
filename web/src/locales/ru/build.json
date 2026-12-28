@@ -2,6 +2,12 @@
   "states": {
     "loadingOperation": "Читаю сборку…"
   },
+  "notFound": {
+    "title": "Образ не найден",
+    "hint": "Проверьте идентификатор образа или откройте список образов",
+    "toList": "К списку образов"
+  },
+  "operationMissing": "Прежняя операция не найдена",
   "header": {
     "title": "Сборка: {{name}} {{version}}",
     "titleNoVersion": "Сборка: {{name}}",
@@ -95,6 +101,7 @@
     "renderAction": "Рендер",
     "renderRunning": "Рендер идёт: дождитесь завершения и проверьте снова",
     "renderDone": "Рендер запущен — когда он завершится, проверьте снова",
+    "renderFailed": "Рендер не удался",
     "assetsTitle": "Ассеты",
     "assetColumn": "Файл",
     "sizeColumn": "Размер",

@@ -330,6 +330,45 @@ def test_duplicate_copies_document_without_build_directory(harness: Harness) -> 
     assert same_title.model.title == "Demo"
 
 
+def test_duplicate_preserves_source_comments_and_changes_title(harness: Harness) -> None:
+    original = (harness.root / "images" / "opencode.yaml").read_text(encoding="utf-8")
+
+    saved = harness.actions.duplicate("opencode", "copy", "Копия")
+
+    copied = (harness.root / "images" / "copy.yaml").read_text(encoding="utf-8")
+    assert "# Образ с агентом OpenCode" in copied
+    assert 'title: "Копия"' in copied
+    assert 'title: "OpenCode"' not in copied
+    assert (harness.root / "images" / "opencode.yaml").read_text(encoding="utf-8") == original
+    assert saved.model.title == "Копия"
+    assert saved.warnings == []
+
+
+def test_duplicate_without_title_keeps_source_bytes(harness: Harness) -> None:
+    original = (harness.root / "images" / "opencode.yaml").read_text(encoding="utf-8")
+
+    saved = harness.actions.duplicate("opencode", "copy", None)
+
+    assert (harness.root / "images" / "copy.yaml").read_text(encoding="utf-8") == original
+    assert saved.model.title == "OpenCode"
+    assert saved.warnings == []
+
+
+def test_duplicate_outside_round_trip_warns_comments_lost(harness: Harness) -> None:
+    path = harness.root / "images" / "opencode.yaml"
+    text = path.read_text(encoding="utf-8")
+    outside = text.replace('version: "0.1.0"', 'version: "0.1.0"\ninstructions: null')
+    path.write_text(outside, "utf-8")
+
+    saved = harness.actions.duplicate("opencode", "copy", None)
+
+    assert (harness.root / "images" / "copy.yaml").is_file()
+    assert saved.model.title == "OpenCode"
+    assert [issue.code for issue in saved.warnings] == ["library.comments_lost"]
+    assert saved.warnings[0].params == {"name": "copy"}
+    assert "instructions" not in (harness.root / "images" / "copy.yaml").read_text("utf-8")
+
+
 def test_duplicate_errors(harness: Harness) -> None:
     with pytest.raises(CodeError) as caught:
         harness.actions.duplicate("ghost", "copy", None)
@@ -363,6 +402,33 @@ def test_rename_moves_file_directory_and_calls_adapters(harness: Harness) -> Non
     ) == "# kit\n"
     assert harness.profile_calls == [("demo", "renamed")]
     assert harness.tar_calls == [("demo", "renamed")]
+
+
+def test_rename_preserves_source_comments(harness: Harness) -> None:
+    original = (harness.root / "images" / "opencode.yaml").read_text(encoding="utf-8")
+
+    saved = harness.actions.rename("opencode", "renamed")
+
+    renamed = (harness.root / "images" / "renamed.yaml").read_text(encoding="utf-8")
+    assert "# Образ с агентом OpenCode" in renamed
+    assert renamed == original
+    assert not (harness.root / "images" / "opencode.yaml").exists()
+    assert saved.model.title == "OpenCode"
+    assert saved.warnings == []
+
+
+def test_rename_outside_round_trip_warns_comments_lost(harness: Harness) -> None:
+    path = harness.root / "images" / "opencode.yaml"
+    text = path.read_text(encoding="utf-8")
+    outside = text.replace('version: "0.1.0"', 'version: "0.1.0"\ninstructions: null')
+    path.write_text(outside, "utf-8")
+
+    saved = harness.actions.rename("opencode", "renamed")
+
+    assert (harness.root / "images" / "renamed.yaml").is_file()
+    assert not (harness.root / "images" / "opencode.yaml").exists()
+    assert [issue.code for issue in saved.warnings] == ["library.comments_lost"]
+    assert saved.warnings[0].params == {"name": "renamed"}
 
 
 def test_rename_rolls_back_on_failure(harness: Harness) -> None:
@@ -413,7 +479,28 @@ def test_delete_blocked_by_profiles_and_sandboxes(harness: Harness) -> None:
     assert body.code == "image.in_use"
     assert body.params == {"name": "demo", "profiles": 2, "sandboxes": 1}
     assert body.hints == ["image.hint.in_use"]
+    assert [(item.code, item.params) for item in body.details] == [
+        ("image.in_use.profile", {"name": "p1"}),
+        ("image.in_use.profile", {"name": "p2"}),
+        ("image.in_use.sandbox", {"name": "sbx-one"}),
+    ]
     assert (harness.root / "images" / "demo.yaml").is_file()
+
+
+def test_delete_with_confirmation_removes_referenced_image(harness: Harness) -> None:
+    harness.profiles = ["p1"]
+    harness.sandboxes = ["sbx-one"]
+
+    harness.actions.delete("demo", confirm_references=True)
+
+    assert not (harness.root / "images" / "demo.yaml").exists()
+    assert harness.profiles == ["p1"]
+
+
+def test_delete_unreferenced_image_needs_no_confirmation(harness: Harness) -> None:
+    harness.actions.delete("demo")
+
+    assert not (harness.root / "images" / "demo.yaml").exists()
 
 
 def test_delete_removes_document_and_build_directory(harness: Harness) -> None:
@@ -483,7 +570,7 @@ def test_divergence_reports_changed_inputs_like_state(harness: Harness) -> None:
     assert harness.actions.state("demo").changed_inputs == ["image", "group.opencode"]
 
 
-def test_divergence_unavailable_inputs_is_outdated_with_warning(
+def test_divergence_unavailable_inputs_is_not_changed_with_warning(
     harness: Harness, caplog: pytest.LogCaptureFixture
 ) -> None:
     inputs = current_inputs(harness.library, "demo")
@@ -491,10 +578,10 @@ def test_divergence_unavailable_inputs_is_outdated_with_warning(
     harness.inputs_error = CodeError(ErrorBody(code="render.source_failed"))
 
     with caplog.at_level(logging.WARNING, logger="sbx_studio.library.image_actions"):
-        assert harness.actions.divergence("demo") == (True, [])
+        assert harness.actions.divergence("demo") == (False, [])
         state = harness.actions.state("demo")
 
-    assert state.outdated is True
+    assert state.outdated is False
     assert state.changed_inputs == []
     assert any(
         "source inputs of image demo are unavailable: render.source_failed" in record.getMessage()
@@ -504,7 +591,10 @@ def test_divergence_unavailable_inputs_is_outdated_with_warning(
     caplog.clear()
     harness.inputs_error = RuntimeError("hash failed")
     with caplog.at_level(logging.WARNING, logger="sbx_studio.library.image_actions"):
-        assert harness.actions.divergence("demo") == (True, [])
+        assert harness.actions.divergence("demo") == (False, [])
+        state = harness.actions.state("demo")
+    assert state.outdated is False
+    assert state.changed_inputs == []
     assert any(
         "source inputs of image demo are unavailable: RuntimeError" in record.getMessage()
         for record in caplog.records

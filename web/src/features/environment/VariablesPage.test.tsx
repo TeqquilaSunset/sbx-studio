@@ -1,6 +1,6 @@
-// Тесты экрана «Переменные окружения» (SC-15, T-3.12.30): один заголовок и
-// одна кнопка перехода к редактору образа, теория уровней свёрнута в details,
-// последний открытый образ запоминается в localStorage.
+// Тесты экрана «Переменные окружения» (SC-15, T-3.12.30, FR-ENV-08):
+// один заголовок и одна кнопка перехода к редактору образа, теория уровней
+// свёрнута в details, последний открытый образ запоминается в localStorage.
 
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -101,6 +101,44 @@ describe('VariablesPage', () => {
     renderPage()
     const again = await screen.findByLabelText('Образ', { exact: true })
     expect(again).toHaveValue(second.id)
+  })
+
+  it('при запрете localStorage выбирает образ и не падает', async () => {
+    const user = userEvent.setup()
+    const images = await api.listImages()
+    const first = images[0]
+    const second = images[1]
+    expect(first).toBeDefined()
+    expect(second).toBeDefined()
+    if (!first || !second) throw new Error('в заглушке меньше двух образов')
+
+    const originalGetItem = Storage.prototype.getItem
+    const originalSetItem = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (key === 'sbx.variables.imageId') {
+        throw new Error('storage denied')
+      }
+      return originalGetItem.call(this, key)
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === 'sbx.variables.imageId') {
+        throw new Error('storage denied')
+      }
+      originalSetItem.call(this, key, value)
+    })
+
+    renderPage()
+    const select = await screen.findByLabelText('Образ', { exact: true })
+    expect(select).toHaveValue(first.id)
+    await user.selectOptions(select, second.id)
+    expect(select).toHaveValue(second.id)
   })
 
   it('выбирает первый образ, если запомненного идентификатора нет в списке', async () => {

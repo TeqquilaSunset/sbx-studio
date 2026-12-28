@@ -104,6 +104,7 @@ export function McpLoadDialog({
       onClose={close}
       title={title}
       size="md"
+      onPrimary={submit}
       footer={
         <>
           <Button variant="secondary" disabled={busy} onClick={close}>

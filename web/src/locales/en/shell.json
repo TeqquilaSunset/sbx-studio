@@ -70,12 +70,19 @@
     "empty": "No operations yet",
     "emptyHint": "Builds, runs and downloads will appear here",
     "loading": "Reading operations…",
-    "loadError": "Cannot read operations"
+    "loadError": "Cannot read operations",
+    "allOperations": "All operations"
   },
   "sidebar": {
     "collapse": "Collapse menu",
     "expand": "Expand menu",
     "unsaved": "has unsaved changes"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "hint": "Check the address or return to the overview.",
+    "hiddenHint": "This address belongs to a section hidden in simplified mode.",
+    "toOverview": "Go to overview"
   },
   "dirtyNotice": {
     "title": "Changes are not saved",
@@ -105,18 +112,16 @@
     "createImage": "Create image",
     "buildImage": "Build image",
     "addKey": "Add secret",
-    "deleteSandbox": "Delete sandbox"
+    "deleteSandbox": "Delete sandbox",
+    "operationsLog": "Operations log"
   },
   "versionFeatures": {
-    "kitBuildV3": "v3 kit builds",
-    "tarImport": "tarball import"
+    "kitBuildV3": "v3 kit builds"
   },
   "states": {
     "loading": "Reading data…",
     "loadingSlow": "Taking longer than usual…",
     "empty": "Nothing here yet",
-    "placeholder": "Screen in development",
-    "placeholderHint": "This section will appear as the interface is finished",
     "notAuthorized": "Not signed in",
     "notAuthorizedHint": "The session was not confirmed by the core. Open the application again using the link with a ticket.",
     "notAuthorizedRetry": "Check again",
@@ -124,7 +129,11 @@
     "connectionLost": "The core is restarting…",
     "connectionLostHint": "The connection will be restored automatically",
     "loadError": "Failed to load data",
-    "retry": "Retry"
+    "retry": "Retry",
+    "renderErrorTitle": "Could not show the screen",
+    "renderErrorText": "An interface error occurred while rendering the screen. Retry or open the operations log.",
+    "renderErrorDetails": "Technical details",
+    "openOperationsLog": "Open operations log"
   },
   "environment": {
     "loading": "Checking the environment…",

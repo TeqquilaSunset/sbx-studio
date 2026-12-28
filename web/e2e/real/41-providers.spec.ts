@@ -28,7 +28,7 @@ const TEXT = {
     saved: 'Провайдер сохранён',
     edit: 'Изменить',
     editTitle: 'Провайдер: E2E Provider',
-    back: 'Назад к провайдерам',
+    back: 'К списку провайдеров',
     formRegion: 'Действия формы',
     local: 'на этой машине',
     keyAbsent: 'ключ не записан: DEMO_CLOUD_API_KEY',
@@ -172,7 +172,7 @@ test('провайдеры: список демо-библиотеки, созд
     .click()
   await expect(page.getByText(t.saved)).toBeVisible({ timeout: 10_000 })
 
-  await page.getByRole('button', { name: t.back }).click()
+  await page.getByRole('link', { name: t.back }).click()
   await expect(
     page.locator('[data-provider="e2e-provider-real"]'),
   ).toContainText('E2E Provider Updated')

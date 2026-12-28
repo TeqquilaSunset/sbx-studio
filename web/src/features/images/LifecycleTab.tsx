@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '@/shared/api'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
+import { PublicationsBlock } from '@/features/stores/PublicationsBlock'
 import { CopyTarDialog } from '@/features/distribution/CopyTarDialog'
 import { ExportDialog } from '@/features/distribution/ExportDialog'
 import { OperationProgressView } from '@/features/distribution/OperationProgressView'
@@ -23,6 +24,7 @@ import {
   type PublishDraft,
 } from '@/features/distribution/PublishDialog'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { OperationCancelButton } from '@/features/operations/OperationCancelButton'
 import { StatusChip } from '@/features/operations/status'
 import { messageText } from '@/features/shell/message-text'
 import { ErrorState, LoadingState } from '@/features/shell/states'
@@ -451,9 +453,15 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
                       })}
               </Link>
               <StatusChip status={current.status} />
+              <OperationCancelButton operation={current} />
             </div>
             {current.progress ? (
               <OperationProgressView progress={current.progress} />
+            ) : null}
+            {current.status === 'interrupted' ? (
+              <p role="status" className="m-0 text-md text-fg-muted">
+                {t('lifecycle.operationInterrupted')}
+              </p>
             ) : null}
           </div>
         ) : null}
@@ -483,6 +491,9 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
           </div>
         ) : null}
       </section>
+
+      {/* --- Публикации в хранилищах — часть жизненного цикла образа --- */}
+      <PublicationsBlock imageId={imageId} />
 
       <ConfirmDialog
         open={deleteTarget !== null}

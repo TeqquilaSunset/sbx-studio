@@ -26,6 +26,11 @@ from sbx_studio.api.library import (
 )
 from sbx_studio.ops.models import Operation
 from sbx_studio.registry.operations import PublicationView, StoreCatalog, StorePublishPreview
+from sbx_studio.registry.passport import (
+    StorePassportService,
+    StoreReleasePassport,
+    StoreUseResult,
+)
 from sbx_studio.registry.stores import StoreService, StoreSummary
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError
@@ -62,6 +67,14 @@ class StoreFetchBody(CamelModel):
     version: str = Field(min_length=1)
 
 
+class StoreUseBody(CamelModel):
+    """Тело POST «использовать без загрузки»: образ, версия и замена образа."""
+
+    image: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    replace: bool = False
+
+
 def _translate(error: CodeError) -> ApiError:
     """Ошибка службы хранилищ → ошибка API; нет клиента sbx — 503."""
     if error.body.code == "system.no_sbx":
@@ -70,11 +83,23 @@ def _translate(error: CodeError) -> ApiError:
             "system.no_sbx",
             technical=error.body.technical or "sbx client is unavailable",
         )
+    if error.body.code == "store.passport_unavailable":
+        return ApiError(
+            404,
+            error.body.code,
+            params=dict(error.body.params),
+            technical=error.body.technical,
+            details=list(error.body.details),
+            hints=list(error.body.hints),
+            output=error.body.output,
+        )
     return translate_error(error)
 
 
 def build_stores_router(
-    service: StoreService, operations: RegistryOperations | None = None
+    service: StoreService,
+    operations: RegistryOperations | None = None,
+    passports: StorePassportService | None = None,
 ) -> APIRouter:
     """Роутер хранилищ текущей библиотеки; префикс версии добавляет композиция."""
     router = APIRouter()
@@ -142,6 +167,30 @@ def build_stores_router(
             except CodeError as error:
                 raise _translate(error) from error
 
+        if passports is not None:
+
+            @router.get("/stores/{store_id}/catalog/passport", response_model=StoreReleasePassport)
+            async def release_passport(
+                store_id: str,
+                image: str = Query(min_length=1),
+                version: str = Query(min_length=1),
+            ) -> StoreReleasePassport:
+                """Паспорт выпуска из хранилища до импорта, без скачивания тара."""
+                try:
+                    return await passports.read_passport(store_id, image, version)
+                except CodeError as error:
+                    raise _translate(error) from error
+
+            @router.post("/stores/{store_id}/use", response_model=StoreUseResult)
+            async def use_release(store_id: str, request: StoreUseBody) -> StoreUseResult:
+                """Создать образ библиотеки по выпуску реестра без загрузки тара."""
+                try:
+                    return await passports.use_release(
+                        store_id, request.image, request.version, replace=request.replace
+                    )
+                except CodeError as error:
+                    raise _translate(error) from error
+
         @router.post("/stores/{store_id}/publish", status_code=202, response_model=Operation)
         async def publish_store(store_id: str, request: StorePublishBody) -> Operation:
             """Подать операцию публикации образа в хранилище."""
@@ -182,5 +231,6 @@ __all__ = [
     "StoreFetchBody",
     "StorePublishBody",
     "StorePutRequest",
+    "StoreUseBody",
     "build_stores_router",
 ]

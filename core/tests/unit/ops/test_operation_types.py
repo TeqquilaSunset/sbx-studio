@@ -73,6 +73,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "system.update",
         "system.ssh_setup",
         "system.ssh_remove",
+        "system.volume_remove",
         "state.backup",
         "state.restore",
         "mcp.auth",
@@ -147,6 +148,7 @@ def test_registry_contains_all_names_from_architecture() -> None:
         "system.ssh_remove",
         "system.ssh_setup",
         "system.update",
+        "system.volume_remove",
         "template.load",
         "template.remove",
     ]
@@ -172,8 +174,22 @@ def test_queue_class_is_derived_from_type() -> None:
     assert registry.require("policy.rule").queue_for("web") == "sandbox:web"
     assert registry.require("policy.rule.remove").queue_for("web") == "sandbox:web"
     assert registry.require("provider.switch").queue_for("web") == "sandbox:web"
+    assert registry.require("system.volume_remove").queue_for("v1") == "volume:v1"
+    assert registry.require("system.volume_remove").queue_for(None) is None
     for skill_type in ("skills.add", "skills.import", "skills.update", "skills.remove"):
         assert registry.require(skill_type).queue_for(None) == "skills"
+
+
+def test_exclusive_key_is_derived_from_type_and_image() -> None:
+    """Ключ взаимного исключения образа: только у рендера, сборки и проверки (10.6.3)."""
+    registry = default_registry()
+    for op_type in ("image.render", "image.build", "image.check"):
+        spec = registry.require(op_type)
+        assert spec.exclusive_for("demo") == "image:demo"
+        assert spec.exclusive_for(None) is None
+    assert registry.require("image.validate").exclusive_for("demo") is None
+    assert registry.require("image.export").exclusive_for("demo") is None
+    assert registry.require("sandbox.start").exclusive_for("demo") is None
 
 
 async def test_engine_uses_registry_queue_class_by_default(tmp_path: Path) -> None:

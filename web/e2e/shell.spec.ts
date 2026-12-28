@@ -20,8 +20,13 @@ test('панель операций: отмена долгой операции 
   const dialog = page.getByRole('dialog', { name: 'Операции' })
   await expect(dialog).toBeVisible()
 
-  // Долгая операция выполняется и отменяется
-  await expect(dialog.getByText('Проверка библиотеки')).toBeVisible()
+  // Долгая операция выполняется и отменяется (строка операции — кнопка
+  // перехода в журнал; вторая строка повторяет название с временем)
+  await expect(
+    dialog.getByRole('button', {
+      name: 'Открыть журнал операции Проверка библиотеки',
+    }),
+  ).toBeVisible()
   await dialog
     .getByRole('button', { name: 'Отменить операцию Проверка библиотеки' })
     .click()

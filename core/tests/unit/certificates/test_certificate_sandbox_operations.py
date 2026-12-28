@@ -1,4 +1,4 @@
-"""Операции сертификатов песочницы и команды адаптера (T-2.7.17)."""
+"""Операции сертификатов песочницы и команды адаптера (T-2.7.17, FR-CRT-07)."""
 
 from __future__ import annotations
 
@@ -90,6 +90,10 @@ class StubClient:
         self.block_install = False
         self.install_started = threading.Event()
         self.install_release = threading.Event()
+        self.block_verify = False
+        self.verify_started = threading.Event()
+        self.verify_release = threading.Event()
+        self.removed_once = False
         self.cancel_active_calls = 0
 
     def add(self, name: str, *, state: str = "running", image: str = "") -> SandboxInfo:
@@ -144,6 +148,7 @@ class StubClient:
     ) -> None:
         del on_output
         self.calls.append(("remove_certificate_file", (sandbox, file_name)))
+        self.removed_once = True
         if not self.remove_keeps_file:
             self.cert_files.discard(file_name)
             self.store_links.discard(file_name)
@@ -153,6 +158,9 @@ class StubClient:
     ) -> list[str]:
         del on_output
         self.calls.append(("list_certificate_files", sandbox))
+        if self.block_verify and self.removed_once:
+            self.verify_started.set()
+            self.verify_release.wait(timeout=5.0)
         return sorted(self.cert_files)
 
     def verify_certificate(
@@ -169,6 +177,9 @@ class StubClient:
     ) -> bool:
         del on_output
         self.calls.append(("certificate_in_store", (sandbox, file_name)))
+        if self.block_verify:
+            self.verify_started.set()
+            self.verify_release.wait(timeout=5.0)
         if self.store_link_missing:
             return False
         return file_name in self.store_links
@@ -518,6 +529,59 @@ async def test_install_cancel_during_install_interrupts(tmp_path: Path) -> None:
 
     assert done.status is OperationStatus.INTERRUPTED
     assert client.cancel_active_calls >= 1
+
+
+async def test_install_cancellation_is_rejected_after_install_step(tmp_path: Path) -> None:
+    client = StubClient()
+    client.add("demo", state="running")
+    client.block_verify = True
+    service, engine, _ = _service(tmp_path, client)
+
+    op = service.submit_install("demo", CERT_NAME)
+    for _ in range(500):
+        if client.verify_started.is_set():
+            break
+        await asyncio.sleep(0.01)
+    assert client.verify_started.is_set()
+    assert _step(engine.get(op.id), "install").status is StepStatus.SUCCEEDED
+
+    assert engine.cancel(op.id) is None
+    running = engine.get(op.id)
+    assert running is not None and running.cancellable is False
+    client.verify_release.set()
+    done = await engine.wait_terminal(op.id, timeout=5.0)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert "certificate is installed; the operation continues without cancellation" in (
+        engine.logs.read_text(op.id)
+    )
+
+
+async def test_uninstall_cancellation_is_rejected_after_remove_step(tmp_path: Path) -> None:
+    client = StubClient()
+    client.add("demo", state="running")
+    client.cert_files.add(FILE_NAME)
+    client.block_verify = True
+    service, engine, _ = _service(tmp_path, client, with_cert=False)
+
+    op = service.submit_uninstall("demo", CERT_NAME)
+    for _ in range(500):
+        if client.verify_started.is_set():
+            break
+        await asyncio.sleep(0.01)
+    assert client.verify_started.is_set()
+    assert _step(engine.get(op.id), "remove").status is StepStatus.SUCCEEDED
+
+    assert engine.cancel(op.id) is None
+    running = engine.get(op.id)
+    assert running is not None and running.cancellable is False
+    client.verify_release.set()
+    done = await engine.wait_terminal(op.id, timeout=5.0)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert "certificate is removed; the operation continues without cancellation" in (
+        engine.logs.read_text(op.id)
+    )
 
 
 async def test_uninstall_success_steps_and_verify(tmp_path: Path) -> None:

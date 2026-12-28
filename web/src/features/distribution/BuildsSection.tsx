@@ -103,7 +103,15 @@ export function BuildsSection() {
       ) : builds.isError ? (
         <ErrorState error={builds.error} retry={() => void builds.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState title={t('builds.empty')} hint={t('builds.emptyHint')} />
+        <EmptyState
+          title={t('builds.empty')}
+          hint={t('builds.emptyHint')}
+          action={
+            <Button variant="secondary" asChild>
+              <Link to="/images">{t('builds.emptyAction')}</Link>
+            </Button>
+          }
+        />
       ) : (
         <div className="overflow-x-auto">
           <Table aria-label={t('builds.tableLabel')}>

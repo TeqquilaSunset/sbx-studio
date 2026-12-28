@@ -17,7 +17,9 @@ import type {
   Issue,
   Operation,
   OperationStep,
+  RenderFile,
   RenderManifest,
+  RenderRevision,
   SourceFile,
   SourcePutRequest,
   ValidateOut,
@@ -1130,6 +1132,7 @@ const KIT_FILE_PATHS = [
  * (render/manifest.py). Рендера не было — 404 render.not_rendered.
  */
 export function mockReadRender(id: string): RenderManifest {
+  if (!images.has(id)) throw imageNotFoundError(id)
   const doc = requireDoc(images, id, 'images')
   if (!rendered.has(id)) {
     throw new ApiError(404, {
@@ -1142,8 +1145,11 @@ export function mockReadRender(id: string): RenderManifest {
     })
   }
   const outputs: Record<string, string> = {}
+  const contents: Record<string, string> = {}
   for (const path of KIT_FILE_PATHS) {
-    outputs[path] = hashOf(kitFileContent(id, doc, path))
+    const content = kitFileContent(id, doc, path)
+    contents[path] = content
+    outputs[path] = hashOf(content)
   }
   return {
     schemaVersion: 1,
@@ -1157,6 +1163,58 @@ export function mockReadRender(id: string): RenderManifest {
       arch: 'x64',
     },
     outputs,
+    contents,
     assets: [],
   }
+}
+
+/** Манифест рендера по ревизии: у заглушки архивного рендера нет */
+export function mockReadRenderManifest(
+  id: string,
+  revision: RenderRevision = 'current',
+): RenderManifest {
+  if (!images.has(id)) throw imageNotFoundError(id)
+  if (revision === 'previous') {
+    throw new ApiError(404, {
+      code: 'render.previous_missing',
+      params: { name: id },
+      technical: `mock: no previous render manifest for image ${id}`,
+      details: [],
+      hints: [],
+      output: '',
+    })
+  }
+  return mockReadRender(id)
+}
+
+/** Файл кита заглушки по ревизии: содержание из манифеста, иначе 404 */
+export function mockReadRenderFile(
+  id: string,
+  path: string,
+  revision: RenderRevision = 'current',
+): RenderFile {
+  if (!images.has(id)) throw imageNotFoundError(id)
+  if (revision === 'previous') {
+    throw new ApiError(404, {
+      code: 'render.previous_missing',
+      params: { name: id },
+      technical: `mock: no previous render archive for image ${id}`,
+      details: [],
+      hints: [],
+      output: '',
+    })
+  }
+  const manifest = mockReadRender(id)
+  const content = manifest.contents?.[path]
+  if (!(path in manifest.outputs) || content === undefined) {
+    throw new ApiError(404, {
+      code: 'render.file_not_found',
+      params: { path },
+      technical: `mock: kit file ${path} is missing or not in the render outputs`,
+      details: [],
+      hints: [],
+      output: '',
+    })
+  }
+  return { path, content, truncated: false, binary: false }
 }

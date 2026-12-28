@@ -14,12 +14,14 @@ class OperationTypeSpec:
     """Описание типа операции: класс очереди, отменяемость, готовность на этапе 1.
 
     `queue_class` — постоянный класс (одна операция на всё ядро, например `build`);
-    `queue_prefix` — класс строится из объекта операции: `<prefix>:<object>`.
+    `queue_prefix` — класс строится из объекта операции: `<prefix>:<object>`;
+    `exclusive_prefix` — ключ взаимного исключения по объекту: `<prefix>:<object>`.
     """
 
     name: str
     queue_class: str | None = None
     queue_prefix: str | None = None
+    exclusive_prefix: str | None = None
     implemented: bool = False
     cancellable: bool = True
 
@@ -29,6 +31,12 @@ class OperationTypeSpec:
             return self.queue_class
         if self.queue_prefix is not None and object:
             return f"{self.queue_prefix}:{object}"
+        return None
+
+    def exclusive_for(self, object: str | None) -> str | None:  # noqa: A002 — контракт модели
+        """Ключ взаимного исключения по объекту; без объекта — без ключа."""
+        if self.exclusive_prefix is not None and object:
+            return f"{self.exclusive_prefix}:{object}"
         return None
 
 
@@ -71,6 +79,7 @@ def default_registry() -> OperationTypeRegistry:
         *,
         queue_class: str | None = None,
         queue_prefix: str | None = None,
+        exclusive_prefix: str | None = None,
         implemented: bool = False,
         cancellable: bool = True,
     ) -> None:
@@ -79,16 +88,19 @@ def default_registry() -> OperationTypeRegistry:
                 name=name,
                 queue_class=queue_class,
                 queue_prefix=queue_prefix,
+                exclusive_prefix=exclusive_prefix,
                 implemented=implemented,
                 cancellable=cancellable,
             )
         )
 
-    # Образы: одна сборка и один рендер одновременно; проверка — чтение, без ограничений.
-    add("image.render", queue_class="render", implemented=True)
+    # Образы: одна сборка и один рендер одновременно (классы `build` и `render`);
+    # операции одного образа — по очереди: рендер, сборка и проверка пишут один кит
+    # (исключающая блокировка `image:<образ>`).
+    add("image.render", queue_class="render", exclusive_prefix="image", implemented=True)
     add("image.validate", implemented=True)
-    add("image.build", queue_class="build", implemented=True)
-    add("image.check", queue_class="build", implemented=True)
+    add("image.build", queue_class="build", exclusive_prefix="image", implemented=True)
+    add("image.check", queue_class="build", exclusive_prefix="image", implemented=True)
     add("image.export", implemented=True)
     # Шаблоны: одна операция с шаблонами одновременно.
     add("template.load", queue_class="template", implemented=True)
@@ -156,6 +168,8 @@ def default_registry() -> OperationTypeRegistry:
     # SSH-доступ к песочницам (FR-ONB-10): меняет файлы пользователя — один слот с настройками.
     add("system.ssh_setup", queue_class="settings", implemented=True)
     add("system.ssh_remove", queue_class="settings", implemented=True)
+    # Тома (T-3.13.101): одна операция на том.
+    add("system.volume_remove", queue_prefix="volume", implemented=True)
     # MCP-серверы (T-3.7.6, T-3.7.7): регистрация, удаление, авторизация — по одному;
     # подключение и отключение — по порядку для одной песочницы.
     add("mcp.auth", queue_class="mcp", implemented=True)

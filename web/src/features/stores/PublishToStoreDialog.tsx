@@ -26,6 +26,7 @@ import { EmptyState, LoadingState } from '@/features/shell/states'
 import { formatDateTime, formatNumber, formatSize } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { CopyableRow } from '@/shared/ui/copyable-row'
 import { Dialog } from '@/shared/ui/dialog'
 import { Field } from '@/shared/ui/field'
@@ -98,6 +99,9 @@ export function PublishToStoreDialog({
     version: string
   } | null>(null)
   const [result, setResult] = useState<PublicationView | null>(null)
+  const [confirmSnapshot, setConfirmSnapshot] =
+    useState<StorePublishPreview | null>(null)
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
 
   const effectiveStoreId = selectedStoreId ?? stores.data?.[0]?.id ?? null
   const selectedStore =
@@ -153,6 +157,11 @@ export function PublishToStoreDialog({
 
   const lang = i18n.language
   const previewReady = preview.isSuccess && !preview.isFetching
+  const confirmDataChanged =
+    phase === 'confirm' &&
+    confirmSnapshot !== null &&
+    preview.data !== undefined &&
+    JSON.stringify(preview.data) !== JSON.stringify(confirmSnapshot)
 
   const canFormPublish = useMemo(() => {
     if (demo || publish.isPending || !previewReady || !preview.data) {
@@ -179,16 +188,19 @@ export function PublishToStoreDialog({
     setReplaceTag(null)
     setConfirmTag('')
     setSubmitError(null)
+    setConfirmSnapshot(null)
     setPhase('form')
   }
 
   const startPublish = (options: {
     replace?: boolean
     confirmedTag?: string
+    version?: string
   }) => {
-    if (!preview.data || effectiveStoreId === null || publish.isPending) return
+    if (effectiveStoreId === null || publish.isPending) return
+    const version = options.version ?? preview.data?.version
+    if (!version) return
     setSubmitError(null)
-    const version = preview.data.version
     const body: StorePublishBody = {
       image: imageId,
       version,
@@ -229,6 +241,19 @@ export function PublishToStoreDialog({
 
   const handleClose = () => {
     if (publish.isPending) return
+    if (
+      phase === 'operation' &&
+      current !== null &&
+      isActiveOperation(current.status)
+    ) {
+      setCloseConfirmOpen(true)
+      return
+    }
+    onClose()
+  }
+
+  const confirmCloseDuringRun = () => {
+    setCloseConfirmOpen(false)
     onClose()
   }
 
@@ -580,16 +605,30 @@ export function PublishToStoreDialog({
     if (phase === 'confirm') {
       return (
         <>
-          <Button variant="secondary" onClick={() => setPhase('form')}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setConfirmSnapshot(null)
+              setPhase('form')
+            }}
+          >
             {t('publishDialog.back')}
           </Button>
           <Button
             variant="primary"
             loading={publish.isPending}
             disabled={
-              demo || publish.isPending || !preview.data || !previewReady
+              demo ||
+              publish.isPending ||
+              !preview.data ||
+              !previewReady ||
+              confirmSnapshot === null ||
+              confirmDataChanged
             }
-            onClick={() => startPublish({})}
+            onClick={() => {
+              if (confirmSnapshot === null || confirmDataChanged) return
+              startPublish({ version: confirmSnapshot.version })
+            }}
           >
             {t('publishDialog.confirmAction')}
           </Button>
@@ -631,7 +670,11 @@ export function PublishToStoreDialog({
         <Button
           variant="primary"
           disabled={!canFormPublish || effectiveStoreId === null}
-          onClick={() => setPhase('confirm')}
+          onClick={() => {
+            if (!preview.data) return
+            setConfirmSnapshot(preview.data)
+            setPhase('confirm')
+          }}
         >
           {t('publishDialog.publish')}
         </Button>
@@ -641,7 +684,7 @@ export function PublishToStoreDialog({
 
   let body: ReactNode = previewBody()
   if (phase === 'confirm') {
-    const version = preview.data?.version ?? ''
+    const version = confirmSnapshot?.version ?? ''
     body = (
       <div className="flex flex-col gap-3">
         <h3 className="m-0 text-md font-medium">
@@ -657,9 +700,14 @@ export function PublishToStoreDialog({
         <p className="sbx-muted m-0 text-md">
           {t('publishDialog.confirmKeeps')}
         </p>
-        {preview.data?.anonymous ? (
+        {confirmSnapshot?.anonymous ? (
           <p className="m-0 text-md text-warning">
             {t('publishDialog.confirmAnonymous')}
+          </p>
+        ) : null}
+        {confirmDataChanged ? (
+          <p role="alert" className="m-0 text-md text-danger">
+            {t('publishDialog.dataChanged')}
           </p>
         ) : null}
       </div>
@@ -671,15 +719,25 @@ export function PublishToStoreDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={handleClose}
-      title={t('publishDialog.title')}
-      size="md"
-      footer={footer()}
-    >
-      {body}
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        onClose={handleClose}
+        title={t('publishDialog.title')}
+        size="md"
+        footer={footer()}
+      >
+        {body}
+      </Dialog>
+      <ConfirmDialog
+        open={closeConfirmOpen}
+        onClose={() => setCloseConfirmOpen(false)}
+        onConfirm={confirmCloseDuringRun}
+        title={t('publishDialog.closeDuringRunTitle')}
+        description={t('publishDialog.closeDuringRunDescription')}
+        confirmLabel={t('publishDialog.close')}
+      />
+    </>
   )
 }
 

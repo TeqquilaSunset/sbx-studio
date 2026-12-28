@@ -129,13 +129,17 @@ export function SandboxActions({
   const operationError = tracked.error ?? actionError
 
   const menuItems: ActionMenuItem[] = [
-    {
-      id: 'restart',
-      label: t('actions.restartMenu'),
-      icon: RotateCw,
-      disabled: busy,
-      onSelect: () => setDialog('restart'),
-    },
+    ...(running
+      ? [
+          {
+            id: 'restart',
+            label: t('actions.restartMenu'),
+            icon: RotateCw,
+            disabled: busy,
+            onSelect: () => setDialog('restart'),
+          },
+        ]
+      : []),
     ...(trackedId === null
       ? []
       : [
@@ -200,6 +204,7 @@ export function SandboxActions({
           {protectedDelete ? (
             <span className="inline-flex" title={t('actions.systemProtected')}>
               {menu}
+              <span className="sr-only">{t('actions.systemProtected')}</span>
             </span>
           ) : (
             menu

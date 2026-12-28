@@ -129,3 +129,27 @@ export function containsCredentials(serialized: string): boolean {
     serialized.includes(CREDENTIALS_MASK)
   )
 }
+
+/** Пустое значение настройки: null, undefined или пустая строка */
+export function isEmptyValue(value: unknown): boolean {
+  return value === undefined || value === null || value === ''
+}
+
+/** Значение в строковом виде для поиска секретоподобных данных */
+export function serializeValue(value: unknown): string {
+  return JSON.stringify(value) ?? ''
+}
+
+/**
+ * Предупреждение об открытом хранении: адрес прокси (карточка proxy) с
+ * непустым значением и любое другое поле с секретоподобным значением —
+ * учётные данные в адресе или маска
+ */
+export function openStorageRisk(
+  cardIds: readonly string[] | undefined,
+  value: unknown,
+): boolean {
+  if (isEmptyValue(value)) return false
+  if (cardIds?.some((id) => PLAINTEXT_CARDS.has(id))) return true
+  return containsCredentials(serializeValue(value))
+}

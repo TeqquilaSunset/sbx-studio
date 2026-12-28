@@ -19,6 +19,7 @@ function DialogHarness({
   onConfirm?: () => void
   destructive?: boolean
   requireName?: string
+  confirmDisabled?: boolean
   consequences?: string[]
   keeps?: string[]
 }) {
@@ -147,6 +148,51 @@ describe('Dialog', () => {
     }
     expect(onClose).toHaveBeenCalledOnce()
   })
+
+  it('Ctrl+Enter и Meta+Enter вызывают onPrimary в любом месте диалога', async () => {
+    const user = userEvent.setup()
+    const onPrimary = vi.fn()
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title={ruUi.dialog.confirmTitle}
+        onPrimary={onPrimary}
+        footer={<button type="button">{ruCommon.actions.confirm}</button>}
+      >
+        <input aria-label={ruUi.dialog.nameLabel} />
+      </Dialog>,
+    )
+    screen.getByRole('button', { name: ruCommon.actions.close }).focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onPrimary).toHaveBeenCalledTimes(1)
+
+    screen.getByRole('button', { name: ruCommon.actions.confirm }).focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onPrimary).toHaveBeenCalledTimes(2)
+
+    screen.getByLabelText(ruUi.dialog.nameLabel).focus()
+    await user.keyboard('{Meta>}{Enter}{/Meta}')
+    expect(onPrimary).toHaveBeenCalledTimes(3)
+  })
+
+  it('в многострочном поле Ctrl+Enter не вызывает onPrimary', async () => {
+    const user = userEvent.setup()
+    const onPrimary = vi.fn()
+    render(
+      <Dialog
+        open
+        onClose={() => {}}
+        title={ruUi.dialog.confirmTitle}
+        onPrimary={onPrimary}
+      >
+        <textarea aria-label={ruUi.dialog.nameLabel} />
+      </Dialog>,
+    )
+    screen.getByLabelText(ruUi.dialog.nameLabel).focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onPrimary).not.toHaveBeenCalled()
+  })
 })
 
 describe('ConfirmDialog', () => {
@@ -219,9 +265,46 @@ describe('ConfirmDialog', () => {
     expect(onConfirm).toHaveBeenCalledOnce()
   })
 
+  it('confirmDisabled выключает кнопку подтверждения', () => {
+    const onConfirm = vi.fn()
+    render(<DialogHarness confirmDisabled onConfirm={onConfirm} />)
+    expect(
+      screen.getByRole('button', { name: ruCommon.actions.confirm }),
+    ).toBeDisabled()
+  })
+
   it('поле имени получает фокус при открытии', async () => {
     render(<DialogHarness destructive requireName="corp-oc 1.0.0" />)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.getByLabelText(ruUi.dialog.nameLabel)).toHaveFocus()
+  })
+
+  it('введённое имя сбрасывается при закрытии снаружи', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    const props = {
+      onClose: () => {},
+      onConfirm,
+      title: ruUi.dialog.confirmTitle,
+      destructive: true,
+      requireName: 'corp-oc 1.0.0',
+    }
+    const { rerender } = render(<ConfirmDialog open {...props} />)
+    await user.type(
+      screen.getByLabelText(ruUi.dialog.nameLabel),
+      'corp-oc 1.0.0',
+    )
+    expect(
+      screen.getByRole('button', { name: ruUi.dialog.delete }),
+    ).toBeEnabled()
+
+    rerender(<ConfirmDialog open={false} {...props} />)
+    rerender(<ConfirmDialog open {...props} />)
+    expect(screen.getByLabelText(ruUi.dialog.nameLabel)).toHaveValue('')
+    expect(
+      screen.getByRole('button', { name: ruUi.dialog.delete }),
+    ).toBeDisabled()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onConfirm).not.toHaveBeenCalled()
   })
 })

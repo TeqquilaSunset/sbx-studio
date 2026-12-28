@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from pydantic import Field
 
-from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback
+from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback, current_scope
 from sbx_studio.sbx.commands._results import command_params, ensure_ok, stderr_only
 from sbx_studio.sbx.models import TolerantModel
 from sbx_studio.sbx.parsers import (
@@ -41,7 +41,12 @@ from sbx_studio.shared.problems import CodeError, ErrorBody
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from sbx_studio.platform.processes import ProcessHandle, ProcessResult, ProcessRunner
+    from sbx_studio.platform.processes import (
+        CommandScope,
+        ProcessHandle,
+        ProcessResult,
+        ProcessRunner,
+    )
     from sbx_studio.sbx.fixtures import SbxRecord
 
 #: Такт проверки события отмены у длительных команд add и update.
@@ -362,7 +367,7 @@ class SkillsCommands:
 
         _env_extra: dict[str, str] | None
 
-        _active: set[ProcessHandle]
+        _active: dict[ProcessHandle, CommandScope | None]
 
         _runner: ProcessRunner
 
@@ -400,7 +405,7 @@ class SkillsCommands:
                 f"{what} failed to start: {exc}",
             ) from exc
         with self._active_lock:
-            self._active.add(handle)
+            self._active[handle] = current_scope()
         try:
             while True:
                 if cancel is not None and cancel.is_set():
@@ -412,7 +417,7 @@ class SkillsCommands:
                 break
         finally:
             with self._active_lock:
-                self._active.discard(handle)
+                self._active.pop(handle, None)
         return result
 
     def _check_after_command(self, result: ProcessResult, args: Sequence[str], what: str) -> None:

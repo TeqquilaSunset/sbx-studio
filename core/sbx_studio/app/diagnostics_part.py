@@ -36,6 +36,7 @@ from sbx_studio.registry.stores import StoreSummary
 from sbx_studio.sbx.capabilities import Capabilities
 from sbx_studio.sbx.client import SbxApi, SbxClient
 from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.shared.text import Params
 
 _logger = logging.getLogger("sbx_studio.diagnostics.part")
@@ -90,6 +91,7 @@ def build_diagnostics_part(
     network: bool | None = None,
     sandboxes_busy: Callable[[], bool] | None = None,
     stores: Callable[[], list[StoreHealth]] | None = None,
+    scrubber: SecretScrubber | None = None,
 ) -> DiagnosticsPart:
     """Собирает службу здоровья, роутер и слежение за журналом демона.
 
@@ -122,11 +124,13 @@ def build_diagnostics_part(
             client,
             subscriber_count=bus.subscriber_count,
             publish=publish,
+            scrubber=scrubber,
         )
     service = HealthService(
         deps,
         # Хвост журнала оконечен счётчиком слежения — события продолжают его номера.
         tail_counter=watcher.align_tail if watcher is not None else None,
+        scrubber=scrubber,
     )
     router = build_diagnostics_router(service)
     return DiagnosticsPart(service=service, router=router, watcher=watcher)

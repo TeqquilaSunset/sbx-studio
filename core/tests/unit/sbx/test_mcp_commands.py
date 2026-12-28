@@ -492,6 +492,47 @@ def test_fake_demo_servers_card_and_auth_status() -> None:
     assert fake.mcp_auth_status("unknown") is None
 
 
+def test_mcp_add_error_body_hides_header_value() -> None:
+    host = _Host(
+        results=[
+            ProcessResult(
+                exit_code=1,
+                stdout="",
+                stderr="error: registration failed\n",
+                duration_ms=1,
+            )
+        ]
+    )
+    args = [
+        "mcp",
+        "add",
+        "srv",
+        "--url",
+        "https://mcp.example.test/mcp",
+        "--header",
+        "Authorization: Bearer abc",
+        "--skip-auth",
+    ]
+
+    with pytest.raises(SbxError) as exc:
+        host.mcp_add(args)
+
+    assert exc.value.body.code == "sbx.command_failed"
+    assert exc.value.body.params["args"] == [
+        "mcp",
+        "add",
+        "srv",
+        "--url",
+        "https://mcp.example.test/mcp",
+        "--header",
+        "Authorization: ***",
+        "--skip-auth",
+    ]
+    assert "abc" not in json.dumps(exc.value.body.model_dump(mode="json"))
+    # В процесс аргументы ушли с настоящим заголовком.
+    assert host.calls[0]["args"] == args
+
+
 def test_fake_mutating_commands_refuse_in_demo() -> None:
     fake = FakeSbx(RecordStore(FIXTURES))
     body = McpServerBody(name="example", url="https://mcp.example.test/mcp")

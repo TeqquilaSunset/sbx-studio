@@ -1,5 +1,6 @@
-// Тесты моста событий: обновление кеша по op.updated / system.status,
-// инвалидация по library.changed, reset соединения, шина строк журнала
+// Тесты моста событий: обновление кеша по op.updated, инвалидация по
+// library.changed / sandboxes.changed / templates.changed / secrets.changed,
+// reset соединения, шина строк журнала
 
 import { QueryClient } from '@tanstack/react-query'
 import { waitFor } from '@testing-library/react'
@@ -101,14 +102,59 @@ describe('wireEvents', () => {
     bridge.close()
   })
 
-  it('system.status кладёт статус в кеш', async () => {
+  it('sandboxes.changed инвалидирует список, карточки и порты песочниц', async () => {
     const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['sandboxes', 'list'], [])
+    qc.setQueryData(['sandboxes', 'detail', 'demo'], {})
+    qc.setQueryData(['sandboxes', 'ports', 'demo'], [])
 
-    connection.emit('system.status', undefined, sampleStatus)
+    connection.emit('sandboxes.changed', undefined, { reason: 'disk_cleanup' })
 
-    expect(qc.getQueryData<SystemStatus>(['system', 'status'])).toEqual(
-      sampleStatus,
+    await waitFor(() => {
+      expect(qc.getQueryState(['sandboxes', 'list'])?.isInvalidated).toBe(true)
+    })
+    expect(
+      qc.getQueryState(['sandboxes', 'detail', 'demo'])?.isInvalidated,
+    ).toBe(true)
+    expect(
+      qc.getQueryState(['sandboxes', 'ports', 'demo'])?.isInvalidated,
+    ).toBe(true)
+    bridge.close()
+  })
+
+  it('templates.changed инвалидирует запросы раздачи', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['distribution', 'templates'], [])
+    qc.setQueryData(['distribution', 'tars'], [])
+
+    connection.emit('templates.changed', undefined, { reason: 'system.reset' })
+
+    await waitFor(() => {
+      expect(
+        qc.getQueryState(['distribution', 'templates'])?.isInvalidated,
+      ).toBe(true)
+    })
+    expect(qc.getQueryState(['distribution', 'tars'])?.isInvalidated).toBe(true)
+    bridge.close()
+  })
+
+  it('secrets.changed инвалидирует ключи и пометки провайдеров', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['environment', 'secrets', undefined], [])
+    qc.setQueryData(['environment', 'providers'], [])
+    qc.setQueryData(['library', 'providers'], [])
+
+    connection.emit('secrets.changed', undefined, { reason: 'system.reset' })
+
+    await waitFor(() => {
+      expect(
+        qc.getQueryState(['environment', 'secrets', undefined])?.isInvalidated,
+      ).toBe(true)
+    })
+    expect(qc.getQueryState(['environment', 'providers'])?.isInvalidated).toBe(
+      true,
     )
+    expect(qc.getQueryState(['library', 'providers'])?.isInvalidated).toBe(true)
     bridge.close()
   })
 
@@ -167,12 +213,13 @@ describe('wireEvents', () => {
     bridge.close()
   })
 
-  it('reset соединения инвалидирует операции, статус и оповещает шину', async () => {
+  it('reset соединения инвалидирует операции, статус, библиотеку и оповещает шину', async () => {
     const { qc, bridge, connection } = await setup()
     const resync = vi.fn()
     bridge.logBus.subscribeResync(resync)
     qc.setQueryData(['system', 'status'], sampleStatus)
     qc.setQueryData(['operations', 'list'], [sampleOperation('op-x')])
+    qc.setQueryData(['library', 'images', 'list'], [])
 
     connection.emitReset(500)
 
@@ -180,6 +227,9 @@ describe('wireEvents', () => {
       expect(qc.getQueryState(['system', 'status'])?.isInvalidated).toBe(true)
     })
     expect(qc.getQueryState(['operations', 'list'])?.isInvalidated).toBe(true)
+    expect(qc.getQueryState(['library', 'images', 'list'])?.isInvalidated).toBe(
+      true,
+    )
     expect(resync).toHaveBeenCalled()
     bridge.close()
   })
@@ -262,6 +312,29 @@ describe('wireEvents — входящие разрешения (T-3.2.1)', () =>
       expect(qc.getQueryState(['network', 'approvals'])?.isInvalidated).toBe(
         true,
       )
+    })
+    bridge.close()
+  })
+
+  it('завершение store.publish перечитывает публикации, хранилища и библиотеку', async () => {
+    const { qc, bridge, connection } = await setup()
+    qc.setQueryData(['publications', 'list', '', ''], [])
+    qc.setQueryData(['stores', 'list'], [])
+    qc.setQueryData(['library'], {})
+    const operation: Operation = {
+      ...sampleOperation('op-publish'),
+      type: 'store.publish',
+      status: 'succeeded',
+    }
+
+    connection.emit('op.updated', operation.id, { operation })
+
+    await waitFor(() => {
+      expect(
+        qc.getQueryState(['publications', 'list', '', ''])?.isInvalidated,
+      ).toBe(true)
+      expect(qc.getQueryState(['stores', 'list'])?.isInvalidated).toBe(true)
+      expect(qc.getQueryState(['library'])?.isInvalidated).toBe(true)
     })
     bridge.close()
   })

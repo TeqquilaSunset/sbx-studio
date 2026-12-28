@@ -450,6 +450,64 @@ describe('StoreForm — создание', () => {
     })
   })
 
+  it('пресет Nexus не затирает поля, введённые вручную в «Другом»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    vi.spyOn(api, 'listCertificates').mockResolvedValue([CERT])
+    const expected: StoreDocument = {
+      schema: 1,
+      title: 'Ручной Nexus',
+      kind: 'file',
+      endpoint: 'https://manual.example',
+      namespace: 'sbx',
+      pathPrefix: '/manual',
+      auth: { method: 'credentials' },
+      file: { type: 'webdav', repository: 'manual-repo' },
+    }
+    const save = vi
+      .spyOn(api, 'saveStore')
+      .mockResolvedValue(
+        envelope({ ...expected, title: 'Ручной Nexus' }, 'h-manual'),
+      )
+    renderPage()
+
+    const dialog = await openCreate(user)
+    await user.type(within(dialog).getByLabelText(/^Название/), 'Ручной Nexus')
+    await user.type(
+      within(dialog).getByLabelText(/^Адрес/),
+      'nexus.corp.local:8443',
+    )
+    await user.selectOptions(within(dialog).getByLabelText('Тип'), 'other')
+    await user.selectOptions(
+      within(dialog).getByLabelText('Вид хранилища'),
+      'file',
+    )
+    const endpoint = within(dialog).getByLabelText(/^Адрес/)
+    await user.clear(endpoint)
+    await user.type(endpoint, 'https://manual.example')
+
+    await user.click(within(dialog).getByText('Расширенные'))
+    await user.type(within(dialog).getByLabelText('Префикс пути'), '/manual')
+    await user.selectOptions(
+      within(dialog).getByLabelText('Тип файлового хранилища'),
+      'webdav',
+    )
+    await user.type(within(dialog).getByLabelText('Репозиторий'), 'manual-repo')
+
+    // Возврат к пресету Nexus не перетирает введённое вручную
+    await user.selectOptions(within(dialog).getByLabelText('Тип'), 'nexus')
+    expect(within(dialog).getByLabelText('Вид хранилища')).toHaveValue('file')
+    expect(within(dialog).getByLabelText('Префикс пути')).toHaveValue('/manual')
+    expect(within(dialog).getByLabelText('Репозиторий')).toHaveValue(
+      'manual-repo',
+    )
+
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(save.mock.calls[0]?.[1]).toEqual(expected)
+  })
+
   it('сертификат центра сертификации выбирается в «Расширенных» и попадает в документ', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))

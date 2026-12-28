@@ -20,7 +20,7 @@ const TEXT = {
     outside: 'вне приложения',
     demoActions: /Демо-режим: действия с песочницами недоступны/,
     cardTitle: 'Песочница: dotnet10',
-    back: 'К списку',
+    back: 'К списку песочниц',
     tabPorts: 'Порты',
     tabNetwork: 'Сеть',
     tabProvider: 'Провайдер',
@@ -41,7 +41,7 @@ const TEXT = {
     outside: 'outside the app',
     demoActions: /Demo mode: sandbox actions are unavailable/,
     cardTitle: 'Sandbox: dotnet10',
-    back: 'Back to list',
+    back: 'Back to sandboxes',
     tabPorts: 'Ports',
     tabNetwork: 'Network',
     tabProvider: 'Provider',
@@ -77,9 +77,13 @@ test('список песочниц из записи ls.json и карточк�
   await expect(dotnet).toContainText('dotnet10')
   await expect(dotnet).toContainText(t.stopped)
   // Префикс реестра по умолчанию скрыт, полная ссылка шаблона — в подсказке
-  // ячейки (T-3.12.22)
-  const reference = dotnet.getByText('dotnet10:1.0.0', { exact: true })
+  // ячейки и в скрытой подписи для программ чтения с экрана (T-3.12.22,
+  // T-3.13.116)
+  const reference = dotnet
+    .locator('span[title]', { hasText: 'dotnet10:1.0.0' })
+    .first()
   await expect(reference).toHaveAttribute('title', t.template)
+  await expect(reference.locator('.sr-only')).toHaveText(t.template)
   await expect(builder).toContainText('sbx-kit-builder')
   await expect(builder).toContainText(t.system)
   await expect(builder).toContainText(t.outside)
@@ -134,7 +138,7 @@ test('создание — через профиль: кнопка ведёт в
   const t = text()
   await page.goto('/sandboxes')
   await page.getByRole('button', { name: t.createProfile }).first().click()
-  await expect(page).toHaveURL(/\/runs\/new$/)
+  await expect(page).toHaveURL(/\/runs\/new\?launch=1$/)
   await expect(page.getByRole('heading', { name: t.newTitle })).toBeVisible()
 
   const name = page.getByLabel(t.nameLabel)

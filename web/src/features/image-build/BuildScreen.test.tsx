@@ -462,9 +462,52 @@ describe('BuildScreen — без операции', () => {
     expect(await screen.findByText('Шаблон не создавался')).toBeInTheDocument()
   })
 
-  it('пустое состояние: «Образ ещё не собирали»; «Собрать» подаёт операцию и открывает её', async () => {
+  it('«Скачать журнал» при сбое показывает карточку ошибки (T-3.13.55)', async () => {
+    const user = userEvent.setup()
+    const started = Date.now() - 5_000
+    const template = 'docker.io/library/dotnet10:1.0.0'
+    const operation = makeOperation({
+      id: 'op-ok',
+      status: 'succeeded',
+      startedAt: iso(started),
+      finishedAt: iso(started + 5_000),
+      createdAt: iso(started),
+      cancellable: false,
+      steps: succeededSteps(started, template),
+    })
+    vi.spyOn(api, 'getOperation').mockResolvedValue(operation)
+    vi.spyOn(api, 'imageReport').mockResolvedValue(
+      makeReport({ operationId: 'op-ok' }),
+    )
+    vi.spyOn(api, 'logText').mockResolvedValue('')
+    renderAt('/images/dotnet10/build?op=op-ok')
+
+    const region = await screen.findByRole('region', {
+      name: `Готово: шаблон ${template}`,
+    })
+    await user.click(
+      within(region).getByRole('button', { name: 'Скачать журнал' }),
+    )
+
+    expect(
+      await screen.findByText('Журнал операции пуст — скачивать нечего'),
+    ).toBeInTheDocument()
+  })
+
+  it('пустое состояние: «Образ ещё не собирали»; «Собрать» открывает предпроверку и запускает сборку', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'imageReport').mockResolvedValue(null)
+    vi.spyOn(api, 'preflightImage').mockResolvedValue({
+      image: 'dotnet10',
+      version: '1.0.0',
+      rendered: true,
+      checksScript: true,
+      assets: [],
+      downloadCount: 0,
+      downloadBytes: 0,
+      problems: [],
+      ready: true,
+    })
     const created = makeOperation({
       id: 'op-created',
       status: 'succeeded',
@@ -482,7 +525,16 @@ describe('BuildScreen — без операции', () => {
 
     expect(await screen.findByText('Образ ещё не собирали')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Собрать' }))
-    await waitFor(() => expect(buildImage).toHaveBeenCalledWith('dotnet10'))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Проверка перед сборкой',
+    })
+    const confirm = within(dialog).getByRole('button', { name: 'Собрать' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    await user.click(confirm)
+
+    await waitFor(() =>
+      expect(buildImage).toHaveBeenCalledWith('dotnet10', { template: true }),
+    )
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/images/dotnet10/build'),
     )

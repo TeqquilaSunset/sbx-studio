@@ -12,6 +12,7 @@ import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { useSandboxOperation } from '@/features/sandboxes/use-sandboxes-actions'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { OperationSummary } from '@/features/operations/OperationSummary'
+import { useCancelOperation } from '@/features/operations/use-operations'
 import { LoadingState } from '@/features/shell/states'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -57,27 +58,45 @@ export function McpAuthDialog({
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [errorKind, setErrorKind] = useState<'auth' | 'remove'>('auth')
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [confirmAbort, setConfirmAbort] = useState(false)
 
   const startMutation = useStartMcpAuth()
   const removeMutation = useRemoveMcpAuth()
+  const cancelMutation = useCancelOperation()
   const tracked = useSandboxOperation(operation, (done) => {
     void queryClient.invalidateQueries({ queryKey: ['mcp'] })
     if (done.status === 'succeeded' && name !== null) {
       if (done.type === 'mcp.auth') {
         onAuthorized?.(name)
+        setConfirmAbort(false)
         onClose()
       } else if (done.type === 'mcp.auth_remove') {
         onAuthRemoved?.(name)
+        setConfirmAbort(false)
         onClose()
       }
     }
   })
   const currentOperation = tracked.current ?? operation
-  const busy =
-    startMutation.isPending || removeMutation.isPending || tracked.active
+  const submitting = startMutation.isPending || removeMutation.isPending
+  const busy = submitting || tracked.active
 
-  const close = () => {
-    if (busy) return
+  // Пока идёт только подача, закрытие не нужно; при идущей операции
+  // закрываем её через подтверждение с отменой
+  const requestClose = () => {
+    if (submitting) return
+    if (tracked.active) {
+      setConfirmAbort(true)
+      return
+    }
+    onClose()
+  }
+
+  const abortAndClose = () => {
+    setConfirmAbort(false)
+    if (currentOperation !== null && tracked.active) {
+      cancelMutation.mutate(currentOperation.id)
+    }
     onClose()
   }
 
@@ -129,12 +148,17 @@ export function McpAuthDialog({
     <>
       <Dialog
         open={open}
-        onClose={close}
+        onClose={requestClose}
         title={t('auth.title', { name: name ?? '' })}
         size="md"
+        onPrimary={demo ? undefined : submitAuth}
         footer={
           <>
-            <Button variant="secondary" disabled={busy} onClick={close}>
+            <Button
+              variant="secondary"
+              disabled={submitting}
+              onClick={requestClose}
+            >
               {t('common:actions.close')}
             </Button>
             {demo ? null : (
@@ -283,6 +307,27 @@ export function McpAuthDialog({
           ) : null}
         </div>
       </Dialog>
+
+      {confirmAbort ? (
+        <ConfirmDialog
+          open
+          onClose={() => setConfirmAbort(false)}
+          onConfirm={abortAndClose}
+          title={t('authAbort.title')}
+          description={t('authAbort.description')}
+          confirmLabel={t('authAbort.confirm')}
+          cancelLabel={t('authAbort.cancel')}
+          confirmDisabled={
+            currentOperation === null || !currentOperation.cancellable
+          }
+        >
+          {currentOperation === null || !currentOperation.cancellable ? (
+            <p className="sbx-muted m-0 text-sm">
+              {t('authAbort.notCancellable')}
+            </p>
+          ) : null}
+        </ConfirmDialog>
+      ) : null}
 
       <ConfirmDialog
         open={confirmRemove}

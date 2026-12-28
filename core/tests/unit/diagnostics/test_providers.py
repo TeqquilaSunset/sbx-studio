@@ -1,4 +1,4 @@
-"""Провайдеры проверок «Доктора» на записях FakeSbx и подменных источниках."""
+"""Провайдеры проверок «Доктора» на записях FakeSbx и подменных источниках (NFR-SEC-13)."""
 
 from __future__ import annotations
 
@@ -272,7 +272,7 @@ def test_sbx_version_ok_on_recorded_fixture(tmp_path: Path) -> None:
     assert result.detail.params == {"version": "v0.56.0"}
 
 
-def test_sbx_version_warns_outside_verified_range(tmp_path: Path) -> None:
+def test_sbx_version_warns_newer_without_install_action(tmp_path: Path) -> None:
     stub = _VersionStub(
         VersionInfo(
             client=ClientVersion(version="v0.99.0"),
@@ -280,9 +280,27 @@ def test_sbx_version_warns_outside_verified_range(tmp_path: Path) -> None:
         )
     )
     result = _run(check_sbx_version, _box(tmp_path, client=cast(SbxApi, stub)))
+
+    assert _status(result) == "warn"
+    assert _code(result.problem) == "health.problem.sbx_version_newer"
+    assert result.problem is not None
+    assert result.problem.params["range"] == "0.55.2-0.57.0"
+    assert result.problem.params["kind"] == "newer"
+    assert result.action is None
+
+
+def test_sbx_version_older_offers_update_action(tmp_path: Path) -> None:
+    stub = _VersionStub(
+        VersionInfo(
+            client=ClientVersion(version="v0.55.1"),
+            server=ServerVersion(version="v0.55.1", state="running"),
+        )
+    )
+    result = _run(check_sbx_version, _box(tmp_path, client=cast(SbxApi, stub)))
+
     assert _status(result) == "warn"
     assert _code(result.problem) == "health.problem.sbx_version"
-    assert result.problem is not None and result.problem.params["range"]
+    assert _action_code(result) == "health.action.update_sbx"
 
 
 def test_sbx_version_unknown_without_client(tmp_path: Path) -> None:
@@ -336,6 +354,46 @@ def test_policy_fails_without_deny_all(tmp_path: Path) -> None:
     result = _run(check_policy, _box(tmp_path, client=cast(SbxApi, _ReportStub(report))))
     assert _status(result) == "fail"
     assert _action_code(result) == "health.action.set_policy"
+
+
+def test_policy_decision_uses_status_and_parsed_mode_not_substring(tmp_path: Path) -> None:
+    """Режим берётся из сообщения структурно; подстрока deny-all в чужом режиме не норма."""
+    cases = [
+        ("pass", "initialized (deny-all)", "ok"),
+        ("pass", "initialized (allow-all); deny-all is disabled", "fail"),
+        ("pass", "initialized (balanced)", "fail"),
+        ("warn", "initialized (deny-all)", "fail"),
+    ]
+    for status, message, expected in cases:
+        report = DiagnoseReport(
+            checks=[DiagnoseCheck(id="global-network-policy", status=status, message=message)],
+            summary=DiagnoseSummary(),
+        )
+        result = _run(check_policy, _box(tmp_path, client=cast(SbxApi, _ReportStub(report))))
+        assert _status(result) == expected, (status, message)
+
+
+def test_policy_substring_fallback_only_without_structured_mode(tmp_path: Path) -> None:
+    """Сообщение без разобранного режима: подстрока deny-all остаётся запасным путём."""
+    report = DiagnoseReport(
+        checks=[
+            DiagnoseCheck(id="global-network-policy", status="pass", message="deny-all is active")
+        ],
+        summary=DiagnoseSummary(),
+    )
+    result = _run(check_policy, _box(tmp_path, client=cast(SbxApi, _ReportStub(report))))
+    assert _status(result) == "ok"
+
+
+def test_policy_on_recorded_diagnose_fixture_is_deny_all(tmp_path: Path) -> None:
+    """Записанный отчёт ``diagnose.json``: ответ проверки и разобранный режим deny-all."""
+    report = _fake().diagnose()
+    check = next(item for item in report.checks if item.id == "global-network-policy")
+    assert check.status == "pass"
+    assert check.message == "initialized (deny-all)"
+    result = _run(check_policy, _box(tmp_path, client=_fake()))
+    assert _status(result) == "ok"
+    assert result.detail.code == "health.detail.policy_ok"
 
 
 def test_daemon_fails_when_state_stopped(tmp_path: Path) -> None:

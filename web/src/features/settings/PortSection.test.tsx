@@ -57,6 +57,13 @@ afterEach(async () => {
 })
 
 describe('PortSection', () => {
+  it('порт 0 — поле подписано и подсказывает «авто»', async () => {
+    await renderSection(0)
+    const input = screen.getByLabelText('Порт')
+    expect(input).toHaveValue('')
+    expect(input).toHaveAttribute('placeholder', 'авто')
+  })
+
   it('сохранённое значение подставляется в поле после ответа', async () => {
     const user = userEvent.setup()
     const { base } = await renderSection(0)
@@ -101,6 +108,23 @@ describe('PortSection', () => {
     answer?.({ ...base, serverPort: 5191 })
     queryClient.setQueryData(queryKeys.settings, { ...base, serverPort: 5191 })
 
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('0'))
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''))
+  })
+
+  it('ввод 0 показывает «авто», а сохранение шлёт автопорт', async () => {
+    const user = userEvent.setup()
+    const { base } = await renderSection(5191)
+    const patch = vi.spyOn(api, 'patchSettings').mockResolvedValue({
+      ...base,
+      serverPort: 0,
+    })
+    const input = screen.getByLabelText('Порт')
+    await user.clear(input)
+    await user.type(input, '0')
+    expect(input).toHaveValue('')
+    expect(input).toHaveAttribute('placeholder', 'авто')
+    await user.click(screen.getByRole('button', { name: 'Сохранить всё' }))
+    await waitFor(() => expect(patch).toHaveBeenCalledWith({ serverPort: 0 }))
+    await waitFor(() => expect(input).toHaveValue(''))
   })
 })

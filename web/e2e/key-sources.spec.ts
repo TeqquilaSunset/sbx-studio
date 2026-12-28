@@ -83,7 +83,7 @@ test.describe('Ключи 3.8 — заглушка', () => {
     await confirm.getByRole('button', { name: 'Импортировать' }).click()
 
     await expect(
-      section.getByText('Ключи из окружения записаны: 1.'),
+      section.getByText('Записано: 1. Пропущено: 0. Не удалось: 0.'),
     ).toBeVisible({ timeout: 8000 })
     // после импорта в перечне помечено «записан»
     await expect(
@@ -127,7 +127,9 @@ test.describe('Ключи 3.8 — заглушка', () => {
 
     await dialog.getByRole('button', { name: 'Импортировать' }).click()
     await expect(dialog).toBeHidden({ timeout: 8000 })
-    await expect(page.getByText('Импортированы записи: 2.')).toBeVisible({
+    await expect(
+      page.getByText('Записано: 2. Пропущено: 0. Не удалось: 0.'),
+    ).toBeVisible({
       timeout: 8000,
     })
 

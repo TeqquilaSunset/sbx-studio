@@ -4,14 +4,13 @@
 // сборки и кнопка «Собрать».
 
 import { useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
-import { ApiError, api } from '@/shared/api'
+import { ApiError, api, unknownOperationError } from '@/shared/api'
 import type {
   BuildReport3,
-  ErrorBody,
   Operation,
   OperationProgress,
 } from '@/shared/api/contracts'
@@ -30,6 +29,7 @@ import {
   LoadingState,
 } from '@/features/shell/states'
 import { messageText } from '@/features/shell/message-text'
+import { useImageBuild } from '@/features/images/use-image-build'
 import { StatusChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
 import {
@@ -37,6 +37,11 @@ import {
   useNowLive,
 } from '@/features/operations/use-operations'
 import { useOperationLog } from '@/features/operations/use-operation-log'
+import { LogDownloadError } from '@/features/operations/LogDownloadError'
+import {
+  downloadOperationLog,
+  type LogDownloadFailure,
+} from '@/features/operations/log-download'
 import { Button } from '@/shared/ui/button'
 import { Progress } from '@/shared/ui/progress'
 
@@ -45,29 +50,33 @@ import { BuildSteps } from './BuildSteps'
 import {
   buildKeys,
   isTerminalOperation,
-  useActiveBuild,
   useImageReport,
-  useSubmitBuild,
   useTrackedOperation,
 } from './use-build'
 
 const isLiveStatus = (status: Operation['status'] | undefined): boolean =>
   status === 'queued' || status === 'running' || status === 'cancelling'
 
-function unknownErrorBody(error: unknown): ErrorBody {
-  if (error instanceof ApiError) return error.body
-  return {
-    code: 'api.unknown',
-    technical: String(error),
-    details: [],
-    hints: [],
-    output: '',
-  }
+function isMissingOperation(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status === 404 || error.body.code === 'operation.not_found')
+  )
 }
 
-function submitErrorBody(error: unknown): ErrorBody | null {
-  if (error === null || error === undefined) return null
-  return unknownErrorBody(error)
+function ImageNotFound() {
+  const { t } = useTranslation('build')
+  return (
+    <EmptyState
+      title={t('notFound.title')}
+      hint={t('notFound.hint')}
+      action={
+        <Button asChild variant="secondary">
+          <Link to="/images">{t('notFound.toList')}</Link>
+        </Button>
+      }
+    />
+  )
 }
 
 function useImageHeading(imageId: string, fallbackVersion: string) {
@@ -85,7 +94,11 @@ function useImageHeading(imageId: string, fallbackVersion: string) {
     typeof document?.['version'] === 'string' && document['version'] !== ''
       ? document['version']
       : fallbackVersion
-  return { title, version }
+  const notFound =
+    image.error instanceof ApiError &&
+    (image.error.status === 404 ||
+      image.error.body.code === 'render.image_not_found')
+  return { title, version, notFound }
 }
 
 function templateFromOperation(operation: Operation): string | null {
@@ -219,18 +232,28 @@ function OperationBuildView({
   const log = useOperationLog(operationId)
   const cancel = useCancelOperation()
   const [downloadBusy, setDownloadBusy] = useState(false)
+  const [downloadError, setDownloadError] = useState<LogDownloadFailure | null>(
+    null,
+  )
 
   const report: BuildReport3 | null = reportQuery.data ?? null
-  const { title: imageTitle, version: imageVersion } = useImageHeading(
-    imageId,
-    report?.version ?? '',
-  )
+  const {
+    title: imageTitle,
+    version: imageVersion,
+    notFound: imageNotFound,
+  } = useImageHeading(imageId, report?.version ?? '')
   const progressView = useProgressView(operation?.progress, locale)
 
+  if (imageNotFound) {
+    return <ImageNotFound />
+  }
   if (operationQuery.isPending && !operation) {
     return <LoadingState label={t('states.loadingOperation')} />
   }
   if (operationQuery.isError && !operation) {
+    if (isMissingOperation(operationQuery.error)) {
+      return <ReportBuildView imageId={imageId} previousOperationMissing />
+    }
     return (
       <ErrorState
         error={operationQuery.error}
@@ -287,18 +310,10 @@ function OperationBuildView({
 
   const downloadLog = async () => {
     setDownloadBusy(true)
-    try {
-      const text = await api.logText(operationId)
-      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = `operation-${operationId}.log`
-      anchor.click()
-      URL.revokeObjectURL(url)
-    } finally {
-      setDownloadBusy(false)
-    }
+    setDownloadError(null)
+    const failure = await downloadOperationLog(operationId)
+    setDownloadError(failure)
+    setDownloadBusy(false)
   }
 
   const terminal = isTerminalOperation(operation.status)
@@ -368,7 +383,7 @@ function OperationBuildView({
 
       {isOtherError ? (
         <ErrorCard
-          error={operation.error ?? unknownErrorBody('build failed')}
+          error={operation.error ?? unknownOperationError('build failed')}
           logLink={{ href: '#build-log' }}
         />
       ) : null}
@@ -457,6 +472,10 @@ function OperationBuildView({
             </section>
           ) : null}
 
+          {downloadError !== null ? (
+            <LogDownloadError failure={downloadError} />
+          ) : null}
+
           {isCancelled ? (
             <p
               role="status"
@@ -471,45 +490,44 @@ function OperationBuildView({
   )
 }
 
-function ReportBuildView({ imageId }: { imageId: string }) {
+function ReportBuildView({
+  imageId,
+  previousOperationMissing = false,
+}: {
+  imageId: string
+  previousOperationMissing?: boolean
+}) {
   const { t } = useTranslation('build')
   const locale = useLocale()
   const navigate = useNavigate()
   const reportQuery = useImageReport(imageId, true)
-  const submit = useSubmitBuild()
-  const active = useActiveBuild(imageId)
-  const report = reportQuery.data ?? null
-  const { title: imageTitle, version: imageVersion } = useImageHeading(
-    imageId,
-    report?.version ?? '',
-  )
-
-  const startBuild = () => {
-    if (active) {
+  const build = useImageBuild(imageId, {
+    onOpenBuild: (id, operationId) => {
       void navigate({
         to: '/images/$imageId/build',
-        params: { imageId },
-        search: { op: active.id },
+        params: { imageId: id },
+        search: { op: operationId },
       })
-      return
-    }
-    submit.mutate(
-      { imageId },
-      {
-        onSuccess: (operation) => {
-          void navigate({
-            to: '/images/$imageId/build',
-            params: { imageId },
-            search: { op: operation.id },
-          })
-        },
-      },
-    )
+    },
+  })
+  const report = reportQuery.data ?? null
+  const {
+    title: imageTitle,
+    version: imageVersion,
+    notFound: imageNotFound,
+  } = useImageHeading(imageId, report?.version ?? '')
+
+  if (imageNotFound) {
+    return <ImageNotFound />
   }
 
-  const error = submitErrorBody(submit.error)
   const buildButton = (
-    <Button variant="primary" loading={submit.isPending} onClick={startBuild}>
+    <Button
+      variant="primary"
+      loading={build.submitting}
+      disabled={build.hidden}
+      onClick={() => build.openPreflight()}
+    >
       {t('empty.build')}
     </Button>
   )
@@ -525,7 +543,9 @@ function ReportBuildView({ imageId }: { imageId: string }) {
         {report !== null ? buildButton : null}
       </header>
 
-      {error ? <ErrorCard error={error} /> : null}
+      {previousOperationMissing ? (
+        <p className="sbx-muted m-0 text-sm">{t('operationMissing')}</p>
+      ) : null}
 
       {reportQuery.isPending ? (
         <LoadingState label={t('empty.loading')} />
@@ -585,6 +605,7 @@ function ReportBuildView({ imageId }: { imageId: string }) {
           </section>
         </div>
       )}
+      {build.preflight}
     </article>
   )
 }

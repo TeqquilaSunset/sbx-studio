@@ -6,9 +6,10 @@
 Ошибка обработчика даёт `failed`: тело из `CodeError` либо код `op.failed`
 с техническим текстом, пропущенным через фильтр сокрытия.
 
-Финализация защищена: слот параллельности освобождается до любого ввода-вывода,
-сбой `writer.close()`, записи истории или повторная отмена всё равно приводят
-операцию в терминальный статус — очередь класса не застивает (NFR-REL-01).
+Финализация защищена: слот параллельности и ключ исключения освобождаются до
+любого ввода-вывода, сбой `writer.close()`, записи истории или повторная отмена
+всё равно приводят операцию в терминальный статус — очередь класса не застивает
+(NFR-REL-01).
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from sbx_studio.ops.models import (
     new_operation_id,
 )
 from sbx_studio.ops.types import OperationTypeRegistry, default_registry
+from sbx_studio.platform.processes import command_scope
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.scrubber import SecretScrubber
@@ -107,6 +109,10 @@ class OperationContext:
         """Регистрирует значение в фильтре сокрытия на время операции."""
         self._engine._register_secret(self._runtime, value)
 
+    def set_cancellable(self, cancellable: bool) -> None:
+        """Объявляет точку невозврата: дальше операцию отменять нельзя (или снова можно)."""
+        self._engine._set_cancellable(self._runtime, cancellable)
+
 
 class _Runtime:
     """Служебное состояние операции внутри двигателя."""
@@ -120,6 +126,7 @@ class _Runtime:
         self.writer: OperationLogWriter | None = None
         self.secrets: list[str] = []
         self.finalized = False  # защита от двойной финализации (гонка отмены и завершения)
+        self.exclusive: str | None = None  # ключ взаимного исключения операции
 
 
 class OperationEngine:
@@ -148,6 +155,7 @@ class OperationEngine:
         self._ops: dict[str, _Runtime] = {}
         self._order: list[str] = []  # порядок подачи; список выдаётся новыми сверху
         self._slots: dict[str, str] = {}  # класс параллельности -> идентификатор операции
+        self._locks: dict[str, str] = {}  # ключ исключения -> идентификатор операции
         self._archived: dict[str, Operation] = {}  # вытесненные из памяти, ограничены
         self._secret_refs: dict[
             str, int
@@ -163,6 +171,7 @@ class OperationEngine:
         title: Localized,
         object: str | None = None,  # noqa: A002
         queue_class: str | None = None,
+        exclusive: str | None = None,
         cancellable: bool = True,
         params: Params | None = None,
     ) -> Operation:
@@ -179,6 +188,9 @@ class OperationEngine:
         resolved_class = (
             queue_class if queue_class is not None else operation_type.queue_for(object)
         )
+        resolved_exclusive = (
+            exclusive if exclusive is not None else operation_type.exclusive_for(object)
+        )
         op = Operation(
             id=new_operation_id(),
             type=type,
@@ -191,6 +203,7 @@ class OperationEngine:
             cancellable=cancellable and operation_type.cancellable,
         )
         runtime = _Runtime(op, handler)
+        runtime.exclusive = resolved_exclusive
         self._ops[op.id] = runtime
         self._order.append(op.id)
         # Запись истории с момента подачи (M-6): жёсткое завершение ядра до
@@ -327,14 +340,23 @@ class OperationEngine:
         return runtime.op
 
     async def _watch(self, runtime: _Runtime) -> None:
-        """Даёт обработчику `cancel_grace` секунд, затем снимает задачу (10.6.6, NFR-REL-01)."""
+        """Даёт обработчику `cancel_grace` секунд, затем снимает задачу (10.6.6, NFR-REL-01).
+
+        Общий бюджет отмены — не больше `cancel_grace`: первая фаза отводит 0,8
+        срока, после ``task.cancel()`` — остаток (0,2 срока, не меньше 0,5 с при
+        сроке от 1 с), чтобы отмена не длилась две полные фазы.
+        """
         task = runtime.task
         if task is None:  # pragma: no cover — наблюдатель ставится только при работающей задаче
             return
-        _, pending = await asyncio.wait({task}, timeout=self._cancel_grace)
+        first_phase = self._cancel_grace * 0.8
+        second_phase = self._cancel_grace * 0.2
+        if self._cancel_grace >= 1.0:
+            second_phase = max(second_phase, 0.5)
+        _, pending = await asyncio.wait({task}, timeout=first_phase)
         if pending:
             task.cancel()
-            _, stuck = await asyncio.wait({task}, timeout=self._cancel_grace)
+            _, stuck = await asyncio.wait({task}, timeout=second_phase)
             if stuck:
                 # Обработчик проглотил CancelledError и продолжает: завершаем операцию
                 # независимо от задачи, иначе она навсегда `cancelling` (NFR-REL-01).
@@ -349,7 +371,7 @@ class OperationEngine:
     # ——— выполнение —————————————————————————————————————————————————————
 
     def _schedule(self) -> None:
-        """Запускает из очереди всё, чей класс параллельности свободен (10.6.3).
+        """Запускает из очереди всё, чей класс параллельности и ключ исключения свободны (10.6.3).
 
         Вне живого цикла (остановка ядра) планирование невозможно: запуск задач
         требует цикла. Оставшиеся в очереди операции в этот момент уже
@@ -365,6 +387,8 @@ class OperationEngine:
             queue_class = op.queue_class
             if queue_class is not None and self._slots.get(queue_class) is not None:
                 continue
+            if runtime.exclusive is not None and self._locks.get(runtime.exclusive) is not None:
+                continue
             self._start(runtime)
         self._refresh_queue_notes()
 
@@ -372,6 +396,8 @@ class OperationEngine:
         op = runtime.op
         if op.queue_class is not None:
             self._slots[op.queue_class] = op.id
+        if runtime.exclusive is not None:
+            self._locks[runtime.exclusive] = op.id
         op.status = OperationStatus.RUNNING
         op.started_at = self._clock()
         for step in op.steps:
@@ -409,9 +435,12 @@ class OperationEngine:
             self._finalize_state(runtime, status, error)
 
     async def _execute(self, runtime: _Runtime) -> tuple[OperationStatus, ErrorBody | None]:
-        """Запускает обработчик и классифицирует исход — без финализации."""
+        """Запускает обработчик в области команд операции и классифицирует исход."""
         try:
-            await runtime.handler(OperationContext(self, runtime))
+            # Область команд операции: отмена операции (cancel_active) гасит только
+            # процессы, запущенные на пути «обработчик → поток» (10.6.6).
+            with command_scope():
+                await runtime.handler(OperationContext(self, runtime))
         except asyncio.CancelledError:
             raise
         except CodeError as error:
@@ -474,10 +503,12 @@ class OperationEngine:
     ) -> None:
         """Фиксирует терминальное состояние; идемпотентна и переживает любой сбой.
 
-        Слот параллельности освобождается первым — его застой блокирует очередь класса.
+        Слот параллельности и ключ исключения освобождаются первыми — их застой
+        блокирует очередь класса и операции того же образа.
         """
         op = runtime.op
         self._release_slot(op)
+        self._release_exclusive(runtime)
         if runtime.finalized:
             return
         runtime.finalized = True
@@ -495,6 +526,11 @@ class OperationEngine:
     def _release_slot(self, op: Operation) -> None:
         if op.queue_class is not None and self._slots.get(op.queue_class) == op.id:
             del self._slots[op.queue_class]
+
+    def _release_exclusive(self, runtime: _Runtime) -> None:
+        exclusive = runtime.exclusive
+        if exclusive is not None and self._locks.get(exclusive) == runtime.op.id:
+            del self._locks[exclusive]
 
     def _apply_terminal_state(
         self, runtime: _Runtime, status: OperationStatus, error: ErrorBody | None
@@ -647,6 +683,14 @@ class OperationEngine:
         runtime.op.progress = Progress(done=done, total=total, unit=unit, rate=rate)
         self._publish_op(runtime.op)
 
+    def _set_cancellable(self, runtime: _Runtime, cancellable: bool) -> None:
+        """Меняет признак отменяемости работающей операции и публикует op.updated."""
+        op = runtime.op
+        if op.status is not OperationStatus.RUNNING or op.cancellable == cancellable:
+            return
+        op.cancellable = cancellable
+        self._publish_op(op)
+
     def _register_secret(self, runtime: _Runtime, value: str) -> None:
         """Регистрирует значение со счётчиком: маска живёт до конца последней операции."""
         if self._scrubber.register(value):
@@ -668,7 +712,7 @@ class OperationEngine:
         self._bus.publish("op.updated", {"operation": data}, op=op.id)
 
     def _refresh_queue_notes(self) -> None:
-        """Стоящим в очереди обновляет шаг-пояснение: класс и число операций впереди (FR-OPS-06)."""
+        """Стоящим в очереди обновляет пояснение: класс, блокировки и число операций впереди."""
         for op_id in self._order:
             runtime = self._ops[op_id]
             op = runtime.op
@@ -678,6 +722,10 @@ class OperationEngine:
             if queue_class is None:
                 continue
             ahead = 1 if self._slots.get(queue_class) is not None else 0
+            if runtime.exclusive is not None:
+                holder = self._locks.get(runtime.exclusive)
+                if holder is not None and holder != op_id:
+                    ahead += 1
             for earlier in self._order:
                 if earlier == op_id:
                     break

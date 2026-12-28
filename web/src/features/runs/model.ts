@@ -169,6 +169,33 @@ export function collectEnvRows(rows: readonly EnvRow[]): {
   return { env, issues }
 }
 
+export interface ImportedEnvLine {
+  key: string
+  value: string
+}
+
+/**
+ * Разбор файла переменных окружения: строки KEY=VALUE, пустые строки и
+ * комментарии пропускаются; деление по первому «=».
+ */
+export function parseEnvFileText(text: string): ImportedEnvLine[] {
+  const rows: ImportedEnvLine[] = []
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.replace(/\r$/, '')
+    const trimmed = line.trim()
+    if (trimmed === '' || trimmed.startsWith('#')) continue
+    const content = trimmed.startsWith('export ')
+      ? trimmed.slice('export '.length)
+      : line
+    const separator = content.indexOf('=')
+    if (separator === -1) continue
+    const key = content.slice(0, separator).trim()
+    if (key === '') continue
+    rows.push({ key, value: content.slice(separator + 1) })
+  }
+  return rows
+}
+
 export interface PortRowIssue {
   sandbox?: 'required' | 'invalid'
   host?: 'invalid'

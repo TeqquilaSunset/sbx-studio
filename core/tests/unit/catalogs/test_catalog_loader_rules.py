@@ -98,6 +98,37 @@ def test_valid_tool_and_agent_pass() -> None:
     catalog = build_catalog(shell_agents(), {"tools": valid_tool()})
     assert "demo" in catalog.tools
     assert catalog.agents["shell"].id == "shell"
+    # Сторонние записи могут быть только по-русски: английский текст не обязателен.
+    assert catalog.agents["shell"].title_en is None
+    assert catalog.tools["demo"].summary_en is None
+
+
+def test_builtin_catalog_requires_english_text() -> None:
+    """Флаг встроенного каталога требует английские название и описание."""
+    with pytest.raises(CodeError) as caught:
+        build_catalog(shell_agents(), {"tools": valid_tool()}, require_english=True)
+    issues = {(issue.key, issue.code) for issue in caught.value.body.details}
+    assert ("shell.titleEn", "catalog.translation.missing") in issues
+    assert ("shell.summaryEn", "catalog.translation.missing") in issues
+    # Агент исправлен — теперь замечания у инструмента.
+    agents = shell_agents()
+    agents["agents"]["shell"].update({"titleEn": "Shell", "summaryEn": "Empty agent"})
+    with pytest.raises(CodeError) as caught_tool:
+        build_catalog(agents, {"tools": valid_tool()}, require_english=True)
+    tool_issues = {(issue.key, issue.code) for issue in caught_tool.value.body.details}
+    assert ("demo.titleEn", "catalog.translation.missing") in tool_issues
+    assert ("demo.summaryEn", "catalog.translation.missing") in tool_issues
+
+
+def test_builtin_catalog_accepts_english_text() -> None:
+    agents = shell_agents()
+    agents["agents"]["shell"].update({"titleEn": "Shell", "summaryEn": "Empty agent"})
+    tools = valid_tool()
+    tools["demo"].update({"titleEn": "Demo", "summaryEn": "Test tool"})
+    catalog = build_catalog(agents, {"tools": tools}, require_english=True)
+    assert catalog.agents["shell"].title_en == "Shell"
+    assert catalog.tools["demo"].summary_en == "Test tool"
+    assert catalog.tools["demo"].title == "Demo"
 
 
 def test_digest_malformed_is_rejected() -> None:

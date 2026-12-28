@@ -9,14 +9,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import shutil
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from sbx_studio.render.manifest import build_manifest, manifest_bytes
 from sbx_studio.render.render import ASSETS_PREFIX, RENDER_MANIFEST_NAME, RenderResult
 from sbx_studio.store.atomic import atomic_write_bytes
+
+#: Имя каталога архива предыдущего рендера рядом с китом (не внутри кита).
+PREVIOUS_DIR_NAME = "previous-kit"
 
 
 @dataclass
@@ -33,8 +38,14 @@ class WriteReport:
         return not self.written and not self.removed
 
 
+def previous_kit_dir(kit_dir: Path) -> Path:
+    """Каталог архива предыдущего рендера: рядом с китом, не внутри него."""
+    return kit_dir.parent / PREVIOUS_DIR_NAME
+
+
 def write_kit(kit_dir: Path, result: RenderResult) -> WriteReport:
     """Записать файлы кита и render.json; возвращает отчёт об изменениях."""
+    _snapshot_previous(kit_dir)
     manifest = build_manifest(result)
     targets = {**result.files, RENDER_MANIFEST_NAME: manifest_bytes(manifest).decode("utf-8")}
     report = WriteReport()
@@ -88,6 +99,74 @@ def read_manifest_json(kit_dir: Path) -> dict[str, object]:
     text = (kit_dir / RENDER_MANIFEST_NAME).read_text(encoding="utf-8")
     loaded: dict[str, object] = json.loads(text)
     return loaded
+
+
+def _snapshot_previous(kit_dir: Path) -> None:
+    """Архив предыдущего рендера до перезаписи кита.
+
+    Состояние кита до последнего рендера: прежний render.json и файлы из его
+    outputs, существующие на диске. Ассеты не копируются; в отчёт об
+    изменениях кита архив не входит. Архив нужен только предпросмотру, поэтому
+    ошибка чтения по пути к нему рендер не срывает: архива не будет, а
+    недочитанный файл просто в него не попадёт.
+    """
+    archive = previous_kit_dir(kit_dir)
+    try:
+        _write_previous(kit_dir, archive)
+    except OSError:
+        with contextlib.suppress(OSError):
+            _remove_path(archive)
+
+
+def _write_previous(kit_dir: Path, archive: Path) -> None:
+    manifest_path = kit_dir / RENDER_MANIFEST_NAME
+    if not manifest_path.is_file():
+        _remove_path(archive)
+        return
+    manifest_payload = manifest_path.read_bytes()
+    _remove_path(archive)
+    archive.mkdir(parents=True, exist_ok=True)
+    (archive / RENDER_MANIFEST_NAME).write_bytes(manifest_payload)
+    for relative in _manifest_outputs(manifest_payload):
+        source = kit_dir / relative
+        if not source.is_file():
+            continue
+        try:
+            destination = archive / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+        except OSError:
+            continue
+
+
+def _manifest_outputs(payload: bytes) -> list[str]:
+    """Пути outputs прежнего render.json; битый манифест — без файлов."""
+    try:
+        loaded = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return []
+    if not isinstance(loaded, dict):
+        return []
+    outputs = loaded.get("outputs")
+    if not isinstance(outputs, dict):
+        return []
+    names: list[str] = []
+    for name in outputs:
+        if not isinstance(name, str) or name.startswith(ASSETS_PREFIX):
+            continue
+        candidate = PurePosixPath(name)
+        if candidate.is_absolute() or ".." in candidate.parts or "\\" in name:
+            continue
+        names.append(name)
+    return sorted(names)
+
+
+def _remove_path(path: Path) -> None:
+    """Удалить каталог или файл по пути, если он есть."""
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    elif path.exists() or path.is_symlink():
+        path.unlink()
 
 
 def _existing_files(kit_dir: Path) -> set[str]:

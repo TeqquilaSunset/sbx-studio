@@ -4,14 +4,18 @@
 // после события `interrupted`, и панель оставалась на «прерывается».
 
 import { QueryClient } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { applyOperation, queryKeys } from './events'
+import { ApiError } from './errors'
+import { api } from './index'
 import {
   mergeOperation,
   mergeOperationLists,
+  OPERATION_POLL_MS,
   shareOperation,
   shareOperations,
+  waitForOperation,
 } from './operations'
 import type { Operation, OperationStatus } from './contracts'
 
@@ -124,5 +128,72 @@ describe('слияние с ответом запроса (structuralSharing)', 
     // Не операция — данные запроса возвращаются как есть
     expect(shareOperation(interrupted, null)).toBeNull()
     expect(shareOperations([interrupted], [])).toEqual([])
+  })
+})
+
+describe('waitForOperation (T-3.13.120)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('терминальную операцию возвращает сразу, не опрашивая ядро', async () => {
+    const getOperation = vi.spyOn(api, 'getOperation')
+    const done = operation('op-1', 'succeeded')
+    await expect(waitForOperation(done)).resolves.toBe(done)
+    expect(getOperation).not.toHaveBeenCalled()
+  })
+
+  it('операцию по id читает из ядра и ждёт терминальный статус', async () => {
+    const getOperation = vi
+      .spyOn(api, 'getOperation')
+      .mockResolvedValueOnce(operation('op-1', 'running'))
+      .mockResolvedValueOnce(operation('op-1', 'succeeded'))
+    vi.useFakeTimers()
+    const promise = waitForOperation('op-1')
+    await vi.advanceTimersByTimeAsync(OPERATION_POLL_MS * 2)
+    await expect(promise).resolves.toMatchObject({ status: 'succeeded' })
+    expect(getOperation).toHaveBeenCalledTimes(2)
+  })
+
+  it('превышение предельного времени — отказ с кодом operation.wait_timeout', async () => {
+    vi.spyOn(api, 'getOperation').mockResolvedValue(
+      operation('op-1', 'running'),
+    )
+    vi.useFakeTimers()
+    const promise = waitForOperation(operation('op-1', 'running'), {
+      timeoutMs: 1000,
+    })
+    const assertion = expect(promise).rejects.toSatisfy(
+      (caught: unknown) =>
+        caught instanceof ApiError &&
+        caught.status === 504 &&
+        caught.body.code === 'operation.wait_timeout',
+    )
+    await vi.advanceTimersByTimeAsync(1000)
+    await assertion
+  })
+
+  it('отмена по AbortSignal прекращает ожидание и опрос', async () => {
+    const getOperation = vi
+      .spyOn(api, 'getOperation')
+      .mockResolvedValue(operation('op-1', 'running'))
+    const controller = new AbortController()
+    const reason = new Error('stop waiting')
+    const promise = waitForOperation(operation('op-1', 'running'), {
+      signal: controller.signal,
+    })
+    controller.abort(reason)
+    await expect(promise).rejects.toBe(reason)
+    expect(getOperation).not.toHaveBeenCalled()
+
+    const alreadyAborted = new AbortController()
+    alreadyAborted.abort(reason)
+    await expect(
+      waitForOperation(operation('op-1', 'running'), {
+        signal: alreadyAborted.signal,
+      }),
+    ).rejects.toBe(reason)
+    expect(getOperation).not.toHaveBeenCalled()
   })
 })

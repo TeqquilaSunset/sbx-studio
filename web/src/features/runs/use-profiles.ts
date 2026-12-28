@@ -17,14 +17,15 @@ import type {
   ProfileDuplicateBody,
   ProfileImportBody,
   ProfileImportResult,
+  ProfileList,
   ProfileRequest,
   ProfileView,
   ShortcutInfo,
   ShortcutLocation,
 } from '@/shared/api/contracts'
 
-/** Список профилей; событие `sandbox.updated` перечитывает живые факты */
-export function useProfiles(): UseQueryResult<ProfileView[]> {
+/** Список профилей и нечитаемых файлов; событие `sandbox.updated` перечитывает живые факты */
+export function useProfiles(): UseQueryResult<ProfileList> {
   const queryClient = useQueryClient()
   const bridge = useContext(BridgeContext)
 

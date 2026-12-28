@@ -53,6 +53,7 @@ import {
 import type {
   BrowseResult,
   DocumentEnvelope,
+  ImageDeleteOptions,
   ImageDuplicateBody,
   ImageReferences,
   ImageRenameBody,
@@ -257,6 +258,13 @@ function buildFailedLog(startedAt: string): LogLine[] {
 const at = (startIso: string, ms: number) =>
   iso(new Date(new Date(startIso).getTime() + ms))
 
+// Заголовки шагов вне рендера: у проверки библиотеки и её отчёта свои коды
+const STEP_TITLES: Readonly<Record<string, string>> = {
+  kit: 'step.kit',
+  check: 'step.check',
+  report: 'step.report',
+}
+
 const renderStep = (
   id: string,
   status: OperationStep['status'],
@@ -265,7 +273,7 @@ const renderStep = (
   finishedMs: number | null,
 ): OperationStep => ({
   id,
-  title: { code: id === 'kit' ? 'step.kit' : `step.render.${id}` },
+  title: { code: STEP_TITLES[id] ?? `step.render.${id}` },
   status,
   detail: {},
   startedAt: startIso === '' ? null : at(startIso, offsetMs),
@@ -1331,7 +1339,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     const [templates, tars, profiles] = await Promise.all([
       distMock.listTemplates().catch(() => []),
       distMock.listTars().catch(() => []),
-      profilesMock.listProfiles().catch(() => []),
+      profilesMock
+        .listProfiles()
+        .then((list) => list.profiles ?? [])
+        .catch(() => []),
     ])
     for (const template of templates) {
       for (const imageId of template.images) {
@@ -1613,6 +1624,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         path: ref.path,
         manifest: {},
         counters: { groups: 3, images: 3, providers: 0, stores: 0 },
+        brokenCount: 0,
       }
     },
 
@@ -1752,8 +1764,12 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       return (await world()).mockSubmitRender(id)
     },
 
-    async readImageRender(id: string) {
-      return (await world()).mockReadRender(id)
+    async readImageRenderManifest(id, revision) {
+      return (await world()).mockReadRenderManifest(id, revision)
+    },
+
+    async readImageRenderFile(id, path, revision) {
+      return (await world()).mockReadRenderFile(id, path, revision)
     },
 
     async listImageStates(): Promise<ImageState[]> {
@@ -1785,24 +1801,28 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       return (await world()).mockRenameImage(id, body.id)
     },
 
-    async deleteImage(id: string) {
+    async deleteImage(id: string, options?: ImageDeleteOptions) {
       const refs = (await imageReferencesMap()).get(id) ?? emptyReferences()
-      const referenced =
-        refs.profiles.length +
-          refs.sandboxes.length +
-          refs.tars.length +
-          refs.templates.length >
-        0
-      if (referenced) {
+      const referenced = refs.profiles.length > 0 || refs.sandboxes.length > 0
+      if (referenced && options?.confirmReferences !== true) {
         throw new ApiError(409, {
           code: 'image.in_use',
           params: {
             name: id,
-            profiles: refs.profiles.join(', ') || '—',
-            sandboxes: refs.sandboxes.join(', ') || '—',
+            profiles: refs.profiles.length,
+            sandboxes: refs.sandboxes.length,
           },
           technical: `mock: image ${id} is referenced`,
-          details: [],
+          details: [
+            ...refs.profiles.map((name) => ({
+              code: 'image.in_use.profile',
+              params: { name },
+            })),
+            ...refs.sandboxes.map((name) => ({
+              code: 'image.in_use.sandbox',
+              params: { name },
+            })),
+          ],
           hints: ['image.hint.in_use'],
           output: '',
         })

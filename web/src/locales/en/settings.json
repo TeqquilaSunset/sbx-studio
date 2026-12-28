@@ -50,6 +50,7 @@
     "addTitle": "New library",
     "pathLabel": "Folder",
     "pathHint": "Folder on this machine, e.g. C:/sbx/library",
+    "chooseFolder": "Choose folder",
     "nameLabel": "Name",
     "namePlaceholder": "Defaults to the folder name",
     "create": "Create new",
@@ -76,7 +77,8 @@
   "server": {
     "title": "Server",
     "port": "Port",
-    "portHint": "0 — chosen automatically; applies at the next start of the core",
+    "portHint": "Empty or 0 — chosen automatically; applies at the next start of the core",
+    "auto": "auto",
     "save": "Save",
     "invalid": "Port is a number from 0 to 65535"
   },
@@ -115,7 +117,12 @@
     "autostartHint": "Launch sbx-studio at sign-in — the window stays in the tray.",
     "closeToTray": "Minimize to tray on close",
     "closeToTrayHint": "Closing the window hides it in the tray; the app keeps running.",
-    "browserNote": "These settings apply in the sbx-studio desktop app"
+    "browserNote": "These settings apply in the sbx-studio desktop app",
+    "firstRun": "First run",
+    "firstRunHint": "The first-run wizard checks sbx and Docker and helps connect an image library.",
+    "openWizard": "Open wizard",
+    "aboutVersion": "sbx-studio {{version}}",
+    "shellVersion": "desktop {{version}}"
   },
   "interfaceMode": {
     "title": "Interface mode",
@@ -166,6 +173,8 @@
   "library.no_current": "No current library is selected",
   "library.path_invalid": "Path {{path}} is invalid: it is not a folder",
   "library.path_escape": "Path {{path}} is outside the library — relative paths must not leave the root",
+  "library.comments_lost": "The source of image “{{name}}” cannot be reproduced without loss: the copy is built from the document data, comments are not carried over",
+  "library.history_failed": "The document is saved, but the previous version was not written to history: {{file}}",
   "browse.access_denied": "Folder {{path}} is not accessible — no read permission",
   "browse.not_found": "Folder {{path}} not found",
   "library.validation_failed": "Validation failed: {{file}}",
@@ -177,7 +186,6 @@
   "unknownHint": "Hint: {{code}}",
   "library.not_empty": "Folder {{path}} is not empty — choose an empty folder for the starter library",
   "settings.key_not_allowed": "Setting {{key}} is not allowed in this version",
-  "onboardingWizard": "First-run wizard",
   "sbxSettings": {
     "title": "sbx settings",
     "subtitle": "Settings of the sbx daemon: proxy, telemetry, kit sources and more. Some values are owned by sbx itself or by environment variables — such rows cannot be changed here.",
@@ -220,7 +228,8 @@
       "title": "Other settings",
       "subtitle": "Settings that are not in the cards above.",
       "searchLabel": "Search by key or description",
-      "empty": "No settings found"
+      "empty": "No settings found",
+      "shortcutsTitle": "Kit builder shortcuts"
     },
     "tableLabel": "sbx settings table",
     "columnKey": "Setting",
@@ -267,7 +276,8 @@
       "applying": "Saving setting {{key}}…",
       "unsetting": "Resetting setting {{key}}…",
       "applied": "Setting {{key}} changed",
-      "unset": "Setting {{key}} reset"
+      "unset": "Setting {{key}} reset",
+      "unsetFailed": "The setting was not reset"
     },
     "restartBanner": {
       "title": "Daemon restart required",
@@ -365,6 +375,11 @@
       "kit_sources": "Kit sources used to resolve kits",
       "diagnostics_upload": "Upload diagnostics bundles automatically",
       "agent_env": "Extra environment for the sandbox agent"
+    },
+    "settingLabel": {
+      "telemetry_disabled": "Disable telemetry",
+      "kit_allowLocalKits": "Allow local kits",
+      "diagnostics_autoUpload": "Upload diagnostics automatically"
     }
   }
 }

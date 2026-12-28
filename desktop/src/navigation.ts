@@ -6,6 +6,17 @@ export function isExternalUrl(url: string): boolean {
   return url.startsWith('http://') || url.startsWith('https://');
 }
 
+/** Адреса отличаются только фрагментом: переход внутри документа, без перезагрузки. */
+export function isSameDocumentUrl(from: string, to: string): boolean {
+  try {
+    const current = new URL(from);
+    const next = new URL(to);
+    return current.origin === next.origin && current.pathname === next.pathname && current.search === next.search;
+  } catch {
+    return false;
+  }
+}
+
 // file:// разрешён только страницам каталога сборки оболочки. Адрес
 // превращается в путь средствами Node: на Windows pathname адреса
 // начинается с «/C:\», и сравнение строк с каталогом сборки всегда ложно —
