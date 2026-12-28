@@ -182,7 +182,7 @@ def test_template_save_timeout_through_real_runner_names_limit_and_hint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Висящий template save: sbx.timeout с пределом в секундах и подсказкой (T-3.13.23)."""
-    monkeypatch.setattr(build_commands, "TIMEOUT_NORMAL_S", 0.2)
+    monkeypatch.setattr(build_commands, "TIMEOUT_LONG_S", 0.2)
     client = _client(tmp_path, FAKE_SBX_SCENARIO="timeout")
 
     with pytest.raises(SbxError) as excinfo:

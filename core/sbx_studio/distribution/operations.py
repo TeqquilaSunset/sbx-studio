@@ -28,12 +28,14 @@ from pydantic import JsonValue
 
 from sbx_studio.distribution import github
 from sbx_studio.distribution.passport import (
+    ReplaceFailed,
     checksum_path_for,
     file_sha256,
     parse_tar_name,
     passport_path_for,
     read_checksum,
     read_passport,
+    replace_with_backups,
     write_checksum,
     write_passport,
 )
@@ -435,11 +437,10 @@ async def run_export(ctx: OperationContext, service: DistributionService, name: 
             (temp_checksum, checksum_path, "checksum"),
             (temp_passport, passport_path, "passport"),
         )
-        for source, target, stage in replacements:
-            try:
-                await asyncio.to_thread(os.replace, source, target)
-            except OSError as error:
-                await fail_replace(stage, target, error)
+        try:
+            await asyncio.to_thread(replace_with_backups, replacements)
+        except ReplaceFailed as failed:
+            await fail_replace(failed.stage, failed.target, failed.error)
         ctx.step(
             "passport",
             _title(_DIST_STEPS["passport"]),

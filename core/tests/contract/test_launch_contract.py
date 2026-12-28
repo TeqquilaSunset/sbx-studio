@@ -30,6 +30,9 @@ from sbx_studio.app.launch_part import build_launch_part
 from sbx_studio.app.state import AppState
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
+from sbx_studio.registry.launches import LaunchRecordStore
+from sbx_studio.registry.publications import PublicationStore
+from sbx_studio.registry.resolution import DefaultRegistryReleaseResolver
 from sbx_studio.shared.models import utcnow
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.store.settings import SettingsStore
@@ -50,6 +53,7 @@ class Harness:
         *,
         client: LaunchClient | None = None,
         no_sbx: bool = False,
+        registry_releases: Any = None,
     ) -> None:
         if not no_sbx and client is None:
             client = LaunchClient()
@@ -85,6 +89,7 @@ class Harness:
             library=self.library,
             opener=lambda _url: True,
             transport=mock_transport(api=401),
+            registry_releases=registry_releases,
         )
         versioned = APIRouter()
         versioned.include_router(part.router, prefix=PREFIX)
@@ -122,6 +127,44 @@ class Harness:
                 return operation
             time.sleep(0.02)
         raise AssertionError("operation never reached a terminal state")
+
+
+def test_launch_with_corrupt_launches_file_fails_with_coded_error(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    launches = LaunchRecordStore(data_dir)
+    launches.path.parent.mkdir(parents=True, exist_ok=True)
+    launches.path.write_text("{broken", encoding="utf-8")
+    resolver = DefaultRegistryReleaseResolver(
+        publications=PublicationStore(data_dir),
+        launches=launches,
+    )
+    client = LaunchClient()
+    client.templates = []
+    with Harness(tmp_path, client=client, registry_releases=resolver) as h:
+        h.library.current().write_document(
+            "store",
+            "corp",
+            {
+                "schema": 1,
+                "title": "Corp registry",
+                "kind": "oci",
+                "endpoint": "registry.example.test",
+                "namespace": "sbx",
+                "auth": {"method": "anonymous"},
+            },
+            None,
+        )
+        h.profiles_store.create(make_profile("demo", name="opencode-sbx", primary=None))
+
+        response = h.http.post(f"{PREFIX}/profiles/demo/launch", headers=STATE_HEADER_ONLY)
+
+        assert response.status_code == 202
+        done = h.wait_operation(response.json()["id"])
+        assert done.status.value == "failed"
+        assert done.error is not None
+        assert done.error.code == "store.storage_corrupt"
+        assert done.error.params == {"file": "launches.json", "kind": "launches"}
+        assert len(list(launches.path.parent.glob("launches.json.corrupt-*"))) == 1
 
 
 def test_launch_profile_returns_202_and_starts_operation(tmp_path: Path) -> None:

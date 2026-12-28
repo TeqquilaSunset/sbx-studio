@@ -12,7 +12,12 @@ from typing import Any, cast
 
 import pytest
 
-from sbx_studio.platform.processes import TIMEOUT_NORMAL_S, OutputCallback, ProcessResult
+from sbx_studio.platform.processes import (
+    TIMEOUT_LONG_S,
+    TIMEOUT_NORMAL_S,
+    OutputCallback,
+    ProcessResult,
+)
 from sbx_studio.sbx.commands import build as build_commands
 from sbx_studio.sbx.commands._results import command_params, ensure_ok
 from sbx_studio.sbx.commands.build import (
@@ -218,11 +223,11 @@ def test_template_save_timeout_names_limit_and_hint() -> None:
         host.template_save("sbx-demo", "demo:1.0.0")
 
     body = exc.value.body
-    assert host.calls == [(["template", "save", "sbx-demo", "demo:1.0.0"], TIMEOUT_NORMAL_S)]
+    assert host.calls == [(["template", "save", "sbx-demo", "demo:1.0.0"], TIMEOUT_LONG_S)]
     assert body.code == "sbx.timeout"
     assert body.params == {
         "args": ["template", "save", "sbx-demo", "demo:1.0.0"],
-        "timeoutSeconds": 180,
+        "timeoutSeconds": 900,
     }
     assert "build.template_save_timeout" in body.hints
     assert "cli.sbx_timeout.action" in body.hints

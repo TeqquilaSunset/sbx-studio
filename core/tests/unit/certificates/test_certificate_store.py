@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -30,7 +31,7 @@ from sbx_studio.sbx.models import (
 )
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import utcnow
-from sbx_studio.shared.problems import CodeError
+from sbx_studio.shared.problems import CodeError, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.store.settings import SettingsStore
 
@@ -263,6 +264,28 @@ def test_delete_in_use_and_after_unlink(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as caught:
         service.delete_certificate("corp-ca")
     assert caught.value.body.code == "certificate.not_found"
+
+
+def test_write_certificate_history_failure_returns_warning_and_saves(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    service, library, _ = _setup(tmp_path)
+    service.import_certificate("corp-ca", _pem(_certificate("First CA")), now=NOW)
+    warnings: list[Issue] = []
+
+    def failing_history(*args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr("sbx_studio.library.service.save_history", failing_history)
+    with caplog.at_level(logging.WARNING, logger="sbx_studio.library.service"):
+        library.current().write_certificate("corp-ca", b"new-cert-bytes", warnings=warnings)
+
+    assert (library.current().root / "certs" / "corp-ca.pem").read_bytes() == b"new-cert-bytes"
+    assert [issue.code for issue in warnings] == ["library.history_failed"]
+    assert warnings[0].params == {"file": "certs/corp-ca.pem"}
+    assert any("history write failed" in record.getMessage() for record in caplog.records)
 
 
 def test_list_shows_junk_and_key_files_with_problem(tmp_path: Path) -> None:

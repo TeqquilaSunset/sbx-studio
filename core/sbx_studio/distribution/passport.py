@@ -8,13 +8,18 @@
 from __future__ import annotations
 
 import hashlib
+import logging
+import os
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from sbx_studio.library.models import IMAGE_VERSION_PATTERN
 from sbx_studio.pipeline.models import TarPassport
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.store.atomic import atomic_write_bytes, to_json_bytes
+
+_logger = logging.getLogger(__name__)
 
 #: Размер блока чтения при вычислении суммы тара (1 МиБ).
 SHA256_CHUNK_BYTES = 1024 * 1024
@@ -96,15 +101,84 @@ def write_passport(
     atomic_write_bytes(path, text.encode("utf-8"))
 
 
+class ReplaceFailed(Exception):
+    """Сбой групповой замены файлов: стадия, цель и причина ОС."""
+
+    def __init__(self, stage: str, target: Path, error: OSError) -> None:
+        super().__init__(f"cannot replace {target.name} at stage {stage}: {type(error).__name__}")
+        self.stage = stage
+        self.target = target
+        self.error = error
+
+
+def backup_path_for(path: Path) -> Path:
+    """Путь резервной копии файла комплекта рядом с ним: `<имя>.bak`."""
+    return path.with_name(path.name + ".bak")
+
+
+def replace_with_backups(replacements: Sequence[tuple[Path, Path, str]]) -> None:
+    """Заменяет группу файлов вместе: прежние — в ``*.bak``, при сбое — откат.
+
+    ``replacements`` — тройки ``(временный_файл, цель, стадия)``. Все новые файлы
+    обязаны быть готовы до вызова. Прежние цели переименовываются в резервные
+    копии по одной; при сбое замены любого файла уже заменённые возвращаются из
+    копий (новые без прежней копии удаляются), затем поднимается
+    ``ReplaceFailed``. После успеха копии удаляются.
+    """
+    done: list[tuple[Path, Path | None]] = []
+    for source, target, stage in replacements:
+        backup: Path | None = None
+        try:
+            if target.exists():
+                backup = backup_path_for(target)
+                os.replace(target, backup)
+            os.replace(source, target)
+        except OSError as error:
+            _restore_replacements(done)
+            if backup is not None and backup.exists() and not target.exists():
+                try:
+                    os.replace(backup, target)
+                except OSError as restore_error:
+                    _logger.warning(
+                        "cannot restore %s after failed replace: %s",
+                        target.name,
+                        type(restore_error).__name__,
+                    )
+            raise ReplaceFailed(stage, target, error) from error
+        done.append((target, backup))
+    for _, backup in done:
+        if backup is None:
+            continue
+        try:
+            backup.unlink(missing_ok=True)
+        except OSError as error:
+            _logger.warning("cannot remove backup %s: %s", backup.name, type(error).__name__)
+
+
+def _restore_replacements(done: Sequence[tuple[Path, Path | None]]) -> None:
+    """Возвращает уже заменённые файлы из резервных копий в обратном порядке."""
+    for target, backup in reversed(done):
+        try:
+            if backup is not None and backup.exists():
+                os.replace(backup, target)
+            else:
+                target.unlink(missing_ok=True)
+        except OSError as error:
+            _logger.warning("cannot roll back %s: %s", target.name, type(error).__name__)
+
+
 __all__ = [
     "PASSPORT_SCHEMA",
     "SHA256_CHUNK_BYTES",
+    "ReplaceFailed",
+    "backup_path_for",
     "checksum_path_for",
     "file_sha256",
     "parse_tar_name",
     "passport_path_for",
     "read_checksum",
     "read_passport",
+    "replace_with_backups",
     "write_checksum",
     "write_passport",
 ]

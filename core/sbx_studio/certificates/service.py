@@ -185,8 +185,12 @@ class CertificateService:
         if parsed.problem is not None:
             raise _problem_error(name, parsed.problem)
         data = (CERTIFICATE_HEADER + parsed.pem.decode("ascii")).encode("utf-8")
-        bound.write_certificate(name, data)
-        return self.read_certificate(name, now=moment)
+        warnings: list[Issue] = []
+        bound.write_certificate(name, data, warnings=warnings)
+        detail = self.read_certificate(name, now=moment)
+        if warnings:
+            return detail.model_copy(update={"warnings": warnings})
+        return detail
 
     def delete_certificate(self, name: str) -> None:
         """Удаление; используется образом или провайдером — ``certificate.in_use``."""

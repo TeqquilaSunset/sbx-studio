@@ -425,7 +425,7 @@ class SbxClient(
     def kit_validate(
         self, path: str, *, offline: bool = False, on_output: OutputCallback | None = None
     ) -> KitValidateResult:
-        """Проверка кита; сборка кита через buildx — длительная команда без таймаута.
+        """Проверка кита; сборка кита через buildx — длительная команда (15 минут, с отменой).
 
         Отмена не превращается в вердикт «не пройдено»: результат помечается
         ``cancelled=True`` (10.5.3: длительная команда — с отменой).
@@ -436,7 +436,11 @@ class SbxClient(
         if result.cancelled:
             return parse_kit_validate(text, exit_code=result.exit_code, cancelled=True)
         if result.timed_out:
-            raise SbxError("sbx.timeout", _timeout_params(args), "kit validate timed out")
+            raise SbxError(
+                "sbx.timeout",
+                _timeout_params(args, TIMEOUT_LONG_S),
+                "kit validate timed out",
+            )
         return parse_kit_validate(text, exit_code=result.exit_code)
 
 
@@ -445,8 +449,13 @@ def _params(args: Sequence[str], exit_code: int | None) -> Params:
     return {"args": cast(JsonValue, hidden_args(args)), "exitCode": exit_code}
 
 
-def _timeout_params(args: Sequence[str]) -> Params:
-    return {"args": cast(JsonValue, hidden_args(args))}
+def _timeout_params(args: Sequence[str], timeout_seconds: float | None = None) -> Params:
+    params: Params = {"args": cast(JsonValue, hidden_args(args))}
+    if timeout_seconds is not None:
+        params["timeoutSeconds"] = (
+            int(timeout_seconds) if float(timeout_seconds).is_integer() else timeout_seconds
+        )
+    return params
 
 
 __all__ = [

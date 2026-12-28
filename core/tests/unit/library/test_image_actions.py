@@ -530,6 +530,7 @@ def test_delete_failure_is_coded(harness: Harness, monkeypatch: pytest.MonkeyPat
         harness.actions.delete("demo")
     assert caught.value.body.code == "image.delete_failed"
     assert caught.value.body.params == {"name": "demo"}
+    assert (harness.root / "images" / "demo.yaml").is_file()
 
 
 # --- расхождение состава (divergence) ----------------------------------------

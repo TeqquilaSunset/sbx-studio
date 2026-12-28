@@ -9194,6 +9194,13 @@
             "type": "string",
             "title": "Pem",
             "default": ""
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array",
+            "title": "Warnings"
           }
         },
         "additionalProperties": false,
@@ -17772,6 +17779,13 @@
             "type": "boolean",
             "title": "Updated",
             "default": false
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array",
+            "title": "Warnings"
           }
         },
         "additionalProperties": false,

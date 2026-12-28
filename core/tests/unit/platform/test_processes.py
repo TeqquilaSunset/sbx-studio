@@ -21,6 +21,7 @@ import pytest
 from sbx_studio.platform.processes import (
     ADDED_ENV,
     TIMEOUT_FAST_S,
+    TIMEOUT_LONG_S,
     TIMEOUT_NORMAL_S,
     CommandEvent,
     ProcessHandle,
@@ -419,9 +420,10 @@ def test_journal_records_args(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_timeout_constants_match_the_documented_classes() -> None:
-    """10.5.3: быстрый — 10 с, обычный — 180 с, длительный — без таймаута."""
+    """10.5.3: быстрый — 10 с, обычный — 180 с, длительный — 900 с (15 минут)."""
     assert TIMEOUT_FAST_S == 10.0
     assert TIMEOUT_NORMAL_S == 180.0
+    assert TIMEOUT_LONG_S == 900.0
 
 
 def test_runner_registers_process_in_current_command_scope() -> None:

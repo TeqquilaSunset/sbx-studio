@@ -284,7 +284,85 @@ async def test_export_replace_failure_names_stage_and_cleans_temp(
     assert passport_step.status is StepStatus.FAILED
     log = service.engine.logs.read_text(operation.id)
     assert "cannot replace opencode-0.1.0.tar.sha256 at stage checksum" in log
-    assert sorted(path.name for path in service.dist_dir().iterdir()) == ["opencode-0.1.0.tar"]
+    assert list(service.dist_dir().iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("stage", "target_name"),
+    [
+        ("tar", "opencode-0.1.0.tar"),
+        ("checksum", "opencode-0.1.0.tar.sha256"),
+        ("passport", "opencode-0.1.0.txt"),
+    ],
+)
+async def test_export_replace_failure_restores_previous_release(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+    target_name: str,
+) -> None:
+    service, client = make_service(tmp_path)
+    client.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    dist = service.dist_dir()
+    dist.mkdir(parents=True, exist_ok=True)
+    tar_path = dist / "opencode-0.1.0.tar"
+    checksum_path = checksum_path_for(tar_path)
+    passport_path = passport_path_for(tar_path)
+    tar_path.write_bytes(b"old-tar")
+    checksum_path.write_text("old-checksum\n", encoding="utf-8")
+    passport_path.write_text('{"old": true}', encoding="utf-8")
+    client.template_save_content = b"new-tar-content"
+    original_replace = os.replace
+    locked = dist / target_name
+
+    def failing_replace(source: str | os.PathLike[str], target: str | os.PathLike[str]) -> None:
+        target_path = Path(target)
+        if target_path == locked and ".tmp" in Path(source).name:
+            raise OSError("target is locked")
+        original_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", failing_replace)
+
+    operation = service.submit_export("opencode")
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None and final.error.code == "tar.replace_failed"
+    assert final.error.params == {"name": tar_path.name, "stage": stage}
+    assert tar_path.read_bytes() == b"old-tar"
+    assert checksum_path.read_text(encoding="utf-8") == "old-checksum\n"
+    assert passport_path.read_text(encoding="utf-8") == '{"old": true}'
+    assert sorted(path.name for path in dist.iterdir()) == sorted(
+        [tar_path.name, checksum_path.name, passport_path.name]
+    )
+
+
+async def test_export_success_replaces_previous_release_and_removes_backups(
+    tmp_path: Path,
+) -> None:
+    service, client = make_service(tmp_path)
+    client.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    dist = service.dist_dir()
+    dist.mkdir(parents=True, exist_ok=True)
+    tar_path = dist / "opencode-0.1.0.tar"
+    checksum_path = checksum_path_for(tar_path)
+    passport_path = passport_path_for(tar_path)
+    tar_path.write_bytes(b"old-tar")
+    checksum_path.write_text("old-checksum\n", encoding="utf-8")
+    passport_path.write_text('{"old": true}', encoding="utf-8")
+    client.template_save_content = b"new-tar-content"
+
+    operation = service.submit_export("opencode")
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    assert tar_path.read_bytes() == b"new-tar-content"
+    digest = file_sha256(tar_path)
+    assert checksum_path.read_text(encoding="utf-8") == f"{digest}  {tar_path.name}\n"
+    assert json.loads(passport_path.read_text(encoding="utf-8"))["sha256"] == digest
+    assert sorted(path.name for path in dist.iterdir()) == sorted(
+        [tar_path.name, checksum_path.name, passport_path.name]
+    )
 
 
 async def test_export_passport_lists_env_names_only(tmp_path: Path) -> None:

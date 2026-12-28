@@ -1,7 +1,7 @@
 """Команды обслуживания адаптера (T-3.6.5, T-3.6.8, T-3.6.6): аргументы и подделка.
 
 ``logout``/``update``/``reset`` — обычные текстовые команды через ``_run`` хоста
-с классом без таймаута (остановка песочниц, перезапуск демона, удаление
+с длительным классом (15 минут; остановка песочниц, перезапуск демона, удаление
 каталогов идут долго). Подтверждение CLI снято флагами; записей команд в
 демо-наборе нет — подделка отвечает ``sbx.demo_no_record``.
 """
@@ -94,7 +94,7 @@ def test_maintenance_command_failure_gives_command_failed() -> None:
 
 
 def test_maintenance_commands_use_cancellable_timeout_class() -> None:
-    """Класс таймаута — долгие команды: без таймаута, но с отменой (10.5.3)."""
+    """Класс таймаута — долгие команды: 15 минут, но с отменой (10.5.3)."""
     seen: list[float | None] = []
 
     class _RecordingRunner(_StubRunner):
@@ -108,7 +108,7 @@ def test_maintenance_commands_use_cancellable_timeout_class() -> None:
     client.update()
     client.reset()
     assert seen == [TIMEOUT_LONG_S, TIMEOUT_LONG_S, TIMEOUT_LONG_S]
-    assert TIMEOUT_LONG_S is None
+    assert TIMEOUT_LONG_S == 900.0
 
 
 def test_maintenance_answers_from_synthetic_records() -> None:

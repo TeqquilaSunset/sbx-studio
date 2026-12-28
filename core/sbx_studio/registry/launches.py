@@ -14,14 +14,15 @@
 Файл — JSON ``{"schema": 1, "launches": [...]}`` с плоскими camelCase-полями
 (``CamelModel``). Запись атомарная (``store/atomic.py``), чтение и изменение
 под ``RLock``, как у ``PublicationStore``. Отсутствующий файл читается как
-пустой список; битый JSON или неверная структура откладываются рядом как
-``launches.json.corrupt-<hex>`` с предупреждением в журнал, чтение возвращает
-пустой список — ядро не падает из-за испорченного состояния.
+пустой список; битый JSON или неверная структура сохраняются копией рядом как
+``launches.json.corrupt-<hex>``, а чтение отвечает кодированной ошибкой
+``store.storage_corrupt`` (``file``, ``kind``).
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import threading
@@ -34,6 +35,7 @@ from pydantic import Field
 
 from sbx_studio.registry.publications import REGISTRY_DIRNAME
 from sbx_studio.shared.models import CamelModel
+from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.store.atomic import atomic_write_bytes, to_json_bytes
 
 _logger = logging.getLogger(__name__)
@@ -155,24 +157,34 @@ class LaunchRecordStore:
     def _read_locked(self) -> list[LaunchRecord]:
         if not self._file.is_file():
             return []
+        raw: bytes | None = None
         try:
             raw = self._file.read_bytes()
             document = json.loads(raw)
             return _parse_document(document)
         except (OSError, ValueError) as error:
-            self._set_aside_corrupt(error)
-            return []
+            self._set_aside_corrupt(error, raw)
+            raise CodeError(
+                ErrorBody(
+                    code="store.storage_corrupt",
+                    params={"file": self._file.name, "kind": "launches"},
+                    technical=f"launches store is corrupt: {type(error).__name__}: {error}",
+                )
+            ) from error
 
     def _write_locked(self, records: list[LaunchRecord]) -> None:
         document = _LaunchesFile(schema_version=LAUNCHES_SCHEMA, launches=records)
         atomic_write_bytes(self._file, to_json_bytes(document))
 
-    def _set_aside_corrupt(self, error: BaseException) -> None:
-        broken = self._file.with_name(f"{self._file.name}.corrupt-{uuid4().hex[:8]}")
-        with contextlib.suppress(OSError):
-            self._file.replace(broken)
+    def _set_aside_corrupt(self, error: BaseException, raw: bytes | None) -> None:
+        suffix = hashlib.sha256(raw).hexdigest()[:8] if raw is not None else uuid4().hex[:8]
+        broken = self._file.with_name(f"{self._file.name}.corrupt-{suffix}")
+        if raw is not None and not broken.exists():
+            with contextlib.suppress(OSError):
+                broken.write_bytes(raw)
         _logger.warning(
-            "launch records unreadable, empty list used: %s: %s",
+            "launch records unreadable (corrupt copy %s kept): %s: %s",
+            broken.name,
             type(error).__name__,
             error,
         )

@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.platform.credentials import registry_password_key
 from sbx_studio.registry.launches import LaunchRecord, LaunchRecordStore
@@ -504,5 +506,24 @@ def test_launch_record_store_replace_remove_and_corrupt(tmp_path: Path) -> None:
     assert store.list_records(library_id="lib") == []
     store.path.parent.mkdir(parents=True, exist_ok=True)
     store.path.write_text("{broken", encoding="utf-8")
-    assert store.list_records(library_id="lib") == []
-    assert list(store.path.parent.glob("launches.json.corrupt-*"))
+    with pytest.raises(CodeError) as caught:
+        store.list_records(library_id="lib")
+    assert caught.value.body.code == "store.storage_corrupt"
+    assert caught.value.body.params == {"file": "launches.json", "kind": "launches"}
+    backups = list(store.path.parent.glob("launches.json.corrupt-*"))
+    assert len(backups) == 1
+    assert backups[0].read_text(encoding="utf-8") == "{broken"
+
+    launch = LaunchRecord(
+        library="lib",
+        store="corp",
+        image="opencode",
+        version="0.1.0",
+        reference="nexus.corp.local:8443/sbx/opencode:0.1.0",
+        digest="sha256:restored",
+    )
+    store.path.write_text(
+        json.dumps({"schema": 1, "launches": [launch.model_dump(mode="json", by_alias=True)]}),
+        encoding="utf-8",
+    )
+    assert store.list_records(library_id="lib") == [launch]

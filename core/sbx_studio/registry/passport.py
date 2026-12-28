@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, IMAGE_VERSION_PATTERN, Store
 from sbx_studio.library.service import Library, LibraryService
@@ -44,7 +44,7 @@ from sbx_studio.registry.runtime import (
     store_ca_file,
 )
 from sbx_studio.shared.models import CamelModel
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 from sbx_studio.shared.scrubber import SecretScrubber
 
 _logger = logging.getLogger(__name__)
@@ -72,6 +72,7 @@ class StoreUseResult(CamelModel):
     digest: str | None = None
     created: bool = False
     updated: bool = False
+    warnings: list[Issue] = Field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +133,8 @@ class StorePassportService:
         image_id, created = await asyncio.to_thread(
             save_image_from_passport, bound, source.passport, replace=replace
         )
-        await self._remember_launch(bound, store_id, image, version, source)
+        warnings: list[Issue] = []
+        await self._remember_launch(bound, store_id, image, version, source, warnings)
         return StoreUseResult(
             store=store_id,
             image=image_id,
@@ -141,6 +143,7 @@ class StorePassportService:
             digest=source.digest,
             created=created,
             updated=not created,
+            warnings=warnings,
         )
 
     # --- чтение выпуска -------------------------------------------------------
@@ -295,6 +298,7 @@ class StorePassportService:
         image: str,
         version: str,
         source: _ReleaseSource,
+        warnings: list[Issue],
     ) -> None:
         if self._launches is None:
             return
@@ -308,13 +312,20 @@ class StorePassportService:
         )
         try:
             await asyncio.to_thread(self._launches.record, record)
-        except OSError as error:
+        except (OSError, CodeError) as error:
+            reason = error.body.code if isinstance(error, CodeError) else type(error).__name__
             _logger.warning(
                 "cannot save registry launch record for %s:%s in %s: %s",
                 image,
                 version,
                 store_id,
-                type(error).__name__,
+                reason,
+            )
+            warnings.append(
+                Issue(
+                    code="registry.launch_record_failed",
+                    params={"image": image, "version": version, "store": store_id},
+                )
             )
 
 

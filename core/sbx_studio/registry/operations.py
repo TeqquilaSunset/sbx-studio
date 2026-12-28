@@ -70,8 +70,10 @@ from sbx_studio.distribution.operations import (
     verify_template_loaded,
 )
 from sbx_studio.distribution.passport import (
+    ReplaceFailed,
     checksum_path_for,
     passport_path_for,
+    replace_with_backups,
     write_checksum,
     write_passport,
 )
@@ -1197,23 +1199,33 @@ async def run_publish(
             )
             try:
                 await asyncio.to_thread(service._publications.record, publication)
-            except OSError as error:
+            except (OSError, CodeError) as error:
                 ctx.step(
                     "record",
                     _title(_PUBLISH_STEPS["record"]),
                     StepStatus.FAILED,
                     detail={"stage": "record", "tagSent": True},
                 )
+                reason = error.body.code if isinstance(error, CodeError) else type(error).__name__
                 await ctx.log(
                     f"tag {image}:{version} was sent to store {store_id}, "
-                    f"but recording the publication failed: {type(error).__name__}",
+                    f"but recording the publication failed: {reason}",
                     level=LogLevel.ERROR,
                 )
                 raise CodeError(
                     ErrorBody(
-                        code="store.transfer_failed",
-                        params={"operation": "record", "stage": "record", "tagSent": True},
-                        technical=f"publication record failed: {type(error).__name__}",
+                        code="store.record_failed",
+                        params={
+                            "image": image,
+                            "version": version,
+                            "store": store_id,
+                            "tagSent": True,
+                        },
+                        hints=["store.hint.record_failed"],
+                        technical=(
+                            f"tag {image}:{version} is in store {store_id}, "
+                            f"but publication record failed: {reason}"
+                        ),
                     )
                 ) from error
             ctx.step(
@@ -1679,18 +1691,24 @@ async def _commit_published_files(
     passport_path: Path,
 ) -> None:
     """Заменяет локальные тар, сумму и паспорт вместе после успешной отправки."""
+    replacements = (
+        (temp_tar, tar_path, "tar"),
+        (temp_checksum, checksum_path, "checksum"),
+        (temp_passport, passport_path, "passport"),
+    )
     try:
-        await asyncio.to_thread(os.replace, temp_checksum, checksum_path)
-        await asyncio.to_thread(os.replace, temp_passport, passport_path)
-        await asyncio.to_thread(os.replace, temp_tar, tar_path)
-    except OSError as error:
+        await asyncio.to_thread(replace_with_backups, replacements)
+    except ReplaceFailed as failed:
         raise CodeError(
             ErrorBody(
                 code="store.transfer_failed",
-                params={"operation": "publish", "tagSent": True},
-                technical=f"cannot store release files: {type(error).__name__}",
+                params={"operation": "publish", "stage": failed.stage, "tagSent": True},
+                technical=(
+                    f"cannot store release files at stage {failed.stage}: "
+                    f"{type(failed.error).__name__}"
+                ),
             )
-        ) from error
+        ) from failed
 
 
 def _publish_stage_error(error: CodeError, stage: str) -> CodeError:

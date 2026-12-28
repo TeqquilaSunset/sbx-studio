@@ -105,8 +105,8 @@ def default_registry() -> OperationTypeRegistry:
     # Шаблоны: одна операция с шаблонами одновременно.
     add("template.load", queue_class="template", implemented=True)
     add("template.remove", queue_class="template", implemented=True)
-    # Песочницы и состояние: по порядку для одной песочницы.
-    add("sandbox.create", implemented=True)
+    # Песочницы и состояние: по одной операции на песочницу.
+    add("sandbox.create", queue_prefix="sandbox", implemented=True)
     add("sandbox.start", queue_prefix="sandbox", implemented=True)
     add("sandbox.stop", queue_prefix="sandbox", implemented=True)
     add("sandbox.remove", queue_prefix="sandbox", implemented=True)
