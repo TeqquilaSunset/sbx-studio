@@ -210,154 +210,163 @@ export function LaunchPanel({
     }
   }
 
-  const panel = (
+  return (
     <div
-      ref={panelRef}
-      role={inWindow ? 'region' : 'dialog'}
-      aria-modal={inWindow ? undefined : true}
-      aria-labelledby={titleId}
-      tabIndex={-1}
       className={
         inWindow
-          ? 'flex flex-col gap-4 rounded-sm border border-border bg-surface p-4 outline-none'
-          : 'relative flex max-h-full w-full max-w-[760px] flex-col gap-4 overflow-y-auto rounded-md border border-border bg-surface p-6 shadow-layer outline-none'
+          ? 'flex min-h-full flex-col p-4'
+          : 'fixed inset-0 z-50 flex items-center justify-center p-6'
       }
     >
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 id={titleId} className="m-0 flex-1 text-lg font-medium">
-          {t('launch.title', { title: profile.title || profile.id })}
-        </h2>
-        <span
-          className="sbx-mono text-sm text-fg-muted"
-          data-testid="launch-timer"
-        >
-          {t('launch.elapsed', {
-            elapsed: formatDuration(elapsedSeconds, { lang: locale }),
-          })}
-        </span>
-        {active ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={operation.status === 'cancelling'}
-            loading={operation.status === 'cancelling'}
-            onClick={() => void controller.cancel()}
-          >
-            {operation.status === 'cancelling'
-              ? t('launch.cancelling')
-              : t('launch.cancel')}
-          </Button>
-        ) : null}
-      </div>
-
-      <ol
-        aria-label={t('launch.stepsAria')}
-        className="m-0 flex list-none flex-col p-0"
-        data-testid="launch-steps"
+      {inWindow ? null : (
+        <div aria-hidden className="absolute inset-0 bg-overlay/40" />
+      )}
+      <div
+        ref={panelRef}
+        role={inWindow ? 'region' : 'dialog'}
+        aria-modal={inWindow ? undefined : true}
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={
+          inWindow
+            ? 'flex flex-col gap-4 rounded-sm border border-border bg-surface p-4 outline-none'
+            : 'relative flex max-h-full w-full max-w-[760px] flex-col gap-4 overflow-y-auto rounded-md border border-border bg-surface p-6 shadow-layer outline-none'
+        }
       >
-        {steps.map((step) => {
-          const detail = launchStepDetail(t, step, locale)
-          const running = step.status === 'running'
-          const waitProgress =
-            step.id === 'wait' && running && progress ? progress : null
-          const isSkipped = step.status === 'skipped'
-          return (
-            <li
-              key={step.id}
-              data-step-id={step.id}
-              data-step-status={step.status}
-              aria-current={running ? 'step' : undefined}
-              className={cn(
-                'grid grid-cols-[16px_minmax(0,1fr)_auto] items-baseline gap-3 border-b border-border-subtle py-2 last:border-b-0',
-                step.status === 'pending' && 'text-fg-muted',
-                isSkipped && 'text-fg-muted',
-                step.status === 'failed' && 'font-medium',
-              )}
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 id={titleId} className="m-0 flex-1 text-lg font-medium">
+            {t('launch.title', { title: profile.title || profile.id })}
+          </h2>
+          <span
+            className="sbx-mono text-sm text-fg-muted"
+            data-testid="launch-timer"
+          >
+            {t('launch.elapsed', {
+              elapsed: formatDuration(elapsedSeconds, { lang: locale }),
+            })}
+          </span>
+          {active ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={operation.status === 'cancelling'}
+              loading={operation.status === 'cancelling'}
+              onClick={() => void controller.cancel()}
             >
-              <span aria-hidden className="flex-none translate-y-0.5">
-                {step.status === 'succeeded' ? (
-                  <span className="flex size-4 items-center justify-center rounded-full bg-success text-surface">
-                    <Check className="size-3" />
-                  </span>
-                ) : step.status === 'failed' ? (
-                  <span className="flex size-4 items-center justify-center rounded-full bg-danger text-surface">
-                    <CircleAlert className="size-3" />
-                  </span>
-                ) : running ? (
-                  <span className="block size-4 animate-spin rounded-full border-2 border-accent border-r-transparent" />
-                ) : isSkipped ? (
-                  <CircleDot className="size-4 text-fg-muted" />
-                ) : (
-                  <span className="block size-4 rounded-full border-[1.5px] border-fg-muted" />
-                )}
-              </span>
-              <span
+              {operation.status === 'cancelling'
+                ? t('launch.cancelling')
+                : t('launch.cancel')}
+            </Button>
+          ) : null}
+        </div>
+
+        <ol
+          aria-label={t('launch.stepsAria')}
+          className="m-0 flex list-none flex-col p-0"
+          data-testid="launch-steps"
+        >
+          {steps.map((step) => {
+            const detail = launchStepDetail(t, step, locale)
+            const running = step.status === 'running'
+            const waitProgress =
+              step.id === 'wait' && running && progress ? progress : null
+            const isSkipped = step.status === 'skipped'
+            return (
+              <li
+                key={step.id}
+                data-step-id={step.id}
+                data-step-status={step.status}
+                aria-current={running ? 'step' : undefined}
                 className={cn(
-                  'min-w-0',
+                  'grid grid-cols-[16px_minmax(0,1fr)_auto] items-baseline gap-3 border-b border-border-subtle py-2 last:border-b-0',
                   step.status === 'pending' && 'text-fg-muted',
+                  isSkipped && 'text-fg-muted',
+                  step.status === 'failed' && 'font-medium',
                 )}
               >
-                <span className="block">
-                  {messageText(i18n, step.title)}
-                  <span className="sbx-muted ml-2 text-xs">
-                    {t(`operations:stepStatus.${step.status}`)}
-                  </span>
+                <span aria-hidden className="flex-none translate-y-0.5">
+                  {step.status === 'succeeded' ? (
+                    <span className="flex size-4 items-center justify-center rounded-full bg-success text-surface">
+                      <Check className="size-3" />
+                    </span>
+                  ) : step.status === 'failed' ? (
+                    <span className="flex size-4 items-center justify-center rounded-full bg-danger text-surface">
+                      <CircleAlert className="size-3" />
+                    </span>
+                  ) : running ? (
+                    <span className="block size-4 animate-spin rounded-full border-2 border-accent border-r-transparent" />
+                  ) : isSkipped ? (
+                    <CircleDot className="size-4 text-fg-muted" />
+                  ) : (
+                    <span className="block size-4 rounded-full border-[1.5px] border-fg-muted" />
+                  )}
                 </span>
-                {detail ? (
-                  <span className="sbx-muted block text-sm">{detail}</span>
-                ) : null}
-                {waitProgress ? (
-                  <Progress
-                    className="mt-2 max-w-[420px]"
-                    value={waitProgress.done ?? 0}
-                    max={waitProgress.total ?? 100}
-                    ariaLabel={t('launch.progressAria')}
-                    label={t('launch.progressLabel', {
-                      done: formatNumber(waitProgress.done ?? 0, {
-                        lang: locale,
-                      }),
-                      total: formatNumber(waitProgress.total ?? 0, {
-                        lang: locale,
-                      }),
-                    })}
-                  />
-                ) : null}
-              </span>
-              <span className="flex-none font-mono text-xs text-fg-muted">
-                {step.startedAt && step.finishedAt
-                  ? formatDuration(
-                      Math.max(
-                        0,
-                        (new Date(step.finishedAt).getTime() -
-                          new Date(step.startedAt).getTime()) /
-                          1000,
-                      ),
-                      { lang: locale },
-                    )
-                  : ''}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
+                <span
+                  className={cn(
+                    'min-w-0',
+                    step.status === 'pending' && 'text-fg-muted',
+                  )}
+                >
+                  <span className="block">
+                    {messageText(i18n, step.title)}
+                    <span className="sbx-muted ml-2 text-xs">
+                      {t(`operations:stepStatus.${step.status}`)}
+                    </span>
+                  </span>
+                  {detail ? (
+                    <span className="sbx-muted block text-sm">{detail}</span>
+                  ) : null}
+                  {waitProgress ? (
+                    <Progress
+                      className="mt-2 max-w-[420px]"
+                      value={waitProgress.done ?? 0}
+                      max={waitProgress.total ?? 100}
+                      ariaLabel={t('launch.progressAria')}
+                      label={t('launch.progressLabel', {
+                        done: formatNumber(waitProgress.done ?? 0, {
+                          lang: locale,
+                        }),
+                        total: formatNumber(waitProgress.total ?? 0, {
+                          lang: locale,
+                        }),
+                      })}
+                    />
+                  ) : null}
+                </span>
+                <span className="flex-none font-mono text-xs text-fg-muted">
+                  {step.startedAt && step.finishedAt
+                    ? formatDuration(
+                        Math.max(
+                          0,
+                          (new Date(step.finishedAt).getTime() -
+                            new Date(step.startedAt).getTime()) /
+                            1000,
+                        ),
+                        { lang: locale },
+                      )
+                    : ''}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
 
-      {operation.status === 'failed' ? (
-        <div className="flex flex-col gap-3">
-          <p className="m-0 font-medium text-danger">
-            {t('launch.failedTitle')}
+        {operation.status === 'failed' ? (
+          <div className="flex flex-col gap-3">
+            <p className="m-0 font-medium text-danger">
+              {t('launch.failedTitle')}
+            </p>
+            {failureBody ? <ErrorCard error={failureBody} /> : null}
+          </div>
+        ) : null}
+
+        {operation.status === 'interrupted' ? (
+          <p role="status" className="m-0 font-medium">
+            {t('launch.interrupted')}
           </p>
-          {failureBody ? <ErrorCard error={failureBody} /> : null}
-        </div>
-      ) : null}
+        ) : null}
 
-      {operation.status === 'interrupted' ? (
-        <p role="status" className="m-0 font-medium">
-          {t('launch.interrupted')}
-        </p>
-      ) : null}
-
-      {operation.status === 'succeeded' ? (
-        inWindow ? (
+        {operation.status === 'succeeded' && inWindow ? (
           <section
             aria-label={t('launch.successTitle')}
             className="flex flex-col gap-3 rounded-sm border border-border bg-surface-2 p-4"
@@ -370,7 +379,9 @@ export function LaunchPanel({
               {windowMode?.successActions}
             </div>
           </section>
-        ) : (
+        ) : null}
+
+        {operation.status === 'succeeded' && !inWindow ? (
           <section
             aria-label={t('launch.successTitle')}
             className="flex flex-col gap-3 rounded-sm border border-border bg-surface-2 p-4"
@@ -465,76 +476,65 @@ export function LaunchPanel({
               {`sbx run --name ${sandboxName}`}
             </code>
           </section>
-        )
-      ) : null}
+        ) : null}
 
-      <div className="flex items-center gap-3">
-        <Switch
-          label={t('launch.log')}
-          checked={logOpen}
-          onCheckedChange={setLogOpen}
-        />
-        {logOpen ? <LogViewer operationId={operation.id} height={200} /> : null}
-      </div>
+        <div className="flex items-center gap-3">
+          <Switch
+            label={t('launch.log')}
+            checked={logOpen}
+            onCheckedChange={setLogOpen}
+          />
+          {logOpen ? (
+            <LogViewer operationId={operation.id} height={200} />
+          ) : null}
+        </div>
 
-      {notice ? (
-        <Notification
-          tone={notice.tone}
-          title={notice.title}
-          description={notice.description}
-          onDismiss={() => setNotice(null)}
-        />
-      ) : null}
+        {notice ? (
+          <Notification
+            tone={notice.tone}
+            title={notice.title}
+            description={notice.description}
+            onDismiss={() => setNotice(null)}
+          />
+        ) : null}
 
-      {terminal && (!inWindow || operation.status !== 'succeeded') ? (
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
-          {inWindow ? (
-            <>
-              {windowMode?.failureAction ?? null}
+        {terminal && inWindow && operation.status !== 'succeeded' ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
+            {windowMode?.failureAction ?? null}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => controller.close()}
+            >
+              {t('launch.close')}
+            </Button>
+          </div>
+        ) : null}
+
+        {terminal && !inWindow ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
+            {operation.status !== 'succeeded' ? (
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => controller.close()}
+                onClick={() => {
+                  setNotice(null)
+                  void controller.retry()
+                }}
               >
-                {t('launch.close')}
+                {t('launch.retry')}
               </Button>
-            </>
-          ) : (
-            <>
-              {operation.status !== 'succeeded' ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setNotice(null)
-                    void controller.retry()
-                  }}
-                >
-                  {t('launch.retry')}
-                </Button>
-              ) : null}
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => controller.close()}
-              >
-                {t('launch.close')}
-              </Button>
-            </>
-          )}
-        </div>
-      ) : null}
-    </div>
-  )
-
-  if (inWindow) {
-    return <main className="flex min-h-full flex-col p-4">{panel}</main>
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
-      <div aria-hidden className="absolute inset-0 bg-overlay/40" />
-      {panel}
+            ) : null}
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => controller.close()}
+            >
+              {t('launch.close')}
+            </Button>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }
