@@ -148,7 +148,10 @@ describe('ImageEditor — расхождение с прежней сборко�
     expect(version).toHaveValue('2.0.0')
 
     await user.click(within(banner).getByRole('button', { name: 'Собрать' }))
-    expect(onOpenBuild).toHaveBeenCalledWith('dotnet10', '')
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    expect(onOpenBuild).not.toHaveBeenCalled()
   })
 
   it('без расхождения баннера нет', async () => {

@@ -954,7 +954,7 @@ function ImageForm({
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() => onOpenBuild?.(id, '')}
+                  onClick={() => build.openPreflight()}
                 >
                   {t('editor.outdatedBuild')}
                 </Button>
