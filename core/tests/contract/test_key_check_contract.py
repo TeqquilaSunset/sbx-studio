@@ -231,6 +231,24 @@ def test_key_check_not_found_404(tmp_path: Path) -> None:
         assert missing_secret.status_code == 404
         assert missing_secret.json()["error"]["code"] == "secret.not_found"
 
+        stub.custom.append(
+            CustomSecretInfo(
+                scope="other",
+                targets=["api.example.com"],
+                env="OTHER_KEY",
+                placeholder="ph",
+                value="(stored)",
+            )
+        )
+        other_scope = h.client.post(f"{PREFIX}/sandboxes/demo/key-check", json={"env": "OTHER_KEY"})
+        assert other_scope.status_code == 404
+        assert other_scope.json()["error"]["code"] == "secret.not_found_in_scope"
+        assert other_scope.json()["error"]["params"] == {
+            "env": "OTHER_KEY",
+            "sandbox": "demo",
+        }
+        assert stub.probe_calls == []
+
 
 def test_key_check_conflict_409(tmp_path: Path) -> None:
     stub = StubClient()
@@ -242,6 +260,7 @@ def test_key_check_conflict_409(tmp_path: Path) -> None:
         body = stopped.json()["error"]
         assert body["code"] == "secret.sandbox_not_running"
         assert body["params"] == {"name": "demo", "state": "stopped"}
+        assert body["hints"] == ["sandbox.hint.start_first"]
 
         # Сервис без адреса проверки — конфликт и на работающей песочнице.
         uncheckable = h.client.post(f"{PREFIX}/sandboxes/live/key-check", json={"service": "devin"})
