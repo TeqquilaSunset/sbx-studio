@@ -1,9 +1,11 @@
 """Обработчик операции `image.build` (T-2.3.3, T-2.3.5).
 
-Шаги: ожидание чужого рендера того же образа → сборщик → рендер (свои шаги
-render: load/resolve/render/assets/write/verify) → сборка кита → проверки
-образа → сохранение шаблона. Очистка сборочной песочницы выполняется всегда в
-`finally` с момента запуска сборки — в том числе при отмене и сбое.
+Шаги: сборщик → рендер (свои шаги render: load/resolve/render/assets/write/verify)
+→ сборка кита → проверки образа → сохранение шаблона. Сборка, проверка и рендер
+одного образа исключают друг друга по ключу `image:<образ>` (10.6.3): кит пишет
+только одна операция, вторая ждёт в очереди с пояснением (FR-OPS-06). Очистка
+сборочной песочницы выполняется всегда в `finally` с момента запуска сборки — в
+том числе при отмене и сбое.
 
 Блокирующие вызовы CLI идут в потоке; параллельно ждётся `ctx.cancel`.
 Строки вывода CLI попадают в журнал операции по ходу команды: поток бегунка
@@ -22,12 +24,13 @@ from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from sbx_studio.ops.engine import OperationContext
-from sbx_studio.ops.models import ACTIVE_STATUSES, LogLevel, StepStatus
+from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.models import BuildReport
 from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
 from sbx_studio.platform.builder import BuilderState
 from sbx_studio.render.render import KIT_CHECKS_NAME
-from sbx_studio.render.sources import SourceInputs
+from sbx_studio.render.sources import SourceInputs, hash_model
+from sbx_studio.render.versions import apply_tool_overrides
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.build import CheckResult
 from sbx_studio.sbx.parsers import SbxError
@@ -36,7 +39,7 @@ from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized, Params
 
 if TYPE_CHECKING:
-    from sbx_studio.pipeline.ports import BuilderPort
+    from sbx_studio.pipeline.ports import BuilderPort, RenderPort
     from sbx_studio.pipeline.service import PipelineService
 
 #: Коды заголовков шагов конвейера (тексты — в словарях интерфейса).
@@ -47,39 +50,9 @@ _STEP_TITLES: dict[str, str] = {
     "template": "step.template",
 }
 
-#: Как часто проверяется отмена при ожидании чужого рендера.
-WAIT_POLL_SEC = 0.5
-
 
 def _step_title(step_id: str) -> Localized:
     return Localized(code=_STEP_TITLES.get(step_id, f"step.{step_id}"))
-
-
-async def _wait_for_render(ctx: OperationContext, service: PipelineService, name: str) -> None:
-    """Ждёт активный рендер того же образа: иначе рендер и сборка пишут один кит."""
-    engine = service.engine
-    pending = [
-        operation.id
-        for operation in engine.list(limit=1000)
-        if operation.type == "image.render"
-        and operation.object == name
-        and operation.status in ACTIVE_STATUSES
-    ]
-    if not pending:
-        return
-    await ctx.log(f"waiting for operation {pending[0]}")
-    while True:
-        if ctx.cancel.is_set():
-            raise asyncio.CancelledError
-        active = False
-        for op_id in pending:
-            operation = engine.get(op_id)
-            if operation is not None and operation.status in ACTIVE_STATUSES:
-                active = True
-                break
-        if not active:
-            return
-        await asyncio.sleep(WAIT_POLL_SEC)
 
 
 async def _ensure_builder(ctx: OperationContext, builder: BuilderPort) -> BuilderState:
@@ -114,7 +87,6 @@ async def run_build(
     sandbox = service.sandbox_name(name, ctx.op_id)
     overrides = dict(tool_overrides or {})
 
-    await _wait_for_render(ctx, service, name)
     await checkpoint(ctx)
 
     builder = service.builder
@@ -461,12 +433,34 @@ async def _kit_tag_by_digest(ctx: OperationContext, client: SbxApi, sandbox: str
     return None
 
 
+def _source_inputs_for_report(
+    render: RenderPort, name: str, overrides: Mapping[str, str]
+) -> SourceInputs:
+    """Хеши состава для отчёта: с учётом подмен версий этой сборки.
+
+    Подменённый образ даёт другой хеш документа, чем текущее описание в
+    библиотеке, поэтому отчёт с подменами расходится с описанием образа и
+    индикатор расхождения остаётся виден (FR-IMG-17).
+    """
+    inputs = render.source_inputs(name)
+    if not overrides:
+        return inputs
+    image = render.ensure_image(name)
+    overridden_hash = hash_model(apply_tool_overrides(image, overrides))
+    if overridden_hash == hash_model(image):
+        return inputs
+    return inputs.model_copy(update={"image": overridden_hash})
+
+
 async def _current_source_inputs(
-    ctx: OperationContext, service: PipelineService, name: str
+    ctx: OperationContext,
+    service: PipelineService,
+    name: str,
+    overrides: Mapping[str, str],
 ) -> SourceInputs | None:
-    """Текущие хеши состава образа из библиотеки (не подменённого образа сборки)."""
+    """Текущие хеши состава образа из библиотеки (с учётом подмен сборки)."""
     try:
-        return await asyncio.to_thread(service.render.source_inputs, name)
+        return await asyncio.to_thread(_source_inputs_for_report, service.render, name, overrides)
     except Exception as error:
         code = error.body.code if isinstance(error, CodeError) else type(error).__name__
         await ctx.log(
@@ -493,7 +487,7 @@ async def _make_report(
     passed = sum(1 for item in checks if item.status == "pass")
     failed = sum(1 for item in checks if item.status == "fail")
     skipped = sum(1 for item in checks if item.status == "skip")
-    source_inputs = await _current_source_inputs(ctx, service, name)
+    source_inputs = await _current_source_inputs(ctx, service, name, tool_overrides)
     return BuildReport(
         image=name,
         version=version,

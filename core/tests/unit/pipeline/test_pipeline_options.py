@@ -64,6 +64,26 @@ async def test_build_with_tool_overrides_records_calls_and_report(tmp_path: Path
     assert report.checked_at is None and report.checked_by is None
 
 
+async def test_build_with_overrides_marks_divergence_in_report(tmp_path: Path) -> None:
+    image = make_image().model_copy(update={"tools": ["dotnet"]})
+    render = FakeRender(tmp_path / "studio", image=image)
+    service, _, render = make_service(tmp_path, render=render)
+    current = render.source_inputs("demo")
+
+    operation = await service.submit_build("demo", tool_overrides={"dotnet": "10.0.404"})
+    final = await service._engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    report = service.report("demo")
+    assert report is not None
+    assert report.tool_overrides == {"dotnet": "10.0.404"}
+    assert report.source_inputs is not None
+    assert report.source_inputs.image != current.image
+    assert report.source_inputs.groups == current.groups
+    assert report.source_inputs.provider == current.provider
+    assert report.source_inputs.certificates == current.certificates
+
+
 async def test_build_without_overrides_writes_empty_dict(tmp_path: Path) -> None:
     service, _, render = make_service(tmp_path)
     render.source_inputs_value = SourceInputs(

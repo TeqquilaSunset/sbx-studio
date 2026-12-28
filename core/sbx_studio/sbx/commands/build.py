@@ -13,8 +13,10 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import threading
+import time
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from pydantic import JsonValue
@@ -37,14 +39,20 @@ if TYPE_CHECKING:
 
     from sbx_studio.platform.processes import (
         CommandScope,
+        OutputStream,
         ProcessHandle,
         ProcessResult,
         ProcessRunner,
     )
     from sbx_studio.sbx.fixtures import RecordStore
 
+_logger = logging.getLogger(__name__)
+
 #: Такт проверки события отмены у долгой сборки.
 BUILD_POLL_SEC = 0.2
+#: Порог простоя сборки: дольше этого без вывода — предупреждение в журнал операции.
+#: Сборка не снимается: легитимный шаг RUN без вывода может идти долго.
+BUILD_IDLE_WARN_S = 120.0
 #: Таймаут сценария проверок (одна команда в сборочной песочнице).
 CHECKS_TIMEOUT_S = 600.0
 #: Таймаут создания чистой песочницы из шаблона: холодное создание может занять минуты.
@@ -275,15 +283,44 @@ class BuildCommands:
         Процесс запускается напрямую через бегунок хоста — нужен дескриптор,
         чтобы завершить только своё дерево процессов. Длительная команда идёт
         без таймаута; ``BUILDX_BUILDER`` из ``env_extra`` дополняет окружение хоста.
+        Если вывода нет дольше ``BUILD_IDLE_WARN_S``, в журнал операции уходит
+        предупреждение (и повторяется каждые ``BUILD_IDLE_WARN_S``) — сборка
+        продолжается, отмена по-прежнему работает.
         """
         args = build_kit_args(sandbox, kit_dir)
         merged_env = {**(self._env_extra or {}), **(env_extra or {})}
+        watch_lock = threading.Lock()
+        started_at = time.monotonic()
+        last_output = started_at
+        last_warning = started_at
+
+        def watch_output(stream: OutputStream, line: str) -> None:
+            nonlocal last_output
+            with watch_lock:
+                last_output = time.monotonic()
+            if on_output is not None:
+                on_output(stream, line)
+
+        def warn_if_idle() -> None:
+            nonlocal last_warning
+            now = time.monotonic()
+            with watch_lock:
+                idle = now - last_output
+                since_warning = now - last_warning
+            if idle < BUILD_IDLE_WARN_S or since_warning < BUILD_IDLE_WARN_S:
+                return
+            last_warning = now
+            text = f"no build output for {int(idle)} s"
+            _logger.warning("build kit: %s", text)
+            if on_output is not None:
+                on_output("stderr", text)
+
         try:
             handle = self._runner.start(
                 [*self._executable, *args],
                 timeout=None,
                 env_extra=merged_env,
-                on_output=on_output,
+                on_output=watch_output,
             )
         except OSError as exc:
             raise SbxError(
@@ -300,6 +337,7 @@ class BuildCommands:
                 try:
                     result = handle.wait(timeout=BUILD_POLL_SEC)
                 except TimeoutError:
+                    warn_if_idle()
                     continue
                 break
         finally:
@@ -362,7 +400,13 @@ class BuildCommands:
         """Сохраняет шаблон; возвращает ссылку из строки ``Saved template …``."""
         args = template_save_args(sandbox, tag, output)
         result = self._run(args, timeout=TIMEOUT_NORMAL_S, on_output=on_output)
-        ensure_ok(result, args, "template save")
+        ensure_ok(
+            result,
+            args,
+            "template save",
+            timeout_seconds=TIMEOUT_NORMAL_S,
+            timeout_hints=["build.template_save_timeout"],
+        )
         reference = template_reference_from_output(result.stdout)
         if reference is None:
             raise SbxError(
@@ -549,6 +593,7 @@ def _output_text(result: ProcessResult) -> str:
 
 
 __all__ = [
+    "BUILD_IDLE_WARN_S",
     "BUILD_POLL_SEC",
     "CHECKS_TIMEOUT_S",
     "CREATE_TIMEOUT_S",

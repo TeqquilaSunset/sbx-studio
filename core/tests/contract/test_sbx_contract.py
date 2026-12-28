@@ -21,6 +21,7 @@ import pytest
 
 from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.sbx.client import SbxClient
+from sbx_studio.sbx.commands import build as build_commands
 from sbx_studio.sbx.parsers import SbxError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -175,6 +176,25 @@ def test_plain_command_streams_stdout_line_by_line(tmp_path: Path) -> None:
     )
 
     assert ("stdout", "Stopped sandbox demo") in lines
+
+
+def test_template_save_timeout_through_real_runner_names_limit_and_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Висящий template save: sbx.timeout с пределом в секундах и подсказкой (T-3.13.23)."""
+    monkeypatch.setattr(build_commands, "TIMEOUT_NORMAL_S", 0.2)
+    client = _client(tmp_path, FAKE_SBX_SCENARIO="timeout")
+
+    with pytest.raises(SbxError) as excinfo:
+        client.template_save("sbx-demo", "demo:1.0.0")
+
+    body = excinfo.value.body
+    assert body.code == "sbx.timeout"
+    assert body.params == {
+        "args": ["template", "save", "sbx-demo", "demo:1.0.0"],
+        "timeoutSeconds": 0.2,
+    }
+    assert body.hints == ["cli.sbx_timeout.action", "build.template_save_timeout"]
 
 
 # --- варианты исходов (NFR-REL-05) ------------------------------------------
