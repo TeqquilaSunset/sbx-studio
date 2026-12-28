@@ -21,7 +21,12 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { EditSettingDialog } from './EditSettingDialog'
 import { RestartBanner } from './RestartBanner'
 import { SbxSettingsTableView } from './SbxSettingsTableView'
-import { PLAINTEXT_CARDS } from './setting-view'
+import {
+  containsCredentials,
+  openStorageRisk,
+  PLAINTEXT_CARDS,
+  serializeValue,
+} from './setting-view'
 import { SettingCards } from './SettingCards'
 import {
   operationRequiresRestart,
@@ -111,10 +116,11 @@ export function SbxSettingsSection() {
   const [editTarget, setEditTarget] = useState<SbxSetting | null>(null)
   const [editError, setEditError] = useState<ErrorBody | null>(null)
   const [resetTarget, setResetTarget] = useState<SbxSetting | null>(null)
-  /** Карточка прокси: подтверждение с предупреждением об открытом виде */
+  /** Карточка с открытым хранением: подтверждение с предупреждением */
   const [plaintextConfirm, setPlaintextConfirm] = useState<{
     setting: SbxSetting
     value: unknown
+    cardId: string
   } | null>(null)
   const [pending, setPending] = useState<PendingOperation | null>(null)
   /** Баннер перезапуска скрыт по кнопке «Скрыть» до следующей операции */
@@ -165,14 +171,14 @@ export function SbxSettingsSection() {
     })
   }
 
-  /** Из карточки: прокси — сначала предупреждение об открытом виде */
+  /** Из карточки: прокси и секретоподобные значения — сначала предупреждение */
   const applyFromCard = (
     cardId: string,
     setting: SbxSetting,
     value: unknown,
   ) => {
-    if (PLAINTEXT_CARDS.has(cardId)) {
-      setPlaintextConfirm({ setting, value })
+    if (openStorageRisk([cardId], value)) {
+      setPlaintextConfirm({ setting, value, cardId })
       return
     }
     submitApply(setting, value)
@@ -300,8 +306,19 @@ export function SbxSettingsSection() {
           setPlaintextConfirm(null)
           if (confirmed) submitApply(confirmed.setting, confirmed.value)
         }}
-        title={t('sbxSettings.cardPlaintextWarning')}
-        description={t('sbxSettings.editDialog.credentialsWarning')}
+        title={
+          plaintextConfirm
+            ? PLAINTEXT_CARDS.has(plaintextConfirm.cardId)
+              ? t('sbxSettings.cardPlaintextWarning')
+              : t('sbxSettings.editDialog.plaintextWarning')
+            : ''
+        }
+        description={
+          plaintextConfirm !== null &&
+          containsCredentials(serializeValue(plaintextConfirm.value))
+            ? t('sbxSettings.editDialog.credentialsWarning')
+            : undefined
+        }
         confirmLabel={t('sbxSettings.editDialog.save')}
       />
     </div>

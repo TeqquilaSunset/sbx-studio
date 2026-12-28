@@ -22,3 +22,16 @@ export function settingDescription(
     ? t(dictionaryKey, { ns: 'settings' })
     : fallback
 }
+
+/** Короткая подпись настройки для переключателя; нет — описание целиком */
+export function settingLabel(
+  t: TFunction<'settings'>,
+  key: string,
+  fallback: string,
+): string {
+  const dictionaryKey = `sbxSettings.settingLabel.${key.replace(/[^A-Za-z0-9_-]/g, '_')}`
+  if (i18next.exists(dictionaryKey, { ns: 'settings' })) {
+    return t(dictionaryKey, { ns: 'settings' })
+  }
+  return settingDescription(t, key, fallback)
+}

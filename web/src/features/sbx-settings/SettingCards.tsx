@@ -17,9 +17,11 @@ import { Switch } from '@/shared/ui/switch'
 import { Table, TableBody } from '@/shared/ui/table'
 
 import { SettingRow } from './SettingRow'
+import { settingLabel } from './setting-description'
 import {
   draftText,
   lockedHint,
+  openStorageRisk,
   PLAINTEXT_CARDS,
   settingValueText,
 } from './setting-view'
@@ -213,7 +215,11 @@ export function SettingCards({
           .filter((key) => !otherPrimary.has(key))
           .map((key) => entryByKey(key))
           .filter((item): item is SbxSetting => item !== undefined)
-        const plaintext = PLAINTEXT_CARDS.has(card.id)
+        const plaintext =
+          primary !== undefined && openStorageRisk([card.id], primary.value)
+        const plaintextText = PLAINTEXT_CARDS.has(card.id)
+          ? t('sbxSettings.cardPlaintextWarning')
+          : t('sbxSettings.editDialog.plaintextWarning')
         return (
           <section
             key={card.id}
@@ -223,7 +229,7 @@ export function SettingCards({
           >
             <div className="flex flex-col gap-1">
               <h3 className="m-0 text-md font-medium">{cardTitle(card.id)}</h3>
-              <p className="m-0 max-w-[70ch] text-sm text-fg-muted">
+              <p className="m-0 max-w-[70ch] text-md">
                 {cardDescription(card.id)}
               </p>
             </div>
@@ -238,7 +244,7 @@ export function SettingCards({
                 {primary.type === 'bool' ? (
                   <div className="flex flex-col gap-1">
                     <Switch
-                      label={primary.key}
+                      label={settingLabel(t, primary.key, primary.description)}
                       checked={primary.value === true}
                       disabled={demo || primary.locked}
                       onCheckedChange={(checked) =>
@@ -270,7 +276,7 @@ export function SettingCards({
                 )}
                 {plaintext ? (
                   <p role="note" className="m-0 text-sm text-warning">
-                    {t('sbxSettings.cardPlaintextWarning')}
+                    {plaintextText}
                   </p>
                 ) : null}
               </div>

@@ -187,9 +187,13 @@ describe('SbxSettingsTableView — строки таблицы', () => {
     ])
 
     const knownRow = row('proxy.daemon')
-    expect(
-      within(knownRow).getByText(/Вышестоящий прокси для демона/),
-    ).toBeInTheDocument()
+    const knownDescription = within(knownRow).getByText(
+      /Вышестоящий прокси для демона/,
+    )
+    expect(knownDescription).toBeInTheDocument()
+    // Описание настройки — обычным текстом, не мелким серым
+    expect(knownDescription).toHaveClass('text-md')
+    expect(knownDescription).not.toHaveClass('text-fg-muted')
     expect(within(knownRow).queryByText('Upstream proxy for daemon')).toBeNull()
     expect(
       within(row('future.key')).getByText('English fallback'),
@@ -295,6 +299,43 @@ describe('SbxSettingsTableView — строки таблицы', () => {
     expect(
       within(row('default.one')).queryByRole('button', { name: 'Сбросить' }),
     ).toBeNull()
+  })
+})
+
+describe('SbxSettingsTableView — горячие клавиши сборщика китов', () => {
+  it('строки kit.shortcuts.* свёрнуты в одну группу и раскрываются', async () => {
+    const user = userEvent.setup()
+    renderTable([
+      setting({ key: 'daemon.metrics' }),
+      setting({ key: 'kit.shortcuts.claude', type: 'string', value: '' }),
+      setting({ key: 'kit.shortcuts.codex', type: 'string', value: '' }),
+    ])
+
+    // В основной таблице — только обычные строки
+    const mainRow = row('daemon.metrics')
+    expect(mainRow).toBeInTheDocument()
+    expect(screen.queryByText('kit.shortcuts.claude')).not.toBeNull()
+    const group = screen.getByTestId('sbx-shortcuts-group')
+    expect(group.tagName).toBe('DETAILS')
+    expect(group).not.toHaveAttribute('open')
+    expect(
+      within(group).getByText('Горячие клавиши сборщика китов'),
+    ).toBeInTheDocument()
+    expect(
+      within(group).getByTestId('sbx-setting-row-kit.shortcuts.claude'),
+    ).toBeInTheDocument()
+    expect(
+      within(group).getByTestId('sbx-setting-row-kit.shortcuts.codex'),
+    ).toBeInTheDocument()
+    // В основной таблице этих строк нет
+    expect(
+      within(mainRow.closest('table') as HTMLElement).queryByText(
+        'kit.shortcuts.claude',
+      ),
+    ).toBeNull()
+
+    await user.click(within(group).getByText('Горячие клавиши сборщика китов'))
+    expect(group).toHaveAttribute('open')
   })
 })
 

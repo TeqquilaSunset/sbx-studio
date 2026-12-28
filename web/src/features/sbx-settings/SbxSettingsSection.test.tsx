@@ -196,8 +196,12 @@ describe('SbxSettingsSection — загрузка', () => {
     expect(
       within(tableSection).getByText('Настройки, не вошедшие в карточки выше.'),
     ).toBeInTheDocument()
-    // Ключ карточки в таблице не повторяется, остальные настройки — в таблице
-    expect(within(card).getByText('telemetry.disabled')).toBeInTheDocument()
+    // Ключ карточки в таблице не повторяется, остальные настройки — в таблице;
+    // переключатель телеметрии подписан словарём, а не сырым ключом
+    expect(
+      within(card).getByRole('switch', { name: 'Отключить телеметрию' }),
+    ).toBeInTheDocument()
+    expect(within(card).queryByText('telemetry.disabled')).toBeNull()
     expect(within(tableSection).queryByText('telemetry.disabled')).toBeNull()
     expect(within(tableSection).getByText('daemon.metrics')).toBeInTheDocument()
     // Проба пути к реестру переехала на «Доктора» (T-3.12.32)
@@ -392,6 +396,84 @@ describe('SbxSettingsSection — карточки прокси', () => {
     expect(
       within(exclusionsCard).queryByText(/sbx хранит адрес прокси/),
     ).toBeNull()
+  })
+
+  it('предупреждение об открытом хранении не показывается при пустом адресе прокси', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
+    vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue({
+      checkedAt: '2026-12-19T10:00:00.000Z',
+      cards: [{ id: 'proxy', keys: ['proxy'] }],
+      entries: [
+        row({
+          key: 'proxy',
+          value: '',
+          defaultValue: '',
+          source: 'default',
+          type: 'string',
+          description: 'HTTP(S) proxy',
+          cards: ['proxy'],
+        }),
+      ],
+    })
+
+    renderSection()
+    const proxyCard = await screen.findByTestId('sbx-card-proxy')
+    expect(proxyCard).toBeInTheDocument()
+    expect(
+      within(proxyCard).queryByText(
+        'sbx хранит адрес прокси на диске в открытом виде.',
+      ),
+    ).toBeNull()
+  })
+
+  it('исключения прокси с учётными данными: предупреждение и подтверждение', async () => {
+    const user = userEvent.setup()
+    const setSbxSetting = vi
+      .spyOn(api, 'setSbxSetting')
+      .mockResolvedValue(succeededOperation(false, 'no_proxy'))
+    vi.spyOn(api, 'getOperation').mockResolvedValue(
+      succeededOperation(false, 'no_proxy'),
+    )
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(STATUS)
+    vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue({
+      checkedAt: '2026-12-19T10:00:00.000Z',
+      cards: [{ id: 'proxy_exclusions', keys: ['no_proxy'] }],
+      entries: [
+        row({
+          key: 'no_proxy',
+          value: ['http://user:pass@internal.example.com'],
+          defaultValue: [],
+          source: 'override',
+          type: 'json',
+          description: 'Hosts reached directly',
+          cards: ['proxy_exclusions'],
+        }),
+      ],
+    })
+
+    renderSection()
+    const card = await screen.findByTestId('sbx-card-proxy_exclusions')
+    expect(
+      await within(card).findByText(
+        'sbx хранит значение этой настройки на диске в открытом виде.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      within(card).getByRole('button', { name: 'Показать JSON' }),
+    )
+    const editor = within(card).getByLabelText('Значение')
+    fireEvent.change(editor, {
+      target: { value: '["http://user:pass@other.example.com"]' },
+    })
+    await user.click(within(card).getByRole('button', { name: 'Подтвердить' }))
+
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => {
+      expect(setSbxSetting).toHaveBeenCalledWith('no_proxy', [
+        'http://user:pass@other.example.com',
+      ])
+    })
   })
 
   it('сохранение адреса прокси из карточки — с подтверждением', async () => {

@@ -153,7 +153,7 @@ export function LogLevelSection() {
           </Button>
         ) : null}
       </div>
-      <p className="sbx-muted m-0 mt-1 text-sm">{t('logLevel.hint')}</p>
+      <p className="m-0 mt-1 text-md">{t('logLevel.hint')}</p>
 
       {levels.isPending ? <LoadingState label={t('logLevel.loading')} /> : null}
       {levels.isError ? (
