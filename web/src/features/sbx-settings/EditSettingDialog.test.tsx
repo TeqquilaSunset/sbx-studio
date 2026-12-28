@@ -172,6 +172,28 @@ describe('EditSettingDialog — поле по типу', () => {
     )
   })
 
+  it('ошибка проверки значения sbx_setting.verify_mismatch переведена', () => {
+    const verifyError: ErrorBody = {
+      code: 'sbx_setting.verify_mismatch',
+      params: {
+        key: 'proxy',
+        expected: 'http://a:3128',
+        actual: 'http://b:3128',
+      },
+      technical: '',
+      details: [],
+      hints: [],
+      output: '',
+    }
+    renderDialog(setting({ key: 'proxy', type: 'string', value: '' }), {
+      submitError: verifyError,
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Настройка proxy прочиталась с другим значением: ожидалось http://a:3128, получено http://b:3128.',
+    )
+  })
+
   it('закрытие вызывает onClose', async () => {
     const user = userEvent.setup()
     const { onClose } = renderDialog(setting())

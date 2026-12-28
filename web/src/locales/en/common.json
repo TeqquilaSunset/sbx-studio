@@ -430,6 +430,7 @@
   "sbx_setting.unknown_key": "This version of sbx has no setting “{{key}}”.",
   "sbx_setting.locked": "The setting “{{key}}” cannot be overridden here: its value comes from {{source}}.",
   "sbx_setting.type_mismatch": "The value of “{{key}}” must be of type {{expected}}, got {{got}}.",
+  "sbx_setting.verify_mismatch": "Setting {{key}} was read back with a different value: expected {{expected}}, got {{actual}}.",
   "sbx_setting.masked_value": "Enter the full value of “{{key}}”: the mask “••••••” is not allowed in the value.",
   "sbx_setting.no_override": "The setting “{{key}}” has no override to reset.",
   "sbx_setting.apply_failed": "Could not change the setting “{{key}}”: the command exited with code {{exitCode}}.",

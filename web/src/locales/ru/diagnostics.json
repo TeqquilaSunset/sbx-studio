@@ -170,6 +170,7 @@
   "health.action.setup_ssh": "Настроить SSH",
   "health.action.bootstrap_builder": "Разбудить сборщик",
   "health.action.open_sbx_settings": "Открыть настройки sbx",
+  "health.action.update_sbx": "Обновить sbx",
   "health.action.open_library": "Открыть библиотеку",
   "health.action.open_image": "Открыть описание",
   "health.action.free_space": "Освободить место",

@@ -35,6 +35,12 @@ const TARGETS: Record<string, HealthActionTarget> = {
   'health.action.setup_ssh': { kind: 'navigate', to: '/onboarding' },
   'health.action.bootstrap_builder': { kind: 'navigate', to: '/images' },
   'health.action.open_sbx_settings': { kind: 'navigate', to: '/settings/sbx' },
+  // Версия sbx ниже проверенной: ведёт к блоку «Обслуживание sbx» с «Обновить sbx»
+  'health.action.update_sbx': {
+    kind: 'navigate',
+    to: '/diagnostics',
+    hash: 'maintenance',
+  },
   'health.action.open_library': { kind: 'navigate', to: '/settings' },
   'health.action.open_image': { kind: 'navigate', to: '/images' },
   // Блок «Занятое место» на «Докторе» — в поле зрения через якорь (пакет 3.6)

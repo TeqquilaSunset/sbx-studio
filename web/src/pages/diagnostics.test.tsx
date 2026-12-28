@@ -374,7 +374,7 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
             ...check,
             status: 'warn' as const,
             problem: {
-              code: 'health.problem.sbx_version',
+              code: 'health.problem.sbx_version_newer',
               params: {
                 version: 'v0.60.0',
                 range: '0.55.2–0.57.0',
@@ -397,6 +397,43 @@ describe('DiagnosticsPage (SC-18, T-2.1.10)', () => {
       'Версия sbx v0.60.0 новее проверенной (0.55.2–0.57.0). Возможны расхождения — следите за обновлениями приложения.',
     )
     expect(within(versionRow).queryByRole('button')).toBeNull()
+  })
+
+  it('действие «Обновить sbx» ведёт к блоку «Обслуживание sbx»', async () => {
+    const user = userEvent.setup()
+    const base = await api.getHealth()
+    const checks = base.checks.map((check) =>
+      check.id === 'sbx-version'
+        ? {
+            ...check,
+            status: 'warn' as const,
+            problem: {
+              code: 'health.problem.sbx_version',
+              params: { version: 'v0.50.0', range: '0.55.2–0.57.0' },
+            },
+            action: { code: 'health.action.update_sbx', params: {} },
+          }
+        : check,
+    )
+    vi.spyOn(api, 'getHealth').mockResolvedValue({ ...base, checks })
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation(() => {})
+    const router = renderDiagnostics()
+    await screen.findByTestId('health-checks')
+
+    await user.click(
+      within(row('sbx-version')).getByRole('button', { name: 'Обновить sbx' }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.hash).toBe('maintenance')
+    })
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    })
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(
+      document.getElementById('maintenance'),
+    )
   })
 
   it('без sbx страница открывается, отчёт diagnose показывает ошибку ядра', async () => {

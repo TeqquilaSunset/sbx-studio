@@ -168,6 +168,7 @@
   "health.action.setup_ssh": "Set up SSH",
   "health.action.bootstrap_builder": "Wake the builder",
   "health.action.open_sbx_settings": "Open sbx settings",
+  "health.action.update_sbx": "Update sbx",
   "health.action.open_library": "Open the library",
   "health.action.open_image": "Open the description",
   "health.action.free_space": "Free up space",
