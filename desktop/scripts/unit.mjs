@@ -26,6 +26,7 @@ await build({
     i18n: 'src/i18n.ts',
     'shell-page': 'src/shell-page.ts',
     'shell-settings': 'src/shell-settings.ts',
+    zoom: 'src/zoom.ts',
   },
   outdir: outDir,
   outExtension: { '.js': '.cjs' },
@@ -44,6 +45,7 @@ const dialogBridge = await import(pathToFileURL(path.join(outDir, 'dialog-bridge
 const i18n = await import(pathToFileURL(path.join(outDir, 'i18n.cjs')).href);
 const shellPage = await import(pathToFileURL(path.join(outDir, 'shell-page.cjs')).href);
 const shellSettings = await import(pathToFileURL(path.join(outDir, 'shell-settings.cjs')).href);
+const zoom = await import(pathToFileURL(path.join(outDir, 'zoom.cjs')).href);
 
 test('i18n: словари ru и en полны и подставляют параметры', () => {
   const ruKeys = Object.keys(i18n.SHELL_MESSAGES.ru).sort();
@@ -142,6 +144,56 @@ test('shell-settings: язык читается из settings.json ядра, с�
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('shell-settings: масштаб и границы окна переживают запись и чтение', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-shell-settings-'));
+  try {
+    assert.deepEqual(shellSettings.readShellSettings(dir), { zoomLevel: 0, windowBounds: null });
+    shellSettings.writeShellSettings(dir, {
+      zoomLevel: 1.5,
+      windowBounds: { x: 10, y: 20, width: 1000, height: 700 },
+    });
+    assert.deepEqual(shellSettings.readShellSettings(dir), {
+      zoomLevel: 1.5,
+      windowBounds: { x: 10, y: 20, width: 1000, height: 700 },
+    });
+    writeFileSync(path.join(dir, 'shell-settings.json'), '{broken');
+    assert.deepEqual(shellSettings.readShellSettings(dir), { zoomLevel: 0, windowBounds: null });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('zoom: клавиши масштаба — Ctrl/Cmd + =, +, -, 0', () => {
+  const key = (overrides) =>
+    zoom.zoomActionFromInput({ type: 'keyDown', key: '=', control: true, ...overrides });
+  assert.equal(key({}), 'in');
+  assert.equal(key({ key: '+', shift: true }), 'in');
+  assert.equal(key({ key: '+', control: false, meta: true }), 'in');
+  assert.equal(key({ key: '-', control: true, meta: false }), 'out');
+  assert.equal(key({ key: '0', control: true }), 'reset');
+  assert.equal(key({ key: 'Add', code: 'NumpadAdd' }), 'in');
+  assert.equal(key({ key: '0', code: 'Numpad0' }), 'reset');
+  assert.equal(key({ control: false, meta: false }), null);
+  assert.equal(key({ type: 'keyUp' }), null);
+  assert.equal(key({ alt: true }), null);
+  assert.equal(key({ key: 'x' }), null);
+});
+
+test('zoom: шаг 0,5 и пределы уровня −3…+3', () => {
+  assert.equal(zoom.changeZoomLevel(0, 'in'), 0.5);
+  assert.equal(zoom.changeZoomLevel(0, 'out'), -0.5);
+  assert.equal(zoom.changeZoomLevel(2.5, 'in'), 3);
+  assert.equal(zoom.changeZoomLevel(3, 'in'), 3);
+  assert.equal(zoom.changeZoomLevel(-2.5, 'out'), -3);
+  assert.equal(zoom.changeZoomLevel(-3, 'out'), -3);
+  assert.equal(zoom.changeZoomLevel(1.5, 'reset'), 0);
+  assert.equal(zoom.normalizeZoomLevel('1'), 0);
+  assert.equal(zoom.normalizeZoomLevel(99), 3);
+  assert.equal(zoom.zoomFactorForLevel(0), 1);
+  assert.ok(zoom.zoomFactorForLevel(-3) < 1);
+  assert.ok(zoom.zoomFactorForLevel(3) > 1);
 });
 
 test('splitCommandLine разбирает команду с кавычками', () => {
@@ -400,9 +452,10 @@ test('shouldKeepAppInTray: без сворачивания или без тре�
   assert.equal(shellOptions.shouldKeepAppInTray(false, false), false);
 });
 
-test('trayMenuItems строит меню с профилями между открытием и выходом', () => {
+test('trayMenuItems строит меню с масштабом и профилями между открытием и выходом', () => {
   assert.deepEqual(shellOptions.trayMenuItems([]), [
     { kind: 'open' },
+    { kind: 'zoom' },
     { kind: 'separator' },
     { kind: 'quit' },
   ]);
@@ -413,6 +466,7 @@ test('trayMenuItems строит меню с профилями между от�
     ]),
     [
       { kind: 'open' },
+      { kind: 'zoom' },
       { kind: 'separator' },
       { kind: 'profile', id: 'demo', label: 'Demo profile' },
       { kind: 'profile', id: 'other', label: 'other' },

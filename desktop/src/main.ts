@@ -65,8 +65,21 @@ import {
 } from './shell-channels';
 
 import { resolveShellLanguage, t, type ShellLanguage } from './i18n';
-import { readCoreLanguage, resolveDataDir } from './shell-settings';
+import {
+  defaultShellSettings,
+  readCoreLanguage,
+  readShellSettings,
+  resolveDataDir,
+  writeShellSettings,
+  type ShellSettings,
+} from './shell-settings';
 import { buildShellPageState, parseShellPageKind } from './shell-page';
+import {
+  changeZoomLevel,
+  zoomActionFromInput,
+  zoomFactorForLevel,
+  type ZoomAction,
+} from './zoom';
 import type { ShellPageKind, ShellPageState } from './types';
 
 import { TRAY_ICON_PNG_BASE64 } from './tray-icon';
@@ -98,6 +111,10 @@ let quitting = false;
 let shutdownStarted = false;
 let readyTimer: NodeJS.Timeout | null = null;
 const emittedStartupMarks = new Set<string>();
+
+// Собственные настройки оболочки: масштаб окна, границы окна.
+let shellSettings: ShellSettings = defaultShellSettings();
+let zoomLevel = 0;
 
 // Оболочка: трей, настройка сворачивания, очередь запусков из ярлыка и трея.
 let tray: Tray | null = null;
@@ -195,6 +212,7 @@ function createWindow(target: string, show = true): BrowserWindow {
       sandbox: true,
       webSecurity: true,
       webviewTag: false,
+      zoomFactor: zoomFactorForLevel(zoomLevel),
       additionalArguments: [`--sbx-app-version=${app.getVersion()}`],
     },
   });
@@ -204,6 +222,19 @@ function createWindow(target: string, show = true): BrowserWindow {
   }
   window.webContents.once('dom-ready', () => markStartup('dom-ready'));
   window.webContents.once('did-finish-load', () => markStartup('first-screen'));
+  // Масштаб окна (NFR-A11Y-02): клавиши Ctrl/Cmd + =, +, -, 0 и меню трея;
+  // уровень действует на текущий документ, поэтому ставится после загрузки.
+  window.webContents.on('did-finish-load', () => {
+    window.webContents.setZoomLevel(zoomLevel);
+  });
+  window.webContents.on('before-input-event', (event, input) => {
+    const action = zoomActionFromInput(input);
+    if (action === null) {
+      return;
+    }
+    event.preventDefault();
+    applyZoom(action);
+  });
   // Сворачивание в трей (FR-PRF-10): закрытие окна при включённой настройке
   // и доступном трее скрывает окно, а не завершает приложение.
   window.on('close', (event) => {
@@ -234,6 +265,27 @@ function currentWindow(): BrowserWindow | null {
 function currentProgressWindow(): BrowserWindow | null {
   const current = progressWindow;
   return current === null || current.isDestroyed() ? null : current;
+}
+
+function persistShellSettings(): void {
+  try {
+    writeShellSettings(dataDir, shellSettings);
+  } catch (error) {
+    console.error(
+      `shell settings save failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+// Масштаб главного окна: шаг 0,5 в пределах уровня −3…+3, запоминается.
+function applyZoom(action: ZoomAction): void {
+  zoomLevel = changeZoomLevel(zoomLevel, action);
+  shellSettings = { ...shellSettings, zoomLevel };
+  persistShellSettings();
+  const current = currentWindow();
+  if (current !== null) {
+    current.webContents.setZoomLevel(zoomLevel);
+  }
 }
 
 function senderOf(event: IpcMainEvent | IpcMainInvokeEvent): DialogSender {
@@ -590,6 +642,15 @@ function buildTrayMenuTemplate(): MenuItemConstructorOptions[] {
     switch (item.kind) {
       case 'open':
         return { label: t(shellLanguage, 'tray.open'), click: () => showMainWindow() };
+      case 'zoom':
+        return {
+          label: t(shellLanguage, 'tray.zoom'),
+          submenu: [
+            { label: t(shellLanguage, 'tray.zoomIn'), click: () => applyZoom('in') },
+            { label: t(shellLanguage, 'tray.zoomOut'), click: () => applyZoom('out') },
+            { label: t(shellLanguage, 'tray.zoomReset'), click: () => applyZoom('reset') },
+          ],
+        };
       case 'profile':
         return { label: item.label, click: () => enqueueLaunch(item.id) };
       case 'separator':
@@ -973,6 +1034,8 @@ if (!hasLock) {
       Menu.setApplicationMenu(null);
     }
     shellLanguage = resolveShellLanguage(readCoreLanguage(dataDir), app.getLocale());
+    shellSettings = readShellSettings(dataDir);
+    zoomLevel = shellSettings.zoomLevel;
     denyPermissions();
     installDialogBridge();
     createTray();

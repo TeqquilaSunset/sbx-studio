@@ -59,13 +59,14 @@ export interface TrayProfile {
 
 export type TrayMenuItem =
   | { kind: 'open' }
+  | { kind: 'zoom' }
   | { kind: 'profile'; id: string; label: string }
   | { kind: 'separator' }
   | { kind: 'quit' };
 
-/** Пункты меню трея: открыть окно, список профилей, выход. */
+/** Пункты меню трея: открыть окно, масштаб, список профилей, выход. */
 export function trayMenuItems(profiles: readonly TrayProfile[]): TrayMenuItem[] {
-  const items: TrayMenuItem[] = [{ kind: 'open' }];
+  const items: TrayMenuItem[] = [{ kind: 'open' }, { kind: 'zoom' }];
   if (profiles.length > 0) {
     items.push({ kind: 'separator' });
     for (const profile of profiles) {
