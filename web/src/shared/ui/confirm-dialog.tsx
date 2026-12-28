@@ -140,6 +140,16 @@ export function ConfirmDialog({
     }
   }
 
+  // Родитель может закрыть диалог и сам, мимо onClose (смена open на false):
+  // подстраиваем состояние при рендере, чтобы к открытию поле было пустым
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (!open) {
+      setTypedName('')
+    }
+  }
+
   // Введённое имя сбрасывается при любом закрытии — к следующему
   // открытию диалог требует подтверждения заново
   const handleClose = () => {

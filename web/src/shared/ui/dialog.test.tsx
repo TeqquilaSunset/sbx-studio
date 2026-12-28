@@ -224,4 +224,33 @@ describe('ConfirmDialog', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.getByLabelText(ruUi.dialog.nameLabel)).toHaveFocus()
   })
+
+  it('введённое имя сбрасывается при закрытии снаружи', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    const props = {
+      onClose: () => {},
+      onConfirm,
+      title: ruUi.dialog.confirmTitle,
+      destructive: true,
+      requireName: 'corp-oc 1.0.0',
+    }
+    const { rerender } = render(<ConfirmDialog open {...props} />)
+    await user.type(
+      screen.getByLabelText(ruUi.dialog.nameLabel),
+      'corp-oc 1.0.0',
+    )
+    expect(
+      screen.getByRole('button', { name: ruUi.dialog.delete }),
+    ).toBeEnabled()
+
+    rerender(<ConfirmDialog open={false} {...props} />)
+    rerender(<ConfirmDialog open {...props} />)
+    expect(screen.getByLabelText(ruUi.dialog.nameLabel)).toHaveValue('')
+    expect(
+      screen.getByRole('button', { name: ruUi.dialog.delete }),
+    ).toBeDisabled()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
 })
