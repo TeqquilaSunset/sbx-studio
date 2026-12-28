@@ -1,7 +1,7 @@
 // Страница операции: нераспознанная ошибка CLI показывает код выхода, вывод
 // команды и действие «Открыть журнал операции», ведущее к блоку журнала.
 
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -76,14 +76,15 @@ describe('OperationDetailPage (T-2.1.13)', () => {
 
     expect(await screen.findByText('Код выхода: 7')).toBeInTheDocument()
     expect(screen.getByText('Вывод команды')).toBeInTheDocument()
-    const link = screen.getByRole('link', {
+    const main = screen.getByRole('main')
+    const link = within(main).getByRole('link', {
       name: 'Открыть журнал операции',
     })
     expect(link).toHaveAttribute('href', '#operation-log')
     expect(document.getElementById('operation-log')).toBeInTheDocument()
     // Без сохранённых параметров повтор не предлагается.
     expect(
-      screen.queryByRole('button', { name: 'Повторить' }),
+      within(main).queryByRole('button', { name: 'Повторить' }),
     ).not.toBeInTheDocument()
   })
 })
@@ -109,7 +110,8 @@ describe('OperationDetailPage: повтор операции (FR-OPS-05)', () =>
           (async () => repeated ?? operation({ id: 'op-new' })),
       )
     render(<RouterProvider router={router} />)
-    return { history, router, repeatSpy }
+    const main = await screen.findByRole('main')
+    return { history, router, repeatSpy, main }
   }
 
   it('кнопка «Повторить» вызывает повтор и переходит на новую операцию', async () => {
@@ -121,13 +123,15 @@ describe('OperationDetailPage: повтор операции (FR-OPS-05)', () =>
       object: 'new-name',
       params: { name: 'new-name' },
     })
-    const { router, repeatSpy } = await openPage(source, repeated)
+    const { router, repeatSpy, main } = await openPage(source, repeated)
 
-    await user.click(await screen.findByRole('button', { name: 'Повторить' }))
+    await user.click(
+      await within(main).findByRole('button', { name: 'Повторить' }),
+    )
 
     expect(repeatSpy).toHaveBeenCalledWith('op-src', undefined)
     expect(
-      await screen.findByRole('heading', {
+      await within(main).findByRole('heading', {
         name: 'Предпросмотр рендера new-name',
       }),
     ).toBeInTheDocument()
@@ -149,9 +153,11 @@ describe('OperationDetailPage: повтор операции (FR-OPS-05)', () =>
       ...source,
       id: 'op-new-remove',
     })
-    const { router, repeatSpy } = await openPage(source, repeated)
+    const { router, repeatSpy, main } = await openPage(source, repeated)
 
-    await user.click(await screen.findByRole('button', { name: 'Повторить' }))
+    await user.click(
+      await within(main).findByRole('button', { name: 'Повторить' }),
+    )
     const dialog = screen.getByRole('dialog', {
       name: 'Повторить удаление песочницы «demo-sbx»?',
     })
@@ -182,7 +188,7 @@ describe('OperationDetailPage: повтор операции (FR-OPS-05)', () =>
   it('operation.not_repeatable показывается карточкой с пояснением', async () => {
     const user = userEvent.setup()
     const source = operation({ id: 'op-src' })
-    await openPage(source, undefined, () =>
+    const { main } = await openPage(source, undefined, () =>
       Promise.reject(
         new ApiError(409, {
           code: 'operation.not_repeatable',
@@ -195,16 +201,113 @@ describe('OperationDetailPage: повтор операции (FR-OPS-05)', () =>
       ),
     )
 
-    await user.click(await screen.findByRole('button', { name: 'Повторить' }))
+    await user.click(
+      await within(main).findByRole('button', { name: 'Повторить' }),
+    )
 
     expect(
-      await screen.findByText(
+      await within(main).findByText(
         'Операцию типа image.render повторить нельзя: параметры не сохранены или тип не поддерживает повтор',
       ),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(
+      within(main).getByText(
         'Повтор доступен только для операций с сохранёнными параметрами из поддерживающего перечня',
+      ),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('OperationDetailPage: отмена операции (T-3.13.53)', () => {
+  async function openOperation(overrides: Partial<Operation>) {
+    const source = operation({
+      id: 'op-run',
+      status: 'running',
+      finishedAt: null,
+      cancellable: true,
+      params: null,
+      ...overrides,
+    })
+    const history = createMemoryHistory({
+      initialEntries: [`/operations/${source.id}`],
+    })
+    const router = createAppRouter(history)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(source)
+    vi.spyOn(api, 'logPage').mockResolvedValue({ lines: [], next: 0 })
+    render(<RouterProvider router={router} />)
+    return source
+  }
+
+  it('идущая отменяемая операция: «Отменить» подаёт запрос и показывает «Прерывается…»', async () => {
+    const user = userEvent.setup()
+    const source = await openOperation({})
+    const cancel = vi.spyOn(api, 'cancelOperation').mockResolvedValue({
+      ...source,
+      status: 'cancelling',
+      cancellable: false,
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Отменить' }))
+
+    expect(cancel).toHaveBeenCalledWith('op-run')
+    const cancelling = await screen.findByText('Прерывается…')
+    expect(cancelling).toHaveAttribute('role', 'status')
+    expect(
+      screen.queryByRole('button', { name: 'Отменить' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('очередная отменяемая операция тоже предлагает «Отменить»', async () => {
+    await openOperation({ status: 'queued', startedAt: null })
+
+    expect(
+      await screen.findByRole('button', { name: 'Отменить' }),
+    ).toBeInTheDocument()
+  })
+
+  it('прерывающаяся операция: надпись «Прерывается…» и без кнопки отмены', async () => {
+    await openOperation({ status: 'cancelling' })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Предпросмотр рендера demo' }),
+    ).toBeInTheDocument()
+    const status = screen.getByText('Прерывается…')
+    expect(status).toHaveAttribute('role', 'status')
+    expect(
+      screen.queryByRole('button', { name: 'Отменить' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('неуменяемая идущая операция не показывает «Отменить»', async () => {
+    await openOperation({ cancellable: false })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Предпросмотр рендера demo' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Отменить' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('ошибка отмены показывается карточкой', async () => {
+    const user = userEvent.setup()
+    await openOperation({})
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(
+      new ApiError(409, {
+        code: 'operation.not_cancellable',
+        params: { id: 'op-run' },
+        technical: 'operation is not cancellable',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Отменить' }))
+
+    expect(
+      await screen.findByText(
+        'Операцию op-run отменить нельзя: она уже завершена',
       ),
     ).toBeInTheDocument()
   })

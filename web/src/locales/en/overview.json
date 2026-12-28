@@ -44,6 +44,7 @@
   "sandboxSystem": "system",
   "warningTitle": "Core warning",
   "operations": "Recent operations",
+  "operationsSlowLoading": "This section is taking longer than usual…",
   "operationsEmpty": "No operations yet",
   "operationsEmptyHint": "Builds, runs and downloads will appear here",
   "alerts": {

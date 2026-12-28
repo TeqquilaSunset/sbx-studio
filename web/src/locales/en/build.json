@@ -2,6 +2,12 @@
   "states": {
     "loadingOperation": "Loading the build…"
   },
+  "notFound": {
+    "title": "Image not found",
+    "hint": "Check the image id or open the image list",
+    "toList": "Go to image list"
+  },
+  "operationMissing": "The previous operation was not found",
   "header": {
     "title": "Build: {{name}} {{version}}",
     "titleNoVersion": "Build: {{name}}",

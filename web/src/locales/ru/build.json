@@ -2,6 +2,12 @@
   "states": {
     "loadingOperation": "Читаю сборку…"
   },
+  "notFound": {
+    "title": "Образ не найден",
+    "hint": "Проверьте идентификатор образа или откройте список образов",
+    "toList": "К списку образов"
+  },
+  "operationMissing": "Прежняя операция не найдена",
   "header": {
     "title": "Сборка: {{name}} {{version}}",
     "titleNoVersion": "Сборка: {{name}}",

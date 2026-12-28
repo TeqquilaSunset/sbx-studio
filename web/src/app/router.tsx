@@ -42,6 +42,10 @@ import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
 import { ThemeProvider } from '@/shared/lib/theme-context'
+import {
+  parseOperationStatusFilter,
+  type OperationStatusFilter,
+} from '@/features/operations/list-query'
 
 /** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
 function buildRouteTree() {
@@ -83,6 +87,17 @@ function buildRouteTree() {
   const operationsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/operations',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { q?: string; status?: OperationStatusFilter } => {
+      const result: { q?: string; status?: OperationStatusFilter } = {}
+      if (typeof search['q'] === 'string' && search['q'] !== '') {
+        result.q = search['q']
+      }
+      const status = parseOperationStatusFilter(search['status'])
+      if (status !== 'all') result.status = status
+      return result
+    },
     component: OperationsPage,
   })
 
