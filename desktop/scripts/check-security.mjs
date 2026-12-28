@@ -114,9 +114,9 @@ function allOutJs() {
 }
 
 // 5. Предзагрузка не отдаёт объекты с произвольными вызовами: строковые поля
-//    и ровно один типизированный метод — системный диалог папки (10.61).
-//    Один канал: единственный ipcRenderer.invoke в preload и единственный
-//    ipcMain.handle в main, с проверкой отправителя.
+//    и типизированные методы — системный диалог папки (10.61) и две команды
+//    окну из страницы запуска (T-3.13.79). Каналы — по одному на операцию,
+//    отправителя проверяет главный процесс.
 {
   const preload = read('preload.ts');
   const types = read('types.ts');
@@ -126,53 +126,72 @@ function allOutJs() {
   const members = [...apiBlock.matchAll(/^\s*(\w+)(\??)\s*(\([^)]*\))?:\s*([^;]+);/gm)].map(
     (m) => ({ name: m[1], optional: m[2] === '?', args: m[3] ?? '', type: m[4].trim() }),
   );
-  const isSelectDirectory = (member) =>
-    member.name === 'selectDirectory' &&
-      !member.optional &&
-      member.type === 'Promise<string | null>';
+  const expectedMethods = new Map([
+    ['selectDirectory', 'Promise<string | null>'],
+    ['showMainWindow', 'void'],
+    ['openOperationLog', 'void'],
+  ]);
+  const expectedStrings = new Set(['version', 'platform', 'electronVersion']);
   const onlyAllowed =
-    members.length === 4 &&
-    members.every((member) => member.type === 'string' || isSelectDirectory(member));
-  const singleMethod = members.filter((member) => member.args !== '').length === 1;
+    members.length === 6 &&
+    members.every((member) =>
+      expectedStrings.has(member.name)
+        ? member.type === 'string' && !member.optional
+        : expectedMethods.get(member.name) === member.type && !member.optional,
+    );
+  const methodsCount = members.filter((member) => member.args !== '').length;
   const oneInvoke = countMatches(preload, /ipcRenderer\.invoke\(/g) === 1;
+  const twoSends = countMatches(preload, /ipcRenderer\.send\(/g) === 2;
   // Сборка: вызов мог приехать из модуля, который импортирует preload, —
   // считаем по собранным файлам, как в пунктах 3 и 6
   const builtPreload = readOut('preload.js');
   const builtMain = readOut('main.js');
-  const oneInvokeBuilt =
-    countMatches(builtPreload, /\.invoke\(/g) === 1 &&
-    countMatches(builtPreload, /ipcRenderer\./g) === 1 &&
-    countMatches(builtPreload, /\.(send|sendSync|postMessage|exposeInMainWorld)\(/g) === 1;
-  const oneHandlerBuilt =
-    countMatches(builtMain, /ipcMain\.(handle|on|once|handleOnce)\(/g) === 1 &&
-    countMatches(builtMain, /ipcMain\.handle\(/g) === 1;
-  const oneChannel =
+  const oneInvokeBuilt = countMatches(builtPreload, /\.invoke\(/g) === 1;
+  const sendsBuilt = countMatches(builtPreload, /\.send\(/g) === 2;
+  const exposesOnceBuilt = countMatches(builtPreload, /\.exposeInMainWorld\(/g) === 1;
+  const handlersBuilt =
+    countMatches(builtMain, /ipcMain\.handle\(/g) === 1 &&
+    countMatches(builtMain, /ipcMain\.on\(/g) === 2;
+  const channels =
     countMatches(preload, /SELECT_DIRECTORY_CHANNEL/g) === 2 &&
-    countMatches(read('dialog-channel.ts'), /'dialog:select-directory'/g) === 1;
-  const dangerous = /ipcMain|remote|eval\(|new Function|WebContents|BrowserWindow|ipcRenderer\.(send|on|sendSync)/.test(
+    countMatches(read('dialog-channel.ts'), /'dialog:select-directory'/g) === 1 &&
+    countMatches(preload, /SHOW_MAIN_WINDOW_CHANNEL/g) === 2 &&
+    countMatches(preload, /OPEN_OPERATION_LOG_CHANNEL/g) === 2 &&
+    countMatches(read('shell-channels.ts'), /'shell:show-main-window'/g) === 1 &&
+    countMatches(read('shell-channels.ts'), /'shell:open-operation-log'/g) === 1 &&
+    countMatches(main, /SHOW_MAIN_WINDOW_CHANNEL/g) === 2 &&
+    countMatches(main, /OPEN_OPERATION_LOG_CHANNEL/g) === 2;
+  const dangerous = /ipcMain|remote|eval\(|new Function|WebContents|BrowserWindow|ipcRenderer\.(sendSync|postMessage)/.test(
     preload,
   );
   const exposesOnce = countMatches(preload, /exposeInMainWorld/g) === 1;
-  const oneHandler =
+  const handlers =
     countMatches(main, /ipcMain\.handle\(/g) === 1 &&
     /ipcMain\.handle\(\s*SELECT_DIRECTORY_CHANNEL/.test(main) &&
     /isDialogSenderAllowed\(/.test(main) &&
-    /properties:\s*\[\s*'openDirectory'\s*,\s*'createDirectory'\s*\]/.test(main);
+    /properties:\s*\[\s*'openDirectory'\s*,\s*'createDirectory'\s*\]/.test(main) &&
+    /ipcMain\.on\(\s*SHOW_MAIN_WINDOW_CHANNEL/.test(main) &&
+    /ipcMain\.on\(\s*OPEN_OPERATION_LOG_CHANNEL/.test(main) &&
+    countMatches(main, /isWindowCommandSenderAllowed\(/g) >= 2 &&
+    /parseOperationId\(/.test(main);
   const ok =
     onlyAllowed &&
-    singleMethod &&
+    methodsCount === 3 &&
     oneInvoke &&
+    twoSends &&
     oneInvokeBuilt &&
-    oneChannel &&
+    sendsBuilt &&
+    exposesOnceBuilt &&
+    channels &&
     !dangerous &&
     exposesOnce &&
-    oneHandler &&
-    oneHandlerBuilt;
+    handlers &&
+    handlersBuilt;
   check(
     5,
-    'мост exposeInMainWorld: строковые поля и один метод selectDirectory; один канал invoke/handle (исходники и сборка), отправитель проверяется',
+    'мост exposeInMainWorld: строковые поля, selectDirectory и команды окну (showMainWindow, openOperationLog); каналы invoke/send, отправитель проверяется (исходники и сборка)',
     ok,
-    `члены: ${members.map((m) => `${m.name}${m.args ? '()' : ''}: ${m.type}`).join(', ') || 'не найдены'}; invoke=${oneInvoke}; invoke в сборке=${oneInvokeBuilt}; канал=${oneChannel}; обработчик=${oneHandler}; обработчик в сборке=${oneHandlerBuilt}${dangerous ? '; опасные ссылки в preload' : ''}`,
+    `члены: ${members.map((m) => `${m.name}${m.args ? '()' : ''}: ${m.type}`).join(', ') || 'не найдены'}; методов=${methodsCount}; invoke=${oneInvoke}; send=${twoSends}; каналы=${channels}; обработчики=${handlers}; сборка=${oneInvokeBuilt && sendsBuilt && exposesOnceBuilt && handlersBuilt}${dangerous ? '; опасные ссылки в preload' : ''}`,
   );
 }
 

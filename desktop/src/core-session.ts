@@ -40,6 +40,8 @@ export interface CoreProfileRef {
 export interface CoreSession {
   /** Запрос с cookie сеанса и заголовком `X-Sbx-Studio: 1`; при 401/403 билет берётся заново. */
   request(method: string, path: string, body?: unknown): Promise<CoreResponse>;
+  /** Новый одноразовый билет по пропуску запуска — для новой страницы/окна. */
+  issueTicket(): Promise<string>;
   /** Запуск профиля: POST launch -> идентификатор операции. */
   launchProfile(id: string): Promise<string>;
   /** Состояние операции: статус и тело ошибки. */
@@ -169,7 +171,7 @@ export function createCoreSession(options: CoreSessionOptions): CoreSession {
     return null;
   }
 
-  async function renewSession(): Promise<void> {
+  async function issueTicket(): Promise<string> {
     const ticketResponse = await rawRequest(
       'POST',
       TICKET_ISSUE_PATH,
@@ -191,6 +193,11 @@ export function createCoreSession(options: CoreSessionOptions): CoreSession {
         'ticket response malformed',
       );
     }
+    return ticket;
+  }
+
+  async function renewSession(): Promise<void> {
+    const ticket = await issueTicket();
     const exchange = await rawRequest('POST', TICKET_EXCHANGE_PATH, { ticket }, {});
     if (exchange.status !== 204 && exchange.status !== 200) {
       throw new CoreRequestError(
@@ -251,6 +258,7 @@ export function createCoreSession(options: CoreSessionOptions): CoreSession {
 
   return {
     request: send,
+    issueTicket,
 
     async launchProfile(id) {
       const response = await send('POST', `/api/v1/profiles/${encodeURIComponent(id)}/launch`);

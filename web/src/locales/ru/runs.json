@@ -382,6 +382,17 @@
     "sessionShell": "оболочка",
     "sessionOpencode": "OpenCode",
     "kindWindowsTerminal": "Windows Terminal",
-    "kindConsole": "классическая консоль"
+    "kindConsole": "классическая консоль",
+    "launched": "Запущено"
+  },
+  "launchStatus": {
+    "windowTitle": "Запуск sbx-studio",
+    "title": "Состояние запуска",
+    "loading": "Читаю операцию запуска…",
+    "missingParams": "В адресе нет профиля или операции запуска",
+    "openApp": "Открыть sbx-studio",
+    "close": "Закрыть",
+    "openLog": "Открыть журнал операций",
+    "cancelFailed": "Не удалось отменить запуск"
   }
 }

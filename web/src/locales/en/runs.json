@@ -382,6 +382,17 @@
     "sessionShell": "shell",
     "sessionOpencode": "OpenCode",
     "kindWindowsTerminal": "Windows Terminal",
-    "kindConsole": "classic console"
+    "kindConsole": "classic console",
+    "launched": "Launched"
+  },
+  "launchStatus": {
+    "windowTitle": "Launching sbx-studio",
+    "title": "Launch status",
+    "loading": "Reading the launch operation…",
+    "missingParams": "The address has no launch profile or operation",
+    "openApp": "Open sbx-studio",
+    "close": "Close",
+    "openLog": "Open operation log",
+    "cancelFailed": "Could not cancel the launch"
   }
 }

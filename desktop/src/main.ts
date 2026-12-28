@@ -9,6 +9,8 @@ import {
   session,
   shell,
   Tray,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from 'electron';
 import * as crypto from 'node:crypto';
@@ -30,9 +32,12 @@ import { CoreRequestError, createCoreSession, type CoreSession } from './core-se
 
 import {
   isDialogSenderAllowed,
+  isWindowCommandSenderAllowed,
   parseDirectoryDialogOptions,
+  parseOperationId,
   SELECT_DIRECTORY_CHANNEL,
   selectedDirectory,
+  type DialogSender,
 } from './dialog-bridge';
 
 import {
@@ -42,6 +47,7 @@ import {
 } from './navigation';
 
 import {
+  launchStatusPath,
   parseShellArgs,
   shouldCloseToTray,
   shouldKeepAppInTray,
@@ -49,6 +55,14 @@ import {
   type TrayMenuItem,
   type TrayProfile,
 } from './shell-options';
+
+import {
+  OPEN_OPERATION_LOG_CHANNEL,
+  SHOW_MAIN_WINDOW_CHANNEL,
+} from './shell-channels';
+
+import { resolveShellLanguage, t, type ShellLanguage } from './i18n';
+import { readCoreLanguage, resolveDataDir } from './shell-settings';
 
 import { TRAY_ICON_PNG_BASE64 } from './tray-icon';
 
@@ -63,8 +77,11 @@ const LAUNCH_POLL_MS = 500;
 const LAUNCH_MAX_WAIT_MS = 10 * 60 * 1000;
 
 const startupArgs = parseShellArgs(process.argv);
+const dataDir = resolveDataDir(process.argv);
 
 let mainWindow: BrowserWindow | null = null;
+let progressWindow: BrowserWindow | null = null;
+let shellLanguage: ShellLanguage = 'ru';
 let core: CoreHandle | null = null;
 let coreReady: CoreReady | null = null;
 let coreSession: CoreSession | null = null;
@@ -204,6 +221,57 @@ function currentWindow(): BrowserWindow | null {
   return current === null || current.isDestroyed() ? null : current;
 }
 
+function currentProgressWindow(): BrowserWindow | null {
+  const current = progressWindow;
+  return current === null || current.isDestroyed() ? null : current;
+}
+
+function senderOf(event: IpcMainEvent | IpcMainInvokeEvent): DialogSender {
+  const frame = event.senderFrame;
+  return {
+    webContentsId: event.sender.id,
+    frameUrl: frame === null ? null : frame.url,
+    isMainFrame: frame === null ? null : frame === event.sender.mainFrame,
+  };
+}
+
+// Доверенные окна оболочки: главное окно и окно прогресса запуска.
+function shellWindowWebContentsIds(): number[] {
+  const ids: number[] = [];
+  const main = currentWindow();
+  if (main !== null) {
+    ids.push(main.webContents.id);
+  }
+  const progress = currentProgressWindow();
+  if (progress !== null) {
+    ids.push(progress.webContents.id);
+  }
+  return ids;
+}
+
+// Свежий одноразовый билет по пропуску запуска для новой страницы/окна.
+async function freshCoreUrlFor(pagePath: string): Promise<string | null> {
+  const ready = coreReady;
+  if (ready === null) {
+    return null;
+  }
+  let ticket = ready.ticket;
+  const currentSession = coreSession;
+  if (currentSession !== null) {
+    try {
+      ticket = await currentSession.issueTicket();
+    } catch (error) {
+      console.error(
+        `ticket issue failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  if (coreReady !== ready) {
+    return null;
+  }
+  return `http://127.0.0.1:${ready.port}/${pagePath}#t=${ticket}`;
+}
+
 function showPage(page: string): void {
   const target = shellPageUrl(page, __dirname);
   const current = currentWindow();
@@ -252,29 +320,79 @@ function showOperationPage(operationId: string): void {
   void current.loadURL(target);
 }
 
+// Окно прогресса запуска профиля (FR-PRF-09, T-3.13.79): отдельное небольшое
+// окно без меню со страницей хода операции; null — создать не удалось.
+async function openLaunchProgressWindow(
+  profileId: string,
+  operationId: string,
+): Promise<BrowserWindow | null> {
+  const url = await freshCoreUrlFor(launchStatusPath(profileId, operationId));
+  if (url === null) {
+    return null;
+  }
+  const existing = currentProgressWindow();
+  if (existing !== null) {
+    void existing.loadURL(url);
+    existing.show();
+    return existing;
+  }
+  try {
+    const window = new BrowserWindow({
+      width: 520,
+      height: 360,
+      show: false,
+      title: t(shellLanguage, 'progress.title'),
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        webviewTag: false,
+        additionalArguments: [`--sbx-app-version=${app.getVersion()}`],
+      },
+    });
+    window.removeMenu();
+    window.once('ready-to-show', () => {
+      if (!window.isDestroyed()) {
+        window.show();
+      }
+    });
+    window.on('closed', () => {
+      if (progressWindow === window) {
+        progressWindow = null;
+      }
+    });
+    denyExternalNavigation(window);
+    progressWindow = window;
+    void window.loadURL(url);
+    return window;
+  } catch (error) {
+    console.error(
+      `launch progress window failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
 // Все запросы разрешений отклоняются (NFR-SEC-06, п. 4).
 function denyPermissions(): void {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
 }
 
-// Единственный вызов моста (10.61): системный диалог выбора папки. Отправитель
-// проверяется — главное окно, главный фрейм, страница ядра; остальным null.
+// Мост (10.61, D-34, T-3.13.79): системный диалог выбора папки и команды
+// окну из страницы запуска. Отправитель проверяется; чужим — отказ.
 function installDialogBridge(): void {
   ipcMain.handle(SELECT_DIRECTORY_CHANNEL, async (event, value: unknown) => {
     const window = currentWindow();
     if (window === null) {
       return null;
     }
-    const frame = event.senderFrame;
-    const allowed = isDialogSenderAllowed(
-      {
-        webContentsId: event.sender.id,
-        frameUrl: frame === null ? null : frame.url,
-        isMainFrame: frame === null ? null : frame === event.sender.mainFrame,
-      },
-      { windowWebContentsId: window.webContents.id, coreOrigin: coreOrigin() },
-    );
+    const allowed = isDialogSenderAllowed(senderOf(event), {
+      windowWebContentsId: window.webContents.id,
+      coreOrigin: coreOrigin(),
+    });
     if (!allowed) {
       console.error('directory dialog rejected: sender is not the core page of the main window');
       return null;
@@ -286,6 +404,35 @@ function installDialogBridge(): void {
       properties: ['openDirectory', 'createDirectory'],
     });
     return selectedDirectory(result.canceled, result.filePaths);
+  });
+  ipcMain.on(SHOW_MAIN_WINDOW_CHANNEL, (event) => {
+    if (
+      !isWindowCommandSenderAllowed(senderOf(event), {
+        windowWebContentsIds: shellWindowWebContentsIds(),
+        coreOrigin: coreOrigin(),
+      })
+    ) {
+      console.error('show main window rejected: sender is not a core page of a shell window');
+      return;
+    }
+    showMainWindow();
+  });
+  ipcMain.on(OPEN_OPERATION_LOG_CHANNEL, (event, value: unknown) => {
+    if (
+      !isWindowCommandSenderAllowed(senderOf(event), {
+        windowWebContentsIds: shellWindowWebContentsIds(),
+        coreOrigin: coreOrigin(),
+      })
+    ) {
+      console.error('open operation log rejected: sender is not a core page of a shell window');
+      return;
+    }
+    const operationId = parseOperationId(value);
+    if (operationId === null) {
+      console.error('open operation log rejected: invalid operation id');
+      return;
+    }
+    showOperationPage(operationId);
   });
 }
 
@@ -435,12 +582,12 @@ function startShellWatchers(): void {
   }, PROFILES_POLL_MS);
 }
 
-function showLaunchErrorDialog(code: string): void {
+function showLaunchErrorDialog(profile: string, code: string): void {
   const options = {
     type: 'error' as const,
-    title: 'sbx-studio',
-    message: 'Не удалось запустить профиль',
-    detail: code,
+    title: t(shellLanguage, 'launchError.title'),
+    message: t(shellLanguage, 'launchError.message', { profile }),
+    detail: t(shellLanguage, 'launchError.detail', { code }),
   };
   const parent = currentWindow();
   if (parent !== null) {
@@ -448,6 +595,26 @@ function showLaunchErrorDialog(code: string): void {
   } else {
     void dialog.showMessageBox(options);
   }
+}
+
+// Имя профиля для сообщения об ошибке запуска: из списка трея или ядра.
+async function profileDisplayName(current: CoreSession, profileId: string): Promise<string> {
+  const known = trayProfiles.find((profile) => profile.id === profileId);
+  if (known !== undefined) {
+    return known.title;
+  }
+  try {
+    const profiles = await current.listProfiles();
+    const found = profiles.find((profile) => profile.id === profileId);
+    if (found !== undefined) {
+      return found.title;
+    }
+  } catch (error) {
+    console.error(
+      `profile lookup failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  return profileId;
 }
 
 type LaunchOutcome = 'succeeded' | 'failed' | 'interrupted' | 'timeout';
@@ -480,9 +647,11 @@ async function waitForOperation(
 // ядро), без трея — показывается; неудача или отмена — окно открывает
 // страницу операции; ошибка запроса — окно и сообщение с кодом ошибки.
 async function runLaunchProfile(current: CoreSession, profileId: string): Promise<void> {
+  let progress: BrowserWindow | null = null;
   try {
     const operationId = await current.launchProfile(profileId);
     console.log(`profile launch started: ${profileId} -> ${operationId}`);
+    progress = await openLaunchProgressWindow(profileId, operationId);
     const outcome = await waitForOperation(current, operationId);
     if (quitting) {
       return;
@@ -494,10 +663,18 @@ async function runLaunchProfile(current: CoreSession, profileId: string): Promis
       }
       return;
     }
+    // Окно прогресса остаётся открытым на причине неудачи (T-3.13.79);
+    // без окна прогресса — прежний путь: главное окно со страницей операции.
+    if (progress !== null && !progress.isDestroyed()) {
+      return;
+    }
     showOperationPage(operationId);
   } catch (error) {
     if (quitting) {
       return;
+    }
+    if (progress !== null && !progress.isDestroyed()) {
+      progress.close();
     }
     showMainWindow();
     const code =
@@ -507,7 +684,8 @@ async function runLaunchProfile(current: CoreSession, profileId: string): Promis
           ? error.message
           : String(error);
     console.error(`profile launch failed: ${profileId}: ${code}`);
-    showLaunchErrorDialog(code);
+    const profileName = await profileDisplayName(current, profileId);
+    showLaunchErrorDialog(profileName, code);
   }
 }
 
@@ -733,6 +911,7 @@ if (!hasLock) {
     if (app.isPackaged) {
       Menu.setApplicationMenu(null);
     }
+    shellLanguage = resolveShellLanguage(readCoreLanguage(dataDir), app.getLocale());
     denyPermissions();
     installDialogBridge();
     createTray();

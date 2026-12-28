@@ -317,6 +317,17 @@ test('trayMenuItems строит меню с профилями между от�
   );
 });
 
+test('launchStatusPath кодирует идентификаторы профиля и операции', () => {
+  assert.equal(
+    shellOptions.launchStatusPath('demo', 'op-1'),
+    'launch-status?profile=demo&operation=op-1',
+  );
+  assert.equal(
+    shellOptions.launchStatusPath('a b', 'x/y'),
+    'launch-status?profile=a%20b&operation=x%2Fy',
+  );
+});
+
 // Поддельное ядро на петле: выдача билета по пропуску, обмен на cookie,
 // проверка сеанса и заголовка X-Sbx-Studio на остальных маршрутах.
 function startFakeCore() {
@@ -568,6 +579,21 @@ test('core-session: ошибка выдачи билета приходит ко
   });
 });
 
+test('core-session: issueTicket выдаёт новый одноразовый билет по пропуску', async () => {
+  await withFakeCore(async ({ state, port }) => {
+    const session = coreSession.createCoreSession({ port, bootstrapToken: 'bootstrap-token' });
+    assert.equal(await session.issueTicket(), 'ticket-1');
+    assert.equal(await session.issueTicket(), 'ticket-2');
+    assert.equal(state.ticketsIssued, 2);
+    assert.equal(state.exchanges, 0);
+    // Обычный запрос берёт свой билет и обменивает его на cookie.
+    const profiles = await session.listProfiles();
+    assert.equal(profiles.length, 2);
+    assert.equal(state.ticketsIssued, 3);
+    assert.equal(state.exchanges, 1);
+  });
+});
+
 test('dialog-bridge: параметры диалога — только известные строки, остальное отбрасывается', () => {
   const parse = dialogBridge.parseDirectoryDialogOptions;
   assert.deepEqual(parse(undefined), {});
@@ -628,6 +654,31 @@ test('dialog-bridge: диалог доступен только главному
   );
   // Ядро ещё не готово
   assert.equal(allowed(mainFrameOnCore, { ...expected, coreOrigin: null }), false);
+});
+
+test('dialog-bridge: команды окну доступны главному фрейму доверенных окон на странице ядра', () => {
+  const allowed = dialogBridge.isWindowCommandSenderAllowed;
+  const expected = { windowWebContentsIds: [7, 9], coreOrigin: 'http://127.0.0.1:52341/' };
+  const sender = {
+    webContentsId: 9,
+    frameUrl: 'http://127.0.0.1:52341/launch-status?profile=demo&operation=op-1',
+    isMainFrame: true,
+  };
+  assert.equal(allowed(sender, expected), true);
+  assert.equal(allowed({ ...sender, webContentsId: 8 }, expected), false);
+  assert.equal(allowed({ ...sender, isMainFrame: false }, expected), false);
+  assert.equal(allowed({ ...sender, frameUrl: 'file:///C:/app/out/restarting.html' }, expected), false);
+  assert.equal(allowed(sender, { ...expected, coreOrigin: null }), false);
+});
+
+test('dialog-bridge: идентификатор операции — безопасное имя или null', () => {
+  assert.equal(dialogBridge.parseOperationId('op-123'), 'op-123');
+  assert.equal(dialogBridge.parseOperationId('profile.launch_1'), 'profile.launch_1');
+  assert.equal(dialogBridge.parseOperationId(''), null);
+  assert.equal(dialogBridge.parseOperationId('../x'), null);
+  assert.equal(dialogBridge.parseOperationId('a/b'), null);
+  assert.equal(dialogBridge.parseOperationId(42), null);
+  assert.equal(dialogBridge.parseOperationId('x'.repeat(129)), null);
 });
 
 process.on('exit', () => {

@@ -60,6 +60,22 @@ export interface DialogSender {
   isMainFrame: boolean | null;
 }
 
+function isCoreSenderAllowed(
+  sender: DialogSender,
+  expected: { windowWebContentsIds: readonly number[]; coreOrigin: string | null },
+): boolean {
+  if (expected.coreOrigin === null) {
+    return false;
+  }
+  if (!expected.windowWebContentsIds.includes(sender.webContentsId)) {
+    return false;
+  }
+  if (sender.isMainFrame !== true) {
+    return false;
+  }
+  return sender.frameUrl !== null && sender.frameUrl.startsWith(expected.coreOrigin);
+}
+
 /**
  * Отправителю вызова диалога можно ответить только тогда, когда это главное
  * окно на странице ядра: тот же webContents, главный фрейм, адрес в источнике
@@ -69,14 +85,31 @@ export function isDialogSenderAllowed(
   sender: DialogSender,
   expected: { windowWebContentsId: number; coreOrigin: string | null },
 ): boolean {
-  if (expected.coreOrigin === null) {
-    return false;
+  return isCoreSenderAllowed(sender, {
+    windowWebContentsIds: [expected.windowWebContentsId],
+    coreOrigin: expected.coreOrigin,
+  });
+}
+
+/**
+ * Команды окну из страницы ядра (показать главное окно, открыть журнал
+ * операции): главный фрейм доверенного окна оболочки — главного окна или
+ * окна прогресса запуска — на странице ядра.
+ */
+export function isWindowCommandSenderAllowed(
+  sender: DialogSender,
+  expected: { windowWebContentsIds: readonly number[]; coreOrigin: string | null },
+): boolean {
+  return isCoreSenderAllowed(sender, expected);
+}
+
+const OPERATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const OPERATION_ID_MAX_LENGTH = 128;
+
+/** Идентификатор операции из команды «Открыть журнал операции»; иное — null. */
+export function parseOperationId(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length > OPERATION_ID_MAX_LENGTH) {
+    return null;
   }
-  if (sender.webContentsId !== expected.windowWebContentsId) {
-    return false;
-  }
-  if (sender.isMainFrame !== true) {
-    return false;
-  }
-  return sender.frameUrl !== null && sender.frameUrl.startsWith(expected.coreOrigin);
+  return OPERATION_ID_PATTERN.test(value) ? value : null;
 }

@@ -59,7 +59,9 @@ export function AppShell() {
   // Мастер первого запуска и вход в Docker — отдельные экраны без каркаса
   // (T-3.12.42): без бокового меню, верхней строки и полосы ограниченного режима
   const frameless =
-    location.pathname === '/onboarding' || location.pathname === '/login'
+    location.pathname === '/onboarding' ||
+    location.pathname === '/login' ||
+    location.pathname === '/launch-status'
   // Упрощённый режим (FR-APP-08): скрытый раздел по прямому адресу открывает
   // пояснение вместо экрана. Пока настройки читаются, режим неизвестен —
   // экран по скрытому адресу не монтируем, чтобы он не мелькнул

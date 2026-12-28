@@ -8,6 +8,11 @@ export interface ShellLaunchOptions {
   hidden: boolean;
 }
 
+/** Адрес страницы хода запуска профиля для окна прогресса (T-3.13.79). */
+export function launchStatusPath(profileId: string, operationId: string): string {
+  return `launch-status?profile=${encodeURIComponent(profileId)}&operation=${encodeURIComponent(operationId)}`;
+}
+
 export function parseShellArgs(argv: readonly string[]): ShellLaunchOptions {
   let launchProfile: string | null = null;
   let hidden = false;
