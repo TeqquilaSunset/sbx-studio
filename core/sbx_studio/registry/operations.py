@@ -40,6 +40,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 import os
 import re
 import shutil
@@ -158,6 +159,8 @@ _BUILDER_HINTS: dict[str, str] = {
 _KIT_DESCRIPTOR_NAME = "kit.yaml"
 #: Предельный возраст остатков импорта в ``<data_dir>/registry/tmp`` (секунды).
 REGISTRY_TMP_MAX_AGE_S = 3600.0
+#: Предел чтения каталога хранилища в HTTP-маршруте ``GET /stores/{id}/catalog`` (секунды).
+CATALOG_TIMEOUT_S = 30.0
 _CHECK_STATUS: dict[str, StepStatus] = {
     "ok": StepStatus.SUCCEEDED,
     "skipped": StepStatus.SKIPPED,
@@ -257,6 +260,7 @@ class RegistryOperations:
         store_client_factory: StoreClientFactory | None = None,
         kit_dir: Callable[[str], Path] | None = None,
         builder: BuilderPort | None = None,
+        catalog_timeout: float | None = None,
     ) -> None:
         self._engine = engine
         self._library = library
@@ -270,6 +274,7 @@ class RegistryOperations:
         self._store_client_factory = store_client_factory
         self._kit_dir = kit_dir
         self._builder = builder
+        self._catalog_timeout = catalog_timeout
 
     @property
     def engine(self) -> OperationEngine:
@@ -490,8 +495,13 @@ class RegistryOperations:
         model = self._read_store(bound, store_id)
         password = self._password_for(store_id, model)
         ca_file = store_ca_file(bound, model)
-        async with self._opened(model, password, ca_file, store_id=store_id) as client:
-            releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
+        timeout = CATALOG_TIMEOUT_S if self._catalog_timeout is None else self._catalog_timeout
+        try:
+            async with asyncio.timeout(timeout):
+                async with self._opened(model, password, ca_file, store_id=store_id) as client:
+                    releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
+        except TimeoutError as error:
+            raise _catalog_timeout(store_id, timeout) from error
         templates = await self._local_templates()
         records = await asyncio.to_thread(self._publications.list_records, None, store_id, bound.id)
         published_keys = {(record.image, record.version) for record in records}
@@ -1782,6 +1792,16 @@ def _layout_error(error: OciLayoutError) -> CodeError:
     return CodeError(ErrorBody(code=error.code, params=params, technical=error.reason))
 
 
+def _catalog_timeout(store_id: str, timeout: float) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.catalog_timeout",
+            params={"store": store_id, "timeout": max(1, math.ceil(timeout))},
+            technical=f"store {store_id} catalog read timed out after {timeout:g} s",
+        )
+    )
+
+
 def _config_invalid(store_id: str, error: BaseException) -> CodeError:
     return CodeError(
         ErrorBody(
@@ -1812,6 +1832,7 @@ def _credential_failed(target: str, error: BaseException | None) -> CodeError:
 
 
 __all__ = [
+    "CATALOG_TIMEOUT_S",
     "REGISTRY_TMP_MAX_AGE_S",
     "CatalogItem",
     "PublicationView",

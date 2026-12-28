@@ -66,6 +66,7 @@ STATUS_BY_CODE: dict[str, int] = {
     "store.ca_missing": 409,
     "store.config_invalid": 409,
     "store.catalog_failed": 502,
+    "store.catalog_timeout": 502,
     "store.credential_failed": 409,
     "store.kind_unsupported": 400,
     "store.name_invalid": 400,

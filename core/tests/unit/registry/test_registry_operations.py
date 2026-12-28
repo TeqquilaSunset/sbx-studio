@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
 import pytest
 
 from sbx_studio.library.models import Image
@@ -23,6 +25,7 @@ from sbx_studio.registry.files_models import (
 )
 from sbx_studio.registry.oci import (
     FetchResult,
+    OciRegistryClient,
     PublishResult,
     ReleaseInfo,
     StepResult,
@@ -102,6 +105,7 @@ def _setup(
     client_factory: Any = None,
     demo: bool = False,
     store_overrides: dict[str, Any] | None = None,
+    catalog_timeout: float | None = None,
 ) -> tuple[RegistryOperations, Any, LibraryService, PublicationStore, Path]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     library = make_library(tmp_path)
@@ -126,6 +130,7 @@ def _setup(
         demo=demo,
         data_dir=data_dir,
         store_client_factory=client_factory,
+        catalog_timeout=catalog_timeout,
     )
     return operations, engine, library, publications, bound.root
 
@@ -684,6 +689,34 @@ async def test_catalog_invalid_store_config_becomes_coded_error(tmp_path: Path) 
     assert error.body.code == "store.config_invalid"
     assert error.body.params == {"store": "bad", "reason": "ValueError"}
     assert "ValueError" in error.body.technical
+
+
+async def test_catalog_times_out_with_coded_error(tmp_path: Path) -> None:
+    async def slow(request: httpx.Request) -> httpx.Response:
+        del request
+        await asyncio.sleep(1.0)
+        return httpx.Response(200, json={"repositories": []})
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(slow))
+    oci_client = OciRegistryClient(
+        endpoint="nexus.corp.local:8443",
+        namespace="sbx",
+        client=http_client,
+    )
+    ops, _engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        client_factory=lambda _store, _password, _ca: oci_client,
+        catalog_timeout=0.05,
+    )
+
+    started = time.monotonic()
+    error = await _caught_async(lambda: ops.catalog("corp"))
+    elapsed = time.monotonic() - started
+
+    assert error.body.code == "store.catalog_timeout"
+    assert error.body.params == {"store": "corp", "timeout": 1}
+    assert elapsed < 0.5
+    await http_client.aclose()
 
 
 # --- публикация ---------------------------------------------------------------

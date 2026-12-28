@@ -149,6 +149,7 @@
   "store.tls_failed": "The store certificate is not trusted: check the CA certificate or chain",
   "store.unauthorized": "The store rejected the credentials: check the sign-in and permissions",
   "store.catalog_failed": "The store catalog cannot be read or is damaged",
+  "store.catalog_timeout": "The catalog of store “{{store}}” was not read within {{timeout}} s: the registry is responding too slowly",
   "store.transfer_failed": "The transfer with the store failed: see the operation log for details",
   "store.digest_mismatch": "The sha256 checksum or size does not match: the file is damaged or changed",
   "store.release_not_found": "The release was not found in the store",
