@@ -164,6 +164,7 @@ export function ProfileForm({
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
   const [idTouched, setIdTouched] = useState(false)
+  const [imageConflictResolved, setImageConflictResolved] = useState(false)
   const fields = useTouchedFields()
   const idInputRef = useRef<HTMLInputElement>(null)
   const imageSelectRef = useRef<HTMLSelectElement>(null)
@@ -211,6 +212,25 @@ export function ProfileForm({
       setDraft({ id: nextId })
     }
   }, [editing, form.id, form.title, idTouched, setDraft, takenIds])
+
+  // Черновик без образа не спорит с образом из ссылки: он применяется сразу
+  useEffect(() => {
+    if (editing || presetImage === '' || !catalogReady) return
+    if (draft.value.image !== '') return
+    const sandboxName =
+      draft.value.sandboxName === '' ||
+      draft.value.sandboxName === draft.value.image
+        ? presetImage
+        : draft.value.sandboxName
+    setDraft({ image: presetImage, sandboxName })
+  }, [
+    catalogReady,
+    draft.value.image,
+    draft.value.sandboxName,
+    editing,
+    presetImage,
+    setDraft,
+  ])
 
   const changeTitle = (next: string) => {
     if (editing || idTouched) {
@@ -296,6 +316,7 @@ export function ProfileForm({
 
   const changeImage = (next: string) => {
     fields.touch('image')
+    setImageConflictResolved(true)
     setForm((previous) => {
       if (previous === null) return previous
       const sandboxName =
@@ -574,6 +595,12 @@ export function ProfileForm({
     (sandboxes.data ?? []).some(
       (sandbox) => sandbox.name === existingSandboxName,
     )
+  const imageConflict =
+    !editing &&
+    presetImage !== '' &&
+    !imageConflictResolved &&
+    draft.value.image !== '' &&
+    draft.value.image !== presetImage
 
   const libraryMissing =
     form.library !== '' &&
@@ -629,6 +656,39 @@ export function ProfileForm({
           <p className="sbx-muted m-0 text-sm">
             {t('form.existingSandbox.onRestart')}
           </p>
+        </div>
+      ) : null}
+
+      {imageConflict ? (
+        <div
+          role="status"
+          data-testid="profile-image-conflict"
+          className="sbx-banner flex max-w-3xl flex-col items-start gap-1"
+          data-tone="warning"
+        >
+          <p className="m-0 font-medium">{t('form.image.draftConflict')}</p>
+          <p className="sbx-muted m-0 text-sm">
+            {t('form.image.draftConflictText', {
+              draft: draft.value.image,
+              url: presetImage,
+            })}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => changeImage(presetImage)}
+            >
+              {t('form.image.useFromLink', { image: presetImage })}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setImageConflictResolved(true)}
+            >
+              {t('form.image.keepDraft', { image: draft.value.image })}
+            </Button>
+          </div>
         </div>
       ) : null}
 

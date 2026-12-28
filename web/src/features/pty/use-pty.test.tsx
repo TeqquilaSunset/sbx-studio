@@ -27,8 +27,10 @@ function session(overrides: Partial<PtySessionView> = {}): PtySessionView {
     session: 'shell',
     state: 'running',
     exitCode: null,
+    rows: 30,
+    cols: 100,
+    command: 'sbx exec -it dotnet10 bash',
     demo: false,
-    createdAt: '2026-12-28T10:00:00Z',
     ...overrides,
   }
 }

@@ -18,7 +18,10 @@ import type {
   SandboxSummary,
 } from '@/shared/api/domains/sandboxes'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
-import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
+import {
+  __resetDraftStorageForTests,
+  writeDraft,
+} from '@/shared/lib/draft-store'
 
 function renderAt(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -798,6 +801,52 @@ describe('ProfileForm', () => {
         expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled(),
       )
     })
+  })
+
+  it('образ из ?image= применяется к черновику без образа', async () => {
+    writeDraft('lib-1a2b3c4d', 'profile:new', {
+      title: 'Мой черновик',
+      image: '',
+      sandboxName: '',
+    })
+    renderAt('/runs/new?image=opencode')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    expect(await screen.findByLabelText('Название')).toHaveValue('Мой черновик')
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Образ/)).toHaveValue('opencode'),
+    )
+    expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
+    expect(screen.queryByTestId('profile-image-conflict')).toBeNull()
+  })
+
+  it('черновик с другим образом: баннер «Черновик содержит другой образ» и выбор', async () => {
+    const user = userEvent.setup()
+    writeDraft('lib-1a2b3c4d', 'profile:new', {
+      title: 'Мой черновик',
+      image: 'dotnet10',
+      sandboxName: 'dotnet10',
+    })
+    renderAt('/runs/new?image=opencode')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    const banner = await screen.findByTestId('profile-image-conflict')
+    expect(
+      within(banner).getByText('Черновик содержит другой образ'),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Образ/)).toHaveValue('dotnet10'),
+    )
+    expect(screen.getByLabelText('Название')).toHaveValue('Мой черновик')
+
+    await user.click(
+      within(banner).getByRole('button', {
+        name: 'Использовать образ из ссылки (opencode)',
+      }),
+    )
+    expect(screen.getByLabelText(/^Образ/)).toHaveValue('opencode')
+    expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
+    expect(screen.queryByTestId('profile-image-conflict')).toBeNull()
   })
 
   it('без образов библиотеки подсказка ведёт в «Образы» — создать образ', async () => {

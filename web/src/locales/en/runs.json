@@ -154,7 +154,11 @@
       "emptySimple": "The library has no images — importing a release from a store creates an image entry.",
       "createImage": "Create an image",
       "openStores": "Open stores",
-      "option": "{{title}} ({{id}})"
+      "option": "{{title}} ({{id}})",
+      "draftConflict": "The draft contains another image",
+      "draftConflictText": "The draft uses image {{draft}}, while the link points to {{url}}. Choose which one to use.",
+      "useFromLink": "Use the image from the link ({{image}})",
+      "keepDraft": "Keep the draft image ({{image}})"
     },
     "imageVersion": {
       "label": "Image version",
