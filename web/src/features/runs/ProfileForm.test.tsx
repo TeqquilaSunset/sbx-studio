@@ -12,7 +12,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
-import type { ProfileRequest } from '@/shared/api/contracts'
+import type { Operation, ProfileRequest } from '@/shared/api/contracts'
 import type {
   PortMapping,
   SandboxSummary,
@@ -28,6 +28,26 @@ function renderAt(path: string) {
   const router = createAppRouter(history)
   render(<RouterProvider router={router} />)
   return router
+}
+
+function launchOperation(): Operation {
+  return {
+    id: 'op-launch',
+    type: 'profile.launch',
+    status: 'succeeded',
+    title: { code: 'op.profile.launch', params: { id: 'zapusk' } },
+    object: 'zapusk',
+    queueClass: 'sandbox:zapusk',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:01.000Z',
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
 }
 
 function extraDetails(): HTMLElement {
@@ -393,6 +413,72 @@ BROKEN
     })
     expect(request.server).toEqual({ port: 4098 })
     expect(request.library).not.toBeNull()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+  })
+
+  it('«Сохранить и запустить» создаёт профиль, подаёт запуск и ведёт на карточку', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const create = vi
+      .spyOn(api, 'createProfile')
+      .mockImplementation(async (request) => ({
+        ...base,
+        profile: {
+          ...base.profile,
+          id: request.id ?? '',
+          title: request.title,
+        },
+      }))
+    const launch = vi
+      .spyOn(api, 'launchProfile')
+      .mockResolvedValue(launchOperation())
+    const router = renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    await user.type(screen.getByLabelText('Название'), 'Запуск')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
+    const button = screen.getByRole('button', {
+      name: 'Сохранить и запустить',
+    })
+    await waitFor(() => expect(button).toBeEnabled())
+    await user.click(button)
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    const request = create.mock.calls[0]?.[0] as ProfileRequest
+    await waitFor(() => expect(launch).toHaveBeenCalledWith(request.id))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/runs/${request.id}`),
+    )
+  })
+
+  it('с ?launch=1 основное действие — «Сохранить и запустить», «Сохранить» остаётся', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const create = vi
+      .spyOn(api, 'createProfile')
+      .mockImplementation(async (request) => ({
+        ...base,
+        profile: {
+          ...base.profile,
+          id: request.id ?? '',
+          title: request.title,
+        },
+      }))
+    const launch = vi.spyOn(api, 'launchProfile')
+    const router = renderAt('/runs/new?launch=1')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    expect(
+      screen.getByRole('button', { name: 'Сохранить и запустить' }),
+    ).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Название'), 'Запуск')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    expect(launch).not.toHaveBeenCalled()
     await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
   })
 

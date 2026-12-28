@@ -265,10 +265,23 @@ function buildRouteTree() {
   const runNewRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/runs/new',
-    // После сборки образа приходят с ?image=<идентификатор> — образ предвыбран
-    validateSearch: (search: Record<string, unknown>): { image?: string } => {
-      const image = search.image
-      return typeof image === 'string' && image !== '' ? { image } : {}
+    // После сборки образа приходят с ?image=<идентификатор> — образ предвыбран;
+    // ?launch=1 делает основным действием «Сохранить и запустить»
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { image?: string; launch?: string } => {
+      const result: { image?: string; launch?: string } = {}
+      if (typeof search.image === 'string' && search.image !== '') {
+        result.image = search.image
+      }
+      if (
+        search.launch === '1' ||
+        search.launch === 1 ||
+        search.launch === true
+      ) {
+        result.launch = '1'
+      }
+      return result
     },
     component: RunNewPage,
   })

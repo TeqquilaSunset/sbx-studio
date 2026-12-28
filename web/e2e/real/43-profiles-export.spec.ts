@@ -88,7 +88,7 @@ test('дублирование, экспорт в sbxenv.yaml, экспорт и
   await page
     .getByLabel(t.primaryFolder, { exact: true })
     .fill('C:/work/e2e-export')
-  await page.getByRole('button', { name: t.save }).click()
+  await page.getByRole('button', { name: t.save, exact: true }).click()
   await expect(page).toHaveURL(/\/runs$/)
 
   const card = page.locator(

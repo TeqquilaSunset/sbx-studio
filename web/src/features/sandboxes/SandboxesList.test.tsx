@@ -459,6 +459,7 @@ describe('SandboxesList — таблица и фильтры', () => {
     )
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/runs/new')
+      expect(router.state.location.search).toMatchObject({ launch: '1' })
     })
   })
 

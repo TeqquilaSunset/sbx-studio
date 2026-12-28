@@ -52,6 +52,7 @@ import {
 } from '@/shared/ui/table'
 
 import { profileErrorBody } from './error-body'
+import { useLaunch } from './launch-context'
 import {
   buildProfileRequest,
   collectEnvRows,
@@ -117,15 +118,19 @@ export interface ProfileFormProps {
   initial?: Profile
   /** Предвыбранный образ при создании (переход после сборки образа) */
   initialImage?: string
+  /** Основное действие — «Сохранить и запустить» (переход с «Песочниц») */
+  launchAfterSave?: boolean
 }
 
 export function ProfileForm({
   profileId,
   initial,
   initialImage,
+  launchAfterSave = false,
 }: ProfileFormProps) {
   const { t } = useTranslation('runs')
   const navigate = useNavigate()
+  const launchController = useLaunch()
   const simple = useSimpleInterface()
   const editing = profileId !== undefined && initial !== undefined
   const libraries = useLibraries()
@@ -166,7 +171,10 @@ export function ProfileForm({
   const [envImportFileName, setEnvImportFileName] = useState('')
   const [envImportText, setEnvImportText] = useState('')
   const [envImportError, setEnvImportError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
+  const [submittingMode, setSubmittingMode] = useState<
+    'save' | 'launch' | null
+  >(null)
+  const submitting = submittingMode !== null
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
   const [idTouched, setIdTouched] = useState(false)
@@ -592,31 +600,43 @@ export function ProfileForm({
 
   const canSubmit = !submitting && !hasErrors && draft.dirty
 
-  const submit = () => {
+  const save = async (intent: 'save' | 'launch') => {
     fields.markSubmitted()
     if (!canSubmit) return
     setSubmitError(null)
     const normalizedForm = { ...form, openClient }
     const values = parseProfileValues(normalizedForm)
     const request = buildProfileRequest(normalizedForm, values)
-    setSubmitting(true)
-    const action = editing
-      ? updateProfile.mutateAsync({
-          profileId: profileId as string,
-          request: { ...request, id: profileId as string },
-        })
-      : createProfile.mutateAsync(request)
-    void action
-      .then(() => {
-        draft.markSaved(normalizedForm)
+    setSubmittingMode(intent)
+    try {
+      const view = editing
+        ? await updateProfile.mutateAsync({
+            profileId: profileId as string,
+            request: { ...request, id: profileId as string },
+          })
+        : await createProfile.mutateAsync(request)
+      draft.markSaved(normalizedForm)
+      if (intent === 'launch') {
+        void launchController.launch(view.profile)
+        void navigate({ to: '/runs/$id', params: { id: view.profile.id } })
+      } else {
         void navigate({ to: '/runs' })
-      })
-      .catch((error: unknown) => {
-        setSubmitError(profileErrorBody(error))
-      })
-      .finally(() => {
-        setSubmitting(false)
-      })
+      }
+    } catch (error) {
+      setSubmitError(profileErrorBody(error))
+    } finally {
+      setSubmittingMode(null)
+    }
+  }
+
+  const submit = () => {
+    void save(launchAfterSave ? 'launch' : 'save')
+  }
+  const saveOnly = () => {
+    void save('save')
+  }
+  const saveAndLaunch = () => {
+    void save('launch')
   }
 
   // Правки профиля с уже созданной песочницей: часть полей фиксируется при
@@ -1756,13 +1776,37 @@ export function ProfileForm({
       <FormActionBar
         onBack={() => void navigate({ to: '/runs' })}
         backAria={t('form.backAria')}
-        submitLabel={t('form.save')}
+        submitLabel={launchAfterSave ? t('form.saveAndLaunch') : t('form.save')}
         onSubmit={submit}
-        disabled={!draft.dirty}
-        loading={submitting}
+        disabled={!canSubmit}
+        loading={
+          launchAfterSave
+            ? submittingMode === 'launch'
+            : submittingMode === 'save'
+        }
         errorCount={errorCount}
         onErrorClick={focusFirstError}
-      />
+      >
+        {launchAfterSave ? (
+          <Button
+            variant="secondary"
+            loading={submittingMode === 'save'}
+            disabled={!canSubmit}
+            onClick={saveOnly}
+          >
+            {t('form.save')}
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            loading={submittingMode === 'launch'}
+            disabled={!canSubmit}
+            onClick={saveAndLaunch}
+          >
+            {t('form.saveAndLaunch')}
+          </Button>
+        )}
+      </FormActionBar>
 
       {picker ? (
         <FolderPicker
