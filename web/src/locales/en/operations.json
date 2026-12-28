@@ -45,9 +45,7 @@
     "log": "Log",
     "back": "Back to operations",
     "notFound": "Operation not found",
-    "errorWhatHappened": "What happened",
-    "errorWhy": "Why",
-    "errorWhatToDo": "What to do",
+    "errorTitle": "Error",
     "errorExitCode": "Exit code",
     "errorOutput": "Command output",
     "errorOpenLog": "Open operation log"

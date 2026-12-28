@@ -63,7 +63,9 @@ export interface ErrorCardLogLink {
   onClick?: () => void
 }
 
-/** Карточка ошибки из трёх частей (12.13): что случилось, почему, что сделать */
+/** Карточка ошибки из трёх частей (12.13): что случилось, почему, что
+ *  сделать; общий вид — shared/ui/error-card, ссылка на журнал видна
+ *  и при наличии подсказок (T-3.13.106) */
 export function ErrorCard({
   error,
   logLink,
@@ -76,23 +78,18 @@ export function ErrorCard({
   const hints = error.hints ?? []
   const exitCode = error.params?.exitCode
   const output = error.output ?? ''
-  const recognized = details.length > 0 || hints.length > 0
-  const logLabel = logLink?.label ?? t('detail.errorOpenLog')
-  return (
-    <div className="sbx-surface p-4" role="alert">
-      <p className="m-0 mb-2 text-sm font-medium">
-        {t('detail.errorWhatHappened')}
-      </p>
-      <p className="m-0 mb-3 text-sm">
+  const what = (
+    <div className="flex flex-col gap-2">
+      <p className="m-0 text-sm">
         {messageText(i18n, { code: error.code, params: error.params })}
       </p>
       {exitCode !== undefined && exitCode !== null ? (
-        <p className="sbx-mono m-0 mb-3 text-sm">
+        <p className="sbx-mono m-0 text-sm">
           {`${t('detail.errorExitCode')}: ${String(exitCode)}`}
         </p>
       ) : null}
       {output !== '' ? (
-        <details className="mb-3 text-sm">
+        <details className="text-sm">
           <summary className="sbx-muted mb-1 cursor-pointer text-sm font-medium">
             {t('detail.errorOutput')}
           </summary>
@@ -101,79 +98,62 @@ export function ErrorCard({
           </pre>
         </details>
       ) : null}
-      {details.length > 0 ? (
-        <>
-          <p className="sbx-muted m-0 mb-1 text-sm font-medium">
-            {t('detail.errorWhy')}
-          </p>
-          <ul className="m-0 mb-3 list-disc pl-5 text-sm">
-            {details.map((detail, index) => (
-              <li key={index}>
-                {messageText(i18n, {
-                  code: detail.code,
-                  params: {
-                    ...(detail.file !== undefined && detail.file !== null
-                      ? { file: detail.file }
-                      : {}),
-                    ...(detail.line !== undefined && detail.line !== null
-                      ? { line: detail.line }
-                      : {}),
-                    ...(detail.column !== undefined && detail.column !== null
-                      ? { column: detail.column }
-                      : {}),
-                    ...detail.params,
-                  },
-                })}
-                {detail.hint ? (
-                  <span className="sbx-subtle">
-                    {' '}
-                    — {hintText(i18n, detail.hint)}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {hints.length > 0 ? (
-        <>
-          <p className="sbx-muted m-0 mb-1 text-sm font-medium">
-            {t('detail.errorWhatToDo')}
-          </p>
-          <ul className="m-0 list-disc pl-5 text-sm">
-            {hints.map((hint) => (
-              <li key={hint}>{hintText(i18n, hint)}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {!recognized && logLink ? (
-        <>
-          <p className="sbx-muted m-0 mb-1 text-sm font-medium">
-            {t('detail.errorWhatToDo')}
-          </p>
-          <p className="m-0 text-sm">
-            {logLink.href ? (
-              <a
-                href={logLink.href}
-                onClick={logLink.onClick}
-                className="cursor-pointer underline underline-offset-2 hover:text-fg-muted"
-              >
-                {logLabel}
-              </a>
-            ) : (
-              <button
-                type="button"
-                onClick={logLink.onClick}
-                className="cursor-pointer underline underline-offset-2 hover:text-fg-muted"
-              >
-                {logLabel}
-              </button>
-            )}
-          </p>
-        </>
-      ) : null}
     </div>
+  )
+  const why =
+    details.length > 0 ? (
+      <ul className="m-0 list-disc pl-5 text-sm">
+        {details.map((detail, index) => (
+          <li key={index}>
+            {messageText(i18n, {
+              code: detail.code,
+              params: {
+                ...(detail.file !== undefined && detail.file !== null
+                  ? { file: detail.file }
+                  : {}),
+                ...(detail.line !== undefined && detail.line !== null
+                  ? { line: detail.line }
+                  : {}),
+                ...(detail.column !== undefined && detail.column !== null
+                  ? { column: detail.column }
+                  : {}),
+                ...detail.params,
+              },
+            })}
+            {detail.hint ? (
+              <span className="sbx-subtle">
+                {' '}
+                — {hintText(i18n, detail.hint)}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    ) : undefined
+  const whatToDo =
+    hints.length > 0 ? (
+      <ul className="m-0 list-disc pl-5 text-sm">
+        {hints.map((hint) => (
+          <li key={hint}>{hintText(i18n, hint)}</li>
+        ))}
+      </ul>
+    ) : undefined
+  return (
+    <SharedErrorCard
+      title={t('detail.errorTitle')}
+      what={what}
+      why={why}
+      whatToDo={whatToDo}
+      logLink={
+        logLink
+          ? {
+              label: logLink.label ?? t('detail.errorOpenLog'),
+              href: logLink.href,
+              onClick: logLink.onClick,
+            }
+          : undefined
+      }
+    />
   )
 }
 

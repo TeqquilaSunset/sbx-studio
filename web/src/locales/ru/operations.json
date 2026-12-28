@@ -45,9 +45,7 @@
     "log": "Журнал",
     "back": "К списку операций",
     "notFound": "Операция не найдена",
-    "errorWhatHappened": "Что случилось",
-    "errorWhy": "Почему",
-    "errorWhatToDo": "Что сделать",
+    "errorTitle": "Ошибка",
     "errorExitCode": "Код выхода",
     "errorOutput": "Вывод команды",
     "errorOpenLog": "Открыть журнал операции"
