@@ -45,6 +45,7 @@ import { Notification } from '@/shared/ui/notification'
 import {
   SelectionBar,
   SelectionCell,
+  SelectionCheckbox,
   useRowSelection,
   type RowSelection,
   type SelectionCellProps,
@@ -251,7 +252,7 @@ function SandboxCell({
 }
 
 // В виртуальной сетке строки — div, поэтому td из SelectionCell недопустим:
-// та же ячейка флажка элементом сетки
+// тот же флажок элементом сетки
 function GridSelectionCell({
   checked,
   disabled = false,
@@ -262,18 +263,12 @@ function GridSelectionCell({
 }: SelectionCellProps) {
   return (
     <div className={cn('sbx-select-cell flex items-center', className)}>
-      <input
-        type="checkbox"
-        className="size-4 cursor-pointer accent-accent-solid disabled:cursor-default disabled:opacity-50"
-        aria-label={label}
-        aria-description={disabledReason}
+      <SelectionCheckbox
         checked={checked}
         disabled={disabled}
-        readOnly
-        title={disabledReason}
-        onClick={(event) => {
-          onToggle({ shift: event.shiftKey })
-        }}
+        disabledReason={disabledReason}
+        label={label}
+        onToggle={onToggle}
       />
     </div>
   )
