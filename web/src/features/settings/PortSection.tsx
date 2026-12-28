@@ -19,10 +19,15 @@ function parsePort(text: string): number | null {
   return value >= 0 && value <= 65535 ? value : null
 }
 
+/** Значение поля для порта: 0 — автоматический, показывается пустым полем */
+function shownPort(port: number): string {
+  return port === 0 ? '' : String(port)
+}
+
 export function PortSection({ settings }: { settings: Settings }) {
   const { t } = useTranslation('settings')
   const update = useUpdateSettings()
-  const [draft, setDraft] = useState(() => String(settings.serverPort))
+  const [draft, setDraft] = useState(() => shownPort(settings.serverPort))
   // Значение сервера, которое уже показано в поле; новое подставляется
   // во время рендера, пока пользователь не начал правку (в том числе
   // после успешного сохранения)
@@ -34,18 +39,18 @@ export function PortSection({ settings }: { settings: Settings }) {
 
   if (settings.serverPort !== seenPort) {
     setSeenPort(settings.serverPort)
-    const shown = String(settings.serverPort)
+    const shown = shownPort(settings.serverPort)
     if (!edited || draft === shown) {
       setDraft(shown)
     }
   }
 
-  const portId = 'settings-server-port'
   const titleId = 'settings-server-title'
-  const dirty = draft !== String(settings.serverPort)
+  const normalized = draft.trim() === '' ? '0' : draft.trim()
+  const dirty = normalized !== String(settings.serverPort)
 
   const save = async () => {
-    const port = parsePort(draft)
+    const port = draft.trim() === '' ? 0 : parsePort(draft.trim())
     if (port === null) {
       setInvalid(true)
       return
@@ -80,10 +85,10 @@ export function PortSection({ settings }: { settings: Settings }) {
           className="max-w-[280px]"
         >
           <Input
-            id={portId}
             mono
             inputMode="numeric"
             value={draft}
+            placeholder={t('server.auto')}
             aria-invalid={invalid || undefined}
             autoComplete="off"
             onChange={(event) => {

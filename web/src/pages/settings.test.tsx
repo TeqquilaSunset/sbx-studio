@@ -228,6 +228,34 @@ describe('SettingsPage (T-1.8.1, T-3.12.40)', () => {
     )
   })
 
+  it('папку библиотеки можно выбрать общим выбором папки', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'browseDirectories').mockResolvedValue({
+      path: 'C:/',
+      parent: null,
+      entries: [],
+    })
+    renderPage()
+
+    await screen.findByText('Демо-библиотека')
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить библиотеку…' }),
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Новая библиотека' })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Выбрать папку' }),
+    )
+    const picker = await screen.findByRole('dialog', { name: 'Выбор папки' })
+    const choose = await within(picker).findByRole('button', {
+      name: 'Выбрать эту папку',
+    })
+    await waitFor(() => expect(choose).toBeEnabled())
+    await user.click(choose)
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText('Папка')).toHaveValue('C:/'),
+    )
+  })
+
   it('библиотека добавляется из диалога и делается текущей', async () => {
     const user = userEvent.setup()
     renderPage()

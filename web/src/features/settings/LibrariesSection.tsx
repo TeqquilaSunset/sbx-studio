@@ -16,6 +16,7 @@ import { ApiError, api, queryKeys } from '@/shared/api'
 import type { LibraryCreateRequest, LibraryOut } from '@/shared/api/contracts'
 import { librariesKey, useLibraries } from '@/shared/api/queries'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { FolderPicker } from '@/features/onboarding/FolderPicker'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Dialog } from '@/shared/ui/dialog'
@@ -47,6 +48,7 @@ export function LibrariesSection() {
   const [renameName, setRenameName] = useState('')
   const [addPath, setAddPath] = useState('')
   const [addName, setAddName] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const rows = libraries.data ?? []
 
@@ -64,6 +66,7 @@ export function LibrariesSection() {
       // Форма очищается только при успехе: при ошибке введённое остаётся
       setAddPath('')
       setAddName('')
+      setPickerOpen(false)
       setDialog(null)
       invalidateAfter()
     },
@@ -95,6 +98,7 @@ export function LibrariesSection() {
   const closeDialog = () => {
     setDialog(null)
     setRenameName('')
+    setPickerOpen(false)
     add.reset()
   }
 
@@ -329,17 +333,26 @@ export function LibrariesSection() {
             label={t('libraries.pathLabel')}
             hint={t('libraries.pathHint')}
           >
-            <Input
-              mono
-              value={addPath}
-              autoComplete="off"
-              spellCheck={false}
-              required
-              onChange={(event) => {
-                setAddPath(event.target.value)
-                add.reset()
-              }}
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                mono
+                value={addPath}
+                autoComplete="off"
+                spellCheck={false}
+                required
+                onChange={(event) => {
+                  setAddPath(event.target.value)
+                  add.reset()
+                }}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setPickerOpen(true)}
+              >
+                {t('libraries.chooseFolder')}
+              </Button>
+            </div>
           </Field>
           <Field label={t('libraries.nameLabel')}>
             <Input
@@ -392,6 +405,19 @@ export function LibrariesSection() {
           ) : null}
         </form>
       </Dialog>
+
+      {dialogOpen && dialog?.kind === 'add' && pickerOpen ? (
+        <FolderPicker
+          open
+          initialPath={addPath}
+          onClose={() => setPickerOpen(false)}
+          onChoose={(path) => {
+            setAddPath(path)
+            setPickerOpen(false)
+            add.reset()
+          }}
+        />
+      ) : null}
     </section>
   )
 }

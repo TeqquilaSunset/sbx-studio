@@ -57,6 +57,13 @@ afterEach(async () => {
 })
 
 describe('PortSection', () => {
+  it('порт 0 — поле подписано и подсказывает «авто»', async () => {
+    await renderSection(0)
+    const input = screen.getByLabelText('Порт')
+    expect(input).toHaveValue('')
+    expect(input).toHaveAttribute('placeholder', 'авто')
+  })
+
   it('сохранённое значение подставляется в поле после ответа', async () => {
     const user = userEvent.setup()
     const { base } = await renderSection(0)

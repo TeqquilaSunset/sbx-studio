@@ -95,6 +95,18 @@ describe('ShellSection', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/Применяется сразу/)).not.toBeInTheDocument()
 
+    // Первый запуск и версия приложения — в разделе «Приложение»
+    expect(screen.getByText('Первый запуск')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Мастер первого запуска проверит sbx и Docker и поможет подключить библиотеку образов.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Открыть мастер' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('sbx-studio 0.2.0')).toBeInTheDocument()
+
     await user.click(autostart)
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith({
@@ -134,6 +146,10 @@ describe('ShellSection', () => {
     ).not.toBeInTheDocument()
     expect(
       screen.getByRole('switch', { name: 'Автозапуск с системой' }),
+    ).toBeInTheDocument()
+    // В окне приложения показана и версия оболочки из моста
+    expect(
+      await screen.findByText('sbx-studio 0.2.0 · оболочка 0.1.0'),
     ).toBeInTheDocument()
   })
 
