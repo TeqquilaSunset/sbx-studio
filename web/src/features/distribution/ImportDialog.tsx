@@ -21,7 +21,7 @@ export interface ImportDialogProps {
   open: boolean
   onClose: () => void
   /** Операция подана: показать строку «Импортирую …» со статусом */
-  onStarted: (operation: Operation, fileName: string) => void
+  onStarted: (operation: Operation, fileName: string, path: string) => void
 }
 
 /** Абсолютный путь из папки и имени файла; разделитель — «/», ядро его понимает */
@@ -65,17 +65,21 @@ export function ImportDialog({ open, onClose, onStarted }: ImportDialogProps) {
   const submit = () => {
     if (!canSubmit || folder === null) return
     setError(null)
-    importTemplate.mutate(joinPath(folder, trimmed), {
-      onSuccess: (operation) => {
-        const name = trimmed
-        onStarted(operation, name)
-        reset()
-        onClose()
+    const path = joinPath(folder, trimmed)
+    importTemplate.mutate(
+      { path },
+      {
+        onSuccess: (operation) => {
+          const name = trimmed
+          onStarted(operation, name, path)
+          reset()
+          onClose()
+        },
+        onError: (cause) => {
+          setError(distributionErrorBody(cause))
+        },
       },
-      onError: (cause) => {
-        setError(distributionErrorBody(cause))
-      },
-    })
+    )
   }
 
   return (
@@ -106,7 +110,7 @@ export function ImportDialog({ open, onClose, onStarted }: ImportDialogProps) {
             <ApiErrorCard
               title={t('tars.importFailed')}
               error={error}
-              namespaces={['distribution']}
+              namespaces={['distribution', 'images']}
             />
           ) : null}
           <div className="flex flex-col gap-1">
