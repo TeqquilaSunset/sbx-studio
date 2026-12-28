@@ -27,6 +27,7 @@ from sbx_studio.pipeline.ports import BuilderPort
 from sbx_studio.platform.credentials import CredentialStore, KeyringCredentialStore
 from sbx_studio.registry.launches import LaunchRecordStore
 from sbx_studio.registry.operations import RegistryOperations, StoreClientFactory
+from sbx_studio.registry.passport import StorePassportService
 from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.registry.stores import StoreService
 from sbx_studio.sbx.client import SbxApi
@@ -99,10 +100,18 @@ def build_stores_part(
             kit_dir=kit_dir,
             builder=builder,
         )
+    passports = StorePassportService(
+        library,
+        credentials=credentials,
+        scrubber=scrubber,
+        client_factory=store_client_factory,
+        launches=launches,
+        demo=demo,
+    )
     return StoresPart(
         service=service,
         operations=operations,
-        router=build_stores_router(service, operations),
+        router=build_stores_router(service, operations, passports),
     )
 
 

@@ -6729,6 +6729,116 @@
         }
       }
     },
+    "/api/v1/stores/{store_id}/catalog/passport": {
+      "get": {
+        "summary": "Release Passport",
+        "description": "Паспорт выпуска из хранилища до импорта, без скачивания тара.",
+        "operationId": "release_passport_api_v1_stores__store_id__catalog_passport_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "image",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Image"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReleasePassport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{store_id}/use": {
+      "post": {
+        "summary": "Use Release",
+        "description": "Создать образ библиотеки по выпуску реестра без загрузки тара.",
+        "operationId": "use_release_api_v1_stores__store_id__use_post",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreUseBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreUseResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stores/{store_id}/publish": {
       "post": {
         "summary": "Publish Store",
@@ -17159,6 +17269,52 @@
         "title": "StorePutRequest",
         "description": "Тело PUT: документ формы, хеш основы и необязательное значение ключа.\n\n``secret`` — только значение ключа реестра (FR-REG-02, FR-SEC-09); в\nдокумент, ответы и журналы оно не попадает и передаётся службе аргументом."
       },
+      "StoreReleasePassport": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store"
+          },
+          "storeTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storetitle"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "passport": {
+            "$ref": "#/components/schemas/ReleasePassport"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store",
+          "reference",
+          "passport"
+        ],
+        "title": "StoreReleasePassport",
+        "description": "Паспорт выпуска хранилища до импорта и источник выпуска."
+      },
       "StoreSummary": {
         "properties": {
           "id": {
@@ -17254,6 +17410,84 @@
         ],
         "title": "StoreSummary",
         "description": "Хранилище в списке: поля документа, хеш основы и состояние подключения."
+      },
+      "StoreUseBody": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "image",
+          "version"
+        ],
+        "title": "StoreUseBody",
+        "description": "Тело POST «использовать без загрузки»: образ, версия и замена образа."
+      },
+      "StoreUseResult": {
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created",
+            "default": false
+          },
+          "updated": {
+            "type": "boolean",
+            "title": "Updated",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "store",
+          "image",
+          "version",
+          "reference"
+        ],
+        "title": "StoreUseResult",
+        "description": "Итог создания или обновления образа библиотеки по выпуску реестра."
       },
       "SystemStatus": {
         "properties": {
