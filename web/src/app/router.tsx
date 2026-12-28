@@ -24,6 +24,7 @@ import { ImageBuildPage } from '@/pages/image-build'
 import { ImageNewPage } from '@/pages/image-new'
 import { ImagesPage } from '@/pages/images'
 import { LibraryRoute } from '@/pages/library'
+import { LaunchStatusPage } from '@/pages/launch-status'
 import { LoginPage } from '@/pages/login'
 import { McpPage } from '@/pages/mcp'
 import { NetworkPage } from '@/pages/network'
@@ -371,6 +372,20 @@ function buildRouteTree() {
     component: OnboardingPage,
   })
 
+  // Ход запуска профиля в окне прогресса оболочки (FR-PRF-09, T-3.13.79)
+  const launchStatusRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/launch-status',
+    validateSearch: (
+      search: Record<string, unknown>,
+    ): { profile: string; operation: string } => ({
+      profile: typeof search['profile'] === 'string' ? search['profile'] : '',
+      operation:
+        typeof search['operation'] === 'string' ? search['operation'] : '',
+    }),
+    component: LaunchStatusPage,
+  })
+
   const children = [
     overviewRoute,
     settingsRoute,
@@ -406,6 +421,7 @@ function buildRouteTree() {
     daemonLogRoute,
     loginRoute,
     onboardingRoute,
+    launchStatusRoute,
   ]
   return rootRoute.addChildren(children)
 }

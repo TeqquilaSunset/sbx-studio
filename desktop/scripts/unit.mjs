@@ -6,7 +6,7 @@
 // Сборка в отдельные CJS-файлы esbuild'ом, запуск через node:test.
 // Запуск: pnpm test
 import { build } from 'esbuild';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as http from 'node:http';
@@ -23,6 +23,11 @@ await build({
     'shell-options': 'src/shell-options.ts',
     'core-session': 'src/core-session.ts',
     'dialog-bridge': 'src/dialog-bridge.ts',
+    i18n: 'src/i18n.ts',
+    'shell-page': 'src/shell-page.ts',
+    'shell-settings': 'src/shell-settings.ts',
+    zoom: 'src/zoom.ts',
+    'tray-icon': 'src/tray-icon.ts',
   },
   outdir: outDir,
   outExtension: { '.js': '.cjs' },
@@ -38,6 +43,260 @@ const navigation = await import(pathToFileURL(path.join(outDir, 'navigation.cjs'
 const shellOptions = await import(pathToFileURL(path.join(outDir, 'shell-options.cjs')).href);
 const coreSession = await import(pathToFileURL(path.join(outDir, 'core-session.cjs')).href);
 const dialogBridge = await import(pathToFileURL(path.join(outDir, 'dialog-bridge.cjs')).href);
+const i18n = await import(pathToFileURL(path.join(outDir, 'i18n.cjs')).href);
+const shellPage = await import(pathToFileURL(path.join(outDir, 'shell-page.cjs')).href);
+const shellSettings = await import(pathToFileURL(path.join(outDir, 'shell-settings.cjs')).href);
+const zoom = await import(pathToFileURL(path.join(outDir, 'zoom.cjs')).href);
+const trayIcon = await import(pathToFileURL(path.join(outDir, 'tray-icon.cjs')).href);
+
+test('i18n: словари ru и en полны и подставляют параметры', () => {
+  const ruKeys = Object.keys(i18n.SHELL_MESSAGES.ru).sort();
+  const enKeys = Object.keys(i18n.SHELL_MESSAGES.en).sort();
+  assert.deepEqual(enKeys, ruKeys);
+  assert.equal(
+    i18n.t('ru', 'launchError.detail', { code: 'profile.not_found' }),
+    'Код ошибки: profile.not_found',
+  );
+  assert.equal(
+    i18n.t('en', 'launchError.message', { profile: 'Demo' }),
+    'Profile “Demo” was not launched.',
+  );
+  assert.equal(i18n.t('ru', 'tray.open'), 'Открыть sbx-studio');
+  assert.equal(i18n.t('en', 'tray.open'), 'Open sbx-studio');
+  assert.equal(i18n.t('ru', 'unsaved.message'), 'Есть несохранённые изменения. Выйти без сохранения?');
+});
+
+test('resolveShellLanguage: явный выбор побеждает язык ОС, auto и сбой — язык ОС', () => {
+  assert.equal(i18n.resolveShellLanguage('ru', 'en-US'), 'ru');
+  assert.equal(i18n.resolveShellLanguage('en', 'ru-RU'), 'en');
+  assert.equal(i18n.resolveShellLanguage('auto', 'ru-RU'), 'ru');
+  assert.equal(i18n.resolveShellLanguage('auto', 'en-US'), 'en');
+  assert.equal(i18n.resolveShellLanguage(null, 'RU-ru'), 'ru');
+  assert.equal(i18n.resolveShellLanguage('xx', 'de-DE'), 'en');
+  assert.equal(i18n.parseAppLanguage('auto'), 'auto');
+  assert.equal(i18n.parseAppLanguage('de'), null);
+});
+
+test('shell-page: текст состояния по языку и фрагменту адреса', () => {
+  assert.deepEqual(shellPage.buildShellPageState('ru', 'starting'), {
+    kind: 'starting',
+    lang: 'ru',
+    message: 'Запуск sbx-studio…',
+    reasonLabel: null,
+    reason: null,
+    buttons: [],
+  });
+  assert.equal(shellPage.buildShellPageState('en', 'restart').message, 'The core is restarting');
+  const stopped = shellPage.buildShellPageState('ru', 'stopped', 'line 1');
+  assert.equal(stopped.message, 'Ядро остановлено');
+  assert.equal(stopped.reasonLabel, 'Последние строки вывода ядра:');
+  assert.equal(stopped.reason, 'line 1');
+  assert.deepEqual(
+    stopped.buttons.map((button) => [button.label, button.action, button.primary]),
+    [
+      ['Повторить', 'retry', true],
+      ['Закрыть', 'close', false],
+    ],
+  );
+  const blocked = shellPage.buildShellPageState('en', 'blocked');
+  assert.equal(blocked.message, 'Navigation to a foreign address was blocked.');
+  assert.deepEqual(
+    blocked.buttons.map((button) => [button.label, button.action]),
+    [['Open the application', 'open-app']],
+  );
+  assert.equal(shellPage.parseShellPageKind('restart'), 'restart');
+  assert.equal(shellPage.parseShellPageKind('blocked'), 'blocked');
+  assert.equal(shellPage.parseShellPageKind('other'), null);
+});
+
+test('shell-page: действие кнопки — только известные три', () => {
+  assert.equal(shellPage.parseShellPageAction('retry'), 'retry');
+  assert.equal(shellPage.parseShellPageAction('close'), 'close');
+  assert.equal(shellPage.parseShellPageAction('open-app'), 'open-app');
+  assert.equal(shellPage.parseShellPageAction('quit'), null);
+  assert.equal(shellPage.parseShellPageAction(42), null);
+});
+
+test('shell-page: причина останова без билетов и cookie, с кодом выхода и таймаутом', () => {
+  const lines = [
+    'boot line',
+    'line with #t=secret-ticket&x=1',
+    'cookie sbx_studio_session=abc123; Path=/',
+    '  ',
+    'env SBX_STUDIO_BOOTSTRAP=secret-value',
+  ];
+  const clean = shellPage.sanitizeCoreStderrTail(lines);
+  assert.deepEqual(clean, [
+    'boot line',
+    'line with #t=***',
+    'cookie sbx_studio_session=***; Path=/',
+    'env SBX_STUDIO_BOOTSTRAP=***',
+  ]);
+  assert.equal(
+    shellPage.composeStoppedReason('ru', [], { timedOut: true, timeoutSeconds: 30 }),
+    'Ядро не сообщило о готовности за 30 с.',
+  );
+  assert.equal(
+    shellPage.composeStoppedReason('en', ['oops'], { exitCode: 7 }),
+    'Core exit code: 7\noops',
+  );
+  assert.equal(shellPage.composeStoppedReason('ru', [], {}), null);
+  const many = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`);
+  assert.equal(shellPage.sanitizeCoreStderrTail(many).length, 8);
+  assert.equal(shellPage.sanitizeCoreStderrTail(many)[0], 'line 5');
+});
+
+test('shell-page: мост доступен только главному фрейму страницы оболочки', () => {
+  const allowed = dialogBridge.isShellPageSenderAllowed;
+  const shellDir = path.join(os.tmpdir(), 'sbx-shell-page-test', 'out');
+  const page = pathToFileURL(path.join(shellDir, 'restarting.html')).href;
+  const expected = { windowWebContentsIds: [7], shellDir };
+  const sender = { webContentsId: 7, frameUrl: `${page}#stopped`, isMainFrame: true };
+  assert.equal(allowed(sender, expected), true);
+  assert.equal(allowed({ ...sender, webContentsId: 8 }, expected), false);
+  assert.equal(allowed({ ...sender, isMainFrame: false }, expected), false);
+  assert.equal(allowed({ ...sender, frameUrl: 'http://127.0.0.1:52341/' }, expected), false);
+  assert.equal(allowed({ webContentsId: 7, frameUrl: null, isMainFrame: null }, expected), false);
+});
+
+test('restarting.html без пользовательских текстов в разметке', () => {
+  const html = readFileSync(
+    fileURLToPath(new URL('../src/restarting.html', import.meta.url)),
+    'utf8',
+  );
+  assert.equal(/[А-Яа-яЁё]/.test(html), false);
+  assert.match(html, /Content-Security-Policy/);
+  assert.match(html, /id="reason"/);
+  assert.match(html, /id="actions"/);
+});
+
+test('shell-settings: каталог данных повторяет правило ядра', () => {
+  assert.equal(
+    shellSettings.defaultDataDir({ LOCALAPPDATA: 'C:/Users/x/AppData/Local' }, 'C:/Users/x'),
+    path.join('C:/Users/x/AppData/Local', 'sbx-studio'),
+  );
+  assert.equal(
+    shellSettings.defaultDataDir({}, 'C:/Users/x'),
+    path.join('C:/Users/x', '.local', 'share', 'sbx-studio'),
+  );
+  assert.equal(
+    shellSettings.resolveDataDir(['app.exe', '--data-dir', 'C:/data'], {}, '/home/u'),
+    'C:/data',
+  );
+  assert.equal(
+    shellSettings.resolveDataDir(['app.exe', '--data-dir=C:/data2'], {}, '/home/u'),
+    'C:/data2',
+  );
+});
+
+test('shell-settings: язык читается из settings.json ядра, сбой — null', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-shell-lang-'));
+  try {
+    assert.equal(shellSettings.readCoreLanguage(dir), null);
+    writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ language: 'en' }));
+    assert.equal(shellSettings.readCoreLanguage(dir), 'en');
+    writeFileSync(path.join(dir, 'settings.json'), '{not json');
+    assert.equal(shellSettings.readCoreLanguage(dir), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('shell-settings: масштаб и границы окна переживают запись и чтение', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sbx-shell-settings-'));
+  try {
+    assert.deepEqual(shellSettings.readShellSettings(dir), { zoomLevel: 0, windowBounds: null });
+    shellSettings.writeShellSettings(dir, {
+      zoomLevel: 1.5,
+      windowBounds: { x: 10, y: 20, width: 1000, height: 700 },
+    });
+    assert.deepEqual(shellSettings.readShellSettings(dir), {
+      zoomLevel: 1.5,
+      windowBounds: { x: 10, y: 20, width: 1000, height: 700 },
+    });
+    writeFileSync(path.join(dir, 'shell-settings.json'), '{broken');
+    assert.deepEqual(shellSettings.readShellSettings(dir), { zoomLevel: 0, windowBounds: null });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('zoom: клавиши масштаба — Ctrl/Cmd + =, +, -, 0', () => {
+  const key = (overrides) =>
+    zoom.zoomActionFromInput({ type: 'keyDown', key: '=', control: true, ...overrides });
+  assert.equal(key({}), 'in');
+  assert.equal(key({ key: '+', shift: true }), 'in');
+  assert.equal(key({ key: '+', control: false, meta: true }), 'in');
+  assert.equal(key({ key: '-', control: true, meta: false }), 'out');
+  assert.equal(key({ key: '0', control: true }), 'reset');
+  assert.equal(key({ key: 'Add', code: 'NumpadAdd' }), 'in');
+  assert.equal(key({ key: '0', code: 'Numpad0' }), 'reset');
+  assert.equal(key({ control: false, meta: false }), null);
+  assert.equal(key({ type: 'keyUp' }), null);
+  assert.equal(key({ alt: true }), null);
+  assert.equal(key({ key: 'x' }), null);
+});
+
+test('zoom: шаг 0,5 и пределы уровня −3…+3', () => {
+  assert.equal(zoom.changeZoomLevel(0, 'in'), 0.5);
+  assert.equal(zoom.changeZoomLevel(0, 'out'), -0.5);
+  assert.equal(zoom.changeZoomLevel(2.5, 'in'), 3);
+  assert.equal(zoom.changeZoomLevel(3, 'in'), 3);
+  assert.equal(zoom.changeZoomLevel(-2.5, 'out'), -3);
+  assert.equal(zoom.changeZoomLevel(-3, 'out'), -3);
+  assert.equal(zoom.changeZoomLevel(1.5, 'reset'), 0);
+  assert.equal(zoom.normalizeZoomLevel('1'), 0);
+  assert.equal(zoom.normalizeZoomLevel(99), 3);
+  assert.equal(zoom.zoomFactorForLevel(0), 1);
+  assert.ok(zoom.zoomFactorForLevel(-3) < 1);
+  assert.ok(zoom.zoomFactorForLevel(3) > 1);
+});
+
+test('resolveWindowBounds: сохранённые границы только если окно попадает в видимый экран', () => {
+  const displays = [{ x: 0, y: 0, width: 1920, height: 1040 }];
+  const saved = { x: 100, y: 80, width: 1280, height: 800 };
+  assert.deepEqual(shellSettings.resolveWindowBounds(saved, displays), saved);
+  const partial = { x: 1820, y: 980, width: 1280, height: 800 };
+  assert.deepEqual(shellSettings.resolveWindowBounds(partial, displays), partial);
+  assert.equal(
+    shellSettings.resolveWindowBounds({ x: 5000, y: 5000, width: 1280, height: 800 }, displays),
+    null,
+  );
+  assert.equal(
+    shellSettings.resolveWindowBounds({ x: 0, y: 0, width: 200, height: 100 }, displays),
+    null,
+  );
+  assert.equal(shellSettings.resolveWindowBounds(null, displays), null);
+  assert.equal(shellSettings.resolveWindowBounds(saved, []), null);
+  const twoDisplays = [
+    { x: 0, y: 0, width: 1920, height: 1040 },
+    { x: 1920, y: 0, width: 1920, height: 1040 },
+  ];
+  const second = { x: 2000, y: 100, width: 1000, height: 700 };
+  assert.deepEqual(shellSettings.resolveWindowBounds(second, twoDisplays), second);
+});
+
+test('значок трея: PNG 16×16 и 32×32', () => {
+  const dimensions = (encoded) => {
+    const buffer = Buffer.from(encoded, 'base64');
+    return [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+  };
+  assert.deepEqual(dimensions(trayIcon.TRAY_ICON_16_PNG_BASE64), [16, 16]);
+  assert.deepEqual(dimensions(trayIcon.TRAY_ICON_32_PNG_BASE64), [32, 32]);
+});
+
+test('мост отдаёт версию приложения: main передаёт --sbx-app-version, preload читает', () => {
+  const preload = readFileSync(
+    fileURLToPath(new URL('../src/preload.ts', import.meta.url)),
+    'utf8',
+  );
+  const main = readFileSync(
+    fileURLToPath(new URL('../src/main.ts', import.meta.url)),
+    'utf8',
+  );
+  assert.match(preload, /findArg\('--sbx-app-version='\)/);
+  assert.match(main, /additionalArguments:\s*\[`--sbx-app-version=\$\{app\.getVersion\(\)\}`\]/);
+});
 
 test('splitCommandLine разбирает команду с кавычками', () => {
   assert.deepEqual(core.splitCommandLine('python -I "C:/Program Files/x.py" serve'), [
@@ -251,6 +510,33 @@ test('isExternalUrl различает сетевые и локальные ад
   assert.equal(navigation.isExternalUrl('about:blank'), false);
 });
 
+test('isSameDocumentUrl: тот же адрес с другим фрагментом — переход внутри документа', () => {
+  assert.equal(
+    navigation.isSameDocumentUrl('http://127.0.0.1:52341/', 'http://127.0.0.1:52341/#t=new'),
+    true,
+  );
+  assert.equal(
+    navigation.isSameDocumentUrl(
+      'http://127.0.0.1:52341/images?image=demo',
+      'http://127.0.0.1:52341/images?image=demo#t=new',
+    ),
+    true,
+  );
+  assert.equal(
+    navigation.isSameDocumentUrl('http://127.0.0.1:52341/', 'http://127.0.0.1:52342/#t=new'),
+    false,
+  );
+  assert.equal(
+    navigation.isSameDocumentUrl('http://127.0.0.1:52341/', 'http://127.0.0.1:52341/operations/op-1#t=new'),
+    false,
+  );
+  assert.equal(
+    navigation.isSameDocumentUrl('file:///C:/app/out/restarting.html#stopped', 'http://127.0.0.1:52341/#t=new'),
+    false,
+  );
+  assert.equal(navigation.isSameDocumentUrl('not a url', 'http://127.0.0.1:52341/#t=new'), false);
+});
+
 test('parseShellArgs разбирает --launch-profile и --hidden', () => {
   assert.deepEqual(shellOptions.parseShellArgs(['app.exe']), {
     launchProfile: null,
@@ -295,9 +581,20 @@ test('shouldKeepAppInTray: без сворачивания или без тре�
   assert.equal(shellOptions.shouldKeepAppInTray(false, false), false);
 });
 
-test('trayMenuItems строит меню с профилями между открытием и выходом', () => {
+test('hasUnsavedMarker: «●» в начале заголовка — несохранённые изменения', () => {
+  assert.equal(shellOptions.hasUnsavedMarker('● Окружение › Ключи — sbx-studio'), true);
+  assert.equal(shellOptions.hasUnsavedMarker('● sbx-studio'), true);
+  assert.equal(shellOptions.hasUnsavedMarker('  ● sbx-studio'), true);
+  assert.equal(shellOptions.hasUnsavedMarker('Окружение › Ключи — sbx-studio'), false);
+  assert.equal(shellOptions.hasUnsavedMarker('sbx-studio'), false);
+  assert.equal(shellOptions.hasUnsavedMarker(''), false);
+  assert.equal(shellOptions.hasUnsavedMarker('Текст ● в середине'), false);
+});
+
+test('trayMenuItems строит меню с масштабом и профилями между открытием и выходом', () => {
   assert.deepEqual(shellOptions.trayMenuItems([]), [
     { kind: 'open' },
+    { kind: 'zoom' },
     { kind: 'separator' },
     { kind: 'quit' },
   ]);
@@ -308,12 +605,24 @@ test('trayMenuItems строит меню с профилями между от�
     ]),
     [
       { kind: 'open' },
+      { kind: 'zoom' },
       { kind: 'separator' },
       { kind: 'profile', id: 'demo', label: 'Demo profile' },
       { kind: 'profile', id: 'other', label: 'other' },
       { kind: 'separator' },
       { kind: 'quit' },
     ],
+  );
+});
+
+test('launchStatusPath кодирует идентификаторы профиля и операции', () => {
+  assert.equal(
+    shellOptions.launchStatusPath('demo', 'op-1'),
+    'launch-status?profile=demo&operation=op-1',
+  );
+  assert.equal(
+    shellOptions.launchStatusPath('a b', 'x/y'),
+    'launch-status?profile=a%20b&operation=x%2Fy',
   );
 });
 
@@ -568,6 +877,21 @@ test('core-session: ошибка выдачи билета приходит ко
   });
 });
 
+test('core-session: issueTicket выдаёт новый одноразовый билет по пропуску', async () => {
+  await withFakeCore(async ({ state, port }) => {
+    const session = coreSession.createCoreSession({ port, bootstrapToken: 'bootstrap-token' });
+    assert.equal(await session.issueTicket(), 'ticket-1');
+    assert.equal(await session.issueTicket(), 'ticket-2');
+    assert.equal(state.ticketsIssued, 2);
+    assert.equal(state.exchanges, 0);
+    // Обычный запрос берёт свой билет и обменивает его на cookie.
+    const profiles = await session.listProfiles();
+    assert.equal(profiles.length, 2);
+    assert.equal(state.ticketsIssued, 3);
+    assert.equal(state.exchanges, 1);
+  });
+});
+
 test('dialog-bridge: параметры диалога — только известные строки, остальное отбрасывается', () => {
   const parse = dialogBridge.parseDirectoryDialogOptions;
   assert.deepEqual(parse(undefined), {});
@@ -628,6 +952,31 @@ test('dialog-bridge: диалог доступен только главному
   );
   // Ядро ещё не готово
   assert.equal(allowed(mainFrameOnCore, { ...expected, coreOrigin: null }), false);
+});
+
+test('dialog-bridge: команды окну доступны главному фрейму доверенных окон на странице ядра', () => {
+  const allowed = dialogBridge.isWindowCommandSenderAllowed;
+  const expected = { windowWebContentsIds: [7, 9], coreOrigin: 'http://127.0.0.1:52341/' };
+  const sender = {
+    webContentsId: 9,
+    frameUrl: 'http://127.0.0.1:52341/launch-status?profile=demo&operation=op-1',
+    isMainFrame: true,
+  };
+  assert.equal(allowed(sender, expected), true);
+  assert.equal(allowed({ ...sender, webContentsId: 8 }, expected), false);
+  assert.equal(allowed({ ...sender, isMainFrame: false }, expected), false);
+  assert.equal(allowed({ ...sender, frameUrl: 'file:///C:/app/out/restarting.html' }, expected), false);
+  assert.equal(allowed(sender, { ...expected, coreOrigin: null }), false);
+});
+
+test('dialog-bridge: идентификатор операции — безопасное имя или null', () => {
+  assert.equal(dialogBridge.parseOperationId('op-123'), 'op-123');
+  assert.equal(dialogBridge.parseOperationId('profile.launch_1'), 'profile.launch_1');
+  assert.equal(dialogBridge.parseOperationId(''), null);
+  assert.equal(dialogBridge.parseOperationId('../x'), null);
+  assert.equal(dialogBridge.parseOperationId('a/b'), null);
+  assert.equal(dialogBridge.parseOperationId(42), null);
+  assert.equal(dialogBridge.parseOperationId('x'.repeat(129)), null);
 });
 
 process.on('exit', () => {

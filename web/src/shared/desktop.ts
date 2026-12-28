@@ -19,6 +19,10 @@ export interface SbxDesktopApi {
   /** Системный диалог выбора папки: путь либо null — закрыт без выбора.
    *  Метод необязательный: у сборок оболочки до 10.61 его нет */
   selectDirectory?(options?: DirectoryDialogOptions): Promise<string | null>
+  /** Показать главное окно приложения (окно прогресса запуска, T-3.13.79) */
+  showMainWindow?(): void
+  /** Открыть журнал операции в главном окне (окно прогресса запуска) */
+  openOperationLog?(operationId: string): void
 }
 
 declare global {
@@ -48,4 +52,26 @@ export function pickSystemFolder(
       ? window.sbxDesktop?.selectDirectory
       : undefined
   return typeof select === 'function' ? select(options) : undefined
+}
+
+/** Показать главное окно из окна прогресса запуска; false — моста нет */
+export function showMainWindow(): boolean {
+  const show =
+    typeof window !== 'undefined'
+      ? window.sbxDesktop?.showMainWindow
+      : undefined
+  if (typeof show !== 'function') return false
+  show()
+  return true
+}
+
+/** Открыть журнал операции в главном окне; false — моста нет */
+export function openOperationLog(operationId: string): boolean {
+  const open =
+    typeof window !== 'undefined'
+      ? window.sbxDesktop?.openOperationLog
+      : undefined
+  if (typeof open !== 'function') return false
+  open(operationId)
+  return true
 }

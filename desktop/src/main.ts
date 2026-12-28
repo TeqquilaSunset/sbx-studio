@@ -6,13 +6,16 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  screen,
   session,
   shell,
   Tray,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
 } from 'electron';
 import * as crypto from 'node:crypto';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs, watch, type FSWatcher } from 'node:fs';
 import * as path from 'node:path';
 
 import {
@@ -30,18 +33,25 @@ import { CoreRequestError, createCoreSession, type CoreSession } from './core-se
 
 import {
   isDialogSenderAllowed,
+  isShellPageSenderAllowed,
+  isWindowCommandSenderAllowed,
   parseDirectoryDialogOptions,
+  parseOperationId,
   SELECT_DIRECTORY_CHANNEL,
   selectedDirectory,
+  type DialogSender,
 } from './dialog-bridge';
 
 import {
   isExternalUrl,
+  isSameDocumentUrl,
   isShellPageUrl,
   shellPageUrl,
 } from './navigation';
 
 import {
+  hasUnsavedMarker,
+  launchStatusPath,
   parseShellArgs,
   shouldCloseToTray,
   shouldKeepAppInTray,
@@ -50,12 +60,47 @@ import {
   type TrayProfile,
 } from './shell-options';
 
-import { TRAY_ICON_PNG_BASE64 } from './tray-icon';
+import {
+  OPEN_OPERATION_LOG_CHANNEL,
+  SHELL_PAGE_ACTION_CHANNEL,
+  SHELL_PAGE_STATE_CHANNEL,
+  SHELL_PAGE_UPDATED_CHANNEL,
+  SHOW_MAIN_WINDOW_CHANNEL,
+} from './shell-channels';
+
+import { resolveShellLanguage, t, type ShellLanguage } from './i18n';
+import {
+  defaultShellSettings,
+  normalizeWindowBounds,
+  readCoreLanguage,
+  readShellSettings,
+  resolveDataDir,
+  resolveWindowBounds,
+  writeShellSettings,
+  type ShellSettings,
+} from './shell-settings';
+import {
+  buildShellPageState,
+  composeStoppedReason,
+  parseShellPageAction,
+  parseShellPageKind,
+} from './shell-page';
+import {
+  changeZoomLevel,
+  zoomActionFromInput,
+  zoomFactorForLevel,
+  type ZoomAction,
+} from './zoom';
+import type { ShellPageKind, ShellPageState } from './types';
+
+import { TRAY_ICON_16_PNG_BASE64, TRAY_ICON_32_PNG_BASE64 } from './tray-icon';
 
 const WINDOW_WIDTH = 1280;
 const WINDOW_HEIGHT = 800;
 const CORE_READY_TIMEOUT_MS = 30_000;
 const CORE_EXIT_TIMEOUT_MS = 5_000;
+const BOUNDS_SAVE_DEBOUNCE_MS = 400;
+const SETTINGS_WATCH_DEBOUNCE_MS = 300;
 // Опросы оболочки: настройки (автозапуск, трей), список профилей трея, операция запуска.
 const SHELL_SETTINGS_POLL_MS = 10_000;
 const PROFILES_POLL_MS = 15_000;
@@ -63,9 +108,19 @@ const LAUNCH_POLL_MS = 500;
 const LAUNCH_MAX_WAIT_MS = 10 * 60 * 1000;
 
 const startupArgs = parseShellArgs(process.argv);
+const dataDir = resolveDataDir(process.argv);
 
 let mainWindow: BrowserWindow | null = null;
+let progressWindow: BrowserWindow | null = null;
+let shellLanguage: ShellLanguage = 'ru';
+// Вид страницы состояния ядра в каждом окне, где она показана.
+const shellPageKinds = new Map<number, ShellPageKind>();
+type CoreState = 'starting' | 'ready' | 'restarting' | 'stopped';
+
 let core: CoreHandle | null = null;
+let coreState: CoreState = 'starting';
+// Причина останова ядра для страницы `#stopped` (последние строки вывода).
+let stoppedReason: string | null = null;
 let coreReady: CoreReady | null = null;
 let coreSession: CoreSession | null = null;
 let coreToken = '';
@@ -75,6 +130,10 @@ let shutdownStarted = false;
 let readyTimer: NodeJS.Timeout | null = null;
 const emittedStartupMarks = new Set<string>();
 
+// Собственные настройки оболочки: масштаб окна, границы окна.
+let shellSettings: ShellSettings = defaultShellSettings();
+let zoomLevel = 0;
+
 // Оболочка: трей, настройка сворачивания, очередь запусков из ярлыка и трея.
 let tray: Tray | null = null;
 let trayProfiles: TrayProfile[] = [];
@@ -82,6 +141,9 @@ let closeToTray = true;
 let lastAutostart: boolean | null = null;
 let settingsTimer: NodeJS.Timeout | null = null;
 let profilesTimer: NodeJS.Timeout | null = null;
+let settingsWatcher: FSWatcher | null = null;
+let settingsWatchTimer: NodeJS.Timeout | null = null;
+let boundsSaveTimer: NodeJS.Timeout | null = null;
 let launchDraining = false;
 let startHidden = startupArgs.hidden || startupArgs.launchProfile !== null;
 const pendingLaunches: string[] =
@@ -106,16 +168,14 @@ function coreOrigin(): string | null {
   return coreReady === null ? null : `http://127.0.0.1:${coreReady.port}/`;
 }
 
-function coreUrl(): string {
-  return `${coreOrigin()}#t=${coreReady?.ticket ?? ''}`;
-}
-
 // Адрес вне источника ядра и вне страниц оболочки: окно остаётся на
 // странице состояния, адрес наружу не грузится. В журнале адрес без
 // фрагмента: в `#t=<билет>` одноразовый билет.
 function blockAndShowError(window: BrowserWindow, url: string, reason: string): void {
   console.error(`${reason}: ${stripUrlFragment(url)}`);
+  shellPageKinds.set(window.webContents.id, 'blocked');
   void window.loadURL(shellPageUrl('restarting.html#blocked', __dirname));
+  notifyShellPages();
 }
 
 // Разрешён только источник ядра и страницы каталога оболочки; остальное
@@ -158,9 +218,10 @@ function denyExternalNavigation(window: BrowserWindow): void {
 }
 
 function createWindow(target: string, show = true): BrowserWindow {
+  const workAreas = screen.getAllDisplays().map((display) => display.workArea);
+  const bounds = resolveWindowBounds(shellSettings.windowBounds, workAreas);
   const window = new BrowserWindow({
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT,
+    ...(bounds !== null ? bounds : { width: WINDOW_WIDTH, height: WINDOW_HEIGHT }),
     show,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -169,6 +230,7 @@ function createWindow(target: string, show = true): BrowserWindow {
       sandbox: true,
       webSecurity: true,
       webviewTag: false,
+      zoomFactor: zoomFactorForLevel(zoomLevel),
       additionalArguments: [`--sbx-app-version=${app.getVersion()}`],
     },
   });
@@ -178,17 +240,42 @@ function createWindow(target: string, show = true): BrowserWindow {
   }
   window.webContents.once('dom-ready', () => markStartup('dom-ready'));
   window.webContents.once('did-finish-load', () => markStartup('first-screen'));
+  // Масштаб окна (NFR-A11Y-02): клавиши Ctrl/Cmd + =, +, -, 0 и меню трея;
+  // уровень действует на текущий документ, поэтому ставится после загрузки.
+  window.webContents.on('did-finish-load', () => {
+    window.webContents.setZoomLevel(zoomLevel);
+  });
+  window.webContents.on('before-input-event', (event, input) => {
+    const action = zoomActionFromInput(input);
+    if (action === null) {
+      return;
+    }
+    event.preventDefault();
+    applyZoom(action);
+  });
   // Сворачивание в трей (FR-PRF-10): закрытие окна при включённой настройке
   // и доступном трее скрывает окно, а не завершает приложение.
+  window.on('resize', () => scheduleBoundsSave(window));
+  window.on('move', () => scheduleBoundsSave(window));
   window.on('close', (event) => {
+    rememberWindowBounds(window);
     if (shouldCloseToTray(closeToTray, tray !== null, quitting)) {
       event.preventDefault();
       window.hide();
     }
   });
+  // В трей окно сворачивается отменой 'close' до событий DOM — вопрос
+  // beforeunload о черновиках не появляется; при подтверждённом выходе он
+  // закрытию не мешает.
+  window.webContents.on('will-prevent-unload', (event) => {
+    if (quitting) {
+      event.preventDefault();
+    }
+  });
   // Уничтоженное окно нельзя показывать и загружать в него адрес: сбрасываем
   // ссылку, чтобы трей и перезапуск ядра создали окно заново.
   window.on('closed', () => {
+    shellPageKinds.delete(window.webContents.id);
     if (mainWindow === window) {
       mainWindow = null;
     }
@@ -204,24 +291,279 @@ function currentWindow(): BrowserWindow | null {
   return current === null || current.isDestroyed() ? null : current;
 }
 
+function currentProgressWindow(): BrowserWindow | null {
+  const current = progressWindow;
+  return current === null || current.isDestroyed() ? null : current;
+}
+
+function persistShellSettings(): void {
+  try {
+    writeShellSettings(dataDir, shellSettings);
+  } catch (error) {
+    console.error(
+      `shell settings save failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+// Масштаб главного окна: шаг 0,5 в пределах уровня −3…+3, запоминается.
+function applyZoom(action: ZoomAction): void {
+  zoomLevel = changeZoomLevel(zoomLevel, action);
+  shellSettings = { ...shellSettings, zoomLevel };
+  persistShellSettings();
+  const current = currentWindow();
+  if (current !== null) {
+    current.webContents.setZoomLevel(zoomLevel);
+  }
+}
+
+// Размер и положение главного окна запоминаются (T-3.13.114): при
+// восстановлении окно должно попадать в видимый экран, иначе — умолчания.
+function rememberWindowBounds(window: BrowserWindow): void {
+  if (window.isDestroyed() || window.isMinimized()) {
+    return;
+  }
+  const bounds = normalizeWindowBounds(window.getNormalBounds());
+  if (bounds === null) {
+    return;
+  }
+  const previous = shellSettings.windowBounds;
+  if (
+    previous !== null &&
+    previous.x === bounds.x &&
+    previous.y === bounds.y &&
+    previous.width === bounds.width &&
+    previous.height === bounds.height
+  ) {
+    return;
+  }
+  shellSettings = { ...shellSettings, windowBounds: bounds };
+  persistShellSettings();
+}
+
+function scheduleBoundsSave(window: BrowserWindow): void {
+  if (boundsSaveTimer !== null) {
+    clearTimeout(boundsSaveTimer);
+  }
+  boundsSaveTimer = setTimeout(() => {
+    boundsSaveTimer = null;
+    rememberWindowBounds(window);
+  }, BOUNDS_SAVE_DEBOUNCE_MS);
+}
+
+// Изменения settings.json ядра применяются сразу (fs.watch с дебаунсом),
+// опрос раз в 10 секунд остаётся запасным путём (T-3.13.114).
+function ensureSettingsWatcher(): void {
+  if (settingsWatcher !== null || !existsSync(dataDir)) {
+    return;
+  }
+  try {
+    const watcher = watch(dataDir, (_event, filename) => {
+      if (filename !== null && filename.toString() !== 'settings.json') {
+        return;
+      }
+      if (settingsWatchTimer !== null) {
+        clearTimeout(settingsWatchTimer);
+      }
+      settingsWatchTimer = setTimeout(() => {
+        settingsWatchTimer = null;
+        void refreshShellSettings();
+      }, SETTINGS_WATCH_DEBOUNCE_MS);
+    });
+    watcher.on('error', (error) => {
+      console.error(`settings watcher failed: ${error.message}`);
+      watcher.close();
+      if (settingsWatcher === watcher) {
+        settingsWatcher = null;
+      }
+    });
+    settingsWatcher = watcher;
+  } catch (error) {
+    console.error(
+      `settings watch unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function stopSettingsWatcher(): void {
+  if (settingsWatchTimer !== null) {
+    clearTimeout(settingsWatchTimer);
+    settingsWatchTimer = null;
+  }
+  if (settingsWatcher !== null) {
+    settingsWatcher.close();
+    settingsWatcher = null;
+  }
+}
+
+function senderOf(event: IpcMainEvent | IpcMainInvokeEvent): DialogSender {
+  const frame = event.senderFrame;
+  return {
+    webContentsId: event.sender.id,
+    frameUrl: frame === null ? null : frame.url,
+    isMainFrame: frame === null ? null : frame === event.sender.mainFrame,
+  };
+}
+
+// Доверенные окна оболочки: главное окно и окно прогресса запуска.
+function shellWindowWebContentsIds(): number[] {
+  const ids: number[] = [];
+  const main = currentWindow();
+  if (main !== null) {
+    ids.push(main.webContents.id);
+  }
+  const progress = currentProgressWindow();
+  if (progress !== null) {
+    ids.push(progress.webContents.id);
+  }
+  return ids;
+}
+
+function shellWindowById(id: number): BrowserWindow | null {
+  for (const window of [currentWindow(), currentProgressWindow()]) {
+    if (window !== null && window.webContents.id === id) {
+      return window;
+    }
+  }
+  return null;
+}
+
+function shellPageStateFor(id: number): ShellPageState {
+  const kind = shellPageKinds.get(id) ?? 'starting';
+  return buildShellPageState(shellLanguage, kind, kind === 'stopped' ? stoppedReason : null);
+}
+
+// Рассылка состояния страницам состояния ядра: смена языка, вида состояния.
+function notifyShellPages(): void {
+  for (const id of [...shellPageKinds.keys()]) {
+    const window = shellWindowById(id);
+    if (window === null) {
+      shellPageKinds.delete(id);
+      continue;
+    }
+    window.webContents.send(SHELL_PAGE_UPDATED_CHANNEL, shellPageStateFor(id));
+  }
+}
+
+// Свежий одноразовый билет по пропуску запуска для новой страницы/окна.
+async function freshCoreUrlFor(pagePath: string): Promise<string | null> {
+  const ready = coreReady;
+  if (ready === null) {
+    return null;
+  }
+  let ticket = ready.ticket;
+  const currentSession = coreSession;
+  if (currentSession !== null) {
+    try {
+      ticket = await currentSession.issueTicket();
+    } catch (error) {
+      console.error(
+        `ticket issue failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  if (coreReady !== ready) {
+    return null;
+  }
+  return `http://127.0.0.1:${ready.port}/${pagePath}#t=${ticket}`;
+}
+
+// Загрузка страницы ядра окну со свежим одноразовым билетом (T-3.13.84):
+// окно всегда получает новый билет после перезапуска ядра, без ручного
+// действия пользователя.
+async function loadCorePageInto(window: BrowserWindow, pagePath = ''): Promise<void> {
+  const url = await freshCoreUrlFor(pagePath);
+  if (url === null || window.isDestroyed()) {
+    return;
+  }
+  shellPageKinds.delete(window.webContents.id);
+  if (isSameDocumentUrl(window.webContents.getURL(), url)) {
+    // Тот же адрес с новым билетом в фрагменте: Chromium сделал бы переход
+    // внутри документа без обмена билета — перезагружаем страницу целиком.
+    void window
+      .loadURL(url)
+      .then(() => {
+        if (!window.isDestroyed()) {
+          window.webContents.reload();
+        }
+      })
+      .catch((error: unknown) => {
+        console.error(
+          `core page reload failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+    return;
+  }
+  void window.loadURL(url);
+}
+
+// Главное окно со страницей ядра: создаёт окно, если его нет, и загружает
+// свежий билет; уже открытое окно переводит на страницу ядра.
+async function createMainWindowWithCore(pagePath = '', show = true): Promise<void> {
+  const existing = currentWindow();
+  if (existing !== null) {
+    await loadCorePageInto(existing, pagePath);
+    if (show) {
+      if (existing.isMinimized()) {
+        existing.restore();
+      }
+      existing.show();
+      existing.focus();
+    }
+    return;
+  }
+  const url = await freshCoreUrlFor(pagePath);
+  if (url === null) {
+    showMainWindow();
+    return;
+  }
+  const again = currentWindow();
+  if (again !== null) {
+    shellPageKinds.delete(again.webContents.id);
+    void again.loadURL(url);
+    if (show) {
+      again.show();
+      again.focus();
+    }
+    return;
+  }
+  mainWindow = createWindow(url, show);
+  shellPageKinds.delete(mainWindow.webContents.id);
+}
+
 function showPage(page: string): void {
   const target = shellPageUrl(page, __dirname);
+  const kind = parseShellPageKind(page.split('#')[1] ?? '') ?? 'starting';
   const current = currentWindow();
   if (current === null) {
     mainWindow = createWindow(target);
+    shellPageKinds.set(mainWindow.webContents.id, kind);
+    notifyShellPages();
     return;
   }
+  shellPageKinds.set(current.webContents.id, kind);
   void current.loadURL(target);
+  notifyShellPages();
+}
+
+function shellKindForState(state: CoreState): ShellPageKind {
+  if (state === 'restarting') {
+    return 'restart';
+  }
+  if (state === 'stopped') {
+    return 'stopped';
+  }
+  return 'starting';
 }
 
 function showMainWindow(): void {
   const current = currentWindow();
   if (current === null) {
     if (coreReady !== null) {
-      mainWindow = createWindow(coreUrl());
+      void createMainWindowWithCore('', true);
       return;
     }
-    showPage('restarting.html#restart');
+    showPage(`restarting.html#${shellKindForState(coreState)}`);
     return;
   }
   if (current.isMinimized()) {
@@ -233,23 +575,140 @@ function showMainWindow(): void {
 
 // Показывает окно и открывает страницу операции (неудача или отмена запуска из ярлыка).
 function showOperationPage(operationId: string): void {
-  const origin = coreOrigin();
-  if (origin === null) {
+  if (coreReady === null) {
     showMainWindow();
     return;
   }
-  const target = `${origin}operations/${encodeURIComponent(operationId)}`;
+  const pagePath = `operations/${encodeURIComponent(operationId)}`;
   const current = currentWindow();
   if (current === null) {
-    mainWindow = createWindow(target);
+    void createMainWindowWithCore(pagePath, true);
     return;
   }
+  shellPageKinds.delete(current.webContents.id);
   if (current.isMinimized()) {
     current.restore();
   }
   current.show();
   current.focus();
-  void current.loadURL(target);
+  void loadCorePageInto(current, pagePath);
+}
+
+// Возврат из страницы состояния (`#blocked` и др.): окно получает свежую
+// страницу ядра, а если ядро ещё не готово — текущее состояние ядра.
+function openAppFromShellPage(window: BrowserWindow | null): void {
+  if (window === null || window !== currentWindow()) {
+    showMainWindow();
+    return;
+  }
+  if (coreReady !== null) {
+    void loadCorePageInto(window, '');
+    return;
+  }
+  showPage(`restarting.html#${shellKindForState(coreState)}`);
+}
+
+// Повторный запуск ядра со страницы останова (P2-72): прежний процесс
+// гасится без сирот, затем ядро запускается заново как при первом старте.
+function retryCore(): void {
+  if (quitting) {
+    return;
+  }
+  clearReadyTimer();
+  stopShellWatchers();
+  coreReady = null;
+  coreSession = null;
+  const previous = core;
+  // Старое ядро больше не влияет на состояние (его события игнорируются).
+  core = null;
+  coreState = 'starting';
+  stoppedReason = null;
+  showPage('restarting.html#starting');
+  const startFresh = (): void => {
+    if (quitting) {
+      return;
+    }
+    restarted = false;
+    launchCore();
+  };
+  if (previous === null) {
+    startFresh();
+    return;
+  }
+  void (async () => {
+    try {
+      const exited = await previous.stop(CORE_EXIT_TIMEOUT_MS);
+      if (!exited) {
+        await previous.forceKillTree();
+      }
+    } catch (error) {
+      console.error(
+        `core stop before retry failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    startFresh();
+  })();
+}
+
+// Окно прогресса запуска профиля (FR-PRF-09, T-3.13.79): отдельное небольшое
+// окно без меню со страницей хода операции; null — создать не удалось.
+async function openLaunchProgressWindow(
+  profileId: string,
+  operationId: string,
+): Promise<BrowserWindow | null> {
+  const url = await freshCoreUrlFor(launchStatusPath(profileId, operationId));
+  if (url === null) {
+    return null;
+  }
+  const existing = currentProgressWindow();
+  if (existing !== null) {
+    void existing.loadURL(url);
+    existing.show();
+    return existing;
+  }
+  try {
+    const window = new BrowserWindow({
+      width: 520,
+      height: 360,
+      show: false,
+      title: t(shellLanguage, 'progress.title'),
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        webviewTag: false,
+        additionalArguments: [`--sbx-app-version=${app.getVersion()}`],
+      },
+    });
+    window.removeMenu();
+    window.once('ready-to-show', () => {
+      if (!window.isDestroyed()) {
+        window.show();
+      }
+    });
+    window.on('closed', () => {
+      shellPageKinds.delete(window.webContents.id);
+      if (progressWindow === window) {
+        progressWindow = null;
+      }
+      // Без трея закрытое окно прогресса не должно оставлять приложение без
+      // видимого окна (как раньше — главное окно после запуска).
+      if (!quitting && tray === null) {
+        showMainWindow();
+      }
+    });
+    denyExternalNavigation(window);
+    progressWindow = window;
+    void window.loadURL(url);
+    return window;
+  } catch (error) {
+    console.error(
+      `launch progress window failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
 }
 
 // Все запросы разрешений отклоняются (NFR-SEC-06, п. 4).
@@ -258,23 +717,18 @@ function denyPermissions(): void {
   session.defaultSession.setPermissionCheckHandler(() => false);
 }
 
-// Единственный вызов моста (10.61): системный диалог выбора папки. Отправитель
-// проверяется — главное окно, главный фрейм, страница ядра; остальным null.
+// Мост (10.61, D-34, T-3.13.79): системный диалог выбора папки и команды
+// окну из страницы запуска. Отправитель проверяется; чужим — отказ.
 function installDialogBridge(): void {
   ipcMain.handle(SELECT_DIRECTORY_CHANNEL, async (event, value: unknown) => {
     const window = currentWindow();
     if (window === null) {
       return null;
     }
-    const frame = event.senderFrame;
-    const allowed = isDialogSenderAllowed(
-      {
-        webContentsId: event.sender.id,
-        frameUrl: frame === null ? null : frame.url,
-        isMainFrame: frame === null ? null : frame === event.sender.mainFrame,
-      },
-      { windowWebContentsId: window.webContents.id, coreOrigin: coreOrigin() },
-    );
+    const allowed = isDialogSenderAllowed(senderOf(event), {
+      windowWebContentsId: window.webContents.id,
+      coreOrigin: coreOrigin(),
+    });
     if (!allowed) {
       console.error('directory dialog rejected: sender is not the core page of the main window');
       return null;
@@ -286,6 +740,72 @@ function installDialogBridge(): void {
       properties: ['openDirectory', 'createDirectory'],
     });
     return selectedDirectory(result.canceled, result.filePaths);
+  });
+  ipcMain.on(SHOW_MAIN_WINDOW_CHANNEL, (event) => {
+    if (
+      !isWindowCommandSenderAllowed(senderOf(event), {
+        windowWebContentsIds: shellWindowWebContentsIds(),
+        coreOrigin: coreOrigin(),
+      })
+    ) {
+      console.error('show main window rejected: sender is not a core page of a shell window');
+      return;
+    }
+    showMainWindow();
+  });
+  ipcMain.on(OPEN_OPERATION_LOG_CHANNEL, (event, value: unknown) => {
+    if (
+      !isWindowCommandSenderAllowed(senderOf(event), {
+        windowWebContentsIds: shellWindowWebContentsIds(),
+        coreOrigin: coreOrigin(),
+      })
+    ) {
+      console.error('open operation log rejected: sender is not a core page of a shell window');
+      return;
+    }
+    const operationId = parseOperationId(value);
+    if (operationId === null) {
+      console.error('open operation log rejected: invalid operation id');
+      return;
+    }
+    showOperationPage(operationId);
+  });
+  ipcMain.handle(SHELL_PAGE_STATE_CHANNEL, (event) => {
+    if (
+      !isShellPageSenderAllowed(senderOf(event), {
+        windowWebContentsIds: shellWindowWebContentsIds(),
+        shellDir: __dirname,
+      })
+    ) {
+      console.error('shell page state rejected: sender is not a shell page of a shell window');
+      return buildShellPageState(shellLanguage, 'starting');
+    }
+    return shellPageStateFor(event.sender.id);
+  });
+  ipcMain.on(SHELL_PAGE_ACTION_CHANNEL, (event, value: unknown) => {
+    if (
+      !isShellPageSenderAllowed(senderOf(event), {
+        windowWebContentsIds: shellWindowWebContentsIds(),
+        shellDir: __dirname,
+      })
+    ) {
+      console.error('shell page action rejected: sender is not a shell page of a shell window');
+      return;
+    }
+    const action = parseShellPageAction(value);
+    if (action === null) {
+      console.error('shell page action rejected: unknown action');
+      return;
+    }
+    if (action === 'retry') {
+      retryCore();
+      return;
+    }
+    if (action === 'close') {
+      app.quit();
+      return;
+    }
+    openAppFromShellPage(shellWindowById(event.sender.id));
   });
 }
 
@@ -346,6 +866,13 @@ function applyAutostart(enabled: boolean): void {
 }
 
 async function refreshShellSettings(): Promise<void> {
+  ensureSettingsWatcher();
+  const nextLanguage = resolveShellLanguage(readCoreLanguage(dataDir), app.getLocale());
+  if (nextLanguage !== shellLanguage) {
+    shellLanguage = nextLanguage;
+    tray?.setToolTip(t(shellLanguage, 'tray.tooltip'));
+    notifyShellPages();
+  }
   const current = coreSession;
   if (current === null) {
     return;
@@ -382,20 +909,53 @@ function buildTrayMenuTemplate(): MenuItemConstructorOptions[] {
   return trayMenuItems(trayProfiles).map((item: TrayMenuItem): MenuItemConstructorOptions => {
     switch (item.kind) {
       case 'open':
-        return { label: 'Открыть sbx-studio', click: () => showMainWindow() };
+        return { label: t(shellLanguage, 'tray.open'), click: () => showMainWindow() };
+      case 'zoom':
+        return {
+          label: t(shellLanguage, 'tray.zoom'),
+          submenu: [
+            { label: t(shellLanguage, 'tray.zoomIn'), click: () => applyZoom('in') },
+            { label: t(shellLanguage, 'tray.zoomOut'), click: () => applyZoom('out') },
+            { label: t(shellLanguage, 'tray.zoomReset'), click: () => applyZoom('reset') },
+          ],
+        };
       case 'profile':
         return { label: item.label, click: () => enqueueLaunch(item.id) };
       case 'separator':
         return { type: 'separator' };
       case 'quit':
         return {
-          label: 'Выход',
+          label: t(shellLanguage, 'tray.quit'),
           click: () => {
-            app.quit();
+            void requestQuitFromTray();
           },
         };
     }
   });
+}
+
+// Выход из трея: при несохранённых черновиках (заголовок главного окна с
+// «●») спрашиваем подтверждение; выходим только по нему (T-3.13.85).
+async function requestQuitFromTray(): Promise<void> {
+  const current = currentWindow();
+  if (current !== null && hasUnsavedMarker(current.webContents.getTitle())) {
+    const options = {
+      type: 'warning' as const,
+      title: t(shellLanguage, 'unsaved.title'),
+      message: t(shellLanguage, 'unsaved.message'),
+      buttons: [t(shellLanguage, 'unsaved.confirm'), t(shellLanguage, 'unsaved.cancel')],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    };
+    const result = current.isVisible()
+      ? await dialog.showMessageBox(current, options)
+      : await dialog.showMessageBox(options);
+    if (result.response !== 0) {
+      return;
+    }
+  }
+  app.quit();
 }
 
 function popupTrayMenu(): void {
@@ -411,9 +971,21 @@ function popupTrayMenu(): void {
 
 function createTray(): void {
   try {
-    const image = nativeImage.createFromBuffer(Buffer.from(TRAY_ICON_PNG_BASE64, 'base64'));
+    const image = nativeImage.createEmpty();
+    image.addRepresentation({
+      scaleFactor: 1,
+      width: 16,
+      height: 16,
+      dataURL: `data:image/png;base64,${TRAY_ICON_16_PNG_BASE64}`,
+    });
+    image.addRepresentation({
+      scaleFactor: 2,
+      width: 32,
+      height: 32,
+      dataURL: `data:image/png;base64,${TRAY_ICON_32_PNG_BASE64}`,
+    });
     const created = new Tray(image);
-    created.setToolTip('sbx-studio');
+    created.setToolTip(t(shellLanguage, 'tray.tooltip'));
     created.on('click', () => showMainWindow());
     created.on('right-click', () => popupTrayMenu());
     tray = created;
@@ -435,12 +1007,12 @@ function startShellWatchers(): void {
   }, PROFILES_POLL_MS);
 }
 
-function showLaunchErrorDialog(code: string): void {
+function showLaunchErrorDialog(profile: string, code: string): void {
   const options = {
     type: 'error' as const,
-    title: 'sbx-studio',
-    message: 'Не удалось запустить профиль',
-    detail: code,
+    title: t(shellLanguage, 'launchError.title'),
+    message: t(shellLanguage, 'launchError.message', { profile }),
+    detail: t(shellLanguage, 'launchError.detail', { code }),
   };
   const parent = currentWindow();
   if (parent !== null) {
@@ -448,6 +1020,26 @@ function showLaunchErrorDialog(code: string): void {
   } else {
     void dialog.showMessageBox(options);
   }
+}
+
+// Имя профиля для сообщения об ошибке запуска: из списка трея или ядра.
+async function profileDisplayName(current: CoreSession, profileId: string): Promise<string> {
+  const known = trayProfiles.find((profile) => profile.id === profileId);
+  if (known !== undefined) {
+    return known.title;
+  }
+  try {
+    const profiles = await current.listProfiles();
+    const found = profiles.find((profile) => profile.id === profileId);
+    if (found !== undefined) {
+      return found.title;
+    }
+  } catch (error) {
+    console.error(
+      `profile lookup failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  return profileId;
 }
 
 type LaunchOutcome = 'succeeded' | 'failed' | 'interrupted' | 'timeout';
@@ -480,9 +1072,11 @@ async function waitForOperation(
 // ядро), без трея — показывается; неудача или отмена — окно открывает
 // страницу операции; ошибка запроса — окно и сообщение с кодом ошибки.
 async function runLaunchProfile(current: CoreSession, profileId: string): Promise<void> {
+  let progress: BrowserWindow | null = null;
   try {
     const operationId = await current.launchProfile(profileId);
     console.log(`profile launch started: ${profileId} -> ${operationId}`);
+    progress = await openLaunchProgressWindow(profileId, operationId);
     const outcome = await waitForOperation(current, operationId);
     if (quitting) {
       return;
@@ -494,10 +1088,18 @@ async function runLaunchProfile(current: CoreSession, profileId: string): Promis
       }
       return;
     }
+    // Окно прогресса остаётся открытым на причине неудачи (T-3.13.79);
+    // без окна прогресса — прежний путь: главное окно со страницей операции.
+    if (progress !== null && !progress.isDestroyed()) {
+      return;
+    }
     showOperationPage(operationId);
   } catch (error) {
     if (quitting) {
       return;
+    }
+    if (progress !== null && !progress.isDestroyed()) {
+      progress.close();
     }
     showMainWindow();
     const code =
@@ -507,7 +1109,8 @@ async function runLaunchProfile(current: CoreSession, profileId: string): Promis
           ? error.message
           : String(error);
     console.error(`profile launch failed: ${profileId}: ${code}`);
-    showLaunchErrorDialog(code);
+    const profileName = await profileDisplayName(current, profileId);
+    showLaunchErrorDialog(profileName, code);
   }
 }
 
@@ -564,17 +1167,25 @@ function launchCore(): void {
   });
 
   coreInstance.onReady((ready) => {
+    if (core !== coreInstance) {
+      return;
+    }
     clearReadyTimer();
     coreReady = ready;
+    coreState = 'ready';
+    stoppedReason = null;
     coreSession = createCoreSession({ port: ready.port, bootstrapToken: coreToken });
     console.log(`core ready: port=${ready.port} pid=${ready.pid} version=${ready.version}`);
     const showOnReady = !startHidden;
     startHidden = false;
+    // Окно всегда получает свежий билет после готовности ядра (T-3.13.84):
+    // перезагрузка адреса с новым билетом без ручного действия. Скрытое в
+    // трее окно остаётся скрытым — видимость при перезапуске не меняется.
     const current = currentWindow();
     if (current === null) {
-      mainWindow = createWindow(coreUrl(), showOnReady);
+      void createMainWindowWithCore('', showOnReady);
     } else {
-      void current.loadURL(coreUrl());
+      void loadCorePageInto(current, '');
     }
     startShellWatchers();
     void drainLaunchQueue();
@@ -585,6 +1196,9 @@ function launchCore(): void {
   });
 
   coreInstance.onExit((code) => {
+    if (core !== coreInstance) {
+      return;
+    }
     clearReadyTimer();
     coreReady = null;
     coreSession = null;
@@ -594,11 +1208,14 @@ function launchCore(): void {
     }
     // Падение ядра: перезапуск один раз и сообщение (NFR-REL-06).
     console.error(`core exited unexpectedly: code=${code}`);
-    if (coreInstance.stderrTail().length > 0) {
-      console.error('core stderr tail:', coreInstance.stderrTail().join('\n'));
+    const tail = coreInstance.stderrTail();
+    if (tail.length > 0) {
+      console.error('core stderr tail:', tail.join('\n'));
     }
     if (!restarted) {
       restarted = true;
+      coreState = 'restarting';
+      stoppedReason = null;
       try {
         showPage('restarting.html#restart');
       } finally {
@@ -607,13 +1224,20 @@ function launchCore(): void {
         launchCore();
       }
     } else {
+      coreState = 'stopped';
+      stoppedReason = composeStoppedReason(shellLanguage, tail, { exitCode: code });
       showPage('restarting.html#stopped');
     }
   });
 
   readyTimer = setTimeout(() => {
-    if (coreReady === null) {
+    if (coreReady === null && core === coreInstance) {
       console.error('core did not report ready in time');
+      coreState = 'stopped';
+      stoppedReason = composeStoppedReason(shellLanguage, coreInstance.stderrTail(), {
+        timedOut: true,
+        timeoutSeconds: Math.round(CORE_READY_TIMEOUT_MS / 1000),
+      });
       showPage('restarting.html#stopped');
     }
   }, CORE_READY_TIMEOUT_MS);
@@ -627,6 +1251,11 @@ async function shutdown(code: number): Promise<void> {
   quitting = true;
   clearReadyTimer();
   stopShellWatchers();
+  stopSettingsWatcher();
+  if (boundsSaveTimer !== null) {
+    clearTimeout(boundsSaveTimer);
+    boundsSaveTimer = null;
+  }
   if (tray !== null) {
     tray.destroy();
     tray = null;
@@ -733,9 +1362,20 @@ if (!hasLock) {
     if (app.isPackaged) {
       Menu.setApplicationMenu(null);
     }
+    shellLanguage = resolveShellLanguage(readCoreLanguage(dataDir), app.getLocale());
+    shellSettings = readShellSettings(dataDir);
+    zoomLevel = shellSettings.zoomLevel;
+    ensureSettingsWatcher();
     denyPermissions();
     installDialogBridge();
     createTray();
+    // Первый старт: окно с «Запуск sbx-studio…» показывается сразу, до
+    // готовности ядра (P2-71); `#restart` — только после действительного падения.
+    coreState = 'starting';
+    const startingPage = shellPageUrl('restarting.html#starting', __dirname);
+    mainWindow = createWindow(startingPage, !startHidden);
+    shellPageKinds.set(mainWindow.webContents.id, 'starting');
+    notifyShellPages();
     launchCore();
     const shotPath = parseSmokeShotPath();
     if (shotPath) {
