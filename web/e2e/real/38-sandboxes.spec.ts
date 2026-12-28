@@ -77,9 +77,13 @@ test('список песочниц из записи ls.json и карточк�
   await expect(dotnet).toContainText('dotnet10')
   await expect(dotnet).toContainText(t.stopped)
   // Префикс реестра по умолчанию скрыт, полная ссылка шаблона — в подсказке
-  // ячейки (T-3.12.22)
-  const reference = dotnet.getByText('dotnet10:1.0.0', { exact: true })
+  // ячейки и в скрытой подписи для программ чтения с экрана (T-3.12.22,
+  // T-3.13.116)
+  const reference = dotnet
+    .locator('span[title]', { hasText: 'dotnet10:1.0.0' })
+    .first()
   await expect(reference).toHaveAttribute('title', t.template)
+  await expect(reference.locator('.sr-only')).toHaveText(t.template)
   await expect(builder).toContainText('sbx-kit-builder')
   await expect(builder).toContainText(t.system)
   await expect(builder).toContainText(t.outside)

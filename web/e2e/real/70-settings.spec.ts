@@ -44,12 +44,13 @@ test('порт сохраняется в настройках ядра', async (
   await expect(portInput).toHaveValue('5191')
   await expect(save).toBeDisabled()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  // Возвращаем автоматический выбор порта: «0» показывается как «авто»
+  // Возвращаем автоматический выбор порта: «0» показывается пустым полем
+  // с подсказкой «авто» на языке интерфейса
   await portInput.fill('0')
   await expect(portInput).toHaveValue('')
   await save.click()
   await expect(portInput).toHaveValue('')
-  await expect(portInput).toHaveAttribute('placeholder', 'авто')
+  await expect(portInput).toHaveAttribute('placeholder', t('portAuto'))
   await expect(save).toBeDisabled()
 })
 

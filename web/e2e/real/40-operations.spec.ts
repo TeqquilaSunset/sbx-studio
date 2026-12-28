@@ -111,7 +111,9 @@ test('сценарий сбоя demo-asset-fail: карточка ошибки �
   const item = dialog.locator('[data-operation-id]').filter({
     hasText: new RegExp(demo.assetFail),
   })
-  await expect(item.getByText(t('failedStatus'))).toBeVisible({
+  // Строка операции показывает и причину сбоя, и статус: статус — точное
+  // слово в чипе
+  await expect(item.getByText(t('failedStatus'), { exact: true })).toBeVisible({
     timeout: RENDER_TIMEOUT,
   })
   await item.getByRole('button', { name: t('openLogFailAria') }).click()
