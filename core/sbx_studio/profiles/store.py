@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
+import logging
 import threading
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -28,12 +30,15 @@ from sbx_studio.library.yaml_io import (
 )
 from sbx_studio.profiles.models import (
     Profile,
+    UnreadableProfileFile,
     validate_profile_id,
 )
 from sbx_studio.shared.models import format_utc, utcnow
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Params
 from sbx_studio.store.atomic import atomic_write_bytes
+
+_logger = logging.getLogger(__name__)
 
 PROFILES_DIRNAME = "profiles"
 
@@ -42,6 +47,14 @@ HEADER_COMMENT = (
     "Пароль сервера попадает в файл, только если он выбран местом хранения "
     "в настройках приложения."
 )
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileScan:
+    """Итог чтения каталога профилей: прочитанные профили и нечитаемые файлы."""
+
+    profiles: list[Profile]
+    unreadable: list[UnreadableProfileFile]
 
 
 class ProfileStore:
@@ -66,15 +79,27 @@ class ProfileStore:
         return self._dir / f"{profile_id}.yaml"
 
     def list(self) -> list[Profile]:
-        """Все профили по имени файла; битый файл - `profile.file_invalid`."""
+        """Прочитанные профили по имени файла; битый файл пропускается."""
+        return self.scan().profiles
+
+    def scan(self) -> ProfileScan:
+        """Все профили и перечень нечитаемых файлов; битый файл не роняет список."""
         with self._lock:
             if not self._dir.is_dir():
-                return []
+                return ProfileScan(profiles=[], unreadable=[])
             paths = sorted(
                 (path for path in self._dir.glob("*.yaml") if not path.name.startswith(".")),
                 key=lambda path: path.name,
             )
-            return [self._load_path(path) for path in paths]
+            profiles: list[Profile] = []
+            unreadable: list[UnreadableProfileFile] = []
+            for path in paths:
+                try:
+                    profiles.append(self._load_path(path))
+                except CodeError as error:
+                    _logger.warning("profile file %s is unreadable: %s", path.name, error.body.code)
+                    unreadable.append(UnreadableProfileFile(file=path.name, code=error.body.code))
+            return ProfileScan(profiles=profiles, unreadable=unreadable)
 
     def get(self, profile_id: str) -> Profile | None:
         """Профиль по идентификатору; файла нет - `None`."""
@@ -266,4 +291,4 @@ def _file_invalid(profile_id: str, reason: str, *, technical: str = "") -> CodeE
     )
 
 
-__all__ = ["HEADER_COMMENT", "PROFILES_DIRNAME", "ProfileStore"]
+__all__ = ["HEADER_COMMENT", "PROFILES_DIRNAME", "ProfileScan", "ProfileStore"]

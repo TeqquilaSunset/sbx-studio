@@ -5565,11 +5565,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ProfileView"
-                  },
-                  "type": "array",
-                  "title": "Response List Profiles Api V1 Profiles Get"
+                  "$ref": "#/components/schemas/ProfileList"
                 }
               }
             }
@@ -12955,6 +12951,28 @@
         "title": "ProfileLibraryRef",
         "description": "Ссылка на библиотеку в файле экспорта профиля: идентификатор и имя."
       },
+      "ProfileList": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileView"
+            },
+            "type": "array",
+            "title": "Profiles"
+          },
+          "unreadableFiles": {
+            "items": {
+              "$ref": "#/components/schemas/UnreadableProfileFile"
+            },
+            "type": "array",
+            "title": "Unreadablefiles"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileList",
+        "description": "Список профилей с живыми фактами и перечнем нечитаемых файлов."
+      },
       "ProfilePolicyView": {
         "properties": {
           "name": {
@@ -17920,6 +17938,26 @@
         ],
         "title": "ToolEntry",
         "description": "Инструмент каталога: описание формы, параметры и выпуски для выбора."
+      },
+      "UnreadableProfileFile": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "file",
+          "code"
+        ],
+        "title": "UnreadableProfileFile",
+        "description": "Файл профиля, который не удалось прочитать: имя файла и код ошибки."
       },
       "ValidateOut": {
         "properties": {

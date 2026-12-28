@@ -20,6 +20,7 @@ from sbx_studio.profiles.models import (
     Profile,
     ProfileExport,
     ProfileImportResult,
+    ProfileList,
     ProfileRequest,
     ProfileView,
     SbxenvExport,
@@ -107,8 +108,8 @@ def build_profiles_router(
     """Роутер профилей; зависимости переданы готовыми - логики в api нет."""
     router = APIRouter()
 
-    @router.get("/profiles", response_model=list[ProfileView])
-    async def list_profiles() -> list[ProfileView]:
+    @router.get("/profiles", response_model=ProfileList)
+    async def list_profiles() -> ProfileList:
         return await asyncio.to_thread(call_service, service.views)
 
     @router.post("/profiles", status_code=201, response_model=ProfileView)

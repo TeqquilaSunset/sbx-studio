@@ -15,9 +15,11 @@ from sbx_studio.profiles.models import (
     ProfileRequest,
     ProfileSandbox,
     ProfileServer,
+    ProfileView,
 )
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
+from sbx_studio.sbx.models import SandboxSummary
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.store.settings import LibraryRef, Settings, SettingsStore
@@ -66,8 +68,10 @@ def test_views_live_facts_running_stopped_missing_and_single_list_call(tmp_path:
     store.create(make_profile("two", sandbox_name="sbx2", server_port=4096))
     store.create(make_profile("three", sandbox_name="sbx-missing", server_port=4096))
 
-    views = service.views()
+    listed = service.views()
+    views = listed.profiles
 
+    assert listed.unreadable_files == []
     assert [view.profile.id for view in views] == ["one", "three", "two"]
     one, two, three = views[0], views[2], views[1]
     assert one.sandbox is not None
@@ -107,7 +111,7 @@ def test_view_single_and_port_errors(tmp_path: Path) -> None:
 def test_views_without_client_and_with_cli_error(tmp_path: Path) -> None:
     service, store, _settings = make_service(tmp_path)
     store.create(make_profile("one", sandbox_name="sbx1"))
-    view = service.views()[0]
+    view = service.views().profiles[0]
     assert view.sandbox is None
     assert view.address is None
 
@@ -115,10 +119,51 @@ def test_views_without_client_and_with_cli_error(tmp_path: Path) -> None:
     stub.list_error = SbxError("sbx.command_failed", {"args": [], "exitCode": 1}, "ls failed")
     service2, store2, _settings2 = make_service(tmp_path / "second", client=stub)
     store2.create(make_profile("one", sandbox_name="sbx1"))
-    views = service2.views()
+    views = service2.views().profiles
     assert len(views) == 1
     assert views[0].sandbox is None
     assert views[0].address is None
+
+
+def test_views_broken_profile_keeps_readable_one_and_names_file(tmp_path: Path) -> None:
+    """Битый YAML не роняет список: остальные профили читаются, файл в перечне."""
+    service, store, _settings = make_service(tmp_path)
+    store.create(make_profile("one", sandbox_name="sbx1"))
+    (tmp_path / "data" / "profiles" / "broken.yaml").write_text(
+        "schema: 1\n  bad: [\n", encoding="utf-8"
+    )
+
+    listed = service.views()
+
+    assert [view.profile.id for view in listed.profiles] == ["one"]
+    assert [item.model_dump() for item in listed.unreadable_files] == [
+        {"file": "broken.yaml", "code": "profile.file_invalid"}
+    ]
+    assert service.count() == 1
+
+
+def test_views_one_profile_live_facts_error_does_not_drop_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub = StubSbx(sandboxes=[summary("sbx1", status="running")])
+    service, store, _settings = make_service(tmp_path, client=stub)
+    store.create(make_profile("good", sandbox_name="sbx1"))
+    store.create(make_profile("broken", sandbox_name="sbx1"))
+    original = service._view_of
+
+    def flaky(profile: Profile, sandboxes: dict[str, SandboxSummary]) -> ProfileView:
+        if profile.id == "broken":
+            raise RuntimeError("live facts failed")
+        return original(profile, sandboxes)
+
+    monkeypatch.setattr(service, "_view_of", flaky)
+
+    views = {view.profile.id: view for view in service.views().profiles}
+
+    assert set(views) == {"good", "broken"}
+    assert views["good"].sandbox is not None
+    assert views["broken"].sandbox is None
+    assert views["broken"].address is None
 
 
 def test_address_requires_running_sandbox_and_matching_port(tmp_path: Path) -> None:

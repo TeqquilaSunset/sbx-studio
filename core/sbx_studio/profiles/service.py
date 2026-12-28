@@ -37,6 +37,7 @@ from sbx_studio.profiles.models import (
     ProfileExport,
     ProfileImportResult,
     ProfileLibraryRef,
+    ProfileList,
     ProfileRequest,
     ProfileView,
     SandboxState,
@@ -91,13 +92,18 @@ class ProfileService:
         """Число профилей в хранилище (живой факт шага мастера)."""
         return len(self._store.list())
 
-    def views(self) -> list[ProfileView]:
-        """Все профили с живыми фактами; ошибка CLI оставляет факты пустыми."""
-        profiles = self._store.list()
-        if not profiles:
-            return []
+    def views(self) -> ProfileList:
+        """Все профили с живыми фактами и перечень нечитаемых файлов.
+
+        Ошибка CLI оставляет живые факты пустыми; ошибка фактов одного профиля
+        не роняет карточки остальных — он показывается без фактов.
+        """
+        scanned = self._store.scan()
+        if not scanned.profiles:
+            return ProfileList(profiles=[], unreadable_files=scanned.unreadable)
         sandboxes = self._live_sandboxes()
-        return [self._view_of(profile, sandboxes) for profile in profiles]
+        views = [self._safe_view_of(profile, sandboxes) for profile in scanned.profiles]
+        return ProfileList(profiles=views, unreadable_files=scanned.unreadable)
 
     def view(self, profile_id: str) -> ProfileView:
         """Профиль с живыми фактами; нет - `profile.not_found`."""
@@ -383,6 +389,19 @@ class ProfileService:
             return {}
         return {item.name: item for item in summaries}
 
+    def _safe_view_of(self, profile: Profile, sandboxes: dict[str, SandboxSummary]) -> ProfileView:
+        """Карточка профиля; сбой живых фактов оставляет её без фактов, не роняя список."""
+        try:
+            return self._view_of(profile, sandboxes)
+        except Exception as error:
+            _logger.warning(
+                "profile %s live facts unavailable: %s: %s",
+                profile.id,
+                type(error).__name__,
+                error,
+            )
+            return ProfileView(profile=profile, sandbox=None, address=None)
+
     def _view_of(self, profile: Profile, sandboxes: dict[str, SandboxSummary]) -> ProfileView:
         sandbox_name = profile.sandbox.name or ""
         summary = sandboxes.get(sandbox_name)
@@ -632,18 +651,20 @@ class ProfileService:
 
     def _shared_value_in_use(self, profile_id: str, key: str) -> bool:
         """Другой профиль с тем же ключом ещё пользуется общим значением: своей
-        копии в файле у него нет. Список профилей не читается — считаем, что
-        пользуется: общее значение не трогаем."""
+        копии в файле у него нет. Нечитаемый профиль может пользоваться ключом —
+        считаем, что пользуется: общее значение не трогаем."""
         try:
-            others = self._store.list()
+            scanned = self._store.scan()
         except CodeError as error:
             _logger.warning("profiles unreadable, shared password kept: %s", error.body.code)
+            return True
+        if scanned.unreadable:
             return True
         return any(
             item.id != profile_id
             and self._password_key(item) == key
             and item.server.password is None
-            for item in others
+            for item in scanned.profiles
         )
 
     def _forget_password(self, key: str, profile_id: str) -> None:
