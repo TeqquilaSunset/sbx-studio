@@ -1339,7 +1339,10 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
     const [templates, tars, profiles] = await Promise.all([
       distMock.listTemplates().catch(() => []),
       distMock.listTars().catch(() => []),
-      profilesMock.listProfiles().catch(() => []),
+      profilesMock
+        .listProfiles()
+        .then((list) => list.profiles ?? [])
+        .catch(() => []),
     ])
     for (const template of templates) {
       for (const imageId of template.images) {

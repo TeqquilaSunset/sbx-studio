@@ -134,7 +134,7 @@ test('создание — через профиль: кнопка ведёт в
   const t = text()
   await page.goto('/sandboxes')
   await page.getByRole('button', { name: t.createProfile }).first().click()
-  await expect(page).toHaveURL(/\/runs\/new$/)
+  await expect(page).toHaveURL(/\/runs\/new\?launch=1$/)
   await expect(page.getByRole('heading', { name: t.newTitle })).toBeVisible()
 
   const name = page.getByLabel(t.nameLabel)

@@ -5,18 +5,24 @@
 // публикация и снятие недоступны с пояснением.
 
 import { useEffect, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { api, queryKeys, type PortCheck, type PortMapping } from '@/shared/api'
-import type { ErrorBody, SandboxPortRequest } from '@/shared/api/contracts'
+import type {
+  ErrorBody,
+  Operation,
+  SandboxPortRequest,
+} from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { messageText } from '@/features/shell/message-text'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
 import { copyText } from '@/shared/lib/clipboard'
 import { formatNumber } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
-import { Button } from '@/shared/ui/button'
+import { Button, buttonVariants } from '@/shared/ui/button'
+import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
 import { StatusBadge } from '@/shared/ui/status-badge'
@@ -32,17 +38,28 @@ import {
 import { sandboxErrorBody } from './error-body'
 import { parsePort } from './model'
 import { useSandboxPorts } from './use-sandboxes'
+import { useSandboxAction, useSandboxOperation } from './use-sandboxes-actions'
 
 type RowCheck =
   | { status: 'pending' }
   | { status: 'done'; result: PortCheck }
   | { status: 'error'; error: ErrorBody }
 
+function portUrl(port: PortMapping): string {
+  return `http://${port.hostIp || '127.0.0.1'}:${port.hostPort}`
+}
+
 function addressText(port: PortMapping): string {
   return `${port.hostIp || '127.0.0.1'}:${port.hostPort}`
 }
 
-export function SandboxPortsTab({ name }: { name: string }) {
+export function SandboxPortsTab({
+  name,
+  state,
+}: {
+  name: string
+  state: string
+}) {
   const { t, i18n } = useTranslation('sandboxes')
   const locale = useLocale()
   const queryClient = useQueryClient()
@@ -58,7 +75,12 @@ export function SandboxPortsTab({ name }: { name: string }) {
     port: number
   } | null>(null)
   const [checks, setChecks] = useState<Record<number, RowCheck>>({})
-  const [copiedPort, setCopiedPort] = useState<number | null>(null)
+  const [copiedAddress, setCopiedAddress] = useState<string | null>(null)
+  const [pendingPublish, setPendingPublish] =
+    useState<SandboxPortRequest | null>(null)
+  const [stopOwnerOpen, setStopOwnerOpen] = useState(false)
+  const [stopOperation, setStopOperation] = useState<Operation | null>(null)
+  const [stopError, setStopError] = useState<ErrorBody | null>(null)
   const copiedTimer = useRef<number | null>(null)
 
   useEffect(() => {
@@ -88,6 +110,28 @@ export function SandboxPortsTab({ name }: { name: string }) {
     },
   })
 
+  const stopAction = useSandboxAction()
+  const stopTracked = useSandboxOperation(stopOperation, (done) => {
+    if (done.status === 'succeeded') {
+      publish.reset()
+      setStopOperation(null)
+    }
+  })
+  const stopBusy = stopAction.isPending || stopTracked.active
+
+  const confirmStopOwner = () => {
+    if (busyOwner === null) return
+    setStopOwnerOpen(false)
+    setStopError(null)
+    stopAction.mutate(
+      { kind: 'stop', name: busyOwner },
+      {
+        onSuccess: (operation) => setStopOperation(operation),
+        onError: (error) => setStopError(sandboxErrorBody(error)),
+      },
+    )
+  }
+
   const submitPublish = () => {
     if (demo || publish.isPending) return
     const sandboxValue = parsePort(sandboxPort)
@@ -112,18 +156,25 @@ export function SandboxPortsTab({ name }: { name: string }) {
     ) {
       return
     }
-    publish.mutate(
-      {
-        sandboxPort: sandboxValue,
-        ...(hostValue === null ? {} : { hostPort: hostValue }),
+    const request: SandboxPortRequest = {
+      sandboxPort: sandboxValue,
+      ...(hostValue === null ? {} : { hostPort: hostValue }),
+    }
+    // Остановленная песочница при публикации порта будет запущена
+    if (state !== 'running') {
+      setPendingPublish(request)
+      return
+    }
+    runPublish(request)
+  }
+
+  const runPublish = (request: SandboxPortRequest) => {
+    publish.mutate(request, {
+      onSuccess: () => {
+        setSandboxPort('')
+        setHostPort('')
       },
-      {
-        onSuccess: () => {
-          setSandboxPort('')
-          setHostPort('')
-        },
-      },
-    )
+    })
   }
 
   const checkPort = async (host: number) => {
@@ -142,15 +193,16 @@ export function SandboxPortsTab({ name }: { name: string }) {
     }
   }
 
-  const copyAddress = async (host: number) => {
-    const ok = await copyText(`http://127.0.0.1:${host}`)
+  const copyAddress = async (port: PortMapping) => {
+    const url = portUrl(port)
+    const ok = await copyText(url)
     if (!ok) return
-    setCopiedPort(host)
+    setCopiedAddress(url)
     if (copiedTimer.current !== null) {
       window.clearTimeout(copiedTimer.current)
     }
     copiedTimer.current = window.setTimeout(() => {
-      setCopiedPort(null)
+      setCopiedAddress(null)
     }, 2000)
   }
 
@@ -184,6 +236,18 @@ export function SandboxPortsTab({ name }: { name: string }) {
   const mutationErrorTitle = publish.error
     ? t('card.ports.publishFailed')
     : t('card.ports.unpublishFailed')
+  const busyOwner =
+    mutationErrorMessage?.code === 'sandbox.port_busy' &&
+    typeof mutationErrorMessage.params?.sandbox === 'string' &&
+    mutationErrorMessage.params.sandbox !== ''
+      ? mutationErrorMessage.params.sandbox
+      : null
+  const busyPortRaw = mutationErrorMessage?.params?.port
+  const busyPort =
+    typeof busyPortRaw === 'string' || typeof busyPortRaw === 'number'
+      ? String(busyPortRaw)
+      : ''
+  const stopFailure = stopError ?? stopTracked.error
 
   if (ports.isPending) {
     return <LoadingState label={t('card.ports.loading')} />
@@ -236,6 +300,34 @@ export function SandboxPortsTab({ name }: { name: string }) {
             {mutationErrorTitle}
           </p>
           <ErrorCard error={mutationErrorMessage} />
+          {busyOwner !== null ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/sandboxes/$name"
+                params={{ name: busyOwner }}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                {t('card.ports.openOwner')}
+              </Link>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={stopBusy}
+                onClick={() => setStopOwnerOpen(true)}
+              >
+                {t('card.ports.stopOwner')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {stopFailure ? (
+        <div className="flex flex-col items-start gap-1">
+          <p className="m-0 text-sm font-medium text-danger">
+            {t('card.ports.stopOwnerFailed')}
+          </p>
+          <ErrorCard error={stopFailure} />
         </div>
       ) : null}
 
@@ -267,7 +359,7 @@ export function SandboxPortsTab({ name }: { name: string }) {
             <TableBody>
               {rows.map((port) => {
                 const check = checks[port.hostPort]
-                const copied = copiedPort === port.hostPort
+                const copied = copiedAddress === portUrl(port)
                 return (
                   <TableRow
                     key={`${port.hostIp}:${port.hostPort}/${port.protocol}`}
@@ -289,6 +381,17 @@ export function SandboxPortsTab({ name }: { name: string }) {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={portUrl(port)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={buttonVariants({
+                            variant: 'secondary',
+                            size: 'sm',
+                          })}
+                        >
+                          {t('card.ports.openInBrowser')}
+                        </a>
                         <Button
                           variant="secondary"
                           size="sm"
@@ -299,7 +402,7 @@ export function SandboxPortsTab({ name }: { name: string }) {
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() => void copyAddress(port.hostPort)}
+                          onClick={() => void copyAddress(port)}
                         >
                           {t('card.ports.copyAddress')}
                         </Button>
@@ -386,6 +489,38 @@ export function SandboxPortsTab({ name }: { name: string }) {
           </Button>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={pendingPublish !== null}
+        onClose={() => setPendingPublish(null)}
+        onConfirm={() => {
+          const request = pendingPublish
+          setPendingPublish(null)
+          if (request !== null) runPublish(request)
+        }}
+        title={t('card.ports.startTitle')}
+        description={t('card.ports.startDescription')}
+        confirmLabel={t('card.ports.startConfirm')}
+        cancelLabel={t('card.ports.startCancel')}
+      />
+
+      <ConfirmDialog
+        open={stopOwnerOpen && busyOwner !== null}
+        onClose={() => setStopOwnerOpen(false)}
+        onConfirm={confirmStopOwner}
+        title={t('card.ports.stopOwnerTitle', { name: busyOwner ?? '' })}
+        description={t('card.ports.stopOwnerDescription', {
+          name: busyOwner ?? '',
+          port: busyPort,
+        })}
+        consequences={
+          busyOwner !== null
+            ? [t('card.ports.stopOwnerConsequence', { name: busyOwner })]
+            : []
+        }
+        confirmLabel={t('card.ports.stopOwnerConfirm')}
+        cancelLabel={t('card.ports.stopOwnerCancel')}
+      />
     </div>
   )
 }

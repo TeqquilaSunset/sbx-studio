@@ -112,7 +112,21 @@ export function SandboxJournalTab({ name, info }: SandboxJournalTabProps) {
           <p role="status" className="sbx-muted m-0 text-sm">
             {t('card.journal.daemon.loading')}
           </p>
-        ) : daemonLog.isError || daemonLines.length === 0 ? (
+        ) : daemonLog.isError ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="m-0 text-sm font-medium">
+              {t('card.journal.daemon.loadFailed')}
+            </p>
+            <ErrorCard error={sandboxErrorBody(daemonLog.error)} />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void daemonLog.refetch()}
+            >
+              {t('list.retry')}
+            </Button>
+          </div>
+        ) : daemonLines.length === 0 ? (
           <p className="sbx-muted m-0 max-w-[70ch] text-sm">
             {t('card.journal.daemon.empty')}
           </p>

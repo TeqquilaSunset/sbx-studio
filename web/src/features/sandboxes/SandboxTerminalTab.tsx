@@ -71,16 +71,21 @@ export function SandboxTerminalTab({ name, info }: SandboxTerminalTabProps) {
       ? t('card.terminal.kindWindowsTerminal')
       : t('card.terminal.kindConsole')
 
+  const isShell = info.agent === 'shell'
   const buttons: Array<{
     session: TerminalSession
     label: string
     hint: string
   }> = [
-    {
-      session: 'agent',
-      label: t('card.terminal.agent'),
-      hint: t('card.terminal.agentHint'),
-    },
+    ...(isShell
+      ? []
+      : [
+          {
+            session: 'agent' as const,
+            label: t('card.terminal.agent'),
+            hint: t('card.terminal.agentHint'),
+          },
+        ]),
     ...(hasOpencode
       ? [
           {
@@ -98,7 +103,9 @@ export function SandboxTerminalTab({ name, info }: SandboxTerminalTabProps) {
   ]
 
   const commands: Array<{ session: TerminalSession; command: string }> = [
-    { session: 'agent', command: `sbx run --name ${name}` },
+    ...(isShell
+      ? []
+      : [{ session: 'agent' as const, command: `sbx run --name ${name}` }]),
     ...(hasOpencode
       ? [
           {
@@ -114,6 +121,8 @@ export function SandboxTerminalTab({ name, info }: SandboxTerminalTabProps) {
     setOpenError(null)
     setEnded(null)
     setPhase('connecting')
+    // Уведомление о внешнем окне относится к прежнему сеансу
+    openTerminal.reset()
     setActive(view)
     // Новый ключ терминала: повторное подключение к тому же сеансу начинается заново
     setNonce((value) => value + 1)
@@ -219,7 +228,11 @@ export function SandboxTerminalTab({ name, info }: SandboxTerminalTabProps) {
             <div key={button.session} className="flex flex-col gap-1">
               <div>
                 <Button
-                  variant={button.session === 'agent' ? 'primary' : 'secondary'}
+                  variant={
+                    button.session === buttons[0]?.session
+                      ? 'primary'
+                      : 'secondary'
+                  }
                   disabled={openPty.isPending}
                   onClick={() => void openSession(button.session)}
                 >
@@ -353,7 +366,10 @@ export function SandboxTerminalTab({ name, info }: SandboxTerminalTabProps) {
         ))}
       </div>
 
-      {openTerminal.isSuccess && openTerminal.data ? (
+      {openTerminal.isSuccess &&
+      openTerminal.data &&
+      current !== null &&
+      openTerminal.data.session === current.session ? (
         <p role="status" className="m-0 text-sm text-success">
           {t('card.terminal.opened', {
             session: sessionText(openTerminal.data.session),

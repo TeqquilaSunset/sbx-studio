@@ -82,8 +82,14 @@ afterEach(() => {
 
 describe('useProfiles', () => {
   it('событие sandbox.updated перечитывает профили с живыми фактами', async () => {
-    const initial = [profileView('demo', false)]
-    const updated = [profileView('demo', true)]
+    const initial = {
+      profiles: [profileView('demo', false)],
+      unreadableFiles: [],
+    }
+    const updated = {
+      profiles: [profileView('demo', true)],
+      unreadableFiles: [],
+    }
     const list = vi
       .spyOn(api, 'listProfiles')
       .mockResolvedValueOnce(initial)

@@ -90,7 +90,7 @@ test('список профилей, создание, правка, обзор 
   // выбирает, только называет и ведёт в настройки; блок — в «Дополнительно»
   await page.getByText(t.extra).click()
   await expect(page.getByText(t.passwordHint)).toBeVisible()
-  await page.getByRole('button', { name: t.save }).click()
+  await page.getByRole('button', { name: t.save, exact: true }).click()
 
   await expect(page).toHaveURL(/\/runs$/)
   const card = page.locator(
@@ -109,7 +109,7 @@ test('список профилей, создание, правка, обзор 
     page.getByRole('heading', { name: t.passwordTitle }),
   ).toBeVisible()
   await page.getByLabel(t.title, { exact: true }).fill(updatedTitle)
-  await page.getByRole('button', { name: t.save }).click()
+  await page.getByRole('button', { name: t.save, exact: true }).click()
   await expect(page).toHaveURL(/\/runs$/)
   await expect(card).toContainText(updatedTitle)
 

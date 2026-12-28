@@ -96,7 +96,7 @@ export function RunEditPage() {
         </section>
       ) : null}
       <ProfileForm profileId={id} initial={profile.data.profile} />
-      <PasswordBlock profileId={id} />
+      <PasswordBlock profileId={id} sandbox={profile.data.sandbox ?? null} />
     </div>
   )
 }

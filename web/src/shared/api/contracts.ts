@@ -529,6 +529,13 @@ export type SandboxState = components['schemas']['SandboxState']
 /** Профиль и живые факты: состояние песочницы и адрес сервера агента */
 export type ProfileView = components['schemas']['ProfileView']
 
+/** Нечитаемый файл профиля: имя файла и код ошибки (T-3.13.31) */
+export type UnreadableProfileFile =
+  components['schemas']['UnreadableProfileFile']
+
+/** Список профилей с живыми фактами и перечнем нечитаемых файлов */
+export type ProfileList = components['schemas']['ProfileList']
+
 /** Публикация порта профиля на 127.0.0.1: порт песочницы и порт хоста */
 export type ProfilePort = components['schemas']['ProfilePort']
 

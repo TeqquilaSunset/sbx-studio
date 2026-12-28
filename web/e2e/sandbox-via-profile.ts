@@ -17,7 +17,7 @@ export async function createSandboxViaProfile(
   await page
     .getByRole('button', { name: 'Создать профиль и запустить' })
     .click()
-  await expect(page).toHaveURL(/\/runs\/new$/)
+  await expect(page).toHaveURL(/\/runs\/new\?launch=1$/)
 
   await page.getByLabel('Идентификатор', { exact: true }).fill(name)
   await page.getByLabel(/^Образ/).selectOption('opencode')
@@ -26,7 +26,7 @@ export async function createSandboxViaProfile(
   await page
     .getByLabel('Основная папка', { exact: true })
     .fill(options.folder ?? 'C:/work/proj')
-  await page.getByRole('button', { name: 'Сохранить' }).click()
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page).toHaveURL(/\/runs$/)
 
   const card = page.locator(

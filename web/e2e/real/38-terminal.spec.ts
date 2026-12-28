@@ -14,9 +14,7 @@ const TEXT = {
     cardTitle: 'Песочница: dotnet10',
     tabTerminal: 'Терминал',
     demo: /Демо-режим: сеанс терминала имитируется/,
-    agentButton: 'Открыть сеанс агента',
     shellButton: 'Открыть оболочку',
-    runCommand: 'sbx run --name dotnet10',
     shellCommand: 'sbx exec -it dotnet10 bash',
     sessionShell: 'оболочка',
     running: 'работает',
@@ -28,9 +26,7 @@ const TEXT = {
     cardTitle: 'Sandbox: dotnet10',
     tabTerminal: 'Terminal',
     demo: /Demo mode: the terminal session is simulated/,
-    agentButton: 'Open agent session',
     shellButton: 'Open shell',
-    runCommand: 'sbx run --name dotnet10',
     shellCommand: 'sbx exec -it dotnet10 bash',
     sessionShell: 'shell',
     running: 'running',
@@ -54,10 +50,8 @@ test('вкладка «Терминал»: демо-режим, команды �
   ).toBeVisible()
   await page.getByRole('tab', { name: t.tabTerminal }).click()
   await expect(page.getByText(t.demo)).toBeVisible()
-  // Кнопки сеансов активны и в демо: сеанс имитируется ядром
-  await expect(page.getByRole('button', { name: t.agentButton })).toBeEnabled()
+  // У агента shell одна кнопка сеанса — «Открыть оболочку»; в демо она активна
   await expect(page.getByRole('button', { name: t.shellButton })).toBeEnabled()
-  await expect(page.getByText(t.runCommand)).toBeVisible()
   await expect(page.getByText(t.shellCommand)).toBeVisible()
   // Пока сеанс не открыт, строки сеанса и действия над ним нет
   await expect(page.getByTestId('sandbox-terminal-session')).toHaveCount(0)
@@ -66,7 +60,7 @@ test('вкладка «Терминал»: демо-режим, команды �
   // Прямой адрес вкладки открывает её сразу
   await page.goto('/sandboxes/dotnet10?tab=terminal')
   await expect(page.getByText(t.demo)).toBeVisible()
-  await expect(page.getByText(t.runCommand)).toBeVisible()
+  await expect(page.getByText(t.shellCommand)).toBeVisible()
 })
 
 test('встроенный терминал в демо: открыть оболочку, набрать команду, увидеть ответ, завершить', async ({

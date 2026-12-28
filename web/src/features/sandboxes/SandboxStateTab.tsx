@@ -164,6 +164,7 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
                   variant="secondary"
                   size="sm"
                   disabled={busy}
+                  aria-label={t('mcp:sandbox.unload')}
                   onClick={() => {
                     setUnloadError(null)
                     setNotice(null)
@@ -193,6 +194,7 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
           <Button
             variant="secondary"
             size="sm"
+            aria-label={t('mcp:sandbox.connect')}
             onClick={() => {
               setUnloadError(null)
               setNotice(null)
@@ -206,6 +208,7 @@ export function SandboxStateTab({ info }: SandboxStateTabProps) {
       {/* Реестр серверов машины — другой уровень: регистрация и авторизация там */}
       <Link
         to="/integrations/mcp"
+        aria-label={t('mcp:sandbox.registryLink')}
         className="text-sm underline underline-offset-2"
       >
         {t('mcp:sandbox.registryLink')}

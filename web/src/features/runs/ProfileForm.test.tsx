@@ -12,19 +12,42 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { createAppRouter } from '@/app/router'
 import { api } from '@/shared/api'
-import type { ProfileRequest } from '@/shared/api/contracts'
+import type { Operation, ProfileRequest } from '@/shared/api/contracts'
 import type {
   PortMapping,
   SandboxSummary,
 } from '@/shared/api/domains/sandboxes'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
-import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
+import {
+  __resetDraftStorageForTests,
+  writeDraft,
+} from '@/shared/lib/draft-store'
 
 function renderAt(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] })
   const router = createAppRouter(history)
   render(<RouterProvider router={router} />)
   return router
+}
+
+function launchOperation(): Operation {
+  return {
+    id: 'op-launch',
+    type: 'profile.launch',
+    status: 'succeeded',
+    title: { code: 'op.profile.launch', params: { id: 'zapusk' } },
+    object: 'zapusk',
+    queueClass: 'sandbox:zapusk',
+    createdAt: '2026-12-28T10:00:00.000Z',
+    startedAt: '2026-12-28T10:00:00.000Z',
+    finishedAt: '2026-12-28T10:00:01.000Z',
+    steps: [],
+    progress: null,
+    cancellable: false,
+    logSize: 0,
+    logLines: 0,
+    error: null,
+  }
 }
 
 function extraDetails(): HTMLElement {
@@ -102,6 +125,66 @@ describe('ProfileForm', () => {
     renderAt('/runs/new')
     await screen.findByRole('heading', { name: 'Новый профиль запуска' })
     expect(extraDetails()).not.toHaveAttribute('open')
+  })
+
+  it('импортирует переменные из файла с предпросмотром и поясняет момент применения', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await openExtra(user)
+
+    expect(
+      screen.getByText(
+        'Переменные применяются при создании песочницы; для существующей — после пересоздания.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить переменную' }),
+    )
+    await user.type(screen.getByLabelText('Ключ переменной 1'), 'EXISTING')
+    await user.type(screen.getByLabelText('Значение переменной 1'), 'old')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Импортировать из файла…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импорт переменных из файла',
+    })
+    const content = `FOO=bar
+EXISTING=new
+# comment
+BROKEN
+`
+    const file = new File([content], '.env', { type: 'text/plain' })
+    Object.defineProperty(file, 'text', { value: async () => content })
+    await user.upload(
+      within(dialog).getByLabelText('Выбрать файл…') as HTMLInputElement,
+      file,
+    )
+    expect(
+      await within(dialog).findByText('Выбран файл: .env'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Строк к добавлению: 2'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('FOO')).toBeInTheDocument()
+    expect(within(dialog).getByText('bar')).toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Добавить в таблицу' }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', {
+          name: 'Импорт переменных из файла',
+        }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText('Ключ переменной 1')).toHaveValue('EXISTING')
+    expect(screen.getByLabelText('Значение переменной 1')).toHaveValue('new')
+    expect(screen.getByLabelText('Ключ переменной 2')).toHaveValue('FOO')
+    expect(screen.getByLabelText('Значение переменной 2')).toHaveValue('bar')
+    expect(screen.queryByText('Переменная «EXISTING» уже задана')).toBeNull()
   })
 
   it('«Дополнительно» раскрывается, если у профиля задана переменная', async () => {
@@ -333,6 +416,72 @@ describe('ProfileForm', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
   })
 
+  it('«Сохранить и запустить» создаёт профиль, подаёт запуск и ведёт на карточку', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const create = vi
+      .spyOn(api, 'createProfile')
+      .mockImplementation(async (request) => ({
+        ...base,
+        profile: {
+          ...base.profile,
+          id: request.id ?? '',
+          title: request.title,
+        },
+      }))
+    const launch = vi
+      .spyOn(api, 'launchProfile')
+      .mockResolvedValue(launchOperation())
+    const router = renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    await user.type(screen.getByLabelText('Название'), 'Запуск')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
+    const button = screen.getByRole('button', {
+      name: 'Сохранить и запустить',
+    })
+    await waitFor(() => expect(button).toBeEnabled())
+    await user.click(button)
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    const request = create.mock.calls[0]?.[0] as ProfileRequest
+    await waitFor(() => expect(launch).toHaveBeenCalledWith(request.id))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(`/runs/${request.id}`),
+    )
+  })
+
+  it('с ?launch=1 основное действие — «Сохранить и запустить», «Сохранить» остаётся', async () => {
+    const user = userEvent.setup()
+    const base = await api.readProfile('demo-opencode')
+    const create = vi
+      .spyOn(api, 'createProfile')
+      .mockImplementation(async (request) => ({
+        ...base,
+        profile: {
+          ...base.profile,
+          id: request.id ?? '',
+          title: request.title,
+        },
+      }))
+    const launch = vi.spyOn(api, 'launchProfile')
+    const router = renderAt('/runs/new?launch=1')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    expect(
+      screen.getByRole('button', { name: 'Сохранить и запустить' }),
+    ).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Название'), 'Запуск')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
+    const save = screen.getByRole('button', { name: 'Сохранить' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    expect(launch).not.toHaveBeenCalled()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
+  })
+
   it('черновик переживает уход со страницы и исчезает после сохранения', async () => {
     const user = userEvent.setup()
     const base = await api.readProfile('demo-opencode')
@@ -406,6 +555,41 @@ describe('ProfileForm', () => {
     const request = create.mock.calls[0]?.[0] as ProfileRequest
     // В запросе профиля места хранения нет — его знает настройка
     expect(request.server).toEqual({ port: 4098 })
+  })
+
+  it('при правке профиля с существующей песочницей предупреждает, когда применятся изменения', async () => {
+    const base = await api.readProfile('demo-opencode')
+    vi.spyOn(api, 'readProfile').mockResolvedValue(base)
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+      {
+        name: 'demo-opencode',
+        id: 'sbx-demo',
+        agent: 'opencode',
+        status: 'stopped',
+        lastUsedAt: '2026-12-20T20:29:06Z',
+        mounts: [],
+        workspaces: [],
+        createdAt: '2026-12-20T14:57:23Z',
+        detached: false,
+        cpus: null,
+        memory: null,
+        memoryMib: null,
+      },
+    ])
+    renderAt('/runs/demo-opencode')
+    await screen.findByRole('heading', { name: 'Профиль: OpenCode' })
+
+    const banner = await screen.findByTestId('profile-sandbox-banner')
+    expect(
+      within(banner).getByText(
+        'Изменения применятся при следующем создании песочницы. Чтобы применить их сейчас, удалите песочницу demo-opencode и запустите профиль заново.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(banner).getByText(
+        /пароль и порт сервера — после перезапуска песочницы/,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('правит профиль: идентификатор неизменяем, сохраняется PUT с тем же id', async () => {
@@ -574,6 +758,45 @@ describe('ProfileForm', () => {
     ).toBeInTheDocument()
   })
 
+  it('проверяет имя песочницы на лету и не даёт сохранить недопустимое', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    await user.type(screen.getByLabelText('Название'), 'Мой профиль')
+    await user.selectOptions(screen.getByLabelText(/^Образ/), 'opencode')
+    const sandboxName = screen.getByLabelText('Имя песочницы')
+    await user.clear(sandboxName)
+    await user.type(sandboxName, 'bad name')
+    expect(
+      await screen.findByText(
+        'В имени допустимы только ASCII-буквы, цифры, дефисы и точки',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Ошибка: 1' }),
+    ).toBeInTheDocument()
+
+    await user.clear(sandboxName)
+    await user.type(sandboxName, 'default')
+    expect(
+      await screen.findByText(
+        'Имя зарезервировано (default или имя устройства Windows)',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    await user.clear(sandboxName)
+    await user.type(sandboxName, 'my-sandbox')
+    expect(
+      screen.queryByText(
+        'Имя зарезервировано (default или имя устройства Windows)',
+      ),
+    ).toBeNull()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled()
+  })
+
   it('предупреждает о сетевой и облачной папках и требует продолжения', async () => {
     const user = userEvent.setup()
     const base = await api.readProfile('demo-opencode')
@@ -724,6 +947,52 @@ describe('ProfileForm', () => {
         expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled(),
       )
     })
+  })
+
+  it('образ из ?image= применяется к черновику без образа', async () => {
+    writeDraft('lib-1a2b3c4d', 'profile:new', {
+      title: 'Мой черновик',
+      image: '',
+      sandboxName: '',
+    })
+    renderAt('/runs/new?image=opencode')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    expect(await screen.findByLabelText('Название')).toHaveValue('Мой черновик')
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Образ/)).toHaveValue('opencode'),
+    )
+    expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
+    expect(screen.queryByTestId('profile-image-conflict')).toBeNull()
+  })
+
+  it('черновик с другим образом: баннер «Черновик содержит другой образ» и выбор', async () => {
+    const user = userEvent.setup()
+    writeDraft('lib-1a2b3c4d', 'profile:new', {
+      title: 'Мой черновик',
+      image: 'dotnet10',
+      sandboxName: 'dotnet10',
+    })
+    renderAt('/runs/new?image=opencode')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+
+    const banner = await screen.findByTestId('profile-image-conflict')
+    expect(
+      within(banner).getByText('Черновик содержит другой образ'),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Образ/)).toHaveValue('dotnet10'),
+    )
+    expect(screen.getByLabelText('Название')).toHaveValue('Мой черновик')
+
+    await user.click(
+      within(banner).getByRole('button', {
+        name: 'Использовать образ из ссылки (opencode)',
+      }),
+    )
+    expect(screen.getByLabelText(/^Образ/)).toHaveValue('opencode')
+    expect(screen.getByLabelText('Имя песочницы')).toHaveValue('opencode')
+    expect(screen.queryByTestId('profile-image-conflict')).toBeNull()
   })
 
   it('без образов библиотеки подсказка ведёт в «Образы» — создать образ', async () => {

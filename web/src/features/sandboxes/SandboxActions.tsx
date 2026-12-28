@@ -129,13 +129,17 @@ export function SandboxActions({
   const operationError = tracked.error ?? actionError
 
   const menuItems: ActionMenuItem[] = [
-    {
-      id: 'restart',
-      label: t('actions.restartMenu'),
-      icon: RotateCw,
-      disabled: busy,
-      onSelect: () => setDialog('restart'),
-    },
+    ...(running
+      ? [
+          {
+            id: 'restart',
+            label: t('actions.restartMenu'),
+            icon: RotateCw,
+            disabled: busy,
+            onSelect: () => setDialog('restart'),
+          },
+        ]
+      : []),
     ...(trackedId === null
       ? []
       : [

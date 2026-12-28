@@ -347,10 +347,10 @@ function SandboxCells({
       </SandboxCell>
       <SandboxCell
         table={table}
-        className="whitespace-nowrap font-mono"
+        className="font-mono"
         title={sandbox.agent || undefined}
       >
-        <span className="block max-w-[6.5rem] truncate">
+        <span className="block min-w-0 break-all whitespace-normal">
           {sandbox.agent || '—'}
         </span>
       </SandboxCell>
@@ -386,23 +386,23 @@ function SandboxCells({
       >
         <span className="flex flex-col">
           <span>
+            <span className="sr-only">
+              {t('list.createdTitle', {
+                date: dateText(sandbox.createdAt, i18n.language),
+              })}
+            </span>
             <span aria-hidden="true">
               {dateOnlyText(sandbox.createdAt, i18n.language)}
             </span>
-            <span className="sr-only">
-              {t('list.createdTitle', {
-                date: dateOnlyText(sandbox.createdAt, i18n.language),
-              })}
-            </span>
           </span>
-          <span className="text-fg-muted">
-            <span aria-hidden="true">
-              {dateOnlyText(sandbox.lastUsedAt, i18n.language)}
-            </span>
+          <span>
             <span className="sr-only">
               {t('list.usedTitle', {
-                date: dateOnlyText(sandbox.lastUsedAt, i18n.language),
+                date: dateText(sandbox.lastUsedAt, i18n.language),
               })}
+            </span>
+            <span aria-hidden="true" className="text-fg-muted">
+              {dateOnlyText(sandbox.lastUsedAt, i18n.language)}
             </span>
           </span>
         </span>
@@ -536,6 +536,24 @@ export function SandboxesList() {
     for (const name of names) {
       setDeleting(name)
       try {
+        // Перед каждой подачей состояние сверяется заново: песочница могла
+        // запуститься или исчезнуть, пока шло предыдущее удаление
+        const fresh = await api.listSandboxes()
+        const current = fresh.find((item) => item.name === name)
+        if (current === undefined) {
+          failures.push({ name, reason: t('bulk.skippedMissing') })
+          continue
+        }
+        if (!isRemovableSandbox(current)) {
+          failures.push({
+            name,
+            reason:
+              current.status !== 'stopped'
+                ? t('bulk.skippedRunning')
+                : t('bulk.skippedChanged'),
+          })
+          continue
+        }
         // Удаление засчитывается только по терминальному статусу операции:
         // поданная операция ещё может выполниться с ошибкой
         const submitted = await removeAction.mutateAsync({
@@ -654,7 +672,7 @@ export function SandboxesList() {
           <Button
             variant="secondary"
             onClick={() => {
-              void navigate({ to: '/runs/new' })
+              void navigate({ to: '/runs/new', search: { launch: '1' } })
             }}
           >
             {t('list.create')}

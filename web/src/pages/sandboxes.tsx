@@ -20,7 +20,7 @@ export function SandboxesPage() {
         <Button
           variant="primary"
           onClick={() => {
-            void navigate({ to: '/runs/new' })
+            void navigate({ to: '/runs/new', search: { launch: '1' } })
           }}
         >
           {t('list.create')}

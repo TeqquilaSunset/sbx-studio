@@ -81,7 +81,10 @@ afterEach(async () => {
 describe('RunsOverviewSection', () => {
   it('показывает карточки с состоянием, адресом и действиями по состоянию', async () => {
     const user = userEvent.setup()
-    vi.spyOn(api, 'listProfiles').mockResolvedValue(await views())
+    vi.spyOn(api, 'listProfiles').mockResolvedValue({
+      profiles: await views(),
+      unreadableFiles: [],
+    })
     const stop = vi
       .spyOn(api, 'stopSandbox')
       .mockResolvedValue(failedOperation())
@@ -118,7 +121,10 @@ describe('RunsOverviewSection', () => {
   it('запуск с карточки открывает панель прогресса', async () => {
     const user = userEvent.setup()
     const base = await api.readProfile('demo-opencode')
-    vi.spyOn(api, 'listProfiles').mockResolvedValue([base])
+    vi.spyOn(api, 'listProfiles').mockResolvedValue({
+      profiles: [base],
+      unreadableFiles: [],
+    })
     const launch = vi.spyOn(api, 'launchProfile').mockResolvedValue({
       ...failedOperation(),
       id: 'op-launch',
@@ -154,7 +160,10 @@ describe('RunsOverviewSection', () => {
   })
 
   it('профилей нет — блок не показывается', async () => {
-    const list = vi.spyOn(api, 'listProfiles').mockResolvedValue([])
+    const list = vi.spyOn(api, 'listProfiles').mockResolvedValue({
+      profiles: [],
+      unreadableFiles: [],
+    })
     renderOverview()
     await waitFor(() => expect(list).toHaveBeenCalled())
     await screen.findByTestId('sandboxes-table')

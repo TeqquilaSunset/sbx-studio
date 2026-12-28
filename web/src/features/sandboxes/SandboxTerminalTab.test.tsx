@@ -195,20 +195,20 @@ afterEach(async () => {
 })
 
 describe('SandboxTerminalTab', () => {
-  it('для агента shell — две кнопки и обе команды', async () => {
+  it('для агента shell — одна кнопка «Открыть оболочку» и одна команда', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
     renderTab({ agent: 'shell' })
 
     expect(
-      await screen.findByRole('button', { name: 'Открыть сеанс агента' }),
+      await screen.findByRole('button', { name: 'Открыть оболочку' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Открыть оболочку' }),
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: 'Открыть сеанс агента' }),
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Открыть OpenCode' }),
     ).not.toBeInTheDocument()
-    expect(screen.getByText('sbx run --name demo')).toBeInTheDocument()
+    expect(screen.queryByText('sbx run --name demo')).not.toBeInTheDocument()
     expect(screen.getByText('sbx exec -it demo bash')).toBeInTheDocument()
     expect(
       screen.queryByText('sbx exec -it demo -- opencode'),
@@ -293,7 +293,7 @@ describe('SandboxTerminalTab', () => {
     renderTab({ agent: 'shell' }, 'demo-pending')
 
     await user.click(
-      await screen.findByRole('button', { name: 'Открыть сеанс агента' }),
+      await screen.findByRole('button', { name: 'Открыть оболочку' }),
     )
     await waitFor(() =>
       expect(screen.getAllByRole('button', { name: 'Открываю…' })).toHaveLength(
@@ -303,13 +303,10 @@ describe('SandboxTerminalTab', () => {
     for (const button of screen.getAllByRole('button', { name: 'Открываю…' })) {
       expect(button).toBeDisabled()
     }
-    expect(
-      screen.getByRole('button', { name: 'Открыть оболочку' }),
-    ).toBeDisabled()
 
-    resolveOpen(ptyView('demo-pending', 'pty-pending', { session: 'agent' }))
+    resolveOpen(ptyView('demo-pending', 'pty-pending', { session: 'shell' }))
     const row = await screen.findByTestId('sandbox-terminal-session')
-    expect(within(row).getByText('сеанс агента')).toBeInTheDocument()
+    expect(within(row).getByText('оболочка')).toBeInTheDocument()
     expect(within(row).getByText('работает')).toBeInTheDocument()
     expect(await screen.findByText('Подключаюсь…')).toBeInTheDocument()
   })
@@ -343,7 +340,9 @@ describe('SandboxTerminalTab', () => {
       'Не удалось запустить процесс в псевдотерминале (shell exited)',
     )
     expect(screen.queryByTestId('sandbox-terminal-session')).toBeNull()
-    expect(screen.getByText('sbx run --name demo-error')).toBeInTheDocument()
+    expect(
+      screen.queryByText('sbx run --name demo-error'),
+    ).not.toBeInTheDocument()
     expect(screen.getByText('sbx exec -it demo-error bash')).toBeInTheDocument()
   })
 
@@ -360,9 +359,11 @@ describe('SandboxTerminalTab', () => {
     })
     expect(shellButton).toBeEnabled()
     expect(
-      screen.getByRole('button', { name: 'Открыть сеанс агента' }),
-    ).toBeEnabled()
-    expect(screen.getByText('sbx run --name demo-demo')).toBeInTheDocument()
+      screen.queryByRole('button', { name: 'Открыть сеанс агента' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('sbx run --name demo-demo'),
+    ).not.toBeInTheDocument()
     expect(screen.getByText('sbx exec -it demo-demo bash')).toBeInTheDocument()
 
     await user.click(shellButton)
@@ -558,5 +559,46 @@ describe('SandboxTerminalTab', () => {
         ),
       ).toBeInTheDocument()
     })
+  })
+
+  it('уведомление о внешнем окне относится к своему сеансу и скрывается при переключении', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'openSession').mockImplementation(async (_sandbox, input) =>
+      ptyView(
+        'demo-switch',
+        input?.session === 'opencode' ? 'pty-opencode' : 'pty-shell',
+        { session: input?.session ?? 'shell' },
+      ),
+    )
+    vi.spyOn(api, 'attach').mockReturnValue(fakeAttachment())
+    vi.spyOn(api, 'openTerminal').mockResolvedValue({
+      sandbox: 'demo-switch',
+      session: 'shell',
+      kind: 'windows_terminal',
+      command: 'sbx exec -it demo-switch bash',
+    })
+    renderTab({ agent: 'opencode' }, 'demo-switch')
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Открыть оболочку' }),
+    )
+    let bar = await screen.findByTestId('sandbox-terminal-session')
+    expect(within(bar).getByText('оболочка')).toBeInTheDocument()
+    await user.click(within(bar).getByRole('button', { name: 'Внешнее окно' }))
+    expect(
+      await screen.findByText(
+        'Окно терминала открыто: оболочка (Windows Terminal)',
+      ),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Открыть OpenCode' }))
+    bar = await screen.findByTestId('sandbox-terminal-session')
+    await waitFor(() =>
+      expect(within(bar).getByText('OpenCode')).toBeInTheDocument(),
+    )
+    expect(
+      screen.queryByText('Окно терминала открыто: оболочка (Windows Terminal)'),
+    ).not.toBeInTheDocument()
   })
 })

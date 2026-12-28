@@ -85,17 +85,30 @@ export function useSandboxes(): UseQueryResult<SandboxSummary[]> {
   return query
 }
 
-/** Карточка песочницы; вызывается только для работающих (name задан) */
+/** Карточка песочницы; событие `sandbox.updated` перечитывает карточку и список */
 export function useSandbox(
   name: string | undefined,
 ): UseQueryResult<SandboxInfo> {
-  return useQuery({
+  const queryClient = useQueryClient()
+  const bridge = useContext(BridgeContext)
+
+  const query = useQuery({
     queryKey: queryKeys.sandbox(name ?? ''),
     queryFn: () =>
       sandboxDetailLimiter.run(() => api.getSandbox(name as string)),
     enabled: name !== undefined && name !== '',
     staleTime: 10_000,
   })
+
+  useEffect(() => {
+    if (!bridge || name === undefined || name === '') return
+    return bridge.sandboxBus.subscribe((sandboxes) => {
+      queryClient.setQueryData(queryKeys.sandboxes, sandboxes)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sandbox(name) })
+    })
+  }, [bridge, name, queryClient])
+
+  return query
 }
 
 /** Порты песочницы; вызываются только для работающих (name задан) */

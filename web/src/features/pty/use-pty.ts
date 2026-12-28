@@ -9,7 +9,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 
-import { api } from '@/shared/api'
+import { api, queryKeys } from '@/shared/api'
 import type { PtySessionKind, PtySessionView } from '@/shared/api/contracts'
 
 const DEFAULT_ROWS = 30
@@ -60,6 +60,11 @@ export function useOpenPtySession() {
           return [...rest, view]
         },
       )
+      // Открытие сеанса будит песочницу: карточка и список перечитываются
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.sandbox(view.sandbox),
+      })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sandboxes })
     },
   })
 }
@@ -76,6 +81,11 @@ export function useClosePtySession() {
         (previous) =>
           previous ? previous.filter((item) => item.id !== view.id) : previous,
       )
+      // Закрытие последнего сеанса может остановить песочницу: перечитываем
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.sandbox(view.sandbox),
+      })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sandboxes })
     },
   })
 }
