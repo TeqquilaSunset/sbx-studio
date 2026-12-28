@@ -44,7 +44,11 @@ from sbx_studio.library.models import IMAGE_NAME_PATTERN, Store, StoreAuth, Stor
 from sbx_studio.library.service import Library, LibraryDocument, LibraryService
 from sbx_studio.library.validate import validate_document
 from sbx_studio.library.yaml_io import new_map, to_plain
-from sbx_studio.platform.credentials import CredentialStore, registry_password_key
+from sbx_studio.platform.credentials import (
+    CredentialStore,
+    credential_failure_reason,
+    registry_password_key,
+)
 from sbx_studio.registry.launches import LaunchRecordStore
 from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.sbx.commands.secrets import RegistrySecretSpec, SecretsApi
@@ -219,12 +223,19 @@ class StoreService:
         if model.kind == "oci" and model.auth.method == "credentials":
             client = self._secrets_client()
         sbx_removed = False
+        other = self._same_host_store(bound, name, model)
+        other_previous_os = (
+            self._os_get_quietly(cs, registry_password_key(other[0]))
+            if other is not None and cs is not None
+            else None
+        )
         if client is not None:
             try:
                 client.remove_registry_secret(model.endpoint)
             except Exception as error:
                 raise self._credential_failed("sbx", error) from error
             sbx_removed = True
+            self._restore_other_sbx(client, other, other_previous_os)
 
         os_removed = False
         if cs is not None and previous_os is not None:
@@ -278,7 +289,12 @@ class StoreService:
             and old_model.auth.method == "credentials"
             else None
         )
-        force = old_sbx is not None or previous_os is not None
+        other = self._same_host_store(bound, name, model)
+        other_previous_os = (
+            self._os_get_quietly(cs, registry_password_key(other[0])) if other is not None else None
+        )
+        force = old_sbx is not None or previous_os is not None or other is not None
+        other_rollback = (other[1], other_previous_os) if other is not None else None
 
         sbx_set = False
         if client is not None:
@@ -298,7 +314,9 @@ class StoreService:
         except Exception as error:
             self._rollback_os_set(cs, key, previous_os, secret)
             if sbx_set and client is not None:
-                self._rollback_sbx_set(client, model.endpoint, old_sbx, previous_os)
+                self._rollback_sbx_set(
+                    client, model.endpoint, old_sbx, previous_os, other=other_rollback
+                )
             raise self._credential_failed("os", error) from error
 
         try:
@@ -306,7 +324,9 @@ class StoreService:
         except Exception:
             self._rollback_os_set(cs, key, previous_os, secret)
             if sbx_set and client is not None:
-                self._rollback_sbx_set(client, model.endpoint, old_sbx, previous_os)
+                self._rollback_sbx_set(
+                    client, model.endpoint, old_sbx, previous_os, other=other_rollback
+                )
             raise
 
     def _clear_secret(
@@ -346,6 +366,12 @@ class StoreService:
                 raise self._credential_failed("os", error) from error
             os_removed = True
 
+        other = self._same_host_store(bound, name, model)
+        other_previous_os = (
+            self._os_get_quietly(cs, registry_password_key(other[0]))
+            if other is not None and cs is not None
+            else None
+        )
         sbx_removed = False
         if client is not None:
             try:
@@ -355,6 +381,7 @@ class StoreService:
                     self._restore_os_value(cs, key, previous_os)
                 raise self._credential_failed("sbx", error) from error
             sbx_removed = True
+            self._restore_other_sbx(client, other, other_previous_os)
 
         try:
             return bound.write_document("store", name, document, base_hash)
@@ -418,21 +445,81 @@ class StoreService:
         return client
 
     def _credential_failed(self, target: str, error: BaseException | None = None) -> CodeError:
-        # Наружу — только код и безопасная причина: ни вывода CLI, ни значения.
+        # Наружу — код, причина и безопасная деталь: ни вывода CLI, ни значения.
+        reason = credential_failure_reason(target, error)
         if isinstance(error, CodeError):
-            reason = error.body.code
+            detail = error.body.code
         elif error is not None:
-            reason = type(error).__name__
+            detail = type(error).__name__
         else:
-            reason = "unavailable"
+            detail = "unavailable"
         return CodeError(
             ErrorBody(
                 code="store.credential_failed",
-                params={},
-                technical=f"store credential {target} failed: {reason}",
+                params={"reason": reason},
+                technical=f"store credential {target} failed: {reason} ({detail})",
                 hints=["store.hint.credential_failed"],
             )
         )
+
+    def _same_host_store(self, bound: Library, name: str, model: Store) -> tuple[str, Store] | None:
+        """Другое OCI-хранилище с тем же хостом и входом по учётным данным.
+
+        ``sbx secret set --registry`` хранит ключ по хосту, поэтому второе
+        подключение к тому же хосту пишется с ``--force``, а при откате в
+        ``sbx`` возвращается ключ соседнего хранилища.
+        """
+        if model.kind != "oci" or model.auth.method != "credentials":
+            return None
+        endpoint = model.endpoint.strip().lower()
+        try:
+            summaries = bound.list_documents("store")
+        except (CodeError, OSError) as error:
+            _logger.warning("store lookup failed: %s", type(error).__name__)
+            return None
+        for summary in summaries:
+            if summary.id == name:
+                continue
+            try:
+                document = bound.read_document("store", summary.id, check_changes=False)
+            except (CodeError, OSError):
+                continue
+            other = cast(Store, document.model)
+            if (
+                other.kind == "oci"
+                and other.auth.method == "credentials"
+                and other.endpoint.strip().lower() == endpoint
+            ):
+                return summary.id, other
+        return None
+
+    def _os_get_quietly(self, cs: CredentialStore, key: str) -> str | None:
+        try:
+            return cs.get(key)
+        except Exception as error:
+            _logger.warning("credential store read failed: %s", type(error).__name__)
+            return None
+
+    def _restore_other_sbx(
+        self,
+        client: SecretsApi,
+        other: tuple[str, Store] | None,
+        other_value: str | None,
+    ) -> None:
+        if other is None or other_value is None:
+            return
+        other_model = other[1]
+        try:
+            client.set_registry_secret(
+                RegistrySecretSpec(
+                    registry=other_model.endpoint,
+                    username=other_model.auth.username,
+                    force=True,
+                ),
+                other_value,
+            )
+        except Exception as error:
+            _logger.warning("sbx registry secret restore failed: %s", type(error).__name__)
 
     def _rollback_os_set(
         self,
@@ -462,11 +549,17 @@ class StoreService:
         new_endpoint: str,
         old_model: Store | None,
         previous_value: str | None,
+        *,
+        other: tuple[Store, str | None] | None = None,
     ) -> None:
         # Прежнее значение восстанавливаем, если оно было в хранилище ОС; иначе
-        # новый ключ снимаем, чтобы не оставить чужое значение в sbx.
+        # новый ключ снимаем, чтобы не оставить чужое значение в sbx. Если хост
+        # делит другое подключение, возвращаем его ключ.
         if old_model is not None and previous_value is not None:
             self._restore_sbx_value(client, old_model, previous_value)
+            return
+        if other is not None and other[1] is not None:
+            self._restore_sbx_value(client, other[0], other[1])
             return
         try:
             client.remove_registry_secret(new_endpoint)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -26,6 +27,7 @@ from sbx_studio.registry.files_models import (
 )
 from sbx_studio.registry.oci import (
     FetchResult,
+    OciRegistryClient,
     PublishResult,
     ReleaseInfo,
     StepResult,
@@ -106,6 +108,7 @@ def _setup(
     client_factory: Any = None,
     demo: bool = False,
     store_overrides: dict[str, Any] | None = None,
+    catalog_timeout: float | None = None,
 ) -> tuple[RegistryOperations, Any, LibraryService, PublicationStore, Path]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     library = make_library(tmp_path)
@@ -130,6 +133,7 @@ def _setup(
         demo=demo,
         data_dir=data_dir,
         store_client_factory=client_factory,
+        catalog_timeout=catalog_timeout,
     )
     return operations, engine, library, publications, bound.root
 
@@ -451,7 +455,7 @@ async def _caught_async(action: Any) -> CodeError:
 
 
 async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Path) -> None:
-    """401 без учётных данных — failed-шаг с объяснением, но операция успешна."""
+    """401 без учётных данных — успешный шаг с признаком authRequired, операция успешна."""
     client = FakeOciStore()
     client.check_result = [
         StepResult(name="dns", status=OciStepStatus.OK, code="store.step.dns_ok"),
@@ -487,7 +491,7 @@ async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Pa
     assert [step.status for step in final.steps] == [
         StepStatus.SUCCEEDED,
         StepStatus.SUCCEEDED,
-        StepStatus.FAILED,
+        StepStatus.SUCCEEDED,
         StepStatus.SKIPPED,
     ]
     auth = final.steps[2]
@@ -495,6 +499,7 @@ async def test_check_oci_maps_steps_and_succeeds_with_requires_auth(tmp_path: Pa
         "status": "requires_auth",
         "code": "store.step.auth_required",
         "hint": "store.hint.add_credentials",
+        "authRequired": True,
     }
     assert final.steps[3].detail == {"status": "skipped", "code": "store.step.skipped"}
     assert client.closed is True
@@ -536,6 +541,7 @@ async def test_check_credential_failure_fails_without_client(tmp_path: Path) -> 
     assert final.status is OperationStatus.FAILED
     assert final.error is not None
     assert final.error.code == "store.credential_failed"
+    assert final.error.params == {"reason": "os_store_unavailable"}
     assert final.error.hints == ["store.hint.credential_failed"]
     assert factory.calls == []
 
@@ -679,6 +685,53 @@ async def test_catalog_demo_and_errors(tmp_path: Path) -> None:
     with pytest.raises(CodeError) as missing:
         await ops.catalog("ghost")
     assert missing.value.body.code == "store.not_found"
+
+
+async def test_catalog_invalid_store_config_becomes_coded_error(tmp_path: Path) -> None:
+    ops, _engine, _library, _pubs, root = _setup(tmp_path)
+    bad_document = {
+        "schema": 1,
+        "title": "Bad registry",
+        "kind": "oci",
+        "endpoint": "http://user:pass@registry.example.test",
+        "namespace": "sbx",
+        "auth": {"method": "anonymous"},
+    }
+    (root / "stores" / "bad.yaml").write_text(json.dumps(bad_document), encoding="utf-8")
+
+    error = await _caught_async(lambda: ops.catalog("bad"))
+
+    assert error.body.code == "store.config_invalid"
+    assert error.body.params == {"store": "bad", "reason": "ValueError"}
+    assert "ValueError" in error.body.technical
+
+
+async def test_catalog_times_out_with_coded_error(tmp_path: Path) -> None:
+    async def slow(request: httpx.Request) -> httpx.Response:
+        del request
+        await asyncio.sleep(1.0)
+        return httpx.Response(200, json={"repositories": []})
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(slow))
+    oci_client = OciRegistryClient(
+        endpoint="nexus.corp.local:8443",
+        namespace="sbx",
+        client=http_client,
+    )
+    ops, _engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        client_factory=lambda _store, _password, _ca: oci_client,
+        catalog_timeout=0.05,
+    )
+
+    started = time.monotonic()
+    error = await _caught_async(lambda: ops.catalog("corp"))
+    elapsed = time.monotonic() - started
+
+    assert error.body.code == "store.catalog_timeout"
+    assert error.body.params == {"store": "corp", "timeout": 1}
+    assert elapsed < 0.5
+    await http_client.aclose()
 
 
 # --- публикация ---------------------------------------------------------------
@@ -1189,11 +1242,52 @@ async def test_fetch_template_load_failed_cleans_temp_and_fails(tmp_path: Path) 
     assert final.status is OperationStatus.FAILED
     assert final.error is not None
     assert final.error.code == "store.template_load_failed"
-    assert final.error.params == {"image": "dotnet10", "version": "1.0.0"}
+    assert final.error.params == {"image": "dotnet10", "version": "1.0.0", "exitCode": None}
     load = next(step for step in final.steps if step.id == "load")
     assert load.status is StepStatus.FAILED
     assert not (tmp_path / "data" / "registry" / "tmp" / operation.id).exists()
     assert passport.image == "dotnet10"
+
+
+async def test_fetch_template_load_failed_keeps_cli_output_exit_code_and_hints(
+    tmp_path: Path,
+) -> None:
+    from sbx_studio.sbx.parsers import SbxError
+
+    raw = "error: request failed: 401 Unauthorized"
+    sbx = StubClient()
+    sbx.template_load_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["template", "load"], "exitCode": 2},
+        "template load: sbx exited with code 2",
+        raw=raw,
+        exit_code=2,
+    )
+    _, manifest = _file_passport_and_manifest()
+    content = b"imported-tar"
+    client = FakeFileStore()
+    client.fetch_bytes = content
+    client.fetch_manifest = manifest
+    client.fetch_sha256 = hashlib.sha256(content).hexdigest()
+    client.fetch_size = len(content)
+    ops, engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        kind="file",
+        client_provider=lambda: sbx.as_api(),
+        client_factory=Factory(client),
+    )
+
+    operation = await ops.submit_fetch("corp", "dotnet10", "1.0.0")
+    final = await _wait(engine, operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    error = final.error
+    assert error is not None
+    assert error.code == "store.template_load_failed"
+    assert error.params == {"image": "dotnet10", "version": "1.0.0", "exitCode": 2}
+    assert error.output == raw
+    assert error.hints == ["cli.registry_unauthorized_401.action"]
+    assert [detail.code for detail in error.details] == ["cli.registry_unauthorized_401.cause"]
 
 
 # --- публикации и предпросмотр ------------------------------------------------

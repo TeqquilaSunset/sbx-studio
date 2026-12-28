@@ -45,6 +45,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import math
 import os
 import re
 import shutil
@@ -88,7 +89,11 @@ from sbx_studio.ops.models import LogLevel, Operation, StepStatus
 from sbx_studio.pipeline.models import TarPassport
 from sbx_studio.pipeline.ports import BuilderPort
 from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
-from sbx_studio.platform.credentials import CredentialStore, registry_password_key
+from sbx_studio.platform.credentials import (
+    CredentialStore,
+    credential_failure_reason,
+    registry_password_key,
+)
 from sbx_studio.registry.files_models import (
     FileStoreFetchResult,
     FileStoreRelease,
@@ -168,10 +173,15 @@ _BUILDER_HINTS: dict[str, str] = {
 }
 #: Описатель каталога кита: без него рендер образа не выполнялся.
 _KIT_DESCRIPTOR_NAME = "kit.yaml"
+#: Предельный возраст остатков импорта в ``<data_dir>/registry/tmp`` (секунды).
+REGISTRY_TMP_MAX_AGE_S = 3600.0
+#: Предел чтения каталога хранилища в HTTP-маршруте ``GET /stores/{id}/catalog`` (секунды).
+CATALOG_TIMEOUT_S = 30.0
 _CHECK_STATUS: dict[str, StepStatus] = {
     "ok": StepStatus.SUCCEEDED,
     "skipped": StepStatus.SKIPPED,
-    "requires_auth": StepStatus.FAILED,
+    # «Требует входа» — не сбой: путь до хранилища исправен, нужны учётные данные.
+    "requires_auth": StepStatus.SUCCEEDED,
     "failed": StepStatus.FAILED,
 }
 #: Окно скользящей скорости прогресса передачи (последние байты), секунды.
@@ -401,6 +411,7 @@ class RegistryOperations:
         store_client_factory: StoreClientFactory | None = None,
         kit_dir: Callable[[str], Path] | None = None,
         builder: BuilderPort | None = None,
+        catalog_timeout: float | None = None,
     ) -> None:
         self._engine = engine
         self._library = library
@@ -414,6 +425,7 @@ class RegistryOperations:
         self._store_client_factory = store_client_factory
         self._kit_dir = kit_dir
         self._builder = builder
+        self._catalog_timeout = catalog_timeout
 
     @property
     def engine(self) -> OperationEngine:
@@ -634,8 +646,13 @@ class RegistryOperations:
         model = self._read_store(bound, store_id)
         password = self._password_for(store_id, model)
         ca_file = store_ca_file(bound, model)
-        async with self._opened(model, password, ca_file) as client:
-            releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
+        timeout = CATALOG_TIMEOUT_S if self._catalog_timeout is None else self._catalog_timeout
+        try:
+            async with asyncio.timeout(timeout):
+                async with self._opened(model, password, ca_file, store_id=store_id) as client:
+                    releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
+        except TimeoutError as error:
+            raise _catalog_timeout(store_id, timeout) from error
         templates = await self._local_templates()
         records = await asyncio.to_thread(self._publications.list_records, None, store_id, bound.id)
         published_keys = {(record.image, record.version) for record in records}
@@ -766,14 +783,17 @@ class RegistryOperations:
 
     @asynccontextmanager
     async def _opened(
-        self, store: Store, password: str | None, ca_file: Path | None
+        self, store: Store, password: str | None, ca_file: Path | None, *, store_id: str
     ) -> AsyncIterator[Any]:
         """Клиент на время запроса вне операции: пароль в фильтре и закрытие."""
         registered = bool(password and self._scrubber.register(password))
         client: Any = None
         try:
             try:
-                client = self._make_client(store, password, ca_file)
+                try:
+                    client = self._make_client(store, password, ca_file)
+                except ValueError as error:
+                    raise _config_invalid(store_id, error) from error
                 yield client
             except CodeError as error:
                 raise scrub_error(error, self._scrubber) from error
@@ -794,7 +814,10 @@ class RegistryOperations:
         ca_file = store_ca_file(bound, store)
         client: Any = None
         try:
-            client = self._make_client(store, password, ca_file)
+            try:
+                client = self._make_client(store, password, ca_file)
+            except ValueError as error:
+                raise _config_invalid(store_id, error) from error
             yield client
         finally:
             if client is not None:
@@ -815,7 +838,7 @@ class RegistryOperations:
     ) -> bool:
         password = self._password_for(store_id, store)
         ca_file = store_ca_file(bound, store)
-        async with self._opened(store, password, ca_file) as client:
+        async with self._opened(store, password, ca_file, store_id=store_id) as client:
             return await self._release_exists(client, store, image, version)
 
     def _fetch_dir(self, op_id: str) -> Path:
@@ -1505,11 +1528,28 @@ async def run_fetch(
                     raise
                 await ctx.log(f"template load failed: {error.body.code}", level=LogLevel.ERROR)
                 ctx.step("load", _title(_FETCH_STEPS["load"]), StepStatus.FAILED)
+                exit_code = error.body.params.get("exitCode")
+                if (
+                    exit_code is None
+                    and isinstance(error, SbxError)
+                    and error.exit_code is not None
+                ):
+                    exit_code = error.exit_code
+                technical = f"template load failed: {error.body.code}"
+                if error.body.technical:
+                    technical = f"{technical}: {error.body.technical}"
                 raise CodeError(
                     ErrorBody(
                         code="store.template_load_failed",
-                        params={"image": image, "version": version},
-                        technical=f"template load failed: {error.body.code}",
+                        params={
+                            "image": image,
+                            "version": version,
+                            "exitCode": exit_code,
+                        },
+                        technical=technical,
+                        details=list(error.body.details),
+                        hints=list(error.body.hints),
+                        output=service._scrubber.hide(error.body.output),
                     )
                 ) from error
             ctx.step(
@@ -1911,6 +1951,9 @@ def _check_detail(step: _CheckStep) -> Params:
         detail["params"] = step.params
     if step.hint is not None:
         detail["hint"] = step.hint
+    if step.status == "requires_auth":
+        # Шаг успешен, но интерфейс показывает его предупреждением: не хватает входа.
+        detail["authRequired"] = True
     return detail
 
 
@@ -1930,6 +1973,68 @@ def _require_image(bound: Library, image: str) -> Image:
     except (CodeError, OSError) as error:
         raise _image_not_found(image) from error
     return cast(Image, document.model)
+
+
+# --- очистка временных каталогов --------------------------------------------
+
+
+def cleanup_stale_tmp(
+    data_dir: Path,
+    *,
+    max_age: float = REGISTRY_TMP_MAX_AGE_S,
+    now: float | None = None,
+) -> int:
+    """Удаляет записи ``<data_dir>/registry/tmp`` старше ``max_age`` секунд.
+
+    Возвращает число удалённых записей верхнего уровня. Ошибки чтения и
+    удаления журналируются и не поднимаются: очистка при старте ядра не
+    должна мешать запуску. Каталог удаляется, только если старше порога всё
+    его содержимое, — идущий импорт с более свежими файлами остаётся.
+    """
+    tmp_dir = data_dir / "registry" / "tmp"
+    if not tmp_dir.is_dir():
+        return 0
+    reference = time.time() if now is None else now
+    try:
+        entries = list(os.scandir(tmp_dir))
+    except OSError as error:
+        _logger.warning("registry tmp cleanup: cannot read directory: %s", type(error).__name__)
+        return 0
+    removed = 0
+    for entry in entries:
+        try:
+            path = Path(entry.path)
+            if reference - _newest_mtime(path) <= max_age:
+                continue
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
+            removed += 1
+        except OSError as error:
+            _logger.warning(
+                "registry tmp cleanup: cannot remove %s: %s",
+                entry.name,
+                type(error).__name__,
+            )
+    return removed
+
+
+def _newest_mtime(path: Path) -> float:
+    """Самая свежая метка времени в записи (без перехода по символическим ссылкам)."""
+    newest = path.lstat().st_mtime
+    if path.is_symlink() or not path.is_dir():
+        return newest
+    try:
+        children = list(os.scandir(path))
+    except OSError:
+        return newest
+    for child in children:
+        try:
+            newest = max(newest, _newest_mtime(Path(child.path)))
+        except OSError:
+            continue
+    return newest
 
 
 def _title(code: str) -> Localized:
@@ -2066,29 +2171,55 @@ def _layout_error(error: OciLayoutError) -> CodeError:
     return CodeError(ErrorBody(code=error.code, params=params, technical=error.reason))
 
 
+def _catalog_timeout(store_id: str, timeout: float) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.catalog_timeout",
+            params={"store": store_id, "timeout": max(1, math.ceil(timeout))},
+            technical=f"store {store_id} catalog read timed out after {timeout:g} s",
+        )
+    )
+
+
+def _config_invalid(store_id: str, error: BaseException) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="store.config_invalid",
+            params={"store": store_id, "reason": type(error).__name__},
+            technical=(
+                f"store {store_id} configuration is invalid: {type(error).__name__}: {error}"
+            ),
+        )
+    )
+
+
 def _credential_failed(target: str, error: BaseException | None) -> CodeError:
+    reason = credential_failure_reason(target, error)
     if isinstance(error, CodeError):
-        reason = error.body.code
+        detail = error.body.code
     elif error is not None:
-        reason = type(error).__name__
+        detail = type(error).__name__
     else:
-        reason = "unavailable"
+        detail = "unavailable"
     return CodeError(
         ErrorBody(
             code="store.credential_failed",
-            params={},
-            technical=f"store credential {target} failed: {reason}",
+            params={"reason": reason},
+            technical=f"store credential {target} failed: {reason} ({detail})",
             hints=["store.hint.credential_failed"],
         )
     )
 
 
 __all__ = [
+    "CATALOG_TIMEOUT_S",
+    "REGISTRY_TMP_MAX_AGE_S",
     "CatalogItem",
     "PublicationView",
     "RegistryOperations",
     "StoreCatalog",
     "StorePublishPreview",
+    "cleanup_stale_tmp",
     "run_check",
     "run_fetch",
     "run_publish",

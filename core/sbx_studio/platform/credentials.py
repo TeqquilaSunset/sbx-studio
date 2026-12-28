@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import errno
 import logging
 from typing import Protocol
 
@@ -31,6 +32,52 @@ def server_password_key(sandbox: str) -> str:
 def registry_password_key(store_id: str) -> str:
     """Ключ пароля реестра для подключённого хранилища (FR-REG-02, FR-SEC-09)."""
     return f"registry:{store_id}"
+
+
+_ACCESS_DENIED_MARKERS = (
+    "access is denied",
+    "access denied",
+    "permission denied",
+    "permissionerror",
+    "accessdenied",
+    "access_denied",
+    "eacces",
+    "eperm",
+)
+
+
+def credential_failure_reason(target: str, error: BaseException | None = None) -> str:
+    """Код причины сбоя учётных данных для ``store.credential_failed``.
+
+    ``target`` — ``os`` (хранилище ОС) или ``sbx`` (хранилище ключей ``sbx``).
+    Возвращает ``os_store_unavailable`` / ``sbx_unavailable``, ``access_denied``
+    или ``unknown``; сырой текст исключения наружу не выходит.
+    """
+    if error is None:
+        return "os_store_unavailable" if target == "os" else "sbx_unavailable"
+    if _is_access_denied(error):
+        return "access_denied"
+    return "unknown"
+
+
+def _is_access_denied(error: BaseException) -> bool:
+    current: BaseException | None = error
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, PermissionError):
+            return True
+        if isinstance(current, OSError) and current.errno in (errno.EACCES, errno.EPERM):
+            return True
+        parts = [type(current).__name__, str(current)]
+        if isinstance(current, CodeError):
+            parts.extend(str(value) for value in current.body.params.values())
+            parts.append(current.body.technical)
+        text = " ".join(parts).lower()
+        if any(marker in text for marker in _ACCESS_DENIED_MARKERS):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
 
 
 class CredentialStore(Protocol):
@@ -109,6 +156,7 @@ __all__ = [
     "SERVICE_NAME",
     "CredentialStore",
     "KeyringCredentialStore",
+    "credential_failure_reason",
     "registry_password_key",
     "server_password_key",
 ]
