@@ -109,9 +109,10 @@ describe('AppShell (каркас)', () => {
 
     await user.click(toggle)
     const dialog = await screen.findByRole('dialog', { name: 'Операции' })
+    // Название операции и текущего шага проверки библиотеки совпадают
     expect(
-      await within(dialog).findByText('Проверка библиотеки'),
-    ).toBeInTheDocument()
+      (await within(dialog).findAllByText('Проверка библиотеки')).length,
+    ).toBeGreaterThan(0)
 
     await user.click(
       within(dialog).getByRole('button', {
