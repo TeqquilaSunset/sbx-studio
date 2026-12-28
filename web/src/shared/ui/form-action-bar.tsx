@@ -29,6 +29,10 @@ export interface FormActionBarProps {
   saved?: boolean
   /** Число ошибок в форме; больше нуля — кнопка недоступна, рядом переход к первому ошибочному полю */
   errorCount?: number
+  /** Показывать счётчик ошибок (по умолчанию да); false — до touch показывается число обязательных */
+  showErrorCount?: boolean
+  /** Число незаполненных обязательных полей на нетронутой форме */
+  requiredCount?: number
   /** Фокус на первом ошибочном поле */
   onErrorClick?: () => void
   /** Дополнительные действия перед основным: «Собрать», «Создать и собрать» */
@@ -45,6 +49,8 @@ export function FormActionBar({
   loading = false,
   saved = false,
   errorCount = 0,
+  showErrorCount = true,
+  requiredCount = 0,
   onErrorClick,
   children,
   className,
@@ -53,6 +59,8 @@ export function FormActionBar({
   const hasErrors = errorCount > 0
   // Ошибка важнее: «Сохранено» не показывается вместе с ошибками
   const showSaved = saved && !hasErrors
+  const showErrors = showErrorCount && hasErrors
+  const showRequired = !showErrorCount && requiredCount > 0
   return (
     <div
       role="region"
@@ -70,7 +78,7 @@ export function FormActionBar({
       ) : null}
 
       {showSaved ? <span role="status">{t('formBar.saved')}</span> : null}
-      {hasErrors && onErrorClick ? (
+      {showErrors && onErrorClick ? (
         <Button
           variant="ghost"
           size="sm"
@@ -84,6 +92,16 @@ export function FormActionBar({
             },
           })}
         </Button>
+      ) : null}
+      {showRequired ? (
+        <span className="sbx-muted text-sm">
+          {t('formBar.requiredFields', {
+            count: requiredCount,
+            replace: {
+              count: formatNumber(requiredCount, { lang: i18n.language }),
+            },
+          })}
+        </span>
       ) : null}
 
       <div className="ml-auto flex flex-wrap items-center gap-2">

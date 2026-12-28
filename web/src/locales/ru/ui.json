@@ -52,7 +52,8 @@
     "errors_one": "Ошибка: {{count}}",
     "errors_few": "Ошибки: {{count}}",
     "errors_many": "Ошибок: {{count}}",
-    "errors_other": "Ошибок: {{count}}"
+    "errors_other": "Ошибок: {{count}}",
+    "requiredFields": "Обязательных полей: {{count}}"
   },
   "field": {
     "label": "Адрес песочницы",

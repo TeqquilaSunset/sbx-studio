@@ -167,6 +167,20 @@ describe('ImageWizard — поля и подсказки', () => {
     await waitFor(() => expect(idInput()).toHaveFocus())
   })
 
+  it('на нетронутой форме полоса показывает «Обязательных полей: 2», а не счётчик ошибок', async () => {
+    const { client } = renderWizard()
+    await waitForLibraries(client)
+    await screen.findByRole('heading', { name: 'Мастер создания образа' })
+
+    expect(
+      within(actionBar()).getByText('Обязательных полей: 2'),
+    ).toBeInTheDocument()
+    expect(
+      within(actionBar()).queryByRole('button', { name: /Ошиб/ }),
+    ).not.toBeInTheDocument()
+    expect(createButton()).toBeDisabled()
+  })
+
   it('показывает подсказки полей и проверяет версию после ввода', async () => {
     const user = userEvent.setup()
     const { client } = renderWizard()

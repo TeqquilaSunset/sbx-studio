@@ -857,6 +857,8 @@ export function ImageWizard() {
         disabled={false}
         loading={saving}
         errorCount={errors.length}
+        showErrorCount={fields.hasInteracted}
+        requiredCount={errors.length}
         onErrorClick={handleErrorClick}
       >
         <Button
