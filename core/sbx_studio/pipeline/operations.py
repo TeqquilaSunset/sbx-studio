@@ -29,7 +29,8 @@ from sbx_studio.pipeline.models import BuildReport
 from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
 from sbx_studio.platform.builder import BuilderState
 from sbx_studio.render.render import KIT_CHECKS_NAME
-from sbx_studio.render.sources import SourceInputs
+from sbx_studio.render.sources import SourceInputs, hash_model
+from sbx_studio.render.versions import apply_tool_overrides
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.commands.build import CheckResult
 from sbx_studio.sbx.parsers import SbxError
@@ -38,7 +39,7 @@ from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized, Params
 
 if TYPE_CHECKING:
-    from sbx_studio.pipeline.ports import BuilderPort
+    from sbx_studio.pipeline.ports import BuilderPort, RenderPort
     from sbx_studio.pipeline.service import PipelineService
 
 #: Коды заголовков шагов конвейера (тексты — в словарях интерфейса).
@@ -432,12 +433,34 @@ async def _kit_tag_by_digest(ctx: OperationContext, client: SbxApi, sandbox: str
     return None
 
 
+def _source_inputs_for_report(
+    render: RenderPort, name: str, overrides: Mapping[str, str]
+) -> SourceInputs:
+    """Хеши состава для отчёта: с учётом подмен версий этой сборки.
+
+    Подменённый образ даёт другой хеш документа, чем текущее описание в
+    библиотеке, поэтому отчёт с подменами расходится с описанием образа и
+    индикатор расхождения остаётся виден (FR-IMG-17).
+    """
+    inputs = render.source_inputs(name)
+    if not overrides:
+        return inputs
+    image = render.ensure_image(name)
+    overridden_hash = hash_model(apply_tool_overrides(image, overrides))
+    if overridden_hash == hash_model(image):
+        return inputs
+    return inputs.model_copy(update={"image": overridden_hash})
+
+
 async def _current_source_inputs(
-    ctx: OperationContext, service: PipelineService, name: str
+    ctx: OperationContext,
+    service: PipelineService,
+    name: str,
+    overrides: Mapping[str, str],
 ) -> SourceInputs | None:
-    """Текущие хеши состава образа из библиотеки (не подменённого образа сборки)."""
+    """Текущие хеши состава образа из библиотеки (с учётом подмен сборки)."""
     try:
-        return await asyncio.to_thread(service.render.source_inputs, name)
+        return await asyncio.to_thread(_source_inputs_for_report, service.render, name, overrides)
     except Exception as error:
         code = error.body.code if isinstance(error, CodeError) else type(error).__name__
         await ctx.log(
@@ -464,7 +487,7 @@ async def _make_report(
     passed = sum(1 for item in checks if item.status == "pass")
     failed = sum(1 for item in checks if item.status == "fail")
     skipped = sum(1 for item in checks if item.status == "skip")
-    source_inputs = await _current_source_inputs(ctx, service, name)
+    source_inputs = await _current_source_inputs(ctx, service, name, tool_overrides)
     return BuildReport(
         image=name,
         version=version,
