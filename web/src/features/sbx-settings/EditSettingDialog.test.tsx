@@ -153,6 +153,30 @@ describe('EditSettingDialog — поле по типу', () => {
     expect(onSave).toHaveBeenCalledWith('http://user:secret@host:3128')
   })
 
+  it('обычное поле с учётными данными — предупреждение об открытом хранении', async () => {
+    const user = userEvent.setup()
+    renderDialog(
+      setting({
+        key: 'platform.images.registryMirror',
+        type: 'string',
+        value: '',
+      }),
+    )
+    const field = screen.getByLabelText('Значение')
+    expect(
+      screen.queryByText(
+        /sbx хранит значение этой настройки на диске в открытом виде/,
+      ),
+    ).toBeNull()
+
+    await user.type(field, 'http://user:secret@mirror.local')
+    expect(
+      screen.getByText(
+        /sbx хранит значение этой настройки на диске в открытом виде/,
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('маска во вводе — ошибка у поля и «Сохранить» неактивна', async () => {
     renderDialog(
       setting({ key: 'proxy', type: 'string', value: 'http://u:••••••@h:1' }),

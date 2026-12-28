@@ -231,6 +231,30 @@ describe('DaemonLogViewer (SC-19, T-2.1.12)', () => {
     expect(await screen.findByText('Показано 5 из 5')).toBeInTheDocument()
   })
 
+  it('новые строки добавляют имя песочницы в фильтр без пересчёта старых', async () => {
+    vi.spyOn(api, 'getDaemonLogTail').mockResolvedValue(tail(LINES))
+    const { daemonLogBus } = renderViewer()
+    expect(await screen.findByText('Показано 5 из 5')).toBeInTheDocument()
+    const select = screen.getByRole('combobox', {
+      name: 'Фильтр журнала по песочнице',
+    })
+
+    act(() => {
+      daemonLogBus.publish({
+        lines: [{ n: 6, text: '{"runtime":"gamma","msg":"started"}' }],
+      })
+    })
+    expect(await screen.findByText('Показано 6 из 6')).toBeInTheDocument()
+    expect(
+      within(select).getByRole('option', { name: 'gamma' }),
+    ).toBeInTheDocument()
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Все', 'alpha', 'alpha-2', 'beta', 'gamma'])
+  })
+
   it('пауза переключается, новые строки копятся в буфере со счётчиком', async () => {
     vi.spyOn(api, 'getDaemonLogTail').mockResolvedValue(tail(LINES.slice(0, 2)))
     const { daemonLogBus } = renderViewer()
