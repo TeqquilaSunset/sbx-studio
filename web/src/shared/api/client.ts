@@ -384,9 +384,10 @@ export function createEventsConnection(
   return {
     connect,
     setTopics(next: string[]) {
+      const previous = topics
       topics = [...next]
       if (ws?.readyState === WebSocket.OPEN) {
-        send({ type: 'unsubscribe', topics })
+        send({ type: 'unsubscribe', topics: previous })
         send({ type: 'subscribe', topics })
       }
     },

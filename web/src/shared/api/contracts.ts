@@ -838,24 +838,19 @@ export interface LogPage {
   next: number
 }
 
-/** Список операций: в схеме ядро отдаёт `Record<string, Operation[]>` */
+/** Виды событий шины (10.6.5); `notify` и `system.status` ядро не шлёт */
 export type EventKind =
   | 'op.updated'
   | 'op.log'
   | 'library.changed'
   | 'sandbox.updated'
+  | 'sandboxes.changed'
+  | 'templates.changed'
+  | 'secrets.changed'
   | 'approval.updated'
-  | 'system.status'
-  | 'notify'
   | 'login'
   | 'daemon.log'
   | 'pty.changed'
-
-export interface NotifyData {
-  level: 'info' | 'warning' | 'error'
-  code: string
-  params?: Record<string, string | number>
-}
 
 /**
  * Событие шины (10.6.5); `op` — идентификатор операции для событий операции.

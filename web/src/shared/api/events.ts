@@ -1,7 +1,8 @@
 // Поток событий: мост между WebSocket-соединением и состоянием интерфейса.
 // op.updated — запись операции в кеш запросов; op.log — рассылка подписчикам
-// журнала; library.changed — инвалидация ['library']; system.status — кеш
-// статуса; notify — коллекция уведомлений. Здесь же — хранилище состояния
+// журнала; library.changed — инвалидация ['library']; sandboxes.changed,
+// templates.changed, secrets.changed — инвалидация соответствующих списков;
+// sandbox.updated — шина песочниц. Здесь же — хранилище состояния
 // соединения для баннера «ядро перезапускается» (6.7).
 
 import type { QueryClient } from '@tanstack/react-query'
@@ -11,12 +12,10 @@ import type {
   ApprovalUpdatedData,
   DaemonLogEventData,
   LoginEventData,
-  NotifyData,
   Operation,
   SandboxSummary,
   SandboxUpdatedData,
   SbxEvent,
-  SystemStatus,
   LogLine,
 } from './contracts'
 import { mergeOperation } from './operations'
@@ -27,7 +26,6 @@ export const queryKeys = {
   settings: ['settings'] as const,
   operations: ['operations', 'list'] as const,
   operation: (id: string) => ['operations', 'detail', id] as const,
-  notifications: ['notifications'] as const,
   login: ['login'] as const,
   sandboxes: ['sandboxes', 'list'] as const,
   sandbox: (name: string) => ['sandboxes', 'detail', name] as const,
@@ -447,6 +445,30 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
           void queryClient.invalidateQueries({ queryKey: ['library'] })
           break
         }
+        case 'sandboxes.changed': {
+          // Массовое изменение песочниц (очистка места, выход, сброс):
+          // перечитываются список, карточки и порты
+          void queryClient.invalidateQueries({ queryKey: ['sandboxes'] })
+          break
+        }
+        case 'templates.changed': {
+          // Шаблоны и раздача (шаблоны, тары, статус выпуска)
+          void queryClient.invalidateQueries({ queryKey: ['distribution'] })
+          break
+        }
+        case 'secrets.changed': {
+          // Ключи и пометка «ключ задан» у провайдеров
+          void queryClient.invalidateQueries({
+            queryKey: ['environment', 'secrets'],
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['environment', 'providers'],
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['library', 'providers'],
+          })
+          break
+        }
         case 'sandbox.updated': {
           // Ядро публикует полный список песочниц: data = {sandboxes: SandboxSummary[]}
           const payload = event.data as Partial<SandboxUpdatedData> | null
@@ -457,21 +479,6 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
           ) {
             sandboxBus.publish(payload.sandboxes)
           }
-          break
-        }
-        case 'system.status': {
-          queryClient.setQueryData(queryKeys.status, event.data as SystemStatus)
-          break
-        }
-        case 'notify': {
-          const current = queryClient.getQueryData<NotifyData[]>(
-            queryKeys.notifications,
-          )
-          const list = Array.isArray(current) ? current : []
-          queryClient.setQueryData(
-            queryKeys.notifications,
-            [event.data as NotifyData, ...list].slice(0, 50),
-          )
           break
         }
         case 'login': {
@@ -535,6 +542,8 @@ export function wireEvents(api: SbxApi, queryClient: QueryClient): EventBridge {
       void queryClient.invalidateQueries({ queryKey: queryKeys.status })
       void queryClient.invalidateQueries({ queryKey: queryKeys.login })
       void queryClient.invalidateQueries({ queryKey: ['sandboxes'] })
+      // Библиотека и образы могли измениться вне приложения за разрыв
+      void queryClient.invalidateQueries({ queryKey: ['library'] })
       // --- пакет 3.2: список запросов тоже перечитывается ---
       void queryClient.invalidateQueries({ queryKey: queryKeys.approvals })
       logBus.publishResync()

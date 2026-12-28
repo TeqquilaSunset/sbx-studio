@@ -88,7 +88,6 @@ export type {
   LogStream,
   LogLevel,
   MessageCode,
-  NotifyData,
   OnboardingState,
   OnboardingStepState,
   OnboardingStepStatus,
