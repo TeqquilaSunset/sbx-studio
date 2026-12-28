@@ -192,9 +192,10 @@ describe('ProviderEditor — создание', () => {
     renderEditor('/environment/providers/new')
     await screen.findByRole('heading', { name: 'Новый провайдер' })
 
-    expect(
-      screen.getByRole('link', { name: 'Назад' }),
-    ).toHaveAttribute('href', '/environment/providers')
+    expect(screen.getByRole('link', { name: 'Назад' })).toHaveAttribute(
+      'href',
+      '/environment/providers',
+    )
     expect(saveButton()).toBeDisabled()
     expect(screen.queryByText('Укажите имя провайдера')).toBeNull()
     expect(screen.queryByText('Укажите название')).toBeNull()
