@@ -37,6 +37,7 @@ class FakeCredentials:
         self.fail_get = False
         self.fail_set = False
         self.fail_delete = False
+        self.set_error: BaseException | None = None
         self.data: dict[str, str] = {}
         self.calls: list[tuple[str, str]] = []
 
@@ -53,6 +54,8 @@ class FakeCredentials:
         self.calls.append(("set", key))
         if self.fail_set:
             raise RuntimeError("set failed")
+        if self.set_error is not None:
+            raise self.set_error
         self.data[key] = value
 
     def delete(self, key: str) -> None:
@@ -70,6 +73,7 @@ class FakeSecrets:
         self.removed: list[str] = []
         self.set_error: BaseException | None = None
         self.remove_error: BaseException | None = None
+        self.hosts: dict[str, tuple[str | None, str]] = {}
 
     def set_registry_secret(
         self,
@@ -82,12 +86,20 @@ class FakeSecrets:
         self.set_calls.append((spec, value))
         if self.set_error is not None:
             raise self.set_error
+        if spec.registry in self.hosts and not spec.force:
+            raise SbxError(
+                "sbx.command_failed",
+                {"args": ["secret", "set", "--registry", spec.registry], "exitCode": 1},
+                "registry credential already exists; use --force to overwrite",
+            )
+        self.hosts[spec.registry] = (spec.username, value)
 
     def remove_registry_secret(self, registry: str, *, on_output: Any = None) -> None:
         del on_output
         self.removed.append(registry)
         if self.remove_error is not None:
             raise self.remove_error
+        self.hosts.pop(registry, None)
 
     def as_api(self) -> SecretsApi:
         return cast(SecretsApi, self)
@@ -534,7 +546,7 @@ def test_switch_to_anonymous_sbx_failure_restores_os_key_and_document(tmp_path: 
     )
 
     assert error.body.code == "store.credential_failed"
-    assert error.body.params == {}
+    assert error.body.params == {"reason": "unknown"}
     assert error.body.hints == ["store.hint.credential_failed"]
     assert MARKER not in error.body.model_dump_json()
     assert credentials.data == {registry_password_key("corp"): MARKER}
@@ -630,7 +642,7 @@ def test_write_secret_requires_os_store_and_sbx(tmp_path: Path) -> None:
     no_store, library = _setup(tmp_path / "no-store", secrets_provider=lambda: client.as_api())
     error = _caught(lambda: no_store.write_store("corp", oci_document(), None, secret=MARKER))
     assert error.body.code == "store.credential_failed"
-    assert error.body.params == {}
+    assert error.body.params == {"reason": "os_store_unavailable"}
     assert error.body.hints == ["store.hint.credential_failed"]
     assert MARKER not in error.body.model_dump_json()
     assert client.set_calls == []
@@ -644,6 +656,7 @@ def test_write_secret_requires_os_store_and_sbx(tmp_path: Path) -> None:
         lambda: unavailable_service.write_store("corp", oci_document(), None, secret=MARKER)
     )
     assert error2.body.code == "store.credential_failed"
+    assert error2.body.params == {"reason": "os_store_unavailable"}
     assert client.set_calls == []
     assert unavailable.data == {}
     assert not (_root(unavailable_library) / "stores" / "corp.yaml").exists()
@@ -654,6 +667,7 @@ def test_write_secret_requires_os_store_and_sbx(tmp_path: Path) -> None:
     )
     error3 = _caught(lambda: no_sbx.write_store("corp", oci_document(), None, secret=MARKER))
     assert error3.body.code == "store.credential_failed"
+    assert error3.body.params == {"reason": "sbx_unavailable"}
     assert credentials.data == {}
     assert not (_root(no_sbx_library) / "stores" / "corp.yaml").exists()
 
@@ -661,6 +675,7 @@ def test_write_secret_requires_os_store_and_sbx(tmp_path: Path) -> None:
     file_doc = file_document(auth={"method": "credentials", "username": "deploy"})
     error4 = _caught(lambda: file_no_store.write_store("tars", file_doc, None, secret=MARKER))
     assert error4.body.code == "store.credential_failed"
+    assert error4.body.params == {"reason": "os_store_unavailable"}
     assert not (_root(file_library) / "stores" / "tars.yaml").exists()
 
 
@@ -687,7 +702,7 @@ def test_sbx_failure_returns_safe_error_and_changes_nothing(tmp_path: Path) -> N
     error = _caught(lambda: service.write_store("corp", oci_document(), None, secret=MARKER))
 
     assert error.body.code == "store.credential_failed"
-    assert error.body.params == {}
+    assert error.body.params == {"reason": "unknown"}
     assert error.body.hints == ["store.hint.credential_failed"]
     assert error.body.output == ""
     assert MARKER not in error.body.model_dump_json()
@@ -828,3 +843,138 @@ def test_credential_present_default_and_port_override(tmp_path: Path) -> None:
     port_service.write_store("corp", oci_document(), None)
     assert port_service.list_stores()[0].credential_present is True
     assert [store.title for store in seen] == ["Corp Nexus"]
+
+
+@pytest.mark.parametrize("second_username", ["sbx-deploy", "sbx-other"])
+def test_two_oci_stores_with_same_host_save(tmp_path: Path, second_username: str) -> None:
+    credentials = FakeCredentials()
+    client = FakeSecrets()
+    service, _library = _setup(
+        tmp_path,
+        credentials=credentials,
+        secrets_provider=lambda: client.as_api(),
+        scrubber=SecretScrubber(),
+    )
+
+    service.write_store("alpha", oci_document(title="Alpha"), None, secret=MARKER)
+    service.write_store(
+        "beta",
+        oci_document(
+            title="Beta",
+            auth={"method": "credentials", "username": second_username},
+        ),
+        None,
+        secret=NEW_MARKER,
+    )
+
+    assert len(client.set_calls) == 2
+    assert client.set_calls[1][0] == RegistrySecretSpec(
+        registry="nexus.corp.local:8443",
+        username=second_username,
+        force=True,
+    )
+    assert credentials.data == {
+        registry_password_key("alpha"): MARKER,
+        registry_password_key("beta"): NEW_MARKER,
+    }
+    assert client.hosts["nexus.corp.local:8443"] == (second_username, NEW_MARKER)
+    assert {item.id for item in service.list_stores()} == {"alpha", "beta"}
+
+
+def test_second_store_os_failure_restores_first_store_sbx_secret(tmp_path: Path) -> None:
+    credentials = FakeCredentials()
+    client = FakeSecrets()
+    service, _library = _setup(
+        tmp_path,
+        credentials=credentials,
+        secrets_provider=lambda: client.as_api(),
+        scrubber=SecretScrubber(),
+    )
+    service.write_store("alpha", oci_document(title="Alpha"), None, secret=MARKER)
+    credentials.fail_set = True
+
+    error = _caught(
+        lambda: service.write_store(
+            "beta",
+            oci_document(
+                title="Beta",
+                auth={"method": "credentials", "username": "sbx-other"},
+            ),
+            None,
+            secret=NEW_MARKER,
+        )
+    )
+
+    assert error.body.code == "store.credential_failed"
+    assert error.body.params == {"reason": "unknown"}
+    assert client.hosts["nexus.corp.local:8443"] == ("sbx-deploy", MARKER)
+    assert credentials.data == {registry_password_key("alpha"): MARKER}
+    assert [item.id for item in service.list_stores()] == ["alpha"]
+
+
+def test_delete_shared_host_store_restores_other_sbx_secret(tmp_path: Path) -> None:
+    credentials = FakeCredentials()
+    client = FakeSecrets()
+    service, _library = _setup(
+        tmp_path,
+        credentials=credentials,
+        secrets_provider=lambda: client.as_api(),
+        scrubber=SecretScrubber(),
+    )
+    service.write_store("alpha", oci_document(title="Alpha"), None, secret=MARKER)
+    service.write_store(
+        "beta",
+        oci_document(title="Beta", auth={"method": "credentials", "username": "sbx-other"}),
+        None,
+        secret=NEW_MARKER,
+    )
+
+    service.delete_store("beta")
+
+    assert client.hosts["nexus.corp.local:8443"] == ("sbx-deploy", MARKER)
+    assert credentials.data == {registry_password_key("alpha"): MARKER}
+    assert [item.id for item in service.list_stores()] == ["alpha"]
+
+
+def test_credential_failure_reason_classifies_os_errors(tmp_path: Path) -> None:
+    unavailable_credentials = FakeCredentials(available=False)
+    unavailable_client = FakeSecrets()
+    unavailable_service, _library = _setup(
+        tmp_path / "unavailable",
+        credentials=unavailable_credentials,
+        secrets_provider=lambda: unavailable_client.as_api(),
+    )
+    unavailable = _caught(
+        lambda: unavailable_service.write_store("corp", oci_document(), None, secret=MARKER)
+    )
+    assert unavailable.body.code == "store.credential_failed"
+    assert unavailable.body.params == {"reason": "os_store_unavailable"}
+
+    denied_credentials = FakeCredentials()
+    denied_credentials.set_error = PermissionError("access is denied")
+    denied_client = FakeSecrets()
+    denied_service, _library = _setup(
+        tmp_path / "denied",
+        credentials=denied_credentials,
+        secrets_provider=lambda: denied_client.as_api(),
+    )
+    denied = _caught(
+        lambda: denied_service.write_store("corp", oci_document(), None, secret=MARKER)
+    )
+    assert denied.body.code == "store.credential_failed"
+    assert denied.body.params == {"reason": "access_denied"}
+    assert denied_client.hosts == {}
+
+    unknown_credentials = FakeCredentials()
+    unknown_credentials.fail_set = True
+    unknown_client = FakeSecrets()
+    unknown_service, _library = _setup(
+        tmp_path / "unknown",
+        credentials=unknown_credentials,
+        secrets_provider=lambda: unknown_client.as_api(),
+    )
+    unknown = _caught(
+        lambda: unknown_service.write_store("corp", oci_document(), None, secret=MARKER)
+    )
+    assert unknown.body.code == "store.credential_failed"
+    assert unknown.body.params == {"reason": "unknown"}

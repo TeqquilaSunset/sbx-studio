@@ -54,7 +54,11 @@ from typing import Any, Literal, Protocol, cast
 
 from sbx_studio.library.models import Store
 from sbx_studio.library.service import Library
-from sbx_studio.platform.credentials import CredentialStore, registry_password_key
+from sbx_studio.platform.credentials import (
+    CredentialStore,
+    credential_failure_reason,
+    registry_password_key,
+)
 from sbx_studio.registry.launches import LaunchRecord, LaunchRecordStore
 from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.registry.runtime import build_store_client, oci_reference_url, store_ca_file
@@ -496,19 +500,27 @@ class DefaultRegistryReleaseResolver:
             return None
         cs = self._credentials
         if cs is None:
-            raise _credential_error("credential store is not configured")
+            raise _credential_error("credential store is not configured", "os_store_unavailable")
         try:
             available = cs.available()
         except Exception as error:
-            raise _credential_error(f"availability check: {type(error).__name__}") from error
+            raise _credential_error(
+                f"availability check: {type(error).__name__}",
+                credential_failure_reason("os", error),
+            ) from error
         if not available:
-            raise _credential_error("credential store is unavailable")
+            raise _credential_error("credential store is unavailable", "os_store_unavailable")
         try:
             password = cs.get(registry_password_key(store_id))
         except CodeError as error:
-            raise _credential_error(error.body.code) from error
+            raise _credential_error(
+                error.body.code, credential_failure_reason("os", error)
+            ) from error
         except Exception as error:
-            raise _credential_error(f"read failed: {type(error).__name__}") from error
+            raise _credential_error(
+                f"read failed: {type(error).__name__}",
+                credential_failure_reason("os", error),
+            ) from error
         if password and register_secret is not None:
             register_secret(password)
         return password
@@ -549,11 +561,11 @@ class DefaultRegistryReleaseResolver:
             )
 
 
-def _credential_error(technical: str) -> CodeError:
+def _credential_error(technical: str, reason: str = "unknown") -> CodeError:
     return CodeError(
         ErrorBody(
             code="store.credential_failed",
-            params={},
+            params={"reason": reason},
             technical=f"registry credential failed: {technical}",
         )
     )

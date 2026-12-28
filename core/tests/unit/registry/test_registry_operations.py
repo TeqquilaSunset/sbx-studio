@@ -527,6 +527,7 @@ async def test_check_credential_failure_fails_without_client(tmp_path: Path) -> 
     assert final.status is OperationStatus.FAILED
     assert final.error is not None
     assert final.error.code == "store.credential_failed"
+    assert final.error.params == {"reason": "os_store_unavailable"}
     assert final.error.hints == ["store.hint.credential_failed"]
     assert factory.calls == []
 

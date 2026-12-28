@@ -77,7 +77,11 @@ from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
 from sbx_studio.pipeline.ports import BuilderPort
 from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
-from sbx_studio.platform.credentials import CredentialStore, registry_password_key
+from sbx_studio.platform.credentials import (
+    CredentialStore,
+    credential_failure_reason,
+    registry_password_key,
+)
 from sbx_studio.registry.files_models import (
     FileStoreFetchResult,
     FileStoreRelease,
@@ -1815,17 +1819,18 @@ def _config_invalid(store_id: str, error: BaseException) -> CodeError:
 
 
 def _credential_failed(target: str, error: BaseException | None) -> CodeError:
+    reason = credential_failure_reason(target, error)
     if isinstance(error, CodeError):
-        reason = error.body.code
+        detail = error.body.code
     elif error is not None:
-        reason = type(error).__name__
+        detail = type(error).__name__
     else:
-        reason = "unavailable"
+        detail = "unavailable"
     return CodeError(
         ErrorBody(
             code="store.credential_failed",
-            params={},
-            technical=f"store credential {target} failed: {reason}",
+            params={"reason": reason},
+            technical=f"store credential {target} failed: {reason} ({detail})",
             hints=["store.hint.credential_failed"],
         )
     )
