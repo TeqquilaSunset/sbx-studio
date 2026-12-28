@@ -126,7 +126,11 @@
     "connectionLost": "The core is restarting…",
     "connectionLostHint": "The connection will be restored automatically",
     "loadError": "Failed to load data",
-    "retry": "Retry"
+    "retry": "Retry",
+    "renderErrorTitle": "Could not show the screen",
+    "renderErrorText": "An interface error occurred while rendering the screen. Retry or open the operations log.",
+    "renderErrorDetails": "Technical details",
+    "openOperationsLog": "Open operations log"
   },
   "environment": {
     "loading": "Checking the environment…",

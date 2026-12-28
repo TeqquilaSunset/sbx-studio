@@ -41,6 +41,7 @@ import { SkillsPage } from '@/pages/skills'
 import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
+import { RenderErrorState } from '@/features/shell/states'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 
 /** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
@@ -365,6 +366,9 @@ export function createAppRouter(history?: RouterHistory) {
   return createRouter({
     routeTree: buildRouteTree(),
     history,
+    // Граница ошибок отрисовки: любая страница при исключении показывает
+    // карточку с повтором и ссылкой на журнал операций (P2-31)
+    defaultErrorComponent: RenderErrorState,
     scrollToTopSelectors: [() => document.getElementById('sbx-main')],
   })
 }

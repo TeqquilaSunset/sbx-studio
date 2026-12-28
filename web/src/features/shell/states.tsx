@@ -2,6 +2,7 @@
 // подсказкой и действием, нет входа, «ядро перезапускается», ошибка.
 
 import { type ReactNode } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { useIsConnectionLost } from '@/shared/api/bridge-context'
@@ -10,6 +11,7 @@ import { useDelayedFlag } from '@/shared/lib/use-delayed-flag'
 import { ApiError } from '@/shared/api/client'
 import type { ErrorBody } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
+import { ErrorCard as SharedErrorCard } from '@/shared/ui/error-card'
 
 export function Skeleton({ width }: { width?: string }) {
   return <div className="sbx-skeleton" style={{ width }} aria-hidden="true" />
@@ -167,6 +169,60 @@ export function ErrorCard({
           </p>
         </>
       ) : null}
+    </div>
+  )
+}
+
+/** Экран, где отрисовка страницы бросила исключение (граница ошибок
+ *  маршрутизатора, P2-31): карточка с повтором и переходом в журнал операций;
+ *  техническое сообщение — под раскрытием */
+export function RenderErrorState({
+  error,
+  reset,
+}: {
+  error: unknown
+  reset?: () => void
+}) {
+  const { t } = useTranslation('shell')
+  const navigate = useNavigate()
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : ''
+  return (
+    <div className="flex flex-col gap-3 p-1">
+      <SharedErrorCard
+        title={t('states.renderErrorTitle')}
+        what={t('states.renderErrorText')}
+        why={
+          message !== '' ? (
+            <details className="text-sm">
+              <summary className="sbx-muted cursor-pointer text-sm font-medium">
+                {t('states.renderErrorDetails')}
+              </summary>
+              <pre className="sbx-mono m-0 mt-2 max-h-64 overflow-auto rounded-xs border border-border bg-surface-2 p-2 font-mono text-xs break-words whitespace-pre-wrap">
+                {message}
+              </pre>
+            </details>
+          ) : undefined
+        }
+      />
+      <div className="flex flex-wrap gap-2">
+        {reset ? (
+          <Button variant="secondary" size="sm" onClick={reset}>
+            {t('states.retry')}
+          </Button>
+        ) : null}
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => void navigate({ to: '/operations' })}
+        >
+          {t('states.openOperationsLog')}
+        </Button>
+      </div>
     </div>
   )
 }
