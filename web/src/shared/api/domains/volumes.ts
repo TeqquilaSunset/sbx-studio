@@ -5,7 +5,8 @@
 import type { Client } from 'openapi-fetch'
 
 import { ApiError } from '../errors'
-import type { VolumeView } from '../contracts'
+import type { Operation, VolumeView } from '../contracts'
+import { immediateMockOperation } from '../mock/mock-operation'
 import type { paths } from '../schema'
 
 export type { VolumeView } from '../contracts'
@@ -17,7 +18,7 @@ export interface VolumesApi {
   /** Карточка тома; неизвестный — 404 volume.not_found (FR-VOL-02) */
   readVolume(name: string): Promise<VolumeView>
   /** Удалить том без песочницы (FR-VOL-03); при песочнице — 409 volume.in_use */
-  deleteVolume(name: string): Promise<void>
+  deleteVolume(name: string): Promise<Operation>
 }
 
 export interface VolumesHttpDeps {
@@ -55,8 +56,8 @@ export function createHttpVolumesApi({
       )
     },
 
-    async deleteVolume(name) {
-      await unwrap<null>(() =>
+    deleteVolume(name) {
+      return unwrap<Operation>(() =>
         client.DELETE('/api/v1/volumes/{name}', {
           params: { path: { name } },
         }),
@@ -191,6 +192,17 @@ export function createMockVolumesApi(
           output: '',
         })
       }
+      return immediateMockOperation({
+        type: 'system.volume_remove',
+        title: { code: 'op.volume.remove', params: { name } },
+        object: name,
+        queueClass: `volume:${name}`,
+        steps: [
+          { id: 'check', title: 'step.volume.check' },
+          { id: 'remove', title: 'step.volume.remove' },
+          { id: 'verify', title: 'step.volume.verify' },
+        ],
+      })
     },
   }
 }

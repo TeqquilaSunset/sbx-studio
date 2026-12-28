@@ -4,15 +4,26 @@
 // карточка с пояснением и ссылкой на песочницу. Без sbx — EnvironmentNotice;
 // в демо-режиме меняющие действия скрыты с пояснением.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/shared/api'
-import type { ErrorBody, VolumeView } from '@/shared/api/contracts'
+import {
+  ApiError,
+  api,
+  applyOperation,
+  queryKeys,
+  shareOperation,
+} from '@/shared/api'
+import type { ErrorBody, Operation, VolumeView } from '@/shared/api/contracts'
+import { isTerminalOperationStatus } from '@/shared/api/operations'
 import { useSystemStatus } from '@/shared/api/queries'
+import { OperationCancelButton } from '@/features/distribution/OperationCancelButton'
+import { unknownOperationError } from '@/features/distribution/error-body'
+import { OperationProgressView } from '@/features/distribution/OperationProgressView'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { StatusChip } from '@/features/operations/status'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { hintText, messageText } from '@/features/shell/message-text'
 import { useEnvironment } from '@/features/shell/use-environment'
@@ -42,6 +53,29 @@ function toErrorBody(error: unknown): ErrorBody {
   }
 }
 
+const OPERATION_POLL_MS = 400
+
+/** Слежение за операцией удаления: кеш общий с событиями op.updated, опрос — запасной путь */
+function useRemoveOperation(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.operation(id ?? ''),
+    queryFn: () => api.getOperation(id as string),
+    enabled: id !== null,
+    structuralSharing: shareOperation,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      return status !== undefined && !isTerminalOperationStatus(status)
+        ? OPERATION_POLL_MS
+        : false
+    },
+  })
+}
+
+interface ActiveRemove {
+  name: string
+  operation: Operation
+}
+
 interface InUseInfo {
   name: string
   sandbox: string
@@ -68,19 +102,41 @@ export function VolumesSection() {
   const [deleteTarget, setDeleteTarget] = useState<VolumeView | null>(null)
   const [inUse, setInUse] = useState<InUseInfo | null>(null)
   const [deleteError, setDeleteError] = useState<ErrorBody | null>(null)
-  const [deleted, setDeleted] = useState<string | null>(null)
+  const [activeRemove, setActiveRemove] = useState<ActiveRemove | null>(null)
+  const handledRemove = useRef<string | null>(null)
+  const trackedRemove = useRemoveOperation(activeRemove?.operation.id ?? null)
+  const currentRemove = activeRemove
+    ? (trackedRemove.data ?? activeRemove.operation)
+    : null
+  const removeInProgress =
+    activeRemove !== null &&
+    currentRemove !== null &&
+    !isTerminalOperationStatus(currentRemove.status)
+  const deletedName =
+    activeRemove !== null && currentRemove?.status === 'succeeded'
+      ? activeRemove.name
+      : null
+  const operationError =
+    activeRemove !== null &&
+    (currentRemove?.status === 'failed' ||
+      currentRemove?.status === 'interrupted')
+      ? (currentRemove.error ??
+        unknownOperationError(
+          `volume remove operation ${currentRemove.id} finished with status ${currentRemove.status}`,
+        ))
+      : null
+  const shownError = deleteError ?? operationError
 
   const deleteMutation = useMutation({
     mutationFn: (name: string) => api.deleteVolume(name),
-    onSuccess: (_, name) => {
-      setDeleted(name)
+    onSuccess: (operation, name) => {
+      applyOperation(queryClient, operation)
       setDeleteError(null)
       setInUse(null)
       setCardVolume(null)
-      void queryClient.invalidateQueries({ queryKey: ['volumes'] })
+      setActiveRemove({ name, operation })
     },
     onError: (error, name) => {
-      setDeleted(null)
       const body = toErrorBody(error)
       if (body.code === 'volume.in_use') {
         const sandbox =
@@ -99,12 +155,22 @@ export function VolumesSection() {
     },
   })
 
+  // Удаление засчитывается только по терминальному статусу операции:
+  // список перечитывается один раз после успеха
+  useEffect(() => {
+    if (!activeRemove || !currentRemove) return
+    if (currentRemove.status !== 'succeeded') return
+    if (handledRemove.current === currentRemove.id) return
+    handledRemove.current = currentRemove.id
+    void queryClient.invalidateQueries({ queryKey: ['volumes'] })
+  }, [activeRemove, currentRemove, queryClient])
+
   const confirmDelete = () => {
     const target = deleteTarget
     setDeleteTarget(null)
     if (!target) return
-    setDeleted(null)
     setDeleteError(null)
+    setActiveRemove(null)
     deleteMutation.mutate(target.name)
   }
 
@@ -184,76 +250,105 @@ export function VolumesSection() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {volumes.map((volume) => (
-              <TableRow key={volume.name}>
-                <TableCell>
-                  <button
-                    type="button"
-                    className="sbx-mono cursor-pointer border-0 bg-transparent p-0 text-left text-fg underline-offset-2 hover:underline"
-                    onClick={() => setCardVolume(volume)}
-                  >
-                    {volume.name}
-                  </button>
-                </TableCell>
-                <TableCell>
-                  {volume.sandboxExists && volume.sandbox !== '' ? (
-                    <Link
-                      to="/sandboxes/$name"
-                      params={{ name: volume.sandbox }}
-                      className="underline underline-offset-2 hover:text-fg-muted"
-                    >
-                      {volume.sandbox}
-                    </Link>
-                  ) : volume.sandbox === '' ? (
-                    '—'
-                  ) : (
-                    <span>
-                      {volume.sandbox}
-                      <span className="sbx-muted">
-                        {' '}
-                        ({t('list.sandboxRemoved')})
-                      </span>
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="sbx-mono">{volume.path || '—'}</TableCell>
-                <TableCell>
-                  <DisplayValue value={volume.size} />
-                </TableCell>
-                <TableCell>
-                  <span className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone={volume.mounted ? 'success' : 'neutral'}>
-                      {volume.mounted ? t('list.mounted') : t('list.unmounted')}
-                    </StatusBadge>
-                    <StatusBadge tone={volume.inUse ? 'warning' : 'neutral'}>
-                      {volume.inUse ? t('list.inUse') : t('list.notInUse')}
-                    </StatusBadge>
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <span className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
+            {volumes.map((volume) => {
+              const rowOperation =
+                removeInProgress && activeRemove?.name === volume.name
+                  ? currentRemove
+                  : null
+              return (
+                <TableRow key={volume.name}>
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="sbx-mono cursor-pointer border-0 bg-transparent p-0 text-left text-fg underline-offset-2 hover:underline"
                       onClick={() => setCardVolume(volume)}
                     >
-                      {t('list.open')}
-                    </Button>
-                    {demo ? null : (
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        title={t('list.removeName', { name: volume.name })}
-                        disabled={deleteMutation.isPending}
-                        onClick={() => setDeleteTarget(volume)}
+                      {volume.name}
+                    </button>
+                  </TableCell>
+                  <TableCell>
+                    {volume.sandboxExists && volume.sandbox !== '' ? (
+                      <Link
+                        to="/sandboxes/$name"
+                        params={{ name: volume.sandbox }}
+                        className="underline underline-offset-2 hover:text-fg-muted"
                       >
-                        {t('list.remove')}
-                      </Button>
+                        {volume.sandbox}
+                      </Link>
+                    ) : volume.sandbox === '' ? (
+                      '—'
+                    ) : (
+                      <span>
+                        {volume.sandbox}
+                        <span className="sbx-muted">
+                          {' '}
+                          ({t('list.sandboxRemoved')})
+                        </span>
+                      </span>
                     )}
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))}
+                  </TableCell>
+                  <TableCell className="sbx-mono">
+                    {volume.path || '—'}
+                  </TableCell>
+                  <TableCell>
+                    <DisplayValue value={volume.size} />
+                  </TableCell>
+                  <TableCell>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <StatusBadge
+                        tone={volume.mounted ? 'success' : 'neutral'}
+                      >
+                        {volume.mounted
+                          ? t('list.mounted')
+                          : t('list.unmounted')}
+                      </StatusBadge>
+                      <StatusBadge tone={volume.inUse ? 'warning' : 'neutral'}>
+                        {volume.inUse ? t('list.inUse') : t('list.notInUse')}
+                      </StatusBadge>
+                    </span>
+                    {rowOperation ? (
+                      <div
+                        className="mt-1 flex flex-col gap-1"
+                        data-testid="volume-remove-status"
+                      >
+                        <StatusChip status={rowOperation.status} />
+                        {rowOperation.progress ? (
+                          <OperationProgressView
+                            progress={rowOperation.progress}
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </TableCell>
+                  <TableCell>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setCardVolume(volume)}
+                      >
+                        {t('list.open')}
+                      </Button>
+                      {demo ? null : rowOperation ? (
+                        <OperationCancelButton operation={rowOperation} />
+                      ) : (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          title={t('list.removeName', { name: volume.name })}
+                          disabled={
+                            deleteMutation.isPending || removeInProgress
+                          }
+                          onClick={() => setDeleteTarget(volume)}
+                        >
+                          {t('list.remove')}
+                        </Button>
+                      )}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
           </TableBody>
         </Table>
       </div>
@@ -286,16 +381,16 @@ export function VolumesSection() {
         </p>
       ) : null}
 
-      {deleted ? (
+      {deletedName ? (
         <p role="status" className="m-0 text-md text-success">
-          {t('delete.done', { name: deleted })}
+          {t('delete.done', { name: deletedName })}
         </p>
       ) : null}
 
-      {deleteError ? (
+      {shownError ? (
         <ApiErrorCard
           title={t('delete.failed')}
-          error={deleteError}
+          error={shownError}
           namespaces={['volumes', 'common']}
         />
       ) : null}

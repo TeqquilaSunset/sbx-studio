@@ -5,7 +5,7 @@ import type { Client } from 'openapi-fetch'
 import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '../errors'
-import type { ErrorBody, VolumeView } from '../contracts'
+import type { ErrorBody, Operation, VolumeView } from '../contracts'
 import type { paths } from '../schema'
 import { createHttpVolumesApi, createMockVolumesApi } from './volumes'
 
@@ -92,7 +92,19 @@ describe('createMockVolumesApi', () => {
       volumes: [FREE_VOLUME],
     })
 
-    await api.deleteVolume('v-free')
+    const operation = await api.deleteVolume('v-free')
+    expect(operation.type).toBe('system.volume_remove')
+    expect(operation.status).toBe('succeeded')
+    expect(operation.title).toEqual({
+      code: 'op.volume.remove',
+      params: { name: 'v-free' },
+    })
+    expect(operation.object).toBe('v-free')
+    expect(operation.steps?.map((step) => step.id)).toEqual([
+      'check',
+      'remove',
+      'verify',
+    ])
     expect(await api.listVolumes()).toEqual([])
     await expect(api.deleteVolume('ghost')).rejects.toSatisfy(
       (error: unknown) =>
@@ -134,6 +146,23 @@ interface Call {
 describe('createHttpVolumesApi', () => {
   it('вызывает маршруты списка, карточки и удаления', async () => {
     const calls: Call[] = []
+    const removed: Operation = {
+      id: 'op-vol-1',
+      type: 'system.volume_remove',
+      status: 'queued',
+      title: { code: 'op.volume.remove', params: { name: 'v-free' } },
+      object: 'v-free',
+      queueClass: 'volume:v-free',
+      createdAt: '2026-12-17T10:00:00.000Z',
+      startedAt: null,
+      finishedAt: null,
+      steps: [],
+      progress: null,
+      cancellable: true,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    }
     const client = {
       GET: async (path: string, init?: Call['init']): Promise<CallResult> => {
         calls.push({ method: 'GET', path, init })
@@ -147,7 +176,10 @@ describe('createHttpVolumesApi', () => {
         init?: Call['init'],
       ): Promise<CallResult> => {
         calls.push({ method: 'DELETE', path, init })
-        return { data: null, response: new Response(null, { status: 204 }) }
+        return {
+          data: removed,
+          response: new Response(null, { status: 202 }),
+        }
       },
     } as unknown as Client<paths>
     const unwrap = async <T>(call: () => Promise<CallResult>): Promise<T> => {
@@ -162,7 +194,7 @@ describe('createHttpVolumesApi', () => {
     expect(await api.listVolumes()).toEqual([FREE_VOLUME])
     expect(await api.listVolumes('dotnet10')).toEqual([FREE_VOLUME])
     expect(await api.readVolume('v-free')).toEqual(FREE_VOLUME)
-    await api.deleteVolume('v-free')
+    expect(await api.deleteVolume('v-free')).toEqual(removed)
 
     expect(calls).toEqual([
       {
