@@ -37,6 +37,7 @@ from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.library.validate import host_is_covered, validate_document
 from sbx_studio.library.yaml_io import new_map
 from sbx_studio.network.hosts import effective_hosts
+from sbx_studio.pipeline.models import TarPassport
 from sbx_studio.registry.oci_passport import ReleasePassport
 from sbx_studio.render.ports import GroupSource, ProviderSource
 from sbx_studio.shared.models import format_utc, utcnow
@@ -105,6 +106,76 @@ def release_passport_for_image(
         size=size,
         sha256=sha256,
     )
+
+
+def release_passport_from_tar_passport(passport: TarPassport) -> ReleasePassport:
+    """Паспорт из файла тара в модели реестрового паспорта выпуска (5.9.1)."""
+    return ReleasePassport(
+        schema=passport.schema,
+        image=passport.image,
+        version=passport.version,
+        title=passport.title,
+        agent_kind=passport.agent_kind,
+        agent_release=passport.agent_release,
+        server_port=passport.server_port,
+        network_allow=list(passport.network_allow),
+        env=list(passport.env),
+        provider=passport.provider,
+        certificates=list(passport.certificates),
+        sbx_version=passport.sbx_version,
+        library_schema=passport.library_schema,
+        created_at=format_utc(passport.created_at),
+        size=passport.size,
+        sha256=passport.sha256,
+    )
+
+
+def save_image_from_passport(
+    library: Library | LibraryService,
+    passport: ReleasePassport,
+    *,
+    replace: bool = False,
+) -> tuple[str, bool]:
+    """Создаёт или обновляет `images/<образ>.yaml` из паспорта выпуска.
+
+    Возвращает `(image_id, created)`; `created=False` — существующий образ
+    обновлён при `replace=True`. Существующий образ без `replace` не
+    перезаписывается — `image.already_exists` с именем образа.
+    """
+    bound = _bound_library(library)
+    name = passport.image
+    exists = False
+    existing_hash: str | None = None
+    try:
+        existing = bound.read_document("image", name, check_changes=False)
+    except CodeError as error:
+        if error.body.code == "file.not_found":
+            exists = False
+        elif error.body.code in ("file.invalid", "file.unreadable"):
+            exists = True  # файл есть, но испорчен — заменяем только по replace
+        else:
+            raise
+    else:
+        exists = True
+        existing_hash = existing.hash
+    if exists:
+        if not replace:
+            raise _image_already_exists(name)
+        document = image_document_from_passport(passport)
+        if existing_hash is None:
+            try:
+                bound.delete_document("image", name)
+            except CodeError as error:
+                if error.body.code != "file.not_found":
+                    raise
+            bound.write_document("image", name, document, None)
+        else:
+            bound.write_document("image", name, document, existing_hash)
+        return name, False
+    created_name, created = ensure_image_from_passport(bound, passport)
+    if not created:
+        raise _image_already_exists(created_name)
+    return created_name, created
 
 
 def manifest_json_for_passport(passport: ReleasePassport) -> dict[str, Any]:
@@ -217,6 +288,16 @@ def _image_not_found(name: str) -> CodeError:
     )
 
 
+def _image_already_exists(name: str) -> CodeError:
+    return CodeError(
+        ErrorBody(
+            code="image.already_exists",
+            params={"name": name},
+            technical=f"image {name} already exists in the library",
+        )
+    )
+
+
 __all__ = [
     "IMAGE_SCHEMA_VERSION",
     "ensure_image_from_passport",
@@ -224,4 +305,6 @@ __all__ = [
     "manifest_json_for_passport",
     "network_allow_for_image",
     "release_passport_for_image",
+    "release_passport_from_tar_passport",
+    "save_image_from_passport",
 ]

@@ -130,3 +130,54 @@ def test_remove_tars_os_error_returns_tar_failed_for_that_name(
     assert results[1].error is None
     assert locked.is_file()
     assert not removable.exists()
+
+
+def test_remove_tars_sidecar_error_after_tar_removed_reports_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    service = make_service(tmp_path)
+    tar, checksum, passport = write_tar(service)
+    original_unlink = Path.unlink
+
+    def selective_unlink(self: Path, missing_ok: bool = False) -> None:
+        if self.name == checksum.name:
+            raise OSError("checksum is locked")
+        original_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", selective_unlink)
+
+    with caplog.at_level("WARNING"):
+        results = service.remove_tars([tar.name])
+
+    assert len(results) == 1
+    assert results[0].removed is True
+    assert results[0].error is None
+    assert not tar.exists()
+    assert not passport.exists()
+    assert checksum.is_file()
+    assert "cannot remove tar sidecar" in caplog.text
+
+
+def test_remove_tars_race_missing_tar_reports_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = make_service(tmp_path)
+    tar, checksum, passport = write_tar(service)
+    original_unlink = Path.unlink
+
+    def racing_unlink(self: Path, missing_ok: bool = False) -> None:
+        if self.name == tar.name:
+            original_unlink(self, missing_ok=missing_ok)
+            raise FileNotFoundError("tar was removed by another process")
+        original_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", racing_unlink)
+
+    results = service.remove_tars([tar.name])
+
+    assert len(results) == 1
+    assert results[0].removed is True
+    assert results[0].error is None
+    assert not tar.exists()
+    assert not checksum.exists()
+    assert not passport.exists()

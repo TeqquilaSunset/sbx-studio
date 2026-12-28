@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ from sbx_studio.distribution.passport import (
 from sbx_studio.distribution.service import DistributionService
 from sbx_studio.ops.models import OperationStatus, StepStatus
 from sbx_studio.sbx.models import SandboxInfo
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError
 from sbx_studio.shared.scrubber import SecretScrubber
 
@@ -179,11 +181,21 @@ async def test_export_writes_tar_checksum_and_passport(tmp_path: Path) -> None:
         "template_save",
         "remove_sandbox",
     ]
-    assert client.template_save_calls == [(sandbox, "opencode:0.1.0", str(tar_path))]
+    save_sandbox, save_tag, save_output = client.template_save_calls[0]
+    assert (save_sandbox, save_tag) == (sandbox, "opencode:0.1.0")
+    assert save_output is not None
+    save_temp = Path(save_output)
+    assert save_temp != tar_path
+    assert save_temp.parent == tar_path.parent
+    assert save_temp.name.endswith(".tmp.tar")
+    assert not save_temp.exists()
+    saved_step = next(step for step in final.steps if step.id == "save")
+    assert saved_step.detail == {"tar": "opencode-0.1.0.tar"}
     assert client.remove_calls == [sandbox]
     assert observed == {"checksum": True, "passport": True}
 
     assert tar_path.is_file()
+    assert tar_path.read_bytes() == b"tar-payload"
     digest = file_sha256(tar_path)
     checksum_path = checksum_path_for(tar_path)
     assert checksum_path.read_text(encoding="utf-8") == f"{digest}  opencode-0.1.0.tar\n"
@@ -211,6 +223,68 @@ async def test_export_writes_tar_checksum_and_passport(tmp_path: Path) -> None:
     assert stored["tar"] == "opencode-0.1.0.tar"
     log = service.engine.logs.read_text(operation.id)
     assert f"sha256 {digest[:12]}…" in log
+
+
+async def test_export_cancel_during_save_keeps_previous_release(tmp_path: Path) -> None:
+    service, client = make_service(tmp_path)
+    client.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    dist = service.dist_dir()
+    dist.mkdir(parents=True, exist_ok=True)
+    tar_path = dist / "opencode-0.1.0.tar"
+    checksum_path = checksum_path_for(tar_path)
+    passport_path = passport_path_for(tar_path)
+    tar_path.write_bytes(b"old-tar")
+    checksum_path.write_text("a" * 64 + "  opencode-0.1.0.tar\n", encoding="utf-8")
+    passport_path.write_text('{"old": true}', encoding="utf-8")
+    client.template_save_content = b"new-tar-content"
+    client.wait_save_cancel = True
+
+    operation = service.submit_export("opencode")
+    await wait_event(client.save_started)
+    service.engine.cancel(operation.id)
+    final = await service.engine.wait_terminal(operation.id, timeout=5.0)
+
+    assert final.status is OperationStatus.INTERRUPTED
+    assert tar_path.read_bytes() == b"old-tar"
+    assert checksum_path.read_text(encoding="utf-8") == "a" * 64 + "  opencode-0.1.0.tar\n"
+    assert passport_path.read_text(encoding="utf-8") == '{"old": true}'
+    assert sorted(path.name for path in dist.iterdir()) == sorted(
+        [tar_path.name, checksum_path.name, passport_path.name]
+    )
+    save_output = client.template_save_calls[0][2]
+    assert save_output is not None
+    assert Path(save_output) != tar_path
+    assert not Path(save_output).exists()
+
+
+async def test_export_replace_failure_names_stage_and_cleans_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service, client = make_service(tmp_path)
+    client.templates = [template("docker.io/library/opencode", "0.1.0", "sha256:aaa")]
+    original_replace = os.replace
+    rejected = {"done": False}
+
+    def selective_replace(source: str | os.PathLike[str], target: str | os.PathLike[str]) -> None:
+        if not rejected["done"] and str(target).endswith(".tar.sha256"):
+            rejected["done"] = True
+            raise OSError("checksum target is locked")
+        original_replace(source, target)
+
+    monkeypatch.setattr(os, "replace", selective_replace)
+
+    operation = service.submit_export("opencode")
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "tar.replace_failed"
+    assert final.error.params == {"name": "opencode-0.1.0.tar", "stage": "checksum"}
+    passport_step = next(step for step in final.steps if step.id == "passport")
+    assert passport_step.status is StepStatus.FAILED
+    log = service.engine.logs.read_text(operation.id)
+    assert "cannot replace opencode-0.1.0.tar.sha256 at stage checksum" in log
+    assert sorted(path.name for path in service.dist_dir().iterdir()) == ["opencode-0.1.0.tar"]
 
 
 async def test_export_passport_lists_env_names_only(tmp_path: Path) -> None:
@@ -321,16 +395,142 @@ async def test_import_checksum_matches_and_loads(tmp_path: Path) -> None:
     final = await service.engine.wait_terminal(operation.id)
 
     assert final.status is OperationStatus.SUCCEEDED
-    assert [step.id for step in final.steps] == ["check", "load", "verify"]
-    assert all(step.status is StepStatus.SUCCEEDED for step in final.steps)
+    assert [step.id for step in final.steps] == ["check", "load", "verify", "image"]
+    assert [step.status for step in final.steps] == [
+        StepStatus.SUCCEEDED,
+        StepStatus.SUCCEEDED,
+        StepStatus.SUCCEEDED,
+        StepStatus.SKIPPED,
+    ]
     assert [step.title.code for step in final.steps] == [
         "step.distribution.check",
         "step.distribution.load",
         "step.distribution.verify",
+        "step.store.fetch.image",
     ]
     assert client.template_load_calls == [str(path)]
     verify = next(step for step in final.steps if step.id == "verify")
     assert verify.detail == {"template": "docker.io/library/demo:1.0.0"}
+    image_step = next(step for step in final.steps if step.id == "image")
+    assert image_step.detail == {
+        "reason": "no_passport",
+        "hint": "template.hint.create_image",
+    }
+
+
+def write_passport_files(
+    tmp_path: Path,
+    *,
+    image: str = "restored",
+    version: str = "2.1.0",
+    title: str = "Restored",
+    agent_kind: str = "opencode",
+    agent_release: str | None = "1.2.3",
+    server_port: int = 8080,
+    network_allow: list[str] | None = None,
+) -> Path:
+    """Тар с паспортом выпуска для импорта в библиотеку."""
+    path = write_tar(tmp_path, f"{image}-{version}.tar")
+    passport = {
+        "schema": 1,
+        "image": image,
+        "version": version,
+        "title": title,
+        "agentKind": agent_kind,
+        "agentRelease": agent_release,
+        "serverPort": server_port,
+        "networkAllow": sorted(
+            network_allow
+            if network_allow is not None
+            else ["*.example.test:443", "other.test:8443"]
+        ),
+        "env": ["RESTORED_TOKEN"],
+        "provider": None,
+        "certificates": ["corp-ca"],
+        "sbxVersion": "v0.56.0",
+        "librarySchema": 1,
+        "createdAt": "2026-12-16T10:00:00.000Z",
+        "size": path.stat().st_size,
+        "sha256": file_sha256(path),
+        "template": f"docker.io/library/{image}:{version}",
+        "tar": path.name,
+    }
+    passport_path_for(path).write_text(json.dumps(passport), encoding="utf-8")
+    return path
+
+
+async def test_import_with_passport_creates_library_image(tmp_path: Path) -> None:
+    service, client = make_service(tmp_path)
+    path = write_passport_files(tmp_path)
+    client.load_adds_template = template("docker.io/library/restored", "2.1.0", "sha256:rest")
+
+    operation = service.submit_import(str(path))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    assert [step.id for step in final.steps] == ["check", "load", "verify", "image"]
+    image_step = next(step for step in final.steps if step.id == "image")
+    assert image_step.title.code == "step.store.fetch.image"
+    assert image_step.status is StepStatus.SUCCEEDED
+    assert image_step.detail == {"image": "restored", "created": True}
+    image = service.library.current().read_document("image", "restored").model
+    assert image.title == "Restored"
+    assert image.version == "2.1.0"
+    assert image.agent.kind == "opencode"
+    assert image.agent.release == "1.2.3"
+    assert image.server.port == 8080
+    assert image.network.allow == ["*.example.test:443", "other.test:8443"]
+    assert service.library.current().validate().ok
+
+
+async def test_import_existing_image_requires_replace(tmp_path: Path) -> None:
+    service, client = make_service(tmp_path)
+    add_image(service.library, "restored", "1.0.0")
+    path = write_passport_files(tmp_path)
+    client.load_adds_template = template("docker.io/library/restored", "2.1.0", "sha256:rest")
+
+    operation = service.submit_import(str(path))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "image.already_exists"
+    assert final.error.params == {"name": "restored"}
+    image_step = next(step for step in final.steps if step.id == "image")
+    assert image_step.status is StepStatus.FAILED
+    unchanged = service.library.current().read_document("image", "restored").model
+    assert unchanged.version == "1.0.0"
+    assert unchanged.title == "Image restored"
+
+    replaced = service.submit_import(str(path), replace=True)
+    final_replace = await service.engine.wait_terminal(replaced.id)
+
+    assert final_replace.status is OperationStatus.SUCCEEDED
+    image_step = next(step for step in final_replace.steps if step.id == "image")
+    assert image_step.detail == {"image": "restored", "created": False}
+    updated = service.library.current().read_document("image", "restored").model
+    assert updated.version == "2.1.0"
+    assert updated.title == "Restored"
+    assert updated.agent.kind == "opencode"
+    assert updated.server.port == 8080
+    assert updated.network.allow == ["*.example.test:443", "other.test:8443"]
+
+
+async def test_import_without_passport_logs_and_skips_image(tmp_path: Path) -> None:
+    service, client = make_service(tmp_path)
+    path = write_tar(tmp_path, "restored-2.1.0.tar")
+    client.load_adds_template = template("docker.io/library/restored", "2.1.0", "sha256:rest")
+
+    operation = service.submit_import(str(path))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.SUCCEEDED
+    image_step = next(step for step in final.steps if step.id == "image")
+    assert image_step.status is StepStatus.SKIPPED
+    assert image_step.detail == {"reason": "no_passport", "hint": "template.hint.create_image"}
+    log = service.engine.logs.read_text(operation.id)
+    assert "passport is not found in tar; image is not created" in log
+    assert not (service.library.current().root / "images" / "restored.yaml").exists()
 
 
 async def test_import_checksum_mismatch_stops_before_load(tmp_path: Path) -> None:
@@ -367,6 +567,33 @@ async def test_import_broken_passport_is_warning_not_error(tmp_path: Path) -> No
     assert "passport" in log
     assert "unreadable" in log
     assert "warning" in log
+
+
+async def test_import_template_load_error_keeps_output_exit_code_and_hint(
+    tmp_path: Path,
+) -> None:
+    service, client = make_service(tmp_path)
+    path = write_tar(tmp_path)
+    client.template_load_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["template", "load", str(path)], "exitCode": 7},
+        "template load: sbx exited with code 7",
+        raw="error: invalid artifact: spec.yaml (or spec.yml) is required",
+        exit_code=7,
+    )
+
+    operation = service.submit_import(str(path))
+    final = await service.engine.wait_terminal(operation.id)
+
+    assert final.status is OperationStatus.FAILED
+    assert final.error is not None
+    assert final.error.code == "sbx.command_failed"
+    assert final.error.output == "error: invalid artifact: spec.yaml (or spec.yml) is required"
+    assert final.error.params["exitCode"] == 7
+    assert final.error.hints == ["cli.kit_format_unsupported.action"]
+    assert final.error.details[0].code == "cli.kit_format_unsupported.cause"
+    load_step = next(step for step in final.steps if step.id == "load")
+    assert load_step.status is StepStatus.FAILED
 
 
 async def test_import_missing_template_fails_not_loaded(tmp_path: Path) -> None:
