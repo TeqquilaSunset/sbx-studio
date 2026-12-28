@@ -2599,6 +2599,56 @@
         }
       }
     },
+    "/api/v1/sandboxes/{name}/env/reveal": {
+      "post": {
+        "summary": "Reveal Sandbox Env",
+        "description": "Показать настоящее значение одной переменной (FR-ENV-05).",
+        "operationId": "reveal_sandbox_env_api_v1_sandboxes__name__env_reveal_post",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvRevealRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEnvValue"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/secrets": {
       "get": {
         "summary": "List Secrets",
@@ -10049,6 +10099,21 @@
         "title": "EnvKeyCandidates",
         "description": "Найденные в окружении хоста переменные-ключи (FR-SEC-08); значений нет."
       },
+      "EnvRevealRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "EnvRevealRequest",
+        "description": "Тело POST /sandboxes/{name}/env/reveal: имя переменной для показа."
+      },
       "EnvironmentHealth": {
         "properties": {
           "checkedAt": {
@@ -14863,6 +14928,26 @@
         ],
         "title": "SandboxEnv",
         "description": "Фактические переменные песочницы (FR-ENV-05)."
+      },
+      "SandboxEnvValue": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "SandboxEnvValue",
+        "description": "Настоящее значение одной переменной песочницы, показанное по запросу (FR-ENV-05)."
       },
       "SandboxInfo": {
         "properties": {

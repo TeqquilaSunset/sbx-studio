@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -30,15 +32,18 @@ from sbx_studio.sbx.fake import FakeSbx
 from sbx_studio.sbx.fixtures import RecordStore
 from sbx_studio.sbx.models import (
     CustomSecretInfo,
+    SandboxInfo,
     SandboxSummary,
     SecretInfo,
     SecretsList,
 )
+from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.scrubber import SecretScrubber
 from sbx_studio.store.settings import SettingsStore
 
 PREFIX = "/api/v1"
 MARKER = "sk-secret-MARKER-contract-1234567890"
+MARKER_ENV = "sk-env-MARKER-contract-0987654321"
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "sbx"
 
 
@@ -54,7 +59,7 @@ class StubClient:
         ]
         self.pairs = [
             ("HTTP_PROXY", "http://proxy:3128"),
-            ("CUSTOM_TOKEN", "short"),
+            ("CUSTOM_TOKEN", MARKER_ENV),
             ("PLAIN", "value"),
         ]
 
@@ -93,9 +98,26 @@ class StubClient:
         del on_output
         return [item.model_copy(deep=True) for item in self.sandboxes]
 
+    def inspect(self, name: str, *, on_output: Any = None) -> SandboxInfo:
+        del on_output
+        summary = next((item for item in self.sandboxes if item.name == name), None)
+        if summary is None:
+            raise SbxError(
+                "sbx.command_failed",
+                {"args": ["inspect", name, "--format", "json"], "exitCode": 1},
+                f"inspect {name} failed",
+                raw=f"error: sandbox '{name}' not found\n",
+                exit_code=1,
+            )
+        return SandboxInfo(id=f"id-{name}", name=name, state=summary.status)
+
     def sandbox_env(self, sandbox: str, *, on_output: Any = None) -> list[tuple[str, str]]:
         del sandbox, on_output
         return list(self.pairs)
+
+    def sandbox_env_value(self, sandbox: str, env: str, *, on_output: Any = None) -> str | None:
+        del sandbox, on_output
+        return dict(self.pairs).get(env)
 
     def cancel_active(self) -> int:
         return 0
@@ -269,9 +291,10 @@ def test_image_env_route_and_save_warnings(tmp_path: Path) -> None:
     assert missing.json()["error"]["code"] == "render.image_not_found"
 
 
-def test_sandbox_env_200_404_409_503(tmp_path: Path) -> None:
+def test_sandbox_env_200_404_409_503(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     with Harness(tmp_path, client=cast(SbxApi, StubClient())) as h:
-        running = h.client.get(f"{PREFIX}/sandboxes/running/env")
+        with caplog.at_level(logging.DEBUG):
+            running = h.client.get(f"{PREFIX}/sandboxes/running/env")
         assert running.status_code == 200
         body = running.json()
         assert body["name"] == "running"
@@ -280,6 +303,14 @@ def test_sandbox_env_200_404_409_503(tmp_path: Path) -> None:
             ("CUSTOM_TOKEN", "sandbox", True),
             ("PLAIN", "sandbox", False),
         ]
+        assert [e["value"] for e in body["entries"]] == [
+            "http://proxy:3128",
+            "••••••••",
+            "value",
+        ]
+        # Настоящее значение секрета не уходит в список и в журнал.
+        assert MARKER_ENV not in running.text
+        assert MARKER_ENV not in caplog.text
 
         missing = h.client.get(f"{PREFIX}/sandboxes/ghost/env")
         assert missing.status_code == 404
@@ -290,17 +321,52 @@ def test_sandbox_env_200_404_409_503(tmp_path: Path) -> None:
         assert stopped.json()["error"]["code"] == "env.sandbox_stopped"
         assert stopped.json()["error"]["params"] == {"name": "stopped"}
 
+        with caplog.at_level(logging.DEBUG):
+            revealed = h.client.post(
+                f"{PREFIX}/sandboxes/running/env/reveal",
+                json={"name": "CUSTOM_TOKEN"},
+            )
+        assert revealed.status_code == 200
+        assert revealed.json() == {"name": "CUSTOM_TOKEN", "value": MARKER_ENV}
+        assert MARKER_ENV not in caplog.text
+        assert MARKER_ENV not in h.client.get(f"{PREFIX}/sandboxes/running/env").text
+
+        plain = h.client.post(f"{PREFIX}/sandboxes/running/env/reveal", json={"name": "PLAIN"})
+        assert plain.status_code == 200
+        assert plain.json() == {"name": "PLAIN", "value": "value"}
+
+        absent = h.client.post(f"{PREFIX}/sandboxes/running/env/reveal", json={"name": "ABSENT"})
+        assert absent.status_code == 404
+        assert absent.json()["error"]["code"] == "env.var_not_found"
+        assert absent.json()["error"]["params"] == {"name": "ABSENT"}
+
+        ghost = h.client.post(f"{PREFIX}/sandboxes/ghost/env/reveal", json={"name": "CUSTOM_TOKEN"})
+        assert ghost.status_code == 404
+        assert ghost.json()["error"]["code"] == "sandbox.not_found"
+
+        stopped_reveal = h.client.post(
+            f"{PREFIX}/sandboxes/stopped/env/reveal", json={"name": "CUSTOM_TOKEN"}
+        )
+        assert stopped_reveal.status_code == 409
+        assert stopped_reveal.json()["error"]["code"] == "env.sandbox_stopped"
+        assert MARKER_ENV not in stopped_reveal.text
+
         offline = Harness(tmp_path / "offline", client=None, with_library=False)
         set_body = {"hosts": ["a.example.com"], "env": "A", "value": "x"}
         for method, url, body in (
             ("GET", f"{PREFIX}/secrets", None),
             ("GET", f"{PREFIX}/sandboxes/running/env", None),
+            ("POST", f"{PREFIX}/sandboxes/running/env/reveal", {"name": "CUSTOM_TOKEN"}),
             ("POST", f"{PREFIX}/secrets", set_body),
             ("POST", f"{PREFIX}/secrets/remove", {"env": "A"}),
         ):
             response = offline.client.request(method, url, json=body)
             assert response.status_code == 503, (method, url, response.text)
             assert response.json()["error"]["code"] == "system.no_sbx"
+
+    files = [path for path in h.data_dir.rglob("*") if path.is_file()]
+    for path in files:
+        assert MARKER_ENV not in path.read_bytes().decode("utf-8", errors="replace"), path
 
 
 def test_secret_set_202_body_without_value(tmp_path: Path) -> None:
