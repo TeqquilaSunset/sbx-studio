@@ -510,6 +510,33 @@ test('isExternalUrl различает сетевые и локальные ад
   assert.equal(navigation.isExternalUrl('about:blank'), false);
 });
 
+test('isSameDocumentUrl: тот же адрес с другим фрагментом — переход внутри документа', () => {
+  assert.equal(
+    navigation.isSameDocumentUrl('http://127.0.0.1:52341/', 'http://127.0.0.1:52341/#t=new'),
+    true,
+  );
+  assert.equal(
+    navigation.isSameDocumentUrl(
+      'http://127.0.0.1:52341/images?image=demo',
+      'http://127.0.0.1:52341/images?image=demo#t=new',
+    ),
+    true,
+  );
+  assert.equal(
+    navigation.isSameDocumentUrl('http://127.0.0.1:52341/', 'http://127.0.0.1:52342/#t=new'),
+    false,
+  );
+  assert.equal(
+    navigation.isSameDocumentUrl('http://127.0.0.1:52341/', 'http://127.0.0.1:52341/operations/op-1#t=new'),
+    false,
+  );
+  assert.equal(
+    navigation.isSameDocumentUrl('file:///C:/app/out/restarting.html#stopped', 'http://127.0.0.1:52341/#t=new'),
+    false,
+  );
+  assert.equal(navigation.isSameDocumentUrl('not a url', 'http://127.0.0.1:52341/#t=new'), false);
+});
+
 test('parseShellArgs разбирает --launch-profile и --hidden', () => {
   assert.deepEqual(shellOptions.parseShellArgs(['app.exe']), {
     launchProfile: null,

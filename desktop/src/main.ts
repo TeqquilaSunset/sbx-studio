@@ -44,6 +44,7 @@ import {
 
 import {
   isExternalUrl,
+  isSameDocumentUrl,
   isShellPageUrl,
   shellPageUrl,
 } from './navigation';
@@ -476,6 +477,23 @@ async function loadCorePageInto(window: BrowserWindow, pagePath = ''): Promise<v
     return;
   }
   shellPageKinds.delete(window.webContents.id);
+  if (isSameDocumentUrl(window.webContents.getURL(), url)) {
+    // Тот же адрес с новым билетом в фрагменте: Chromium сделал бы переход
+    // внутри документа без обмена билета — перезагружаем страницу целиком.
+    void window
+      .loadURL(url)
+      .then(() => {
+        if (!window.isDestroyed()) {
+          window.webContents.reload();
+        }
+      })
+      .catch((error: unknown) => {
+        console.error(
+          `core page reload failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+    return;
+  }
   void window.loadURL(url);
 }
 
