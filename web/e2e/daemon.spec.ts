@@ -53,14 +53,16 @@ test.describe('Управление демоном sbx (T-3.6.1, FR-DIA-07)', ()
       card.getByRole('button', { name: 'Перезапустить' }),
     ).toBeVisible()
 
-    // Перезапуск — подтверждение второго класса: предупреждение о песочницах
+    // Перезапуск — подтверждение второго класса: перечень последствий («Пропадёт»)
+    // с числом работающих песочниц
     await card.getByRole('button', { name: 'Перезапустить' }).click()
     const dialog = page.getByRole('dialog', {
       name: 'Перезапустить демона sbx?',
     })
     await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('Пропадёт')).toBeVisible()
     await expect(
-      dialog.getByText('Работающие песочницы будут остановлены.'),
+      dialog.getByRole('listitem').filter({ hasText: 'Работающих песочниц' }),
     ).toBeVisible()
 
     // Отмена не запускает перезапуск

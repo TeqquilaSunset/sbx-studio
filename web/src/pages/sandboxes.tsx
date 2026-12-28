@@ -20,7 +20,8 @@ export function SandboxesPage() {
         <Button
           variant="primary"
           onClick={() => {
-            void navigate({ to: '/runs/new', search: { launch: '1' } })
+            // Число, а не строка: маршрутизатор кодирует строку как «"1"» в адресе
+            void navigate({ to: '/runs/new', search: { launch: 1 } })
           }}
         >
           {t('list.create')}

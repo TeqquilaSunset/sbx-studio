@@ -317,11 +317,12 @@ function buildRouteTree() {
     getParentRoute: () => rootRoute,
     path: '/runs/new',
     // После сборки образа приходят с ?image=<идентификатор> — образ предвыбран;
-    // ?launch=1 делает основным действием «Сохранить и запустить»
+    // ?launch=1 делает основным действием «Сохранить и запустить». Флаг —
+    // число: строку маршрутизатор записал бы в адрес как «"1"»
     validateSearch: (
       search: Record<string, unknown>,
-    ): { image?: string; launch?: string } => {
-      const result: { image?: string; launch?: string } = {}
+    ): { image?: string; launch?: 1 } => {
+      const result: { image?: string; launch?: 1 } = {}
       if (typeof search.image === 'string' && search.image !== '') {
         result.image = search.image
       }
@@ -330,7 +331,7 @@ function buildRouteTree() {
         search.launch === 1 ||
         search.launch === true
       ) {
-        result.launch = '1'
+        result.launch = 1
       }
       return result
     },
