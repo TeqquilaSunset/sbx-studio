@@ -13,6 +13,7 @@ import {
 import {
   api,
   applyOperation,
+  isActiveOperationStatus,
   queryKeys,
   shareOperation,
   type Operation,
@@ -29,10 +30,6 @@ export interface SandboxActionVariables {
   name: string
   /** Имя подтверждения для удаления (третий класс опасности) */
   confirmName?: string
-}
-
-export function isActiveStatus(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
 }
 
 /** Операция действия с песочницей: ответ сразу кладётся в общий кеш */
@@ -93,7 +90,7 @@ export function useSandboxOperation(
   onDone?: (operation: Operation) => void,
 ): SandboxOperationState {
   const queryClient = useQueryClient()
-  const active = operation !== null && isActiveStatus(operation.status)
+  const active = operation !== null && isActiveOperationStatus(operation.status)
   const query: UseQueryResult<Operation> = useQuery({
     queryKey: queryKeys.operation(operation?.id ?? ''),
     queryFn: () => api.getOperation(operation?.id as string),
@@ -101,7 +98,7 @@ export function useSandboxOperation(
     structuralSharing: shareOperation,
     refetchInterval: (state) => {
       const status = state.state.data?.status ?? operation?.status
-      return status !== undefined && isActiveStatus(status)
+      return status !== undefined && isActiveOperationStatus(status)
         ? OPERATION_POLL_MS
         : false
     },
@@ -115,7 +112,7 @@ export function useSandboxOperation(
 
   useEffect(() => {
     if (!current) return
-    if (isActiveStatus(current.status)) return
+    if (isActiveOperationStatus(current.status)) return
     if (handled.current === current.id) return
     handled.current = current.id
     void queryClient.invalidateQueries({ queryKey: ['sandboxes'] })
@@ -125,7 +122,7 @@ export function useSandboxOperation(
 
   return {
     current,
-    active: current !== null && isActiveStatus(current.status),
+    active: current !== null && isActiveOperationStatus(current.status),
     error: current?.status === 'failed' ? (current.error ?? null) : null,
   }
 }

@@ -14,6 +14,7 @@ import {
 import {
   api,
   applyOperation,
+  isTerminalOperationStatus,
   queryKeys,
   shareOperation,
   type Operation,
@@ -67,9 +68,6 @@ export function useRespondApproval() {
   })
 }
 
-const isTerminal = (status: Operation['status']): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
-
 /**
  * Ход ответа в диалоге: события op.updated кладут операцию в этот же кеш,
  * опрос — запасной путь, пока операция не завершена. Список запросов
@@ -84,7 +82,8 @@ export function useApprovalOperation(
     enabled: operationId !== null,
     refetchInterval: (query) => {
       const operation = query.state.data as Operation | undefined
-      return operation !== undefined && !isTerminal(operation.status)
+      return operation !== undefined &&
+        !isTerminalOperationStatus(operation.status)
         ? 400
         : false
     },

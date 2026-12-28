@@ -273,6 +273,7 @@ export type { PtyApi } from './domains/pty'
 export type { StoresApi } from './domains/stores'
 export type { VolumesApi } from './domains/volumes'
 export {
+  isActiveOperationStatus,
   isTerminalOperationStatus,
   mergeOperation,
   mergeOperationLists,

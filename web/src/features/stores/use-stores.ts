@@ -12,6 +12,7 @@ import {
 
 import {
   api,
+  isActiveOperationStatus,
   queryKeys,
   shareOperation,
   type Operation,
@@ -103,10 +104,6 @@ export function usePublishPreview(
   })
 }
 
-export function isActiveOperation(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
-}
-
 /**
  * Слежение за операцией хранилища: состояние читается из общего кеша
  * операций (события op.updated пишут туда же), опрос — запасной путь.
@@ -124,7 +121,7 @@ export function useStoreOperation(
     structuralSharing: shareOperation,
     refetchInterval: (query) => {
       const status = query.state.data?.status
-      return status !== undefined && isActiveOperation(status)
+      return status !== undefined && isActiveOperationStatus(status)
         ? OPERATION_POLL_MS
         : false
     },
@@ -133,7 +130,7 @@ export function useStoreOperation(
   useEffect(() => {
     const data = operation.data
     if (!opId || !data || handled.current === opId) return
-    if (isActiveOperation(data.status)) return
+    if (isActiveOperationStatus(data.status)) return
     handled.current = opId
     void queryClient.invalidateQueries({ queryKey: storeKeys.catalogs })
     void queryClient.invalidateQueries({ queryKey: storeKeys.list })

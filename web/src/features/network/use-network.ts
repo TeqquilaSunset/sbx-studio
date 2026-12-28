@@ -11,7 +11,13 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query'
 
-import { api, applyOperation, queryKeys, type Operation } from '@/shared/api'
+import {
+  api,
+  applyOperation,
+  isActiveOperationStatus,
+  queryKeys,
+  type Operation,
+} from '@/shared/api'
 import type {
   GlobalPolicyView,
   HostEntry,
@@ -146,9 +152,7 @@ export function useRefreshOnRuleOperation(opId: string | null): void {
     enabled: opId !== null,
     refetchInterval: (query) => {
       const status = query.state.data?.status
-      return status === 'queued' ||
-        status === 'running' ||
-        status === 'cancelling'
+      return status !== undefined && isActiveOperationStatus(status)
         ? OPERATION_POLL_MS
         : false
     },
@@ -157,13 +161,7 @@ export function useRefreshOnRuleOperation(opId: string | null): void {
   useEffect(() => {
     const data = operation.data
     if (!opId || !data || handled.current === opId) return
-    if (
-      data.status === 'queued' ||
-      data.status === 'running' ||
-      data.status === 'cancelling'
-    ) {
-      return
-    }
+    if (isActiveOperationStatus(data.status)) return
     handled.current = opId
     void queryClient.invalidateQueries({ queryKey: networkKeys.rulesAll })
     void queryClient.invalidateQueries({ queryKey: networkKeys.logAll })
@@ -279,9 +277,7 @@ export function useRefreshOnPolicyOperation(opId: string | null): void {
     enabled: opId !== null,
     refetchInterval: (query) => {
       const status = query.state.data?.status
-      return status === 'queued' ||
-        status === 'running' ||
-        status === 'cancelling'
+      return status !== undefined && isActiveOperationStatus(status)
         ? OPERATION_POLL_MS
         : false
     },
@@ -290,13 +286,7 @@ export function useRefreshOnPolicyOperation(opId: string | null): void {
   useEffect(() => {
     const data = operation.data
     if (!opId || !data || handled.current === opId) return
-    if (
-      data.status === 'queued' ||
-      data.status === 'running' ||
-      data.status === 'cancelling'
-    ) {
-      return
-    }
+    if (isActiveOperationStatus(data.status)) return
     handled.current = opId
     void queryClient.invalidateQueries({ queryKey: ['network'] })
     if (data.type === 'policy.init') {

@@ -26,6 +26,7 @@ import {
   ApiError,
   api,
   applyOperation,
+  isTerminalOperationStatus,
   queryKeys,
   shareOperation,
   toErrorBody,
@@ -62,9 +63,6 @@ import type { ValidateSummary } from './model'
 
 const WARNING_CODES = new Set(['host.duplicate', 'host.covered'])
 const PREVIEW_LINES = 10
-
-const isTerminal = (status: Operation['status']): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
 
 interface RenderFileChanges {
   added: string[]
@@ -139,7 +137,9 @@ function useOperation(id: string | null): UseQueryResult<Operation> {
     // Опрос — запасной путь к событиям: пока операция не завершена
     refetchInterval: (query) => {
       const op = query.state.data as Operation | undefined
-      return op !== undefined && !isTerminal(op.status) ? 1000 : false
+      return op !== undefined && !isTerminalOperationStatus(op.status)
+        ? 1000
+        : false
     },
     // Ответ опроса не откатывает состояние, полученное событием
     structuralSharing: shareOperation,
@@ -178,7 +178,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     checkSubmit.isPending ||
     (checkOpId !== null &&
       (checkOp.isPending ||
-        (checkOp.data !== undefined && !isTerminal(checkOp.data.status))))
+        (checkOp.data !== undefined &&
+          !isTerminalOperationStatus(checkOp.data.status))))
   const checkFailure = useMemo(() => {
     if (checkError !== null) return checkError
     const op = checkOp.data
@@ -188,7 +189,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
 
   useEffect(() => {
     const op = checkOp.data
-    if (op === undefined || !isTerminal(op.status)) return
+    if (op === undefined || !isTerminalOperationStatus(op.status)) return
     void queryClient.invalidateQueries({
       queryKey: buildKeys.report(imageId),
       exact: true,
@@ -222,7 +223,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   /** Итог проверки: ошибки — в error.details завершённой операции */
   const validateResult = useMemo(() => {
     const op = validateOp.data
-    if (op === undefined || !isTerminal(op.status)) return null
+    if (op === undefined || !isTerminalOperationStatus(op.status)) return null
     if (op.status === 'interrupted') {
       return {
         interrupted: true,
@@ -249,7 +250,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   // Прерванная проверка — не результат: пройденной она не записывается.
   useEffect(() => {
     const op = validateOp.data
-    if (op === undefined || !isTerminal(op.status)) return
+    if (op === undefined || !isTerminalOperationStatus(op.status)) return
     if (op.status === 'interrupted') return
     const summary: ValidateSummary = {
       ok: op.status === 'succeeded',
@@ -289,7 +290,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   const renderRunning =
     renderOpId !== null &&
     (renderOp.isPending ||
-      (renderOp.data !== undefined && !isTerminal(renderOp.data.status)))
+      (renderOp.data !== undefined &&
+        !isTerminalOperationStatus(renderOp.data.status)))
 
   /** render.json текущего рендера — после успешного завершения операции */
   const manifest = useQuery({
@@ -339,7 +341,11 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   // Новый рендер завершён — перечитать манифест и архив прошлого рендера
   useEffect(() => {
     const op = renderOp.data
-    if (op === undefined || !isTerminal(op.status) || op.status !== 'succeeded')
+    if (
+      op === undefined ||
+      !isTerminalOperationStatus(op.status) ||
+      op.status !== 'succeeded'
+    )
       return
     void queryClient.invalidateQueries({
       queryKey: ['library', 'images', imageId, 'render'],

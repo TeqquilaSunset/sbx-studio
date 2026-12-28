@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { isTerminalOperationStatus } from '@/shared/api'
 import { useOperation } from '@/shared/api/queries'
 import { ApiError } from '@/shared/api/client'
 
@@ -76,10 +77,7 @@ export function OperationDetailPage() {
             1000,
         )
       : null
-  const terminal =
-    item.status === 'succeeded' ||
-    item.status === 'failed' ||
-    item.status === 'interrupted'
+  const terminal = isTerminalOperationStatus(item.status)
   const canRepeat = terminal && item.params != null
   const canCancel =
     item.cancellable && (item.status === 'running' || item.status === 'queued')

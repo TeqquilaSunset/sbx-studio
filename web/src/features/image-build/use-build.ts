@@ -14,6 +14,8 @@ import {
 import {
   api,
   applyOperation,
+  isActiveOperationStatus,
+  isTerminalOperationStatus,
   queryKeys,
   shareOperation,
   type Operation,
@@ -21,7 +23,6 @@ import {
 import type {
   BuildReport3,
   BuildRequest,
-  OperationStatus,
   PreflightReport,
 } from '@/shared/api/contracts'
 import { useOperations } from '@/shared/api/queries'
@@ -32,12 +33,6 @@ export const buildKeys = {
 }
 
 const OPERATION_POLL_MS = 400
-
-const isActiveStatus = (status: OperationStatus | undefined): boolean =>
-  status === 'queued' || status === 'running' || status === 'cancelling'
-
-export const isTerminalOperation = (status: OperationStatus): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
 
 /** Ответ запроса не откатывает состояние операции, полученное событием */
 export function useTrackedOperation(
@@ -50,7 +45,9 @@ export function useTrackedOperation(
     structuralSharing: shareOperation,
     refetchInterval: (query) => {
       const status = (query.state.data as Operation | undefined)?.status
-      return isActiveStatus(status) ? OPERATION_POLL_MS : false
+      return status !== undefined && isActiveOperationStatus(status)
+        ? OPERATION_POLL_MS
+        : false
     },
   })
 }
@@ -71,7 +68,7 @@ export function useSubmitBuild() {
         : api.buildImage(imageId, body),
     onSuccess: (operation) => {
       applyOperation(queryClient, operation)
-      if (isTerminalOperation(operation.status)) {
+      if (isTerminalOperationStatus(operation.status)) {
         void queryClient.invalidateQueries({
           queryKey: ['library', 'images', 'states'],
         })
@@ -108,7 +105,7 @@ export function useImageReport(
   useEffect(() => {
     const data = operation.data
     if (!opId || !data || handled.current === opId) return
-    if (!isTerminalOperation(data.status)) return
+    if (!isTerminalOperationStatus(data.status)) return
     handled.current = opId
     void queryClient.invalidateQueries({
       queryKey: buildKeys.report(imageId),
@@ -137,7 +134,7 @@ export function useActiveBuild(imageId: string): Operation | null {
     (operation) =>
       operation.type === 'image.build' &&
       operation.object === imageId &&
-      isActiveStatus(operation.status),
+      isActiveOperationStatus(operation.status),
   )
   return active ?? null
 }

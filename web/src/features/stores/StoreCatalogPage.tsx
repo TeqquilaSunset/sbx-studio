@@ -10,7 +10,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 
-import { ApiError, api, applyOperation } from '@/shared/api'
+import {
+  ApiError,
+  api,
+  applyOperation,
+  isActiveOperationStatus,
+} from '@/shared/api'
 import type {
   CatalogItem,
   ErrorBody,
@@ -50,7 +55,6 @@ import { shortDigest } from './digest'
 import { storesErrorBody, unknownStoreOperationError } from './error-body'
 import { StoreOperationProgress } from './StoreOperationProgress'
 import {
-  isActiveOperation,
   storeKeys,
   useReleasePassport,
   useStoreCatalog,
@@ -150,7 +154,8 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
 
   const tracked = useStoreOperation(active?.operation.id ?? null)
   const current = active ? (tracked.data ?? active.operation) : null
-  const operationActive = current !== null && isActiveOperation(current.status)
+  const operationActive =
+    current !== null && isActiveOperationStatus(current.status)
 
   const lang = i18n.language
   const items = useMemo(() => catalog.data?.items ?? [], [catalog.data])

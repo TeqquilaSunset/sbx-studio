@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { ApiError, queryKeys } from '@/shared/api'
+import { ApiError, isTerminalOperationStatus, queryKeys } from '@/shared/api'
 import type {
   ApprovalOption,
   ApprovalView,
@@ -38,9 +38,6 @@ export interface ApprovalDialogProps {
   /** Перечитать список (запрос истёк или уже отвечен) */
   onRefresh?: () => void
 }
-
-const isTerminal = (status: string): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
 
 /** Подпись варианта: известные идентификаторы — из словаря, прочие — из ответа */
 function approvalOptionLabel(
@@ -76,7 +73,7 @@ export function ApprovalDialog({
   useEffect(() => {
     const data = operation.data
     if (!operationId || !data || finishedRef.current === operationId) return
-    if (!isTerminal(data.status)) return
+    if (!isTerminalOperationStatus(data.status)) return
     finishedRef.current = operationId
     void queryClient.invalidateQueries({ queryKey: queryKeys.approvals })
     if (data.status === 'succeeded') {

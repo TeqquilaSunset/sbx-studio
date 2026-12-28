@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, CircleAlert, XCircle } from 'lucide-react'
 
-import { api } from '@/shared/api'
+import { api, isActiveOperationStatus } from '@/shared/api'
 import type {
   ErrorBody,
   Issue,
@@ -96,9 +96,8 @@ function useStepOperation(
   }, [])
 
   const running =
-    operation.data?.status === 'queued' ||
-    operation.data?.status === 'running' ||
-    operation.data?.status === 'cancelling'
+    operation.data !== undefined &&
+    isActiveOperationStatus(operation.data.status)
 
   return {
     operation: operation.data,

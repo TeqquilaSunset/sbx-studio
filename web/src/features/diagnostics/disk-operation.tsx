@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { toErrorBody } from '@/shared/api'
+import { isActiveOperationStatus, toErrorBody } from '@/shared/api'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { OperationSummary } from '@/features/operations/OperationSummary'
 import { Button } from '@/shared/ui/button'
@@ -57,10 +57,7 @@ export function DiskOperationView({
   }
   if (!data || operationId === null) return null
 
-  const running =
-    data.status === 'running' ||
-    data.status === 'queued' ||
-    data.status === 'cancelling'
+  const running = isActiveOperationStatus(data.status)
 
   return (
     <div className="flex flex-col gap-2">

@@ -4,7 +4,7 @@
 
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, isActiveOperationStatus } from '@/shared/api'
 import type { ErrorBody } from '@/shared/api/contracts'
 import type { DaemonAction } from '@/shared/api/domains/diagnostics'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
@@ -51,10 +51,7 @@ export function DaemonOperationView({
   }
   if (!data || operationId === null) return null
 
-  const running =
-    data.status === 'running' ||
-    data.status === 'queued' ||
-    data.status === 'cancelling'
+  const running = isActiveOperationStatus(data.status)
 
   return (
     <div className="flex flex-col gap-2">

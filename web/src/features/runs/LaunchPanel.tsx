@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, CircleAlert, CircleDot } from 'lucide-react'
 
-import { api } from '@/shared/api'
+import { api, isActiveOperationStatus } from '@/shared/api'
 import type { ErrorBody, Operation, Profile } from '@/shared/api/contracts'
 import { formatDuration, formatNumber } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
@@ -33,10 +33,6 @@ function stepDetailValue(
   key: string,
 ): unknown {
   return operation.steps?.find((step) => step.id === stepId)?.detail?.[key]
-}
-
-function isActiveStatus(status: Operation['status']): boolean {
-  return status === 'queued' || status === 'running' || status === 'cancelling'
 }
 
 /** Вид окна прогресса запуска: действия итога задаёт страница (T-3.13.79) */
@@ -75,7 +71,7 @@ export function LaunchPanel({
   const autoCopiedRef = useRef<string | null>(null)
   const inWindow = windowMode !== undefined
 
-  const active = isActiveStatus(operation.status)
+  const active = isActiveOperationStatus(operation.status)
   const terminal = !active
   const now = useNowLive(500, active)
   const createdMs = new Date(operation.createdAt).getTime()

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2 } from 'lucide-react'
 
+import { isActiveOperationStatus } from '@/shared/api'
 import type { ErrorBody, OnboardingStepView } from '@/shared/api/contracts'
 import type { OnboardingStepId } from '@/shared/api/domains/onboarding'
 import { OperationSummary } from '@/features/operations/OperationSummary'
@@ -75,9 +76,8 @@ export function SshStep({ step, onDone }: SshStepProps) {
   const submitPending = setup.isPending || remove.isPending
   const running =
     submitPending ||
-    currentOperation?.status === 'queued' ||
-    currentOperation?.status === 'running' ||
-    currentOperation?.status === 'cancelling'
+    (currentOperation !== undefined &&
+      isActiveOperationStatus(currentOperation.status))
 
   const startSetup = () => {
     setAction('setup')

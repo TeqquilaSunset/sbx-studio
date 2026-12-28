@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { ApiError, isActiveOperationStatus } from '@/shared/api'
 import type { ErrorBody, Operation } from '@/shared/api/contracts'
 import { DaemonOperationView } from '@/features/diagnostics/DaemonOperationView'
 import { useDaemonAction } from '@/features/diagnostics/use-daemon'
@@ -118,10 +118,7 @@ export function MaintenanceOperationView({
   }
   if (!data || operationId === null) return null
 
-  const running =
-    data.status === 'running' ||
-    data.status === 'queued' ||
-    data.status === 'cancelling'
+  const running = isActiveOperationStatus(data.status)
 
   const succeeded = data.status === 'succeeded'
   const versions =

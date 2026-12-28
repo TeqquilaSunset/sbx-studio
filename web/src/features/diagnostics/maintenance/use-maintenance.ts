@@ -6,7 +6,12 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api, applyOperation, queryKeys } from '@/shared/api'
+import {
+  api,
+  applyOperation,
+  isTerminalOperationStatus,
+  queryKeys,
+} from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 import type { ResetBody } from '@/shared/api/domains/maintenance'
 import { distributionKeys } from '@/features/distribution/use-distribution'
@@ -24,9 +29,6 @@ const OPERATION_TYPES: Record<MaintenanceAction, string> = {
 
 const isMaintenanceType = (type: string): boolean =>
   Object.values(OPERATION_TYPES).includes(type)
-
-const isTerminal = (status: Operation['status']): boolean =>
-  status === 'succeeded' || status === 'failed' || status === 'interrupted'
 
 /**
  * Перечитать всё, что живёт в sbx, после операции обслуживания: «Доктор»
@@ -102,7 +104,7 @@ export function useRefreshAfterMaintenanceOperation(
   const status = operation?.status
   useEffect(() => {
     if (!isMaintenanceType(type)) return
-    if (status === undefined || !isTerminal(status)) return
+    if (status === undefined || !isTerminalOperationStatus(status)) return
     refreshAfterMaintenance(queryClient, type)
   }, [type, status, queryClient])
 }

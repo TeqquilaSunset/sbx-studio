@@ -1,6 +1,7 @@
 // Поиск, фильтр статуса и постраничный вывод списка операций (T-3.13.107).
 // Значения фильтра — по статусам модели Operation; состояние хранится в адресе.
 
+import { isActiveOperationStatus } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 
 export const OPERATIONS_PAGE_SIZE = 50
@@ -34,11 +35,7 @@ export function operationMatchesStatus(
     case 'all':
       return true
     case 'active':
-      return (
-        operation.status === 'queued' ||
-        operation.status === 'running' ||
-        operation.status === 'cancelling'
-      )
+      return isActiveOperationStatus(operation.status)
     case 'failed':
       return operation.status === 'failed'
     case 'interrupted':

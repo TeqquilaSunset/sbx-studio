@@ -13,6 +13,7 @@ import {
 import {
   api,
   applyOperation,
+  isActiveOperationStatus,
   queryKeys,
   shareOperation,
   type Operation,
@@ -147,9 +148,6 @@ export function usePublishKit() {
   })
 }
 
-const isActiveStatus = (status: Operation['status']): boolean =>
-  status === 'queued' || status === 'running' || status === 'cancelling'
-
 /**
  * Слежение за операцией раздачи: состояние читается из общего кеша операций
  * (события op.updated пишут туда же), опрос — запасной путь. По завершении
@@ -167,7 +165,7 @@ export function useDistributionOperation(
     structuralSharing: shareOperation,
     refetchInterval: (query) => {
       const status = query.state.data?.status
-      return status !== undefined && isActiveStatus(status)
+      return status !== undefined && isActiveOperationStatus(status)
         ? OPERATION_POLL_MS
         : false
     },
@@ -176,7 +174,7 @@ export function useDistributionOperation(
   useEffect(() => {
     const data = operation.data
     if (!opId || !data || handled.current === opId) return
-    if (isActiveStatus(data.status)) return
+    if (isActiveOperationStatus(data.status)) return
     handled.current = opId
     void queryClient.invalidateQueries({ queryKey: distributionKeys.templates })
     void queryClient.invalidateQueries({ queryKey: distributionKeys.tars })
