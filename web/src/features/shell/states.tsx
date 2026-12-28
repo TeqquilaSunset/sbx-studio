@@ -121,7 +121,11 @@ export function ErrorCard({
                 {detail.hint ? (
                   <span className="sbx-subtle">
                     {' '}
-                    — {hintText(i18n, detail.hint)}
+                    —{' '}
+                    {hintText(i18n, detail.hint, {
+                      ...error.params,
+                      ...detail.params,
+                    })}
                   </span>
                 ) : null}
               </li>
@@ -136,7 +140,7 @@ export function ErrorCard({
           </p>
           <ul className="m-0 list-disc pl-5 text-sm">
             {hints.map((hint) => (
-              <li key={hint}>{hintText(i18n, hint)}</li>
+              <li key={hint}>{hintText(i18n, hint, error.params)}</li>
             ))}
           </ul>
         </>
