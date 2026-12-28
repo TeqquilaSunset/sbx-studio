@@ -132,6 +132,7 @@ TYPE_MISMATCH_CODE = "sbx_setting.type_mismatch"
 MASKED_VALUE_CODE = "sbx_setting.masked_value"
 NO_OVERRIDE_CODE = "sbx_setting.no_override"
 APPLY_FAILED_CODE = "sbx_setting.apply_failed"
+VERIFY_MISMATCH_CODE = "sbx_setting.verify_mismatch"
 UNSET_FAILED_CODE = "sbx_setting.unset_failed"
 REGISTRY_PATH_DEMO_CODE = "registry_path.demo"
 
@@ -466,6 +467,87 @@ def _contains_mask(value: JsonValue) -> bool:
     return False
 
 
+def _register_value_secrets(ctx: OperationContext, value: JsonValue) -> None:
+    """Регистрирует строковые части значения в фильтре сокрытия до первой записи в журнал."""
+    if isinstance(value, str):
+        ctx.secret(value)
+    elif isinstance(value, list):
+        for item in value:
+            _register_value_secrets(ctx, item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _register_value_secrets(ctx, item)
+
+
+def _as_bool(value: JsonValue) -> bool | None:
+    """Булево значение или строка ``true``/``false`` — как их разбирает CLI."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in ("true", "false"):
+            return lowered == "true"
+    return None
+
+
+def _as_number(value: JsonValue) -> float | None:
+    """Число по правилам разбора значений настроек; булево и прочее — ``None``."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _normalized_json(value: JsonValue) -> JsonValue:
+    """Каноническое значение для сверки JSON: порядок ключей и 1 == 1.0 не важны."""
+    if isinstance(value, bool):
+        return ["bool", value]
+    if isinstance(value, (int, float)):
+        return ["number", float(value)]
+    if isinstance(value, str):
+        return ["string", value]
+    if isinstance(value, list):
+        return ["array", [_normalized_json(item) for item in value]]
+    if isinstance(value, dict):
+        return [
+            "object",
+            [[key, _normalized_json(value[key])] for key in sorted(value)],
+        ]
+    return ["null", None]
+
+
+def _setting_values_match(
+    setting_type: SbxSettingType, expected: JsonValue, actual: JsonValue
+) -> bool:
+    """Сверяет записанное значение с прочитанным по правилам типа настройки."""
+    if setting_type == "bool":
+        left = _as_bool(expected)
+        right = _as_bool(actual)
+        return left is not None and left == right
+    if setting_type == "int":
+        left_number = _as_number(expected)
+        right_number = _as_number(actual)
+        return (
+            left_number is not None
+            and right_number is not None
+            and right_number.is_integer()
+            and left_number == right_number
+        )
+    if setting_type == "float":
+        left_number = _as_number(expected)
+        right_number = _as_number(actual)
+        return left_number is not None and right_number is not None and left_number == right_number
+    if setting_type == "string":
+        return isinstance(expected, str) and isinstance(actual, str) and expected == actual
+    return _normalized_json(expected) == _normalized_json(actual)
+
+
 # --- обработчики операций ---------------------------------------------------------
 
 
@@ -509,6 +591,7 @@ async def _run_apply(
             await _demo_steps(ctx, key, applied=True)
             return
         formatted = _cli_value(value, entry.type)
+        _register_value_secrets(ctx, value)
         await checkpoint(ctx)
         ctx.step("command", _step("step.sbx_setting.command"), OpStepStatus.RUNNING)
         await ctx.log(f"running sbx settings set {key} {_journal_value(value, entry.type)}")
@@ -535,6 +618,26 @@ async def _run_apply(
         verify_value, masked = mask_credentials_value(read.value)
         if masked:
             await ctx.log("value contains credentials; it is shown masked", LogLevel.WARNING)
+        if not _setting_values_match(_setting_type(entry.type), value, read.value):
+            # Фактическое значение тоже проходит фильтр сокрытия операции.
+            _register_value_secrets(ctx, read.value)
+            expected_value, _ = mask_credentials_value(value)
+            ctx.step(
+                "verify",
+                _step("step.sbx_setting.verify"),
+                OpStepStatus.FAILED,
+                detail={"key": key, "expected": expected_value, "actual": verify_value},
+            )
+            await ctx.log(
+                f"setting {key} is not applied: read value differs from written", LogLevel.ERROR
+            )
+            raise CodeError(
+                ErrorBody(
+                    code=VERIFY_MISMATCH_CODE,
+                    params={"key": key, "expected": expected_value, "actual": verify_value},
+                    technical=f"setting {key} value read back differs from the written value",
+                )
+            )
         ctx.step(
             "verify",
             _step("step.sbx_setting.verify"),
@@ -579,9 +682,19 @@ async def _run_unset(
         await checkpoint(ctx)
         ctx.step("verify", _step("step.sbx_setting.verify"), OpStepStatus.RUNNING)
         try:
-            await asyncio.to_thread(client.settings_get, key)
+            read = await asyncio.to_thread(client.settings_get, key)
         except SbxError as error:
             raise _unset_failed(key, error) from error
+        if read.source == "override":
+            ctx.step("verify", _step("step.sbx_setting.verify"), OpStepStatus.FAILED)
+            await ctx.log(f"override of {key} is still present", LogLevel.ERROR)
+            raise CodeError(
+                ErrorBody(
+                    code=UNSET_FAILED_CODE,
+                    params={"key": key, "exitCode": 0},
+                    technical=f"setting {key} still has a user override after unset",
+                )
+            )
         ctx.step(
             "verify",
             _step("step.sbx_setting.verify"),
@@ -668,6 +781,7 @@ __all__ = [
     "TYPE_MISMATCH_CODE",
     "UNKNOWN_KEY_CODE",
     "UNSET_FAILED_CODE",
+    "VERIFY_MISMATCH_CODE",
     "RegistryPath",
     "RegistryPathStatus",
     "SbxSetting",

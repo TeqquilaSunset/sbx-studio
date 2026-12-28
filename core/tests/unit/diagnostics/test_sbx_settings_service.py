@@ -53,6 +53,8 @@ class _StubClient:
         unset_error: SbxError | None = None,
         get_error: SbxError | None = None,
         set_output: str = "",
+        ignore_set: bool = False,
+        ignore_unset: bool = False,
     ) -> None:
         self.entries = entries if entries is not None else _entries()
         self.running = running
@@ -60,6 +62,9 @@ class _StubClient:
         self.unset_error = unset_error
         self.get_error = get_error
         self.set_output = set_output
+        # Как CLI, который ответил нулём, но значение не изменил / override не снят.
+        self.ignore_set = ignore_set
+        self.ignore_unset = ignore_unset
         self.calls: list[list[str]] = []
 
     def version(self, *, on_output: Any = None) -> VersionInfo:
@@ -88,19 +93,21 @@ class _StubClient:
         self.calls.append(["settings", "set", key, str(value)])
         if self.set_error is not None:
             raise self.set_error
-        for entry in self.entries:
-            if entry.key == key:
-                # Демон хранит значение по типу настройки: аргумент CLI — строка.
-                entry.value = _value_of_type(entry.type, str(value))
+        if not self.ignore_set:
+            for entry in self.entries:
+                if entry.key == key:
+                    # Демон хранит значение по типу настройки: аргумент CLI — строка.
+                    entry.value = _value_of_type(entry.type, str(value))
         return self.set_output
 
     def settings_unset(self, key: str, *, on_output: Any = None) -> str:
         self.calls.append(["settings", "unset", key])
         if self.unset_error is not None:
             raise self.unset_error
-        for entry in self.entries:
-            if entry.key == key:
-                entry.source = "default"
+        if not self.ignore_unset:
+            for entry in self.entries:
+                if entry.key == key:
+                    entry.source = "default"
         return ""
 
     def cancel_active(self) -> int:
@@ -520,6 +527,72 @@ async def test_apply_masks_credentials_in_verify_detail(tmp_path: Path) -> None:
     assert f"http://user:{MASK}@proxy.corp.example:3128" in logs
 
 
+async def test_apply_verify_mismatch_fails_with_expected_and_actual(tmp_path: Path) -> None:
+    """CLI ответил успехом, но прочитанное значение отличается от записанного."""
+    entries = [_entry("telemetry.disabled", value=True, type="bool")]
+    stub = _StubClient(entries, ignore_set=True)
+    service, engine, _health = _harness(tmp_path, stub)
+
+    done = await _terminal(engine, await service.submit_set("telemetry.disabled", False))
+
+    assert done.status.value == "failed"
+    assert done.error is not None
+    assert done.error.code == "sbx_setting.verify_mismatch"
+    assert done.error.params.get("key") == "telemetry.disabled"
+    assert done.error.params.get("expected") is False
+    assert done.error.params.get("actual") is True
+    assert [step.id for step in done.steps] == ["command", "verify"]
+    assert done.steps[1].status.value == "failed"
+
+
+async def test_apply_verify_mismatch_hides_secrets_in_error_and_logs(tmp_path: Path) -> None:
+    """Фактическое значение в ошибке и журнале — под фильтром сокрытия."""
+    entries = [
+        _entry("proxy", value="http://user:oldsecret@proxy.corp.example:3128", type="string")
+    ]
+    stub = _StubClient(entries, ignore_set=True)
+    service, engine, _health = _harness(tmp_path, stub)
+
+    done = await _terminal(
+        engine,
+        await service.submit_set("proxy", "http://user:newsecret@proxy.corp.example:3128"),
+    )
+
+    assert done.status.value == "failed"
+    assert done.error is not None
+    assert done.error.code == "sbx_setting.verify_mismatch"
+    assert done.error.params.get("expected") == f"http://user:{MASK}@proxy.corp.example:3128"
+    assert done.error.params.get("actual") == f"http://user:{MASK}@proxy.corp.example:3128"
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "newsecret" not in logs
+    assert "oldsecret" not in logs
+
+
+async def test_apply_registers_value_in_scrubber(tmp_path: Path) -> None:
+    """Секретоподобное значение не остаётся в журнале операции открытым."""
+    entries = [_entry("custom.token", value="initial-value", type="string", default="")]
+    stub = _StubClient(entries)
+    service, engine, _health = _harness(tmp_path, stub)
+    secret_value = "supersecretvalue123"
+
+    done = await _terminal(engine, await service.submit_set("custom.token", secret_value))
+
+    assert done.status.value == "succeeded"
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert secret_value not in logs
+
+
+async def test_apply_float_accepts_integer_value_on_read_back(tmp_path: Path) -> None:
+    """Записанное целое для типа float читается как число с точкой — это не расхождение."""
+    entries = [_entry("egress.ratio", value=0.5, default=0.5, type="float")]
+    stub = _StubClient(entries)
+    service, engine, _health = _harness(tmp_path, stub)
+
+    done = await _terminal(engine, await service.submit_set("egress.ratio", 2))
+
+    assert done.status.value == "succeeded"
+
+
 # --- операция settings.unset -----------------------------------------------------
 
 
@@ -538,6 +611,20 @@ async def test_unset_success_reads_setting_back(tmp_path: Path) -> None:
     assert done.steps[1].detail == {"key": "telemetry.disabled"}
     assert ["settings", "unset", "telemetry.disabled"] in stub.calls
     assert health.invalidated == 1
+
+
+async def test_unset_verify_fails_when_override_still_present(tmp_path: Path) -> None:
+    """Команда ответила успехом, но переопределение осталось — шаг verify и отказ."""
+    stub = _StubClient(ignore_unset=True)
+    service, engine, _health = _harness(tmp_path, stub)
+
+    done = await _terminal(engine, await service.submit_unset("telemetry.disabled"))
+
+    assert done.status.value == "failed"
+    assert done.error is not None
+    assert done.error.code == "sbx_setting.unset_failed"
+    assert [step.id for step in done.steps] == ["command", "verify"]
+    assert done.steps[1].status.value == "failed"
 
 
 async def test_unset_cli_failure_maps_to_unset_failed(tmp_path: Path) -> None:
