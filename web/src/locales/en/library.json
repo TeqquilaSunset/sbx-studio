@@ -2,7 +2,8 @@
   "title": "Library",
   "library": {
     "loading": "Reading the library…",
-    "switch": "Switch library"
+    "switch": "Switch library",
+    "brokenFiles": "Unreadable files: {{count}}"
   },
   "contents": {
     "title": "Library contents"

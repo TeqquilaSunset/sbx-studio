@@ -129,6 +129,29 @@ describe('LibraryPage', () => {
     expect(firstLink).toHaveAttribute('href', `/images?image=${firstImage.id}`)
   })
 
+  it('показывает число нечитаемых файлов со ссылкой на проверку библиотеки', async () => {
+    const user = userEvent.setup()
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 2,
+    })
+    const validate = vi
+      .spyOn(api, 'validateLibrary')
+      .mockResolvedValue({ ok: true, issues: [] })
+
+    renderAt('/library')
+
+    const status = await screen.findByText('Не читается файлов: 2')
+    expect(status.closest('[role="status"]')).not.toBeNull()
+    const link = within(
+      status.closest('[role="status"]') as HTMLElement,
+    ).getByRole('button', { name: 'Проверить библиотеку' })
+    await user.click(link)
+
+    await waitFor(() => expect(validate).toHaveBeenCalledOnce())
+  })
+
   it('проверка библиотеки показывает итог: ошибки списком с файлом, затем — „Ошибок нет“', async () => {
     const user = userEvent.setup()
     const failed: ValidateOut = {

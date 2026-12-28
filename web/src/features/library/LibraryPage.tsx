@@ -83,6 +83,7 @@ export function LibraryPage() {
     stores: stores.data?.length ?? null,
   }
   const result = validation.data
+  const brokenCount = library.data?.brokenCount ?? 0
   const number = (value: number) => formatNumber(value, { lang })
   // Переход к разделу внутри экрана: прокручивается содержание, адрес не меняется
   const jump = (event: MouseEvent<HTMLAnchorElement>, id: SectionId) => {
@@ -156,6 +157,22 @@ export function LibraryPage() {
             </p>
           ) : null}
         </div>
+        {brokenCount > 0 ? (
+          <p
+            role="status"
+            className="m-0 flex flex-wrap items-center gap-2 text-md text-danger"
+          >
+            <CircleAlert aria-hidden className="size-4 flex-none" />
+            {t('library.brokenFiles', { count: number(brokenCount) })}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => validation.mutate()}
+            >
+              {t('validate.button')}
+            </Button>
+          </p>
+        ) : null}
         {result ? (
           <ValidationResult
             ok={result.ok}
