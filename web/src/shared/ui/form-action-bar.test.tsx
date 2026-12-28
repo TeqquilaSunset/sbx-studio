@@ -17,7 +17,6 @@ function renderBar(props: Partial<FormActionBarProps> = {}) {
   const result = render(
     <FormActionBar
       onBack={onBack}
-      backAria="Назад к образам"
       submitLabel="Сохранить"
       onSubmit={onSubmit}
       {...props}
@@ -34,7 +33,7 @@ describe('FormActionBar', () => {
     expect(
       screen.getByRole('region', { name: ruUi.formBar.region }),
     ).toBeInTheDocument()
-    const back = screen.getByRole('button', { name: 'Назад к образам' })
+    const back = screen.getByRole('button', { name: ruUi.formBar.back })
     expect(back).toHaveTextContent(ruUi.formBar.back)
     const submit = screen.getByRole('button', { name: 'Сохранить' })
 

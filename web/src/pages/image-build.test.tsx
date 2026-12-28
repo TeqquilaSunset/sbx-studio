@@ -47,9 +47,10 @@ describe('ImageBuildPage', () => {
       await screen.findByText('Образ не найден', {}, { timeout: 3_000 }),
     ).toBeInTheDocument()
     const main = screen.getByRole('main')
-    expect(
-      within(main).getByRole('link', { name: 'К списку образов' }),
-    ).toHaveAttribute('href', '/images')
+    expect(within(main).getByRole('link', { name: 'Назад' })).toHaveAttribute(
+      'href',
+      '/images',
+    )
     expect(
       within(main).queryByRole('button', { name: 'Собрать' }),
     ).not.toBeInTheDocument()

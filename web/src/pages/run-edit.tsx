@@ -52,7 +52,7 @@ export function RunEditPage() {
                 void navigate({ to: '/runs' })
               }}
             >
-              {t('form.toList')}
+              {t('ui:formBar.back')}
             </Button>
           }
         />
@@ -64,7 +64,7 @@ export function RunEditPage() {
           to="/runs"
           className="self-start text-sm underline underline-offset-2 hover:text-fg-muted"
         >
-          {t('form.back')}
+          {t('ui:formBar.back')}
         </Link>
         <p className="m-0 text-md font-medium">{t('form.loadFailed')}</p>
         <ErrorCard error={profileErrorBody(profile.error)} />

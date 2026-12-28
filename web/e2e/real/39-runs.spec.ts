@@ -32,7 +32,7 @@ const TEXT = {
     overviewCard: 'E2E профиль (изменён)',
     noSbxTitle: 'Профиль не запущен',
     noSbxText: /Клиент sbx недоступен/,
-    back: 'К списку запусков',
+    back: 'Назад',
   },
   en: {
     runs: 'Runs',
@@ -57,7 +57,7 @@ const TEXT = {
     overviewCard: 'E2E profile (edited)',
     noSbxTitle: 'Profile was not launched',
     noSbxText: /The sbx client is unavailable/,
-    back: 'Back to launches',
+    back: 'Back',
   },
 } as const
 

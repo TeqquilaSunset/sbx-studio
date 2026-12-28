@@ -126,7 +126,6 @@
     "goToLine": "строка {{line}}"
   },
   "editor": {
-    "backAria": "Назад к образам",
     "actionsAria": "Действия с образом «{{title}}»",
     "newTitle": "Новый образ",
     "loading": "Читаю образ…",
@@ -401,7 +400,6 @@
   "volume.inside_workspace": "Том «{{value}}» внутри /home/agent: он закрывает содержимое этой папки, пришедшее из образа",
   "wizard": {
     "title": "Мастер создания образа",
-    "backAria": "Назад к образам",
     "create": "Создать",
     "createAndBuild": "Создать и собрать",
     "extraTitle": "Дополнительно — необязательно",

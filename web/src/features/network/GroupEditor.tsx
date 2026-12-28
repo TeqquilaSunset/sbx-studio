@@ -129,7 +129,7 @@ export function GroupEditor({ id, isNew = false, onBack }: GroupEditorProps) {
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowLeft aria-hidden />
-            {t('editor.back')}
+            {t('ui:formBar.back')}
           </Button>
         </div>
         {query.error instanceof ApiError ? (
@@ -512,7 +512,6 @@ function GroupForm({
       />
       <FormActionBar
         onBack={onBack}
-        backAria={t('editor.backAria')}
         submitLabel={t('editor.save')}
         onSubmit={submit}
         disabled={!form.dirty}

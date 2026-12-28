@@ -32,8 +32,6 @@
     "cancel": "Cancel"
   },
   "editor": {
-    "back": "Back to groups",
-    "backAria": "Back to groups",
     "newTitle": "New group",
     "loading": "Loading group…",
     "loadFailed": "Group could not be read",

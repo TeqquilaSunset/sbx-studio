@@ -1784,7 +1784,6 @@ export function ProfileForm({
 
       <FormActionBar
         onBack={() => void navigate({ to: '/runs' })}
-        backAria={t('form.backAria')}
         submitLabel={launchAfterSave ? t('form.saveAndLaunch') : t('form.save')}
         onSubmit={submit}
         disabled={!canSubmit}

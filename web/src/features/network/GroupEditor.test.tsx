@@ -231,7 +231,7 @@ describe('GroupEditor — существующая группа', () => {
 
     const bar = screen.getByTestId('form-action-bar')
     expect(
-      within(bar).getByRole('button', { name: 'Назад к списку групп' }),
+      within(bar).getByRole('button', { name: 'Назад' }),
     ).toBeInTheDocument()
     const save = within(bar).getByRole('button', { name: 'Сохранить' })
     expect(save).toBeDisabled()

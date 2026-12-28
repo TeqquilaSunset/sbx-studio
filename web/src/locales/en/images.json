@@ -124,7 +124,6 @@
     "goToLine": "line {{line}}"
   },
   "editor": {
-    "backAria": "Back to images",
     "actionsAria": "Actions for image \"{{title}}\"",
     "newTitle": "New image",
     "loading": "Loading image…",
@@ -399,7 +398,6 @@
   "volume.inside_workspace": "Volume “{{value}}” is inside /home/agent: it hides the contents of that folder that come from the image",
   "wizard": {
     "title": "Image creation wizard",
-    "backAria": "Back to images",
     "create": "Create",
     "createAndBuild": "Create and build",
     "extraTitle": "Extra — optional",

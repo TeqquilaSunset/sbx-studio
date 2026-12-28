@@ -16,8 +16,6 @@ import { Button } from '@/shared/ui/button'
 export interface FormActionBarProps {
   /** Возврат к списку без сохранения (черновик остаётся); без него кнопки «Назад» нет */
   onBack?: () => void
-  /** Название экрана, куда ведёт «Назад» — доступное имя кнопки: «Назад к образам» */
-  backAria?: string
   /** Основное действие: «Сохранить», «Создать» */
   submitLabel: string
   onSubmit: () => void
@@ -42,7 +40,6 @@ export interface FormActionBarProps {
 
 export function FormActionBar({
   onBack,
-  backAria,
   submitLabel,
   onSubmit,
   disabled = false,
@@ -72,7 +69,7 @@ export function FormActionBar({
       )}
     >
       {onBack ? (
-        <Button variant="secondary" onClick={onBack} aria-label={backAria}>
+        <Button variant="secondary" onClick={onBack}>
           <ArrowLeft aria-hidden /> {t('formBar.back')}
         </Button>
       ) : null}

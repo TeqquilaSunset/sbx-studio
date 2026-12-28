@@ -80,9 +80,7 @@ describe('ProfileForm', () => {
 
     const save = screen.getByRole('button', { name: 'Сохранить' })
     expect(save).toBeDisabled()
-    expect(
-      screen.getByRole('button', { name: 'Назад к запускам' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('button', { name: /^Ошибк/ })).toBeNull()
   })
@@ -492,7 +490,7 @@ BROKEN
     await user.type(screen.getByLabelText('Название'), 'Мой профиль')
     expect(screen.getByLabelText('Идентификатор')).toHaveValue('moi-profil')
 
-    await user.click(screen.getByRole('button', { name: 'Назад к запускам' }))
+    await user.click(screen.getByRole('button', { name: 'Назад' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/runs'))
 
     await router.navigate({ to: '/runs/new' })
