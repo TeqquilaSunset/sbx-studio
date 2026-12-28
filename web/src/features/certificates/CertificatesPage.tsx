@@ -204,7 +204,7 @@ function CertificateDetailCard({
         {detail.pem === '' ? (
           <p className="sbx-muted m-0 text-sm">{t('detail.emptyPem')}</p>
         ) : (
-          <pre className="sbx-mono m-0 max-h-64 overflow-auto rounded-xs border border-border bg-surface-2 p-2 text-xs whitespace-pre-wrap">
+          <pre className="sbx-mono m-0 max-h-64 overflow-auto rounded-xs border border-border bg-surface-2 p-2 text-sm whitespace-pre-wrap">
             {detail.pem}
           </pre>
         )}
@@ -272,7 +272,7 @@ function InUseList({
           )}
         </ul>
       ) : null}
-      <p className="sbx-mono sbx-muted m-0 text-xs break-all">
+      <p className="sbx-mono sbx-muted m-0 text-sm break-all">
         {issueText(i18n, body, ISSUE_NAMESPACES)}
       </p>
     </div>

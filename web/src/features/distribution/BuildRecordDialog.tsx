@@ -380,7 +380,7 @@ export function BuildRecordDialog({
                 ) : (
                   <pre
                     data-testid="build-log"
-                    className="sbx-mono m-0 max-h-80 overflow-auto rounded-xs border border-border bg-surface-2 p-2 font-mono text-xs break-words whitespace-pre-wrap"
+                    className="sbx-mono m-0 max-h-80 overflow-auto rounded-xs border border-border bg-surface-2 p-2 font-mono text-sm break-words whitespace-pre-wrap"
                   >
                     {visibleLines.join('\n')}
                   </pre>

@@ -218,7 +218,7 @@ export function LoginTerminal({ onStatusChange }: LoginTerminalProps = {}) {
               role="log"
               aria-label={t('terminal.label')}
               tabIndex={0}
-              className="sbx-mono h-80 overflow-auto rounded-sm border border-border bg-surface-2 p-3 text-xs leading-[18px]"
+              className="sbx-mono h-80 overflow-auto rounded-sm border border-border bg-surface-2 p-3 text-sm leading-[18px]"
               onClick={() => inputRef.current?.focus()}
             >
               {login.lines.length === 0 ? (

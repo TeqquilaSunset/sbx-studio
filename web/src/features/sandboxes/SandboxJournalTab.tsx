@@ -16,7 +16,7 @@ const AGENT_LOG_LIMIT = 200
 const DAEMON_LOG_LIMIT = 2000
 
 const LOG_BLOCK_CLASS =
-  'sbx-mono m-0 max-h-96 overflow-auto rounded-xs border border-border bg-surface-2 p-3 text-xs whitespace-pre'
+  'sbx-mono m-0 max-h-96 overflow-auto rounded-xs border border-border bg-surface-2 p-3 text-sm whitespace-pre'
 
 export interface SandboxJournalTabProps {
   /** Имя песочницы */

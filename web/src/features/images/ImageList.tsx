@@ -320,7 +320,7 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                         >
                           {row.title}
                         </span>
-                        <span className="flex flex-wrap items-center gap-x-1 text-xs text-fg-muted">
+                        <span className="flex flex-wrap items-center gap-x-1 text-sm text-fg-muted">
                           <span
                             className="sbx-mono"
                             title={`${row.id}:${row.version}`}
@@ -425,7 +425,7 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                         ) : (
                           stateBadge
                         )}
-                        <span className="flex flex-wrap items-center gap-x-1 text-xs text-fg-muted">
+                        <span className="flex flex-wrap items-center gap-x-1 text-sm text-fg-muted">
                           {row.checksKnown ? (
                             row.checks === null ? (
                               <span>{t('list.checksNever')}</span>
