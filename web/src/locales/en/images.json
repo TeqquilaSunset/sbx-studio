@@ -339,6 +339,8 @@
   "image.name_invalid": "Invalid image name: {{name}} — letters, digits and hyphens, 2–41 characters",
   "image.already_exists": "Image “{{name}}” already exists in the library",
   "image.in_use": "Image “{{name}}” is in use and cannot be deleted: profiles — {{profiles}}, sandboxes — {{sandboxes}}",
+  "image.in_use.profile": "Launch profile “{{name}}”",
+  "image.in_use.sandbox": "Sandbox “{{name}}”",
   "image.rename_failed": "Could not rename the image",
   "image.delete_failed": "Could not delete the image",
   "tool.version_invalid": "Invalid tool version: {{version}}",
