@@ -312,10 +312,9 @@
     "cleanupChangedTitle": "The cleanup list has changed",
     "cleanup": {
       "title": "Clean up space",
-      "description": "Cleanup removes the listed stopped sandboxes and their resources. Removal cannot be undone — choose what to remove.",
+      "description": "Cleanup removes all listed stopped sandboxes and their resources. Removal cannot be undone.",
       "loading": "Looking for reclaimable space…",
       "empty": "Nothing to clean: no cleanup candidates",
-      "selectAll": "Select all",
       "kind": {
         "kit_builder": "sbx kit builder",
         "kit_builderHint": "The kit builder will be recreated on the next build",
@@ -327,15 +326,13 @@
       "stoppedAt": "Stopped: {{time}}",
       "paths": "Folders: {{paths}}",
       "skippedUnknownStop": "Stop time unknown for {{count}} — shown without it",
-      "selected": "Selected: {{count}}",
       "running": "Cleaning up…",
-      "nextButton": "Continue",
-      "confirmTitle": "Clean up {{count}}?",
-      "confirmDescription": "The selected sandboxes and their resources will be removed.",
       "confirmSsh": "Open SSH connections to the removed sandboxes will be cut.",
       "confirmAction": "Clean up",
       "failedTitle": "Cleanup failed",
-      "showAgain": "Show the list again"
+      "showAgain": "Show the list again",
+      "confirmAll": "All listed items will be removed.",
+      "confirmCheckbox": "Remove the listed items"
     }
   },
   "speed": {

@@ -95,14 +95,21 @@ test.describe('Место, скорость, журнал, архив (паке�
     ).toBeVisible()
     await expect(dialog.getByText('dotnet10', { exact: true })).toBeVisible()
 
-    // Выбор обычной песочницы, подтверждение второго класса
-    await dialog.getByRole('checkbox', { name: /dotnet10/ }).check()
-    await dialog.getByRole('button', { name: 'Продолжить' }).click()
-    const confirm = page.getByRole('dialog', { name: /Очистить 1/ })
+    // Перечень показывается целиком, без флажков по кандидатам: один флажок
+    // подтверждения второго класса — «Удалить перечисленное»
     await expect(
-      confirm.getByText(/SSH-подключения к удаляемым песочницам разорвутся/),
+      dialog.locator('[data-cleanup-name] input[type="checkbox"]'),
+    ).toHaveCount(0)
+    await expect(
+      dialog.getByText('Будут удалены все перечисленные объекты.'),
     ).toBeVisible()
-    await confirm.getByRole('button', { name: 'Очистить' }).click()
+    await expect(
+      dialog.getByText(/SSH-подключения к удаляемым песочницам разорвутся/),
+    ).toBeVisible()
+    await dialog
+      .getByRole('checkbox', { name: 'Удалить перечисленное' })
+      .check()
+    await dialog.getByRole('button', { name: 'Очистить' }).click()
 
     // Операция ведётся на месте; после успеха — итог
     await expect(disk.getByText('Очистка выполнена')).toBeVisible({
@@ -118,10 +125,10 @@ test.describe('Место, скорость, журнал, архив (паке�
     const disk = page.getByTestId('disk-card')
     await disk.getByRole('button', { name: 'Очистить' }).click()
     const dialog = page.getByRole('dialog', { name: 'Очистка места' })
-    await dialog.getByRole('checkbox', { name: /dotnet10/ }).check()
-    await dialog.getByRole('button', { name: 'Продолжить' }).click()
-    const confirm = page.getByRole('dialog', { name: /Очистить 1/ })
-    await confirm.getByRole('button', { name: 'Очистить' }).click()
+    await dialog
+      .getByRole('checkbox', { name: 'Удалить перечисленное' })
+      .check()
+    await dialog.getByRole('button', { name: 'Очистить' }).click()
 
     // Ничего не удалено — карточка с пояснением и кнопкой повтора
     await expect(disk.getByText('Перечень очистки изменился')).toBeVisible({
