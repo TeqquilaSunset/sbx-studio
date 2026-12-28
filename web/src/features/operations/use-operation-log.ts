@@ -43,6 +43,7 @@ export function useOperationLog(operationId: string): OperationLog {
   const [reloadToken, setReloadToken] = useState(0)
 
   const loadedRef = useRef(false)
+  const loadFailedRef = useRef(false)
   const lastLineRef = useRef(0)
   const pausedRef = useRef(false)
   const bufferRef = useRef<LogLine[]>([])
@@ -95,6 +96,7 @@ export function useOperationLog(operationId: string): OperationLog {
     let cancelled = false
     const resetAndLoad = async () => {
       loadedRef.current = false
+      loadFailedRef.current = false
       pausedRef.current = false
       bufferRef.current = []
       lastLineRef.current = 0
@@ -117,6 +119,7 @@ export function useOperationLog(operationId: string): OperationLog {
         }
       } catch (cause) {
         if (!cancelled) {
+          loadFailedRef.current = true
           setError(cause)
           setLoading(false)
         }
@@ -132,11 +135,16 @@ export function useOperationLog(operationId: string): OperationLog {
   // завершения операции. После сбоя первой загрузки повтор запускает её заново.
   const refill = useCallback(async () => {
     if (!loadedRef.current) {
-      setReloadToken((value) => value + 1)
+      // Первая загрузка ещё идёт — догонять нечего; после её сбоя
+      // «Повторить» запускает чтение заново
+      if (loadFailedRef.current) {
+        setReloadToken((value) => value + 1)
+      }
       return
     }
     try {
       const end = await readFrom(operationId, lastLineRef.current + 1)
+      setError(null)
       setEndReached(end)
     } catch (cause) {
       setError(cause)
