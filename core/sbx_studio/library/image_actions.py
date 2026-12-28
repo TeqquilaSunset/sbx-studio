@@ -242,14 +242,21 @@ class ImageActions:
             document.warnings.append(_comments_lost_warning(new_id))
         return document
 
-    def delete(self, image_id: str) -> None:
-        """Удаление образа: отказ при ссылках профилей или песочниц."""
+    def delete(self, image_id: str, *, confirm_references: bool = False) -> None:
+        """Удаление образа: без подтверждения при ссылках профилей или песочниц — отказ.
+
+        ``confirm_references=True`` — подтверждённое удаление (FR-IMG-16): ссылки
+        перечислены в подробностях отказа, чтобы интерфейс показал их в подтверждении.
+        """
         library = self._library.current()
         document = _require_image(library, image_id)
         image = cast(Image, document.model)
         profiles = sorted(self._profiles_using(image_id))
         sandboxes = sorted(self._sandboxes_using(image_id, image.version))
-        if profiles or sandboxes:
+        if (profiles or sandboxes) and not confirm_references:
+            details = [
+                Issue(code="image.in_use.profile", params={"name": name}) for name in profiles
+            ] + [Issue(code="image.in_use.sandbox", params={"name": name}) for name in sandboxes]
             raise CodeError(
                 ErrorBody(
                     code="image.in_use",
@@ -258,6 +265,7 @@ class ImageActions:
                         "profiles": len(profiles),
                         "sandboxes": len(sandboxes),
                     },
+                    details=details,
                     hints=["image.hint.in_use"],
                     technical=(
                         f"image {image_id} is referenced by {len(profiles)} profile(s) "

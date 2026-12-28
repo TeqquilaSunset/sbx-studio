@@ -479,7 +479,28 @@ def test_delete_blocked_by_profiles_and_sandboxes(harness: Harness) -> None:
     assert body.code == "image.in_use"
     assert body.params == {"name": "demo", "profiles": 2, "sandboxes": 1}
     assert body.hints == ["image.hint.in_use"]
+    assert [(item.code, item.params) for item in body.details] == [
+        ("image.in_use.profile", {"name": "p1"}),
+        ("image.in_use.profile", {"name": "p2"}),
+        ("image.in_use.sandbox", {"name": "sbx-one"}),
+    ]
     assert (harness.root / "images" / "demo.yaml").is_file()
+
+
+def test_delete_with_confirmation_removes_referenced_image(harness: Harness) -> None:
+    harness.profiles = ["p1"]
+    harness.sandboxes = ["sbx-one"]
+
+    harness.actions.delete("demo", confirm_references=True)
+
+    assert not (harness.root / "images" / "demo.yaml").exists()
+    assert harness.profiles == ["p1"]
+
+
+def test_delete_unreferenced_image_needs_no_confirmation(harness: Harness) -> None:
+    harness.actions.delete("demo")
+
+    assert not (harness.root / "images" / "demo.yaml").exists()
 
 
 def test_delete_removes_document_and_build_directory(harness: Harness) -> None:

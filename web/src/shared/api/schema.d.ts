@@ -8286,7 +8286,9 @@ export interface operations {
     };
     delete_image_api_v1_images__image_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                confirmReferences?: boolean;
+            };
             header?: never;
             path: {
                 image_id: string;

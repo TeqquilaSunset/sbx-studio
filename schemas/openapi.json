@@ -1175,6 +1175,16 @@
               "type": "string",
               "title": "Image Id"
             }
+          },
+          {
+            "name": "confirmReferences",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Confirmreferences"
+            }
           }
         ],
         "responses": {
