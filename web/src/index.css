@@ -257,4 +257,48 @@ html[data-accent='graphite'] {
       scroll-behavior: auto !important;
     }
   }
+
+  /* Высококонтрастная тема ОС: границы, поверхности и фокус — системными
+     цветами; forced-color-adjust не отключаем */
+  @media (forced-colors: active) {
+    *,
+    *::before,
+    *::after {
+      border-color: CanvasText;
+    }
+
+    body,
+    .sbx-shell,
+    .sbx-surface,
+    .sbx-topbar,
+    .sbx-sidebar,
+    [role='dialog'],
+    .sbx-panel,
+    table {
+      background-color: Canvas;
+      color: CanvasText;
+    }
+
+    :where(button, [role='button']) {
+      border-color: ButtonText;
+      color: ButtonText;
+    }
+
+    :where(:focus-visible) {
+      outline-color: Highlight;
+    }
+
+    body .sbx-chip[data-tone] {
+      border-color: CanvasText;
+    }
+
+    [data-status-badge] {
+      color: CanvasText;
+    }
+
+    [data-status-badge='pill'] {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
+    }
+  }
 }
