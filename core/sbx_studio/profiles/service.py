@@ -23,9 +23,12 @@ import re
 import secrets
 import string
 import threading
+from functools import lru_cache
 from typing import cast
 
 from sbx_studio import __version__
+from sbx_studio.catalogs import Catalog, load_catalogs
+from sbx_studio.launch.plan import server_sandbox_port
 from sbx_studio.library.models import IMAGE_NAME_PATTERN, Image
 from sbx_studio.library.service import Library, LibraryService
 from sbx_studio.platform.credentials import CredentialStore, server_password_key
@@ -410,19 +413,51 @@ class ProfileService:
         state = SandboxState(name=summary.name, state=summary.status, agent=summary.agent)
         address: str | None = None
         client = self._client
-        if client is not None and summary.status == "running" and profile.server.port is not None:
-            try:
-                ports = client.list_ports(summary.name)
-            except Exception as error:
-                _logger.warning(
-                    "profile port lookup failed for %s: %s: %s",
-                    summary.name,
-                    type(error).__name__,
-                    error,
-                )
-                ports = []
-            address = _server_address(ports, profile.server.port)
+        if client is not None and summary.status == "running":
+            server_port = self._effective_server_port(profile)
+            if server_port is not None:
+                try:
+                    ports = client.list_ports(summary.name)
+                except Exception as error:
+                    _logger.warning(
+                        "profile port lookup failed for %s: %s: %s",
+                        summary.name,
+                        type(error).__name__,
+                        error,
+                    )
+                    ports = []
+                address = _server_address(ports, server_port)
         return ProfileView(profile=profile, sandbox=state, address=address)
+
+    def _effective_server_port(self, profile: Profile) -> int | None:
+        """Порт сервера агента для живых фактов: профиль, иначе порт образа.
+
+        Для агента без сервера (`shell`) порт по умолчанию не подставляется:
+        поведение таких профилей прежнее — адрес только при явном порте.
+        """
+        if profile.server.port is not None:
+            return profile.server.port
+        image = self._image_for_facts(profile)
+        if image is None:
+            return None
+        agent = _agents_catalog().agents.get(image.agent.kind)
+        if agent is None or agent.server_port is None:
+            return None
+        return server_sandbox_port(profile, image)
+
+    def _image_for_facts(self, profile: Profile) -> Image | None:
+        """Образ профиля для вычисления порта; недоступный образ — без порта."""
+        if self._library is None:
+            return None
+        try:
+            return self._resolve_image(profile)
+        except CodeError as error:
+            _logger.warning(
+                "profile %s image unavailable for server address: %s",
+                profile.id,
+                error.body.code,
+            )
+            return None
 
     def _library_ref(self, profile: Profile) -> ProfileLibraryRef | None:
         if not profile.library:
@@ -771,6 +806,12 @@ def _image_not_found(name: str) -> CodeError:
             technical=f"image {name} not found",
         )
     )
+
+
+@lru_cache(maxsize=1)
+def _agents_catalog() -> Catalog:
+    """Встроенный каталог агентов: порт сервера агента по умолчанию."""
+    return load_catalogs()
 
 
 def _server_address(ports: list[PortMapping], port: int) -> str | None:

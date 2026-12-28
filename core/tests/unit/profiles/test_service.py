@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from sbx_studio.library.service import LibraryService
 from sbx_studio.platform.credentials import server_password_key
 from sbx_studio.profiles.models import (
     CredentialRef,
@@ -178,6 +179,93 @@ def test_address_requires_running_sandbox_and_matching_port(tmp_path: Path) -> N
 
     assert view.sandbox is not None
     assert view.address is None
+
+
+def make_service_with_library(
+    tmp_path: Path, client: StubSbx
+) -> tuple[ProfileService, ProfileStore, SettingsStore]:
+    data_dir = tmp_path / "data"
+    settings = SettingsStore(data_dir / "settings.json")
+    store = ProfileStore(data_dir)
+    library = LibraryService(settings)
+    library.create_library(tmp_path / "lib")
+    service = ProfileService(
+        store=store,
+        settings=settings,
+        client=client.as_api(),
+        library=library,
+    )
+    return service, store, settings
+
+
+def test_facts_use_agent_default_port_when_profile_port_is_not_set(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="opencode")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    service, _store, _settings = make_service_with_library(tmp_path, stub)
+
+    created = service.create(
+        ProfileRequest(
+            id="demo",
+            image="opencode",
+            sandbox=ProfileSandbox(name="sbx1"),
+        )
+    )
+
+    assert created.profile.server.port is None
+    assert created.address == "http://127.0.0.1:18080"
+    assert service.view("demo").address == "http://127.0.0.1:18080"
+
+
+def test_facts_use_explicit_profile_port_without_catalog_fallback(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="opencode")],
+        ports={"sbx1": [port(host=18081, sandbox=4100)]},
+    )
+    service, _store, _settings = make_service_with_library(tmp_path, stub)
+
+    created = service.create(
+        ProfileRequest(
+            id="demo",
+            image="opencode",
+            sandbox=ProfileSandbox(name="sbx1"),
+            server=ProfileServer(port=4100),
+        )
+    )
+
+    assert created.address == "http://127.0.0.1:18081"
+
+
+def test_shell_agent_keeps_old_address_behavior(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="shell")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    service, _store, _settings = make_service_with_library(tmp_path, stub)
+    (tmp_path / "lib" / "images" / "shell.yaml").write_text(
+        'schema: 1\ntitle: "Shell"\nversion: "1.0.0"\nagent:\n  kind: shell\n',
+        encoding="utf-8",
+    )
+
+    without_port = service.create(
+        ProfileRequest(
+            id="no-port",
+            image="shell",
+            sandbox=ProfileSandbox(name="sbx1"),
+        )
+    )
+    with_port = service.create(
+        ProfileRequest(
+            id="with-port",
+            image="shell",
+            sandbox=ProfileSandbox(name="sbx1"),
+            server=ProfileServer(port=4096),
+        )
+    )
+
+    assert without_port.address is None
+    assert with_port.address == "http://127.0.0.1:18080"
 
 
 def test_create_uses_current_library_and_update_preserves_created_at(tmp_path: Path) -> None:

@@ -253,6 +253,24 @@ def test_live_facts_in_contract(tmp_path: Path) -> None:
         assert body["address"] == "http://127.0.0.1:18080"
 
 
+def test_live_facts_without_explicit_server_port_contract(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="opencode")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    with Harness(tmp_path, client=stub) as h:
+        body = profile_body()
+        body.pop("server")
+        created = h.http.post(f"{PREFIX}/profiles", json=body, headers=STATE_HEADER_ONLY)
+        assert created.status_code == 201
+        view = created.json()
+        assert view["profile"]["server"] == {"port": None}
+        assert view["address"] == "http://127.0.0.1:18080"
+
+        listed = h.http.get(f"{PREFIX}/profiles").json()
+        assert listed["profiles"][0]["address"] == "http://127.0.0.1:18080"
+
+
 def test_password_routes_and_body_is_not_reflected(tmp_path: Path) -> None:
     with Harness(tmp_path) as h:
         created = h.http.post(f"{PREFIX}/profiles", json=profile_body(), headers=STATE_HEADER_ONLY)
