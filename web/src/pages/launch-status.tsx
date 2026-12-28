@@ -12,8 +12,8 @@ import {
   applyOperation,
   isActiveOperationStatus,
   queryKeys,
-  shareOperation,
 } from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type { ErrorBody } from '@/shared/api/contracts'
 import { openOperationLog, showMainWindow } from '@/shared/desktop'
 import { Button } from '@/shared/ui/button'
@@ -27,7 +27,6 @@ import {
   type LaunchController,
 } from '@/features/runs/launch-context'
 
-const OPERATION_POLL_MS = 400
 const AUTO_CLOSE_MS = 5_000
 
 export function LaunchStatusPage() {
@@ -43,18 +42,7 @@ export function LaunchStatusPage() {
     document.title = t('launchStatus.windowTitle')
   }, [t])
 
-  const operation = useQuery({
-    queryKey: queryKeys.operation(operationId),
-    queryFn: () => api.getOperation(operationId),
-    enabled: operationId !== '',
-    structuralSharing: shareOperation,
-    refetchInterval: (state) => {
-      const status = state.state.data?.status
-      return status !== undefined && isActiveOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const operation = useTrackedOperation(operationId === '' ? null : operationId)
   const profile = useQuery({
     queryKey: queryKeys.profile(profileId),
     queryFn: () => api.readProfile(profileId),

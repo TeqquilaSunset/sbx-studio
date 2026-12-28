@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -17,8 +17,8 @@ import {
   applyOperation,
   isActiveOperationStatus,
   queryKeys,
-  shareOperation,
 } from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type { ErrorBody, Operation, Profile } from '@/shared/api/contracts'
 import { Notification } from '@/shared/ui/notification'
 
@@ -26,8 +26,6 @@ import { profileErrorBody } from './error-body'
 import { LaunchPanel } from './LaunchPanel'
 import { LaunchContext, type LaunchController } from './launch-context'
 import { messageText } from '@/features/shell/message-text'
-
-const OPERATION_POLL_MS = 400
 
 interface LaunchSession {
   profile: Profile
@@ -49,18 +47,7 @@ export function LaunchProvider({ children }: { children: ReactNode }) {
 
   const operation = session?.operation ?? null
   const active = operation !== null && isActiveOperationStatus(operation.status)
-  const tracked = useQuery({
-    queryKey: queryKeys.operation(operation?.id ?? ''),
-    queryFn: () => api.getOperation(operation?.id as string),
-    enabled: active,
-    structuralSharing: shareOperation,
-    refetchInterval: (state) => {
-      const status = state.state.data?.status ?? operation?.status
-      return status !== undefined && isActiveOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const tracked = useTrackedOperation(active ? operation?.id : null)
   const current = tracked.data ?? operation
   const handledRef = useRef<string | null>(null)
 

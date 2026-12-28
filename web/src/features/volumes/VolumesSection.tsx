@@ -9,16 +9,10 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import {
-  ApiError,
-  api,
-  applyOperation,
-  queryKeys,
-  shareOperation,
-  toErrorBody,
-} from '@/shared/api'
+import { ApiError, api, applyOperation, toErrorBody } from '@/shared/api'
 import type { ErrorBody, Operation, VolumeView } from '@/shared/api/contracts'
 import { isTerminalOperationStatus } from '@/shared/api/operations'
+import { useTrackedOperation } from '@/shared/api/queries'
 import { useSystemStatus } from '@/shared/api/queries'
 import { OperationCancelButton } from '@/features/operations/OperationCancelButton'
 import { unknownOperationError } from '@/features/distribution/error-body'
@@ -41,24 +35,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/ui/table'
-
-const OPERATION_POLL_MS = 400
-
-/** Слежение за операцией удаления: кеш общий с событиями op.updated, опрос — запасной путь */
-function useRemoveOperation(id: string | null) {
-  return useQuery({
-    queryKey: queryKeys.operation(id ?? ''),
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null,
-    structuralSharing: shareOperation,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status !== undefined && !isTerminalOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
-}
 
 interface ActiveRemove {
   name: string
@@ -93,7 +69,7 @@ export function VolumesSection() {
   const [deleteError, setDeleteError] = useState<ErrorBody | null>(null)
   const [activeRemove, setActiveRemove] = useState<ActiveRemove | null>(null)
   const handledRemove = useRef<string | null>(null)
-  const trackedRemove = useRemoveOperation(activeRemove?.operation.id ?? null)
+  const trackedRemove = useTrackedOperation(activeRemove?.operation.id ?? null)
   const currentRemove = activeRemove
     ? (trackedRemove.data ?? activeRemove.operation)
     : null

@@ -18,6 +18,7 @@ import {
   queryKeys,
   type Operation,
 } from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type {
   GlobalPolicyView,
   HostEntry,
@@ -42,7 +43,6 @@ export const networkKeys = {
   log: (sandbox: string, showHidden: boolean) =>
     ['network', 'log', sandbox, showHidden] as const,
   logAll: ['network', 'log'] as const,
-  operation: (id: string) => ['network', 'operation', id] as const,
   check: ['network', 'check'] as const,
   ruleDetails: (ruleId: string) => ['network', 'rule-details', ruleId] as const,
   ruleDetailsAll: ['network', 'rule-details'] as const,
@@ -53,7 +53,6 @@ export const networkKeys = {
 
 /** Показ журнала обновляется не чаще раза в 5 секунд, пока экран открыт */
 export const NETWORK_LOG_REFRESH_MS = 5_000
-const OPERATION_POLL_MS = 400
 
 export function useGlobalPolicy(): UseQueryResult<GlobalPolicyView> {
   return useQuery({
@@ -146,17 +145,7 @@ export function useRemoveSandboxRule() {
 export function useRefreshOnRuleOperation(opId: string | null): void {
   const queryClient = useQueryClient()
   const handled = useRef<string | null>(null)
-  const operation = useQuery({
-    queryKey: networkKeys.operation(opId ?? ''),
-    queryFn: () => api.getOperation(opId as string),
-    enabled: opId !== null,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status !== undefined && isActiveOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const operation = useTrackedOperation(opId, { structuralSharing: true })
 
   useEffect(() => {
     const data = operation.data
@@ -271,17 +260,7 @@ export function useRefreshPolicy(): UseMutationResult<Operation, Error, void> {
 export function useRefreshOnPolicyOperation(opId: string | null): void {
   const queryClient = useQueryClient()
   const handled = useRef<string | null>(null)
-  const operation = useQuery({
-    queryKey: networkKeys.operation(opId ?? ''),
-    queryFn: () => api.getOperation(opId as string),
-    enabled: opId !== null,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status !== undefined && isActiveOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const operation = useTrackedOperation(opId, { structuralSharing: true })
 
   useEffect(() => {
     const data = operation.data

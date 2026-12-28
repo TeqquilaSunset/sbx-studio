@@ -27,6 +27,7 @@ import {
   formatNumber,
   formatSize,
 } from '@/shared/lib/format'
+import { useTrackedOperation } from '@/shared/api/queries'
 import { useLocale } from '@/shared/lib/language'
 import {
   EmptyState,
@@ -53,7 +54,7 @@ import { Progress } from '@/shared/ui/progress'
 
 import { BuildChecks } from './BuildChecks'
 import { BuildSteps } from './BuildSteps'
-import { buildKeys, useImageReport, useTrackedOperation } from './use-build'
+import { buildKeys, useImageReport } from './use-build'
 
 function isMissingOperation(error: unknown): boolean {
   return (

@@ -14,10 +14,9 @@ import {
   api,
   applyOperation,
   isActiveOperationStatus,
-  queryKeys,
-  shareOperation,
   type Operation,
 } from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type {
   KitPublishBody,
   KitZipView,
@@ -33,8 +32,6 @@ export const distributionKeys = {
   tars: ['distribution', 'tars'] as const,
   releaseStatus: ['distribution', 'release-status'] as const,
 }
-
-const OPERATION_POLL_MS = 400
 
 export function useTemplates(enabled = true): UseQueryResult<TemplateView[]> {
   return useQuery({
@@ -158,18 +155,7 @@ export function useDistributionOperation(
 ): UseQueryResult<Operation> {
   const queryClient = useQueryClient()
   const handled = useRef<string | null>(null)
-  const operation = useQuery({
-    queryKey: queryKeys.operation(opId ?? ''),
-    queryFn: () => api.getOperation(opId as string),
-    enabled: opId !== null,
-    structuralSharing: shareOperation,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status !== undefined && isActiveOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const operation = useTrackedOperation(opId)
 
   useEffect(() => {
     const data = operation.data

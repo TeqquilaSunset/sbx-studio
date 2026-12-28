@@ -10,7 +10,12 @@ import {
 
 import { api } from './index'
 import { queryKeys } from './events'
-import { shareOperation, shareOperations } from './operations'
+import {
+  isActiveOperationStatus,
+  OPERATION_POLL_MS,
+  shareOperation,
+  shareOperations,
+} from './operations'
 import type {
   LibraryOut,
   Operation,
@@ -78,6 +83,38 @@ export function useOperation(
     queryFn: () => api.getOperation(id as string),
     enabled: id !== undefined,
     structuralSharing: shareOperation,
+  })
+}
+
+export interface TrackedOperationOptions {
+  /** Интервал опроса активной операции, мс; по умолчанию OPERATION_POLL_MS */
+  pollMs?: number
+  /** Слияние ответа с прежним состоянием; по умолчанию shareOperation */
+  structuralSharing?: boolean | ((previous: unknown, next: unknown) => unknown)
+}
+
+/**
+ * Слежение за операцией по идентификатору: общий кеш операций (сюда же
+ * пишут события op.updated), опрос — запасной путь, пока статус активный;
+ * терминальный статус опрос останавливает. Без идентификатора запроса нет.
+ */
+export function useTrackedOperation(
+  id: string | null | undefined,
+  options: TrackedOperationOptions = {},
+): UseQueryResult<Operation> {
+  const { pollMs = OPERATION_POLL_MS, structuralSharing = shareOperation } =
+    options
+  return useQuery({
+    queryKey: queryKeys.operation(id ?? ''),
+    queryFn: () => api.getOperation(id as string),
+    enabled: id !== null && id !== undefined && id !== '',
+    structuralSharing,
+    refetchInterval: (query) => {
+      const status = (query.state.data as Operation | undefined)?.status
+      return status !== undefined && isActiveOperationStatus(status)
+        ? pollMs
+        : false
+    },
   })
 }
 

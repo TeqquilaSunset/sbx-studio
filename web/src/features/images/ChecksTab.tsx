@@ -8,12 +8,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type UseQueryResult,
-} from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ChevronDown,
   ChevronRight,
@@ -27,25 +22,20 @@ import {
   api,
   applyOperation,
   isTerminalOperationStatus,
-  queryKeys,
-  shareOperation,
   toErrorBody,
   unknownOperationError,
 } from '@/shared/api'
 import type {
   ErrorBody,
   ErrorDetail,
-  Operation,
   RenderFile,
   RenderManifest,
   RenderRevision,
 } from '@/shared/api/contracts'
+import { useTrackedOperation } from '@/shared/api/queries'
 import { EmptyState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
-import {
-  buildKeys,
-  useTrackedOperation,
-} from '@/features/image-build/use-build'
+import { buildKeys } from '@/features/image-build/use-build'
 import { issueText } from '@/features/network/issue-text'
 import { Button } from '@/shared/ui/button'
 import { DiffDialog } from '@/shared/ui/diff-dialog'
@@ -128,24 +118,6 @@ function useRenderFileQuery(
   })
 }
 
-/** Слежение за операцией: события op.updated кладут её в этот же кеш */
-function useOperation(id: string | null): UseQueryResult<Operation> {
-  return useQuery({
-    queryKey: queryKeys.operation(id ?? ''),
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null,
-    // Опрос — запасной путь к событиям: пока операция не завершена
-    refetchInterval: (query) => {
-      const op = query.state.data as Operation | undefined
-      return op !== undefined && !isTerminalOperationStatus(op.status)
-        ? 1000
-        : false
-    },
-    // Ответ опроса не откатывает состояние, полученное событием
-    structuralSharing: shareOperation,
-  })
-}
-
 export interface ChecksTabProps {
   imageId: string
   /** Переход к строке исходника по проблеме */
@@ -206,7 +178,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
 
   const [validateOpId, setValidateOpId] = useState<string | null>(null)
   const [validateError, setValidateError] = useState<ErrorBody | null>(null)
-  const validateOp = useOperation(validateOpId)
+  // Опрос — запасной путь к событиям (раз в секунду, а не в четыреста мс)
+  const validateOp = useTrackedOperation(validateOpId, { pollMs: 1000 })
 
   const validateSubmit = useMutation({
     mutationFn: () => submitImageValidate(imageId),
@@ -267,7 +240,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   const [renderOpId, setRenderOpId] = useState<string | null>(null)
   const [renderError, setRenderError] = useState<ErrorBody | null>(null)
   const [renderUnavailable, setRenderUnavailable] = useState(false)
-  const renderOp = useOperation(renderOpId)
+  const renderOp = useTrackedOperation(renderOpId, { pollMs: 1000 })
 
   const renderSubmit = useMutation({
     mutationFn: () => submitImageRender(imageId),

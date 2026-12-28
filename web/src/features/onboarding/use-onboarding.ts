@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
 
 import { api, applyOperation, queryKeys } from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type {
   LibraryRef,
   OnboardingStepStatus,
@@ -18,20 +19,7 @@ import type {
 
 /** Операция мастера: следит за статусом, опрашивая активную операцию */
 export function useOnboardingOperation(id: string | null) {
-  const queryKey = queryKeys.operation(id ?? '')
-  return useQuery({
-    queryKey,
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status === 'queued' ||
-        status === 'running' ||
-        status === 'cancelling'
-        ? 500
-        : false
-    },
-  })
+  return useTrackedOperation(id, { pollMs: 500, structuralSharing: true })
 }
 
 export const onboardingKey = ['onboarding'] as const

@@ -4,9 +4,15 @@
 // (events.ts), этот эффект — страховка для экранов без потока событий.
 
 import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { api, applyOperation, queryKeys } from '@/shared/api'
+import {
+  api,
+  applyOperation,
+  isTerminalOperationStatus,
+  queryKeys,
+} from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type { DaemonAction } from '@/shared/api/domains/diagnostics'
 import type { Operation } from '@/shared/api/contracts'
 
@@ -40,19 +46,7 @@ export function useDaemonAction() {
 
 /** Операция действия над демоном: опрос, пока идёт; события обновляют кеш */
 export function useDaemonOperation(id: string | null) {
-  return useQuery({
-    queryKey: queryKeys.operation(id ?? ''),
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status === 'queued' ||
-        status === 'running' ||
-        status === 'cancelling'
-        ? 500
-        : false
-    },
-  })
+  return useTrackedOperation(id, { pollMs: 500, structuralSharing: true })
 }
 
 /**
@@ -67,13 +61,7 @@ export function useRefreshAfterDaemonOperation(
   const type = operation?.type ?? ''
   useEffect(() => {
     if (!type.startsWith('system.daemon.')) return
-    if (
-      status !== 'succeeded' &&
-      status !== 'failed' &&
-      status !== 'interrupted'
-    ) {
-      return
-    }
+    if (status === undefined || !isTerminalOperationStatus(status)) return
     refreshDaemonEnvironment(queryClient)
   }, [type, status, queryClient])
 }

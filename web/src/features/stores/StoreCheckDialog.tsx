@@ -8,20 +8,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { i18n as I18nInstance } from 'i18next'
 import { Link } from '@tanstack/react-router'
-import {
-  useQuery,
-  useQueryClient,
-  type UseQueryResult,
-} from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import {
-  api,
-  applyOperation,
-  isActiveOperationStatus,
-  queryKeys,
-  shareOperation,
-} from '@/shared/api'
+import { api, applyOperation, isActiveOperationStatus } from '@/shared/api'
+import { useTrackedOperation } from '@/shared/api/queries'
 import type {
   ErrorBody,
   Operation,
@@ -37,7 +28,6 @@ import { Dialog } from '@/shared/ui/dialog'
 
 import { storesErrorBody, unknownStoreOperationError } from './error-body'
 
-const OPERATION_POLL_MS = 400
 const CHECK_STEP_IDS = ['dns', 'tls', 'auth', 'catalog'] as const
 const ISSUE_NAMESPACES = ['stores', 'network', 'common']
 
@@ -172,18 +162,7 @@ export function StoreCheckDialog({
   const opId = operation?.id ?? null
   const initialActive =
     operation !== null && isActiveOperationStatus(operation.status)
-  const tracked: UseQueryResult<Operation> = useQuery({
-    queryKey: queryKeys.operation(opId ?? ''),
-    queryFn: () => api.getOperation(opId as string),
-    enabled: opId !== null && initialActive,
-    structuralSharing: shareOperation,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status ?? operation?.status
-      return status !== undefined && isActiveOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const tracked = useTrackedOperation(initialActive ? opId : null)
 
   const current = operation ? (tracked.data ?? operation) : null
   const active = current !== null && isActiveOperationStatus(current.status)

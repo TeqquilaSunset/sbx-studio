@@ -16,8 +16,6 @@ import {
   applyOperation,
   isActiveOperationStatus,
   isTerminalOperationStatus,
-  queryKeys,
-  shareOperation,
   type Operation,
 } from '@/shared/api'
 import type {
@@ -25,31 +23,11 @@ import type {
   BuildRequest,
   PreflightReport,
 } from '@/shared/api/contracts'
-import { useOperations } from '@/shared/api/queries'
+import { useOperations, useTrackedOperation } from '@/shared/api/queries'
 
 export const buildKeys = {
   report: (imageId: string) => ['build', 'report', imageId] as const,
   image: (imageId: string) => ['build', 'image', imageId] as const,
-}
-
-const OPERATION_POLL_MS = 400
-
-/** Ответ запроса не откатывает состояние операции, полученное событием */
-export function useTrackedOperation(
-  id: string | null | undefined,
-): UseQueryResult<Operation> {
-  return useQuery({
-    queryKey: queryKeys.operation(id ?? ''),
-    queryFn: () => api.getOperation(id as string),
-    enabled: id !== null && id !== undefined && id !== '',
-    structuralSharing: shareOperation,
-    refetchInterval: (query) => {
-      const status = (query.state.data as Operation | undefined)?.status
-      return status !== undefined && isActiveOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
 }
 
 export interface BuildSubmit {

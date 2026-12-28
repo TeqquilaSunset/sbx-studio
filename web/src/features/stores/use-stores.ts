@@ -13,8 +13,6 @@ import {
 import {
   api,
   isActiveOperationStatus,
-  queryKeys,
-  shareOperation,
   type Operation,
   type PublicationView,
   type StoreCatalog,
@@ -22,8 +20,7 @@ import {
   type StoreReleasePassport,
   type StoreSummary,
 } from '@/shared/api'
-
-const OPERATION_POLL_MS = 400
+import { useTrackedOperation } from '@/shared/api/queries'
 
 export const storeKeys = {
   list: ['stores', 'list'] as const,
@@ -114,18 +111,7 @@ export function useStoreOperation(
 ): UseQueryResult<Operation> {
   const queryClient = useQueryClient()
   const handled = useRef<string | null>(null)
-  const operation = useQuery({
-    queryKey: queryKeys.operation(opId ?? ''),
-    queryFn: () => api.getOperation(opId as string),
-    enabled: opId !== null,
-    structuralSharing: shareOperation,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status !== undefined && isActiveOperationStatus(status)
-        ? OPERATION_POLL_MS
-        : false
-    },
-  })
+  const operation = useTrackedOperation(opId)
 
   useEffect(() => {
     const data = operation.data
