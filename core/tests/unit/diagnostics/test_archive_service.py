@@ -333,7 +333,24 @@ async def test_export_failure_removes_partial_file(tmp_path: Path) -> None:
     assert done.error is not None
     assert done.error.code == "archive.failed"
     assert done.error.params.get("reason") == "OSError"
-    assert list(destination.glob("*.zip")) == []
+    assert list(destination.iterdir()) == []
+
+
+async def test_export_unhandled_failure_leaves_no_zip_or_temp(tmp_path: Path) -> None:
+    """Необработанное исключение посреди записи: целевого и временного файла нет."""
+
+    def crashing_zip(path: Path, files: dict[str, str]) -> None:
+        del files
+        path.write_bytes(b"partial")
+        raise RuntimeError("unexpected write failure")
+
+    service, engine, destination = _harness(tmp_path, _StubClient(), zip_writer=crashing_zip)
+    done = await _terminal(engine, service.submit(str(destination), [ArchiveEntryId.ENVIRONMENT]))
+
+    assert done.status.value == "failed"
+    assert done.error is not None
+    assert done.error.code == "op.failed"
+    assert list(destination.iterdir()) == []
 
 
 async def test_export_empty_result_fails(tmp_path: Path) -> None:
