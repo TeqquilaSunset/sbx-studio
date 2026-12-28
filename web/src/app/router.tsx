@@ -41,7 +41,7 @@ import { SkillsPage } from '@/pages/skills'
 import { StoreCatalogRoute } from '@/pages/store-catalog'
 import { StoresPage } from '@/pages/stores'
 import { VolumesPage } from '@/pages/volumes'
-import { RenderErrorState } from '@/features/shell/states'
+import { PageNotFoundState, RenderErrorState } from '@/features/shell/states'
 import { ThemeProvider } from '@/shared/lib/theme-context'
 
 /** Свежее дерево маршрутов: отдельный экземпляр на каждый маршрутизатор */
@@ -369,6 +369,8 @@ export function createAppRouter(history?: RouterHistory) {
     // Граница ошибок отрисовки: любая страница при исключении показывает
     // карточку с повтором и ссылкой на журнал операций (P2-31)
     defaultErrorComponent: RenderErrorState,
+    // Неизвестный адрес — локализованный экран «Страница не найдена» (P2-32)
+    defaultNotFoundComponent: PageNotFoundState,
     scrollToTopSelectors: [() => document.getElementById('sbx-main')],
   })
 }

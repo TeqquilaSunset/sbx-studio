@@ -2,16 +2,19 @@
 // подсказкой и действием, нет входа, «ядро перезапускается», ошибка.
 
 import { type ReactNode } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import { useIsConnectionLost } from '@/shared/api/bridge-context'
+import { useUpdateSettings } from '@/shared/api/queries'
+import { SaveErrorCard } from '@/features/settings/SaveErrorCard'
 import { hintText, messageText } from './message-text'
 import { useDelayedFlag } from '@/shared/lib/use-delayed-flag'
 import { ApiError } from '@/shared/api/client'
 import type { ErrorBody } from '@/shared/api/contracts'
 import { Button } from '@/shared/ui/button'
 import { ErrorCard as SharedErrorCard } from '@/shared/ui/error-card'
+import { hiddenInSimpleMode, useSimpleInterface } from './interface-mode'
 
 export function Skeleton({ width }: { width?: string }) {
   return <div className="sbx-skeleton" style={{ width }} aria-hidden="true" />
@@ -169,6 +172,80 @@ export function ErrorCard({
           </p>
         </>
       ) : null}
+    </div>
+  )
+}
+
+/** Общее состояние «не найдено»: заголовок, техническая строка (имя или
+ *  адрес), пояснение и действие возврата к списку */
+export function NotFoundState({
+  title,
+  detail,
+  hint,
+  action,
+}: {
+  title: string
+  detail?: string
+  hint?: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
+      <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">{title}</h1>
+      {detail ? (
+        <p className="sbx-mono sbx-muted m-0 max-w-md text-sm break-all">
+          {detail}
+        </p>
+      ) : null}
+      {hint ? <p className="sbx-muted m-0 max-w-md text-sm">{hint}</p> : null}
+      {action ? (
+        <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+          {action}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** Неизвестный адрес (P2-32): «Страница не найдена» на языке интерфейса,
+ *  путь, возврат на обзор; для адреса скрытого в упрощённом режиме раздела —
+ *  подсказка перейти в полный интерфейс */
+export function PageNotFoundState() {
+  const { t } = useTranslation('shell')
+  const navigate = useNavigate()
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+  const simple = useSimpleInterface()
+  const update = useUpdateSettings()
+  const hidden = simple && hiddenInSimpleMode(pathname)
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <NotFoundState
+        title={t('notFound.title')}
+        detail={pathname}
+        hint={hidden ? t('notFound.hiddenHint') : t('notFound.hint')}
+        action={
+          <>
+            <Button
+              variant="primary"
+              onClick={() => void navigate({ to: '/' })}
+            >
+              {t('notFound.toOverview')}
+            </Button>
+            {hidden ? (
+              <Button
+                variant="secondary"
+                loading={update.isPending}
+                onClick={() => update.mutate({ simpleInterface: false })}
+              >
+                {t('simpleMode.switchToFull')}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+      {update.error ? <SaveErrorCard error={update.error} /> : null}
     </div>
   )
 }

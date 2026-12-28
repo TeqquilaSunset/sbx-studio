@@ -78,6 +78,12 @@
     "expand": "Expand menu",
     "unsaved": "has unsaved changes"
   },
+  "notFound": {
+    "title": "Page not found",
+    "hint": "Check the address or return to the overview.",
+    "hiddenHint": "This address belongs to a section hidden in simplified mode.",
+    "toOverview": "Go to overview"
+  },
   "dirtyNotice": {
     "title": "Changes are not saved",
     "text": "The draft is kept until the tab is closed — you can continue where you left off.",
