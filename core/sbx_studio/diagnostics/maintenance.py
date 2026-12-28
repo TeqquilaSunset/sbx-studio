@@ -257,7 +257,10 @@ async def _run_logout(ctx: OperationContext, client: SbxApi, service: Maintenanc
         service.invalidate_health()
         ctx.step("verify", _step("step.logout.verify"), OpStepStatus.RUNNING)
         check = await asyncio.to_thread(_authentication_check, client)
-        if check is None or check.status == "pass":
+        if check is None:
+            # Проверки авторизации в отчёте нет — отсутствие проверки не сбой выхода.
+            await ctx.log("authorization check is absent in diagnose; logout treated as done")
+        elif check.status == "pass":
             ctx.step("verify", _step("step.logout.verify"), OpStepStatus.FAILED)
             await ctx.log("diagnose still reports an authenticated session", LogLevel.ERROR)
             raise CodeError(
@@ -267,13 +270,14 @@ async def _run_logout(ctx: OperationContext, client: SbxApi, service: Maintenanc
                     technical="authentication check still passes after logout",
                 )
             )
+        else:
+            await ctx.log("sign-in state is verified: no authenticated session")
         ctx.step(
             "verify",
             _step("step.logout.verify"),
             OpStepStatus.SUCCEEDED,
             detail={"signedOut": True},
         )
-        await ctx.log("sign-in state is verified: no authenticated session")
         service.reset_login_state()
         service.publish(LOGOUT_TOPIC, {"reason": "system.logout"})
     finally:

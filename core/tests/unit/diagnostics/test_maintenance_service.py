@@ -50,12 +50,14 @@ class _StubClient:
         *,
         daemon_state: str = "running",
         authenticated: bool = True,
+        auth_check_present: bool = True,
         logout_error: SbxError | None = None,
         update_error: SbxError | None = None,
         reset_error: SbxError | None = None,
     ) -> None:
         self.daemon_state = daemon_state
         self.authenticated = authenticated
+        self.auth_check_present = auth_check_present
         self.logout_error = logout_error
         self.update_error = update_error
         self.reset_error = reset_error
@@ -71,6 +73,8 @@ class _StubClient:
         return DaemonStatus(raw=f"Status:  ● {self.daemon_state}", state=self.daemon_state)
 
     def diagnose(self, *, on_output: Any = None) -> DiagnoseReport:
+        if not self.auth_check_present:
+            return DiagnoseReport(checks=[])
         check = DiagnoseCheck(
             id="authentication",
             status="pass" if self.authenticated else "fail",
@@ -282,6 +286,23 @@ async def test_logout_verify_fails_when_still_authenticated(tmp_path: Path) -> N
     assert [step.id for step in done.steps] == ["command", "verify"]
     assert done.steps[1].status.value == "failed"
     assert h.login_reset_calls == 0
+
+
+async def test_logout_without_auth_check_treated_as_done(tmp_path: Path) -> None:
+    """Проверки authentication нет в diagnose — выход считается выполненным."""
+    stub = _StubClient(auth_check_present=False)
+    h = _Harness(tmp_path, stub)
+
+    done = await h.done(h.service.submit_logout())
+
+    assert done.status.value == "succeeded"
+    assert [step.id for step in done.steps] == ["command", "verify"]
+    assert done.steps[1].status.value == "succeeded"
+    assert done.steps[1].detail == {"signedOut": True}
+    logs = OperationLogs(tmp_path / "data").read_text(done.id)
+    assert "authorization check is absent in diagnose; logout treated as done" in logs
+    assert h.login_reset_calls == 1
+    assert ("sandboxes.changed", {"reason": "system.logout"}) in h.published
 
 
 async def test_logout_demo_completes_without_cli(tmp_path: Path) -> None:
