@@ -334,7 +334,7 @@ def test_file_passport_is_read_from_manifest_without_tar_download(tmp_path: Path
         assert body["store"] == "files"
         assert body["storeTitle"] == "Files"
         assert body["reference"].endswith("/team/dotnet10/1.0.0/dotnet10-1.0.0.tar")
-        assert body["digest"] == "c" * 64
+        assert body["digest"] == "b" * 64
         assert body["passport"]["image"] == "dotnet10"
         assert body["passport"]["serverPort"] == 8080
         assert any(url.endswith("/manifest.json") for url in seen)

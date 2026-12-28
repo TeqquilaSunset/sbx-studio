@@ -224,13 +224,6 @@ class StorePassportService:
         image: str,
         version: str,
     ) -> _ReleaseSource:
-        releases: Sequence[Any] = cast(Sequence[Any], await client.list_releases())
-        match = next(
-            (item for item in releases if item.image == image and item.version == version),
-            None,
-        )
-        if match is None:
-            raise _release_not_found(image, version)
         manifest = await _file_manifest(store_id, client, image, version)
         if manifest is None:
             raise _passport_unavailable(store_id, image, version, "missing")
@@ -240,11 +233,11 @@ class StorePassportService:
             raise _passport_invalid(image, version, "release passport is invalid") from error
         if passport.image != image or passport.version != version:
             raise _passport_invalid(image, version, "passport image or version does not match")
-        reference = getattr(match, "reference", None) or file_release_reference(
-            store, image, version
+        return _ReleaseSource(
+            reference=file_release_reference(store, image, version),
+            digest=passport.sha256,
+            passport=passport,
         )
-        digest = getattr(match, "digest", None) or getattr(match, "sha256", None) or passport.sha256
-        return _ReleaseSource(reference=str(reference), digest=digest, passport=passport)
 
     # --- вспомогательное ------------------------------------------------------
 
