@@ -481,7 +481,7 @@ export function createMockCertificatesApi(
           id: 'restart',
           title: 'step.cert.restart',
           status: 'skipped' as const,
-          detail: { reason: 'agent_restart_unverified' },
+          detail: { reason: 'no_agent_server' },
         },
       ]
       return runOperation({
