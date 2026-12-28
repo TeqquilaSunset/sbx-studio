@@ -643,7 +643,9 @@ async def test_hard_restart_restores_running_operation_interrupted(tmp_path: Pat
         if (tmp_path / "logs" / "operations" / f"{op.id}.log").exists():
             break
 
-    # «Крах»: финализации не было. Читаем историю с диска как новый движок.
+    # «Крах»: финализации не было. Дожидаемся записи очереди истории и читаем
+    # историю с диска как новый движок.
+    await asyncio.to_thread(engine.history.flush)
     records = OperationHistory(tmp_path).read_all()
     assert [record.id for record in records] == [op.id]
     assert records[0].status is OperationStatus.RUNNING

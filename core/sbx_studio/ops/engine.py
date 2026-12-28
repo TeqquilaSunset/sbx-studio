@@ -478,7 +478,10 @@ class OperationEngine:
         """Обычная финализация: журнал, состояние, история — тяжёлое вне цикла событий."""
         await self._close_writer(runtime)
         self._finalize_state(runtime, status, error, record_history=False)
-        await asyncio.to_thread(self._record_history, runtime.op)
+        self._record_history(runtime.op)
+        # Терминальная запись дожидается диска в потоке: цикл событий не занят,
+        # а к возврату операции она уже в истории.
+        await asyncio.to_thread(self._history.flush)
 
     async def _close_writer(self, runtime: _Runtime) -> None:
         """Останавливает запись журнала; сбой диска не мешает финализации."""
@@ -559,9 +562,13 @@ class OperationEngine:
             runtime.writer = None
 
     def _record_history(self, op: Operation) -> None:
-        """Дописывает запись истории; сбой диска журналируется и не роняет двигатель."""
+        """Ставит запись истории в очередь писателя.
+
+        Файл дописывается отдельным потоком (10.6.6): цикл событий не ждёт диск
+        ни на подаче, ни на старте операции. Сбой журналируется и не роняет двигатель.
+        """
         try:
-            self._history.append(op)
+            self._history.enqueue(op)
         except Exception:
             _logger.exception("engine: history append failed for operation %s", op.id)
 
