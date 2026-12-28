@@ -14,7 +14,7 @@ from sbx_studio.library.service import LibraryService
 from sbx_studio.ops.engine import OperationEngine
 from sbx_studio.ops.history import OperationHistory
 from sbx_studio.ops.logs import OperationLogs
-from sbx_studio.platform.credentials import registry_password_key
+from sbx_studio.platform.credentials import credential_failure_reason, registry_password_key
 from sbx_studio.registry.launches import LaunchRecord, LaunchRecordStore
 from sbx_studio.registry.publications import Publication, PublicationStore
 from sbx_studio.registry.stores import StoreService, StoreSummary
@@ -978,3 +978,22 @@ def test_credential_failure_reason_classifies_os_errors(tmp_path: Path) -> None:
     )
     assert unknown.body.code == "store.credential_failed"
     assert unknown.body.params == {"reason": "unknown"}
+
+
+def test_credential_failure_reason_accepts_keyring_code_error() -> None:
+    denied = CodeError(
+        ErrorBody(
+            code="credentials.store_failed",
+            params={"op": "set", "reason": "PermissionError"},
+            technical="credential store set failed: PermissionError",
+        )
+    )
+    assert credential_failure_reason("os", denied) == "access_denied"
+    generic = CodeError(
+        ErrorBody(
+            code="credentials.store_failed",
+            params={"op": "get", "reason": "KeyringError"},
+            technical="credential store get failed: KeyringError",
+        )
+    )
+    assert credential_failure_reason("os", generic) == "unknown"
