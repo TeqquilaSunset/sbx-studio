@@ -235,7 +235,9 @@
     "render": "Render preview",
     "repeat": "Re-run checks without building",
     "repeatRunning": "Re-running checks: the operation is running in the core…",
-    "repeatFailed": "Could not re-run the checks"
+    "repeatFailed": "Could not re-run the checks",
+    "interrupted": "Interrupted",
+    "interruptedHint": "The check was interrupted — run it again."
   },
   "render": {
     "filesTitle": "Kit files",
@@ -252,7 +254,8 @@
     "writeSummary": "Written: {{written}} · unchanged: {{unchanged}}",
     "unavailable": "Render preview is not available in this build",
     "unavailableHint": "This sbx version does not support the render preview; the described files are built when the image is built.",
-    "failed": "Render preview failed"
+    "failed": "Render preview failed",
+    "interrupted": "The render was interrupted — run it again."
   },
   "actions": {
     "idLabel": "Identifier",

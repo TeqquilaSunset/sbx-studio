@@ -168,10 +168,20 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   const validateResult = useMemo(() => {
     const op = validateOp.data
     if (op === undefined || !isTerminal(op.status)) return null
+    if (op.status === 'interrupted') {
+      return {
+        interrupted: true,
+        issues: [] as ErrorDetail[],
+        errors: [] as ErrorDetail[],
+        warnings: [] as ErrorDetail[],
+        bodyOnly: null,
+      }
+    }
     const issues =
       op.status === 'failed' ? (op.error?.details ?? []) : ([] as ErrorDetail[])
     const errors = issues.filter((issue) => !WARNING_CODES.has(issue.code))
     return {
+      interrupted: false,
       issues,
       errors,
       warnings: issues.filter((issue) => WARNING_CODES.has(issue.code)),
@@ -180,10 +190,12 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     }
   }, [validateOp.data])
 
-  // Итог проверки — в кеш сеанса: список образов показывает состояние строки
+  // Итог проверки — в кеш сеанса: список образов показывает состояние строки.
+  // Прерванная проверка — не результат: пройденной она не записывается.
   useEffect(() => {
     const op = validateOp.data
     if (op === undefined || !isTerminal(op.status)) return
+    if (op.status === 'interrupted') return
     const summary: ValidateSummary = {
       ok: op.status === 'succeeded',
       issues: op.status === 'failed' ? (op.error?.details ?? []) : [],
@@ -257,6 +269,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     ?.detail?.unchanged
 
   const result = validateResult
+  const checkInterrupted = checkOp.data?.status === 'interrupted'
+  const renderInterrupted = renderOp.data?.status === 'interrupted'
 
   return (
     <div className="flex flex-col gap-4">
@@ -271,7 +285,9 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
           {t('checks.validate')}
         </Button>
         {result ? (
-          result.bodyOnly ? (
+          result.interrupted ? (
+            <StatusBadge tone="neutral">{t('checks.interrupted')}</StatusBadge>
+          ) : result.bodyOnly ? (
             // Операция упала без подробностей: ошибка — не пустой успех
             <StatusBadge tone="danger">{t('checks.notPassed')}</StatusBadge>
           ) : result.issues.length === 0 ? (
@@ -310,6 +326,14 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
           {t('checks.repeatRunning')}
         </p>
       ) : null}
+      {checkInterrupted ? (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge tone="neutral">{t('checks.interrupted')}</StatusBadge>
+          <p role="status" className="m-0 text-md text-fg-muted">
+            {t('checks.interruptedHint')}
+          </p>
+        </div>
+      ) : null}
       {checkFailure ? (
         <div className="flex flex-col items-start gap-2">
           <ApiErrorCard
@@ -328,6 +352,11 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
       {validateOpId !== null && !result ? (
         <p role="status" className="m-0 text-md text-fg-muted">
           {t('checks.running')}
+        </p>
+      ) : null}
+      {result?.interrupted ? (
+        <p role="status" className="m-0 text-md text-fg-muted">
+          {t('checks.interruptedHint')}
         </p>
       ) : null}
 
@@ -394,7 +423,10 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
           ))}
         </ul>
       ) : null}
-      {result && !result.bodyOnly && result.issues.length === 0 ? (
+      {result &&
+      !result.interrupted &&
+      !result.bodyOnly &&
+      result.issues.length === 0 ? (
         <p className="m-0 flex items-center gap-2 text-md">
           <CircleCheck aria-hidden className="size-4 text-success" />
           {t('checks.noIssues')}
@@ -407,6 +439,14 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
         <p role="status" className="m-0 text-md text-fg-muted">
           {t('render.running')}
         </p>
+      ) : null}
+      {renderInterrupted ? (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge tone="neutral">{t('checks.interrupted')}</StatusBadge>
+          <p role="status" className="m-0 text-md text-fg-muted">
+            {t('render.interrupted')}
+          </p>
+        </div>
       ) : null}
       {renderOp.data?.status === 'failed' ? (
         <ApiErrorCard

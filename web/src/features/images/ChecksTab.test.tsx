@@ -33,12 +33,17 @@ function health(): EnvironmentHealth {
   }
 }
 
-function operation(type: string, titleCode: string, id: string): Operation {
+function operation(
+  type: string,
+  titleCode: string,
+  id: string,
+  status: Operation['status'] = 'succeeded',
+): Operation {
   const at = '2026-12-16T10:00:00.000Z'
   return {
     id,
     type,
-    status: 'succeeded',
+    status,
     title: { code: titleCode, params: { name: 'dotnet10' } },
     object: 'dotnet10',
     queueClass: 'build',
@@ -162,6 +167,88 @@ describe('ChecksTab — повтор проверок без сборки (T-3.9
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Проверить перед сборкой' }),
+    ).not.toBeInTheDocument()
+  })
+})
+
+describe('ChecksTab — прерванная операция (P1-3, T-3.13.3)', () => {
+  it('прерванная проверка — нейтральное «Прервано», без «Проверка прошла» и без записи в кеш сеанса', async () => {
+    const user = userEvent.setup()
+    const interrupted = operation(
+      'image.validate',
+      'op.image.validate',
+      'op-validate-int',
+      'interrupted',
+    )
+    vi.spyOn(api, 'submitImageValidate').mockResolvedValue(interrupted)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(interrupted)
+    const { client } = renderTab()
+
+    await user.click(await screen.findByRole('button', { name: 'Проверить' }))
+
+    expect(
+      await screen.findByText('Проверка прервана — запустите её снова.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Прервано')).toBeInTheDocument()
+    expect(screen.queryByText('Проверка прошла')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Ошибок и предупреждений нет'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Проверка не прошла')).not.toBeInTheDocument()
+    expect(
+      client.getQueryData(['library', 'images', 'dotnet10', 'validate']),
+    ).toBeUndefined()
+  })
+
+  it('прерванный рендер — нейтральное «Прервано», не сбой', async () => {
+    const user = userEvent.setup()
+    const interrupted = operation(
+      'image.render',
+      'op.image.render',
+      'op-render-int',
+      'interrupted',
+    )
+    vi.spyOn(api, 'submitImageRender').mockResolvedValue(interrupted)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(interrupted)
+    renderTab()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Предпросмотр рендера' }),
+    )
+
+    expect(
+      await screen.findByText('Рендер прерван — запустите его снова.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Прервано')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Предпросмотр не получен'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('прерванный «Повторить проверки» — нейтральное «Прервано», кнопка доступна', async () => {
+    const user = userEvent.setup()
+    const interrupted = operation(
+      'image.check',
+      'op.image.check',
+      'op-check-int',
+      'interrupted',
+    )
+    vi.spyOn(api, 'checkImage').mockResolvedValue(interrupted)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(interrupted)
+    renderTab()
+
+    const repeat = await screen.findByRole('button', {
+      name: 'Повторить проверки без сборки',
+    })
+    await user.click(repeat)
+
+    expect(
+      await screen.findByText('Проверка прервана — запустите её снова.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Прервано')).toBeInTheDocument()
+    expect(repeat).toBeEnabled()
+    expect(
+      screen.queryByText('Повторить проверки не удалось'),
     ).not.toBeInTheDocument()
   })
 })
