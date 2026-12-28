@@ -44,7 +44,7 @@ describe('createMockAlertsApi', () => {
       'build_sandbox_left',
     ])
     const cert = view.items.find((item) => item.kind === 'certificate_expiring')
-    expect(cert?.message.params).toEqual({ file: 'corp.pem', days: 12 })
+    expect(cert?.message.params).toEqual({ file: 'corp.pem', count: 12 })
     expect(Number.isNaN(Date.parse(view.checkedAt))).toBe(false)
 
     const first = view.items[0]
