@@ -151,6 +151,34 @@ describe('OrphanTarsSection (T-3.11.10)', () => {
     view.unmount()
   })
 
+  it('ошибка чтения таров — карточка ошибки с повтором, раздел не исчезает', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    const listTars = vi
+      .spyOn(api, 'listTars')
+      .mockRejectedValueOnce(new ApiError(502, errorBody('store.unreachable')))
+      .mockResolvedValueOnce([OLD_VERSION])
+    renderSection()
+
+    const section = await screen.findByTestId('orphan-tars')
+    expect(
+      await within(section).findByText('Не удалось прочитать тары вне образов'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        'Хранилище недоступно: проверьте адрес, сеть и прокси',
+      ),
+    ).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Повторить' }))
+    await waitFor(() => expect(listTars).toHaveBeenCalledTimes(2))
+    expect(
+      await within(section).findByText('dotnet10-0.9.0.tar'),
+    ).toBeInTheDocument()
+    expect(
+      within(section).queryByText('Не удалось прочитать тары вне образов'),
+    ).toBeNull()
+  })
+
   it('таблица показывает только тары без образа; действия открывают диалоги карточки образа', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))

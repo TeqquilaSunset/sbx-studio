@@ -195,11 +195,25 @@ describe('TemplatesSection — выбор и удаление неиспольз
     expect(used).not.toBeChecked()
     expect(used).toBeDisabled()
     expect(screen.getByText('Выбрано: 2')).toBeInTheDocument()
+    // В режиме выбора действия строк выключены
+    const oldRow = document.querySelector<HTMLElement>(
+      '[data-template-ref="docker.io/library/old:1.0"]',
+    )
+    if (!oldRow) throw new Error('no old template row')
+    expect(
+      within(oldRow).getByRole('button', { name: 'Удалить' }),
+    ).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Удалить выбранные' }))
     const confirm = await screen.findByRole('dialog', {
       name: 'Удалить выбранные шаблоны (2)?',
     })
+    expect(
+      within(confirm).getByText('docker.io/library/old:1.0'),
+    ).toBeInTheDocument()
+    expect(
+      within(confirm).getByText('docker.io/library/old2:1.0'),
+    ).toBeInTheDocument()
     await user.click(within(confirm).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() =>

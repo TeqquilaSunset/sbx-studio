@@ -23,7 +23,8 @@
     "removeConfirm": "Удалить",
     "removedCount": "Удалено таров: {{count}}",
     "removeFailedTitle": "Удалить тары не удалось",
-    "removeFailedItem": "{{name}}: {{reason}}"
+    "removeFailedItem": "{{name}}: {{reason}}",
+    "loadFailed": "Не удалось прочитать тары вне образов"
   },
   "tars": {
     "import": "Импортировать тар",
@@ -185,8 +186,8 @@
     "openLog": "Открыть журнал операции",
     "cleanup": {
       "confirmTitle": "Удалить выбранные шаблоны ({{count}})?",
-      "confirmDescription": "Будут удалены выбранные шаблоны: {{count}}. Тары в папке раздачи останутся.",
-      "confirmConsequence": "Шаблоны исчезнут из хранилища sbx без возможности отмены.",
+      "confirmDescription": "Выбранные шаблоны будут удалены из хранилища sbx: {{count}}.",
+      "confirmKeeps": "Тары в папке раздачи останутся",
       "confirmAction": "Удалить",
       "running": "Удаляю шаблон {{reference}}…",
       "resultsTitle": "Итог удаления",

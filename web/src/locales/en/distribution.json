@@ -23,7 +23,8 @@
     "removeConfirm": "Delete",
     "removedCount": "Deleted tars: {{count}}",
     "removeFailedTitle": "Failed to delete tars",
-    "removeFailedItem": "{{name}}: {{reason}}"
+    "removeFailedItem": "{{name}}: {{reason}}",
+    "loadFailed": "Could not read tars outside images"
   },
   "tars": {
     "import": "Import tarball",
@@ -185,8 +186,8 @@
     "openLog": "Open operation log",
     "cleanup": {
       "confirmTitle": "Delete the selected templates ({{count}})?",
-      "confirmDescription": "Selected templates will be removed: {{count}}. Tarballs in the distribution folder stay.",
-      "confirmConsequence": "The templates will disappear from the sbx store and cannot be restored.",
+      "confirmDescription": "Selected templates will be removed from the sbx store: {{count}}.",
+      "confirmKeeps": "Tarballs in the distribution folder stay",
       "confirmAction": "Delete",
       "running": "Removing template {{reference}}…",
       "resultsTitle": "Deletion result",

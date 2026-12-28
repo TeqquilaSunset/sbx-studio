@@ -155,18 +155,16 @@ export function OrphanTarsSection() {
     }
   }
 
-  // Список ещё читается или не прочитан, и таров вне образов нет, и итога
-  // удаления нет — раздел не мешает остальной странице
+  // Раздел не мешает странице, пока список не прочитан и таров вне образов
+  // нет, итога удаления нет и операции нет; ошибка чтения показывается
+  // карточкой с повтором
   const hasOutcome = removeResult !== null || removeError !== null
-  if (!tars.isSuccess && active === null && !hasOutcome) return null
-  if (
-    tars.isSuccess &&
-    orphans.length === 0 &&
-    active === null &&
-    !hasOutcome
-  ) {
-    return null
-  }
+  const showSection =
+    hasOutcome ||
+    active !== null ||
+    tars.isError ||
+    (tars.isSuccess && orphans.length > 0)
+  if (!showSection) return null
 
   const failures = removeResult?.filter((result) => !result.removed) ?? []
   const allRemoved = removeResult !== null && failures.length === 0
@@ -189,6 +187,22 @@ export function OrphanTarsSection() {
         <p role="status" className="sbx-muted m-0 text-sm">
           {t('orphanTars.demoHint')}
         </p>
+      ) : null}
+      {tars.isError ? (
+        <div className="flex flex-col items-start gap-2">
+          <ApiErrorCard
+            title={t('orphanTars.loadFailed')}
+            error={distributionErrorBody(tars.error)}
+            namespaces={['distribution']}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void tars.refetch()}
+          >
+            {t('actions.retry', { ns: 'common' })}
+          </Button>
+        </div>
       ) : null}
 
       {removeResult ? (
