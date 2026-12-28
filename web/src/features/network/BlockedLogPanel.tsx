@@ -5,7 +5,7 @@
 // Обновление — по кнопке и автоопросом не чаще раза в 5 секунд, пока экран
 // открыт.
 
-import { Check, Copy, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from '@tanstack/react-router'
@@ -22,11 +22,11 @@ import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
-import { copyText } from '@/shared/lib/clipboard'
 import { formatDate, formatNumber, formatTime } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { Button } from '@/shared/ui/button'
+import { CopyableRow } from '@/shared/ui/copyable-row'
 import { Dialog } from '@/shared/ui/dialog'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
@@ -41,12 +41,16 @@ import {
   TableRow,
 } from '@/shared/ui/table'
 
-import { HostActionDialog } from './HostActionDialog'
+import { HostActionDialog, type HostActionScope } from './HostActionDialog'
 import {
   networkKeys,
   useNetworkLog,
   useRefreshOnRuleOperation,
 } from './use-network'
+
+type ImageNotice =
+  | { kind: 'changed'; imageId: string }
+  | { kind: 'exists'; imageId: string; outdated: boolean }
 
 function stamp(iso: string, lang: string): string {
   if (!iso) return '—'
@@ -80,9 +84,9 @@ export function BlockedLogPanel() {
   const [search, setSearch] = useState('')
   const [showHidden, setShowHidden] = useState(false)
   const [actionEntry, setActionEntry] = useState<LogEntry | null>(null)
-  const [imageChanged, setImageChanged] = useState<string | null>(null)
+  const [actionScope, setActionScope] = useState<HostActionScope>('sandbox')
+  const [imageNotice, setImageNotice] = useState<ImageNotice | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [copiedHost, setCopiedHost] = useState<string | null>(null)
   const [pendingOpId, setPendingOpId] = useState<string | null>(null)
   const [hideError, setHideError] = useState<ApiError | null>(null)
   useRefreshOnRuleOperation(pendingOpId)
@@ -139,14 +143,9 @@ export function BlockedLogPanel() {
     )
   }
 
-  const copyHost = async (host: string) => {
-    const ok = await copyText(host)
-    if (ok) {
-      setCopiedHost(host)
-      window.setTimeout(() => {
-        setCopiedHost((current) => (current === host ? null : current))
-      }, 2_000)
-    }
+  const openAction = (entry: LogEntry, scope: HostActionScope = 'sandbox') => {
+    setActionScope(scope)
+    setActionEntry(entry)
   }
 
   if (environment.kind === 'loading') {
@@ -253,16 +252,27 @@ export function BlockedLogPanel() {
                 <TableRow
                   key={`${entry.sandboxId}-${entry.host}`}
                   className="cursor-pointer"
-                  // Клик по строке открывает карточку причины (SC-13); кнопки
-                  // в строке — сами действия, карточку они не открывают.
+                  tabIndex={0}
+                  // Клик или Enter/Space по строке открывает карточку причины
+                  // (SC-13); кнопки в строке — сами действия, карточку они не
+                  // открывают.
                   onClick={(event) => {
                     const target = event.target as HTMLElement
                     if (target.closest('button, a, input, select, label'))
                       return
-                    setActionEntry(entry)
+                    openAction(entry)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      openAction(entry)
+                    }
                   }}
                 >
-                  <TableCell className="font-mono">{entry.host}</TableCell>
+                  <TableCell>
+                    <CopyableRow value={entry.host} />
+                  </TableCell>
                   <TableCell className="font-mono">{entry.sandboxId}</TableCell>
                   <TableCell>
                     {formatNumber(entry.count, {
@@ -282,23 +292,23 @@ export function BlockedLogPanel() {
                         variant="primary"
                         size="sm"
                         disabled={demo}
-                        onClick={() => setActionEntry(entry)}
+                        onClick={() => openAction(entry)}
                       >
                         {t('log.allowAction')}
                       </Button>
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => void copyHost(entry.host)}
+                        onClick={() => openAction(entry, 'image')}
                       >
-                        {copiedHost === entry.host ? (
-                          <Check aria-hidden className="size-4 text-success" />
-                        ) : (
-                          <Copy aria-hidden className="size-4" />
-                        )}
-                        {copiedHost === entry.host
-                          ? t('log.copied')
-                          : t('log.copyHost')}
+                        {t('log.addToImage')}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openAction(entry, 'group')}
+                      >
+                        {t('log.addToGroup')}
                       </Button>
                       {userHidden ? (
                         <Button
@@ -330,12 +340,18 @@ export function BlockedLogPanel() {
 
       {actionEntry ? (
         <HostActionDialog
-          key={`${actionEntry.sandboxId}-${actionEntry.host}`}
+          key={`${actionEntry.sandboxId}-${actionEntry.host}-${actionScope}`}
           entry={actionEntry}
           readOnly={demo}
+          initialScope={actionScope}
           onClose={() => setActionEntry(null)}
           onOperation={(opId) => setPendingOpId(opId)}
-          onImageChanged={(imageId) => setImageChanged(imageId)}
+          onImageChanged={(imageId) =>
+            setImageNotice({ kind: 'changed', imageId })
+          }
+          onImageExists={(imageId, outdated) =>
+            setImageNotice({ kind: 'exists', imageId, outdated })
+          }
           onGroupChanged={(title) => {
             setNotice(t('log.groupAdded', { group: title }))
           }}
@@ -343,29 +359,51 @@ export function BlockedLogPanel() {
       ) : null}
 
       <Dialog
-        open={imageChanged !== null}
-        onClose={() => setImageChanged(null)}
-        title={t('action.imageDoneTitle')}
+        open={imageNotice !== null}
+        onClose={() => setImageNotice(null)}
+        title={
+          imageNotice?.kind === 'exists'
+            ? t('action.imageExistsTitle')
+            : t('action.imageDoneTitle')
+        }
         footer={
           <>
-            <Button variant="secondary" onClick={() => setImageChanged(null)}>
+            <Button variant="secondary" onClick={() => setImageNotice(null)}>
               {t('action.close')}
             </Button>
-            <Button variant="primary" asChild>
-              <Link
-                to="/images"
-                search={imageChanged !== null ? { image: imageChanged } : {}}
-                onClick={() => setImageChanged(null)}
-              >
-                {t('action.openImageEditor')}
-              </Link>
-            </Button>
+            {imageNotice !== null &&
+            (imageNotice.kind === 'changed' || imageNotice.outdated) ? (
+              <Button variant="primary" asChild>
+                <Link
+                  to="/images"
+                  search={{ image: imageNotice.imageId }}
+                  onClick={() => setImageNotice(null)}
+                >
+                  {t('action.openImageEditor')}
+                </Link>
+              </Button>
+            ) : null}
           </>
         }
       >
-        <p className="m-0 text-md">
-          {t('action.imageDoneText', { image: imageChanged ?? '' })}
-        </p>
+        {imageNotice?.kind === 'exists' ? (
+          <div className="flex flex-col gap-2">
+            <p className="m-0 text-md">
+              {t('action.imageExistsText', {
+                image: imageNotice.imageId,
+              })}
+            </p>
+            {imageNotice.outdated ? (
+              <p className="sbx-muted m-0 text-md">
+                {t('action.imageRebuildText')}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <p className="m-0 text-md">
+            {t('action.imageDoneText', { image: imageNotice?.imageId ?? '' })}
+          </p>
+        )}
       </Dialog>
     </div>
   )
