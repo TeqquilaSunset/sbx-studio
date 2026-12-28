@@ -2,8 +2,6 @@
 // JSON-формата sbx daemon logs и разбиение текста для подсветки найденной
 // подстроки. Пустая строка выбора — «Все».
 
-import type { DaemonLogLine } from '@/shared/api/contracts'
-
 /** Значение выбора песочницы «Все» */
 export const ALL_SANDBOXES = ''
 
@@ -71,15 +69,6 @@ export function sandboxNamesInLine(text: string): string[] {
     )
   if (match?.[1]) addName(names, match[1])
   return [...names]
-}
-
-/** Все имена песочниц, встречающиеся в загруженных строках */
-export function collectSandboxNames(lines: DaemonLogLine[]): string[] {
-  const names = new Set<string>()
-  for (const line of lines) {
-    for (const name of sandboxNamesInLine(line.text)) names.add(name)
-  }
-  return [...names].sort((a, b) => a.localeCompare(b))
 }
 
 export interface HighlightPart {
