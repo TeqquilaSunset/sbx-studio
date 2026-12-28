@@ -180,6 +180,34 @@ describe('McpAddDialog', () => {
     expect(add).not.toHaveBeenCalled()
   })
 
+  it('пропуск проверки адреса: пояснение и предупреждение при включении', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Регистрация MCP-сервера',
+    })
+    expect(
+      within(dialog).getByText(
+        'Приложение проверяет адрес сервера, чтобы он не указывал на внутреннюю сеть или локальную машину. Пропускайте проверку, только если сервер действительно лежит во внутренней сети.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(
+        /Проверка адреса отключена: приложение не проверит/,
+      ),
+    ).not.toBeInTheDocument()
+    const toggle = within(dialog).getByRole('switch', {
+      name: 'Пропустить проверку адреса сервера',
+    })
+    await user.click(toggle)
+    expect(
+      within(dialog).getByText(
+        'Проверка адреса отключена: приложение не проверит, что сервер не указывает на внутреннюю сеть или локальную машину.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('регистрирует сервер по адресу с флагами и закрывает диалог', async () => {
     const user = userEvent.setup()
     const add = vi.spyOn(api, 'addServer').mockResolvedValue(operation())

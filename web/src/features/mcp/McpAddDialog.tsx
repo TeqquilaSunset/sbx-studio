@@ -223,12 +223,27 @@ export function McpAddDialog({ open, onClose, onAdded }: McpAddDialogProps) {
                   update('sandboxIdentityHeaders', checked)
                 }
               />
-              <Switch
-                label={t('addDialog.skipSsrfCheck')}
-                checked={form.skipSsrfCheck}
-                disabled={busy}
-                onCheckedChange={(checked) => update('skipSsrfCheck', checked)}
-              />
+              <div className="flex flex-col gap-1.5">
+                <Switch
+                  label={t('addDialog.skipSsrfCheck')}
+                  checked={form.skipSsrfCheck}
+                  disabled={busy}
+                  onCheckedChange={(checked) =>
+                    update('skipSsrfCheck', checked)
+                  }
+                />
+                <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+                  {t('addDialog.skipSsrfCheckHint')}
+                </p>
+                {form.skipSsrfCheck ? (
+                  <p
+                    role="note"
+                    className="m-0 max-w-[70ch] rounded-sm border border-warning bg-surface-2 px-3 py-2 text-sm text-warning"
+                  >
+                    {t('addDialog.skipSsrfCheckWarning')}
+                  </p>
+                ) : null}
+              </div>
             </div>
           </div>
         ) : (
