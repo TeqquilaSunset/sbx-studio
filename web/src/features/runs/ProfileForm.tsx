@@ -37,6 +37,7 @@ import {
 import { useSandboxes } from '@/features/sandboxes/use-sandboxes'
 import { Button } from '@/shared/ui/button'
 import { Checkbox } from '@/shared/ui/checkbox'
+import { Dialog } from '@/shared/ui/dialog'
 import { Field } from '@/shared/ui/field'
 import { FormActionBar } from '@/shared/ui/form-action-bar'
 import { Input } from '@/shared/ui/input'
@@ -57,6 +58,7 @@ import {
   collectPortRows,
   emptyProfileForm,
   memoryError,
+  parseEnvFileText,
   parseProfileValues,
   PROFILE_ID_PATTERN,
   profileToForm,
@@ -160,6 +162,10 @@ export function ProfileForm({
   })
   const setDraft = draft.set
   const [picker, setPicker] = useState<PickerTarget | null>(null)
+  const [envImportOpen, setEnvImportOpen] = useState(false)
+  const [envImportFileName, setEnvImportFileName] = useState('')
+  const [envImportText, setEnvImportText] = useState('')
+  const [envImportError, setEnvImportError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<ErrorBody | null>(null)
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set())
@@ -189,6 +195,34 @@ export function ProfileForm({
   }
 
   const form = draft.value
+  const envImportRows = useMemo(
+    () => parseEnvFileText(envImportText),
+    [envImportText],
+  )
+  const closeEnvImport = () => {
+    setEnvImportOpen(false)
+    setEnvImportFileName('')
+    setEnvImportText('')
+    setEnvImportError(null)
+  }
+  const applyEnvImport = () => {
+    if (envImportRows.length === 0) return
+    setForm((previous) => {
+      if (previous === null) return previous
+      const rows = previous.envRows.map((row) => ({ ...row }))
+      for (const item of envImportRows) {
+        const index = rows.findIndex((row) => row.key.trim() === item.key)
+        const row = index === -1 ? undefined : rows[index]
+        if (row !== undefined) {
+          rows[index] = { ...row, key: item.key, value: item.value }
+        } else {
+          rows.push({ id: createRowId(), key: item.key, value: item.value })
+        }
+      }
+      return { ...previous, envRows: rows }
+    })
+    closeEnvImport()
+  }
   const patch = (changes: Partial<ProfileFormState>) => {
     setDraft(changes)
   }
@@ -1205,6 +1239,9 @@ export function ProfileForm({
               <p className="sbx-muted m-0 max-w-[70ch] text-sm">
                 {t('form.env.hint')}
               </p>
+              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+                {t('form.env.applyHint')}
+              </p>
               {form.envRows.length === 0 ? (
                 <p className="sbx-muted m-0 text-sm">{t('form.env.empty')}</p>
               ) : (
@@ -1342,7 +1379,7 @@ export function ProfileForm({
                   </Table>
                 </div>
               )}
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -1362,6 +1399,16 @@ export function ProfileForm({
                   }
                 >
                   {t('form.env.add')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => {
+                    setEnvImportOpen(true)
+                  }}
+                >
+                  {t('form.env.import')}
                 </Button>
               </div>
             </section>
@@ -1744,6 +1791,113 @@ export function ProfileForm({
           }}
         />
       ) : null}
+
+      <Dialog
+        open={envImportOpen}
+        onClose={closeEnvImport}
+        title={t('form.env.importTitle')}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeEnvImport}>
+              {t('form.env.importCancel')}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={envImportRows.length === 0}
+              onClick={applyEnvImport}
+            >
+              {t('form.env.importSubmit')}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+            {t('form.env.importHint')}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xs border border-border bg-surface px-2 py-1 text-sm hover:bg-surface-2">
+              <span>{t('form.env.importChoose')}</span>
+              <input
+                type="file"
+                accept=".env,.txt,.conf,text/plain"
+                aria-label={t('form.env.importChoose')}
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (!file) return
+                  setEnvImportError(null)
+                  setEnvImportFileName(file.name)
+                  void file
+                    .text()
+                    .then((text) => {
+                      setEnvImportText(text)
+                    })
+                    .catch(() => {
+                      setEnvImportError(t('form.env.importReadFailed'))
+                    })
+                }}
+              />
+            </label>
+            {envImportFileName !== '' ? (
+              <span role="status" className="text-sm text-fg-muted">
+                {t('form.env.importFileRead', { name: envImportFileName })}
+              </span>
+            ) : null}
+          </div>
+          {envImportError ? (
+            <p role="alert" className="m-0 text-sm text-danger">
+              {envImportError}
+            </p>
+          ) : null}
+          {envImportFileName !== '' && envImportRows.length === 0 ? (
+            <p role="status" className="m-0 text-sm text-warning">
+              {t('form.env.importEmpty')}
+            </p>
+          ) : null}
+          {envImportRows.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <p className="m-0 text-sm font-medium">
+                {t('form.env.importPreview', {
+                  count: envImportRows.length,
+                })}
+              </p>
+              <p className="sbx-muted m-0 text-sm">
+                {t('form.env.importOverwrite')}
+              </p>
+              <div className="max-h-64 overflow-auto">
+                <Table
+                  aria-label={t('form.env.importPreview', {
+                    count: envImportRows.length,
+                  })}
+                >
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">
+                        {t('form.env.importColumnKey')}
+                      </TableHead>
+                      <TableHead scope="col">
+                        {t('form.env.importColumnValue')}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {envImportRows.map((row, index) => (
+                      <TableRow key={`${row.key}:${index}`}>
+                        <TableCell className="sbx-mono">{row.key}</TableCell>
+                        <TableCell className="sbx-mono break-all">
+                          {row.value}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </Dialog>
     </section>
   )
 }

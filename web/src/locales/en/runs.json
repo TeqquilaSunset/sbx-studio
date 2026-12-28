@@ -237,7 +237,21 @@
       "keyRequired": "Enter the variable name",
       "duplicate": "Variable “{{key}}” is already set",
       "remove": "Remove variable {{number}}",
-      "add": "Add variable"
+      "add": "Add variable",
+      "applyHint": "Variables are applied when the sandbox is created; for an existing sandbox — after it is recreated.",
+      "import": "Import from file…",
+      "importTitle": "Import variables from file",
+      "importHint": "Choose a .env or text file with KEY=VALUE lines. Blank and comment lines are skipped.",
+      "importChoose": "Choose file…",
+      "importFileRead": "Selected file: {{name}}",
+      "importReadFailed": "Could not read the file",
+      "importEmpty": "The file has no KEY=VALUE lines",
+      "importPreview": "Lines to add: {{count}}",
+      "importOverwrite": "Keys already defined in the table will receive values from the file.",
+      "importColumnKey": "Key",
+      "importColumnValue": "Value",
+      "importSubmit": "Add to table",
+      "importCancel": "Cancel"
     },
     "ports": {
       "hint": "Port publication on 127.0.0.1. A different host port is needed when the image port is taken by a second sandbox.",

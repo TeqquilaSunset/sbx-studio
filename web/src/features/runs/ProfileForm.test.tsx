@@ -107,6 +107,66 @@ describe('ProfileForm', () => {
     expect(extraDetails()).not.toHaveAttribute('open')
   })
 
+  it('импортирует переменные из файла с предпросмотром и поясняет момент применения', async () => {
+    const user = userEvent.setup()
+    renderAt('/runs/new')
+    await screen.findByRole('heading', { name: 'Новый профиль запуска' })
+    await openExtra(user)
+
+    expect(
+      screen.getByText(
+        'Переменные применяются при создании песочницы; для существующей — после пересоздания.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить переменную' }),
+    )
+    await user.type(screen.getByLabelText('Ключ переменной 1'), 'EXISTING')
+    await user.type(screen.getByLabelText('Значение переменной 1'), 'old')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Импортировать из файла…' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Импорт переменных из файла',
+    })
+    const content = `FOO=bar
+EXISTING=new
+# comment
+BROKEN
+`
+    const file = new File([content], '.env', { type: 'text/plain' })
+    Object.defineProperty(file, 'text', { value: async () => content })
+    await user.upload(
+      within(dialog).getByLabelText('Выбрать файл…') as HTMLInputElement,
+      file,
+    )
+    expect(
+      await within(dialog).findByText('Выбран файл: .env'),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Строк к добавлению: 2'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('FOO')).toBeInTheDocument()
+    expect(within(dialog).getByText('bar')).toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Добавить в таблицу' }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', {
+          name: 'Импорт переменных из файла',
+        }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText('Ключ переменной 1')).toHaveValue('EXISTING')
+    expect(screen.getByLabelText('Значение переменной 1')).toHaveValue('new')
+    expect(screen.getByLabelText('Ключ переменной 2')).toHaveValue('FOO')
+    expect(screen.getByLabelText('Значение переменной 2')).toHaveValue('bar')
+    expect(screen.queryByText('Переменная «EXISTING» уже задана')).toBeNull()
+  })
+
   it('«Дополнительно» раскрывается, если у профиля задана переменная', async () => {
     const base = await api.readProfile('demo-opencode')
     vi.spyOn(api, 'readProfile').mockResolvedValue({
