@@ -346,7 +346,7 @@ describe('StoresPage — удаление', () => {
     vi.spyOn(api, 'deleteStore').mockRejectedValue(
       new ApiError(500, {
         code: 'store.credential_failed',
-        params: {},
+        params: { reason: 'sbx_unavailable' },
         technical: 'store credential sbx failed',
         details: [],
         hints: ['store.hint.credential_failed'],
@@ -370,13 +370,14 @@ describe('StoresPage — удаление', () => {
       await screen.findByText('Не удалось удалить подключение хранилища'),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(
-        'Не удалось получить или сохранить ключ хранилища в хранилище учётных данных ОС',
-      ),
+      screen.getByText('Не удалось сохранить учётные данные хранилища'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Хранилище ключей sbx недоступно'),
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        /Проверьте вход в sbx \(sbx login\) и доступность хранилища учётных данных ОС/,
+        /Проверьте вход в sbx \(sbx login\) и доступность хранилища учётных данных/,
       ),
     ).toBeInTheDocument()
   })

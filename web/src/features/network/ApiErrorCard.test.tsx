@@ -85,6 +85,49 @@ describe('ApiErrorCard', () => {
     expect(screen.queryByText(/unknownCode/)).not.toBeInTheDocument()
   })
 
+  it('store.credential_failed показывает причину отдельной строкой', () => {
+    render(
+      <ApiErrorCard
+        title="Ошибка"
+        error={{
+          code: 'store.credential_failed',
+          params: { reason: 'access_denied' },
+          technical: '',
+          details: [],
+          hints: ['store.hint.credential_failed'],
+          output: '',
+        }}
+        namespaces={['stores', 'network', 'common']}
+      />,
+    )
+
+    expect(
+      screen.getByText('Не удалось сохранить учётные данные хранилища'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Нет доступа к хранилищу учётных данных'),
+    ).toBeInTheDocument()
+  })
+
+  it('store.credential_failed без известной причины показывает «Причина не определена»', () => {
+    render(
+      <ApiErrorCard
+        title="Ошибка"
+        error={{
+          code: 'store.credential_failed',
+          params: { reason: 'unexpected' },
+          technical: '',
+          details: [],
+          hints: [],
+          output: '',
+        }}
+        namespaces={['stores', 'network', 'common']}
+      />,
+    )
+
+    expect(screen.getByText('Причина не определена')).toBeInTheDocument()
+  })
+
   it('неизвестный код показывает запасной unknownCode из common, а не имя ключа', () => {
     render(
       <ApiErrorCard
