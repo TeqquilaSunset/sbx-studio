@@ -5,6 +5,7 @@ import {
   RouterProvider,
   createMemoryHistory,
   createRootRoute,
+  createRoute,
   createRouter,
 } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -141,11 +142,17 @@ function renderPanel() {
       </QueryClientProvider>
     ),
   })
+  const imagesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/images',
+    component: () => <div>Редактор образа</div>,
+  })
   const router = createRouter({
-    routeTree: rootRoute,
+    routeTree: rootRoute.addChildren([imagesRoute]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
-  return render(<RouterProvider router={router} />)
+  render(<RouterProvider router={router} />)
+  return router
 }
 
 function mockBase(options: { demo?: boolean; hiddenHosts?: string[] } = {}) {
@@ -303,7 +310,7 @@ describe('BlockedLogPanel — действия из журнала', () => {
       ...envelope,
       hash: 'h2',
     })
-    renderPanel()
+    const router = renderPanel()
 
     const row = (await screen.findByText('example.com:443')).closest('tr')
     await user.click(
@@ -324,9 +331,16 @@ describe('BlockedLogPanel — действия из журнала', () => {
     expect(savedDoc.network.allow).toEqual(['example.com:443'])
     expect(savedHash).toBe('h1')
     expect(await screen.findByText(/Образ изменён/)).toBeInTheDocument()
-    expect(
-      screen.getByRole('link', { name: 'Открыть редактор образа' }),
-    ).toHaveAttribute('href', '/images')
+    const editorLink = screen.getByRole('link', {
+      name: 'Открыть редактор образа',
+    })
+    expect(editorLink).toHaveAttribute('href', '/images?image=opencode')
+    // Переход клиентский: редактор открывается без перезагрузки страницы
+    await user.click(editorLink)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/images')
+      expect(router.state.location.search).toEqual({ image: 'opencode' })
+    })
   })
 
   it('«Добавить в группу» дописывает хост в список группы', async () => {

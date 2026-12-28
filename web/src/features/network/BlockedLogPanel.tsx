@@ -8,6 +8,7 @@
 import { Check, Copy, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { ApiError } from '@/shared/api'
@@ -351,7 +352,13 @@ export function BlockedLogPanel() {
               {t('action.close')}
             </Button>
             <Button variant="primary" asChild>
-              <a href="/images">{t('action.openImageEditor')}</a>
+              <Link
+                to="/images"
+                search={imageChanged !== null ? { image: imageChanged } : {}}
+                onClick={() => setImageChanged(null)}
+              >
+                {t('action.openImageEditor')}
+              </Link>
             </Button>
           </>
         }
