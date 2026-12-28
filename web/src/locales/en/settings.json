@@ -224,6 +224,7 @@
       }
     },
     "cardPlaintextWarning": "sbx stores the proxy address on disk in plain text.",
+    "cardExclusionsPlaintextWarning": "sbx stores proxy exclusions on disk in plain text.",
     "table": {
       "title": "Other settings",
       "subtitle": "Settings that are not in the cards above.",
@@ -270,6 +271,7 @@
     "resetDialog": {
       "title": "Reset setting {{key}}?",
       "description": "The setting returns to its default value; the override is removed.",
+      "consequence": "The override of setting {{key}} in the sbx configuration",
       "confirm": "Reset"
     },
     "operation": {

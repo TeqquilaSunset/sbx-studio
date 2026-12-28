@@ -375,6 +375,11 @@ describe('Публикация кита в хранилище (T-3.1.10)', () =>
         /Кит образа «dotnet10» будет собран через Docker Buildx и отправлен в хранилище «Корпоративный Nexus»/,
       ),
     ).toBeInTheDocument()
+    expect(
+      within(confirm).getByText(
+        'Новый OCI-образ кита dotnet10-kit в хранилище «Корпоративный Nexus»',
+      ),
+    ).toBeInTheDocument()
     await confirmPublish(user)
 
     await waitFor(() =>
@@ -611,5 +616,53 @@ describe('Точка входа карточки образа (T-3.11.10)', () =
     expect(
       within(dialog).getByRole('button', { name: 'Экспортировать' }),
     ).toBeEnabled()
+  })
+})
+
+describe('Диалог экспорта — Ctrl+Enter', () => {
+  it('экспортирует выбранный образ; без выбора ничего не происходит', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listTars').mockResolvedValue([])
+    vi.spyOn(api, 'listTemplates').mockResolvedValue([TEMPLATE])
+    vi.spyOn(api, 'listImages').mockResolvedValue([
+      {
+        id: 'dotnet10',
+        title: '.NET 10',
+        hash: 'h1',
+        modifiedAt: '2026-12-16T10:00:00.000Z',
+      },
+    ])
+    const exportImage = vi.spyOn(api, 'exportImage').mockResolvedValue({
+      id: 'op-export',
+      type: 'image.export',
+      status: 'running',
+      title: { code: 'op.image.export', params: {} },
+      object: 'dotnet10',
+      queueClass: 'image:dotnet10',
+      createdAt: '2026-12-16T10:00:00.000Z',
+      startedAt: '2026-12-16T10:00:00.000Z',
+      finishedAt: null,
+      steps: [],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    })
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Экспорт образа в тар',
+    })
+    await within(dialog).findByRole('radio', { name: /dotnet10/ })
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(exportImage).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole('radio', { name: /dotnet10/ }))
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => expect(exportImage).toHaveBeenCalledWith('dotnet10'))
   })
 })

@@ -153,6 +153,13 @@ export function ResetWizard({
       onClose={close}
       title={t('maintenance.reset.wizardTitle')}
       size="md"
+      onPrimary={() => {
+        if (step === 1) {
+          setStep(2)
+          return
+        }
+        if (wordMatches) onSubmit({ preserveSecrets })
+      }}
       footer={
         step === 1 ? (
           <>

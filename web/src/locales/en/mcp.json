@@ -158,6 +158,7 @@
   "removeDialog": {
     "title": "Remove MCP server “{{name}}”?",
     "description": "The registration and saved authorization are removed; header secrets remain; the server stays loaded in the sandboxes where it is already loaded.",
+    "consequence": "The MCP server “{{name}}” registration and saved authorization",
     "nameLabel": "Type the server name to confirm",
     "confirm": "Remove"
   },

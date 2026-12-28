@@ -860,9 +860,11 @@ function ProviderForm({
             <legend className="font-medium text-fg">
               {t('editor.hostServicesLabel')}
             </legend>
-            <p className="sbx-muted m-0 max-w-[70ch] text-sm">
-              {t('editor.hostServicesHint')}
-            </p>
+            {form.hostServices.length > 0 ? (
+              <p className="sbx-muted m-0 max-w-[70ch] text-sm">
+                {t('editor.hostServicesHint')}
+              </p>
+            ) : null}
             {form.hostServices.length === 0 ? (
               <p className="sbx-muted m-0 text-sm">
                 {t('editor.hostServicesEmpty')}

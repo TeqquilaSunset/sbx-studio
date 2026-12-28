@@ -22,7 +22,7 @@ import {
   draftText,
   lockedHint,
   openStorageRisk,
-  PLAINTEXT_CARDS,
+  plaintextWarningKey,
   settingValueText,
 } from './setting-view'
 
@@ -217,9 +217,10 @@ export function SettingCards({
           .filter((item): item is SbxSetting => item !== undefined)
         const plaintext =
           primary !== undefined && openStorageRisk([card.id], primary.value)
-        const plaintextText = PLAINTEXT_CARDS.has(card.id)
-          ? t('sbxSettings.cardPlaintextWarning')
-          : t('sbxSettings.editDialog.plaintextWarning')
+        const plaintextText = t(
+          plaintextWarningKey(card.id) ??
+            'sbxSettings.editDialog.plaintextWarning',
+        )
         return (
           <section
             key={card.id}

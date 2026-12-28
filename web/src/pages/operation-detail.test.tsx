@@ -161,6 +161,11 @@ describe('OperationDetailPage: повтор операции (FR-OPS-05)', () =>
     const dialog = screen.getByRole('dialog', {
       name: 'Повторить удаление песочницы «demo-sbx»?',
     })
+    expect(
+      within(dialog).getByText(
+        'Песочница «demo-sbx»: установленные пакеты, настройки и история сессий',
+      ),
+    ).toBeInTheDocument()
     const confirm = screen.getByRole('button', { name: 'Повторить удаление' })
     expect(confirm).toBeDisabled()
     const input = screen.getByLabelText(

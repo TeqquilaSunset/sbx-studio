@@ -492,6 +492,11 @@ export function TemplatesSection() {
         })}
         description={t('templates.deleteDescription')}
         destructive
+        consequences={[
+          t('templates.deleteConsequence', {
+            reference: deleteTarget?.reference ?? '',
+          }),
+        ]}
         confirmLabel={t('templates.delete')}
       />
 

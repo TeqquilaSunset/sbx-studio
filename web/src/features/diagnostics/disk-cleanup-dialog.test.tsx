@@ -145,6 +145,32 @@ describe('DiskCleanupDialog', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('Ctrl+Enter подтверждает только при отмеченном флажке', async () => {
+    const user = userEvent.setup()
+    const submit = vi
+      .spyOn(api, 'submitDiskCleanup')
+      .mockResolvedValue(OPERATION)
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', { name: 'Очистка места' })
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(submit).not.toHaveBeenCalled()
+
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Удалить перечисленное' }),
+    )
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith([
+        'dotnet10',
+        'sbx-kit-builder',
+        'sbxstudio-build-opencode',
+      ]),
+    )
+  })
+
   it('cleanup.preview_changed закрывает диалог и передаёт ошибку родителю', async () => {
     const user = userEvent.setup()
     const errorBody = {

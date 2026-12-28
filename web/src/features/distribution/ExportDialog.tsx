@@ -265,6 +265,9 @@ export function ExportDialog({
         onClose={handleClose}
         title={t('tars.exportDialogTitle')}
         size="md"
+        onPrimary={() => {
+          if (selected !== null && !busy) submit()
+        }}
         footer={
           <>
             <Button variant="secondary" onClick={handleClose}>
@@ -678,6 +681,12 @@ export function ExportDialog({
           image: selected ?? '',
           store: selectedStore?.title || selectedStore?.id || '',
         })}
+        consequences={[
+          t('tars.kitPublishConfirmConsequence', {
+            image: selected ?? '',
+            store: selectedStore?.title || selectedStore?.id || '',
+          }),
+        ]}
         confirmLabel={t('tars.kitPublishConfirm')}
       />
     </>

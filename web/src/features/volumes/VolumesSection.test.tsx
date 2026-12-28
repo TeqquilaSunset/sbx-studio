@@ -254,6 +254,47 @@ describe('VolumesSection', () => {
     expect(within(dialog).queryByText('используется')).not.toBeInTheDocument()
   })
 
+  it('Ctrl+Enter в карточке тома открывает подтверждение удаления', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V1])
+    renderPage()
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'sbx-vol-dotnet10-nuget-4f2a9c1e',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Карточка тома' })
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'Удалить том sbx-vol-dotnet10-nuget-4f2a9c1e?',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('в демо-режиме Ctrl+Enter в карточке тома ничего не удаляет', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status({ demo: true }))
+    vi.spyOn(api, 'listVolumes').mockResolvedValue([V1])
+    renderPage()
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'sbx-vol-dotnet10-nuget-4f2a9c1e',
+      }),
+    )
+    const dialog = await screen.findByRole('dialog', { name: 'Карточка тома' })
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(
+      screen.queryByRole('dialog', {
+        name: 'Удалить том sbx-vol-dotnet10-nuget-4f2a9c1e?',
+      }),
+    ).toBeNull()
+  })
+
   it('удаляет том после ввода имени и показывает итог', async () => {
     const user = userEvent.setup()
     const list = vi

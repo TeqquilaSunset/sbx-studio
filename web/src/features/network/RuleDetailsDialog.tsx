@@ -185,6 +185,11 @@ export function RuleDetailsDialog({
       onClose={close}
       size="md"
       title={t('ruleDetails.title', { id: ruleId ?? '' })}
+      onPrimary={() => {
+        if (!confirming && canRemove && !removeRule.isPending) {
+          setConfirming(true)
+        }
+      }}
       footer={
         <>
           <Button variant="secondary" onClick={close}>

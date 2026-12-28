@@ -142,6 +142,7 @@ afterEach(() => {
 
 describe('KeyCheckDialog', () => {
   it('без работающих песочниц объясняет причину и не даёт запустить', async () => {
+    const user = userEvent.setup()
     vi.spyOn(api, 'listSandboxes').mockResolvedValue([
       sandbox('stopped-one', 'stopped'),
     ])
@@ -154,7 +155,31 @@ describe('KeyCheckDialog', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Проверить' })).toBeDisabled()
+    screen.getByRole('dialog').focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
     expect(check).not.toHaveBeenCalled()
+  })
+
+  it('Ctrl+Enter запускает проверку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([sandbox('probe-fine')])
+    const check = vi
+      .spyOn(api, 'checkKey')
+      .mockResolvedValue(checkOperation({ verdict: 'ok', httpCode: 200 }))
+    renderDialog()
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Проверка ключа: API_KEY',
+    })
+    await screen.findByRole('button', { name: 'Проверить' })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Проверить' })).toBeEnabled(),
+    )
+    dialog.focus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() =>
+      expect(check).toHaveBeenCalledWith('probe-fine', { env: 'API_KEY' }),
+    )
   })
 
   it('вердикт ok: ключ работает, код ответа отформатирован', async () => {

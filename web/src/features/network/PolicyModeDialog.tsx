@@ -132,6 +132,15 @@ export function PolicyModeDialog({
       onClose={close}
       title={t('policyMode.dialogTitle')}
       size="md"
+      onPrimary={() => {
+        if (changeMode.isPending) return
+        if (step === 2) {
+          if (wordMatches) submit()
+          return
+        }
+        if (thirdClass) setStep(2)
+        else submit()
+      }}
       footer={
         step === 1 ? (
           <>

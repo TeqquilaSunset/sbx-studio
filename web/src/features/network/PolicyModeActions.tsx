@@ -106,6 +106,7 @@ export function PolicyModeActions() {
         onConfirm={submitRefresh}
         title={t('policyMode.refreshTitle')}
         description={t('policyMode.refreshDescription')}
+        consequences={[t('policyMode.refreshConsequence')]}
         confirmLabel={t('policyMode.refreshConfirm')}
       />
     </div>

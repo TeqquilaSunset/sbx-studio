@@ -244,6 +244,9 @@ export function OperationDetailPage() {
         destructive
         requireName={item.object ?? ''}
         nameLabel={t('repeat.confirmNameLabel')}
+        consequences={[
+          t('repeat.removeConsequence', { name: item.object ?? '' }),
+        ]}
         confirmLabel={t('repeat.confirm')}
       />
     </>

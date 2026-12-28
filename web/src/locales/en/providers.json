@@ -78,7 +78,7 @@
     "groupMissing": "{{id}} — not in the library",
     "hostServicesLabel": "Host services",
     "hostServicesHint": "Ports of services on this machine the sandbox connects to.",
-    "hostServicesEmpty": "No host services configured.",
+    "hostServicesEmpty": "No host services configured. Add ports of services on this machine that the sandbox connects to.",
     "hostServiceAria": "Host service, row {{number}}",
     "hostServiceRemove": "Remove host service {{number}}",
     "hostServiceAdd": "Add host service",

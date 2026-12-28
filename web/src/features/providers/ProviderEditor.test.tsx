@@ -170,6 +170,22 @@ describe('ProviderEditor — создание', () => {
     expect(screen.getByText('Сеанс')).toBeInTheDocument()
   })
 
+  it('службы хоста: пустое состояние содержит суть описания и не дублирует подсказку', async () => {
+    mockLookups()
+    renderEditor('/environment/providers/new')
+    await screen.findByRole('heading', { name: 'Новый провайдер' })
+
+    const empty = screen.getByText(/Службы хоста не заданы/)
+    expect(empty).toHaveTextContent(
+      'Укажите порты служб на этой машине, к которым подключается песочница.',
+    )
+    expect(
+      screen.queryByText(
+        'Порты служб на этой машине, к которым подключается песочница.',
+      ),
+    ).not.toBeInTheDocument()
+  })
+
   it('на только что открытой форме нет ошибок; «Сохранить» выключена без изменений и включается после ввода', async () => {
     const user = userEvent.setup()
     mockLookups()

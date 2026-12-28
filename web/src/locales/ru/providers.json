@@ -78,7 +78,7 @@
     "groupMissing": "{{id}} — нет в библиотеке",
     "hostServicesLabel": "Службы хоста",
     "hostServicesHint": "Порты служб на этой машине, к которым подключается песочница.",
-    "hostServicesEmpty": "Службы хоста не заданы.",
+    "hostServicesEmpty": "Службы хоста не заданы. Укажите порты служб на этой машине, к которым подключается песочница.",
     "hostServiceAria": "Служба хоста, строка {{number}}",
     "hostServiceRemove": "Удалить службу хоста {{number}}",
     "hostServiceAdd": "Добавить службу хоста",

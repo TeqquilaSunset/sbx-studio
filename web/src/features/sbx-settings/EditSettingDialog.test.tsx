@@ -153,6 +153,22 @@ describe('EditSettingDialog — поле по типу', () => {
     expect(onSave).toHaveBeenCalledWith('http://user:secret@host:3128')
   })
 
+  it('исключения прокси — предупреждение об открытом хранении с своим текстом', () => {
+    renderDialog(
+      setting({
+        key: 'no_proxy',
+        type: 'json',
+        value: ['internal.example.com'],
+        cards: ['proxy_exclusions'],
+      }),
+    )
+    expect(
+      screen.getByText(
+        'sbx хранит исключения прокси на диске в открытом виде.',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('обычное поле с учётными данными — предупреждение об открытом хранении', async () => {
     const user = userEvent.setup()
     renderDialog(

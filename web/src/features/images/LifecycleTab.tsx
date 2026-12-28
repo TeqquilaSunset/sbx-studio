@@ -505,6 +505,12 @@ export function LifecycleTab({ imageId }: { imageId: string }) {
         })}
         description={t('templates.deleteDescription', { ns: 'distribution' })}
         destructive
+        consequences={[
+          t('templates.deleteConsequence', {
+            ns: 'distribution',
+            reference: deleteTarget ?? '',
+          }),
+        ]}
         confirmLabel={t('templates.delete', { ns: 'distribution' })}
       />
 
