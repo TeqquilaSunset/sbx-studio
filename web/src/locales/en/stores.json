@@ -237,7 +237,7 @@
     "loading": "Reading publications…",
     "loadFailed": "Could not read publications",
     "published": "Published",
-    "stale": "Published version is outdated",
+    "stale": "Outdated",
     "staleHint": "The image changed after publication — publish a new version",
     "reference": "Reference",
     "digest": "Digest",

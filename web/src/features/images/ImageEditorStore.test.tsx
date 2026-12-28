@@ -172,9 +172,7 @@ describe('ImageEditor — хранилища и публикации', () => {
 
     const block = await screen.findByTestId('publications-block')
     expect(within(block).getByText('Публикации')).toBeInTheDocument()
-    expect(
-      within(block).getByText('Опубликованная версия устарела'),
-    ).toBeInTheDocument()
+    expect(within(block).getByText('Устарела')).toBeInTheDocument()
     expect(within(block).getByText('Корпоративный Nexus')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Ещё' }))
