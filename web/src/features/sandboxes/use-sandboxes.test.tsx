@@ -135,6 +135,31 @@ describe('useSandboxes (T-2.1.17, FR-GEN-06)', () => {
     bridge.close()
   })
 
+  it('событие sandbox.updated перечитывает карточку песочницы', async () => {
+    const get = vi
+      .spyOn(api, 'getSandbox')
+      .mockResolvedValueOnce(info('dotnet10'))
+      .mockResolvedValueOnce({ ...info('dotnet10'), state: 'stopped' })
+    const { bridge, captured, wrapper } = setup()
+    const { result, unmount } = renderHook(() => useSandbox('dotnet10'), {
+      wrapper,
+    })
+
+    await waitFor(() => expect(result.current.data?.state).toBe('running'))
+    if (!captured.connection) throw new Error('no mock connection')
+
+    act(() => {
+      captured.connection?.emit('sandbox.updated', undefined, {
+        sandboxes: [summary('dotnet10')],
+      })
+    })
+    await waitFor(() => expect(result.current.data?.state).toBe('stopped'))
+    expect(get).toHaveBeenCalledTimes(2)
+
+    unmount()
+    bridge.close()
+  })
+
   it('карточка и порты не запрашиваются без имени', async () => {
     const inspect = vi.spyOn(api, 'getSandbox').mockResolvedValue(info('a'))
     const ports = vi.spyOn(api, 'listSandboxPorts').mockResolvedValue([])
