@@ -198,6 +198,13 @@ export function SelectionCell({
           // к значению checked после события (preventDefault сломал бы это)
           onToggle({ shift: event.shiftKey })
         }}
+        onKeyDown={(event) => {
+          // Shift+Space с клавиатуры — тот же диапазон от якоря, что Shift-клик
+          if (event.key === ' ' && event.shiftKey) {
+            event.preventDefault()
+            onToggle({ shift: true })
+          }
+        }}
       />
     </td>
   )

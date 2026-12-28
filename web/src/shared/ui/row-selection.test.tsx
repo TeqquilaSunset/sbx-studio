@@ -117,6 +117,22 @@ describe('выбор строк', () => {
     expect(first).not.toBeChecked()
   })
 
+  it('Shift+Space на флажке отмечает диапазон от якоря', async () => {
+    const user = userEvent.setup()
+    render(<TestTable />)
+    const first = screen.getByRole('checkbox', { name: rowLabel('dotnet10') })
+    const second = screen.getByRole('checkbox', {
+      name: rowLabel('sbx-kit-builder'),
+    })
+    const third = screen.getByRole('checkbox', { name: rowLabel('node22') })
+    await user.click(first)
+    third.focus()
+    await user.keyboard('{Shift>} {/Shift}')
+    expect(first).toBeChecked()
+    expect(second).toBeChecked()
+    expect(third).toBeChecked()
+  })
+
   it('Shift-клик отмечает диапазон от якоря, не снимая уже отмеченные', async () => {
     const user = userEvent.setup()
     render(<TestTable />)
