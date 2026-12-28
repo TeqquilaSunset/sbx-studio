@@ -70,8 +70,9 @@ describe('createMockProfilesApi', () => {
 
     const list = await profiles.listProfiles()
 
-    expect(list).toHaveLength(1)
-    const view = list[0] as ProfileView
+    expect(list.profiles).toHaveLength(1)
+    expect(list.unreadableFiles).toEqual([])
+    const view = list.profiles?.[0] as ProfileView
     expect(view.profile.id).toBe('demo-opencode')
     expect(view.profile.title).toBe('OpenCode')
     expect(view.profile.image).toBe('opencode')
@@ -87,7 +88,7 @@ describe('createMockProfilesApi', () => {
     const created = await profiles.createProfile(request())
     expect(created.profile.id).toBe('my-profile')
     expect(created.profile.sandbox?.name).toBe('my-profile-sbx')
-    expect(await profiles.listProfiles()).toHaveLength(2)
+    expect((await profiles.listProfiles()).profiles).toHaveLength(2)
     expect((await profiles.readProfile('my-profile')).profile.title).toBe(
       'My profile',
     )
@@ -100,7 +101,7 @@ describe('createMockProfilesApi', () => {
     expect(updated.profile.createdAt).toBe(created.profile.createdAt)
 
     await profiles.deleteProfile('my-profile')
-    expect(await profiles.listProfiles()).toHaveLength(1)
+    expect((await profiles.listProfiles()).profiles).toHaveLength(1)
     await expect(profiles.readProfile('my-profile')).rejects.toSatisfy(
       (error: unknown) => {
         expectApiError(error, 404, 'profile.not_found')
@@ -593,7 +594,14 @@ describe('createHttpProfilesApi', () => {
     })
     const respond = (path: string): CallResult => {
       if (error !== undefined && path.endsWith('/password')) return fail()
-      if (path === '/api/v1/profiles') return ok([])
+      if (path === '/api/v1/profiles') {
+        return ok({
+          profiles: [],
+          unreadableFiles: [
+            { file: 'broken.yaml', code: 'profile.file_invalid' },
+          ],
+        })
+      }
       return ok({})
     }
     const client = {
@@ -632,7 +640,11 @@ describe('createHttpProfilesApi', () => {
     const profiles = createHttpProfilesApi({ client, unwrap })
     const body = request()
 
-    await profiles.listProfiles()
+    const list = await profiles.listProfiles()
+    expect(list).toEqual({
+      profiles: [],
+      unreadableFiles: [{ file: 'broken.yaml', code: 'profile.file_invalid' }],
+    })
     await profiles.readProfile('demo')
     await profiles.createProfile(body)
     await profiles.updateProfile('demo', body)

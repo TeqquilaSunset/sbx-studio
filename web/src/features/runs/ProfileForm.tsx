@@ -192,7 +192,7 @@ export function ProfileForm({
   }
 
   const takenIds = useMemo(
-    () => (profiles.data ?? []).map((view) => view.profile.id),
+    () => (profiles.data?.profiles ?? []).map((view) => view.profile.id),
     [profiles.data],
   )
   // Автозаполнение идентификатора при создании: пока его не правили вручную

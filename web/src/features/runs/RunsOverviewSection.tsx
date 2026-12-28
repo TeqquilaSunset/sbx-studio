@@ -67,7 +67,7 @@ export function RunsOverviewSection() {
   const titleId = useId()
   const profiles = useProfiles()
   const controller = useLaunch()
-  const rows = profiles.data ?? []
+  const rows = profiles.data?.profiles ?? []
 
   if (rows.length === 0) return null
 

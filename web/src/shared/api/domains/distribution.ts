@@ -123,7 +123,7 @@ export function createHttpDistributionApi({
       return unwrap<Operation>(() =>
         client.POST('/api/v1/templates/import', {
           ...REQUEST_INIT,
-          body: { path },
+          body: { path, replace: false },
         }),
       )
     },

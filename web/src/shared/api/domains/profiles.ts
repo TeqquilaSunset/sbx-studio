@@ -19,6 +19,7 @@ import type {
   ProfileExport,
   ProfileImportBody,
   ProfileImportResult,
+  ProfileList,
   ProfileRequest,
   ProfileView,
   SbxenvExport,
@@ -38,10 +39,12 @@ export type {
   ProfileImportBody,
   ProfileImportResult,
   ProfileLibraryRef,
+  ProfileList,
   ProfileRequest,
   ProfileView,
   SandboxState,
   SbxenvExport,
+  UnreadableProfileFile,
   ShortcutCreateBody,
   ShortcutInfo,
   ShortcutLocation,
@@ -49,8 +52,8 @@ export type {
 
 /** Поверхность домена: её реализуют HTTP-клиент и режим-заглушка */
 export interface ProfilesApi {
-  /** Список профилей с состоянием песочницы и адресом сервера */
-  listProfiles(): Promise<ProfileView[]>
+  /** Список профилей с состоянием песочницы, адресом и нечитаемыми файлами */
+  listProfiles(): Promise<ProfileList>
   /** Профиль по идентификатору; неизвестный — 404 profile.not_found */
   readProfile(profileId: string): Promise<ProfileView>
   /** Создать профиль; пустой или занятый id — 400/409 */
@@ -118,7 +121,7 @@ export function createHttpProfilesApi({
 }: ProfilesHttpDeps): ProfilesApi {
   return {
     listProfiles() {
-      return unwrap<ProfileView[]>(() =>
+      return unwrap<ProfileList>(() =>
         client.GET('/api/v1/profiles', REQUEST_INIT),
       )
     },
@@ -1021,7 +1024,10 @@ export function createMockProfilesApi(
 
   return {
     async listProfiles() {
-      return [...profiles.values()].map(viewOf)
+      return {
+        profiles: [...profiles.values()].map(viewOf),
+        unreadableFiles: [],
+      }
     },
 
     async readProfile(profileId) {

@@ -34,7 +34,8 @@
     "stateNotCreated": "not created",
     "stateUnknown": "state: {{state}}",
     "demoActions": "Demo mode: launching and stopping sandboxes is unavailable — data comes from demo records.",
-    "openLog": "Open operation log"
+    "openLog": "Open operation log",
+    "unreadable": "Profile cannot be read: {{file}}"
   },
   "modes": {
     "server": "Server and client",
