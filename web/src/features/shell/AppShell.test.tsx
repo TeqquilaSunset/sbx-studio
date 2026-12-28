@@ -338,6 +338,16 @@ describe('AppShell (каркас)', () => {
     expect(trigger).toHaveFocus()
   })
 
+  it('старый адрес «Томов» перенаправляет на /integrations/volumes', async () => {
+    const router = renderShell('/environment/volumes')
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/integrations/volumes'),
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Тома', level: 1 }),
+    ).toBeInTheDocument()
+  })
+
   it('раздел «Хранилища» показывает готовый экран вместо заглушки', async () => {
     renderShell('/distribution/stores')
     expect(

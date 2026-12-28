@@ -223,7 +223,7 @@ describe('SidebarNav: группы развёрнутого меню (T-3.12.23)
     ).toHaveAttribute('href', '/integrations/mcp')
     expect(within(nav).getByRole('link', { name: 'Тома' })).toHaveAttribute(
       'href',
-      '/environment/volumes',
+      '/integrations/volumes',
     )
   })
 

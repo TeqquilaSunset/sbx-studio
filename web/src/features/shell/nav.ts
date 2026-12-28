@@ -155,7 +155,7 @@ export const navItems: NavItem[] = [
       {
         id: 'int-volumes',
         labelKey: 'nav.volumes',
-        path: '/environment/volumes',
+        path: '/integrations/volumes',
         icon: Cylinder,
       },
     ],

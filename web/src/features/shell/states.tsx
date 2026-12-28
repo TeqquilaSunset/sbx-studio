@@ -363,15 +363,3 @@ export function ConnectionLostBanner() {
     </div>
   )
 }
-
-/** Заглушка раздела без готового экрана */
-export function PlaceholderSection({ title }: { title: string }) {
-  const { t } = useTranslation('shell')
-  return (
-    <div className="flex flex-col items-center justify-center gap-2 p-12 text-center">
-      <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">{title}</h1>
-      <p className="sbx-muted m-0 text-sm">{t('states.placeholder')}</p>
-      <p className="sbx-subtle m-0 text-sm">{t('states.placeholderHint')}</p>
-    </div>
-  )
-}
