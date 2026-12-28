@@ -13,7 +13,14 @@ describe('dirty-forms: формы и пункты меню', () => {
       profile: 'runs',
       provider: 'env-providers',
       'network-group': 'network',
+      secret: 'env-keys',
     })
+  })
+
+  it('несохранённая форма ключа помечает пункт «Ключи»', () => {
+    const dirty = new Map([['secret', { dirty: true }]])
+    expect(navHasDirtyForms('env-keys', dirty)).toBe(true)
+    expect(navHasDirtyForms('env-providers', dirty)).toBe(false)
   })
 
   it('пункт меню помечен, только пока его форма несохранена', () => {

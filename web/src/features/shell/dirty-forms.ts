@@ -8,6 +8,8 @@ export const FORM_NAV: Readonly<Record<string, string>> = {
   profile: 'runs',
   provider: 'env-providers',
   'network-group': 'network',
+  // Форма ключа на «Ключах» (28.12.2026): черновик без значения ключа
+  secret: 'env-keys',
 }
 
 /** true — у пункта меню есть форма с несохранёнными изменениями */
