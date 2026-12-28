@@ -4,17 +4,19 @@
 // показывается пояснение и действия импорта скрыты.
 
 import type { TFunction } from 'i18next'
-import { useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 
 import { ApiError, api, applyOperation } from '@/shared/api'
+import { BridgeContext } from '@/shared/api/bridge-context'
 import type {
   CatalogItem,
   ErrorBody,
   Operation,
+  StoreCatalogProgressData,
   StoreReleasePassport,
   StoreSummary,
   StoreUseResult,
@@ -139,6 +141,23 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
   const [useSubmitting, setUseSubmitting] = useState(false)
   const [useError, setUseError] = useState<ErrorBody | null>(null)
   const [useResult, setUseResult] = useState<StoreUseResult | null>(null)
+  const bridge = useContext(BridgeContext)
+  const [progress, setProgress] = useState<StoreCatalogProgressData | null>(
+    null,
+  )
+
+  useEffect(() => {
+    // Ход чтения каталога приходит событием шины, пока запрос каталога не ответил
+    if (!bridge) return
+    return bridge.catalogProgressBus.subscribe((event) => {
+      if (event.store === storeId) setProgress(event)
+    })
+  }, [bridge, storeId])
+
+  const currentProgress =
+    catalog.isPending && progress !== null && progress.store === storeId
+      ? progress
+      : null
 
   const passportTarget = confirmItem ?? useTarget
   const passport = useReleasePassport(
@@ -363,7 +382,25 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
 
   const renderContent = () => {
     if (catalog.isPending) {
-      return <LoadingState label={t('catalog.loading')} />
+      if (currentProgress === null) {
+        return <LoadingState label={t('catalog.loading')} />
+      }
+      const count = formatNumber(currentProgress.repositories, { lang })
+      const total =
+        currentProgress.total !== null
+          ? formatNumber(currentProgress.total, { lang })
+          : null
+      return (
+        <div className="flex flex-col gap-3 p-1" role="status">
+          <Skeleton width="60%" />
+          <Skeleton width="85%" />
+          <p className="sbx-muted m-0 text-sm">
+            {total !== null
+              ? t('catalog.progressOfTotal', { count, total })
+              : t('catalog.progress', { count })}
+          </p>
+        </div>
+      )
     }
     if (catalog.isError) {
       if (catalog.error instanceof ApiError) {

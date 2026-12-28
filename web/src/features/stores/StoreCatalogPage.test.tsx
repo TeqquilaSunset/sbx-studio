@@ -2,7 +2,7 @@
 // поиск, наличие и публикация, импорт с подтверждением, прогресс и отмена
 // операции, успех и обновление каталога, ошибки и демо-режим.
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -18,6 +18,9 @@ import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
+import type { EventBridge } from '@/shared/api'
+import { StoreCatalogProgressBus } from '@/shared/api'
+import { BridgeContext } from '@/shared/api/bridge-context'
 import type {
   CatalogItem,
   ErrorBody,
@@ -204,16 +207,25 @@ function operation(
   }
 }
 
-function renderPage(storeId = 'corp-nexus') {
+function renderPage(storeId = 'corp-nexus', bridge?: EventBridge) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const rootRoute = createRootRoute({
-    component: () => (
-      <QueryClientProvider client={client}>
-        <StoreCatalogPage storeId={storeId} />
-      </QueryClientProvider>
-    ),
+    component: () => {
+      const content = (
+        <QueryClientProvider client={client}>
+          <StoreCatalogPage storeId={storeId} />
+        </QueryClientProvider>
+      )
+      return bridge ? (
+        <BridgeContext.Provider value={bridge}>
+          {content}
+        </BridgeContext.Provider>
+      ) : (
+        content
+      )
+    },
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([
@@ -357,6 +369,58 @@ describe('StoreCatalogPage — таблица и поиск', () => {
     await waitFor(() => {
       expect(catalogSpy.mock.calls.length).toBeGreaterThan(callsBefore)
     })
+  })
+
+  it('показывает ход чтения каталога по событию и убирает его после ответа', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status(false))
+    vi.spyOn(api, 'listStores').mockResolvedValue([NEXUS])
+    let resolveCatalog: (value: StoreCatalog) => void = () => {}
+    const pending = new Promise<StoreCatalog>((resolve) => {
+      resolveCatalog = resolve
+    })
+    vi.spyOn(api, 'catalog').mockReturnValue(pending)
+    const catalogProgressBus = new StoreCatalogProgressBus()
+    renderPage('corp-nexus', {
+      catalogProgressBus,
+    } as unknown as EventBridge)
+
+    await screen.findByRole('heading', { name: 'Каталог: Корпоративный Nexus' })
+    expect(screen.getByRole('status')).toBeInTheDocument()
+
+    act(() => {
+      catalogProgressBus.publish({
+        store: 'corp-nexus',
+        repositories: 2,
+        total: 5,
+      })
+    })
+    expect(screen.getByText('2 из 5')).toBeInTheDocument()
+
+    act(() => {
+      catalogProgressBus.publish({
+        store: 'other',
+        repositories: 9,
+        total: 9,
+      })
+    })
+    expect(screen.getByText('2 из 5')).toBeInTheDocument()
+
+    act(() => {
+      catalogProgressBus.publish({
+        store: 'corp-nexus',
+        repositories: 5,
+        total: null,
+      })
+    })
+    expect(screen.getByText('Репозиториев прочитано: 5')).toBeInTheDocument()
+
+    act(() => {
+      resolveCatalog(catalog())
+    })
+    expect(
+      await screen.findByText('.NET 10 SDK + OpenCode'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Репозиториев прочитано: 5')).toBeNull()
   })
 
   it('пустой каталог и ошибка чтения с повтором', async () => {

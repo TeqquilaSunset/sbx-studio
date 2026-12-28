@@ -1289,6 +1289,7 @@ class OciRegistryClient:
         namespace: str | None = None,
         *,
         is_cancelled: Callable[[], bool] | None = None,
+        on_progress: Callable[[int, int | None], None] | None = None,
     ) -> list[ReleaseInfo]:
         """Каталог выпусков реестра (FR-REG-05): `_catalog`, `tags/list`, манифест, конфиг.
 
@@ -1299,11 +1300,14 @@ class OciRegistryClient:
         `None` (реестр размеров образа не отдаёт). Пустой каталог — пустой список.
         `is_cancelled` проверяется между страницами каталога и тегов, между
         репозиториями и тегами; отмена поднимает `store.transfer_cancelled`.
+        `on_progress` вызывается после каждого обработанного репозитория
+        числом прочитанных и общим числом репозиториев (если известно, иначе `None`).
         """
         repositories = await self._catalog_repositories(namespace, is_cancelled=is_cancelled)
+        total = len(repositories)
         config_cache: dict[tuple[str, str], dict[str, Any]] = {}
         releases: list[ReleaseInfo] = []
-        for repo in repositories:
+        for index, repo in enumerate(repositories, start=1):
             _ensure_not_cancelled(is_cancelled)
             tags = await self._tags_for_repository(repo, is_cancelled=is_cancelled)
             for tag in tags:
@@ -1341,6 +1345,8 @@ class OciRegistryClient:
                         passport=passport,
                     )
                 )
+            if on_progress is not None:
+                on_progress(index, total)
         releases.sort(
             key=lambda item: (item.repository, item.tag, item.image, item.version, item.digest),
         )

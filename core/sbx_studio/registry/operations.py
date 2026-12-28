@@ -196,6 +196,10 @@ PREPARE_POLL_SECONDS = 0.2
 HASH_PROGRESS_SECONDS = 0.1
 #: Размер блока чтения тара при расчёте суммы, байты (1 МиБ).
 HASH_CHUNK_BYTES = 1024 * 1024
+#: Тема события хода чтения каталога хранилища (T-3.13.19).
+TOPIC_CATALOG_PROGRESS = "store.catalog_progress"
+#: Минимальный интервал событий хода чтения каталога (не чаще 4 раз в секунду), секунды.
+CATALOG_PROGRESS_INTERVAL_S = 0.25
 
 
 class CatalogItem(CamelModel):
@@ -295,6 +299,43 @@ class _RateWindow:
         if span <= 0:
             return 0.0
         return moved / span
+
+
+class _CatalogProgress:
+    """Ход чтения каталога: событие `store.catalog_progress` не чаще 4 раз в секунду."""
+
+    __slots__ = ("_clock", "_last", "_publish", "_store_id")
+
+    def __init__(
+        self,
+        publish: Callable[[str, Params], object] | None,
+        store_id: str,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._publish = publish
+        self._store_id = store_id
+        self._clock = clock
+        self._last: float | None = None
+
+    def __call__(self, repositories: int, total: int | None) -> None:
+        if self._publish is None:
+            return
+        now = self._clock()
+        if self._last is not None and now - self._last < CATALOG_PROGRESS_INTERVAL_S:
+            return
+        self._last = now
+        try:
+            self._publish(
+                TOPIC_CATALOG_PROGRESS,
+                {
+                    "store": self._store_id,
+                    "repositories": repositories,
+                    "total": total,
+                },
+            )
+        except Exception:
+            _logger.exception("event publish failed: %s", TOPIC_CATALOG_PROGRESS)
 
 
 class _UploadProgress:
@@ -412,6 +453,7 @@ class RegistryOperations:
         kit_dir: Callable[[str], Path] | None = None,
         builder: BuilderPort | None = None,
         catalog_timeout: float | None = None,
+        publish: Callable[[str, Params], object] | None = None,
     ) -> None:
         self._engine = engine
         self._library = library
@@ -426,6 +468,7 @@ class RegistryOperations:
         self._kit_dir = kit_dir
         self._builder = builder
         self._catalog_timeout = catalog_timeout
+        self._publish = publish
 
     @property
     def engine(self) -> OperationEngine:
@@ -657,13 +700,17 @@ class RegistryOperations:
         password = self._password_for(store_id, model)
         ca_file = store_ca_file(bound, model)
         timeout = CATALOG_TIMEOUT_S if self._catalog_timeout is None else self._catalog_timeout
+        on_progress = _CatalogProgress(self._publish, store_id)
         try:
             async with asyncio.timeout(timeout):
                 async with self._opened(model, password, ca_file, store_id=store_id) as client:
                     if model.kind == "oci":
                         releases: Sequence[Any] = cast(
                             Sequence[Any],
-                            await client.list_releases(is_cancelled=is_cancelled),
+                            await client.list_releases(
+                                is_cancelled=is_cancelled,
+                                on_progress=on_progress,
+                            ),
                         )
                     else:
                         releases = cast(Sequence[Any], await client.list_releases())
@@ -2230,6 +2277,7 @@ def _credential_failed(target: str, error: BaseException | None) -> CodeError:
 __all__ = [
     "CATALOG_TIMEOUT_S",
     "REGISTRY_TMP_MAX_AGE_S",
+    "TOPIC_CATALOG_PROGRESS",
     "CatalogItem",
     "PublicationView",
     "RegistryOperations",

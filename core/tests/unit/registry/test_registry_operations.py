@@ -109,6 +109,7 @@ def _setup(
     demo: bool = False,
     store_overrides: dict[str, Any] | None = None,
     catalog_timeout: float | None = None,
+    publish: Any = None,
 ) -> tuple[RegistryOperations, Any, LibraryService, PublicationStore, Path]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     library = make_library(tmp_path)
@@ -134,6 +135,7 @@ def _setup(
         data_dir=data_dir,
         store_client_factory=client_factory,
         catalog_timeout=catalog_timeout,
+        publish=publish,
     )
     return operations, engine, library, publications, bound.root
 
@@ -782,6 +784,51 @@ async def test_catalog_passes_cancellation_and_closes_client(tmp_path: Path) -> 
     assert client.read == ["sbx/first"]
     assert client.cancelled is is_cancelled
     assert client.closed is True
+
+
+async def test_catalog_publishes_progress_and_throttles_events(tmp_path: Path) -> None:
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    class _ProgressClient:
+        def __init__(self) -> None:
+            self.closed = False
+            self.progress: Any = None
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+        async def list_releases(
+            self,
+            *,
+            is_cancelled: Any = None,
+            on_progress: Any = None,
+        ) -> Any:
+            del is_cancelled
+            self.progress = on_progress
+            for index in range(1, 4):
+                if on_progress is not None:
+                    on_progress(index, 3)
+            return []
+
+    client = _ProgressClient()
+    ops, _engine, _library, _pubs, _root = _setup(
+        tmp_path,
+        client_factory=Factory(client),
+        publish=lambda topic, data: events.append((topic, dict(data))),
+    )
+
+    catalog = await ops.catalog("corp")
+
+    assert catalog.store == "corp"
+    assert client.progress is not None
+    assert client.closed is True
+    # Три вызова подряд за один миг: событие одно — не чаще 4 раз в секунду.
+    assert events == [
+        (
+            operations_module.TOPIC_CATALOG_PROGRESS,
+            {"store": "corp", "repositories": 1, "total": 3},
+        )
+    ]
 
 
 # --- публикация ---------------------------------------------------------------
