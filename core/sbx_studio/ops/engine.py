@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -44,6 +45,8 @@ from sbx_studio.shared.text import Localized, Params
 
 CANCEL_GRACE = 5.0  # сколько секунд обработчик может завершаться после отмены (10.6.6)
 QUEUED_STEP_ID = "queued"  # идентификатор шага-пояснения ожидания в очереди
+LOG_BATCH_LINES = 50  # строк журнала в одном событии op.log (10.6.5)
+LOG_BATCH_INTERVAL = 0.05  # секунды: сброс пакета после первой строки (10.6.5)
 # Терминальные операции держатся в памяти списком и архивом: 200 последних хватает
 # для панели операций и повторного открытия карточки; дальше — только история (5.5).
 MAX_TERMINAL_OPERATIONS = 200
@@ -91,7 +94,8 @@ class OperationContext:
         """Пишет строку в журнал операции и в событие; сокрытие — до записи и раздачи.
 
         Сбой диска исход операции не меняет: строка остаётся в пакете писателя
-        (повтор при следующем сбросе) и уходит подписчикам событием `op.log`.
+        (повтор при следующем сбросе) и уходит подписчикам событием `op.log`
+        пакетами по 50 строк или через 50 мс (10.6.5).
         """
         await self._engine._write_log(self._runtime, text, level, stream)
 
@@ -127,6 +131,8 @@ class _Runtime:
         self.secrets: list[str] = []
         self.finalized = False  # защита от двойной финализации (гонка отмены и завершения)
         self.exclusive: str | None = None  # ключ взаимного исключения операции
+        self.log_pending: list[JsonValue] = []  # накопленный пакет строк для события op.log
+        self.log_flush_task: asyncio.Task[None] | None = None  # таймер сброса пакета
 
 
 class OperationEngine:
@@ -478,7 +484,10 @@ class OperationEngine:
         """Обычная финализация: журнал, состояние, история — тяжёлое вне цикла событий."""
         await self._close_writer(runtime)
         self._finalize_state(runtime, status, error, record_history=False)
-        await asyncio.to_thread(self._record_history, runtime.op)
+        self._record_history(runtime.op)
+        # Терминальная запись дожидается диска в потоке: цикл событий не занят,
+        # а к возврату операции она уже в истории.
+        await asyncio.to_thread(self._history.flush)
 
     async def _close_writer(self, runtime: _Runtime) -> None:
         """Останавливает запись журнала; сбой диска не мешает финализации."""
@@ -509,6 +518,8 @@ class OperationEngine:
         op = runtime.op
         self._release_slot(op)
         self._release_exclusive(runtime)
+        # Остаток журнала уходит до терминального op.updated: строки не теряются и идут по порядку.
+        self._flush_log(runtime)
         if runtime.finalized:
             return
         runtime.finalized = True
@@ -559,9 +570,13 @@ class OperationEngine:
             runtime.writer = None
 
     def _record_history(self, op: Operation) -> None:
-        """Дописывает запись истории; сбой диска журналируется и не роняет двигатель."""
+        """Ставит запись истории в очередь писателя.
+
+        Файл дописывается отдельным потоком (10.6.6): цикл событий не ждёт диск
+        ни на подаче, ни на старте операции. Сбой журналируется и не роняет двигатель.
+        """
         try:
-            self._history.append(op)
+            self._history.enqueue(op)
         except Exception:
             _logger.exception("engine: history append failed for operation %s", op.id)
 
@@ -659,18 +674,44 @@ class OperationEngine:
                 number = writer.lines  # номер уже выдан, строка ждёт сброса
             runtime.op.log_lines = writer.lines
             runtime.op.log_size = writer.size
-            self._bus.publish(
-                "op.log",
-                {
-                    "line": number,
-                    "stream": stream,
-                    "level": level.value,
-                    "text": part,
-                },
-                op=runtime.op.id,
-            )
+            entry: Params = {
+                "line": number,
+                "stream": stream,
+                "level": level.value,
+                "text": part,
+            }
+            runtime.log_pending.append(entry)
+            if len(runtime.log_pending) >= LOG_BATCH_LINES:
+                self._flush_log(runtime)
+            elif runtime.log_flush_task is None:
+                runtime.log_flush_task = asyncio.get_running_loop().create_task(
+                    self._flush_log_later(runtime)
+                )
         # Уступает цикл событий: поток журнала не мешает другим задачам (CH-05).
         await asyncio.sleep(0)
+
+    async def _flush_log_later(self, runtime: _Runtime) -> None:
+        """Отправляет накопленный пакет по таймеру — 50 мс после первой строки (10.6.5)."""
+        try:
+            await asyncio.sleep(LOG_BATCH_INTERVAL)
+        except asyncio.CancelledError:
+            return
+        runtime.log_flush_task = None
+        self._flush_log(runtime)
+
+    def _flush_log(self, runtime: _Runtime) -> None:
+        """Публикует накопленные строки одним событием op.log в порядке записи (10.6.5)."""
+        timer = runtime.log_flush_task
+        runtime.log_flush_task = None
+        if timer is not None and not timer.done():
+            # Цикл уже остановлен (остановка ядра) — остаток уходит синхронно из финализации.
+            with contextlib.suppress(RuntimeError):
+                timer.cancel()
+        if not runtime.log_pending:
+            return
+        lines = runtime.log_pending
+        runtime.log_pending = []
+        self._bus.publish("op.log", {"lines": lines}, op=runtime.op.id)
 
     def _update_progress(
         self,

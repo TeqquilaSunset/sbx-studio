@@ -114,6 +114,7 @@ async def test_ch05_stream_100k_lines_without_loss(tmp_path: Path) -> None:
     received = 0
     last_number = -1
     in_order = True
+    batches = 0
     latencies: list[float] = []
 
     async with ws_connect(f"ws://127.0.0.1:{port}/api/v1/events") as ws:
@@ -130,15 +131,23 @@ async def test_ch05_stream_100k_lines_without_loss(tmp_path: Path) -> None:
                 message = json.loads(raw)
                 if message.get("kind") != "op.log":
                     continue
-                text = message["data"]["text"]
-                if text != f"line {last_number + 1}":
-                    in_order = False
+                data = message["data"]
+                lines = data["lines"]
+                assert isinstance(lines, list) and lines, data
+                assert "line" not in data  # поле строки убрано: пакет в data.lines
+                batches += 1
+                for item in lines:
+                    text = item["text"]
+                    if text != f"line {last_number + 1}":
+                        in_order = False
+                        break
+                    last_number += 1
+                    received += 1
+                    if received > LINES - LATENCY_SAMPLE:
+                        stamp = _parse_stamp(message["ts"])
+                        latencies.append(datetime.now(UTC).timestamp() - stamp.timestamp())
+                if not in_order:
                     break
-                last_number += 1
-                received += 1
-                if received > LINES - LATENCY_SAMPLE:
-                    stamp = _parse_stamp(message["ts"])
-                    latencies.append(datetime.now(UTC).timestamp() - stamp.timestamp())
         finally:
             result = await engine.wait_terminal(op.id, timeout=30)
             watching.set()
@@ -155,6 +164,8 @@ async def test_ch05_stream_100k_lines_without_loss(tmp_path: Path) -> None:
     assert in_order, "строки пришли не по порядку"
     assert received == LINES, f"потеряно {LINES - received} строк"
     assert last_number == LINES - 1
+    # Строки идут пакетами: событий op.log заметно меньше числа строк.
+    assert batches <= LINES // 2, f"пакетов {batches} на {LINES} строк"
     assert result.status is OperationStatus.SUCCEEDED
     assert result.log_lines == LINES
     assert max_latency <= LATENCY_LIMIT, f"задержка {max_latency * 1000:.0f} мс"
@@ -167,7 +178,7 @@ async def test_ch05_stream_100k_lines_without_loss(tmp_path: Path) -> None:
 
     # Числа проверки печатаются в stdout теста (разрешено в тестах) и попадают в RESULTS.md.
     print(
-        f"CH-05 stream: lines={received}/{LINES}, order=ok, "
+        f"CH-05 stream: lines={received}/{LINES}, batches={batches}, order=ok, "
         f"max_latency={max_latency * 1000:.0f} ms, "
         f"loop_lag_worst_ms=[{spikes}], over_limit={len(over_limit)}, "
         f"duration={elapsed:.1f} s"

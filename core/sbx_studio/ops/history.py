@@ -13,6 +13,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import queue
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -36,6 +37,7 @@ from sbx_studio.store.atomic import atomic_write_bytes
 RESTART_ERROR_CODE = "op.restarted"  # причина «ядро перезапущено»
 DEFAULT_RETENTION_DAYS = 30
 DEFAULT_CLEANUP_INTERVAL = 24 * 3600.0
+WRITER_IDLE_SECONDS = 1.0  # простой потока-писателя до выхода при пустой очереди
 
 _logger = logging.getLogger(__name__)
 
@@ -66,6 +68,11 @@ class OperationHistory:
         # Дописывание идёт из двигателя (в том числе из потоков финализации),
         # очистка — из задачи с таймером: общий замок убирает гонку записи и перезаписи.
         self._io_lock = threading.Lock()
+        # Очередь одного писателя: двигатель ставит записи без ожидания диска,
+        # поток-писатель дописывает их в порядке постановки (10.6.6).
+        self._queue: queue.Queue[str] = queue.Queue()
+        self._writer: threading.Thread | None = None
+        self._writer_lock = threading.Lock()
 
     @property
     def file(self) -> Path:
@@ -73,11 +80,63 @@ class OperationHistory:
 
     def append(self, operation: Operation) -> None:
         """Дописывает запись о текущем состоянии операции (5.5)."""
-        line = json.dumps(self._snapshot(operation), ensure_ascii=False) + "\n"
+        self._write_lines([self._encode(operation)])
+
+    def enqueue(self, operation: Operation) -> None:
+        """Ставит запись в очередь писателя, не дожидаясь диска (10.6.6).
+
+        Снимок операции сериализуется сразу: последующие изменения модели
+        не меняют поставленную запись. Порядок постановки — порядок записи.
+        """
+        line = self._encode(operation)
+        with self._writer_lock:
+            if self._writer is None or not self._writer.is_alive():
+                self._writer = threading.Thread(
+                    target=self._write_loop,
+                    name="sbx-history-writer",
+                    daemon=True,
+                )
+                self._writer.start()
+            self._queue.put(line)
+
+    def flush(self) -> None:
+        """Ждёт, пока писатель допишет всё, что поставлено в очередь."""
+        self._queue.join()
+
+    def _encode(self, operation: Operation) -> str:
+        return json.dumps(self._snapshot(operation), ensure_ascii=False) + "\n"
+
+    def _write_lines(self, lines: list[str]) -> None:
+        """Дописывает строки одним открытием файла под общим замком."""
         with self._io_lock:
             self._dir.mkdir(parents=True, exist_ok=True)
             with Path(long_path(self._file)).open("a", encoding="utf-8", newline="\n") as handle:
-                handle.write(line)
+                handle.write("".join(lines))
+
+    def _write_loop(self) -> None:
+        """Поток-писатель: забирает пачку записей из очереди и дописывает её в файл."""
+        while True:
+            try:
+                line = self._queue.get(timeout=WRITER_IDLE_SECONDS)
+            except queue.Empty:
+                with self._writer_lock:
+                    if self._queue.empty():
+                        self._writer = None
+                        return
+                continue
+            batch = [line]
+            try:
+                while True:
+                    batch.append(self._queue.get_nowait())
+            except queue.Empty:
+                pass
+            try:
+                self._write_lines(batch)
+            except Exception:
+                _logger.exception("history: append failed")
+            finally:
+                for _ in batch:
+                    self._queue.task_done()
 
     def read_all(self) -> list[Operation]:
         """Последняя запись на идентификатор, в порядке появления в файле.
@@ -118,6 +177,7 @@ class OperationHistory:
 
     def recover(self) -> list[Operation]:
         """При старте ядра: активные операции получают «прервано — ядро перезапущено» (10.6.6)."""
+        self.flush()  # поставленные в очередь записи должны попасть в файл до чтения
         for operation in self.read_all():
             if operation.status in ACTIVE_STATUSES:
                 finished = self._clock()
@@ -140,6 +200,7 @@ class OperationHistory:
         """
         moment = now or self._clock()
         cutoff = moment - timedelta(days=self._retention_days)
+        self.flush()
         with self._io_lock:
             return self._cleanup_locked(cutoff)
 
@@ -219,6 +280,7 @@ class OperationHistory:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._timer
             self._timer = None
+        await asyncio.to_thread(self.flush)
 
     async def _run_timer(self) -> None:
         while True:
