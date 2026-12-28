@@ -1419,6 +1419,123 @@
         }
       }
     },
+    "/api/v1/images/{image_id}/render/manifest": {
+      "get": {
+        "summary": "Read Render Manifest",
+        "operationId": "read_render_manifest_api_v1_images__image_id__render_manifest_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current",
+                "previous"
+              ],
+              "type": "string",
+              "default": "current",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Read Render Manifest Api V1 Images  Image Id  Render Manifest Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/images/{image_id}/render/file": {
+      "get": {
+        "summary": "Read Render File",
+        "operationId": "read_render_file_api_v1_images__image_id__render_file_get",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current",
+                "previous"
+              ],
+              "type": "string",
+              "default": "current",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderFile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/health": {
       "get": {
         "summary": "Read Health",
@@ -14414,6 +14531,36 @@
         ],
         "title": "ReleaseStatus",
         "description": "Готовность публикации релиза GitHub: есть ли `gh` и выполнен ли вход (T-3.5.2)."
+      },
+      "RenderFile": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "binary": {
+            "type": "boolean",
+            "title": "Binary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "content",
+          "truncated",
+          "binary"
+        ],
+        "title": "RenderFile",
+        "description": "Файл кита в предпросмотре рендера: путь, содержание и признаки обрезки и двоичности."
       },
       "RepeatBody": {
         "properties": {

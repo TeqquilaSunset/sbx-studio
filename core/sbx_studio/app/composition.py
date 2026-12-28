@@ -102,7 +102,8 @@ from sbx_studio.platform.processes import ProcessRunner
 from sbx_studio.registry.launches import LaunchRecordStore
 from sbx_studio.registry.publications import PublicationStore
 from sbx_studio.registry.resolution import DefaultRegistryReleaseResolver
-from sbx_studio.render.operations import RenderService
+from sbx_studio.render.file import RenderFile
+from sbx_studio.render.operations import RenderRevision, RenderService
 from sbx_studio.render.ports import AssetFetcher, MetadataFetcher
 from sbx_studio.render.sources import SourceInputs
 from sbx_studio.sandboxes.service import SandboxService
@@ -276,6 +277,7 @@ class RenderGateway:
                     metadata_fetcher=self._metadata_fetcher,
                     library_checker=library_checker(bound),
                     verify_assets=self._verify_assets,
+                    scrubber=self._scrubber,
                 ),
             )
         return self._cached[1]
@@ -292,8 +294,13 @@ class RenderGateway:
     def ensure_image(self, name: str) -> Image:
         return self._service().ensure_image(name)
 
-    def read_manifest(self, name: str) -> dict[str, object]:
-        return self._service().read_manifest(name)
+    def read_manifest(self, name: str, revision: RenderRevision = "current") -> dict[str, object]:
+        return self._service().read_manifest(name, revision)
+
+    def read_file(
+        self, name: str, relative: str, revision: RenderRevision = "current"
+    ) -> RenderFile:
+        return self._service().read_file(name, relative, revision)
 
     def kit_dir(self, name: str) -> Path:
         return self._service().kit_dir(name)
