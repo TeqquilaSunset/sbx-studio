@@ -55,7 +55,7 @@ export function SettingRow({
           {setting.key}
         </span>
         {description === '' ? null : (
-          <p className="m-0 mt-1 max-w-[70ch] text-sm text-fg-muted wrap-anywhere">
+          <p className="m-0 mt-1 max-w-[70ch] text-md wrap-anywhere">
             {description}
           </p>
         )}

@@ -74,7 +74,7 @@ const LOG_OPERATION: Operation = {
   error: null,
 }
 
-function renderSection() {
+function renderSection(path = '/') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -86,7 +86,7 @@ function renderSection() {
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren([indexRoute]),
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: [path] }),
   })
   render(
     <QueryClientProvider client={client}>
@@ -151,22 +151,70 @@ describe('LogLevelSection (T-3.6.4, FR-DIA-11)', () => {
     ).toBeDisabled()
   })
 
-  it('в демо-режиме применение скрыто с пояснением', async () => {
+  it('в демо-режиме применение скрыто, выбор выключен, локальной оговорки нет', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status({ demo: true }))
     vi.spyOn(api, 'getLogLevels').mockResolvedValue(levels('info', 'info'))
     renderSection()
 
     const card = await screen.findByTestId('log-level-card')
-    expect(
-      await within(card).findByText(
-        /В демо-режиме уровень журнала демона изменить нельзя/,
-      ),
-    ).toBeInTheDocument()
-    expect(within(card).queryByRole('button', { name: 'Применить' })).toBeNull()
+    await waitFor(() =>
+      expect(
+        within(card).queryByRole('button', { name: 'Применить' }),
+      ).toBeNull(),
+    )
     // Выборы выключены
     for (const select of await within(card).findAllByRole('combobox')) {
       expect(select).toBeDisabled()
     }
+    expect(within(card).queryByText(/Демо-режим|демо-режим/)).toBeNull()
+  })
+
+  it('ошибка подачи показывается карточкой, даже когда операции ещё нет', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getLogLevels').mockResolvedValue(levels('info', 'info'))
+    vi.spyOn(api, 'submitLogLevel').mockRejectedValue(
+      new ApiError(503, {
+        code: 'daemon.not_running',
+        params: {},
+        technical: 'test: daemon down',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderSection()
+
+    const card = await screen.findByTestId('log-level-card')
+    const selects = await within(card).findAllByRole('combobox')
+    await user.selectOptions(selects[1]!, 'debug')
+    await user.click(within(card).getByRole('button', { name: 'Применить' }))
+
+    expect(
+      await within(card).findByText('Уровень журнала не изменён'),
+    ).toBeInTheDocument()
+    expect(
+      within(card).getByText(
+        'Демон sbx не работает — запустите его и повторите.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('якорь #log-level прокручивает карточку в поле зрения', async () => {
+    vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
+    vi.spyOn(api, 'getLogLevels').mockResolvedValue(levels('info', 'info'))
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation(() => {})
+    renderSection('/#log-level')
+    await screen.findByTestId('log-level-card')
+
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+    })
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      document.getElementById('log-level'),
+    )
   })
 
   it('daemon.not_running: кнопка запуска демона на месте', async () => {

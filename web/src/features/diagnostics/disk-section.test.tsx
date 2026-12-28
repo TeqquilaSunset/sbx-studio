@@ -313,6 +313,12 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
 
     const card = await screen.findByTestId('disk-card')
     await within(card).findByText('Занятое место не прочитано')
+    const cleanup = within(card).getByRole('button', { name: 'Очистить' })
+    expect(cleanup).toBeDisabled()
+    expect(cleanup).toHaveAttribute(
+      'title',
+      'Запустите демон sbx, чтобы очистить место',
+    )
     await user.click(
       within(card).getByRole('button', { name: 'Запустить демон' }),
     )
@@ -322,7 +328,7 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
     expect(await screen.findByText('Демон sbx запущен')).toBeInTheDocument()
   })
 
-  it('диалог очистки: выбор кандидата и подтверждение подают операцию', async () => {
+  it('диалог очистки: перечень целиком, флажок подтверждения и подача операции', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status())
     vi.spyOn(api, 'getDiskUsage').mockResolvedValue(USAGE)
@@ -336,25 +342,36 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
     await screen.findByTestId('disk-card')
     await user.click(await screen.findByRole('button', { name: 'Очистить' }))
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('dialog', { name: 'Очистка места' })
     expect(within(dialog).getByText('sbx-kit-builder')).toBeInTheDocument()
     expect(within(dialog).getByText('сборщик китов sbx')).toBeInTheDocument()
     expect(
       within(dialog).getByText(/будет создан заново при следующей сборке/i),
     ).toBeInTheDocument()
-
-    // Выбор обычной песочницы и переход к подтверждению
-    await user.click(within(dialog).getByRole('checkbox', { name: /dotnet10/ }))
-    await user.click(within(dialog).getByRole('button', { name: 'Продолжить' }))
-
-    const confirm = await screen.findByRole('dialog', { name: /Очистить 1/ })
+    expect(within(dialog).getByText('dotnet10')).toBeInTheDocument()
+    // Флажков по кандидатам нет: подтверждение — один флажок «Удалить перечисленное»
     expect(
-      within(confirm).getByText(/SSH-подключения к удаляемым песочницам/i),
+      dialog.querySelectorAll('[data-cleanup-name] input[type="checkbox"]'),
+    ).toHaveLength(0)
+    expect(
+      within(dialog).getByText('Будут удалены все перечисленные объекты.'),
     ).toBeInTheDocument()
-    await user.click(within(confirm).getByRole('button', { name: 'Очистить' }))
+    expect(
+      within(dialog).getByText(/SSH-подключения к удаляемым песочницам/i),
+    ).toBeInTheDocument()
+    const action = within(dialog).getByRole('button', { name: 'Очистить' })
+    expect(action).toBeDisabled()
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Удалить перечисленное' }),
+    )
+    expect(action).toBeEnabled()
+    await user.click(action)
 
     await waitFor(() => {
-      expect(submitCleanup).toHaveBeenCalledWith(['dotnet10'])
+      expect(submitCleanup).toHaveBeenCalledWith([
+        'sbx-kit-builder',
+        'dotnet10',
+      ])
     })
     expect(await screen.findByText('Очистка выполнена')).toBeInTheDocument()
     // Диалог закрыт после подачи
@@ -383,25 +400,32 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
 
     await screen.findByTestId('disk-card')
     await user.click(await screen.findByRole('button', { name: 'Очистить' }))
-    const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('checkbox', { name: /dotnet10/ }))
-    await user.click(within(dialog).getByRole('button', { name: 'Продолжить' }))
-    const confirm = await screen.findByRole('dialog', { name: /Очистить 1/ })
-    await user.click(within(confirm).getByRole('button', { name: 'Очистить' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Очистка места' })
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Удалить перечисленное' }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Очистить' }))
 
     expect(
       await screen.findByText('Перечень очистки изменился'),
     ).toBeInTheDocument()
     expect(screen.getByText(/добавилось 1, пропало 2/)).toBeInTheDocument()
 
-    // Кнопка перечитывает перечень и снова открывает диалог
+    // Кнопка перечитывает перечень и снова открывает диалог без флажка
     await user.click(
       screen.getByRole('button', { name: 'Показать перечень заново' }),
     )
     await waitFor(() => {
       expect(refetch).toHaveBeenCalledTimes(2)
     })
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    const reopened = await screen.findByRole('dialog', {
+      name: 'Очистка места',
+    })
+    expect(
+      within(reopened).getByRole('checkbox', {
+        name: 'Удалить перечисленное',
+      }),
+    ).not.toBeChecked()
   })
 
   it('операция упала на сверке перечня — та же карточка вместо панели операции', async () => {
@@ -446,11 +470,11 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
 
     await screen.findByTestId('disk-card')
     await user.click(await screen.findByRole('button', { name: 'Очистить' }))
-    const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('checkbox', { name: /dotnet10/ }))
-    await user.click(within(dialog).getByRole('button', { name: 'Продолжить' }))
-    const confirm = await screen.findByRole('dialog', { name: /Очистить 1/ })
-    await user.click(within(confirm).getByRole('button', { name: 'Очистить' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Очистка места' })
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Удалить перечисленное' }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Очистить' }))
 
     // Карточка пришла из ошибки упавшей операции (не из отказа подачи)
     expect(

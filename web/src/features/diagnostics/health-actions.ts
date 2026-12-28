@@ -2,12 +2,10 @@
 // действия строки проверки. «Проверить снова» — обновление вместо перехода.
 // Действие демона (T-3.6.1, FR-DIA-07) запускает операцию `system.daemon.*`
 // на месте — вызывающее место показывает ход и перечитывает здоровье.
-// Действия, которые приложение пока только показывает (освобождение места,
-// входящие разрешения), ведут на раздел, где о проблеме рассказано: настоящие
-// действия появятся в пакетах 3.2 и 3.6 (FR-DIA-05, FR-NET-08). Хранилища и
-// настройки sbx — заглушки разделов навигации. Настройки sbx держатся в одном
-// разделе (T-3.11.11): «Отключить телеметрию» ведёт в «Настройки sbx», где
-// настройка меняется с собственным подтверждением и баннером перезапуска.
+// Остальные действия ведут на раздел, где проблема решается: «Занятое место»
+// (FR-DIA-05) и входящие разрешения (FR-NET-08) — в свои блоки, настройки sbx
+// держатся в одном разделе (T-3.11.11) — «Отключить телеметрию» и «Открыть
+// настройки sbx» там, строка «Уровень журнала демона» — к её карточке якорем.
 
 import type { DaemonAction } from '@/shared/api/domains/diagnostics'
 
@@ -37,6 +35,12 @@ const TARGETS: Record<string, HealthActionTarget> = {
   'health.action.setup_ssh': { kind: 'navigate', to: '/onboarding' },
   'health.action.bootstrap_builder': { kind: 'navigate', to: '/images' },
   'health.action.open_sbx_settings': { kind: 'navigate', to: '/settings/sbx' },
+  // Версия sbx ниже проверенной: ведёт к блоку «Обслуживание sbx» с «Обновить sbx»
+  'health.action.update_sbx': {
+    kind: 'navigate',
+    to: '/diagnostics',
+    hash: 'maintenance',
+  },
   'health.action.open_library': { kind: 'navigate', to: '/settings' },
   'health.action.open_image': { kind: 'navigate', to: '/images' },
   // Блок «Занятое место» на «Докторе» — в поле зрения через якорь (пакет 3.6)
@@ -62,7 +66,13 @@ const TARGETS: Record<string, HealthActionTarget> = {
 export function healthActionTarget(
   code: string,
   params?: Record<string, unknown>,
+  checkId?: string,
 ): HealthActionTarget {
+  // Строка «Уровень журнала демона» открывает карточку уровня в разделе
+  // настроек sbx, а не начало длинной страницы
+  if (checkId === 'log_level' && code === 'health.action.open_sbx_settings') {
+    return { kind: 'navigate', to: '/settings/sbx', hash: 'log-level' }
+  }
   const target = TARGETS[code]
   if (target === undefined) return { kind: 'refresh' }
   // «Открыть описание» сразу открывает редактор образа из параметра действия

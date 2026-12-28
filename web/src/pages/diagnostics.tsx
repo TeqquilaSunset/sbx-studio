@@ -27,7 +27,10 @@ import {
   useHealth,
   useRefreshHealth,
 } from '@/features/diagnostics/use-health'
-import { diagnosticsText } from '@/features/diagnostics/diagnostics-text'
+import {
+  diagnosticsText,
+  healthMessageText,
+} from '@/features/diagnostics/diagnostics-text'
 import {
   healthActionTarget,
   type HealthActionTarget,
@@ -49,11 +52,39 @@ import type {
   EnvironmentHealth,
   HealthCheck,
 } from '@/shared/api/domains/diagnostics'
-import { formatNumber, formatSize } from '@/shared/lib/format'
+import { ApiError } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
+import { formatDateTime, formatNumber, formatSize } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
 import { Button } from '@/shared/ui/button'
 import { StatusBadge, type StatusTone } from '@/shared/ui/status-badge'
 import { ErrorState, LoadingState } from '@/features/shell/states'
+
+/** Ключи списка по id с номером повтора: id в ответе может повториться */
+function uniqueKeys<T extends { id: string }>(
+  items: readonly T[],
+): Array<{ item: T; key: string }> {
+  const seen = new Map<string, number>()
+  return items.map((item) => {
+    const count = (seen.get(item.id) ?? 0) + 1
+    seen.set(item.id, count)
+    return { item, key: `${item.id}#${count}` }
+  })
+}
+
+/** Тело ошибки действия: конверт ядра или запасная ошибка API */
+function toErrorBody(error: unknown): ErrorBody {
+  if (error instanceof ApiError) return error.body
+  return {
+    code: 'api.unknown',
+    params: {},
+    technical: error instanceof Error ? error.message : String(error),
+    details: [],
+    hints: [],
+    output: '',
+  }
+}
 
 /** Значок и тон строки проверки */
 function statusView(status: HealthCheck['status']): {
@@ -100,7 +131,9 @@ function CheckRow({
       : undefined
 
   const action = check.action
-  const target = action ? healthActionTarget(action.code, action.params) : null
+  const target = action
+    ? healthActionTarget(action.code, action.params, check.id)
+    : null
   // Пробу пути к реестру строка показывает сама — переход в настройки не нужен
   const hideAction =
     check.id === 'registry' &&
@@ -132,17 +165,20 @@ function CheckRow({
       </span>
       <div className="min-w-0 flex-1">
         <p className="m-0 text-md leading-snug">{t(`checks.${check.id}`)}</p>
-        <p className="sbx-muted m-0 text-sm leading-snug">
-          {diagnosticsText(i18n, check.detail, params)}
-        </p>
+        {/* Строка состояния и пояснение не повторяют друг друга (6.1 п. 9):
+            при проблеме показывается она, иначе — обычное пояснение */}
         {check.problem ? (
           <p
             className="m-0 text-sm leading-snug text-warning"
             data-testid="check-problem"
           >
-            {diagnosticsText(i18n, check.problem, params)}
+            {healthMessageText(i18n, check.problem, params)}
           </p>
-        ) : null}
+        ) : (
+          <p className="sbx-muted m-0 text-sm leading-snug">
+            {healthMessageText(i18n, check.detail, params)}
+          </p>
+        )}
       </div>
       {action && target && !hideAction ? (
         <Button
@@ -237,28 +273,42 @@ function DiagnoseTable({ report }: { report: DiagnoseReport }) {
       >
         <thead>
           <tr className="text-left sbx-muted">
-            <th className="border-b border-line py-2 pr-3 font-medium">
+            <th
+              scope="col"
+              className="border-b border-line py-2 pr-3 font-medium"
+            >
               {t('reportColumnStatus')}
             </th>
-            <th className="border-b border-line py-2 pr-3 font-medium">
+            <th
+              scope="col"
+              className="border-b border-line py-2 pr-3 font-medium"
+            >
               {t('reportColumnName')}
             </th>
-            <th className="border-b border-line py-2 pr-3 font-medium">
+            <th
+              scope="col"
+              className="border-b border-line py-2 pr-3 font-medium"
+            >
               {t('reportColumnMessage')}
             </th>
-            <th className="border-b border-line py-2 pr-3 font-medium">
+            <th
+              scope="col"
+              className="border-b border-line py-2 pr-3 font-medium"
+            >
               {t('reportColumnDetail')}
             </th>
-            <th className="border-b border-line py-2 font-medium">
+            <th scope="col" className="border-b border-line py-2 font-medium">
               {t('reportColumnHint')}
             </th>
           </tr>
         </thead>
         <tbody>
-          {report.checks.map((check) => (
-            <tr key={check.id} className="align-top">
+          {uniqueKeys(report.checks).map(({ item: check, key }) => (
+            <tr key={key} className="align-top">
               <td className="border-b border-line py-2 pr-3 font-mono">
-                {check.status}
+                {t(`reportStatus.${check.status}`, {
+                  defaultValue: check.status,
+                })}
               </td>
               <td className="border-b border-line py-2 pr-3">{check.name}</td>
               <td className="border-b border-line py-2 pr-3">
@@ -302,8 +352,8 @@ function HealthCheckGroups({
         className="sbx-surface m-0 list-none rounded-lg p-3"
         data-testid="health-checks"
       >
-        {open.map((check) => (
-          <CheckRow key={check.id} check={check} onAction={onAction} />
+        {uniqueKeys(open).map(({ item: check, key }) => (
+          <CheckRow key={key} check={check} onAction={onAction} />
         ))}
       </ul>
       {skipped.length > 0 ? (
@@ -315,8 +365,8 @@ function HealthCheckGroups({
             {t('skippedSummary', { count: count(skipped.length) })}
           </summary>
           <ul className="m-0 list-none p-0">
-            {skipped.map((check) => (
-              <CheckRow key={check.id} check={check} onAction={onAction} />
+            {uniqueKeys(skipped).map(({ item: check, key }) => (
+              <CheckRow key={key} check={check} onAction={onAction} />
             ))}
           </ul>
         </details>
@@ -327,8 +377,8 @@ function HealthCheckGroups({
             {t('okSummary', { count: count(ok.length) })}
           </summary>
           <ul className="m-0 list-none p-0">
-            {ok.map((check) => (
-              <CheckRow key={check.id} check={check} onAction={onAction} />
+            {uniqueKeys(ok).map(({ item: check, key }) => (
+              <CheckRow key={key} check={check} onAction={onAction} />
             ))}
           </ul>
         </details>
@@ -338,7 +388,8 @@ function HealthCheckGroups({
 }
 
 export function DiagnosticsPage() {
-  const { t } = useTranslation('diagnostics')
+  const { t } = useTranslation(['diagnostics', 'common'])
+  const locale = useLocale()
   const health = useHealth()
   const refresh = useRefreshHealth()
   const navigate = useNavigate()
@@ -353,6 +404,17 @@ export function DiagnosticsPage() {
   const recheck = () => {
     refresh.mutate()
   }
+  const refreshError = refresh.isError ? toErrorBody(refresh.error) : null
+  const checked = health.data ? new Date(health.data.checkedAt) : null
+  const checkedText =
+    health.data === undefined
+      ? ''
+      : t('checkedAt', {
+          date:
+            checked !== null && !Number.isNaN(checked.getTime())
+              ? formatDateTime(checked, { lang: locale })
+              : health.data.checkedAt,
+        })
 
   const runAction = (target: HealthActionTarget) => {
     if (target.kind === 'refresh') {
@@ -376,10 +438,23 @@ export function DiagnosticsPage() {
 
   return (
     <section aria-label={t('title')} className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="m-0 text-xl font-medium tracking-[-0.01em]">
           {t('title')}
         </h1>
+        {health.data ? (
+          <div
+            className="flex flex-wrap items-center gap-2 text-sm"
+            data-testid="health-meta"
+          >
+            <span className="sbx-muted">{checkedText}</span>
+            {health.data.cached ? (
+              <span className="sbx-chip" data-tone="warning">
+                {t('cached')}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <Button
           variant="secondary"
           size="sm"
@@ -395,6 +470,22 @@ export function DiagnosticsPage() {
           {refresh.isPending ? t('refreshing') : t('refresh')}
         </Button>
       </div>
+
+      {refreshError !== null ? (
+        <div
+          className="flex flex-col items-start gap-2"
+          data-testid="refresh-error"
+        >
+          <ApiErrorCard
+            title={t('refreshFailedTitle')}
+            error={refreshError}
+            namespaces={['diagnostics', 'operations', 'common']}
+          />
+          <Button variant="secondary" size="sm" onClick={recheck}>
+            {t('common:actions.retry')}
+          </Button>
+        </div>
+      ) : null}
 
       {health.isPending ? <LoadingState label={t('slowLoading')} /> : null}
       {health.isError ? (

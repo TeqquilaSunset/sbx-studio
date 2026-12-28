@@ -29,3 +29,23 @@ export function diagnosticsText(
     code: message.code,
   })
 }
+
+/**
+ * Текст сообщения проверки «Доктора»: версия sbx новее проверенной
+ * (params.kind === 'newer') показывается отдельным предупреждением с
+ * диапазоном проверенных версий, а не общим «вне диапазона»
+ */
+export function healthMessageText(
+  i18next: I18nInstance,
+  message: MessageCode,
+  overrideParams?: Record<string, string | number>,
+): string {
+  if (message.params?.kind === 'newer') {
+    return diagnosticsText(
+      i18next,
+      { code: 'health.problem.sbx_version_newer', params: message.params },
+      overrideParams,
+    )
+  }
+  return diagnosticsText(i18next, message, overrideParams)
+}

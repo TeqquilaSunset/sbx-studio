@@ -220,7 +220,8 @@
       "title": "Other settings",
       "subtitle": "Settings that are not in the cards above.",
       "searchLabel": "Search by key or description",
-      "empty": "No settings found"
+      "empty": "No settings found",
+      "shortcutsTitle": "Kit builder shortcuts"
     },
     "tableLabel": "sbx settings table",
     "columnKey": "Setting",
@@ -267,7 +268,8 @@
       "applying": "Saving setting {{key}}…",
       "unsetting": "Resetting setting {{key}}…",
       "applied": "Setting {{key}} changed",
-      "unset": "Setting {{key}} reset"
+      "unset": "Setting {{key}} reset",
+      "unsetFailed": "The setting was not reset"
     },
     "restartBanner": {
       "title": "Daemon restart required",
@@ -365,6 +367,11 @@
       "kit_sources": "Kit sources used to resolve kits",
       "diagnostics_upload": "Upload diagnostics bundles automatically",
       "agent_env": "Extra environment for the sandbox agent"
+    },
+    "settingLabel": {
+      "telemetry_disabled": "Disable telemetry",
+      "kit_allowLocalKits": "Allow local kits",
+      "diagnostics_autoUpload": "Upload diagnostics automatically"
     }
   }
 }

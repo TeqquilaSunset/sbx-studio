@@ -3,6 +3,9 @@
   "refresh": "Проверить снова",
   "refreshAria": "Выполнить полную проверку окружения, включая сетевые пробы",
   "refreshing": "Проверяю…",
+  "checkedAt": "Проверено: {{date}}",
+  "cached": "из кэша",
+  "refreshFailedTitle": "Проверка не выполнена",
   "slowLoading": "Проверяю окружение…",
   "summaryOk": "в норме",
   "summaryWarn": "предупреждения",
@@ -23,6 +26,12 @@
   "reportColumnMessage": "Итог",
   "reportColumnDetail": "Подробности",
   "reportColumnHint": "Подсказка",
+  "reportStatus": {
+    "pass": "пройдено",
+    "warn": "предупреждение",
+    "fail": "сбой",
+    "skip": "пропущено"
+  },
   "checks": {
     "sbx-path": "sbx в PATH",
     "sbx-version": "версия sbx",
@@ -73,7 +82,8 @@
     "confirmSandboxes_few": "Будут остановлены работающие песочницы: {{count}}.",
     "confirmSandboxes_many": "Будут остановлены работающие песочницы: {{count}}.",
     "confirmSandboxes_other": "Будут остановлены работающие песочницы: {{count}}.",
-    "confirmSandboxesUnknown": "Работающие песочницы будут остановлены."
+    "confirmSandboxesUnknown": "Работающие песочницы будут остановлены.",
+    "confirmSandboxesZero": "Работающих песочниц: 0."
   },
   "health.check.unknown": "неизвестно",
   "health.check.failed": "проверка не выполнена ({{reason}})",
@@ -83,6 +93,7 @@
   "health.problem.sbx_path_missing": "Исполняемый файл sbx не найден: установите sbx и проверьте PATH",
   "health.detail.sbx_version": "{{version}}",
   "health.problem.sbx_version": "Версия {{version}} вне проверенного диапазона {{range}} — часть возможностей недоступна",
+  "health.problem.sbx_version_newer": "Версия sbx {{version}} новее проверенной ({{range}}). Возможны расхождения — следите за обновлениями приложения.",
   "health.detail.daemon_up": "работает",
   "health.detail.daemon_up_uptime": "работает, {{uptime}}",
   "health.detail.daemon_down": "не работает",
@@ -159,6 +170,7 @@
   "health.action.setup_ssh": "Настроить SSH",
   "health.action.bootstrap_builder": "Разбудить сборщик",
   "health.action.open_sbx_settings": "Открыть настройки sbx",
+  "health.action.update_sbx": "Обновить sbx",
   "health.action.open_library": "Открыть библиотеку",
   "health.action.open_image": "Открыть описание",
   "health.action.free_space": "Освободить место",
@@ -184,6 +196,7 @@
     "resume": "Продолжить",
     "newLines": "Новых строк: {{count}}",
     "autoScroll": "Автопрокрутка",
+    "toNewLines": "К новым строкам",
     "clear": "Очистить",
     "shownOf": "Показано {{shown}} из {{total}}",
     "empty": "Журнал пуст",
@@ -296,15 +309,15 @@
     "detailsVolumes": "Тома ({{count}})",
     "cleanupButton": "Очистить",
     "cleanupDisabledHint": "Освобождать нечего: остановленных песочниц и лишних ресурсов нет",
+    "cleanupDaemonDownHint": "Запустите демон sbx, чтобы очистить место",
     "cleanupDemo": "В демо-режиме очистка недоступна — место показано демо-данными.",
     "cleanupSuccess": "Очистка выполнена",
     "cleanupChangedTitle": "Перечень очистки изменился",
     "cleanup": {
       "title": "Очистка места",
-      "description": "Очистка удалит перечисленные остановленные песочницы и их ресурсы. Отменить удаление нельзя — выберите, что убирать.",
+      "description": "Очистка удалит все перечисленные остановленные песочницы и их ресурсы. Отменить удаление нельзя.",
       "loading": "Смотрю, что можно освободить…",
       "empty": "Останавливать нечего: кандидатов очистки нет",
-      "selectAll": "Выбрать все",
       "kind": {
         "kit_builder": "сборщик китов sbx",
         "kit_builderHint": "Сборщик китов будет создан заново при следующей сборке",
@@ -316,15 +329,13 @@
       "stoppedAt": "Остановлена: {{time}}",
       "paths": "Папки: {{paths}}",
       "skippedUnknownStop": "Время остановки неизвестно для {{count}} — показано без него",
-      "selected": "Выбрано: {{count}}",
       "running": "Выполняю очистку…",
-      "nextButton": "Продолжить",
-      "confirmTitle": "Очистить {{count}}?",
-      "confirmDescription": "Будут удалены выбранные песочницы и их ресурсы.",
       "confirmSsh": "Открытые SSH-подключения к удаляемым песочницам разорвутся.",
       "confirmAction": "Очистить",
       "failedTitle": "Очистка не выполнена",
-      "showAgain": "Показать перечень заново"
+      "showAgain": "Показать перечень заново",
+      "confirmAll": "Будут удалены все перечисленные объекты.",
+      "confirmCheckbox": "Удалить перечисленное"
     }
   },
   "speed": {
@@ -350,7 +361,6 @@
     "success": "Уровень журнала обновлён",
     "failedTitle": "Уровень журнала не изменён",
     "readFailedTitle": "Уровни журнала не прочитаны",
-    "demo": "В демо-режиме уровень журнала демона изменить нельзя.",
     "category": {
       "general": "Общий журнал",
       "proxy": "Журнал прокси"

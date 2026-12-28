@@ -190,7 +190,9 @@ export function DiskSection() {
   const containers = data?.containers ?? []
   const volumes = data?.volumes ?? []
   const errorBody = apiErrorBody(usage.error)
-  const daemonDown = errorBody?.code === 'daemon.not_running'
+  const daemonDown =
+    errorBody?.code === 'daemon.not_running' ||
+    apiErrorBody(preview.error)?.code === 'daemon.not_running'
   // Сверка перечня не прошла — панель операции не нужна, карточка всё объясняет
   const showOperation = operation !== null && changed === null
 
@@ -212,11 +214,13 @@ export function DiskSection() {
             variant="secondary"
             size="sm"
             className="ml-auto"
-            disabled={cleanupDisabled}
+            disabled={cleanupDisabled || daemonDown}
             title={
-              candidates.length === 0 && !preview.isPending
-                ? t('disk.cleanupDisabledHint')
-                : undefined
+              daemonDown
+                ? t('disk.cleanupDaemonDownHint')
+                : candidates.length === 0 && !preview.isPending
+                  ? t('disk.cleanupDisabledHint')
+                  : undefined
             }
             onClick={() => {
               setSubmitChanged(null)
@@ -252,9 +256,9 @@ export function DiskSection() {
           <VolumeRow volume={data.volume} />
           {detailSummaries.length > 0 ? (
             <div className="flex flex-wrap gap-2" data-testid="disk-summaries">
-              {detailSummaries.map((item) => (
+              {detailSummaries.map((item, index) => (
                 <SummaryCard
-                  key={item.type}
+                  key={`${item.type}-${index}`}
                   type={item.type}
                   size={item.size}
                   reclaimable={item.reclaimable}
@@ -264,9 +268,9 @@ export function DiskSection() {
               ))}
             </div>
           ) : null}
-          {otherSummaries.map((item) => (
+          {otherSummaries.map((item, index) => (
             <p
-              key={item.type}
+              key={`${item.type}-${index}`}
               className="m-0 text-sm"
               data-testid="disk-summary-line"
             >
@@ -287,9 +291,9 @@ export function DiskSection() {
                 })}
               </summary>
               <ul className="m-0 list-none p-0">
-                {images.map((image) => (
+                {images.map((image, index) => (
                   <DetailRow
-                    key={image.id}
+                    key={`${image.id}-${index}`}
                     name={image.names?.[0] ?? image.id}
                     note={image.id}
                     size={image.size}
@@ -306,9 +310,9 @@ export function DiskSection() {
                 })}
               </summary>
               <ul className="m-0 list-none p-0">
-                {containers.map((container) => (
+                {containers.map((container, index) => (
                   <DetailRow
-                    key={container.id}
+                    key={`${container.id}-${index}`}
                     name={container.name}
                     note={container.state}
                     size={container.size}
@@ -325,9 +329,9 @@ export function DiskSection() {
                 })}
               </summary>
               <ul className="m-0 list-none p-0">
-                {volumes.map((volume) => (
+                {volumes.map((volume, index) => (
                   <DetailRow
-                    key={volume.name}
+                    key={`${volume.name}-${index}`}
                     name={volume.name}
                     note={
                       volume.links === null || volume.links === undefined

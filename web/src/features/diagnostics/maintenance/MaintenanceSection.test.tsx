@@ -248,6 +248,22 @@ describe('MaintenanceSection (T-3.6.5, T-3.6.8, T-3.6.6)', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('выход при пустом списке песочниц показывает «0», а не «неизвестно»', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'submitLogout').mockResolvedValue(operation('system.logout'))
+    mockBase([])
+    renderSection()
+    const card = await screen.findByTestId('maintenance-card')
+    await waitFor(() => expect(api.listSandboxes).toHaveBeenCalled())
+    await user.click(
+      within(card).getByRole('button', { name: 'Выйти из Docker' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText('Работающих песочниц: 0.'),
+    ).toBeInTheDocument()
+  })
+
   it('выход требует подтверждения с числом работающих песочниц и подаёт system.logout', async () => {
     const user = userEvent.setup()
     const submitLogout = vi

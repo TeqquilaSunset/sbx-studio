@@ -8,6 +8,7 @@
 
 import { useTranslation } from 'react-i18next'
 
+import { useSystemStatus } from '@/shared/api/queries'
 import { LogLevelSection } from '@/features/diagnostics/log-level-section'
 import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { useEnvironment } from '@/features/shell/use-environment'
@@ -17,6 +18,7 @@ import { SbxSettingsSection } from '@/features/sbx-settings/SbxSettingsSection'
 
 export function SbxSettingsPage() {
   const { t } = useTranslation('settings')
+  const demo = useSystemStatus().data?.demo === true
   const environment = useEnvironment()
 
   const title = (
@@ -48,6 +50,16 @@ export function SbxSettingsPage() {
       <p className="m-0 mb-6 max-w-[70ch] text-md text-fg-muted">
         {t('sbxSettings.subtitle')}
       </p>
+      {/* Одна оговорка демо-режима над разделами страницы (6.7) */}
+      {demo ? (
+        <p
+          role="note"
+          className="m-0 mb-6 max-w-[70ch] text-md text-fg-muted"
+          data-testid="sbx-settings-demo-note"
+        >
+          {t('sbxSettings.demoReadonly')}
+        </p>
+      ) : null}
       <div className="flex flex-col gap-6">
         <SbxSettingsSection />
         {/* Уровень журнала демона — тоже настройка sbx: операция
