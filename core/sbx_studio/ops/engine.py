@@ -108,6 +108,10 @@ class OperationContext:
         """Регистрирует значение в фильтре сокрытия на время операции."""
         self._engine._register_secret(self._runtime, value)
 
+    def set_cancellable(self, cancellable: bool) -> None:
+        """Объявляет точку невозврата: дальше операцию отменять нельзя (или снова можно)."""
+        self._engine._set_cancellable(self._runtime, cancellable)
+
 
 class _Runtime:
     """Служебное состояние операции внутри двигателя."""
@@ -650,6 +654,14 @@ class OperationEngine:
     ) -> None:
         runtime.op.progress = Progress(done=done, total=total, unit=unit, rate=rate)
         self._publish_op(runtime.op)
+
+    def _set_cancellable(self, runtime: _Runtime, cancellable: bool) -> None:
+        """Меняет признак отменяемости работающей операции и публикует op.updated."""
+        op = runtime.op
+        if op.status is not OperationStatus.RUNNING or op.cancellable == cancellable:
+            return
+        op.cancellable = cancellable
+        self._publish_op(op)
 
     def _register_secret(self, runtime: _Runtime, value: str) -> None:
         """Регистрирует значение со счётчиком: маска живёт до конца последней операции."""

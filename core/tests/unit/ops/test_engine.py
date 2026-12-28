@@ -409,6 +409,47 @@ async def test_cancel_terminal_or_unknown_or_not_cancellable(
     await engine.wait_terminal(locked.id)
 
 
+async def test_set_cancellable_controls_operation_cancellation(
+    engine: OperationEngine, bus: EventBus
+) -> None:
+    """Точка невозврата: set_cancellable(False) запрещает отмену, True возвращает (10.6.6)."""
+    lock = asyncio.Event()
+    unlock = asyncio.Event()
+    unlocked = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def handler(ctx: OperationContext) -> None:
+        ctx.step("work", Localized(code="op.step.work"))
+        ctx.set_cancellable(False)
+        lock.set()
+        await unlock.wait()
+        ctx.set_cancellable(True)
+        unlocked.set()
+        await finish.wait()
+
+    subscription = bus.subscribe()
+    op = engine.submit(handler, type="image.render", title=RENDER_TITLE)
+    await lock.wait()
+
+    assert op.cancellable is False
+    assert engine.cancel(op.id) is None
+    updates = [
+        cast(dict[str, Any], data["operation"])
+        for kind, data in _drain(bus, subscription)
+        if kind == "op.updated" and cast(dict[str, Any], data["operation"])["id"] == op.id
+    ]
+    assert updates and updates[-1]["cancellable"] is False
+
+    unlock.set()
+    await unlocked.wait()
+    assert op.cancellable is True
+    result = engine.cancel(op.id)
+    assert result is not None and result.status is OperationStatus.CANCELLING
+    finish.set()
+    done = await engine.wait_terminal(op.id)
+    assert done.status is OperationStatus.INTERRUPTED
+
+
 async def test_secrets_hidden_during_operation_and_forgotten_after(
     engine: OperationEngine,
 ) -> None:

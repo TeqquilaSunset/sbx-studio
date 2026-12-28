@@ -215,6 +215,11 @@ async def run_policy_init(
     probe = (daemon_ready or daemon_status_running)(client)
     try:
         if reset_first:
+            await checkpoint(ctx)
+            # После успешного сброса прежней политики нет: отмена оставила бы
+            # машину без правил, поэтому дальше операция не отменяется (10.6.6).
+            ctx.set_cancellable(False)
+            await ctx.log("policy reset is irreversible for this operation: cancellation disabled")
             await _reset_step(ctx, client, titles, codes)
             await _wait_step(ctx, probe, timeout_s, slice_s, titles, codes, mode)
 
