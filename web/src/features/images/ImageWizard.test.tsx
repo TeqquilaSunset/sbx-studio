@@ -203,11 +203,12 @@ describe('ImageWizard — поля и подсказки', () => {
     const title = await screen.findByText('Каталог инструментов не прочитан')
     const card = title.closest('[role="alert"]') as HTMLElement
     expect(card).not.toBeNull()
-    await user.click(
-      within(card.parentElement as HTMLElement).getByRole('button', {
-        name: 'Повторить',
-      }),
+    const retries = within(card.parentElement as HTMLElement).getAllByRole(
+      'button',
+      { name: 'Повторить' },
     )
+    expect(retries).toHaveLength(1)
+    await user.click(retries[0] as HTMLElement)
     await waitFor(() => expect(agentSelect()).not.toBeDisabled())
   })
 

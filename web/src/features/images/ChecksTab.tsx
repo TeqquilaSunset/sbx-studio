@@ -345,13 +345,6 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   const [fullFile, setFullFile] = useState<string | null>(null)
   const [diffFile, setDiffFile] = useState<string | null>(null)
 
-  useEffect(() => {
-    setPreviousManifest(readPreviousManifest(imageId))
-    setExpandedFile(null)
-    setFullFile(null)
-    setDiffFile(null)
-  }, [imageId])
-
   // Новый рендер завершён — перечитать render.json и сравнить с прошлым
   useEffect(() => {
     const op = renderOp.data
@@ -361,6 +354,13 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
       queryKey: ['library', 'images', imageId, 'render'],
     })
   }, [renderOp.data, imageId, queryClient])
+
+  // Последний прочитанный манифест — прошлый рендер для следующего сравнения
+  useEffect(() => {
+    if (manifest.data !== undefined) {
+      writePreviousManifest(imageId, manifest.data)
+    }
+  }, [manifest.data, imageId])
 
   const outputs = manifest.data ? Object.keys(manifest.data.outputs) : []
   const changes = useMemo(() => {
@@ -374,7 +374,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
       changes.removed.length > 0)
 
   const startRender = () => {
-    const previous = manifest.data ?? null
+    const previous = manifest.data ?? previousManifest
     setPreviousManifest(previous)
     writePreviousManifest(imageId, previous)
     setExpandedFile(null)

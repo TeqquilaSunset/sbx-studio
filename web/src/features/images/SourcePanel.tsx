@@ -70,9 +70,10 @@ export function SourcePanel({
   })
   const highlightRef = useRef<HTMLDivElement | null>(null)
   const gutterRef = useRef<HTMLDivElement | null>(null)
-  const [selectedErrorLine, setSelectedErrorLine] = useState<number | null>(
-    null,
-  )
+  const [selectedError, setSelectedError] = useState<{
+    error: ErrorBody
+    line: number
+  } | null>(null)
 
   // Переход к строке: прокрутка внутри панели
   useEffect(() => {
@@ -80,11 +81,6 @@ export function SourcePanel({
       highlightRef.current.scrollIntoView({ block: 'center' })
     }
   }, [highlightLine, source.data])
-
-  // Ошибка сохранения сменилась — активная строка ошибки снова первая
-  useEffect(() => {
-    setSelectedErrorLine(null)
-  }, [saveError])
 
   const lines = (source.data?.content ?? '').split('\n')
   const editLines = value.split('\n')
@@ -96,8 +92,13 @@ export function SourcePanel({
     }
   }
 
+  const selectedErrorLine =
+    selectedError !== null && selectedError.error === saveError
+      ? selectedError.line
+      : null
+
   const jumpToErrorLine = (line: number) => {
-    setSelectedErrorLine(line)
+    if (saveError !== null) setSelectedError({ error: saveError, line })
     const element = document.getElementById(`src-edit-line-${line}`)
     element?.scrollIntoView({ block: 'center' })
   }

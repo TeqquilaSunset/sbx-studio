@@ -108,16 +108,10 @@ export function PreflightDialog({
     runPreflight()
   }, [open, imageId, runPreflight])
 
-  // Рендер, запущенный из диалога, завершился: при успехе перепроверяем
-  // образ, при сбое возвращаем кнопку для повтора
+  // Рендер, запущенный из диалога, завершился успехом — перепроверяем образ
   useEffect(() => {
-    if (!open || !renderRequested) return
-    if (renderStatus === 'succeeded') {
-      setRenderRequested(false)
-      runPreflight()
-    } else if (renderStatus === 'failed' || renderStatus === 'interrupted') {
-      setRenderRequested(false)
-    }
+    if (!open || !renderRequested || renderStatus !== 'succeeded') return
+    runPreflight()
   }, [open, renderRequested, renderStatus, runPreflight])
 
   // Инструменты образа с выпусками в каталоге: для них доступна подмена версии
@@ -167,6 +161,11 @@ export function PreflightDialog({
     setCreateTemplate(true)
     setOverrides({})
   }
+
+  const renderFinished =
+    renderStatus === 'succeeded' ||
+    renderStatus === 'failed' ||
+    renderStatus === 'interrupted'
 
   return (
     <Dialog
@@ -222,7 +221,9 @@ export function PreflightDialog({
                       namespaces={['images', 'network']}
                     />
                   ) : null}
-                  {renderRequested && renderError === null ? (
+                  {renderRequested &&
+                  renderError === null &&
+                  !renderFinished ? (
                     <p className="sbx-muted m-0">{t('preflight.renderDone')}</p>
                   ) : onRender ? (
                     <Button

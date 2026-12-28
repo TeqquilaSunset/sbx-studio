@@ -1614,6 +1614,7 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
         path: ref.path,
         manifest: {},
         counters: { groups: 3, images: 3, providers: 0, stores: 0 },
+        brokenCount: 0,
       }
     },
 
