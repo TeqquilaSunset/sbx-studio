@@ -1,4 +1,4 @@
-"""Контрактные тесты адаптера (NFR-MAINT-03, NFR-MAINT-01).
+"""Контрактные тесты адаптера (NFR-MAINT-03, NFR-MAINT-01, NFR-PRV-02).
 
 Настоящий ProcessRunner запускает поддельный sbx (tools/fake_sbx.py, TD-11):
 ни один тест не обращается к sbx из PATH (проверка CH-11). Ответы — из
