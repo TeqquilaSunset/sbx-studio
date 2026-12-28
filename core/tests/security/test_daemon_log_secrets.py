@@ -93,10 +93,32 @@ async def test_diagnostics_archive_hides_basic_token_from_daemon_log(tmp_path: P
         runner=ProcessRunner(scrubber=scrubber),
         executable=[sys.executable, str(script)],
     )
+    path = await _export_daemon_log(tmp_path, client, scrubber)
+    with zipfile.ZipFile(path) as archive:
+        text = archive.read("daemon.log").decode("utf-8")
+    assert BASIC_TOKEN not in text
+    assert f"Authorization: Basic {MASK}" in text
+
+
+async def test_diagnostics_archive_hides_basic_token_with_stub_client(tmp_path: Path) -> None:
+    """Архив включает сокрытие заголовка и без фильтра в клиенте (подмена службы)."""
+    scrubber = SecretScrubber()
+    path = await _export_daemon_log(
+        tmp_path,
+        cast(SbxApi, _SecretLogsClient()),
+        scrubber,
+    )
+    with zipfile.ZipFile(path) as archive:
+        text = archive.read("daemon.log").decode("utf-8")
+    assert BASIC_TOKEN not in text
+    assert f"Authorization: Basic {MASK}" in text
+
+
+async def _export_daemon_log(tmp_path: Path, client: SbxApi, scrubber: SecretScrubber) -> Path:
     data_dir = tmp_path / "data"
-    data_dir.mkdir()
+    data_dir.mkdir(exist_ok=True)
     destination = tmp_path / "downloads"
-    destination.mkdir()
+    destination.mkdir(exist_ok=True)
     engine = OperationEngine(
         EventBus(),
         OperationLogs(data_dir),
@@ -113,13 +135,7 @@ async def test_diagnostics_archive_hides_basic_token_from_daemon_log(tmp_path: P
         downloads=lambda: destination,
         writable=lambda _path: True,
     )
-
     operation = service.submit(str(destination), [ArchiveEntryId.DAEMON_LOG])
     done = await engine.wait_terminal(operation.id, timeout=10.0)
-
     assert done.status.value == "succeeded"
-    path = Path(str(done.steps[-1].detail["path"]))
-    with zipfile.ZipFile(path) as archive:
-        text = archive.read("daemon.log").decode("utf-8")
-    assert BASIC_TOKEN not in text
-    assert f"Authorization: Basic {MASK}" in text
+    return Path(str(done.steps[-1].detail["path"]))

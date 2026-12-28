@@ -141,8 +141,14 @@ class SecretScrubber:
         return hidden
 
     def contains_registered(self, text: str) -> bool:
-        """Ищет зарегистрированное значение в тексте; так работает автотест с маркером."""
+        """Ищет зарегистрированное значение или строку, похожую на ключ.
+
+        Так работает автотест с маркером; архив включает сокрытие и для
+        незарегистрированных заголовков вроде ``Authorization: Basic …``.
+        """
         if any(value in text for value in self._values):
             return True
         folded = self._case_insensitive()
-        return folded is not None and folded.search(text) is not None
+        if folded is not None and folded.search(text) is not None:
+            return True
+        return any(pattern.search(text) for pattern, _ in _PATTERNS)
