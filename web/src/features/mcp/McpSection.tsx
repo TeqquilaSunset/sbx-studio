@@ -141,16 +141,11 @@ export function McpSection() {
       }
       return (
         <div className="flex flex-col items-start gap-2">
-          <p role="alert" className="m-0 text-sm text-danger">
-            {t('loadFailed')}
-          </p>
-          {listing.error instanceof ApiError ? (
-            <ApiErrorCard
-              title={t('loadFailed')}
-              error={listing.error.body}
-              namespaces={['mcp', 'common']}
-            />
-          ) : null}
+          <ApiErrorCard
+            title={t('loadFailed')}
+            error={toErrorBody(listing.error)}
+            namespaces={['mcp', 'common']}
+          />
           <Button
             variant="secondary"
             size="sm"

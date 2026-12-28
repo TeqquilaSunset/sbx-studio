@@ -177,7 +177,14 @@ export function McpAddDialog({ open, onClose, onAdded }: McpAddDialogProps) {
                 value: 'url',
                 checked: form.kind === 'url',
                 disabled: busy,
-                onChange: () => update('kind', 'url'),
+                onChange: () =>
+                  setForm((previous) => ({
+                    ...previous,
+                    kind: 'url',
+                    command: '',
+                    argsText: '',
+                    workingDir: '',
+                  })),
               }}
             />
             <Radio
@@ -187,7 +194,15 @@ export function McpAddDialog({ open, onClose, onAdded }: McpAddDialogProps) {
                 value: 'command',
                 checked: form.kind === 'command',
                 disabled: busy,
-                onChange: () => update('kind', 'command'),
+                onChange: () =>
+                  setForm((previous) => ({
+                    ...previous,
+                    kind: 'command',
+                    url: '',
+                    local: false,
+                    sandboxIdentityHeaders: false,
+                    skipSsrfCheck: false,
+                  })),
               }}
             />
           </div>

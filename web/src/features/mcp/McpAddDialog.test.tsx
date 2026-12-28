@@ -102,9 +102,8 @@ describe('McpAddDialog', () => {
     expect(add).not.toHaveBeenCalled()
   })
 
-  it('отвергает одновременные адрес и команду и показывает предупреждение о команде', async () => {
+  it('переключатель «Адрес/Команда» очищает другое поле и показывает предупреждение о команде', async () => {
     const user = userEvent.setup()
-    const add = vi.spyOn(api, 'addServer')
     renderDialog()
 
     const dialog = await screen.findByRole('dialog', {
@@ -122,16 +121,10 @@ describe('McpAddDialog', () => {
       ),
     ).toBeInTheDocument()
     await user.type(within(dialog).getByLabelText('Исполняемый файл'), 'npx')
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Зарегистрировать' }),
-    )
-
-    expect(
-      within(dialog).getByText(
-        'Укажите либо адрес, либо команду — не оба сразу.',
-      ),
-    ).toBeInTheDocument()
-    expect(add).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('radio', { name: 'Адрес' }))
+    expect(within(dialog).getByLabelText('URL')).toHaveValue('')
+    await user.click(within(dialog).getByRole('radio', { name: 'Команда' }))
+    expect(within(dialog).getByLabelText('Исполняемый файл')).toHaveValue('')
   })
 
   it('отвергает рабочую папку без команды', async () => {
