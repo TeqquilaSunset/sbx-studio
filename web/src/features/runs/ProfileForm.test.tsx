@@ -408,6 +408,41 @@ describe('ProfileForm', () => {
     expect(request.server).toEqual({ port: 4098 })
   })
 
+  it('при правке профиля с существующей песочницей предупреждает, когда применятся изменения', async () => {
+    const base = await api.readProfile('demo-opencode')
+    vi.spyOn(api, 'readProfile').mockResolvedValue(base)
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([
+      {
+        name: 'demo-opencode',
+        id: 'sbx-demo',
+        agent: 'opencode',
+        status: 'stopped',
+        lastUsedAt: '2026-12-20T20:29:06Z',
+        mounts: [],
+        workspaces: [],
+        createdAt: '2026-12-20T14:57:23Z',
+        detached: false,
+        cpus: null,
+        memory: null,
+        memoryMib: null,
+      },
+    ])
+    renderAt('/runs/demo-opencode')
+    await screen.findByRole('heading', { name: 'Профиль: OpenCode' })
+
+    const banner = await screen.findByTestId('profile-sandbox-banner')
+    expect(
+      within(banner).getByText(
+        'Изменения применятся при следующем создании песочницы. Чтобы применить их сейчас, удалите песочницу demo-opencode и запустите профиль заново.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(banner).getByText(
+        /пароль и порт сервера — после перезапуска песочницы/,
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('правит профиль: идентификатор неизменяем, сохраняется PUT с тем же id', async () => {
     const user = userEvent.setup()
     const base = await api.readProfile('demo-opencode')

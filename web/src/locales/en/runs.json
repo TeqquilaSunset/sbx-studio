@@ -276,6 +276,11 @@
         "memory": "in app memory until it restarts",
         "file": "in the profile file"
       }
+    },
+    "existingSandbox": {
+      "title": "Sandbox “{{name}}” already exists",
+      "text": "Changes will take effect the next time the sandbox is created. To apply them now, delete sandbox {{name}} and launch the profile again.",
+      "onRestart": "The provider, mode, client and workspace link are applied on the next profile launch; the password and server port — after the sandbox is restarted."
     }
   },
   "password": {

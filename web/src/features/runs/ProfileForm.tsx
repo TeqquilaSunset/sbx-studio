@@ -564,6 +564,17 @@ export function ProfileForm({
       })
   }
 
+  // Правки профиля с уже созданной песочницей: часть полей фиксируется при
+  // создании, остальное применяется при следующем запуске или перезапуске
+  const existingSandboxName = editing
+    ? initial?.sandbox?.name || initial?.image || initial?.id || ''
+    : ''
+  const existingSandbox =
+    existingSandboxName !== '' &&
+    (sandboxes.data ?? []).some(
+      (sandbox) => sandbox.name === existingSandboxName,
+    )
+
   const libraryMissing =
     form.library !== '' &&
     !libraryOptions.some((library) => library.id === form.library)
@@ -601,6 +612,25 @@ export function ProfileForm({
           {editing ? t('form.editSubtitle') : t('form.newSubtitle')}
         </p>
       </div>
+
+      {existingSandbox ? (
+        <div
+          role="status"
+          data-testid="profile-sandbox-banner"
+          className="sbx-banner flex max-w-3xl flex-col gap-1"
+          data-tone="warning"
+        >
+          <p className="m-0 font-medium">
+            {t('form.existingSandbox.title', { name: existingSandboxName })}
+          </p>
+          <p className="sbx-muted m-0 text-sm">
+            {t('form.existingSandbox.text', { name: existingSandboxName })}
+          </p>
+          <p className="sbx-muted m-0 text-sm">
+            {t('form.existingSandbox.onRestart')}
+          </p>
+        </div>
+      ) : null}
 
       <form
         className="flex max-w-4xl flex-1 flex-col gap-6"
