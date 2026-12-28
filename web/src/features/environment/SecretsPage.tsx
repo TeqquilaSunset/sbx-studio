@@ -30,6 +30,7 @@ import { EnvironmentNotice } from '@/features/shell/EnvironmentNotice'
 import { useEnvironment } from '@/features/shell/use-environment'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
 import { OperationSummary } from '@/features/operations/OperationSummary'
+import { useDraftExists, useDraftForm } from '@/features/shell/use-draft-form'
 import { formatNumber } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -80,6 +81,25 @@ function toErrorBody(error: unknown): ErrorBody {
 
 type ActionKind = 'set' | 'remove' | 'import'
 
+/** Поля формы ключа, которые переживают уход со страницы (значение — нет) */
+interface SecretDraftState {
+  hosts: string
+  env: string
+  header: string
+  placeholder: string
+  scope: 'global' | 'sandbox'
+  sandbox: string
+}
+
+const EMPTY_SECRET_DRAFT: SecretDraftState = {
+  hosts: '',
+  env: '',
+  header: '',
+  placeholder: '',
+  scope: 'global',
+  sandbox: '',
+}
+
 /** Сбрасывает мутацию записи ключа: её переменные с значением не остаются в кеше мутаций. */
 function dropSetMutation(mutation: { reset: () => void }): void {
   queueMicrotask(() => mutation.reset())
@@ -108,24 +128,33 @@ export function SecretsPage() {
     enabled: environment.kind === 'ok',
   })
 
+  const initialDraft = useMemo<SecretDraftState>(
+    () => ({ ...EMPTY_SECRET_DRAFT, hosts: initialHost, env: initialEnv }),
+    [initialHost, initialEnv],
+  )
+  const draft = useDraftForm<SecretDraftState>({
+    formKey: 'secret',
+    draftKey: 'new',
+    saved: null,
+    initial: initialDraft,
+  })
+  const form = draft.value
+  const setForm = draft.set
+  const draftExists = useDraftExists('secret')
   const [formOpen, setFormOpen] = useState(
     initialHost !== '' || initialEnv !== '',
   )
+  const [formDismissed, setFormDismissed] = useState(false)
+  // Черновик формы, оставленный при уходе со страницы, снова открывает форму
+  const formVisible = formOpen || (draftExists && !formDismissed)
+  const openForm = () => {
+    setFormOpen(true)
+    setFormDismissed(false)
+  }
   const [importOpen, setImportOpen] = useState(false)
   const [attempted, setAttempted] = useState(false)
-  const [hostsInput, setHostsInput] = useState(initialHost)
-  const [envName, setEnvName] = useState(initialEnv)
-  const [headerInput, setHeaderInput] = useState('')
-  const [placeholder, setPlaceholder] = useState('')
-  const [scope, setScope] = useState<'global' | 'sandbox'>('global')
-  const [chosenSandbox, setChosenSandbox] = useState('')
   const [sourceState, setSourceState] =
     useState<SecretSourceState>(INITIAL_SOURCE_STATE)
-  const selectedSandbox = sandboxList.some(
-    (item) => item.name === chosenSandbox,
-  )
-    ? chosenSandbox
-    : (sandboxList[0]?.name ?? '')
 
   // Переменные окружения хоста для источника «из переменной окружения»
   const candidates = useQuery({
@@ -152,8 +181,11 @@ export function SecretsPage() {
   })
 
   const setMutation = useMutation({
-    mutationFn: (variables: { request: SecretSetInput; secret?: string }) =>
-      api.setSecret(variables.request, variables.secret),
+    mutationFn: (variables: {
+      request: SecretSetInput
+      secret?: string
+      checkAfter: boolean
+    }) => api.setSecret(variables.request, variables.secret),
     onSuccess: (next, variables) => {
       applyOperation(queryClient, next)
       setOperation(next)
@@ -163,13 +195,19 @@ export function SecretsPage() {
         hosts: variables.request.hosts.join(', '),
       })
       setActionError(null)
-      setHostsInput('')
-      setEnvName('')
-      setHeaderInput('')
-      setPlaceholder('')
-      setScope('global')
       setSourceState(INITIAL_SOURCE_STATE)
       setAttempted(false)
+      draft.markSaved(EMPTY_SECRET_DRAFT)
+      if (variables.checkAfter) {
+        setCheckTarget({
+          scope: variables.request.sandbox ?? 'global',
+          targets: variables.request.hosts,
+          env: variables.request.env,
+          placeholder: variables.request.placeholder ?? '',
+          maskedValue: '',
+          headerBinding: variables.request.headers?.join(', ') ?? null,
+        })
+      }
       // Кеш мутаций держал бы значение до сборки мусора: запрос отправлен - сбрасываем
       dropSetMutation(setMutation)
     },
@@ -197,8 +235,11 @@ export function SecretsPage() {
     },
   })
 
-  const hosts = splitHosts(hostsInput)
-  const headers = splitHeaders(headerInput)
+  const selectedSandbox = sandboxList.some((item) => item.name === form.sandbox)
+    ? form.sandbox
+    : (sandboxList[0]?.name ?? '')
+  const hosts = splitHosts(form.hosts)
+  const headers = splitHeaders(form.header)
   const hostIssue = hosts
     .map((host) => ({ host, issue: checkHostEntry(host) }))
     .find((item) => item.issue !== null)
@@ -210,7 +251,7 @@ export function SecretsPage() {
       : hostIssue?.issue
         ? issueText(i18n, hostIssue.issue, ['environment', 'network', 'common'])
         : undefined
-  const envTrimmed = envName.trim()
+  const envTrimmed = form.env.trim()
   const envError =
     attempted && envTrimmed === ''
       ? t('keys.form.envRequired')
@@ -218,7 +259,7 @@ export function SecretsPage() {
         ? t('keys.form.envInvalid', { name: envTrimmed })
         : undefined
   const sandboxError =
-    attempted && scope === 'sandbox' && selectedSandbox === ''
+    attempted && form.scope === 'sandbox' && selectedSandbox === ''
       ? t('keys.form.sandboxRequired')
       : undefined
   const formValid =
@@ -226,28 +267,39 @@ export function SecretsPage() {
     hostIssue === undefined &&
     envTrimmed !== '' &&
     isValidEnvName(envTrimmed) &&
-    (scope === 'global' || selectedSandbox !== '') &&
+    (form.scope === 'global' || selectedSandbox !== '') &&
     sourceMissingField(sourceState) === null
 
-  const submit = () => {
+  const submit = (checkAfter: boolean) => {
     if (!formValid) {
       setAttempted(true)
       return
     }
     setAttempted(false)
     if (setMutation.isPending) return
+    openForm()
     const request: SecretSetInput = {
       hosts,
       env: envTrimmed,
       ...(headers.length > 0 ? { headers } : {}),
-      ...(placeholder.trim() !== '' ? { placeholder: placeholder.trim() } : {}),
-      ...(scope === 'sandbox' ? { sandbox: selectedSandbox } : {}),
+      ...(form.placeholder.trim() !== ''
+        ? { placeholder: form.placeholder.trim() }
+        : {}),
+      ...(form.scope === 'sandbox' ? { sandbox: selectedSandbox } : {}),
       ...sourceRequestFields(sourceState),
     }
     // Значение больше не в состоянии формы: форма очищается при отправке
     const secret = sourceState.kind === 'value' ? sourceState.value : undefined
     setSourceState(INITIAL_SOURCE_STATE)
-    setMutation.mutate({ request, secret })
+    setMutation.mutate({ request, secret, checkAfter })
+  }
+
+  const resetForm = () => {
+    setFormOpen(false)
+    setFormDismissed(true)
+    setAttempted(false)
+    setSourceState(INITIAL_SOURCE_STATE)
+    draft.markSaved(EMPTY_SECRET_DRAFT)
   }
 
   const confirmRemove = () => {
@@ -266,16 +318,18 @@ export function SecretsPage() {
   const openEdit = (row: CustomSecretView) => {
     setCheckTarget(null)
     setDeleteTarget(null)
-    setFormOpen(true)
+    openForm()
     setAttempted(false)
     setSourceState(INITIAL_SOURCE_STATE)
-    setHostsInput(row.targets.join(', '))
-    setEnvName(row.env)
-    setHeaderInput(row.headerBinding ?? '')
-    setPlaceholder(row.placeholder)
     const globalScope = isGlobalScope(row.scope)
-    setScope(globalScope ? 'global' : 'sandbox')
-    setChosenSandbox(globalScope ? '' : row.scope)
+    setForm({
+      hosts: row.targets.join(', '),
+      env: row.env,
+      header: row.headerBinding ?? '',
+      placeholder: row.placeholder,
+      scope: globalScope ? 'global' : 'sandbox',
+      sandbox: globalScope ? '' : row.scope,
+    })
   }
 
   if (environment.kind === 'loading') {
@@ -369,7 +423,7 @@ export function SecretsPage() {
           hint={t('keys.emptyHint')}
           action={
             demo ? undefined : (
-              <Button variant="primary" onClick={() => setFormOpen(true)}>
+              <Button variant="primary" onClick={openForm}>
                 {t('keys.add')}
               </Button>
             )
@@ -536,8 +590,13 @@ export function SecretsPage() {
             <Button
               variant="primary"
               onClick={() => {
-                setFormOpen((open) => !open)
                 setAttempted(false)
+                if (formVisible) {
+                  setFormOpen(false)
+                  setFormDismissed(true)
+                } else {
+                  openForm()
+                }
               }}
             >
               <Plus aria-hidden />
@@ -571,13 +630,13 @@ export function SecretsPage() {
         </Select>
       </Field>
 
-      {formOpen && !demo ? (
+      {formVisible && !demo ? (
         <form
           aria-label={t('keys.form.title')}
           className="flex max-w-2xl flex-col gap-3 rounded-sm border border-border p-3"
           onSubmit={(event) => {
             event.preventDefault()
-            submit()
+            submit(false)
           }}
         >
           <h2 className="m-0 text-md font-medium">{t('keys.form.title')}</h2>
@@ -589,10 +648,10 @@ export function SecretsPage() {
             <TextArea
               mono
               rows={2}
-              value={hostsInput}
+              value={form.hosts}
               placeholder={t('keys.form.hostsPlaceholder')}
               aria-invalid={hostsError ? true : undefined}
-              onChange={(event) => setHostsInput(event.target.value)}
+              onChange={(event) => setForm({ hosts: event.target.value })}
             />
           </Field>
           <Field
@@ -602,10 +661,10 @@ export function SecretsPage() {
           >
             <Input
               mono
-              value={envName}
+              value={form.env}
               placeholder={t('keys.form.envPlaceholder')}
               aria-invalid={envError ? true : undefined}
-              onChange={(event) => setEnvName(event.target.value)}
+              onChange={(event) => setForm({ env: event.target.value })}
             />
           </Field>
           <Field
@@ -614,9 +673,9 @@ export function SecretsPage() {
           >
             <Input
               mono
-              value={headerInput}
+              value={form.header}
               placeholder={t('keys.form.headerPlaceholder')}
-              onChange={(event) => setHeaderInput(event.target.value)}
+              onChange={(event) => setForm({ header: event.target.value })}
             />
           </Field>
           <Field
@@ -625,9 +684,9 @@ export function SecretsPage() {
           >
             <Input
               mono
-              value={placeholder}
+              value={form.placeholder}
               placeholder={t('keys.form.placeholderPlaceholder')}
-              onChange={(event) => setPlaceholder(event.target.value)}
+              onChange={(event) => setForm({ placeholder: event.target.value })}
             />
           </Field>
           <fieldset className="flex flex-col gap-2">
@@ -639,8 +698,8 @@ export function SecretsPage() {
               name="secret-scope"
               inputProps={{
                 value: 'global',
-                checked: scope === 'global',
-                onChange: () => setScope('global'),
+                checked: form.scope === 'global',
+                onChange: () => setForm({ scope: 'global' }),
               }}
             />
             <Radio
@@ -648,11 +707,11 @@ export function SecretsPage() {
               name="secret-scope"
               inputProps={{
                 value: 'sandbox',
-                checked: scope === 'sandbox',
-                onChange: () => setScope('sandbox'),
+                checked: form.scope === 'sandbox',
+                onChange: () => setForm({ scope: 'sandbox' }),
               }}
             />
-            {scope === 'sandbox' ? (
+            {form.scope === 'sandbox' ? (
               sandboxList.length === 0 ? (
                 <p className="sbx-muted m-0 text-sm">
                   {t('keys.form.noSandboxes')}
@@ -666,7 +725,9 @@ export function SecretsPage() {
                 >
                   <Select
                     value={selectedSandbox}
-                    onChange={(event) => setChosenSandbox(event.target.value)}
+                    onChange={(event) =>
+                      setForm({ sandbox: event.target.value })
+                    }
                   >
                     {sandboxList.map((item) => (
                       <option key={item.name} value={item.name}>
@@ -694,18 +755,14 @@ export function SecretsPage() {
               {t('keys.form.submit')}
             </Button>
             <Button
+              type="button"
               variant="secondary"
-              onClick={() => {
-                setFormOpen(false)
-                setAttempted(false)
-                setHostsInput('')
-                setEnvName('')
-                setHeaderInput('')
-                setPlaceholder('')
-                setScope('global')
-                setSourceState(INITIAL_SOURCE_STATE)
-              }}
+              disabled={setMutation.isPending}
+              onClick={() => submit(true)}
             >
+              {t('keys.form.submitAndCheck')}
+            </Button>
+            <Button variant="secondary" onClick={resetForm}>
               {t('keys.form.cancel')}
             </Button>
           </div>

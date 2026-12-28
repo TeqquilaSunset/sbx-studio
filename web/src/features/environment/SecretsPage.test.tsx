@@ -18,6 +18,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { api } from '@/shared/api'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
+import { getFormStates } from '@/features/shell/form-state'
 import type {
   Operation,
   SecretsView,
@@ -180,8 +182,8 @@ function renderPage(initialEntry = '/') {
     routeTree: rootRoute.addChildren(routes),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
-  render(<RouterProvider router={router} />)
-  return { client, router }
+  const view = render(<RouterProvider router={router} />)
+  return { client, router, unmount: view.unmount }
 }
 
 function mockBase() {
@@ -191,10 +193,14 @@ function mockBase() {
 }
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   mockBase()
 })
 
 afterEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   vi.restoreAllMocks()
 })
 
@@ -482,6 +488,98 @@ describe('SecretsPage', () => {
     )
     expect(within(form).getByLabelText('Заголовок')).toHaveValue('X-Api-Key')
     expect(within(form).getByLabelText('Заглушка')).toHaveValue('{rand}')
+  })
+
+  it('черновик формы ключа переживает уход и возврат, значение в него не попадает', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(view({ custom: [] }))
+    const first = renderPage()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Добавить ключ' }),
+    )
+    const form = screen.getByRole('form', { name: 'Новый ключ' })
+    await user.type(
+      within(form).getByLabelText('Хосты'),
+      'api.example.com, *.example.org',
+    )
+    await user.type(within(form).getByLabelText('Имя переменной'), 'DRAFT_KEY')
+    await user.type(within(form).getByLabelText('Заголовок'), 'X-Api-Key')
+    const placeholder = within(form).getByLabelText('Заглушка')
+    await user.click(placeholder)
+    await user.paste('{rand}')
+    await user.click(
+      within(form).getByRole('radio', { name: 'Только песочница' }),
+    )
+    await user.type(within(form).getByLabelText('Значение'), MARKER)
+
+    await waitFor(() => expect(getFormStates().get('secret')?.dirty).toBe(true))
+    await waitFor(() => {
+      const keys: string[] = []
+      for (let index = 0; index < window.sessionStorage.length; index += 1) {
+        const key = window.sessionStorage.key(index)
+        if (key !== null) keys.push(key)
+      }
+      expect(keys.some((key) => key.includes('secret:new'))).toBe(true)
+    })
+    for (let index = 0; index < window.sessionStorage.length; index += 1) {
+      const key = window.sessionStorage.key(index)
+      if (key === null) continue
+      expect(window.sessionStorage.getItem(key) ?? '').not.toContain(MARKER)
+    }
+    first.unmount()
+
+    renderPage()
+    const restored = await screen.findByRole('form', { name: 'Новый ключ' })
+    expect(within(restored).getByLabelText('Хосты')).toHaveValue(
+      'api.example.com, *.example.org',
+    )
+    expect(within(restored).getByLabelText('Имя переменной')).toHaveValue(
+      'DRAFT_KEY',
+    )
+    expect(within(restored).getByLabelText('Заголовок')).toHaveValue(
+      'X-Api-Key',
+    )
+    expect(within(restored).getByLabelText('Заглушка')).toHaveValue('{rand}')
+    expect(
+      within(restored).getByRole('radio', { name: 'Только песочница' }),
+    ).toBeChecked()
+    expect(within(restored).getByLabelText('Значение')).toHaveValue('')
+
+    await user.click(within(restored).getByRole('button', { name: 'Отмена' }))
+    expect(
+      screen.queryByRole('form', { name: 'Новый ключ' }),
+    ).not.toBeInTheDocument()
+    expect(getFormStates().get('secret')?.dirty).not.toBe(true)
+  })
+
+  it('«Сохранить и проверить» сохраняет ключ и открывает проверку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listSecrets').mockResolvedValue(view({ custom: [] }))
+    const setSecret = vi.spyOn(api, 'setSecret').mockResolvedValue(
+      operation('secret.set', {
+        code: 'op.secret.set',
+        params: { env: 'CHECK_KEY' },
+      }),
+    )
+    renderPage()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Добавить ключ' }),
+    )
+    const form = screen.getByRole('form', { name: 'Новый ключ' })
+    await user.type(within(form).getByLabelText('Хосты'), 'api.example.com')
+    await user.type(within(form).getByLabelText('Имя переменной'), 'CHECK_KEY')
+    await user.type(within(form).getByLabelText('Значение'), MARKER)
+    await user.click(
+      within(form).getByRole('button', { name: 'Сохранить и проверить' }),
+    )
+
+    await waitFor(() => expect(setSecret).toHaveBeenCalledTimes(1))
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка ключа: CHECK_KEY' }),
+    ).toBeInTheDocument()
+    expect(document.body.textContent ?? '').not.toContain(MARKER)
   })
 
   it('в демо-режиме меняющие действия скрыты с пояснением', async () => {

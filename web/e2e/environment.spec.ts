@@ -89,7 +89,7 @@ test.describe('Окружение — заглушка', () => {
     await form.getByLabel('Имя переменной', { exact: true }).fill('E2E_API_KEY')
     await form.getByLabel('Заголовок').fill('X-Api-Key')
     await form.getByLabel('Значение', { exact: true }).fill('sk-e2e-MARKER-123')
-    await form.getByRole('button', { name: 'Сохранить' }).click()
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click()
 
     await expect(
       page.getByText(/Ключ записан в хранилище sbx: E2E_API_KEY/),

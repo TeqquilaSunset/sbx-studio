@@ -152,6 +152,7 @@
       "valueHint": "Password field: the value is not saved in the app and does not reach logs. The field is cleared after submission.",
       "valueRequired": "Enter the secret value",
       "submit": "Save",
+      "submitAndCheck": "Save and check",
       "saving": "Saving…",
       "cancel": "Cancel",
       "submitted": "Secret saved to the sbx store: {{env}} → {{hosts}}. The value is not saved in the app.",

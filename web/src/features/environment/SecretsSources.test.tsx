@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { api } from '@/shared/api'
+import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 import type {
   BuiltInServicesView,
   EnvKeyCandidates,
@@ -257,10 +258,14 @@ function mockBase() {
 }
 
 beforeEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   mockBase()
 })
 
 afterEach(() => {
+  __resetDraftStorageForTests()
+  window.sessionStorage.clear()
   vi.restoreAllMocks()
 })
 
