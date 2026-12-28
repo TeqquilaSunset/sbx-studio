@@ -320,7 +320,7 @@ def test_build_kit_idle_watch_warns_with_interval(
         if line.startswith("no build output"):
             moments.append(time.monotonic())
 
-    with caplog.at_level("WARNING", logger="sbx_studio.sbx.build"):
+    with caplog.at_level("WARNING", logger="sbx_studio.sbx.commands.build"):
         outcome = host.build_kit("sbx-demo", "/kit", on_output=on_output)
 
     assert outcome == BuildOutcome(kit_tag=None)

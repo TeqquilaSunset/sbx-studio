@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     )
     from sbx_studio.sbx.fixtures import RecordStore
 
-_logger = logging.getLogger("sbx_studio.sbx.build")
+_logger = logging.getLogger(__name__)
 
 #: Такт проверки события отмены у долгой сборки.
 BUILD_POLL_SEC = 0.2
