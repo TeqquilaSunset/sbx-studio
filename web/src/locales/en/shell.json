@@ -47,7 +47,8 @@
     "authNone": "Not signed in",
     "statusLoading": "Reading core status…",
     "approvalsAria": "Awaiting approval: {{count}} — open the network section",
-    "unsaved": "has unsaved changes"
+    "unsaved": "has unsaved changes",
+    "trailAria": "Screen path"
   },
   "demo": "Demo: no real sbx",
   "daemon": {
