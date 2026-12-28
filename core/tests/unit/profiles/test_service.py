@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
 from sbx_studio.library.service import LibraryService
 from sbx_studio.platform.credentials import server_password_key
+from sbx_studio.profiles import service as service_module
 from sbx_studio.profiles.models import (
     CredentialRef,
     Profile,
@@ -20,7 +23,7 @@ from sbx_studio.profiles.models import (
 )
 from sbx_studio.profiles.service import ProfileService
 from sbx_studio.profiles.store import ProfileStore
-from sbx_studio.sbx.models import SandboxSummary
+from sbx_studio.sbx.models import PortMapping, SandboxSummary
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.store.settings import LibraryRef, Settings, SettingsStore
@@ -99,7 +102,9 @@ def test_view_single_and_port_errors(tmp_path: Path) -> None:
     assert view.address == "http://127.0.0.1:18080"
 
     stub.ports_error = SbxError("sbx.command_failed", {"args": [], "exitCode": 1}, "ports failed")
-    broken = service.view("one")
+    # Новый экземпляр службы — без кэша портов, чтобы проверить сбой CLI.
+    broken_service, _broken_store, _broken_settings = make_service(tmp_path, client=stub)
+    broken = broken_service.view("one")
     assert broken.sandbox is not None and broken.sandbox.state == "running"
     assert broken.address is None
 
@@ -266,6 +271,76 @@ def test_shell_agent_keeps_old_address_behavior(tmp_path: Path) -> None:
 
     assert without_port.address is None
     assert with_port.address == "http://127.0.0.1:18080"
+
+
+def test_views_shares_ports_snapshot_and_caches_it_briefly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub = StubSbx(
+        sandboxes=[
+            summary("sbx1", status="running"),
+            summary("sbx2", status="running"),
+        ],
+        ports={
+            "sbx1": [port(host=18080, sandbox=4096)],
+            "sbx2": [port(host=18081, sandbox=4096)],
+        },
+    )
+    service, store, _settings = make_service(tmp_path, client=stub)
+    store.create(make_profile("one", sandbox_name="sbx1", server_port=4096))
+    store.create(make_profile("two", sandbox_name="sbx1", server_port=4096))
+    store.create(make_profile("three", sandbox_name="sbx2", server_port=4096))
+    moment = 1000.0
+    monkeypatch.setattr(service_module, "monotonic", lambda: moment)
+
+    first = service.views()
+
+    addresses = {view.profile.id: view.address for view in first.profiles}
+    assert addresses == {
+        "one": "http://127.0.0.1:18080",
+        "two": "http://127.0.0.1:18080",
+        "three": "http://127.0.0.1:18081",
+    }
+    assert stub.list_ports_calls == ["sbx1", "sbx2"]
+
+    second = service.views()
+    assert [view.address for view in second.profiles] == [view.address for view in first.profiles]
+    assert stub.list_ports_calls == ["sbx1", "sbx2"]
+
+    moment = 1002.1
+    service.views()
+    assert stub.list_ports_calls == ["sbx1", "sbx2", "sbx1", "sbx2"]
+
+
+def test_concurrent_views_do_not_duplicate_port_call(tmp_path: Path) -> None:
+    class SlowSbx(StubSbx):
+        def list_ports(self, name: str, *, on_output: object = None) -> list[PortMapping]:
+            del on_output
+            self.list_ports_calls.append(name)
+            time.sleep(0.05)
+            return list(self.ports.get(name, []))
+
+    stub = SlowSbx(
+        sandboxes=[summary("sbx1", status="running")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    service, store, _settings = make_service(tmp_path, client=stub)
+    store.create(make_profile("one", sandbox_name="sbx1", server_port=4096))
+    results: list[str | None] = []
+    barrier = threading.Barrier(2)
+
+    def read() -> None:
+        barrier.wait()
+        results.append(service.view("one").address)
+
+    threads = [threading.Thread(target=read) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert results == ["http://127.0.0.1:18080", "http://127.0.0.1:18080"]
+    assert stub.list_ports_calls == ["sbx1"]
 
 
 def test_create_uses_current_library_and_update_preserves_created_at(tmp_path: Path) -> None:

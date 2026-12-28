@@ -24,6 +24,7 @@ import secrets
 import string
 import threading
 from functools import lru_cache
+from time import monotonic
 from typing import cast
 
 from sbx_studio import __version__
@@ -60,6 +61,8 @@ _logger = logging.getLogger(__name__)
 
 PASSWORD_LENGTH = 32
 _PASSWORD_ALPHABET = string.ascii_letters + string.digits
+#: Срок кэша портов песочницы для живых фактов профилей (секунды).
+PORTS_CACHE_TTL_S = 2.0
 
 
 def generate_password() -> str:
@@ -88,6 +91,8 @@ class ProfileService:
         # пока хранилище было недоступно
         self._stale_keyring: set[str] = set()
         self._lock = threading.RLock()
+        self._ports_cache: dict[str, tuple[float, list[PortMapping]]] = {}
+        self._ports_lock = threading.Lock()
 
     # --- чтение и запись профилей --------------------------------------------
 
@@ -417,7 +422,7 @@ class ProfileService:
             server_port = self._effective_server_port(profile)
             if server_port is not None:
                 try:
-                    ports = client.list_ports(summary.name)
+                    ports = self._ports_for(summary.name)
                 except Exception as error:
                     _logger.warning(
                         "profile port lookup failed for %s: %s: %s",
@@ -428,6 +433,25 @@ class ProfileService:
                     ports = []
                 address = _server_address(ports, server_port)
         return ProfileView(profile=profile, sandbox=state, address=address)
+
+    def _ports_for(self, sandbox: str) -> list[PortMapping]:
+        """Порты песочницы: один вызов ``port ls`` на обновление и срок кэша.
+
+        Кэш с малым сроком и общей блокировкой не даёт параллельным читателям
+        и повторным обновлениям дублировать вызов CLI; ответ при тех же портах
+        тот же.
+        """
+        client = self._client
+        if client is None:
+            return []
+        with self._ports_lock:
+            now = monotonic()
+            cached = self._ports_cache.get(sandbox)
+            if cached is not None and now - cached[0] < PORTS_CACHE_TTL_S:
+                return list(cached[1])
+            ports = list(client.list_ports(sandbox))
+            self._ports_cache[sandbox] = (now, ports)
+            return list(ports)
 
     def _effective_server_port(self, profile: Profile) -> int | None:
         """Порт сервера агента для живых фактов: профиль, иначе порт образа.
