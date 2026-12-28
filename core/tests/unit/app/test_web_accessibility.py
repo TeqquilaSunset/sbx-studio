@@ -1,6 +1,6 @@
-"""Доступность интерфейса: контраст токенов обеих тем и уменьшение движения.
+"""Доступность интерфейса: контраст обеих тем, уменьшение движения, высокая контрастность.
 
-Требования: NFR-A11Y-02, NFR-A11Y-03.
+Требования: NFR-A11Y-02, NFR-A11Y-03, NFR-A11Y-04.
 """
 
 from __future__ import annotations
@@ -83,3 +83,24 @@ def test_reduced_motion_disables_animations_and_transitions() -> None:
     assert "animation-duration: 0.01ms !important" in reduced
     assert "transition-duration: 0.01ms !important" in reduced
     assert "scroll-behavior: auto !important" in reduced
+
+
+def test_forced_colors_uses_system_colors() -> None:
+    """NFR-A11Y-04: в режиме принудительных цветов границы, поверхности и фокус — системные."""
+    css = (REPO_ROOT / "web" / "src" / "index.css").read_text(encoding="utf-8")
+    assert "@media (forced-colors: active)" in css
+    block = css.split("@media (forced-colors: active)", 1)[1]
+    for token in ("CanvasText", "Canvas", "ButtonText", "Highlight"):
+        assert token in block, token
+    # Системные цвета не отключаются, статусные плашки различимы
+    assert "forced-color-adjust: none" not in block
+    assert "[data-status-badge]" in block
+
+
+def test_text_scale_main_tokens_not_below_12px() -> None:
+    """NFR-A11Y-04: основная шкала текста интерфейса — не мельче 12 px."""
+    css = (REPO_ROOT / "web" / "src" / "index.css").read_text(encoding="utf-8")
+    for token in ("--text-sm", "--text-base", "--text-md", "--text-lg", "--text-xl"):
+        match = re.search(rf"{re.escape(token)}:\s*(\d+)px", css)
+        assert match is not None, token
+        assert int(match.group(1)) >= 12, token
