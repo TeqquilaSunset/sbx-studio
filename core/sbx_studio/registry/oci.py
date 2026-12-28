@@ -1719,6 +1719,8 @@ class OciRegistryClient:
                             data=override,
                         )
                     except CodeError as fallback_error:
+                        if fallback_error.body.code == "store.transfer_cancelled":
+                            raise
                         raise unsupported.error from fallback_error
                     uploaded += 1
                     done += descriptor.size

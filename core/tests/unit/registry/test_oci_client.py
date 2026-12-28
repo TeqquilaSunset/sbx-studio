@@ -491,6 +491,39 @@ async def test_publish_monolithic_fallback_failure_keeps_patch_error(
     assert error.value.body.params["operation"] == "blob upload"
 
 
+async def test_publish_patch_fallback_respects_cancellation(tmp_path: Path) -> None:
+    registry = FakeRegistry(prefix=PREFIX)
+    registry.patch_rejection = 405
+    cancelled = {"value": False}
+
+    def mark_cancelled(request: httpx.Request) -> httpx.Response | None:
+        if request.method == "PATCH":
+            cancelled["value"] = True
+        return None
+
+    registry.override = mark_cancelled
+    image = make_image(labels=labels_for(), layers=[b"fallback-layer"])
+    tar_path = build_image_tar(tmp_path / "demo-1.0.0.tar", image)
+    client = make_client(registry, path_prefix=PREFIX, chunk_size=4)
+
+    with pytest.raises(CodeError) as error:
+        await client.publish(
+            tar_path,
+            "demo",
+            "1.0.0",
+            is_cancelled=lambda: cancelled["value"],
+        )
+
+    assert code_of(error.value) == "store.transfer_cancelled"
+    assert not [
+        request
+        for request in registry.requests
+        if request.method == "POST"
+        and request.url.path.endswith("/blobs/uploads/")
+        and "digest" in request.url.params
+    ]
+
+
 async def test_publish_resumes_after_dropped_connection_via_head(tmp_path: Path) -> None:
     registry = FakeRegistry(prefix=PREFIX)
     image = make_image(labels=labels_for(), layers=[b"layer-a", b"layer-b"])
