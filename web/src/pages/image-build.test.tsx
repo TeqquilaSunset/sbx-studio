@@ -2,7 +2,7 @@
 // «Образ не найден» без «Собрать»; `?op=` удалённой операции — обычный экран
 // сборки с тихой строкой «Прежняя операция не найдена».
 
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -46,13 +46,16 @@ describe('ImageBuildPage', () => {
     expect(
       await screen.findByText('Образ не найден', {}, { timeout: 3_000 }),
     ).toBeInTheDocument()
+    const main = screen.getByRole('main')
     expect(
-      screen.getByRole('link', { name: 'К списку образов' }),
+      within(main).getByRole('link', { name: 'К списку образов' }),
     ).toHaveAttribute('href', '/images')
     expect(
-      screen.queryByRole('button', { name: 'Собрать' }),
+      within(main).queryByRole('button', { name: 'Собрать' }),
     ).not.toBeInTheDocument()
-    expect(screen.queryByText('Образ ещё не собирали')).not.toBeInTheDocument()
+    expect(
+      within(main).queryByText('Образ ещё не собирали'),
+    ).not.toBeInTheDocument()
   })
 
   it('?op= удалённой операции: обычный экран сборки с тихой строкой и без «Повторить»', async () => {
@@ -77,18 +80,23 @@ describe('ImageBuildPage', () => {
         { timeout: 3_000 },
       ),
     ).toBeInTheDocument()
+    const main = screen.getByRole('main')
     expect(
-      await screen.findByRole('heading', {
+      await within(main).findByRole('heading', {
         name: /Сборка: \.NET 10 SDK \+ OpenCode/,
       }),
     ).toBeInTheDocument()
-    expect(await screen.findByText('Образ ещё не собирали')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Собрать' })).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: 'Повторить' }),
+      await within(main).findByText('Образ ещё не собирали'),
+    ).toBeInTheDocument()
+    expect(
+      within(main).getByRole('button', { name: 'Собрать' }),
+    ).toBeInTheDocument()
+    expect(
+      within(main).queryByRole('button', { name: 'Повторить' }),
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByText('Не удалось загрузить данные'),
+      within(main).queryByText('Не удалось загрузить данные'),
     ).not.toBeInTheDocument()
   })
 })
