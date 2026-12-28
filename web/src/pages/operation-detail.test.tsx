@@ -209,3 +209,98 @@ describe('OperationDetailPage: повтор операции (FR-OPS-05)', () =>
     ).toBeInTheDocument()
   })
 })
+
+describe('OperationDetailPage: отмена операции (T-3.13.53)', () => {
+  async function openOperation(overrides: Partial<Operation>) {
+    const source = operation({
+      id: 'op-run',
+      status: 'running',
+      finishedAt: null,
+      cancellable: true,
+      params: null,
+      ...overrides,
+    })
+    const history = createMemoryHistory({
+      initialEntries: [`/operations/${source.id}`],
+    })
+    const router = createAppRouter(history)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(source)
+    vi.spyOn(api, 'logPage').mockResolvedValue({ lines: [], next: 0 })
+    render(<RouterProvider router={router} />)
+    return source
+  }
+
+  it('идущая отменяемая операция: «Отменить» подаёт запрос и показывает «Прерывается…»', async () => {
+    const user = userEvent.setup()
+    const source = await openOperation({})
+    const cancel = vi.spyOn(api, 'cancelOperation').mockResolvedValue({
+      ...source,
+      status: 'cancelling',
+      cancellable: false,
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Отменить' }))
+
+    expect(cancel).toHaveBeenCalledWith('op-run')
+    const cancelling = await screen.findByText('Прерывается…')
+    expect(cancelling).toHaveAttribute('role', 'status')
+    expect(
+      screen.queryByRole('button', { name: 'Отменить' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('очередная отменяемая операция тоже предлагает «Отменить»', async () => {
+    await openOperation({ status: 'queued', startedAt: null })
+
+    expect(
+      await screen.findByRole('button', { name: 'Отменить' }),
+    ).toBeInTheDocument()
+  })
+
+  it('прерывающаяся операция: надпись «Прерывается…» и без кнопки отмены', async () => {
+    await openOperation({ status: 'cancelling' })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Предпросмотр рендера demo' }),
+    ).toBeInTheDocument()
+    const status = screen.getByText('Прерывается…')
+    expect(status).toHaveAttribute('role', 'status')
+    expect(
+      screen.queryByRole('button', { name: 'Отменить' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('неуменяемая идущая операция не показывает «Отменить»', async () => {
+    await openOperation({ cancellable: false })
+
+    expect(
+      await screen.findByRole('heading', { name: 'Предпросмотр рендера demo' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Отменить' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('ошибка отмены показывается карточкой', async () => {
+    const user = userEvent.setup()
+    await openOperation({})
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(
+      new ApiError(409, {
+        code: 'operation.not_cancellable',
+        params: { id: 'op-run' },
+        technical: 'operation is not cancellable',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Отменить' }))
+
+    expect(
+      await screen.findByText(
+        'Операцию op-run отменить нельзя: она уже завершена',
+      ),
+    ).toBeInTheDocument()
+  })
+})

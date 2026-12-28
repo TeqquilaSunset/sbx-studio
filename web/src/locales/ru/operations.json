@@ -45,6 +45,7 @@
     "log": "Журнал",
     "back": "К списку операций",
     "notFound": "Операция не найдена",
+    "cancelling": "Прерывается…",
     "errorWhatHappened": "Что случилось",
     "errorWhy": "Почему",
     "errorWhatToDo": "Что сделать",

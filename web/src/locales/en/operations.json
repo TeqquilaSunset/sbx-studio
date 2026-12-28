@@ -45,6 +45,7 @@
     "log": "Log",
     "back": "Back to operations",
     "notFound": "Operation not found",
+    "cancelling": "Cancelling…",
     "errorWhatHappened": "What happened",
     "errorWhy": "Why",
     "errorWhatToDo": "What to do",

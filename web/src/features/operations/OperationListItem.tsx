@@ -49,6 +49,9 @@ export function OperationListItem({
   const progress = operation.progress
   const ratio =
     progress && progress.total ? (progress.done ?? 0) / progress.total : null
+  const canCancel =
+    operation.cancellable &&
+    (operation.status === 'running' || operation.status === 'queued')
 
   return (
     <div className="sbx-op-item" data-operation-id={operation.id}>
@@ -97,7 +100,7 @@ export function OperationListItem({
       </div>
       <div className="flex flex-col items-end gap-2">
         <StatusChip status={operation.status} />
-        {operation.cancellable && operation.status === 'running' ? (
+        {canCancel ? (
           <button
             type="button"
             className="sbx-btn sbx-btn--danger"
