@@ -146,6 +146,7 @@ export function PreflightDialog({
   const report = preflight.data ?? null
   const ready = report?.ready === true
   const readyBlock = report ? notReadyReason(report, t) : null
+  const buildHint = !ready && readyBlock ? readyBlock : undefined
   const downloadSize =
     report?.downloadBytes === null || report?.downloadBytes === undefined
       ? t('preflight.sizeUnknown')
@@ -200,7 +201,8 @@ export function PreflightDialog({
           <Button
             variant="primary"
             disabled={!ready}
-            title={!ready && readyBlock ? readyBlock : undefined}
+            title={buildHint}
+            aria-description={buildHint}
             onClick={handleBuild}
           >
             {t('preflight.build')}

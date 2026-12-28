@@ -434,6 +434,21 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                 active !== null &&
                 active.item.image === item.image &&
                 active.item.version === item.version
+              const presentHint = item.present
+                ? t('catalog.alreadyPresentHint')
+                : null
+              const importHint =
+                presentHint ??
+                t('catalog.importAria', {
+                  image: item.image,
+                  version: item.version,
+                })
+              const useHint =
+                presentHint ??
+                t('catalog.useAria', {
+                  image: item.image,
+                  version: item.version,
+                })
               return (
                 <TableRow key={rowKey} data-catalog-item={rowKey}>
                   <TableCell>
@@ -496,14 +511,8 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                           disabled={
                             item.present || operationActive || submitting
                           }
-                          title={
-                            item.present
-                              ? t('catalog.alreadyPresentHint')
-                              : t('catalog.importAria', {
-                                  image: item.image,
-                                  version: item.version,
-                                })
-                          }
+                          title={importHint}
+                          aria-description={importHint}
                           loading={!item.present && importingThis && submitting}
                           onClick={() => {
                             if (item.present) return
@@ -520,14 +529,8 @@ export function StoreCatalogPage({ storeId }: { storeId: string }) {
                             disabled={
                               item.present || operationActive || useSubmitting
                             }
-                            title={
-                              item.present
-                                ? t('catalog.alreadyPresentHint')
-                                : t('catalog.useAria', {
-                                    image: item.image,
-                                    version: item.version,
-                                  })
-                            }
+                            title={useHint}
+                            aria-description={useHint}
                             onClick={() => {
                               if (item.present) return
                               setUseError(null)

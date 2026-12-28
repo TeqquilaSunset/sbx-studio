@@ -795,6 +795,7 @@ export function ImageStep({
         <Button
           variant="secondary"
           title={t('image.tarImportHint')}
+          aria-description={t('image.tarImportHint')}
           onClick={onOpenTarImport}
         >
           {t('image.tarImport')}
@@ -803,6 +804,7 @@ export function ImageStep({
           variant="secondary"
           disabled={selected === null}
           title={buildTitle}
+          aria-description={buildTitle}
           onClick={() => {
             if (selected !== null) onOpenBuild(selected.id)
           }}

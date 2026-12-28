@@ -268,6 +268,10 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
     await waitFor(() => {
       expect(button).toHaveAttribute('title', expect.stringContaining('нечего'))
     })
+    expect(button).toHaveAttribute(
+      'aria-description',
+      expect.stringContaining('нечего'),
+    )
     expect(button).toBeDisabled()
   })
 
@@ -317,6 +321,10 @@ describe('DiskSection (T-3.6.2, FR-DIA-05)', () => {
     expect(cleanup).toBeDisabled()
     expect(cleanup).toHaveAttribute(
       'title',
+      'Запустите демон sbx, чтобы очистить место',
+    )
+    expect(cleanup).toHaveAttribute(
+      'aria-description',
       'Запустите демон sbx, чтобы очистить место',
     )
     await user.click(

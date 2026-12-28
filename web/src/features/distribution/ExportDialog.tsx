@@ -240,6 +240,9 @@ export function ExportDialog({
     zipKit.isPending ||
     publishKit.isPending ||
     publishActive
+  const blockedHint = publishActive
+    ? t('tars.exportBlockedByPublish')
+    : undefined
 
   const loading = images.isPending || templates.isPending
   const loadError = images.isError
@@ -271,9 +274,8 @@ export function ExportDialog({
               variant="secondary"
               disabled={selected === null || busy}
               loading={zipKit.isPending}
-              title={
-                publishActive ? t('tars.exportBlockedByPublish') : undefined
-              }
+              title={blockedHint}
+              aria-description={blockedHint}
               onClick={submitZip}
             >
               {t('tars.zipKit')}
@@ -282,9 +284,8 @@ export function ExportDialog({
               variant="primary"
               disabled={selected === null || busy}
               loading={exportImage.isPending}
-              title={
-                publishActive ? t('tars.exportBlockedByPublish') : undefined
-              }
+              title={blockedHint}
+              aria-description={blockedHint}
               onClick={submit}
             >
               {t('tars.exportConfirm')}

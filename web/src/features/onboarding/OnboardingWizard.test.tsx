@@ -705,6 +705,12 @@ describe('шаг первого образа', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Импортировать тар' }),
+    ).toHaveAttribute(
+      'aria-description',
+      'Импорт тара откроется на экране «Раздача»',
+    )
+    expect(
+      screen.getByRole('button', { name: 'Импортировать тар' }),
     ).toBeEnabled()
     expect(
       screen.queryByRole('button', { name: 'Отложить' }),
@@ -714,8 +720,16 @@ describe('шаг первого образа', () => {
     const select = await screen.findByLabelText('Образ')
     await waitFor(() => expect(select).toBeEnabled())
     expect(select).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Далее' })).toHaveAttribute(
+      'aria-description',
+      'Выберите образ из списка готовых',
+    )
     expect(screen.getByRole('button', { name: 'Далее' })).toBeDisabled()
     const build = screen.getByRole('button', { name: 'Собрать образ' })
+    expect(build).toHaveAttribute(
+      'aria-description',
+      'Выберите образ из списка готовых',
+    )
     expect(build).toBeDisabled()
     await user.selectOptions(select, 'dotnet10')
     expect(screen.getByRole('button', { name: 'Далее' })).toBeDisabled()
