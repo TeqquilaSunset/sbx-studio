@@ -190,6 +190,36 @@ describe('OperationListItem — отмена операции (T-3.13.53)', () =
     expect(cancel).toHaveBeenCalledWith('op-test')
     vi.restoreAllMocks()
   })
+
+  it('сбой отмены показывает «Не удалось отменить операцию» и причину', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderWithClient(
+      <OperationListItem
+        operation={operation({
+          status: 'running',
+          finishedAt: null,
+          cancellable: true,
+        })}
+      />,
+    )
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Отменить операцию Предпросмотр рендера demo:1',
+      }),
+    )
+
+    expect(
+      await screen.findByText('Не удалось отменить операцию'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
 })
 
 describe('OperationListItem — причина провала (T-3.13.54)', () => {
@@ -249,6 +279,32 @@ describe('OperationListItem — причина провала (T-3.13.54)', () =
     expect(onOpen).toHaveBeenCalledWith('op-fail')
     await user.click(screen.getByRole('button', { name: 'Повторить' }))
     expect(repeat).toHaveBeenCalledWith('op-fail', undefined)
+    vi.restoreAllMocks()
+  })
+
+  it('не-API сбой повтора показывает причину', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'repeatOperation').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderWithClient(
+      <OperationListItem
+        operation={operation({
+          id: 'op-fail',
+          status: 'failed',
+          params: { name: 'demo:1' },
+          error: failure,
+        })}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(
+      await screen.findByText(
+        'Неизвестная ошибка — подробности в журнале операций',
+      ),
+    ).toBeInTheDocument()
     vi.restoreAllMocks()
   })
 })

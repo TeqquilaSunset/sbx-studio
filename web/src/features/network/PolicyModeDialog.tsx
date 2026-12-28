@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import type { Operation } from '@/shared/api/contracts'
 import type { PolicyMode } from '@/shared/api/domains/network-policy'
 import type { GlobalPolicyView } from '@/shared/api/domains/network-rules'
@@ -201,10 +201,10 @@ export function PolicyModeDialog({
               ))}
             </ul>
           </div>
-          {changeMode.error instanceof ApiError ? (
+          {changeMode.error ? (
             <ApiErrorCard
               title={t('policyMode.failed')}
-              error={changeMode.error.body}
+              error={toErrorBody(changeMode.error)}
               namespaces={['network']}
             />
           ) : null}

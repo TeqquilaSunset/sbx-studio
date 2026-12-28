@@ -17,6 +17,7 @@
   "cancel": "Cancel",
   "cancelAria": "Cancel operation {{name}}",
   "cancelBusy": "Cancelling…",
+  "cancelFailed": "Could not cancel the operation",
   "openLog": "Open operation log {{name}}",
   "failure": {
     "open": "Open",

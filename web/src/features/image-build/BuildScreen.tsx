@@ -39,6 +39,7 @@ import { messageText } from '@/features/shell/message-text'
 import { useImageBuild } from '@/features/images/use-image-build'
 import { StatusChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
+import { CancelErrorNotice } from '@/features/operations/CancelErrorNotice'
 import {
   useCancelOperation,
   useNowLive,
@@ -347,6 +348,13 @@ function OperationBuildView({
           </Button>
         ) : null}
       </header>
+
+      {cancel.error ? (
+        <CancelErrorNotice
+          error={cancel.error}
+          onDismiss={() => cancel.reset()}
+        />
+      ) : null}
 
       <BuildSteps steps={steps} nowMs={live ? now : (finishedMs ?? now)} />
 

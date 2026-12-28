@@ -199,6 +199,30 @@ describe('PolicyModeDialog — подтверждения', () => {
     await waitFor(() => expect(change).toHaveBeenCalledWith('allow-all'))
     await waitFor(() => expect(onSubmitted).toHaveBeenCalled())
   })
+
+  it('не-API сбой смены режима показывает карточку в диалоге', async () => {
+    const user = userEvent.setup()
+    mockFacts()
+    vi.spyOn(api, 'changePolicyMode').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderWith(
+      <PolicyModeDialog
+        open
+        currentMode="balanced"
+        onClose={() => {}}
+        onSubmitted={() => {}}
+      />,
+    )
+
+    await screen.findByText('Пропадут локальные правила песочниц: 2.')
+    await user.click(screen.getByRole('button', { name: 'Сменить режим' }))
+
+    expect(await screen.findByText('Действие не выполнено')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
 })
 
 describe('PolicyModeActions — режимы показа', () => {
@@ -244,6 +268,30 @@ describe('PolicyModeActions — режимы показа', () => {
       await screen.findByText(
         'Операция запущена — ход виден в панели операций.',
       ),
+    ).toBeInTheDocument()
+  })
+
+  it('не-API сбой применения правил показывает карточку с причиной', async () => {
+    const user = userEvent.setup()
+    mockFacts()
+    vi.spyOn(api, 'refreshPolicy').mockRejectedValue(new Error('network down'))
+    vi.spyOn(api, 'getGlobalPolicy').mockResolvedValue({
+      mode: 'deny-all',
+      source: 'diagnose',
+    })
+    renderWith(<PolicyModeActions />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Применить правила сейчас' }),
+    )
+    const dialog = screen.getByRole('dialog', {
+      name: 'Применить правила сейчас?',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Применить' }))
+
+    expect(await screen.findByText('Действие не выполнено')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
     ).toBeInTheDocument()
   })
 })

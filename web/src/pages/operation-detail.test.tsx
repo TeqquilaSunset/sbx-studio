@@ -311,4 +311,21 @@ describe('OperationDetailPage: отмена операции (T-3.13.53)', () =>
       ),
     ).toBeInTheDocument()
   })
+
+  it('не-API ошибка отмены показывает «Не удалось отменить операцию» и причину', async () => {
+    const user = userEvent.setup()
+    await openOperation({})
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(
+      new Error('network down'),
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Отменить' }))
+
+    expect(
+      await screen.findByText('Не удалось отменить операцию'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
 })

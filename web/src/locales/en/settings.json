@@ -10,7 +10,8 @@
     "theme": "Theme",
     "themeHint": "System follows the operating system setting",
     "accent": "Accent",
-    "accentHint": "Highlight color of the interface"
+    "accentHint": "Highlight color of the interface",
+    "saveFailed": "Could not save the appearance settings"
   },
   "logging": {
     "title": "Log",
@@ -109,7 +110,8 @@
     "systemNotificationsHint": "When a new access request arrives, a system notification appears — clicking it opens the «Incoming approvals» section on the «Network» screen",
     "permissionDenied": "The browser did not grant the notification permission — enable notifications in the browser settings and try again",
     "unsupported": "System notifications are not supported in this window",
-    "coreUnavailable": "The setting is unavailable: the core is not responding"
+    "coreUnavailable": "The setting is unavailable: the core is not responding",
+    "saveFailed": "Could not save the notification setting"
   },
   "shell": {
     "title": "Application",

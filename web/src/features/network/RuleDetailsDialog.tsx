@@ -10,7 +10,7 @@ import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
 import { useSystemStatus } from '@/shared/api/queries'
 import { CopyableRow } from '@/shared/ui/copyable-row'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
@@ -206,17 +206,11 @@ export function RuleDetailsDialog({
         <LoadingState label={t('ruleDetails.loading')} />
       ) : null}
       {details.isError ? (
-        details.error instanceof ApiError ? (
-          <ApiErrorCard
-            title={t('ruleDetails.loadFailed')}
-            error={details.error.body}
-            namespaces={['network']}
-          />
-        ) : (
-          <p role="alert" className="m-0 text-md text-danger">
-            {t('ruleDetails.loadFailed')}
-          </p>
-        )
+        <ApiErrorCard
+          title={t('ruleDetails.loadFailed')}
+          error={toErrorBody(details.error)}
+          namespaces={['network']}
+        />
       ) : null}
       {detail !== undefined ? (
         <div className="flex flex-col gap-4" data-testid="rule-details">
@@ -244,10 +238,10 @@ export function RuleDetailsDialog({
               {t('ruleDetails.operationStarted')}
             </p>
           ) : null}
-          {removeRule.error instanceof ApiError ? (
+          {removeRule.error ? (
             <ApiErrorCard
               title={t('rules.changeFailed')}
-              error={removeRule.error.body}
+              error={toErrorBody(removeRule.error)}
               namespaces={['network']}
             />
           ) : null}

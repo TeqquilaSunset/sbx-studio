@@ -237,6 +237,23 @@ describe('SandboxRulesPanel — форма', () => {
     )
   })
 
+  it('не-API сбой добавления правила показывает карточку с причиной', async () => {
+    const user = userEvent.setup()
+    mockBase([])
+    vi.spyOn(api, 'createSandboxRule').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderPanel()
+
+    await user.type(await screen.findByLabelText('Ресурсы'), 'example.com:443')
+    await user.click(screen.getByRole('button', { name: 'Добавить правило' }))
+
+    expect(await screen.findByText('Правило не изменено')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
+
   it('в демо-режиме правила только для чтения с объяснением', async () => {
     mockBase([rule({ id: 'rule-local' })], { demo: true })
     renderPanel()

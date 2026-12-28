@@ -6,6 +6,7 @@
   "healthLoading": "Reading the environment state…",
   "healthError": "Could not read the environment state",
   "healthRetry": "Retry",
+  "healthRefreshFailed": "The check was not completed",
   "summary": {
     "sbx": "sbx {{version}}",
     "virtualizationOk": "virtualization available",

@@ -448,6 +448,28 @@ describe('ApprovalsPanel — карточка и ответ', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it('не-API ошибка ответа показывается карточкой с причиной', async () => {
+    const user = userEvent.setup()
+    mockBase([VIEW])
+    vi.spyOn(api, 'respondApproval').mockRejectedValue(
+      new Error('network down'),
+    )
+    renderPanel()
+
+    await screen.findByText('demo-tls')
+    await user.click(screen.getByRole('button', { name: 'Открыть' }))
+    await user.click(
+      await within(screen.getByRole('dialog')).findByRole('button', {
+        name: 'Разрешить',
+      }),
+    )
+
+    expect(await screen.findByText('Ответ не отправлен')).toBeInTheDocument()
+    expect(
+      screen.getByText('Неизвестная ошибка — подробности в журнале операций'),
+    ).toBeInTheDocument()
+  })
 })
 
 describe('ApprovalsPanel — демо-режим', () => {

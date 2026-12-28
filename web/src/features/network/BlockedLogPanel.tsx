@@ -11,7 +11,8 @@ import { useTranslation } from 'react-i18next'
 import { Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { ApiError } from '@/shared/api'
+import { toErrorBody } from '@/shared/api'
+import type { ErrorBody } from '@/shared/api/contracts'
 import type { LogEntry } from '@/shared/api/domains/network-rules'
 import {
   useSystemStatus,
@@ -88,7 +89,7 @@ export function BlockedLogPanel() {
   const [imageNotice, setImageNotice] = useState<ImageNotice | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [pendingOpId, setPendingOpId] = useState<string | null>(null)
-  const [hideError, setHideError] = useState<ApiError | null>(null)
+  const [hideError, setHideError] = useState<ErrorBody | null>(null)
   useRefreshOnRuleOperation(pendingOpId)
 
   const log = useNetworkLog({
@@ -137,7 +138,7 @@ export function BlockedLogPanel() {
           void queryClient.invalidateQueries({ queryKey: networkKeys.logAll })
         },
         onError: (error) => {
-          if (error instanceof ApiError) setHideError(error)
+          setHideError(toErrorBody(error))
         },
       },
     )
@@ -209,7 +210,7 @@ export function BlockedLogPanel() {
       {hideError ? (
         <ApiErrorCard
           title={t('log.hideFailed')}
-          error={hideError.body}
+          error={hideError}
           namespaces={['network', 'settings']}
         />
       ) : null}

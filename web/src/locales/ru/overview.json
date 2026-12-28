@@ -6,6 +6,7 @@
   "healthLoading": "Читаю состояние окружения…",
   "healthError": "Не удалось прочитать состояние окружения",
   "healthRetry": "Повторить",
+  "healthRefreshFailed": "Проверка не выполнена",
   "summary": {
     "sbx": "sbx {{version}}",
     "virtualizationOk": "виртуализация есть",

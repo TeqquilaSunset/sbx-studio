@@ -162,5 +162,6 @@
   "theme": {
     "light": "Light",
     "dark": "Dark"
-  }
+  },
+  "appearanceSaveFailed": "Could not save the appearance settings"
 }

@@ -8,11 +8,14 @@ import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
+import { toErrorBody } from '@/shared/api'
 import { useOperations, useSession } from '@/shared/api/queries'
 import { useOnboarding } from '@/features/onboarding/use-onboarding'
+import { CancelErrorNotice } from '@/features/operations/CancelErrorNotice'
 import type { Operation } from '@/shared/api/contracts'
 import { useTheme } from '@/shared/lib/theme-context'
 import { isDesktopApp } from '@/shared/desktop'
+import { Notification } from '@/shared/ui/notification'
 
 import { commandRegistry } from './commands'
 import { navItems, navLeaves } from './nav'
@@ -343,6 +346,27 @@ export function AppShell() {
       <OperationsPanel />
       <CommandPalette />
       <DirtyLeftNotice />
+      {appearance.error ? (
+        <div className="fixed top-4 right-4 z-[60] flex w-[min(420px,calc(100vw-2rem))] flex-col gap-2">
+          <Notification
+            tone="error"
+            title={t('appearanceSaveFailed')}
+            description={messageText(i18n, {
+              code: toErrorBody(appearance.error).code,
+              params: toErrorBody(appearance.error).params,
+            })}
+            onDismiss={appearance.resetError}
+          />
+        </div>
+      ) : null}
+      {cancel.error ? (
+        <div className="fixed top-4 right-4 z-[60] flex w-[min(420px,calc(100vw-2rem))] flex-col gap-2">
+          <CancelErrorNotice
+            error={cancel.error}
+            onDismiss={() => cancel.reset()}
+          />
+        </div>
+      ) : null}
     </div>
   )
 }

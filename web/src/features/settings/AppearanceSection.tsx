@@ -6,7 +6,8 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { useUpdateSettings } from '@/shared/api/queries'
+import { toErrorBody } from '@/shared/api'
+import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import {
   useAccent,
   useTheme,
@@ -17,7 +18,6 @@ import { useLanguage } from '@/shared/lib/language'
 import { Radio } from '@/shared/ui/radio'
 import { Select } from '@/shared/ui/select'
 
-import { SaveErrorCard } from './SaveErrorCard'
 import { SettingsRow } from './rows'
 import { useAppearanceActions } from './use-appearance'
 
@@ -29,7 +29,6 @@ export function AppearanceSection() {
   const { accent } = useAccent()
   const { language } = useLanguage()
   const appearance = useAppearanceActions()
-  const update = useUpdateSettings()
 
   const titleId = useId()
   const languageId = useId()
@@ -98,7 +97,13 @@ export function AppearanceSection() {
           />
         ))}
       </SettingsRow>
-      {update.error ? <SaveErrorCard error={update.error} /> : null}
+      {appearance.error ? (
+        <ApiErrorCard
+          title={t('appearance.saveFailed')}
+          error={toErrorBody(appearance.error)}
+          namespaces={['settings', 'common']}
+        />
+      ) : null}
     </section>
   )
 }

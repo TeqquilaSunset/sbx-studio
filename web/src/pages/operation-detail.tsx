@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
-import { isTerminalOperationStatus } from '@/shared/api'
+import { isTerminalOperationStatus, toErrorBody } from '@/shared/api'
 import { useOperation } from '@/shared/api/queries'
 import { ApiError } from '@/shared/api/client'
 
@@ -26,6 +26,7 @@ import {
 } from '@/features/shell/message-text'
 import { StatusChip, StepChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
+import { CancelErrorNotice } from '@/features/operations/CancelErrorNotice'
 import {
   useCancelOperation,
   useRepeatOperation,
@@ -81,8 +82,7 @@ export function OperationDetailPage() {
   const canRepeat = terminal && item.params != null
   const canCancel =
     item.cancellable && (item.status === 'running' || item.status === 'queued')
-  const repeatError = repeat.error instanceof ApiError ? repeat.error : null
-  const cancelError = cancel.error instanceof ApiError ? cancel.error : null
+  const repeatError = repeat.error ? toErrorBody(repeat.error) : null
 
   const submitRepeat = (confirmName?: string) => {
     repeat.mutate(
@@ -192,8 +192,13 @@ export function OperationDetailPage() {
         {item.error ? (
           <ErrorCard error={item.error} logLink={{ href: '#operation-log' }} />
         ) : null}
-        {repeatError ? <ErrorCard error={repeatError.body} /> : null}
-        {cancelError ? <ErrorCard error={cancelError.body} /> : null}
+        {repeatError ? <ErrorCard error={repeatError} /> : null}
+        {cancel.error ? (
+          <CancelErrorNotice
+            error={cancel.error}
+            onDismiss={() => cancel.reset()}
+          />
+        ) : null}
 
         {(item.steps ?? []).length > 0 ? (
           <section

@@ -24,6 +24,7 @@ import { useSystemStatus } from '@/shared/api/queries'
 import { LoadingState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import { useCancelOperation } from '@/features/operations/use-operations'
+import { CancelErrorNotice } from '@/features/operations/CancelErrorNotice'
 import { StatusChip, StepChip } from '@/features/operations/status'
 import { messageText } from '@/features/shell/message-text'
 import { useStores } from '@/features/stores/use-stores'
@@ -606,6 +607,12 @@ export function ExportDialog({
                           : t('tars.kitPublishCancel')}
                       </Button>
                     </div>
+                  ) : null}
+                  {cancelOperation.error ? (
+                    <CancelErrorNotice
+                      error={cancelOperation.error}
+                      onDismiss={() => cancelOperation.reset()}
+                    />
                   ) : null}
                   {currentPublish.status === 'failed' ? (
                     <ApiErrorCard
