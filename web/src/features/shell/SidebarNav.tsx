@@ -30,6 +30,8 @@ import { readStorage, writeStorage } from './storage'
 const COLLAPSE_KEY = 'sbx.nav.collapsed'
 /** Свёрнутые группы развёрнутого меню (JSON-массив id); записи нет — все свёрнуты */
 const CLOSED_GROUPS_KEY = 'sbx.nav.closedGroups'
+/** Последняя группа, открытая вручную: остаётся раскрытой рядом с разделом */
+const MANUAL_GROUP_KEY = 'sbx.nav.manualGroup'
 
 /** Группы меню по полному реестру — состояние переживает упрощённый режим,
  *  где часть групп скрыта */
@@ -57,6 +59,15 @@ function readClosedGroups(): Set<string> {
 
 function saveClosedGroups(closed: ReadonlySet<string>): void {
   writeStorage(CLOSED_GROUPS_KEY, JSON.stringify([...closed]))
+}
+
+function readManualGroup(): string | null {
+  const raw = readStorage(MANUAL_GROUP_KEY)
+  return raw === null || raw === '' ? null : raw
+}
+
+function saveManualGroup(groupId: string | null): void {
+  writeStorage(MANUAL_GROUP_KEY, groupId ?? '')
 }
 
 /** Строка пункта с просветом и поле до края окна — прикидка, поместится ли
@@ -231,6 +242,7 @@ export function SidebarNav() {
     () => readStorage(COLLAPSE_KEY) === 'true',
   )
   const [closedGroups, setClosedGroups] = useState(readClosedGroups)
+  const [manualGroup, setManualGroup] = useState(readManualGroup)
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
@@ -280,6 +292,16 @@ export function SidebarNav() {
       next.add(previousGroup)
       changed = true
     }
+    for (const groupId of allGroupIds()) {
+      if (
+        groupId !== activeGroupId &&
+        groupId !== manualGroup &&
+        !next.has(groupId)
+      ) {
+        next.add(groupId)
+        changed = true
+      }
+    }
     if (changed) setClosedGroups(next)
   }
 
@@ -300,8 +322,14 @@ export function SidebarNav() {
       for (const groupId of allGroupIds()) {
         if (groupId !== id && groupId !== activeGroupId) next.add(groupId)
       }
+      setManualGroup(id)
+      saveManualGroup(id)
     } else {
       next.add(id)
+      if (manualGroup === id) {
+        setManualGroup(null)
+        saveManualGroup(null)
+      }
     }
     setClosedGroups(next)
   }
