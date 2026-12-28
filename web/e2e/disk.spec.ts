@@ -61,17 +61,16 @@ test.describe('Место, скорость, журнал, архив (паке�
     await expect(result).toContainText('Время пробы')
   })
 
-  test('уровень журнала: в демо применение скрыто с пояснением', async ({
+  test('уровень журнала: в демо применение скрыто, оговорка одна над разделами', async ({
     page,
   }) => {
     // Карточка «Журнал демона» живёт в «Настройках sbx» (T-3.11.11)
     await page.goto('/settings/sbx')
 
+    await expect(page.getByTestId('sbx-settings-demo-note')).toBeVisible()
     const card = page.getByTestId('log-level-card')
     await expect(card.getByText('Общий журнал')).toBeVisible()
-    await expect(
-      card.getByText(/В демо-режиме уровень журнала демона изменить нельзя/),
-    ).toBeVisible()
+    await expect(card.getByText(/демо-режим/i)).toHaveCount(0)
     await expect(card.getByRole('button', { name: 'Применить' })).toHaveCount(0)
     // Уровни всё же показаны (чтение в демо работает)
     const selects = card.getByRole('combobox')

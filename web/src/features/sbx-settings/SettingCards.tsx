@@ -11,7 +11,6 @@ import type {
   SbxSetting,
   SbxSettingsTable,
 } from '@/shared/api/domains/sbx-settings'
-import { hintText } from '@/features/shell/message-text'
 import { Button } from '@/shared/ui/button'
 import { Input } from '@/shared/ui/input'
 import { Switch } from '@/shared/ui/switch'
@@ -272,11 +271,6 @@ export function SettingCards({
                 {plaintext ? (
                   <p role="note" className="m-0 text-sm text-warning">
                     {t('sbxSettings.cardPlaintextWarning')}
-                  </p>
-                ) : null}
-                {demo ? (
-                  <p role="note" className="m-0 text-sm text-fg-muted">
-                    {hintText(i18n, 'system.demo')}
                   </p>
                 ) : null}
               </div>

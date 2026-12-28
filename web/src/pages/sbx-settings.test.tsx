@@ -164,25 +164,49 @@ describe('SbxSettingsPage', () => {
     ).toBeDisabled()
   })
 
-  it('демо-режим: карточка «Журнал демона» без применения, с пояснением', async () => {
+  it('демо-режим: одна оговорка над разделами, локальных нет', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue({
       ...STATUS_OK,
       demo: true,
     })
     vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue({
       checkedAt: '2026-12-19T10:00:00.000Z',
-      cards: [],
-      entries: [],
+      cards: [{ id: 'telemetry', keys: ['telemetry.disabled'] }],
+      entries: [
+        {
+          key: 'telemetry.disabled',
+          value: false,
+          defaultValue: false,
+          source: 'default',
+          type: 'bool',
+          description: 'Disable telemetry',
+          requiresRestart: false,
+          envVar: null,
+          masked: false,
+          locked: false,
+          overridden: true,
+          cards: ['telemetry'],
+        },
+      ],
     })
 
     renderPage()
 
-    const card = await screen.findByTestId('log-level-card')
     expect(
-      await within(card).findByText(
-        /В демо-режиме уровень журнала демона изменить нельзя/,
-      ),
-    ).toBeInTheDocument()
-    expect(within(card).queryByRole('button', { name: 'Применить' })).toBeNull()
+      await screen.findByTestId('sbx-settings-demo-note'),
+    ).toHaveTextContent('Демо-режим: таблицу и карточки')
+    expect(screen.getAllByText(/Демо-режим: таблицу и карточки/)).toHaveLength(
+      1,
+    )
+    expect(screen.queryByText(/Демо-режим: действие недоступно/)).toBeNull()
+    // Карточка телеметрии без локальной оговорки демо-режима
+    const card = await screen.findByTestId('sbx-card-telemetry')
+    expect(within(card).queryByText(/Демо-режим/)).toBeNull()
+
+    const logLevel = await screen.findByTestId('log-level-card')
+    expect(
+      within(logLevel).queryByRole('button', { name: 'Применить' }),
+    ).toBeNull()
+    expect(within(logLevel).queryByText(/демо-режим/)).toBeNull()
   })
 })

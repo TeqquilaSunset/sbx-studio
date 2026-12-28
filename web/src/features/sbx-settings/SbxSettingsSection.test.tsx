@@ -465,15 +465,12 @@ describe('SbxSettingsSection — карточки прокси', () => {
 })
 
 describe('SbxSettingsSection — демо-режим', () => {
-  it('только чтение: пояснение, «Изменить» и «Сбросить» выключены', async () => {
+  it('только чтение: «Изменить» и «Сбросить» выключены, локальной оговорки нет', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue({ ...STATUS, demo: true })
     vi.spyOn(api, 'getSbxSettingsTable').mockResolvedValue(TABLE)
 
     renderSection()
-    expect(
-      await screen.findByText(/Демо-режим: таблицу и карточки/),
-    ).toBeInTheDocument()
-    const tableSection = screen.getByRole('region', {
+    const tableSection = await screen.findByRole('region', {
       name: 'Остальные настройки',
     })
     expect(
@@ -482,6 +479,8 @@ describe('SbxSettingsSection — демо-режим', () => {
     expect(
       within(tableSection).getByRole('button', { name: 'Сбросить' }),
     ).toBeDisabled()
+    // Оговорка демо-режима одна — на странице «Настройки sbx»
+    expect(screen.queryByText(/Демо-режим/)).toBeNull()
     // Пробы пути к реестру на экране настроек нет — она на «Докторе»
     expect(screen.queryByTestId('sbx-registry-path')).toBeNull()
   })

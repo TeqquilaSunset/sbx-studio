@@ -350,7 +350,6 @@
     "success": "Log level updated",
     "failedTitle": "Log level not changed",
     "readFailedTitle": "Log levels not read",
-    "demo": "The daemon log level cannot be changed in demo mode.",
     "category": {
       "general": "General log",
       "proxy": "Proxy log"

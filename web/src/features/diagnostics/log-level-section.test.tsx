@@ -151,22 +151,22 @@ describe('LogLevelSection (T-3.6.4, FR-DIA-11)', () => {
     ).toBeDisabled()
   })
 
-  it('в демо-режиме применение скрыто с пояснением', async () => {
+  it('в демо-режиме применение скрыто, выбор выключен, локальной оговорки нет', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue(status({ demo: true }))
     vi.spyOn(api, 'getLogLevels').mockResolvedValue(levels('info', 'info'))
     renderSection()
 
     const card = await screen.findByTestId('log-level-card')
-    expect(
-      await within(card).findByText(
-        /В демо-режиме уровень журнала демона изменить нельзя/,
-      ),
-    ).toBeInTheDocument()
-    expect(within(card).queryByRole('button', { name: 'Применить' })).toBeNull()
+    await waitFor(() =>
+      expect(
+        within(card).queryByRole('button', { name: 'Применить' }),
+      ).toBeNull(),
+    )
     // Выборы выключены
     for (const select of await within(card).findAllByRole('combobox')) {
       expect(select).toBeDisabled()
     }
+    expect(within(card).queryByText(/Демо-режим|демо-режим/)).toBeNull()
   })
 
   it('ошибка подачи показывается карточкой, даже когда операции ещё нет', async () => {

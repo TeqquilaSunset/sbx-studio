@@ -246,12 +246,6 @@ export function SbxSettingsSection() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="sbx-settings-section">
-      {demo ? (
-        <p role="note" className="m-0 max-w-[70ch] text-md text-fg-muted">
-          {t('sbxSettings.demoReadonly')}
-        </p>
-      ) : null}
-
       {pending ? (
         <SettingOperationView pending={pending} operation={operation.data} />
       ) : null}
