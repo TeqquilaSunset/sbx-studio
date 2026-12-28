@@ -42,7 +42,7 @@ from sbx_studio.network.rules import denied_resources, granted_resources
 from sbx_studio.ops.engine import OperationContext
 from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.runtime import call_cli, checkpoint
-from sbx_studio.platform.processes import OutputCallback
+from sbx_studio.platform.processes import OutputCallback, command_scope
 from sbx_studio.platform.terminal import TerminalError
 from sbx_studio.registry.resolution import (
     RegistryReleaseResolution,
@@ -414,6 +414,23 @@ async def _probe_port(
             await cancelled
 
 
+async def _remove_left_sandbox(ctx: OperationContext, client: SbxApi, name: str) -> None:
+    """Убирает песочницу, созданную прерванной операцией запуска (T-3.13.29).
+
+    Команда удаления идёт в новой области команд: отмена операции уже взведена,
+    и её ``cancel_active`` не должен гасить удаление (10.6.6).
+    """
+    await ctx.log(f"removing sandbox {name} left by the interrupted launch")
+    try:
+        with command_scope():
+            await asyncio.to_thread(client.remove_sandbox, name)
+    except Exception as error:
+        await ctx.log(
+            f"sandbox {name} was not removed: {type(error).__name__}: {error}",
+            level=LogLevel.ERROR,
+        )
+
+
 async def _wait_for_server(ctx: OperationContext, service: LaunchService, host_port: int) -> float:
     """Опрос ``http://127.0.0.1:<host_port>/`` без системного прокси до 60 с."""
     address = f"http://{plan.LOCAL_HOST}:{host_port}"
@@ -703,6 +720,7 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     # --- sandbox ----------------------------------------------------------
     created = False
     if existing is not None and existing.status == "running":
+        ctx.set_cancellable(False)
         await ctx.log(f"sandbox {name} is already running")
         ctx.step(
             "sandbox",
@@ -713,88 +731,98 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
     else:
         ctx.step("sandbox", _title("sandbox"), StepStatus.RUNNING)
         try:
-            if existing is not None:
-                await ctx.log(f"starting sandbox {name}")
-                await call_cli(ctx, client, client.start_sandbox, name)
-            else:
-                created = True
-                if registry_release is not None:
-                    await ctx.log(
-                        f"creating sandbox {name} from registry template "
-                        f"{registry_release.reference} (pull always)"
-                    )
+            try:
+                if existing is not None:
+                    await ctx.log(f"starting sandbox {name}")
+                    await call_cli(ctx, client, client.start_sandbox, name)
                 else:
-                    await ctx.log(f"creating sandbox {name} from template {reference}")
-                try:
+                    created = True
                     if registry_release is not None:
-                        await call_cli(
-                            ctx,
-                            client,
-                            client.create_sandbox,
-                            name,
-                            template=registry_release.reference,
-                            template_pull="always",
-                            agent="shell",
-                            workspaces=plan.workspace_specs(profile),
-                            env=env,
-                            cpus=profile.sandbox.resources.cpus,
-                            memory=profile.sandbox.resources.memory,
-                            publish=plan.publish_specs(profile, image),
-                            skills=profile.sandbox.skills,
+                        await ctx.log(
+                            f"creating sandbox {name} from registry template "
+                            f"{registry_release.reference} (pull always)"
                         )
                     else:
-                        await call_cli(
-                            ctx,
-                            client,
-                            client.create_sandbox,
-                            name,
-                            template=reference,
-                            agent="shell",
-                            workspaces=plan.workspace_specs(profile),
-                            env=env,
-                            cpus=profile.sandbox.resources.cpus,
-                            memory=profile.sandbox.resources.memory,
-                            publish=plan.publish_specs(profile, image),
-                            skills=profile.sandbox.skills,
-                        )
-                except SbxError as error:
-                    if registry_release is not None and error.body.code != "sbx.cancelled":
-                        raise _registry_unavailable_error(
-                            image_name, version, registry_release, error
-                        ) from error
-                    raise
-            info = await call_cli(ctx, client, client.inspect, name)
-        except SbxError:
-            ctx.step("sandbox", _title("sandbox"), StepStatus.FAILED)
-            raise
-        except CodeError as error:
-            failure_detail: dict[str, JsonValue] | None = None
-            if registry_release is not None and error.body.code == "launch.registry_unavailable":
-                failure_detail = {
-                    "templateSource": "registry",
-                    "store": registry_release.store,
-                    "cache": registry_release.cache,
-                }
-            ctx.step("sandbox", _title("sandbox"), StepStatus.FAILED, detail=failure_detail)
-            raise
-        if info.state != "running":
-            await ctx.log(
-                f"sandbox {name} state is {info.state}, expected running",
-                level=LogLevel.ERROR,
-            )
-            ctx.step(
-                "sandbox",
-                _title("sandbox"),
-                StepStatus.FAILED,
-                detail={"state": info.state},
-            )
-            raise CodeError(
-                ErrorBody(
-                    code="launch.sandbox_not_running",
-                    params={"state": info.state},
-                    technical=f"sandbox {name} state is {info.state}, expected running",
+                        await ctx.log(f"creating sandbox {name} from template {reference}")
+                    try:
+                        if registry_release is not None:
+                            await call_cli(
+                                ctx,
+                                client,
+                                client.create_sandbox,
+                                name,
+                                template=registry_release.reference,
+                                template_pull="always",
+                                agent="shell",
+                                workspaces=plan.workspace_specs(profile),
+                                env=env,
+                                cpus=profile.sandbox.resources.cpus,
+                                memory=profile.sandbox.resources.memory,
+                                publish=plan.publish_specs(profile, image),
+                                skills=profile.sandbox.skills,
+                            )
+                        else:
+                            await call_cli(
+                                ctx,
+                                client,
+                                client.create_sandbox,
+                                name,
+                                template=reference,
+                                agent="shell",
+                                workspaces=plan.workspace_specs(profile),
+                                env=env,
+                                cpus=profile.sandbox.resources.cpus,
+                                memory=profile.sandbox.resources.memory,
+                                publish=plan.publish_specs(profile, image),
+                                skills=profile.sandbox.skills,
+                            )
+                    except SbxError as error:
+                        if registry_release is not None and error.body.code != "sbx.cancelled":
+                            raise _registry_unavailable_error(
+                                image_name, version, registry_release, error
+                            ) from error
+                        raise
+                info = await call_cli(ctx, client, client.inspect, name)
+            except SbxError:
+                ctx.step("sandbox", _title("sandbox"), StepStatus.FAILED)
+                raise
+            except CodeError as error:
+                failure_detail: dict[str, JsonValue] | None = None
+                if (
+                    registry_release is not None
+                    and error.body.code == "launch.registry_unavailable"
+                ):
+                    failure_detail = {
+                        "templateSource": "registry",
+                        "store": registry_release.store,
+                        "cache": registry_release.cache,
+                    }
+                ctx.step("sandbox", _title("sandbox"), StepStatus.FAILED, detail=failure_detail)
+                raise
+            if info.state != "running":
+                await ctx.log(
+                    f"sandbox {name} state is {info.state}, expected running",
+                    level=LogLevel.ERROR,
                 )
-            )
+                ctx.step(
+                    "sandbox",
+                    _title("sandbox"),
+                    StepStatus.FAILED,
+                    detail={"state": info.state},
+                )
+                raise CodeError(
+                    ErrorBody(
+                        code="launch.sandbox_not_running",
+                        params={"state": info.state},
+                        technical=f"sandbox {name} state is {info.state}, expected running",
+                    )
+                )
+        except BaseException:
+            # Песочница, созданная этой операцией, не должна пережить её отмену
+            # или сбой до подтверждения работы (T-3.13.29).
+            if created:
+                await _remove_left_sandbox(ctx, client, name)
+            raise
         sandbox_detail: dict[str, JsonValue] = {
             "existing": existing is not None,
             "state": "running",
@@ -809,6 +837,8 @@ async def run_launch(ctx: OperationContext, service: LaunchService, profile_id: 
             StepStatus.SUCCEEDED,
             detail=sandbox_detail,
         )
+        ctx.set_cancellable(False)
+    await ctx.log(f"sandbox {name} is running; launch continues without cancellation")
     # Сервер агента сейчас не работает: песочница создана заново или поднята
     # из остановки (после остановки сервера в песочнице нет). Пароль и порт
     # задаются до первого запуска сервера.

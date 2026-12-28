@@ -17,7 +17,7 @@ import pytest
 from sbx_studio.distribution.passport import checksum_path_for, file_sha256, write_checksum
 from sbx_studio.launch import operations as launch_ops
 from sbx_studio.launch.plan import DEFAULT_NO_PROXY
-from sbx_studio.ops.models import OperationStatus, StepStatus
+from sbx_studio.ops.models import LogLevel, OperationStatus, StepStatus
 from sbx_studio.platform.credentials import registry_password_key
 from sbx_studio.profiles.models import ProfilePort, ProfileWorkspace
 from sbx_studio.registry.launches import LaunchRecordStore
@@ -797,9 +797,10 @@ async def test_open_client_none_skips_open_step(tmp_path: Path) -> None:
     assert _step(done, "done").detail["address"] == "http://127.0.0.1:4096"
 
 
-async def test_cancel_during_wait_interrupts_within_tick(
+async def test_cancel_after_running_warm_launch_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Работающая песочница — точка невозврата: отмена после неё не принимается (10.6.6)."""
     work, _extra = _host_setup(tmp_path)
     client = LaunchClient()
     client.templates = [template()]
@@ -811,14 +812,82 @@ async def test_cancel_during_wait_interrupts_within_tick(
     )
     client.grant_all("opencode-sbx", EXPECTED_HOSTS)
     started = threading.Event()
+    release = asyncio.Event()
 
-    async def hanging_check(host_port: int, **kwargs: Any) -> PortCheck:
+    async def slow_check(host_port: int, **kwargs: Any) -> PortCheck:
         del host_port, kwargs
         started.set()
-        await asyncio.sleep(5.0)
-        return PortCheck(reachable=False)
+        await release.wait()
+        return PortCheck(reachable=True, status_code=401)
 
-    monkeypatch.setattr(sandbox_ports, "check_port", hanging_check)
+    monkeypatch.setattr(sandbox_ports, "check_port", slow_check)
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(api=401),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=work))
+
+    op = service.submit("demo")
+    await _wait_started(started)
+    assert op.cancellable is False
+    assert engine.cancel(op.id) is None
+    release.set()
+    done = await engine.wait_terminal(op.id, timeout=5.0)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert done.cancellable is False
+    log = engine.logs.read_text(op.id)
+    assert "sandbox opencode-sbx is running; launch continues without cancellation" in log
+
+
+async def test_cancel_after_running_cold_launch_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Новая песочница после подтверждения running не отменяется, запуск доходит до конца."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.mount_targets = {str(work): "/c/work/project"}
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    started = threading.Event()
+    release = asyncio.Event()
+
+    async def slow_check(host_port: int, **kwargs: Any) -> PortCheck:
+        del host_port, kwargs
+        started.set()
+        await release.wait()
+        return PortCheck(reachable=True, status_code=401)
+
+    monkeypatch.setattr(sandbox_ports, "check_port", slow_check)
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+        transport=mock_transport(api=401),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=work))
+
+    op = service.submit("demo")
+    await _wait_started(started)
+    assert op.cancellable is False
+    assert engine.cancel(op.id) is None
+    release.set()
+    done = await engine.wait_terminal(op.id, timeout=5.0)
+
+    assert done.status is OperationStatus.SUCCEEDED
+    assert done.cancellable is False
+    assert client.remove_calls == []
+    assert client.create_calls and client.create_calls[0]["name"] == "opencode-sbx"
+
+
+async def test_cancel_during_create_removes_created_sandbox(tmp_path: Path) -> None:
+    """Отмена во время create_sandbox убирает созданную этой операцией песочницу."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.block_create = True
     service, engine, _profiles, store = make_service(
         tmp_path,
         client,
@@ -827,15 +896,102 @@ async def test_cancel_during_wait_interrupts_within_tick(
     store.create(make_profile(name="opencode-sbx", primary=work))
 
     op = service.submit("demo")
-    await _wait_started(started)
-    cancel_at = time.monotonic()
-    engine.cancel(op.id)
-    done = await engine.wait_terminal(op.id, timeout=3.0)
-    elapsed = time.monotonic() - cancel_at
+    await _wait_started(client.create_started)
+    assert engine.cancel(op.id) is not None
+    done = await engine.wait_terminal(op.id, timeout=5.0)
 
     assert done.status is OperationStatus.INTERRUPTED
-    assert elapsed < 0.5
-    assert _step(done, "wait").status is StepStatus.SKIPPED
+    assert client.remove_calls == ["opencode-sbx"]
+    log = engine.logs.read_text(op.id)
+    assert "removing sandbox opencode-sbx left by the interrupted launch" in log
+
+
+async def test_cancel_during_existing_sandbox_start_keeps_sandbox(tmp_path: Path) -> None:
+    """Стартовавшая существующая песочница при отмене не удаляется."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.add_sandbox(
+        "opencode-sbx",
+        state="stopped",
+        mounts=[f"{work}:/c/work/project"],
+        workspace=str(work),
+        ports=[PortMapping(host_ip="127.0.0.1", host_port=4096, sandbox_port=4096)],
+    )
+    client.grant_all("opencode-sbx", EXPECTED_HOSTS)
+    client.block_start = True
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=work))
+
+    op = service.submit("demo")
+    await _wait_started(client.start_started)
+    assert engine.cancel(op.id) is not None
+    done = await engine.wait_terminal(op.id, timeout=5.0)
+
+    assert done.status is OperationStatus.INTERRUPTED
+    assert client.start_calls == ["opencode-sbx"]
+    assert client.remove_calls == []
+
+
+async def test_not_running_created_sandbox_is_removed(tmp_path: Path) -> None:
+    """Песочница, не вышедшая в running, убирается, исход операции сохраняется."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.create_state = "stopped"
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=work))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.sandbox_not_running"
+    assert client.remove_calls == ["opencode-sbx"]
+    log = engine.logs.read_text(op.id)
+    assert "removing sandbox opencode-sbx left by the interrupted launch" in log
+
+
+async def test_failed_removal_is_logged_without_replacing_outcome(tmp_path: Path) -> None:
+    """Сбой удаления песочницы пишется в журнал ERROR и не подменяет ошибку операции."""
+    work, _extra = _host_setup(tmp_path)
+    client = LaunchClient()
+    client.templates = [template()]
+    client.create_state = "stopped"
+    client.remove_error = SbxError(
+        "sbx.command_failed",
+        {"args": ["rm", "--force", "opencode-sbx"], "exitCode": 1},
+        "remove failed",
+        exit_code=1,
+    )
+    service, engine, _profiles, store = make_service(
+        tmp_path,
+        client,
+        library=make_library(tmp_path),
+    )
+    store.create(make_profile(name="opencode-sbx", primary=work))
+
+    op = service.submit("demo")
+    done = await engine.wait_terminal(op.id)
+
+    assert done.status is OperationStatus.FAILED
+    assert done.error is not None
+    assert done.error.code == "launch.sandbox_not_running"
+    assert client.remove_calls == ["opencode-sbx"]
+    page = engine.logs.read(op.id)
+    removal_errors = [
+        line for line in page.lines if "sandbox opencode-sbx was not removed" in line.text
+    ]
+    assert removal_errors and removal_errors[0].level is LogLevel.ERROR
 
 
 async def test_password_marker_absent_from_log_history_and_fake_arguments(
