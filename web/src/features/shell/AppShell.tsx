@@ -76,7 +76,10 @@ export function AppShell() {
   // поэтому петли нет.
   useEffect(() => {
     if (firstLaunchHandledRef.current) return
-    if (location.pathname === '/onboarding') {
+    if (
+      location.pathname === '/onboarding' ||
+      location.pathname === '/launch-status'
+    ) {
       firstLaunchHandledRef.current = true
       return
     }
