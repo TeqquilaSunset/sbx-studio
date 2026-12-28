@@ -20,6 +20,7 @@ import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
 import { ApiError, api } from '@/shared/api'
 import type {
+  Operation,
   PortCheck,
   PortMapping,
   RuleView,
@@ -149,6 +150,11 @@ function renderCard(name = 'dotnet10', entry = '/') {
     createRoute({
       getParentRoute: () => rootRoute,
       path: '/sandboxes',
+      component: () => null,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/sandboxes/$name',
       component: () => null,
     }),
     createRoute({
@@ -645,6 +651,68 @@ describe('SandboxCard — порты', () => {
     await waitFor(() =>
       expect(publish).toHaveBeenCalledWith('dotnet10', { sandboxPort: 4096 }),
     )
+  })
+
+  it('занятый порт: имя мешающей песочницы и действия открыть или остановить', async () => {
+    const user = userEvent.setup()
+    const { getSandbox } = mockBase()
+    getSandbox.mockResolvedValue(info({ state: 'running' }))
+    vi.spyOn(api, 'publishPort').mockRejectedValue(
+      new ApiError(409, {
+        code: 'sandbox.port_busy',
+        params: { port: 14096, sandbox: 'other-sbx' },
+        technical: 'port 14096 is busy',
+        details: [],
+        hints: ['sandbox.hint.port_busy'],
+        output: '',
+      }),
+    )
+    const stop = vi.spyOn(api, 'stopSandbox').mockResolvedValue({
+      id: 'op-stop',
+      type: 'sandbox.stop',
+      status: 'succeeded',
+      title: { code: 'op.sandbox.stop', params: { name: 'other-sbx' } },
+      object: 'other-sbx',
+      queueClass: 'sandbox:other-sbx',
+      createdAt: '2026-12-28T10:00:00.000Z',
+      startedAt: '2026-12-28T10:00:00.000Z',
+      finishedAt: '2026-12-28T10:00:01.000Z',
+      steps: [],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    } satisfies Operation)
+    renderCard()
+    await screen.findByRole('heading', { name: 'Песочница: dotnet10' })
+    await user.click(screen.getByRole('tab', { name: 'Порты' }))
+    await screen.findByText('127.0.0.1:4096')
+
+    await user.type(screen.getByLabelText('Порт песочницы'), '14096')
+    await user.click(screen.getByRole('button', { name: 'Опубликовать порт' }))
+    expect(
+      await screen.findByText(
+        'Порт 14096 на этой машине уже занят песочницей «other-sbx»',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Открыть песочницу' }),
+    ).toHaveAttribute('href', '/sandboxes/other-sbx')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Остановить мешающую песочницу' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Остановить песочницу other-sbx?',
+    })
+    expect(
+      within(dialog).getByText(
+        'Песочница other-sbx держит порт 14096, поэтому публикация не удалась. Её остановка освободит порт.',
+      ),
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Остановить' }))
+    await waitFor(() => expect(stop).toHaveBeenCalledWith('other-sbx'))
   })
 
   it('в демо-режиме публикация и снятие недоступны с пояснением', async () => {

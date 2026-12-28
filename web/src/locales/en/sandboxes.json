@@ -291,7 +291,15 @@
       "startTitle": "The sandbox will be started",
       "startDescription": "Publishing a port starts the stopped sandbox.",
       "startConfirm": "Start and publish",
-      "startCancel": "Cancel"
+      "startCancel": "Cancel",
+      "openOwner": "Open sandbox",
+      "stopOwner": "Stop the blocking sandbox",
+      "stopOwnerTitle": "Stop sandbox {{name}}?",
+      "stopOwnerDescription": "Sandbox {{name}} holds port {{port}}, so publishing failed. Stopping it will free the port.",
+      "stopOwnerConsequence": "Sessions and connections to sandbox {{name}} will be interrupted.",
+      "stopOwnerConfirm": "Stop",
+      "stopOwnerCancel": "Cancel",
+      "stopOwnerFailed": "Could not stop the sandbox"
     }
   }
 }

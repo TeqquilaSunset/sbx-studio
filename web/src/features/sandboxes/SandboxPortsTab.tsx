@@ -5,18 +5,23 @@
 // публикация и снятие недоступны с пояснением.
 
 import { useEffect, useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { api, queryKeys, type PortCheck, type PortMapping } from '@/shared/api'
-import type { ErrorBody, SandboxPortRequest } from '@/shared/api/contracts'
+import type {
+  ErrorBody,
+  Operation,
+  SandboxPortRequest,
+} from '@/shared/api/contracts'
 import { useSystemStatus } from '@/shared/api/queries'
 import { messageText } from '@/features/shell/message-text'
 import { EmptyState, ErrorCard, LoadingState } from '@/features/shell/states'
 import { copyText } from '@/shared/lib/clipboard'
 import { formatNumber } from '@/shared/lib/format'
 import { useLocale } from '@/shared/lib/language'
-import { Button } from '@/shared/ui/button'
+import { Button, buttonVariants } from '@/shared/ui/button'
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog'
 import { Field } from '@/shared/ui/field'
 import { Input } from '@/shared/ui/input'
@@ -33,6 +38,7 @@ import {
 import { sandboxErrorBody } from './error-body'
 import { parsePort } from './model'
 import { useSandboxPorts } from './use-sandboxes'
+import { useSandboxAction, useSandboxOperation } from './use-sandboxes-actions'
 
 type RowCheck =
   | { status: 'pending' }
@@ -68,6 +74,9 @@ export function SandboxPortsTab({
   const [copiedPort, setCopiedPort] = useState<number | null>(null)
   const [pendingPublish, setPendingPublish] =
     useState<SandboxPortRequest | null>(null)
+  const [stopOwnerOpen, setStopOwnerOpen] = useState(false)
+  const [stopOperation, setStopOperation] = useState<Operation | null>(null)
+  const [stopError, setStopError] = useState<ErrorBody | null>(null)
   const copiedTimer = useRef<number | null>(null)
 
   useEffect(() => {
@@ -96,6 +105,28 @@ export function SandboxPortsTab({
       setStatus({ kind: 'unpublished', port })
     },
   })
+
+  const stopAction = useSandboxAction()
+  const stopTracked = useSandboxOperation(stopOperation, (done) => {
+    if (done.status === 'succeeded') {
+      publish.reset()
+      setStopOperation(null)
+    }
+  })
+  const stopBusy = stopAction.isPending || stopTracked.active
+
+  const confirmStopOwner = () => {
+    if (busyOwner === null) return
+    setStopOwnerOpen(false)
+    setStopError(null)
+    stopAction.mutate(
+      { kind: 'stop', name: busyOwner },
+      {
+        onSuccess: (operation) => setStopOperation(operation),
+        onError: (error) => setStopError(sandboxErrorBody(error)),
+      },
+    )
+  }
 
   const submitPublish = () => {
     if (demo || publish.isPending) return
@@ -200,6 +231,18 @@ export function SandboxPortsTab({
   const mutationErrorTitle = publish.error
     ? t('card.ports.publishFailed')
     : t('card.ports.unpublishFailed')
+  const busyOwner =
+    mutationErrorMessage?.code === 'sandbox.port_busy' &&
+    typeof mutationErrorMessage.params?.sandbox === 'string' &&
+    mutationErrorMessage.params.sandbox !== ''
+      ? mutationErrorMessage.params.sandbox
+      : null
+  const busyPortRaw = mutationErrorMessage?.params?.port
+  const busyPort =
+    typeof busyPortRaw === 'string' || typeof busyPortRaw === 'number'
+      ? String(busyPortRaw)
+      : ''
+  const stopFailure = stopError ?? stopTracked.error
 
   if (ports.isPending) {
     return <LoadingState label={t('card.ports.loading')} />
@@ -252,6 +295,34 @@ export function SandboxPortsTab({
             {mutationErrorTitle}
           </p>
           <ErrorCard error={mutationErrorMessage} />
+          {busyOwner !== null ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/sandboxes/$name"
+                params={{ name: busyOwner }}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                {t('card.ports.openOwner')}
+              </Link>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={stopBusy}
+                onClick={() => setStopOwnerOpen(true)}
+              >
+                {t('card.ports.stopOwner')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {stopFailure ? (
+        <div className="flex flex-col items-start gap-1">
+          <p className="m-0 text-sm font-medium text-danger">
+            {t('card.ports.stopOwnerFailed')}
+          </p>
+          <ErrorCard error={stopFailure} />
         </div>
       ) : null}
 
@@ -415,6 +486,24 @@ export function SandboxPortsTab({
         description={t('card.ports.startDescription')}
         confirmLabel={t('card.ports.startConfirm')}
         cancelLabel={t('card.ports.startCancel')}
+      />
+
+      <ConfirmDialog
+        open={stopOwnerOpen && busyOwner !== null}
+        onClose={() => setStopOwnerOpen(false)}
+        onConfirm={confirmStopOwner}
+        title={t('card.ports.stopOwnerTitle', { name: busyOwner ?? '' })}
+        description={t('card.ports.stopOwnerDescription', {
+          name: busyOwner ?? '',
+          port: busyPort,
+        })}
+        consequences={
+          busyOwner !== null
+            ? [t('card.ports.stopOwnerConsequence', { name: busyOwner })]
+            : []
+        }
+        confirmLabel={t('card.ports.stopOwnerConfirm')}
+        cancelLabel={t('card.ports.stopOwnerCancel')}
       />
     </div>
   )
