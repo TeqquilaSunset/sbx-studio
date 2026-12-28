@@ -2,7 +2,8 @@
   "title": "Library",
   "library": {
     "loading": "Reading the library…",
-    "switch": "Switch library"
+    "switch": "Switch library",
+    "brokenFiles": "Unreadable files: {{count}}"
   },
   "contents": {
     "title": "Library contents"
@@ -35,7 +36,8 @@
     },
     "checks": {
       "never": "Never built",
-      "summary": "{{passed}} passed, {{failed}} failed, {{skipped}} skipped"
+      "summary": "{{passed}} passed, {{failed}} failed, {{skipped}} skipped",
+      "failed": "Check failed"
     }
   },
   "groups": {
@@ -96,6 +98,8 @@
     "button": "Validate library",
     "running": "Validating…",
     "error": "Validation did not run",
+    "errorCode": "Error code: {{code}}",
+    "technical": "Technical details",
     "ok": "No errors",
     "failed": "Errors found: {{count}}"
   }

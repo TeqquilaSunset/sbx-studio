@@ -211,6 +211,13 @@ describe('HTTP-клиент: заголовок состояния на мути
     })
   }
 
+  it('deleteImage: признак confirmReferences уходит параметром запроса', async () => {
+    await api().deleteImage('img')
+    expect(lastCall(fetchMock).url).not.toContain('confirmReferences')
+    await api().deleteImage('img', { confirmReferences: true })
+    expect(lastCall(fetchMock).url).toContain('confirmReferences=true')
+  })
+
   it('patchSettings: PATCH /settings', async () => {
     await api().patchSettings({ theme: 'dark' })
     const call = lastCall(fetchMock)

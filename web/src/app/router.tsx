@@ -124,8 +124,20 @@ function buildRouteTree() {
     path: '/images',
     validateSearch: (
       search: Record<string, unknown>,
-    ): { image?: string; build?: string; tab?: string } => {
-      const result: { image?: string; build?: string; tab?: string } = {}
+    ): {
+      image?: string
+      build?: string
+      tab?: string
+      state?: string
+      placement?: string
+    } => {
+      const result: {
+        image?: string
+        build?: string
+        tab?: string
+        state?: string
+        placement?: string
+      } = {}
       if (typeof search.image === 'string' && search.image !== '') {
         result.image = search.image
       }
@@ -136,6 +148,18 @@ function buildRouteTree() {
       }
       if (typeof search.tab === 'string' && search.tab !== '') {
         result.tab = search.tab
+      }
+      if (
+        typeof search.state === 'string' &&
+        ['notBuilt', 'outdated', 'ready'].includes(search.state)
+      ) {
+        result.state = search.state
+      }
+      if (
+        typeof search.placement === 'string' &&
+        ['local', 'stored'].includes(search.placement)
+      ) {
+        result.placement = search.placement
       }
       return result
     },

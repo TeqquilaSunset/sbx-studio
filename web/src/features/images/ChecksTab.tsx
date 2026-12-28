@@ -13,7 +13,13 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from '@tanstack/react-query'
-import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  TriangleAlert,
+} from 'lucide-react'
 
 import {
   ApiError,
@@ -22,7 +28,12 @@ import {
   queryKeys,
   shareOperation,
 } from '@/shared/api'
-import type { ErrorBody, ErrorDetail, Operation } from '@/shared/api/contracts'
+import type {
+  ErrorBody,
+  ErrorDetail,
+  Operation,
+  RenderManifest,
+} from '@/shared/api/contracts'
 import { EmptyState, ErrorState } from '@/features/shell/states'
 import { ApiErrorCard } from '@/features/network/ApiErrorCard'
 import {
@@ -31,6 +42,7 @@ import {
 } from '@/features/image-build/use-build'
 import { issueText } from '@/features/network/issue-text'
 import { Button } from '@/shared/ui/button'
+import { DiffDialog } from '@/shared/ui/diff-dialog'
 import { StatusBadge } from '@/shared/ui/status-badge'
 import { formatSize } from '@/shared/lib/format'
 
@@ -43,9 +55,83 @@ import {
 import type { ValidateSummary } from './model'
 
 const WARNING_CODES = new Set(['host.duplicate', 'host.covered'])
+const PREVIEW_LINES = 10
 
 const isTerminal = (status: Operation['status']): boolean =>
   status === 'succeeded' || status === 'failed' || status === 'interrupted'
+
+interface RenderFileChanges {
+  added: string[]
+  changed: string[]
+  removed: string[]
+}
+
+function previousManifestKey(imageId: string): string {
+  return `sbx.render.previous.${imageId}`
+}
+
+/** Прошлый манифест рендера в сеансе вкладки — для различий с новым */
+function readPreviousManifest(imageId: string): RenderManifest | null {
+  try {
+    const raw = window.sessionStorage.getItem(previousManifestKey(imageId))
+    if (raw === null) return null
+    const parsed: unknown = JSON.parse(raw)
+    if (
+      parsed === null ||
+      typeof parsed !== 'object' ||
+      typeof (parsed as { outputs?: unknown }).outputs !== 'object'
+    ) {
+      return null
+    }
+    return parsed as RenderManifest
+  } catch {
+    return null
+  }
+}
+
+function writePreviousManifest(
+  imageId: string,
+  manifest: RenderManifest | null,
+): void {
+  try {
+    const key = previousManifestKey(imageId)
+    if (manifest === null) window.sessionStorage.removeItem(key)
+    else window.sessionStorage.setItem(key, JSON.stringify(manifest))
+  } catch {
+    // Хранилище недоступно — сравнение остаётся только в памяти
+  }
+}
+
+function renderFileChanges(
+  previous: RenderManifest,
+  current: RenderManifest,
+): RenderFileChanges {
+  const added: string[] = []
+  const changed: string[] = []
+  const removed: string[] = []
+  for (const path of Object.keys(current.outputs)) {
+    if (!(path in previous.outputs)) {
+      added.push(path)
+    } else if (previous.outputs[path] !== current.outputs[path]) {
+      changed.push(path)
+    }
+  }
+  for (const path of Object.keys(previous.outputs)) {
+    if (!(path in current.outputs)) removed.push(path)
+  }
+  return { added, changed, removed }
+}
+
+function previewText(content: string): { text: string; truncated: boolean } {
+  const lines = content.split('\n')
+  if (lines.length <= PREVIEW_LINES) {
+    return { text: content, truncated: false }
+  }
+  return {
+    text: lines.slice(0, PREVIEW_LINES).join('\n'),
+    truncated: true,
+  }
+}
 
 /** Слежение за операцией: события op.updated кладут её в этот же кеш */
 function useOperation(id: string | null): UseQueryResult<Operation> {
@@ -168,10 +254,20 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
   const validateResult = useMemo(() => {
     const op = validateOp.data
     if (op === undefined || !isTerminal(op.status)) return null
+    if (op.status === 'interrupted') {
+      return {
+        interrupted: true,
+        issues: [] as ErrorDetail[],
+        errors: [] as ErrorDetail[],
+        warnings: [] as ErrorDetail[],
+        bodyOnly: null,
+      }
+    }
     const issues =
       op.status === 'failed' ? (op.error?.details ?? []) : ([] as ErrorDetail[])
     const errors = issues.filter((issue) => !WARNING_CODES.has(issue.code))
     return {
+      interrupted: false,
       issues,
       errors,
       warnings: issues.filter((issue) => WARNING_CODES.has(issue.code)),
@@ -180,10 +276,12 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     }
   }, [validateOp.data])
 
-  // Итог проверки — в кеш сеанса: список образов показывает состояние строки
+  // Итог проверки — в кеш сеанса: список образов показывает состояние строки.
+  // Прерванная проверка — не результат: пройденной она не записывается.
   useEffect(() => {
     const op = validateOp.data
     if (op === undefined || !isTerminal(op.status)) return
+    if (op.status === 'interrupted') return
     const summary: ValidateSummary = {
       ok: op.status === 'succeeded',
       issues: op.status === 'failed' ? (op.error?.details ?? []) : [],
@@ -241,13 +339,50 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     enabled: renderOp.data?.status === 'succeeded',
   })
 
-  const [openFile, setOpenFile] = useState<string | null>(null)
+  const [previousManifest, setPreviousManifest] =
+    useState<RenderManifest | null>(() => readPreviousManifest(imageId))
+  const [expandedFile, setExpandedFile] = useState<string | null>(null)
+  const [fullFile, setFullFile] = useState<string | null>(null)
+  const [diffFile, setDiffFile] = useState<string | null>(null)
+
+  // Новый рендер завершён — перечитать render.json и сравнить с прошлым
+  useEffect(() => {
+    const op = renderOp.data
+    if (op === undefined || !isTerminal(op.status) || op.status !== 'succeeded')
+      return
+    void queryClient.invalidateQueries({
+      queryKey: ['library', 'images', imageId, 'render'],
+    })
+  }, [renderOp.data, imageId, queryClient])
+
+  // Последний прочитанный манифест — прошлый рендер для следующего сравнения
+  useEffect(() => {
+    if (manifest.data !== undefined) {
+      writePreviousManifest(imageId, manifest.data)
+    }
+  }, [manifest.data, imageId])
 
   const outputs = manifest.data ? Object.keys(manifest.data.outputs) : []
-  const selectedFile =
-    openFile !== null && openFile in (manifest.data?.outputs ?? {})
-      ? openFile
-      : (outputs.find((path) => path === 'kit.yaml') ?? outputs[0] ?? null)
+  const changes = useMemo(() => {
+    if (previousManifest === null || manifest.data === undefined) return null
+    return renderFileChanges(previousManifest, manifest.data)
+  }, [previousManifest, manifest.data])
+  const hasChanges =
+    changes !== null &&
+    (changes.added.length > 0 ||
+      changes.changed.length > 0 ||
+      changes.removed.length > 0)
+
+  const startRender = () => {
+    const previous = manifest.data ?? previousManifest
+    setPreviousManifest(previous)
+    writePreviousManifest(imageId, previous)
+    setExpandedFile(null)
+    setFullFile(null)
+    setDiffFile(null)
+    setRenderError(null)
+    renderSubmit.mutate()
+  }
 
   // Итог шага записи: что изменилось при этом рендере (detail шага)
   const writeDetail = renderOp.data?.steps?.find(
@@ -257,6 +392,8 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
     ?.detail?.unchanged
 
   const result = validateResult
+  const checkInterrupted = checkOp.data?.status === 'interrupted'
+  const renderInterrupted = renderOp.data?.status === 'interrupted'
 
   return (
     <div className="flex flex-col gap-4">
@@ -271,7 +408,9 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
           {t('checks.validate')}
         </Button>
         {result ? (
-          result.bodyOnly ? (
+          result.interrupted ? (
+            <StatusBadge tone="neutral">{t('checks.interrupted')}</StatusBadge>
+          ) : result.bodyOnly ? (
             // Операция упала без подробностей: ошибка — не пустой успех
             <StatusBadge tone="danger">{t('checks.notPassed')}</StatusBadge>
           ) : result.issues.length === 0 ? (
@@ -288,7 +427,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
         ) : null}
         <Button
           variant="secondary"
-          onClick={() => renderSubmit.mutate()}
+          onClick={startRender}
           loading={renderSubmit.isPending || renderRunning}
         >
           {t('checks.render')}
@@ -310,6 +449,14 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
           {t('checks.repeatRunning')}
         </p>
       ) : null}
+      {checkInterrupted ? (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge tone="neutral">{t('checks.interrupted')}</StatusBadge>
+          <p role="status" className="m-0 text-md text-fg-muted">
+            {t('checks.interruptedHint')}
+          </p>
+        </div>
+      ) : null}
       {checkFailure ? (
         <div className="flex flex-col items-start gap-2">
           <ApiErrorCard
@@ -328,6 +475,11 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
       {validateOpId !== null && !result ? (
         <p role="status" className="m-0 text-md text-fg-muted">
           {t('checks.running')}
+        </p>
+      ) : null}
+      {result?.interrupted ? (
+        <p role="status" className="m-0 text-md text-fg-muted">
+          {t('checks.interruptedHint')}
         </p>
       ) : null}
 
@@ -394,7 +546,10 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
           ))}
         </ul>
       ) : null}
-      {result && !result.bodyOnly && result.issues.length === 0 ? (
+      {result &&
+      !result.interrupted &&
+      !result.bodyOnly &&
+      result.issues.length === 0 ? (
         <p className="m-0 flex items-center gap-2 text-md">
           <CircleCheck aria-hidden className="size-4 text-success" />
           {t('checks.noIssues')}
@@ -407,6 +562,14 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
         <p role="status" className="m-0 text-md text-fg-muted">
           {t('render.running')}
         </p>
+      ) : null}
+      {renderInterrupted ? (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge tone="neutral">{t('checks.interrupted')}</StatusBadge>
+          <p role="status" className="m-0 text-md text-fg-muted">
+            {t('render.interrupted')}
+          </p>
+        </div>
       ) : null}
       {renderOp.data?.status === 'failed' ? (
         <ApiErrorCard
@@ -426,7 +589,7 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
       {renderError ? (
         <div role="alert" className="flex flex-col gap-1">
           <p className="m-0 text-md text-danger">{t('render.failed')}</p>
-          <ErrorState error={renderError} retry={() => renderSubmit.mutate()} />
+          <ErrorState error={renderError} retry={startRender} />
         </div>
       ) : null}
       {renderUnavailable ? (
@@ -453,26 +616,135 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
               </p>
             ) : null}
           </div>
-          <div className="flex flex-wrap gap-1">
-            {outputs.map((path) => (
-              <Button
-                key={path}
-                variant={selectedFile === path ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => setOpenFile(path)}
-              >
-                {path}
-              </Button>
-            ))}
-          </div>
-          {selectedFile !== null ? (
-            <pre
-              className="m-0 overflow-auto rounded-xs border border-border bg-surface-2 p-3 font-mono text-base whitespace-pre-wrap"
-              aria-label={selectedFile}
+          {changes !== null ? (
+            <section
+              aria-label={t('render.changesTitle')}
+              className="flex flex-col gap-1 text-sm"
             >
-              {`sha256: ${manifest.data.outputs[selectedFile]}`}
-            </pre>
+              <p className="m-0 text-md font-medium">
+                {t('render.changesTitle')}
+              </p>
+              {hasChanges ? (
+                <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5">
+                  {changes.added.length > 0 ? (
+                    <li>
+                      {t('render.changesAdded', {
+                        files: changes.added.join(', '),
+                      })}
+                    </li>
+                  ) : null}
+                  {changes.changed.length > 0 ? (
+                    <li>
+                      {t('render.changesChanged', {
+                        files: changes.changed.join(', '),
+                      })}
+                    </li>
+                  ) : null}
+                  {changes.removed.length > 0 ? (
+                    <li>
+                      {t('render.changesRemoved', {
+                        files: changes.removed.join(', '),
+                      })}
+                    </li>
+                  ) : null}
+                </ul>
+              ) : (
+                <p className="sbx-muted m-0">{t('render.changesNone')}</p>
+              )}
+            </section>
           ) : null}
+
+          <div className="flex flex-col gap-2">
+            {outputs.map((path) => {
+              const expanded = expandedFile === path
+              const content = manifest.data.contents?.[path] ?? null
+              const previousContent = previousManifest?.contents?.[path] ?? null
+              const added = changes?.added.includes(path) === true
+              const changed = changes?.changed.includes(path) === true
+              const preview = content !== null ? previewText(content) : null
+              return (
+                <div
+                  key={path}
+                  className="rounded-xs border border-border bg-surface-2"
+                >
+                  <button
+                    type="button"
+                    aria-label={path}
+                    aria-expanded={expanded}
+                    onClick={() => {
+                      setExpandedFile(expanded ? null : path)
+                      if (expanded) setFullFile(null)
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-surface-3"
+                  >
+                    {expanded ? (
+                      <ChevronDown aria-hidden className="size-4 flex-none" />
+                    ) : (
+                      <ChevronRight aria-hidden className="size-4 flex-none" />
+                    )}
+                    <span className="sbx-mono">{path}</span>
+                    {added ? (
+                      <StatusBadge tone="success" variant="pill">
+                        {t('render.fileNew')}
+                      </StatusBadge>
+                    ) : null}
+                    {changed ? (
+                      <StatusBadge tone="warning" variant="pill">
+                        {t('render.fileChanged')}
+                      </StatusBadge>
+                    ) : null}
+                    <span className="sbx-mono sbx-muted ml-auto truncate">
+                      {`sha256: ${manifest.data.outputs[path]}`}
+                    </span>
+                  </button>
+                  {expanded ? (
+                    <div className="flex flex-col items-start gap-2 border-t border-border p-3">
+                      {content === null ? (
+                        <p className="sbx-muted m-0 text-sm">
+                          {t('render.contentUnavailable')}
+                        </p>
+                      ) : (
+                        <>
+                          <pre
+                            className="m-0 w-full overflow-auto rounded-xs border border-border bg-surface p-3 font-mono text-base whitespace-pre-wrap"
+                            aria-label={path}
+                          >
+                            {fullFile === path
+                              ? content
+                              : (preview?.text ?? content)}
+                          </pre>
+                          {preview?.truncated === true ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setFullFile(fullFile === path ? null : path)
+                              }
+                            >
+                              {fullFile === path
+                                ? t('render.collapse')
+                                : t('render.showAll')}
+                            </Button>
+                          ) : null}
+                        </>
+                      )}
+                      {changed &&
+                      content !== null &&
+                      previousContent !== null ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setDiffFile(path)}
+                        >
+                          {t('render.showDiff')}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
 
           {manifest.data.assets.length > 0 ? (
             <div className="flex flex-col gap-1">
@@ -547,6 +819,24 @@ export function ChecksTab({ imageId, onGoToLine, onBuild }: ChecksTabProps) {
           retry={() => void manifest.refetch()}
         />
       ) : null}
+      <DiffDialog
+        open={diffFile !== null}
+        onClose={() => setDiffFile(null)}
+        path={diffFile ?? ''}
+        baseText={
+          diffFile !== null
+            ? (previousManifest?.contents?.[diffFile] ?? null)
+            : null
+        }
+        currentText={
+          diffFile !== null
+            ? (manifest.data?.contents?.[diffFile] ?? null)
+            : null
+        }
+        loading={false}
+        error={false}
+        onRetry={() => {}}
+      />
     </div>
   )
 }

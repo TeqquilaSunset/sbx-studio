@@ -108,8 +108,7 @@
     "deleteSandbox": "Удалить песочницу"
   },
   "versionFeatures": {
-    "kitBuildV3": "сборка китов v3",
-    "tarImport": "импорт таров"
+    "kitBuildV3": "сборка китов v3"
   },
   "states": {
     "loading": "Читаю данные…",

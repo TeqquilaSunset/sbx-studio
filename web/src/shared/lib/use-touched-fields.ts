@@ -36,5 +36,7 @@ export function useTouchedFields() {
     [submitted, touched],
   )
 
-  return { touch, markSubmitted, reset, showError }
+  const hasInteracted = submitted || touched.size > 0
+
+  return { touch, markSubmitted, reset, showError, hasInteracted }
 }

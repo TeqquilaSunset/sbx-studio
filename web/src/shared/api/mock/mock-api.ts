@@ -53,6 +53,7 @@ import {
 import type {
   BrowseResult,
   DocumentEnvelope,
+  ImageDeleteOptions,
   ImageDuplicateBody,
   ImageReferences,
   ImageRenameBody,
@@ -1786,24 +1787,28 @@ export function createMockApi(options: MockOptions = {}): SbxApi {
       return (await world()).mockRenameImage(id, body.id)
     },
 
-    async deleteImage(id: string) {
+    async deleteImage(id: string, options?: ImageDeleteOptions) {
       const refs = (await imageReferencesMap()).get(id) ?? emptyReferences()
-      const referenced =
-        refs.profiles.length +
-          refs.sandboxes.length +
-          refs.tars.length +
-          refs.templates.length >
-        0
-      if (referenced) {
+      const referenced = refs.profiles.length > 0 || refs.sandboxes.length > 0
+      if (referenced && options?.confirmReferences !== true) {
         throw new ApiError(409, {
           code: 'image.in_use',
           params: {
             name: id,
-            profiles: refs.profiles.join(', ') || '—',
-            sandboxes: refs.sandboxes.join(', ') || '—',
+            profiles: refs.profiles.length,
+            sandboxes: refs.sandboxes.length,
           },
           technical: `mock: image ${id} is referenced`,
-          details: [],
+          details: [
+            ...refs.profiles.map((name) => ({
+              code: 'image.in_use.profile',
+              params: { name },
+            })),
+            ...refs.sandboxes.map((name) => ({
+              code: 'image.in_use.sandbox',
+              params: { name },
+            })),
+          ],
           hints: ['image.hint.in_use'],
           output: '',
         })

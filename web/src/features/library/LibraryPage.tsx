@@ -5,7 +5,7 @@
 // проверка всех файлов библиотеки (FR-LIB-05). Источники читаются независимо:
 // недоступный раздел показывает ошибку только у себя.
 
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   CircleAlert,
@@ -16,10 +16,13 @@ import {
 import type { MouseEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { api } from '@/shared/api'
-import type { Issue } from '@/shared/api/contracts'
+import { ApiError, api } from '@/shared/api'
+import type { ErrorBody, Issue } from '@/shared/api/contracts'
 import { useLibraries } from '@/shared/api/queries'
-import { loadImageListInfo } from '@/features/images/image-list-info'
+import {
+  lastValidateResult,
+  loadImageListInfo,
+} from '@/features/images/image-list-info'
 import { loadGroupListInfo } from '@/features/network/api'
 import { issueText } from '@/features/network/issue-text'
 import { useProviderCards } from '@/features/providers/use-providers'
@@ -51,9 +54,31 @@ const SECTIONS = [
 ] as const
 type SectionId = (typeof SECTIONS)[number]
 
+const ISSUE_NAMESPACES = [
+  'library',
+  'network',
+  'images',
+  'settings',
+  'onboarding',
+]
+
+function errorBodyOf(error: unknown): ErrorBody {
+  return error instanceof ApiError
+    ? error.body
+    : {
+        code: 'api.unknown',
+        params: {},
+        technical: String(error),
+        details: [],
+        hints: [],
+        output: '',
+      }
+}
+
 export function LibraryPage() {
-  const { t, i18n } = useTranslation('library')
+  const { t, i18n } = useTranslation(['library', 'common'])
   const lang = i18n.language
+  const queryClient = useQueryClient()
   const library = useQuery({
     queryKey: currentLibraryKey,
     queryFn: () => api.currentLibrary(),
@@ -83,6 +108,10 @@ export function LibraryPage() {
     stores: stores.data?.length ?? null,
   }
   const result = validation.data
+  const brokenCount = library.data?.brokenCount ?? 0
+  const validationError = validation.isError
+    ? errorBodyOf(validation.error)
+    : null
   const number = (value: number) => formatNumber(value, { lang })
   // Переход к разделу внутри экрана: прокручивается содержание, адрес не меняется
   const jump = (event: MouseEvent<HTMLAnchorElement>, id: SectionId) => {
@@ -146,16 +175,72 @@ export function LibraryPage() {
               ? t('validate.running')
               : t('validate.button')}
           </Button>
-          {validation.isError ? (
-            <p
+          {validationError ? (
+            <section
               role="alert"
-              className="m-0 flex items-center gap-2 text-sm text-danger"
+              className="flex flex-col items-start gap-2 rounded-sm border border-danger bg-surface px-4 py-3"
             >
-              <CircleAlert aria-hidden className="size-4 flex-none" />
-              {t('validate.error')}
-            </p>
+              <p className="m-0 flex items-center gap-2 font-medium text-danger">
+                <CircleAlert aria-hidden className="size-4 flex-none" />
+                {t('validate.error')}
+              </p>
+              <p className="m-0 text-md">
+                {issueText(
+                  i18n,
+                  {
+                    code: validationError.code,
+                    params: validationError.params,
+                  },
+                  ISSUE_NAMESPACES,
+                )}
+              </p>
+              <p className="sbx-mono sbx-muted m-0 text-xs">
+                {t('validate.errorCode', { code: validationError.code })}
+              </p>
+              {validationError.technical ? (
+                <details className="text-sm">
+                  <summary className="sbx-muted cursor-pointer text-sm font-medium">
+                    {t('validate.technical')}
+                  </summary>
+                  <pre className="sbx-mono m-0 mt-1 max-h-64 overflow-auto rounded-xs border border-border bg-surface-2 p-2 font-mono text-xs break-words whitespace-pre-wrap">
+                    {validationError.technical}
+                  </pre>
+                </details>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => validation.mutate()}
+                >
+                  {t('validate.button')}
+                </Button>
+                <Link
+                  to="/operations"
+                  className="text-sm underline underline-offset-2"
+                >
+                  {t('common:actions.openOperations')}
+                </Link>
+              </div>
+            </section>
           ) : null}
         </div>
+        {brokenCount > 0 ? (
+          <p
+            role="status"
+            className="m-0 flex flex-wrap items-center gap-2 text-md text-danger"
+          >
+            <CircleAlert aria-hidden className="size-4 flex-none" />
+            {t('library.brokenFiles', { count: number(brokenCount) })}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => validation.mutate()}
+            >
+              {t('validate.button')}
+            </Button>
+          </p>
+        ) : null}
         {result ? (
           <ValidationResult
             ok={result.ok}
@@ -190,50 +275,63 @@ export function LibraryPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(images.data ?? []).map((image) => (
-                <TableRow key={image.id}>
-                  <TableCell>
-                    <Link
-                      to="/images"
-                      search={{ image: image.id }}
-                      className="underline underline-offset-2"
-                    >
-                      {image.title}
-                    </Link>
-                    <span className="sbx-mono sbx-muted block text-xs">
-                      {t('images.nameVersion', {
-                        id: image.id,
-                        version: image.version,
-                      })}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    {!image.templateKnown ? (
-                      <StatusBadge tone="neutral">{t('unknown')}</StatusBadge>
-                    ) : image.template !== null ? (
-                      <StatusBadge tone="success">
-                        {t('images.template.present')}
-                      </StatusBadge>
-                    ) : (
-                      <StatusBadge tone="neutral">
-                        {t('images.template.missing')}
-                      </StatusBadge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {image.checks === null
-                      ? t('images.checks.never')
-                      : t('images.checks.summary', {
+              {(images.data ?? []).map((image) => {
+                const validation = lastValidateResult(queryClient, image.id)
+                const checksFailed =
+                  validation !== null
+                    ? !validation.ok
+                    : (image.checks?.failed ?? 0) > 0
+                return (
+                  <TableRow key={image.id}>
+                    <TableCell>
+                      <Link
+                        to="/images"
+                        search={{ image: image.id }}
+                        className="underline underline-offset-2"
+                      >
+                        {image.title}
+                      </Link>
+                      <span className="sbx-mono sbx-muted block text-xs">
+                        {t('images.nameVersion', {
+                          id: image.id,
+                          version: image.version,
+                        })}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {!image.templateKnown ? (
+                        <StatusBadge tone="neutral">{t('unknown')}</StatusBadge>
+                      ) : image.template !== null ? (
+                        <StatusBadge tone="success">
+                          {t('images.template.present')}
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge tone="neutral">
+                          {t('images.template.missing')}
+                        </StatusBadge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {checksFailed ? (
+                        <StatusBadge tone="danger">
+                          {t('images.checks.failed')}
+                        </StatusBadge>
+                      ) : image.checks === null ? (
+                        t('images.checks.never')
+                      ) : (
+                        t('images.checks.summary', {
                           passed: number(image.checks.passed),
                           failed: number(image.checks.failed),
                           skipped: number(image.checks.skipped),
-                        })}
-                  </TableCell>
-                  <TableCell>
-                    {formatDate(new Date(image.modifiedAt), { lang })}
-                  </TableCell>
-                </TableRow>
-              ))}
+                        })
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {formatDate(new Date(image.modifiedAt), { lang })}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
             </TableBody>
           </Table>
         </Section>

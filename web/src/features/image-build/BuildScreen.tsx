@@ -30,6 +30,7 @@ import {
   LoadingState,
 } from '@/features/shell/states'
 import { messageText } from '@/features/shell/message-text'
+import { useImageBuild } from '@/features/images/use-image-build'
 import { StatusChip } from '@/features/operations/status'
 import { LogViewer } from '@/features/operations/LogViewer'
 import {
@@ -50,9 +51,7 @@ import { BuildSteps } from './BuildSteps'
 import {
   buildKeys,
   isTerminalOperation,
-  useActiveBuild,
   useImageReport,
-  useSubmitBuild,
   useTrackedOperation,
 } from './use-build'
 
@@ -68,11 +67,6 @@ function unknownErrorBody(error: unknown): ErrorBody {
     hints: [],
     output: '',
   }
-}
-
-function submitErrorBody(error: unknown): ErrorBody | null {
-  if (error === null || error === undefined) return null
-  return unknownErrorBody(error)
 }
 
 function isMissingOperation(error: unknown): boolean {
@@ -519,8 +513,15 @@ function ReportBuildView({
   const locale = useLocale()
   const navigate = useNavigate()
   const reportQuery = useImageReport(imageId, true)
-  const submit = useSubmitBuild()
-  const active = useActiveBuild(imageId)
+  const build = useImageBuild(imageId, {
+    onOpenBuild: (id, operationId) => {
+      void navigate({
+        to: '/images/$imageId/build',
+        params: { imageId: id },
+        search: { op: operationId },
+      })
+    },
+  })
   const report = reportQuery.data ?? null
   const {
     title: imageTitle,
@@ -532,32 +533,13 @@ function ReportBuildView({
     return <ImageNotFound />
   }
 
-  const startBuild = () => {
-    if (active) {
-      void navigate({
-        to: '/images/$imageId/build',
-        params: { imageId },
-        search: { op: active.id },
-      })
-      return
-    }
-    submit.mutate(
-      { imageId },
-      {
-        onSuccess: (operation) => {
-          void navigate({
-            to: '/images/$imageId/build',
-            params: { imageId },
-            search: { op: operation.id },
-          })
-        },
-      },
-    )
-  }
-
-  const error = submitErrorBody(submit.error)
   const buildButton = (
-    <Button variant="primary" loading={submit.isPending} onClick={startBuild}>
+    <Button
+      variant="primary"
+      loading={build.submitting}
+      disabled={build.hidden}
+      onClick={() => build.openPreflight()}
+    >
       {t('empty.build')}
     </Button>
   )
@@ -576,8 +558,6 @@ function ReportBuildView({
       {previousOperationMissing ? (
         <p className="sbx-muted m-0 text-sm">{t('operationMissing')}</p>
       ) : null}
-
-      {error ? <ErrorCard error={error} /> : null}
 
       {reportQuery.isPending ? (
         <LoadingState label={t('empty.loading')} />
@@ -637,6 +617,7 @@ function ReportBuildView({
           </section>
         </div>
       )}
+      {build.preflight}
     </article>
   )
 }

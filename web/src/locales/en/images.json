@@ -19,6 +19,8 @@
     "searchPlaceholder": "Title, identifier or tool",
     "filter": {
       "label": "Image filter",
+      "stateLabel": "State",
+      "placementLabel": "Placement",
       "all": "All",
       "notBuilt": "Not built",
       "outdated": "Changed",
@@ -37,6 +39,7 @@
     "distributionLink": "Template and tar",
     "checksNever": "not checked",
     "checksSummary": "Checks: {{passed}} of {{total}}",
+    "validationFailed": "Check failed",
     "toolsCount": "Tools: {{count}}",
     "sandboxesCount_one": "{{count}} sandbox",
     "sandboxesCount_other": "{{count}} sandboxes",
@@ -235,7 +238,9 @@
     "render": "Render preview",
     "repeat": "Re-run checks without building",
     "repeatRunning": "Re-running checks: the operation is running in the core…",
-    "repeatFailed": "Could not re-run the checks"
+    "repeatFailed": "Could not re-run the checks",
+    "interrupted": "Interrupted",
+    "interruptedHint": "The check was interrupted — run it again."
   },
   "render": {
     "filesTitle": "Kit files",
@@ -252,7 +257,19 @@
     "writeSummary": "Written: {{written}} · unchanged: {{unchanged}}",
     "unavailable": "Render preview is not available in this build",
     "unavailableHint": "This sbx version does not support the render preview; the described files are built when the image is built.",
-    "failed": "Render preview failed"
+    "failed": "Render preview failed",
+    "interrupted": "The render was interrupted — run it again.",
+    "showAll": "Show all",
+    "collapse": "Collapse",
+    "contentUnavailable": "File content is not included in the render report — only the hash is available.",
+    "fileNew": "new",
+    "fileChanged": "changed",
+    "changesTitle": "Changes since the previous render",
+    "changesNone": "No files changed",
+    "changesAdded": "Added: {{files}}",
+    "changesChanged": "Changed: {{files}}",
+    "changesRemoved": "Removed: {{files}}",
+    "showDiff": "Show differences"
   },
   "actions": {
     "idLabel": "Identifier",
@@ -291,7 +308,12 @@
       "referencesProfiles": "Profiles: {{items}}",
       "referencesSandboxes": "Sandboxes: {{items}}",
       "referencesTars": "Tarballs: {{items}}",
-      "referencesTemplates": "Templates: {{items}}"
+      "referencesTemplates": "Templates: {{items}}",
+      "inUseDescription": "Image {{id}} is used by launch profiles or sandboxes. Delete it together with the references?",
+      "inUseConsequence": "Profiles will stop launching until they select another image.",
+      "sandboxReferencesTitle": "Sandboxes:",
+      "sandboxReference": "{{name}} — {{status}}",
+      "sandboxStatusUnknown": "status unknown"
     }
   },
   "dialog": {

@@ -11,10 +11,9 @@ export interface VersionFeature {
   labelKey: string
 }
 
-/** Что скрыто для версии 0.1: сборка китов v3 и импорт таров */
+/** Что скрыто для версии 0.1: только сборка китов v3 (импорт таров доступен везде) */
 export const UNVERIFIED_HIDDEN_FEATURES: readonly VersionFeature[] = [
   { id: 'kit-build-v3', labelKey: 'versionFeatures.kitBuildV3' },
-  { id: 'tar-import', labelKey: 'versionFeatures.tarImport' },
 ]
 
 export interface VerifiedVersionState {

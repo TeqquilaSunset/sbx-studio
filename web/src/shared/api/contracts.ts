@@ -278,8 +278,11 @@ export type LibraryOut = components['schemas']['LibraryOut']
 /** Тело POST /libraries: путь и признак «создать со стартовым набором» */
 export type LibraryCreateRequest = components['schemas']['LibraryCreateRequest']
 
-/** Текущая библиотека: свойства, манифест и счётчики сущностей */
-export type CurrentLibraryOut = components['schemas']['CurrentLibraryOut']
+/** Текущая библиотека: свойства, манифест, счётчики и число битых файлов */
+export type CurrentLibraryOut = components['schemas']['CurrentLibraryOut'] & {
+  /** Файлы документов, не прошедшие чтение (T-3.13.40); поле аддитивное */
+  brokenCount?: number
+}
 
 /** Краткое описание документа для списков библиотеки */
 export type DocumentSummary = components['schemas']['DocumentSummary']
@@ -647,6 +650,11 @@ export interface RenderManifest {
   /** Относительный путь файла кита → sha256 содержания */
   outputs: Record<string, string>
   assets: RenderManifestAsset[]
+  /**
+   * Тексты файлов кита для предпросмотра (аддитивное поле T-3.13.88;
+   * ядро может не присылать — тогда доступны только хеши и список изменений)
+   */
+  contents?: Record<string, string>
 }
 
 // ——— Этап 3, первая волна: до регенерации схемы (10.38) ——————————————————
@@ -671,6 +679,11 @@ export type ImageDuplicateBody = components['schemas']['ImageDuplicateBody']
 
 /** Тело POST /images/{id}/rename: новый идентификатор */
 export type ImageRenameBody = components['schemas']['ImageRenameBody']
+
+/** Признаки действия DELETE /images/{id}: подтверждённое удаление при ссылках */
+export interface ImageDeleteOptions {
+  confirmReferences?: boolean
+}
 
 /** Тело POST /images/{id}/build: создавать ли шаблон и временные подмены версий */
 export type BuildRequest = components['schemas']['BuildRequest']

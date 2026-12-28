@@ -74,6 +74,7 @@ import type {
   DocumentEnvelope,
   DocumentSummary,
   FileNode,
+  ImageDeleteOptions,
   ImageDuplicateBody,
   ImageRenameBody,
   ImageState,
@@ -247,8 +248,8 @@ export interface SbxApi
   ): Promise<DocumentEnvelope>
   /** Переименовать образ: новый идентификатор файла и документа */
   renameImage(id: string, body: ImageRenameBody): Promise<DocumentEnvelope>
-  /** Удалить образ; при ссылках — 409 image.in_use */
-  deleteImage(id: string): Promise<void>
+  /** Удалить образ; при ссылках — 409 image.in_use, с confirmReferences — удалить */
+  deleteImage(id: string, options?: ImageDeleteOptions): Promise<void>
 }
 
 // Cookie сессии отправляется с каждым запросом того же источника; для
@@ -820,11 +821,16 @@ export function createHttpApi(): SbxApi {
       )
     },
 
-    async deleteImage(id: string) {
+    async deleteImage(id: string, options?: ImageDeleteOptions) {
       await unwrap<null>(() =>
         raw.DELETE('/api/v1/images/{image_id}', {
           ...REQUEST_INIT,
-          params: { path: { image_id: id } },
+          params: {
+            path: { image_id: id },
+            ...(options?.confirmReferences === true
+              ? { query: { confirmReferences: true } }
+              : {}),
+          },
         }),
       )
     },

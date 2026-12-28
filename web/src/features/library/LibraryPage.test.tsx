@@ -3,7 +3,13 @@
 
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import '@/app/i18n-namespaces'
@@ -12,6 +18,8 @@ import { createAppRouter } from '@/app/router'
 import { ApiError, api } from '@/shared/api'
 import type { ValidateOut } from '@/shared/api/contracts'
 import { resetMockSettings } from '@/shared/api/mock/mock-api'
+
+import { LibraryPage } from './LibraryPage'
 
 function renderAt(path: string) {
   const history = createMemoryHistory({ initialEntries: [path] })
@@ -127,6 +135,121 @@ describe('LibraryPage', () => {
     const [firstLink] = within(table).getAllByRole('link')
     expect(firstLink).toBeDefined()
     expect(firstLink).toHaveAttribute('href', `/images?image=${firstImage.id}`)
+  })
+
+  it('показывает число нечитаемых файлов со ссылкой на проверку библиотеки', async () => {
+    const user = userEvent.setup()
+    const base = await api.currentLibrary()
+    vi.spyOn(api, 'currentLibrary').mockResolvedValue({
+      ...base,
+      brokenCount: 2,
+    })
+    const validate = vi
+      .spyOn(api, 'validateLibrary')
+      .mockResolvedValue({ ok: true, issues: [] })
+
+    renderAt('/library')
+
+    const status = await screen.findByText('Не читается файлов: 2')
+    expect(status.closest('[role="status"]')).not.toBeNull()
+    const link = within(
+      status.closest('[role="status"]') as HTMLElement,
+    ).getByRole('button', { name: 'Проверить библиотеку' })
+    await user.click(link)
+
+    await waitFor(() => expect(validate).toHaveBeenCalledOnce())
+  })
+
+  it('ошибка проверки библиотеки: код, технические подробности, повтор и журнал операций', async () => {
+    const user = userEvent.setup()
+    const validate = vi.spyOn(api, 'validateLibrary').mockRejectedValue(
+      new ApiError(503, {
+        code: 'system.no_sbx',
+        params: {},
+        technical: 'sbx binary not found',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+
+    renderAt('/library')
+    await user.click(
+      await screen.findByRole('button', { name: 'Проверить библиотеку' }),
+    )
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Проверка не выполнена')
+    expect(alert).toHaveTextContent('Код ошибки: system.no_sbx')
+    expect(alert).toHaveTextContent('Технические подробности')
+    expect(alert).toHaveTextContent('sbx binary not found')
+    expect(
+      within(alert).getByRole('link', { name: 'Открыть журнал операций' }),
+    ).toHaveAttribute('href', '/operations')
+    await user.click(
+      within(alert).getByRole('button', { name: 'Проверить библиотеку' }),
+    )
+    await waitFor(() => expect(validate).toHaveBeenCalledTimes(2))
+  })
+
+  it('колонка «Проверки» показывает «Ошибка проверки» при проваленной сборке', async () => {
+    const base = await api.imageReport('dotnet10')
+    expect(base).not.toBeNull()
+    vi.spyOn(api, 'imageReport').mockImplementation(async (id) =>
+      id === 'dotnet10' && base !== null ? { ...base, failed: 1 } : null,
+    )
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      {
+        id: 'dotnet10',
+        version: '1.0.0',
+        built: true,
+        outdated: false,
+        changedInputs: [],
+        lastBuiltAt: '2026-12-16T08:15:00.000Z',
+        report: null,
+        references: { profiles: [], sandboxes: [], tars: [], templates: [] },
+      },
+    ])
+
+    renderAt('/library')
+
+    const region = await screen.findByRole('region', { name: /^Образы/ })
+    const table = await within(region).findByRole('table')
+    expect(
+      await within(table).findByText('Ошибка проверки'),
+    ).toBeInTheDocument()
+  })
+
+  it('кеш сеанса проверок даёт «Ошибку проверки» в «Библиотеке»', async () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    client.setQueryData(['library', 'images', 'legacy', 'validate'], {
+      ok: false,
+      issues: [{ code: 'schema.field_invalid', params: {} }],
+    })
+    const rootRoute = createRootRoute({
+      component: () => (
+        <QueryClientProvider client={client}>
+          <LibraryPage />
+        </QueryClientProvider>
+      ),
+    })
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/library'] }),
+    })
+    const view = render(<RouterProvider router={router} />)
+
+    const region = await screen.findByRole('region', { name: /^Образы/ })
+    const table = await within(region).findByRole('table')
+    expect(
+      await within(table).findByText('Ошибка проверки'),
+    ).toBeInTheDocument()
+    view.unmount()
   })
 
   it('проверка библиотеки показывает итог: ошибки списком с файлом, затем — „Ошибок нет“', async () => {

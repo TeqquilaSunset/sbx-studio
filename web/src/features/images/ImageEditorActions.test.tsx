@@ -17,7 +17,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { api } from '@/shared/api'
-import type { DocumentEnvelope, ImageState } from '@/shared/api/contracts'
+import type {
+  DocumentEnvelope,
+  ImageState,
+  Operation,
+  PreflightReport,
+  PublicationView,
+} from '@/shared/api/contracts'
 import { resetMockLibrary } from '@/shared/api/mock/world'
 import { __resetDraftStorageForTests } from '@/shared/lib/draft-store'
 
@@ -143,7 +149,10 @@ describe('ImageEditor — расхождение с прежней сборко�
     expect(version).toHaveValue('2.0.0')
 
     await user.click(within(banner).getByRole('button', { name: 'Собрать' }))
-    expect(onOpenBuild).toHaveBeenCalledWith('dotnet10', '')
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    expect(onOpenBuild).not.toHaveBeenCalled()
   })
 
   it('без расхождения баннера нет', async () => {
@@ -263,6 +272,7 @@ describe('ImageEditor — полоса действий, баннер сборк
     vi.spyOn(api, 'listImageStates').mockResolvedValue([
       state({ built: false }),
     ])
+    vi.spyOn(api, 'publications').mockResolvedValue([])
     renderEditor()
     await screen.findByLabelText(/^Название/)
 
@@ -279,8 +289,37 @@ describe('ImageEditor — полоса действий, баннер сборк
     ).toBeInTheDocument()
   })
 
+  it('при публикациях баннер «Образ ещё не собран» не показывается', async () => {
+    const publication: PublicationView = {
+      store: 'corp-nexus',
+      storeTitle: 'Корпоративный Nexus',
+      image: 'dotnet10',
+      version: '1.0.0',
+      title: '.NET 10 SDK',
+      reference: 'nexus.corp.local:8443/sbx/dotnet10:1.0.0',
+      digest: null,
+      size: null,
+      publishedAt: '2026-12-13T08:07:42.000Z',
+      stale: false,
+    }
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([
+      state({ built: false }),
+    ])
+    const publications = vi
+      .spyOn(api, 'publications')
+      .mockResolvedValue([publication])
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+
+    await waitFor(() => expect(publications).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(screen.queryByText('Образ ещё не собран')).not.toBeInTheDocument(),
+    )
+  })
+
   it('у собранного образа баннера «Образ ещё не собран» нет', async () => {
     vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    vi.spyOn(api, 'publications').mockResolvedValue([])
     renderEditor()
     await screen.findByLabelText(/^Название/)
     await waitFor(() =>
@@ -303,6 +342,42 @@ describe('ImageEditor — полоса действий, баннер сборк
     expect(
       await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
     ).toBeInTheDocument()
+  })
+
+  it('повторный переход с ?build=1 снова открывает предпроверку', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const router = renderEditor({}, '/images?image=dotnet10')
+    await screen.findByLabelText(/^Название/)
+
+    await router.navigate({
+      to: '/images',
+      search: { image: 'dotnet10', build: '1' },
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ image: 'dotnet10' }),
+    )
+
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Проверка перед сборкой' }),
+      ).not.toBeInTheDocument(),
+    )
+
+    await router.navigate({
+      to: '/images',
+      search: { image: 'dotnet10', build: '1' },
+    })
+    expect(
+      await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ image: 'dotnet10' }),
+    )
   })
 
   it('«Сохранить» в полосе: выключена без изменений, включается после правки, после сохранения — «Сохранено»', async () => {
@@ -362,5 +437,80 @@ describe('ImageEditor — полоса действий, баннер сборк
       await screen.findByRole('dialog', { name: 'Проверка перед сборкой' }),
     ).toBeInTheDocument()
     expect(saveImage).not.toHaveBeenCalled()
+  })
+
+  it('«Рендер» в предпроверке запускает image.render и перепроверяет образ', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'listImageStates').mockResolvedValue([state()])
+    const unrendered: PreflightReport = {
+      image: 'dotnet10',
+      version: '1.0.0',
+      rendered: false,
+      checksScript: false,
+      assets: [],
+      downloadCount: 0,
+      downloadBytes: null,
+      problems: [{ code: 'render.not_rendered', params: { name: 'dotnet10' } }],
+      ready: false,
+    }
+    const rendered: PreflightReport = {
+      ...unrendered,
+      rendered: true,
+      checksScript: true,
+      downloadBytes: 0,
+      problems: [],
+      ready: true,
+    }
+    const preflight = vi
+      .spyOn(api, 'preflightImage')
+      .mockResolvedValueOnce(unrendered)
+      .mockResolvedValue(rendered)
+    const now = '2026-12-16T10:00:00.000Z'
+    const renderOp: Operation = {
+      id: 'op-render-1',
+      type: 'image.render',
+      status: 'succeeded',
+      title: { code: 'op.image.render', params: { name: 'dotnet10' } },
+      object: 'dotnet10',
+      queueClass: 'render',
+      createdAt: now,
+      startedAt: now,
+      finishedAt: now,
+      steps: [],
+      progress: null,
+      cancellable: false,
+      logSize: 0,
+      logLines: 0,
+      error: null,
+    }
+    const render = vi
+      .spyOn(api, 'submitImageRender')
+      .mockResolvedValue(renderOp)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(renderOp)
+    renderEditor()
+    await screen.findByLabelText(/^Название/)
+    const bar = screen.getByTestId('form-action-bar')
+    await user.click(within(bar).getByRole('button', { name: 'Собрать' }))
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Проверка перед сборкой',
+    })
+    expect(
+      await within(dialog).findByText('Сначала нужен рендер'),
+    ).toBeInTheDocument()
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'Рендер' }),
+    )
+
+    await waitFor(() => expect(render).toHaveBeenCalledWith('dotnet10'))
+    await waitFor(() => expect(preflight).toHaveBeenCalledTimes(2))
+    expect(
+      await within(dialog).findByRole('checkbox', { name: 'Создать шаблон' }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('button', { name: 'Собрать' }),
+      ).toBeEnabled(),
+    )
   })
 })

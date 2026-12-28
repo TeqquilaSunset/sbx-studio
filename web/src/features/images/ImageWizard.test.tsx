@@ -167,6 +167,51 @@ describe('ImageWizard — поля и подсказки', () => {
     await waitFor(() => expect(idInput()).toHaveFocus())
   })
 
+  it('на нетронутой форме полоса показывает «Обязательных полей: 2», а не счётчик ошибок', async () => {
+    const { client } = renderWizard()
+    await waitForLibraries(client)
+    await screen.findByRole('heading', { name: 'Мастер создания образа' })
+
+    expect(
+      within(actionBar()).getByText('Обязательных полей: 2'),
+    ).toBeInTheDocument()
+    expect(
+      within(actionBar()).queryByRole('button', { name: /Ошиб/ }),
+    ).not.toBeInTheDocument()
+    expect(createButton()).toBeDisabled()
+  })
+
+  it('сбой каталога — карточка ошибки с кнопкой «Повторить»', async () => {
+    const user = userEvent.setup()
+    const baseCatalog = await api.getCatalog()
+    vi.spyOn(api, 'getCatalog')
+      .mockRejectedValueOnce(
+        new ApiError(503, {
+          code: 'api.unavailable',
+          params: {},
+          technical: 'catalog request failed',
+          details: [],
+          hints: [],
+          output: '',
+        }),
+      )
+      .mockResolvedValueOnce(baseCatalog)
+    const { client } = renderWizard()
+    await waitForLibraries(client)
+    await screen.findByRole('heading', { name: 'Мастер создания образа' })
+
+    const title = await screen.findByText('Каталог инструментов не прочитан')
+    const card = title.closest('[role="alert"]') as HTMLElement
+    expect(card).not.toBeNull()
+    const retries = within(card.parentElement as HTMLElement).getAllByRole(
+      'button',
+      { name: 'Повторить' },
+    )
+    expect(retries).toHaveLength(1)
+    await user.click(retries[0] as HTMLElement)
+    await waitFor(() => expect(agentSelect()).not.toBeDisabled())
+  })
+
   it('показывает подсказки полей и проверяет версию после ввода', async () => {
     const user = userEvent.setup()
     const { client } = renderWizard()

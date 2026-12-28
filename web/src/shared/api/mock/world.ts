@@ -1142,8 +1142,11 @@ export function mockReadRender(id: string): RenderManifest {
     })
   }
   const outputs: Record<string, string> = {}
+  const contents: Record<string, string> = {}
   for (const path of KIT_FILE_PATHS) {
-    outputs[path] = hashOf(kitFileContent(id, doc, path))
+    const content = kitFileContent(id, doc, path)
+    contents[path] = content
+    outputs[path] = hashOf(content)
   }
   return {
     schemaVersion: 1,
@@ -1157,6 +1160,7 @@ export function mockReadRender(id: string): RenderManifest {
       arch: 'x64',
     },
     outputs,
+    contents,
     assets: [],
   }
 }

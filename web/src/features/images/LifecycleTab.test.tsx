@@ -174,6 +174,8 @@ function mockBase(demo: boolean) {
     },
   ])
   vi.spyOn(api, 'listStores').mockResolvedValue([])
+  // Блок публикаций проверяется отдельно (ImageEditorStore.test)
+  vi.spyOn(api, 'publications').mockResolvedValue([])
 }
 
 afterEach(async () => {

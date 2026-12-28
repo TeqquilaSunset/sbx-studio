@@ -1,15 +1,15 @@
 // Список образов (T-2.2.2, T-3.12.21/37/15/22, FR-IMG-01, FR-GEN-07,
 // SC-08): колонки «Образ», «Шаблон sbx», «Тар», «В хранилищах», «Состояние»
 // и закреплённые действия строки; поиск по названию, идентификатору и
-// инструментам, фильтры по состоянию, локальным ресурсам и публикациям.
-// Состояние берётся из /images/states и итога последних проверок
-// (imageListState). При недоступном источнике колонки показывают
-// «неизвестно» с подсказкой, список остаётся на экране.
+// инструментам, две независимые группы фильтров — «Состояние» (в адресе) и
+// «Положение» — комбинируются. Состояние берётся из /images/states и итога
+// последних проверок (imageListState). При недоступном источнике колонки
+// показывают «неизвестно» с подсказкой, список остаётся на экране.
 
 import { useMemo, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { EmptyState, ErrorState, LoadingState } from '@/features/shell/states'
 import { useEnvironment } from '@/features/shell/use-environment'
@@ -34,13 +34,37 @@ import {
 } from './ImageActions'
 import {
   imageListInfoKey,
+  lastValidateResult,
   loadImageListInfo,
   type ImageListInfo,
 } from './image-list-info'
 import { imageListState, type ImageListState } from './image-list-state'
 import { useImageStates } from './use-image-states'
 
-type ListFilter = 'all' | 'notBuilt' | 'outdated' | 'ready' | 'local' | 'stored'
+type StateFilter = 'all' | 'notBuilt' | 'outdated' | 'ready'
+type PlacementFilter = 'all' | 'local' | 'stored'
+
+const STATE_FILTERS: readonly StateFilter[] = [
+  'all',
+  'notBuilt',
+  'outdated',
+  'ready',
+]
+const PLACEMENT_FILTERS: readonly PlacementFilter[] = ['all', 'local', 'stored']
+
+function parseStateFilter(value: unknown): StateFilter {
+  return typeof value === 'string' &&
+    (STATE_FILTERS as readonly string[]).includes(value)
+    ? (value as StateFilter)
+    : 'all'
+}
+
+function parsePlacementFilter(value: unknown): PlacementFilter {
+  return typeof value === 'string' &&
+    (PLACEMENT_FILTERS as readonly string[]).includes(value)
+    ? (value as PlacementFilter)
+    : 'all'
+}
 
 const STICKY_ACTIONS = 'sticky right-0 z-10 bg-surface'
 const STICKY_ACTIONS_CELL =
@@ -74,6 +98,11 @@ export interface ImageListProps {
 
 export function ImageList({ onOpen, onCreate }: ImageListProps) {
   const { t, i18n } = useTranslation('images')
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const routeSearch = useSearch({ strict: false }) as Record<string, unknown>
+  const stateFilter = parseStateFilter(routeSearch.state)
+  const placementFilter = parsePlacementFilter(routeSearch.placement)
   const environment = useEnvironment()
   const list = useQuery({
     queryKey: imageListInfoKey,
@@ -82,12 +111,33 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
   const states = useImageStates()
 
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<ListFilter>('all')
   const [actionDialog, setActionDialog] = useState<{
     kind: 'duplicate' | 'rename' | 'delete'
     id: string
     title: string
   } | null>(null)
+
+  const setFilters = (
+    nextState: StateFilter,
+    nextPlacement: PlacementFilter,
+  ) => {
+    const next: Record<string, unknown> = { ...routeSearch }
+    if (nextState === 'all') delete next.state
+    else next.state = nextState
+    if (nextPlacement === 'all') delete next.placement
+    else next.placement = nextPlacement
+    void navigate({
+      to: '/images',
+      search: next as {
+        image?: string
+        build?: string
+        tab?: string
+        state?: string
+        placement?: string
+      },
+      replace: true,
+    })
+  }
 
   const stateOf = (id: string) =>
     states.data?.find((state) => state.id === id) ?? null
@@ -113,24 +163,22 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
           .toLowerCase()
         if (!haystack.includes(needle)) return false
       }
-      if (
-        filter === 'notBuilt' ||
-        filter === 'outdated' ||
-        filter === 'ready'
-      ) {
+      if (stateFilter !== 'all') {
         const state = states.data?.find((item) => item.id === row.id) ?? null
-        return imageListState(row, state) === filter
+        if (imageListState(row, state) !== stateFilter) return false
       }
-      if (filter === 'local') {
+      if (placementFilter === 'local') {
         const hasTemplate =
           row.templateKnown && !sbxUnavailable && row.template !== null
         const hasTar = row.tarKnown && row.tar !== null
-        return hasTemplate || hasTar
+        if (!hasTemplate && !hasTar) return false
       }
-      if (filter === 'stored') return (row.publication?.count ?? 0) > 0
+      if (placementFilter === 'stored' && (row.publication?.count ?? 0) <= 0) {
+        return false
+      }
       return true
     })
-  }, [rows, search, filter, sbxUnavailable, states.data])
+  }, [rows, search, stateFilter, placementFilter, sbxUnavailable, states.data])
 
   if (list.isPending) {
     return <LoadingState label={t('list.loading')} />
@@ -154,7 +202,7 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
 
   const resetFilters = () => {
     setSearch('')
-    setFilter('all')
+    setFilters('all', 'all')
   }
 
   const stateLabels: Record<ImageListState, string> = {
@@ -165,30 +213,21 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
     unknown: t('list.state.unknown'),
   }
 
-  const filterOptions: {
-    value: ListFilter
-    label: string
-    stateFilter: boolean
-  }[] = [
-    { value: 'all', label: t('list.filter.all'), stateFilter: false },
-    {
-      value: 'notBuilt',
-      label: t('list.filter.notBuilt'),
-      stateFilter: true,
-    },
-    {
-      value: 'outdated',
-      label: t('list.filter.outdated'),
-      stateFilter: true,
-    },
-    { value: 'ready', label: t('list.filter.ready'), stateFilter: true },
-    { value: 'local', label: t('list.filter.local'), stateFilter: false },
-    { value: 'stored', label: t('list.filter.stored'), stateFilter: false },
+  const stateOptions: { value: StateFilter; label: string }[] = [
+    { value: 'all', label: t('list.filter.all') },
+    { value: 'notBuilt', label: t('list.filter.notBuilt') },
+    { value: 'outdated', label: t('list.filter.outdated') },
+    { value: 'ready', label: t('list.filter.ready') },
+  ]
+  const placementOptions: { value: PlacementFilter; label: string }[] = [
+    { value: 'all', label: t('list.filter.all') },
+    { value: 'local', label: t('list.filter.local') },
+    { value: 'stored', label: t('list.filter.stored') },
   ]
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <Input
           type="search"
           className="max-w-[18rem]"
@@ -197,27 +236,60 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label={t('list.filter.label')}
-        >
-          {filterOptions.map((option) => {
-            const unavailable = option.stateFilter && states.isError
-            return (
-              <Button
-                key={option.value}
-                variant={filter === option.value ? 'primary' : 'secondary'}
-                size="sm"
-                aria-pressed={filter === option.value}
-                disabled={unavailable}
-                title={unavailable ? t('list.filter.statesUnknown') : undefined}
-                onClick={() => setFilter(option.value)}
-              >
-                {option.label}
-              </Button>
-            )
-          })}
+        <div className="flex flex-col gap-1">
+          <span className="text-sm text-fg-muted">
+            {t('list.filter.stateLabel')}
+          </span>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={t('list.filter.stateLabel')}
+          >
+            {stateOptions.map((option) => {
+              const unavailable = option.value !== 'all' && states.isError
+              const active = stateFilter === option.value
+              return (
+                <Button
+                  key={option.value}
+                  variant={active ? 'primary' : 'secondary'}
+                  size="sm"
+                  aria-pressed={active}
+                  disabled={unavailable}
+                  title={
+                    unavailable ? t('list.filter.statesUnknown') : undefined
+                  }
+                  onClick={() => setFilters(option.value, placementFilter)}
+                >
+                  {option.label}
+                </Button>
+              )
+            })}
+          </div>
+        </div>
+        <div className="flex flex-col gap-1">
+          <span className="text-sm text-fg-muted">
+            {t('list.filter.placementLabel')}
+          </span>
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={t('list.filter.placementLabel')}
+          >
+            {placementOptions.map((option) => {
+              const active = placementFilter === option.value
+              return (
+                <Button
+                  key={option.value}
+                  variant={active ? 'primary' : 'secondary'}
+                  size="sm"
+                  aria-pressed={active}
+                  onClick={() => setFilters(stateFilter, option.value)}
+                >
+                  {option.label}
+                </Button>
+              )
+            })}
+          </div>
         </div>
       </div>
 
@@ -255,6 +327,8 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                 const tarPresent = row.tarKnown && row.tar !== null
                 const hasSandboxes = sandboxesKnown(row)
                 const stores = row.publication?.stores.join(', ') ?? ''
+                const validation = lastValidateResult(queryClient, row.id)
+                const validationFailed = validation !== null && !validation.ok
                 const actionItems: ActionMenuItem[] = [
                   {
                     id: 'duplicate',
@@ -355,7 +429,6 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           <Link
                             to="/images"
                             search={{ image: row.id, tab: 'templateTar' }}
-                            onClick={() => onOpen(row.id)}
                             className="whitespace-nowrap text-sm underline underline-offset-2 hover:text-fg-muted"
                           >
                             {t('list.distributionLink')}
@@ -380,7 +453,6 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           <Link
                             to="/images"
                             search={{ image: row.id, tab: 'templateTar' }}
-                            onClick={() => onOpen(row.id)}
                             className="whitespace-nowrap text-sm underline underline-offset-2 hover:text-fg-muted"
                           >
                             {t('list.distributionLink')}
@@ -426,6 +498,14 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           stateBadge
                         )}
                         <span className="flex flex-wrap items-center gap-x-1 text-xs text-fg-muted">
+                          {validationFailed ? (
+                            <>
+                              <span className="font-medium text-danger">
+                                {t('list.validationFailed')}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                            </>
+                          ) : null}
                           {row.checksKnown ? (
                             row.checks === null ? (
                               <span>{t('list.checksNever')}</span>
@@ -474,11 +554,10 @@ export function ImageList({ onOpen, onCreate }: ImageListProps) {
                           {t('list.open')}
                         </Button>
                         {status === 'notBuilt' || status === 'outdated' ? (
-                          <Button variant="primary" size="sm" asChild>
+                          <Button variant="secondary" size="sm" asChild>
                             <Link
                               to="/images"
                               search={{ image: row.id, build: '1' }}
-                              onClick={() => onOpen(row.id)}
                             >
                               {t('list.build')}
                             </Link>

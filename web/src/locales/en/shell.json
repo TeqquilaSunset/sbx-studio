@@ -108,8 +108,7 @@
     "deleteSandbox": "Delete sandbox"
   },
   "versionFeatures": {
-    "kitBuildV3": "v3 kit builds",
-    "tarImport": "tarball import"
+    "kitBuildV3": "v3 kit builds"
   },
   "states": {
     "loading": "Reading data…",

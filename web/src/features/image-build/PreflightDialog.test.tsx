@@ -178,6 +178,34 @@ describe('PreflightDialog', () => {
     ).toBeInTheDocument()
   })
 
+  it('информационные замечания — значок Info нейтральный, ошибки — красный CircleAlert', async () => {
+    vi.spyOn(api, 'preflightImage').mockResolvedValue(
+      baseReport({
+        problems: [
+          {
+            code: 'env.warning.proxy',
+            params: { name: 'HTTP_PROXY' },
+          },
+          {
+            code: 'render.kit.missing_file',
+            params: { path: 'missing.txt' },
+            file: 'missing.txt',
+          },
+        ],
+        ready: false,
+      }),
+    )
+    renderDialog({})
+
+    await screen.findByText('В ките нет обязательного файла missing.txt')
+    const info = document.querySelector('li .lucide-info')
+    expect(info).not.toBeNull()
+    expect(info).toHaveClass('text-fg-muted')
+    const error = document.querySelector('li .lucide-circle-alert')
+    expect(error).not.toBeNull()
+    expect(error).toHaveClass('text-danger')
+  })
+
   it('параметры сборки: флажок шаблона и подмена версии уходят в onBuild (T-3.9.7/8)', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'preflightImage').mockResolvedValue(baseReport())

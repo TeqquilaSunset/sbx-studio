@@ -11,7 +11,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { ApiError, api } from '@/shared/api'
-import type { DocumentEnvelope, ImageState } from '@/shared/api/contracts'
+import type {
+  DocumentEnvelope,
+  ImageState,
+  SandboxSummary,
+} from '@/shared/api/contracts'
 
 import {
   DeleteImageDialog,
@@ -55,7 +59,7 @@ function setup(ui: React.ReactElement) {
   return { client, invalidate }
 }
 
-function errorBody(code: string, params: Record<string, string>) {
+function errorBody(code: string, params: Record<string, unknown>) {
   return {
     code,
     params,
@@ -289,8 +293,22 @@ describe('DeleteImageDialog (T-3.9.4)', () => {
     })
   })
 
-  it('при image.in_use показывает карточку с параметрами ссылок', async () => {
+  it('при image.in_use — подтверждение второго класса со ссылками и повтором с confirmReferences', async () => {
     const user = userEvent.setup()
+    const sandbox: SandboxSummary = {
+      name: 's1',
+      id: 'sb-1',
+      agent: 'opencode',
+      status: 'running',
+      lastUsedAt: '2026-12-16T10:00:00.000Z',
+      mounts: [],
+      workspaces: [],
+      createdAt: '2026-12-16T09:00:00.000Z',
+      detached: false,
+      cpus: null,
+      memory: null,
+      memoryMib: null,
+    }
     vi.spyOn(api, 'readImageState').mockResolvedValue(
       imageState({
         references: {
@@ -301,12 +319,75 @@ describe('DeleteImageDialog (T-3.9.4)', () => {
         },
       }),
     )
+    vi.spyOn(api, 'listSandboxes').mockResolvedValue([sandbox])
+    const remove = vi
+      .spyOn(api, 'deleteImage')
+      .mockRejectedValueOnce(
+        new ApiError(409, {
+          code: 'image.in_use',
+          params: { name: 'dotnet10', profiles: 1, sandboxes: 1 },
+          technical: 'in use',
+          details: [
+            { code: 'image.in_use.profile', params: { name: 'p1' } },
+            { code: 'image.in_use.sandbox', params: { name: 's1' } },
+          ],
+          hints: ['image.hint.in_use'],
+          output: '',
+        }),
+      )
+      .mockResolvedValueOnce(undefined)
+    const onDeleted = vi.fn()
+    setup(
+      <DeleteImageDialog
+        open
+        onClose={() => {}}
+        imageId="dotnet10"
+        onDeleted={onDeleted}
+      />,
+    )
+
+    const dialog = screen.getByRole('dialog', {
+      name: 'Удалить образ dotnet10?',
+    })
+    await user.type(
+      within(dialog).getByLabelText(
+        'Введите идентификатор образа dotnet10 для подтверждения',
+      ),
+      'dotnet10',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    expect(
+      await within(dialog).findByText(
+        'Профили перестанут запускаться, пока не выберут другой образ.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Профили: p1')).toBeInTheDocument()
+    expect(within(dialog).getByText('Песочницы:')).toBeInTheDocument()
+    expect(await within(dialog).findByText('s1 — работает')).toBeInTheDocument()
+    expect(remove).toHaveBeenCalledWith('dotnet10')
+
+    const confirm = within(dialog).getByRole('button', { name: 'Удалить' })
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+
+    await waitFor(() =>
+      expect(remove).toHaveBeenLastCalledWith('dotnet10', {
+        confirmReferences: true,
+      }),
+    )
+    expect(onDeleted).toHaveBeenCalledWith('dotnet10')
+  })
+
+  it('ошибка image.in_use без ссылок показывается карточкой', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(api, 'readImageState').mockResolvedValue(imageState())
     vi.spyOn(api, 'deleteImage').mockRejectedValue(
       new ApiError(409, {
         ...errorBody('image.in_use', {
           name: 'dotnet10',
-          profiles: 'p1',
-          sandboxes: 's1',
+          profiles: 1,
+          sandboxes: 0,
         }),
         hints: ['image.hint.in_use'],
       }),
@@ -325,15 +406,13 @@ describe('DeleteImageDialog (T-3.9.4)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     expect(
-      await within(dialog).findByText(
-        'Образ «dotnet10» используется и не может быть удалён: профили — p1, песочницы — s1',
-      ),
+      await within(dialog).findByText('Удалить не удалось'),
     ).toBeInTheDocument()
     expect(
       within(dialog).getByText(
-        'Удалите ссылки на образ: профили, песочницы, тары и шаблоны — затем повторите удаление',
+        'Образ «dotnet10» используется и не может быть удалён: профили — 1, песочницы — 0',
       ),
     ).toBeInTheDocument()
-    expect(within(dialog).getByText('Профили: p1')).toBeInTheDocument()
+    expect(within(dialog).queryByText('Песочницы:')).not.toBeInTheDocument()
   })
 })
