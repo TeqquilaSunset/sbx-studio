@@ -69,6 +69,21 @@ def test_create_library_and_get_current(client: TestClient, workspace: Path) -> 
     assert detail["manifest"] == {"schema": 1, "title": "Демо"}
     counters = detail["counters"]
     assert counters["image"] == 1 and counters["group"] == 1
+    assert detail["brokenCount"] == 0
+
+
+def test_current_library_reports_broken_files_separately(
+    client: TestClient, workspace: Path
+) -> None:
+    client.post("/api/v1/libraries", json={"path": str(workspace / "demo"), "create": True})
+    (workspace / "demo" / "images" / "broken.yaml").write_bytes(
+        b'schema: 1\ntitle: Broken\nversion: "1.0.0"\nagent: {}\n'
+    )
+
+    detail = client.get("/api/v1/library").json()
+
+    assert detail["counters"]["image"] == 1
+    assert detail["brokenCount"] == 1
 
 
 def test_post_libraries_attach_without_manifest(client: TestClient, workspace: Path) -> None:

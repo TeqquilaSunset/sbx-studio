@@ -16,6 +16,7 @@ ruamel.yaml в режиме круга: комментарии, порядок �
 from __future__ import annotations
 
 import io
+import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -23,13 +24,17 @@ from typing import Any
 
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.composer import ComposerError
 from ruamel.yaml.emitter import RoundTripEmitter
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import ScalarString
 
+from sbx_studio.shared.problems import Issue
 from sbx_studio.store.atomic import atomic_write_bytes
 
 HISTORY_LIMIT = 5
+
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,10 @@ class YamlReadError(Exception):
 
 class YamlDecodeError(YamlReadError):
     """Файл не в UTF-8: декодирование не удалось; потребители дают `file.not_text`."""
+
+
+class YamlMultipleDocumentsError(YamlReadError):
+    """В файле больше одного документа: приложению нужен один документ на файл."""
 
 
 class IndentedSeqEmitter(RoundTripEmitter):
@@ -172,12 +181,17 @@ def load_bytes(
         mark = getattr(error, "problem_mark", None)
         if mark is None:
             mark = getattr(error, "context_mark", None)
-        if mark is not None:
-            raise YamlReadError(
-                str(error.problem if hasattr(error, "problem") else error),
-                mark.line + 1,
-                mark.column + 1,
+        message = str(error.problem if hasattr(error, "problem") else error)
+        if isinstance(error, ComposerError) and getattr(error, "context", None) == (
+            "expected a single document in the stream"
+        ):
+            raise YamlMultipleDocumentsError(
+                message,
+                mark.line + 1 if mark is not None else None,
+                mark.column + 1 if mark is not None else None,
             ) from error
+        if mark is not None:
+            raise YamlReadError(message, mark.line + 1, mark.column + 1) from error
         raise YamlReadError(str(error)) from error
     if node is None:
         raise YamlReadError("document is empty", 1, 1)
@@ -202,14 +216,35 @@ def dump_bytes(node: CommentedMap, formatting: YamlFormatting) -> bytes:
     return data
 
 
+def round_trip_equal(dumped: bytes, original: bytes) -> bool:
+    """Воспроизводит ли запись прочитанный исходник.
+
+    Расхождение допускается одно — перевод строки в конце файла: его отсутствие
+    не конструкция вне круга, запись просто добавляет его.
+    """
+    if dumped == original:
+        return True
+    stripped = dumped.rstrip(b"\r\n")
+    return stripped == original.rstrip(b"\r\n") and (
+        len(dumped) == len(stripped) or dumped.endswith((b"\n", b"\r\n"))
+    )
+
+
 def save_document(
-    root: Path, relative: PurePosixPath, node: CommentedMap, formatting: YamlFormatting
+    root: Path,
+    relative: PurePosixPath,
+    node: CommentedMap,
+    formatting: YamlFormatting,
+    *,
+    warnings: list[Issue] | None = None,
 ) -> bool:
     """Атомарно заменяет файл; предыдущая версия — в `.studio/history/` (10.7.4).
 
     Возвращает истину, если файл изменился; неизменённый документ не пишется.
     Ротация истории выполняется после успешной записи: иначе падение записи
-    оставило бы текущую версию в истории как «предыдущую».
+    оставило бы текущую версию в истории как «предыдущую». Сбой самой истории
+    уже после сохранённого документа не роняет запись — журналируется и (если
+    передан список предупреждений) даёт предупреждение `library.history_failed`.
     """
     path = root.joinpath(*relative.parts)
     data = dump_bytes(node, formatting)
@@ -221,7 +256,23 @@ def save_document(
         previous = current
     atomic_write_bytes(path, data)
     if previous is not None:
-        save_history(root, relative, previous)
+        try:
+            save_history(root, relative, previous)
+        except Exception as error:
+            _logger.warning(
+                "history write failed for %s: %s: %s",
+                relative,
+                type(error).__name__,
+                error,
+            )
+            if warnings is not None:
+                warnings.append(
+                    Issue(
+                        code="library.history_failed",
+                        file=str(relative),
+                        params={"file": str(relative)},
+                    )
+                )
     return True
 
 
@@ -293,6 +344,22 @@ def merge_map(node: CommentedMap, data: dict[str, Any]) -> None:
                     existing[index] = _keep_style(item_existing, _new_value(item))
                 continue
             # Список перестраивается целиком; комментарии у элементов не сохраняются.
+        if to_plain(existing) == to_plain(value):
+            continue
+        node[key] = _keep_style(existing, _new_value(value))
+
+
+def replace_values(node: CommentedMap, data: dict[str, Any]) -> None:
+    """Заменяет значения перечисленных ключей верхнего уровня, сохраняя стиль кавычек.
+
+    В отличие от `merge_map`, остальные ключи и их порядок не трогаются: нужен
+    для копии документа, где меняется только несколько полей (10.7.4).
+    """
+    for key, value in data.items():
+        existing = node.get(key)
+        if value is None:
+            node.pop(key, None)
+            continue
         if to_plain(existing) == to_plain(value):
             continue
         node[key] = _keep_style(existing, _new_value(value))

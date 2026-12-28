@@ -3769,7 +3769,10 @@ export interface components {
         CredentialRef: "keyring" | "memory" | "file";
         /**
          * CurrentLibraryOut
-         * @description Текущая библиотека: свойства, манифест и счётчики сущностей.
+         * @description Текущая библиотека: свойства, манифест, счётчики и число битых файлов.
+         *
+         *     ``brokenCount`` — файлы документов, не прошедшие чтение: в счётчики разделов
+         *     они не входят, интерфейс показывает их отдельно со ссылкой на проверку.
          */
         CurrentLibraryOut: {
             /** Id */
@@ -3786,6 +3789,11 @@ export interface components {
             counters: {
                 [key: string]: number;
             };
+            /**
+             * Brokencount
+             * @default 0
+             */
+            brokenCount: number;
         };
         /**
          * CustomSecretView
@@ -8286,7 +8294,9 @@ export interface operations {
     };
     delete_image_api_v1_images__image_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                confirmReferences?: boolean;
+            };
             header?: never;
             path: {
                 image_id: string;

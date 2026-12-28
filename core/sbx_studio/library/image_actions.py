@@ -26,7 +26,7 @@ from sbx_studio.library.service import Library, LibraryDocument, LibraryService
 from sbx_studio.pipeline.models import BuildReport
 from sbx_studio.render.sources import SourceInputs
 from sbx_studio.shared.models import CamelModel, format_utc
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, Issue
 
 _logger = logging.getLogger(__name__)
 
@@ -96,7 +96,8 @@ class ImageActions:
         """Разошёлся ли состав образа с отчётом сборки: (изменён, что изменилось).
 
         Не собран или в отчёте нет ``sourceInputs`` — ``(False, [])``; текущие хеши
-        недоступны — ``(True, [])`` с предупреждением в журнал (как в ``state``).
+        недоступны — ``(False, [])`` с предупреждением в журнал: нечитаемые входы
+        не означают, что образ изменён (T-3.13.26).
         """
         report = self._report_reader(image_id)
         if report is None or report.source_inputs is None:
@@ -106,7 +107,7 @@ class ImageActions:
         except Exception as error:
             code = error.body.code if isinstance(error, CodeError) else type(error).__name__
             _logger.warning("source inputs of image %s are unavailable: %s", image_id, code)
-            return True, []
+            return False, []
         changed = _changed_inputs(report.source_inputs, current)
         return bool(changed), changed
 
@@ -169,28 +170,34 @@ class ImageActions:
     # --- дублирование, переименование, удаление -----------------------------
 
     def duplicate(self, image_id: str, new_id: str, title: str | None = None) -> LibraryDocument:
-        """Копия документа образа под новым именем; каталог сборки не копируется."""
-        library = self._library.current()
-        source = _require_image(library, image_id)
-        _validate_new_id(new_id)
-        _ensure_free(library, new_id)
-        data = source.document_json()
-        if title is not None:
-            data["title"] = title
-        return library.write_document("image", new_id, data, None)
+        """Копия документа образа под новым именем; каталог сборки не копируется.
 
-    def rename(self, image_id: str, new_id: str) -> LibraryDocument:
-        """Переименование образа: документ, каталог сборки, тары и ссылки профилей.
-
-        Любой сбой после записи нового документа откатывает сделанное и даёт
-        `image.rename_failed` (T-3.9.3).
+        Исходник копируется кругом с заменой только указанных полей; если он
+        вне круга — пересборкой из модели с предупреждением `library.comments_lost`.
         """
         library = self._library.current()
         source = _require_image(library, image_id)
         _validate_new_id(new_id)
         _ensure_free(library, new_id)
-        data = source.document_json()
-        library.write_document("image", new_id, data, None)
+        changes = {"title": title} if title is not None else None
+        saved, preserved = library.copy_document("image", source, new_id, changes)
+        if not preserved:
+            _log_comments_lost(image_id, new_id)
+            saved.warnings.append(_comments_lost_warning(new_id))
+        return saved
+
+    def rename(self, image_id: str, new_id: str) -> LibraryDocument:
+        """Переименование образа: документ, каталог сборки, тары и ссылки профилей.
+
+        Любой сбой после записи нового документа откатывает сделанное и даёт
+        `image.rename_failed` (T-3.9.3). Исходник сохраняется кругом; если он вне
+        круга — пересборкой из модели с предупреждением `library.comments_lost`.
+        """
+        library = self._library.current()
+        source = _require_image(library, image_id)
+        _validate_new_id(new_id)
+        _ensure_free(library, new_id)
+        _saved, preserved = library.copy_document("image", source, new_id)
 
         images_dir = library.root / ".studio" / IMAGES_DIRNAME
         old_dir = images_dir / image_id
@@ -229,16 +236,27 @@ class ImageActions:
                     technical=f"{type(error).__name__}: {error}",
                 )
             ) from error
-        return library.read_document("image", new_id)
+        document = library.read_document("image", new_id)
+        if not preserved:
+            _log_comments_lost(image_id, new_id)
+            document.warnings.append(_comments_lost_warning(new_id))
+        return document
 
-    def delete(self, image_id: str) -> None:
-        """Удаление образа: отказ при ссылках профилей или песочниц."""
+    def delete(self, image_id: str, *, confirm_references: bool = False) -> None:
+        """Удаление образа: без подтверждения при ссылках профилей или песочниц — отказ.
+
+        ``confirm_references=True`` — подтверждённое удаление (FR-IMG-16): ссылки
+        перечислены в подробностях отказа, чтобы интерфейс показал их в подтверждении.
+        """
         library = self._library.current()
         document = _require_image(library, image_id)
         image = cast(Image, document.model)
         profiles = sorted(self._profiles_using(image_id))
         sandboxes = sorted(self._sandboxes_using(image_id, image.version))
-        if profiles or sandboxes:
+        if (profiles or sandboxes) and not confirm_references:
+            details = [
+                Issue(code="image.in_use.profile", params={"name": name}) for name in profiles
+            ] + [Issue(code="image.in_use.sandbox", params={"name": name}) for name in sandboxes]
             raise CodeError(
                 ErrorBody(
                     code="image.in_use",
@@ -247,6 +265,7 @@ class ImageActions:
                         "profiles": len(profiles),
                         "sandboxes": len(sandboxes),
                     },
+                    details=details,
                     hints=["image.hint.in_use"],
                     technical=(
                         f"image {image_id} is referenced by {len(profiles)} profile(s) "
@@ -323,6 +342,23 @@ def _require_image(library: Library, image_id: str) -> LibraryDocument:
         return library.read_document("image", image_id)
     except (CodeError, FileNotFoundError, OSError) as error:
         raise _image_not_found(image_id) from error
+
+
+def _comments_lost_warning(new_id: str) -> Issue:
+    """Предупреждение: исходник не прошёл круг, комментарии не сохранены."""
+    return Issue(
+        file=f"images/{new_id}.yaml",
+        code="library.comments_lost",
+        params={"name": new_id},
+    )
+
+
+def _log_comments_lost(image_id: str, new_id: str) -> None:
+    _logger.warning(
+        "image %s does not round-trip; %s is rebuilt from model without comments",
+        image_id,
+        new_id,
+    )
 
 
 def _validate_new_id(new_id: str) -> None:
