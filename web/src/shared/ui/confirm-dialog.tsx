@@ -28,6 +28,8 @@ export interface ConfirmDialogProps {
   description?: ReactNode
   /** Что пропадёт — списком */
   consequences?: readonly ReactNode[]
+  /** Заголовок списка последствий (по умолчанию — «Что пропадёт») */
+  consequencesTitle?: ReactNode
   /** Что сохранится — списком */
   keeps?: readonly ReactNode[]
   destructive?: boolean
@@ -120,6 +122,7 @@ export function ConfirmDialog({
   title,
   description,
   consequences,
+  consequencesTitle,
   keeps,
   destructive = false,
   requireName,
@@ -179,7 +182,7 @@ export function ConfirmDialog({
         {description && <p className="text-md text-fg">{description}</p>}
         {consequences && consequences.length > 0 && (
           <CheckList
-            title={t('ui:dialog.consequencesTitle')}
+            title={consequencesTitle ?? t('ui:dialog.consequencesTitle')}
             items={consequences}
             icon="lost"
           />

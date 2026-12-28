@@ -210,6 +210,26 @@ export function SandboxProviderTab({
         ? t('sandboxTab.confirmRevert', { name: image })
         : t('sandboxTab.confirmRevertNone')
 
+  const confirmConsequences =
+    confirmTarget === null
+      ? []
+      : [
+          sandbox.trim() !== ''
+            ? t('sandboxTab.confirmSandbox', { sandbox })
+            : t('sandboxTab.confirmGeneric'),
+          ...(confirmTarget.name !== null &&
+          keyWarning &&
+          selectedSecretEnv !== null
+            ? [
+                t('sandboxTab.keyWarning', {
+                  provider: confirmTarget.name,
+                  env: selectedSecretEnv,
+                  sandbox,
+                }),
+              ]
+            : []),
+        ]
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -327,7 +347,9 @@ export function SandboxProviderTab({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={controlsDisabled || choice === ''}
+                disabled={
+                  controlsDisabled || choice === '' || choice === current
+                }
                 loading={mutation.isPending}
                 onClick={() => setConfirmTarget({ name: choice })}
               >
@@ -368,6 +390,8 @@ export function SandboxProviderTab({
         onConfirm={runSwitch}
         title={t('sandboxTab.confirmTitle', { sandbox })}
         description={confirmDescription}
+        consequences={confirmConsequences}
+        consequencesTitle={t('sandboxTab.confirmConsequencesTitle')}
         confirmLabel={
           confirmTarget !== null && confirmTarget.name !== null
             ? t('sandboxTab.switch')

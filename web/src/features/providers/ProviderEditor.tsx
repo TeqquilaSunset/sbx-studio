@@ -564,7 +564,9 @@ function ProviderForm({
     }
   }
 
-  const pathName = isNew ? nameTrimmed || '<имя>' : providerName
+  const pathName = isNew
+    ? nameTrimmed || t('editor.fileNamePlaceholder')
+    : providerName
 
   return (
     <div className="flex min-h-full flex-col gap-4">
