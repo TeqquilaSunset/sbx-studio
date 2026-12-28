@@ -157,7 +157,7 @@ def test_queue_class_is_derived_from_type() -> None:
     registry = default_registry()
     assert registry.require("image.build").queue_for(None) == "build"
     assert registry.require("image.check").queue_for(None) == "build"
-    assert registry.require("image.render").queue_for("demo") == "render"
+    assert registry.require("image.render").queue_for("demo") == "build"
     assert registry.require("sandbox.cleanup").queue_for("web") == "sandbox:web"
     assert registry.require("template.load").queue_for(None) == "template"
     assert registry.require("sandbox.start").queue_for("web") == "sandbox:web"
@@ -191,8 +191,8 @@ async def test_engine_uses_registry_queue_class_by_default(tmp_path: Path) -> No
 
     op1 = engine.submit(holder, type="image.render", title=TITLE)
     op2 = engine.submit(holder, type="image.render", title=TITLE)
-    assert op1.queue_class == "render"
-    assert op2.queue_class == "render"
+    assert op1.queue_class == "build"
+    assert op2.queue_class == "build"
     assert op2.status is OperationStatus.QUEUED
 
     release.set()

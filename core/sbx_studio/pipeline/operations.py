@@ -1,9 +1,11 @@
 """Обработчик операции `image.build` (T-2.3.3, T-2.3.5).
 
-Шаги: ожидание чужого рендера того же образа → сборщик → рендер (свои шаги
-render: load/resolve/render/assets/write/verify) → сборка кита → проверки
-образа → сохранение шаблона. Очистка сборочной песочницы выполняется всегда в
-`finally` с момента запуска сборки — в том числе при отмене и сбое.
+Шаги: сборщик → рендер (свои шаги render: load/resolve/render/assets/write/verify)
+→ сборка кита → проверки образа → сохранение шаблона. Сборка, проверка и рендер
+образа делят один класс очереди `build`: кит одного образа пишет только одна
+операция, вторая ждёт в очереди с пояснением (FR-OPS-06). Очистка сборочной
+песочницы выполняется всегда в `finally` с момента запуска сборки — в том числе
+при отмене и сбое.
 
 Блокирующие вызовы CLI идут в потоке; параллельно ждётся `ctx.cancel`.
 Строки вывода CLI попадают в журнал операции по ходу команды: поток бегунка
@@ -22,7 +24,7 @@ from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from sbx_studio.ops.engine import OperationContext
-from sbx_studio.ops.models import ACTIVE_STATUSES, LogLevel, StepStatus
+from sbx_studio.ops.models import LogLevel, StepStatus
 from sbx_studio.pipeline.models import BuildReport
 from sbx_studio.pipeline.runtime import LogBridge, call_cli, checkpoint, close_quietly
 from sbx_studio.platform.builder import BuilderState
@@ -47,39 +49,9 @@ _STEP_TITLES: dict[str, str] = {
     "template": "step.template",
 }
 
-#: Как часто проверяется отмена при ожидании чужого рендера.
-WAIT_POLL_SEC = 0.5
-
 
 def _step_title(step_id: str) -> Localized:
     return Localized(code=_STEP_TITLES.get(step_id, f"step.{step_id}"))
-
-
-async def _wait_for_render(ctx: OperationContext, service: PipelineService, name: str) -> None:
-    """Ждёт активный рендер того же образа: иначе рендер и сборка пишут один кит."""
-    engine = service.engine
-    pending = [
-        operation.id
-        for operation in engine.list(limit=1000)
-        if operation.type == "image.render"
-        and operation.object == name
-        and operation.status in ACTIVE_STATUSES
-    ]
-    if not pending:
-        return
-    await ctx.log(f"waiting for operation {pending[0]}")
-    while True:
-        if ctx.cancel.is_set():
-            raise asyncio.CancelledError
-        active = False
-        for op_id in pending:
-            operation = engine.get(op_id)
-            if operation is not None and operation.status in ACTIVE_STATUSES:
-                active = True
-                break
-        if not active:
-            return
-        await asyncio.sleep(WAIT_POLL_SEC)
 
 
 async def _ensure_builder(ctx: OperationContext, builder: BuilderPort) -> BuilderState:
@@ -114,7 +86,6 @@ async def run_build(
     sandbox = service.sandbox_name(name, ctx.op_id)
     overrides = dict(tool_overrides or {})
 
-    await _wait_for_render(ctx, service, name)
     await checkpoint(ctx)
 
     builder = service.builder

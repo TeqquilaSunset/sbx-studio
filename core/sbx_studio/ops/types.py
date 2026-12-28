@@ -84,8 +84,8 @@ def default_registry() -> OperationTypeRegistry:
             )
         )
 
-    # Образы: одна сборка и один рендер одновременно; проверка — чтение, без ограничений.
-    add("image.render", queue_class="render", implemented=True)
+    # Образы: сборка, проверка и рендер пишут один кит — один слот `build` на всё ядро.
+    add("image.render", queue_class="build", implemented=True)
     add("image.validate", implemented=True)
     add("image.build", queue_class="build", implemented=True)
     add("image.check", queue_class="build", implemented=True)

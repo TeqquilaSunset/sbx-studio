@@ -219,7 +219,7 @@ async def test_second_same_class_waits_with_explanation(
     note = op2.steps[-1]
     assert note.id == "queued"
     assert note.title.code == "op.step.queued"
-    assert note.title.params == {"queueClass": "render", "ahead": 1}
+    assert note.title.params == {"queueClass": "build", "ahead": 1}
 
     release_first.set()
     final1 = await engine.wait_terminal(op1.id)

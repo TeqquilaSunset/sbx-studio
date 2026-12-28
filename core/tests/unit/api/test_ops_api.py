@@ -103,7 +103,7 @@ async def test_get_operation_card_and_404(
     card = response.json()
     assert card["id"] == op.id
     assert card["status"] == "succeeded"
-    assert card["queueClass"] == "render"
+    assert card["queueClass"] == "build"
     assert card["logLines"] == 0
 
     missing = await client.get(f"{PREFIX}/operations/op_absent")

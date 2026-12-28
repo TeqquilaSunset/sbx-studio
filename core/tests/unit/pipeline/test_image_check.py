@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
 from pathlib import Path
 from typing import cast
 
@@ -196,3 +198,32 @@ async def test_submit_check_rejects_empty_results(tmp_path: Path) -> None:
     assert final.error is not None and final.error.code == "pipeline.checks_unexpected"
     report = service.report("demo")
     assert report is not None and report.checked_by is None
+
+
+async def test_check_waits_in_queue_while_build_runs(tmp_path: Path) -> None:
+    service, client, _ = make_service(tmp_path)
+    await build_report(service)
+    clear_calls(client)
+    client.block_build = True
+
+    build = await service.submit_build("demo")
+    deadline = time.monotonic() + 4.0
+    while not client.build_started.is_set() and time.monotonic() < deadline:
+        await asyncio.sleep(0.01)
+    assert client.build_started.is_set()
+
+    check = await service.submit_check("demo")
+
+    assert build.status is OperationStatus.RUNNING
+    assert check.status is OperationStatus.QUEUED
+    assert check.queue_class == "build"
+    note = check.steps[-1]
+    assert note.id == "queued"
+    assert note.title.code == "op.step.queued"
+    assert note.title.params == {"queueClass": "build", "ahead": 1}
+    assert client.create_from_template_calls == []
+
+    client.build_release.set()
+    assert (await service._engine.wait_terminal(build.id)).status is OperationStatus.SUCCEEDED
+    assert (await service._engine.wait_terminal(check.id)).status is OperationStatus.SUCCEEDED
+    assert len(client.create_from_template_calls) == 1

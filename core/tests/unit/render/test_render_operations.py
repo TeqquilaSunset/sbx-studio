@@ -102,7 +102,7 @@ async def test_render_operation_steps_and_files(tmp_path: Path) -> None:
     operation = await service.submit_render("ops")
     assert operation.type == "image.render"
     assert operation.object == "ops"
-    assert operation.queue_class == "render"  # класс из реестра типов (10.6.3)
+    assert operation.queue_class == "build"  # класс из реестра типов (10.6.3)
     assert operation.cancellable is True
     final = await engine.wait_terminal(operation.id)
     assert final.status is OperationStatus.SUCCEEDED

@@ -88,7 +88,7 @@ def test_submit_render_returns_operation(client: ApiFixture) -> None:
     assert body["title"]["code"] == "op.image.render"
     assert body["cancellable"] is True
     # Поля операции в camelCase (10.9); класс очереди — из реестра типов.
-    assert body["queueClass"] == "render"
+    assert body["queueClass"] == "build"
 
 
 def test_submit_validate_returns_operation(client: ApiFixture) -> None:
