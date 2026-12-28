@@ -146,6 +146,13 @@
     "remove": "Remove authorization",
     "demo": "Demo mode: authorization is unavailable without a real sbx."
   },
+  "authAbort": {
+    "title": "Cancel authorization?",
+    "description": "Authorization is still in progress. You can keep waiting or cancel the operation and close the dialog.",
+    "cancel": "Keep waiting",
+    "confirm": "Cancel and close",
+    "notCancellable": "The operation can no longer be cancelled — wait for it to finish."
+  },
   "removeDialog": {
     "title": "Remove MCP server “{{name}}”?",
     "description": "The registration and saved authorization are removed; header secrets remain; the server stays loaded in the sandboxes where it is already loaded.",

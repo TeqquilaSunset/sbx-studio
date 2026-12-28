@@ -19,6 +19,7 @@ function DialogHarness({
   onConfirm?: () => void
   destructive?: boolean
   requireName?: string
+  confirmDisabled?: boolean
   consequences?: string[]
   keeps?: string[]
 }) {
@@ -217,6 +218,14 @@ describe('ConfirmDialog', () => {
     )
     await user.keyboard('{Control>}{Enter}{/Control}')
     expect(onConfirm).toHaveBeenCalledOnce()
+  })
+
+  it('confirmDisabled выключает кнопку подтверждения', () => {
+    const onConfirm = vi.fn()
+    render(<DialogHarness confirmDisabled onConfirm={onConfirm} />)
+    expect(
+      screen.getByRole('button', { name: ruCommon.actions.confirm }),
+    ).toBeDisabled()
   })
 
   it('поле имени получает фокус при открытии', async () => {

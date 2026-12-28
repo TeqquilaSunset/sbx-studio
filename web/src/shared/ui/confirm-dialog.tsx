@@ -37,6 +37,8 @@ export interface ConfirmDialogProps {
   nameLabel?: ReactNode
   confirmLabel?: ReactNode
   cancelLabel?: ReactNode
+  /** Кнопка подтверждения недоступна (например, действие уже не отменить) */
+  confirmDisabled?: boolean
   className?: string
   /** Дополнительно после списков: например, карточка ошибки действия */
   children?: ReactNode
@@ -124,6 +126,7 @@ export function ConfirmDialog({
   nameLabel,
   confirmLabel,
   cancelLabel,
+  confirmDisabled = false,
   className,
   children,
 }: ConfirmDialogProps) {
@@ -162,7 +165,7 @@ export function ConfirmDialog({
           <Button
             variant={destructive ? 'destructive' : 'primary'}
             onClick={onConfirm}
-            disabled={!nameMatches}
+            disabled={!nameMatches || confirmDisabled}
           >
             {confirmLabel ??
               (destructive
