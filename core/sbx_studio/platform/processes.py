@@ -10,7 +10,7 @@
 (демон `sbx`, T-3.6.1).
 
 Таймауты по классам команд (10.5.3): ``TIMEOUT_FAST_S`` — 10 с, ``TIMEOUT_NORMAL_S`` — 180 с,
-``TIMEOUT_LONG_S`` — длительные команды без таймаута, но с отменой.
+``TIMEOUT_LONG_S`` — длительные команды, 900 с (15 минут), с отменой.
 
 Отмена на Windows завершает всё дерево через объект задания (TD-03) с флагом
 ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE``; запасной путь — ``taskkill /T /F``.
@@ -47,9 +47,10 @@ TIMEOUT_FAST_S = 10.0
 #: Обычные команды (inspect, template ls, policy, secret ls, diagnose,
 #: kit builder status) — 180 секунд: занятый демон отвечает дольше быстрого класса.
 TIMEOUT_NORMAL_S = 180.0
-#: Длительные команды (kit validate — сборка кита через buildx) — без таймаута,
+#: Длительные команды (kit validate — сборка кита через buildx, template save —
+#: экспорт образа, logout/update/reset — обслуживание sbx) — 900 секунд (15 минут),
 #: отмена вручную (10.5.3).
-TIMEOUT_LONG_S: float | None = None
+TIMEOUT_LONG_S = 900.0
 
 #: Переменные окружения, добавляемые к наследованию (TD-04, проверка CH-18).
 ADDED_ENV: dict[str, str] = {"SBX_NO_TELEMETRY": "1", "NO_COLOR": "1"}
