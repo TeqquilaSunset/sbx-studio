@@ -30,7 +30,7 @@ from sbx_studio.sbx.commands.sandboxes import (
 from sbx_studio.sbx.commands.secrets import scope_matches
 from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.sbx.service_catalog import find_service
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, is_sandbox_not_found
 from sbx_studio.shared.text import Localized, Params
 
 Verdict = Literal["ok", "invalid", "network", "unresolved", "unknown"]
@@ -154,15 +154,6 @@ class KeyCheckTarget:
         return {"target": target}
 
 
-def _is_sandbox_not_found(error: SbxError) -> bool:
-    if error.body.code == "sandbox.not_found":
-        return True
-    if any(detail.code == "cli.sandbox_not_found.cause" for detail in error.body.details):
-        return True
-    lowered = error.raw.lower()
-    return "sandbox" in lowered and "not found" in lowered
-
-
 def _sandbox_not_found(name: str, error: SbxError) -> CodeError:
     body = error.body
     return CodeError(
@@ -207,7 +198,7 @@ async def run_key_check(
     try:
         info = await call_cli(ctx, client, client.inspect, sandbox)
     except SbxError as error:
-        if _is_sandbox_not_found(error):
+        if is_sandbox_not_found(error.body, error.raw):
             await ctx.log(f"sandbox {sandbox} was not found", level=LogLevel.ERROR)
             ctx.step(
                 "check",
@@ -378,7 +369,7 @@ class KeyCheckService:
         try:
             info = client.inspect(sandbox)
         except SbxError as error:
-            if _is_sandbox_not_found(error):
+            if is_sandbox_not_found(error.body, error.raw):
                 raise _sandbox_not_found(sandbox, error) from error
             raise
         if info.state != "running":

@@ -29,7 +29,7 @@ from sbx_studio.environment.key_check import (
 from sbx_studio.providers.models import FetchedProviderModel, ProviderModelsFetched
 from sbx_studio.sbx.commands.sandboxes import PROBE_EXIT_NO_CURL, PROBE_EXIT_NO_ENV
 from sbx_studio.sbx.parsers import SbxError
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, is_sandbox_not_found
 
 if TYPE_CHECKING:
     from sbx_studio.library.models import Provider
@@ -40,8 +40,6 @@ FetchedFormat = Literal["openai", "ollama", "list"]
 
 #: Демо-модели, которых нет в документе провайдера (контракт пакета 3.8).
 _DEMO_MODEL_IDS = ("demo-model-a", "demo-model-b")
-
-_NOT_FOUND_DETAIL = "cli.sandbox_not_found.cause"
 
 
 def parse_models_payload(text: str) -> tuple[list[FetchedProviderModel], FetchedFormat] | None:
@@ -88,21 +86,12 @@ def _is_name_entry(item: object) -> bool:
     return isinstance(item, dict) and isinstance(item.get("name"), str) and bool(item["name"])
 
 
-def _is_sandbox_not_found(error: SbxError) -> bool:
-    if error.body.code == "sandbox.not_found":
-        return True
-    if any(detail.code == _NOT_FOUND_DETAIL for detail in error.body.details):
-        return True
-    lowered = error.raw.lower()
-    return "sandbox" in lowered and "not found" in lowered
-
-
 def _ensure_sandbox_running(client: SbxApi, sandbox: str) -> None:
     """``sbx exec`` сам поднимает остановленную песочницу — состояние проверяется до вызова."""
     try:
         info = client.inspect(sandbox)
     except SbxError as error:
-        if _is_sandbox_not_found(error):
+        if is_sandbox_not_found(error.body, error.raw):
             raise CodeError(
                 ErrorBody(
                     code="sandbox.not_found",

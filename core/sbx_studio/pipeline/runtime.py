@@ -16,8 +16,19 @@ from functools import partial
 from typing import Any
 
 from sbx_studio.ops.engine import OperationContext
+from sbx_studio.platform.processes import OutputCallback
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.parsers import SbxError
+
+
+def without_output[T](call: Callable[[], T]) -> Callable[..., T]:
+    """Адаптер вызова без ``on_output`` для общего ``call_cli``."""
+
+    def invoke(*, on_output: OutputCallback | None = None) -> T:
+        del on_output
+        return call()
+
+    return invoke
 
 
 async def checkpoint(ctx: OperationContext) -> None:
@@ -135,4 +146,4 @@ async def call_cli[T](
             await close_quietly(bridge)
 
 
-__all__ = ["LogBridge", "call_cli", "checkpoint", "close_quietly"]
+__all__ = ["LogBridge", "call_cli", "checkpoint", "close_quietly", "without_output"]

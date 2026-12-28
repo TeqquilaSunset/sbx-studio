@@ -13,7 +13,7 @@ from __future__ import annotations
 from sbx_studio.environment.env import SandboxEnv, SandboxEnvValue, sandbox_env_entry
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.parsers import SbxError
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, is_sandbox_not_found
 
 #: Код ответа: переменной нет среди фактических переменных песочницы.
 VAR_NOT_FOUND_CODE = "env.var_not_found"
@@ -82,7 +82,7 @@ class EnvironmentService:
         try:
             info = client.inspect(name)
         except SbxError as error:
-            if _is_sandbox_not_found(error):
+            if is_sandbox_not_found(error.body, error.raw):
                 raise CodeError(
                     ErrorBody(
                         code="sandbox.not_found",
@@ -102,15 +102,6 @@ class EnvironmentService:
                     technical=f"sandbox {name} is {info.state or 'not running'}",
                 )
             )
-
-
-def _is_sandbox_not_found(error: SbxError) -> bool:
-    if error.body.code in ("sandbox.not_found", "sbx.demo_no_record"):
-        return True
-    if any(detail.code == "cli.sandbox_not_found.cause" for detail in error.body.details):
-        return True
-    lowered = error.raw.lower()
-    return "sandbox" in lowered and "not found" in lowered
 
 
 __all__ = ["VAR_NOT_FOUND_CODE", "EnvironmentService"]

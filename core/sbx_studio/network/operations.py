@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import Literal
 
 from sbx_studio.network.rules import (
@@ -22,8 +22,7 @@ from sbx_studio.network.rules import (
 )
 from sbx_studio.ops.engine import OperationContext, OperationEngine
 from sbx_studio.ops.models import LogLevel, Operation, StepStatus
-from sbx_studio.pipeline.runtime import call_cli
-from sbx_studio.platform.processes import OutputCallback
+from sbx_studio.pipeline.runtime import call_cli, without_output
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import PolicyRules
 from sbx_studio.shared.problems import CodeError, ErrorBody
@@ -92,16 +91,6 @@ async def _checkpoint(ctx: OperationContext) -> None:
         raise asyncio.CancelledError
 
 
-def _without_output[T](call: Callable[[], T]) -> Callable[..., T]:
-    """Адаптер вызова без ``on_output`` для общего ``call_cli``."""
-
-    def invoke(*, on_output: OutputCallback | None = None) -> T:
-        del on_output
-        return call()
-
-    return invoke
-
-
 async def _log_output(ctx: OperationContext, output: str, command: str) -> None:
     await ctx.log(f"command: {command}")
     lines = output.splitlines()
@@ -151,12 +140,12 @@ async def _run_rule(
     ctx.step("apply", _step_title("apply"), StepStatus.RUNNING)
     if decision == "allow":
         output = await call_cli(
-            ctx, api, _without_output(lambda: api.policy_allow(resources, sandbox=sandbox))
+            ctx, api, without_output(lambda: api.policy_allow(resources, sandbox=sandbox))
         )
         command = f"sbx policy allow network --sandbox {sandbox} {','.join(resources)}"
     else:
         output = await call_cli(
-            ctx, api, _without_output(lambda: api.policy_deny(resources, sandbox=sandbox))
+            ctx, api, without_output(lambda: api.policy_deny(resources, sandbox=sandbox))
         )
         command = f"sbx policy deny network --sandbox {sandbox} {','.join(resources)}"
     await _log_output(ctx, output, command)
@@ -225,7 +214,7 @@ async def _run_remove(
     await _checkpoint(ctx)
     ctx.step("remove", _step_title("remove"), StepStatus.RUNNING)
     output = await call_cli(
-        ctx, api, _without_output(lambda: api.policy_remove(rule_id=rule_id, sandbox=sandbox))
+        ctx, api, without_output(lambda: api.policy_remove(rule_id=rule_id, sandbox=sandbox))
     )
     await _log_output(ctx, output, f"sbx policy rm network --sandbox {sandbox} --id {rule_id}")
     ctx.step("remove", _step_title("remove"), StepStatus.SUCCEEDED, detail={"removed": 1})

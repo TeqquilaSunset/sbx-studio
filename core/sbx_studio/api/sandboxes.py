@@ -32,9 +32,7 @@ from sbx_studio.sbx.models import (
     SandboxSummary as SandboxSummaryRecord,
 )
 from sbx_studio.shared.models import CamelModel
-from sbx_studio.shared.problems import CodeError
-
-MISSING_DETAIL_CODE = "cli.sandbox_not_found.cause"
+from sbx_studio.shared.problems import CodeError, is_sandbox_not_found
 
 
 class WorkspaceMount(CamelModel):
@@ -148,14 +146,6 @@ def _require_client(client: SbxApi | None) -> SbxApi:
     return client
 
 
-def _is_sandbox_not_found(error: CodeError) -> bool:
-    # В заглушке (демо-режим, записи) нет записи о песочнице, которой в ней
-    # нет: это тоже «песочница не найдена», а не сбой окружения.
-    if error.body.code == "sbx.demo_no_record":
-        return True
-    return any(detail.code == MISSING_DETAIL_CODE for detail in error.body.details)
-
-
 def _raise_not_found(error: CodeError, name: str) -> None:
     """Ошибка CLI «песочницы нет» → 404 с сохранением вывода и подсказок."""
     body = error.body
@@ -222,7 +212,7 @@ def build_sandboxes_router(
             try:
                 record = api.inspect(name)
             except CodeError as error:
-                if _is_sandbox_not_found(error):
+                if is_sandbox_not_found(error.body, getattr(error, "raw", "")):
                     _raise_not_found(error, name)
                 raise
             return info_out(record)
@@ -237,7 +227,7 @@ def build_sandboxes_router(
             try:
                 records = api.list_ports(name)
             except CodeError as error:
-                if _is_sandbox_not_found(error):
+                if is_sandbox_not_found(error.body, getattr(error, "raw", "")):
                     _raise_not_found(error, name)
                 raise
             return [port_out(record) for record in records]

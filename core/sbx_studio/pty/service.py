@@ -27,7 +27,7 @@ from sbx_studio.pty.source import DemoTerminalSource, SbxTerminalSource
 from sbx_studio.sandboxes.terminal import client_prefix, connection_command
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.shared.models import CamelModel
-from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.problems import CodeError, ErrorBody, is_sandbox_not_found
 from sbx_studio.shared.text import Params
 
 if TYPE_CHECKING:
@@ -73,9 +73,6 @@ Publish = Callable[[str, Params], object]
 
 #: Вид события об изменении списка сеансов (10.60).
 PTY_CHANGED_KIND = "pty.changed"
-
-#: Подробность ошибки CLI «песочницы нет» (как в ``api/sandboxes.py``).
-MISSING_DETAIL_CODE = "cli.sandbox_not_found.cause"
 
 
 class PtySessionView(CamelModel):
@@ -401,7 +398,7 @@ class PtyService:
         try:
             client.inspect(sandbox)
         except CodeError as error:
-            if not _is_sandbox_not_found(error):
+            if not is_sandbox_not_found(error.body, getattr(error, "raw", "")):
                 raise
             raise _sandbox_not_found_error(sandbox, error) from error
 
@@ -646,12 +643,6 @@ def _view(record: _Session) -> PtySessionView:
         command=record.command,
         demo=record.demo,
     )
-
-
-def _is_sandbox_not_found(error: CodeError) -> bool:
-    if error.body.code == "sbx.demo_no_record":
-        return True
-    return any(detail.code == MISSING_DETAIL_CODE for detail in error.body.details)
 
 
 def _sandbox_not_found_error(name: str, error: CodeError) -> CodeError:
