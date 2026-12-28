@@ -1106,6 +1106,8 @@ describe('SandboxesList — выбор строк и удаление выбра
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
 
     const selectAll = screen.getByRole('checkbox', { name: 'Выбрать все' })
+    // Зона нажатия флажка «выбрать все» — 24×24 (T-3.13.116)
+    expect(selectAll.parentElement).toHaveClass('size-6')
     await user.click(selectAll)
     expect(selectAll).toBeChecked()
     for (const name of ['clean-a', 'clean-b', 'clean-c']) {

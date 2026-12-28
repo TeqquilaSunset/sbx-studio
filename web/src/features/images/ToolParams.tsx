@@ -75,15 +75,18 @@ function ToolParamControl({
         <label htmlFor={id} className="font-medium text-fg">
           {field.label}
         </label>
-        <input
-          id={id}
-          type="checkbox"
-          className="size-4 accent-accent-solid"
-          checked={value === true}
-          aria-required={field.required || undefined}
-          aria-describedby={`${id}-hint`}
-          onChange={(event) => onChange(event.target.checked)}
-        />
+        {/* Прозрачная зона 24×24 вокруг флажка 16×16 (T-3.13.116) */}
+        <label className="flex size-6 cursor-pointer items-center justify-center">
+          <input
+            id={id}
+            type="checkbox"
+            className="size-4 accent-accent-solid"
+            checked={value === true}
+            aria-required={field.required || undefined}
+            aria-describedby={`${id}-hint`}
+            onChange={(event) => onChange(event.target.checked)}
+          />
+        </label>
         <p
           id={`${id}-hint`}
           className="text-sm tracking-[0.01em] text-fg-muted"
