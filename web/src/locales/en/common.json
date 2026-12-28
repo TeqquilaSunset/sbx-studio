@@ -35,6 +35,7 @@
     "run": "Run",
     "stop": "Stop",
     "copy": "Copy",
+    "copyFailed": "Could not copy — copy the text manually",
     "show": "Show",
     "hide": "Hide",
     "keep": "Keep as is",
