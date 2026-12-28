@@ -201,6 +201,7 @@
     "loading": "Loading build history…",
     "empty": "No build records",
     "emptyHint": "Build an image — the record will appear in the build history.",
+    "emptyAction": "Build an image",
     "tableLabel": "Build records",
     "columnImage": "Image",
     "columnStatus": "Status",
@@ -245,7 +246,8 @@
     "logFilterEmpty": "No lines match the filter",
     "logLoading": "Loading log…",
     "logFailed": "Could not read the log",
-    "logEmpty": "Log is empty"
+    "logEmpty": "Log is empty",
+    "logDownload": "Download log"
   },
   "unknownCode": "Error {{code}}",
   "unknownHint": "Hint: {{code}}",

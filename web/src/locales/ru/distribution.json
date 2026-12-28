@@ -201,6 +201,7 @@
     "loading": "Читаю историю сборок…",
     "empty": "Записей сборок нет",
     "emptyHint": "Соберите образ — запись появится в истории сборок.",
+    "emptyAction": "Собрать образ",
     "tableLabel": "Записи сборок",
     "columnImage": "Образ",
     "columnStatus": "Состояние",
@@ -245,7 +246,8 @@
     "logFilterEmpty": "Строк по фильтру нет",
     "logLoading": "Читаю журнал…",
     "logFailed": "Не удалось прочитать журнал",
-    "logEmpty": "Журнал пуст"
+    "logEmpty": "Журнал пуст",
+    "logDownload": "Скачать журнал"
   },
   "unknownCode": "Ошибка {{code}}",
   "unknownHint": "Подсказка: {{code}}",
