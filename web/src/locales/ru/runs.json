@@ -415,6 +415,8 @@
     "sessionShell": "оболочка",
     "sessionOpencode": "OpenCode",
     "kindWindowsTerminal": "Windows Terminal",
-    "kindConsole": "классическая консоль"
+    "kindConsole": "классическая консоль",
+    "cancelFailed": "Не удалось отменить запуск",
+    "sandboxLaunchedContinuing": "Песочница запущена — запуск продолжается"
   }
 }

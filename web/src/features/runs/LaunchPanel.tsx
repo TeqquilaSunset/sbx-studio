@@ -16,6 +16,7 @@ import { messageText } from '@/features/shell/message-text'
 import { useNowLive } from '@/features/operations/use-operations'
 import { LogViewer } from '@/features/operations/LogViewer'
 import { ErrorCard } from '@/features/shell/states'
+import { trapTabKey } from '@/shared/lib/focus-trap'
 import { Button, buttonVariants } from '@/shared/ui/button'
 import { Notification, type NotificationTone } from '@/shared/ui/notification'
 import { Progress } from '@/shared/ui/progress'
@@ -70,7 +71,13 @@ export function LaunchPanel({
   const elapsedSeconds = Math.max(0, (now - startMs) / 1000)
 
   useEffect(() => {
-    panelRef.current?.focus()
+    const panel = panelRef.current
+    if (!panel) return
+    const previousFocus = document.activeElement as HTMLElement | null
+    panel.focus()
+    return () => {
+      previousFocus?.focus()
+    }
   }, [])
 
   useEffect(() => {
@@ -98,23 +105,37 @@ export function LaunchPanel({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (terminal) {
+      const panel = panelRef.current
+      if (!panel) return
+      if (event.key === 'Escape') {
         event.stopPropagation()
         controller.close()
+        return
       }
+      trapTabKey(panel, event)
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => document.removeEventListener('keydown', onKeyDown, true)
-  }, [controller, terminal])
+  }, [controller])
 
-  const failureBody: ErrorBody | null =
+  const launchSandboxName = profile.sandbox?.name || profile.image || profile.id
+  const rawFailureBody: ErrorBody | null =
     operation.status === 'failed' || operation.status === 'interrupted'
       ? (operation.error ??
         (operation.status === 'failed'
           ? unknownLaunchError('profile launch failed')
           : null))
       : null
+  const failureBody: ErrorBody | null =
+    rawFailureBody?.code === 'launch.server_not_ready' &&
+    (rawFailureBody.params?.sandbox === undefined ||
+      rawFailureBody.params.sandbox === null ||
+      rawFailureBody.params.sandbox === '')
+      ? {
+          ...rawFailureBody,
+          params: { ...rawFailureBody.params, sandbox: launchSandboxName },
+        }
+      : rawFailureBody
 
   const steps = operation.steps ?? []
   const progress = operation.progress
@@ -214,17 +235,29 @@ export function LaunchPanel({
             })}
           </span>
           {active ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={operation.status === 'cancelling'}
-              loading={operation.status === 'cancelling'}
-              onClick={() => void controller.cancel()}
-            >
-              {operation.status === 'cancelling'
-                ? t('launch.cancelling')
-                : t('launch.cancel')}
-            </Button>
+            operation.status === 'cancelling' ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled
+                loading
+                onClick={() => void controller.cancel()}
+              >
+                {t('launch.cancelling')}
+              </Button>
+            ) : operation.cancellable ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void controller.cancel()}
+              >
+                {t('launch.cancel')}
+              </Button>
+            ) : (
+              <span role="status" className="sbx-muted text-sm">
+                {t('launch.sandboxLaunchedContinuing')}
+              </span>
+            )
           ) : null}
         </div>
 

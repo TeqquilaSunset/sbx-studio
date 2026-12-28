@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/app/i18n'
 import '@/app/i18n-namespaces'
 import { i18n } from '@/app/i18n'
-import { api, wireEvents } from '@/shared/api'
+import { ApiError, api, wireEvents } from '@/shared/api'
 import type {
   ErrorBody,
   Operation,
@@ -513,6 +513,115 @@ describe('LaunchPanel', () => {
       await within(dialog).findByRole('region', { name: 'Журнал операции' }),
     ).toBeInTheDocument()
     await waitFor(() => expect(logPage).toHaveBeenCalled())
+  })
+
+  it('после запуска песочницы отмена недоступна: вместо кнопки сообщение', async () => {
+    const user = userEvent.setup()
+    const running = operation({
+      cancellable: false,
+      steps: STEP_IDS.map((id) =>
+        step(id, id === 'check' ? 'succeeded' : 'pending'),
+      ),
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(
+      within(dialog).queryByRole('button', { name: 'Отменить' }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Песочница запущена — запуск продолжается'),
+    ).toBeInTheDocument()
+  })
+
+  it('сбой отмены запуска: «Не удалось отменить запуск» с причиной', async () => {
+    const user = userEvent.setup()
+    const running = operation({
+      steps: [
+        step('check', 'running'),
+        ...STEP_IDS.slice(1).map((id) => step(id, 'pending')),
+      ],
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(running)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(running)
+    vi.spyOn(api, 'cancelOperation').mockRejectedValue(
+      new ApiError(409, {
+        code: 'operation.not_cancellable',
+        params: { id: 'op-launch-1' },
+        technical: 'operation cannot be cancelled',
+        details: [],
+        hints: [],
+        output: '',
+      }),
+    )
+    renderHarness()
+
+    await user.click(screen.getByRole('button', { name: 'Запустить тест' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Отменить' }))
+    expect(
+      await screen.findByText('Не удалось отменить запуск'),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Операцию op-launch-1 отменить нельзя: она уже завершена',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('фокус в панели при открытии, Tab не выходит из неё, Escape закрывает', async () => {
+    const user = userEvent.setup()
+    const succeeded = operation({
+      status: 'succeeded',
+      finishedAt: '2026-12-16T10:00:03.000Z',
+      cancellable: false,
+      steps: STEP_IDS.map((id) =>
+        step(
+          id,
+          id === 'done' ? 'succeeded' : 'skipped',
+          id === 'done'
+            ? {
+                address: 'http://127.0.0.1:4096',
+                sandbox: 'demo-opencode',
+                protected: true,
+              }
+            : undefined,
+        ),
+      ),
+    })
+    vi.spyOn(api, 'launchProfile').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'getOperation').mockResolvedValue(succeeded)
+    vi.spyOn(api, 'showPassword').mockResolvedValue({
+      value: 'secret-value',
+      source: 'keyring',
+    })
+    renderHarness()
+
+    const trigger = screen.getByRole('button', { name: 'Запустить тест' })
+    await user.click(trigger)
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Запуск: OpenCode',
+    })
+    expect(document.activeElement).toBe(dialog)
+    await user.tab()
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    await user.tab()
+    expect(dialog.contains(document.activeElement)).toBe(true)
+
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Запуск: OpenCode' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(document.activeElement).toBe(trigger)
   })
 
   it('шаг реестрового шаблона и пометка запуска из кеша при недоступном реестре', async () => {

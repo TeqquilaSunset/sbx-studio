@@ -112,7 +112,7 @@ export function LaunchProvider({ children }: { children: ReactNode }) {
       applyOperation(queryClient, updated)
     } catch (error) {
       const body = profileErrorBody(error)
-      setNotice({ title: t('launch.startFailed'), body })
+      setNotice({ title: t('launch.cancelFailed'), body })
     }
   }, [current, queryClient, t])
 

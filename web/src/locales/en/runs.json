@@ -415,6 +415,8 @@
     "sessionShell": "shell",
     "sessionOpencode": "OpenCode",
     "kindWindowsTerminal": "Windows Terminal",
-    "kindConsole": "classic console"
+    "kindConsole": "classic console",
+    "cancelFailed": "Could not cancel the launch",
+    "sandboxLaunchedContinuing": "The sandbox is launched — the launch continues"
   }
 }
