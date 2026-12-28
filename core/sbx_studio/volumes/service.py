@@ -7,6 +7,10 @@
 с подсказкой ``volume.hint.remove_sandbox``. После команды удаления список
 перечитывается: том остался — ``volume.remove_failed``.
 
+Удаление как операция ``system.volume_remove`` подаётся методом
+``submit_remove``; тип операции регистрирует оркестратор (реестр ``ops/types.py``),
+служба получает необязательный движок операций.
+
 Поля ``VolumeView`` — модели API (camelCase): ``sandbox`` — имя песочницы тома,
 ``sandboxExists`` — песочница с этим именем есть в списке песочниц (включая
 остановленную). Размер и права приходят из CLI числом или строкой и в ответе
@@ -15,10 +19,14 @@
 
 from __future__ import annotations
 
+from sbx_studio.ops.engine import OperationEngine
+from sbx_studio.ops.models import Operation
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import VolumeInfo
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
+from sbx_studio.shared.text import Localized
+from sbx_studio.volumes.operations import VOLUME_REMOVE_TYPE, run_remove
 
 
 class VolumeView(CamelModel):
@@ -37,8 +45,9 @@ class VolumeView(CamelModel):
 class VolumeService:
     """Служба томов поверх адаптера ``sbx``; без клиента — ``system.no_sbx``."""
 
-    def __init__(self, client: SbxApi | None) -> None:
+    def __init__(self, client: SbxApi | None, engine: OperationEngine | None = None) -> None:
         self._client = client
+        self._engine = engine
 
     def require_client(self) -> SbxApi:
         if self._client is None:
@@ -63,9 +72,8 @@ class VolumeService:
             raise _not_found(name)
         return _view(found, _sandbox_names(client))
 
-    def remove(self, name: str) -> None:
-        """Удалить том без песочницы; после команды список перечитывается."""
-        client = self.require_client()
+    def check_removable(self, name: str) -> VolumeView:
+        """Проверить, что том можно удалить; несвободный — ``volume.in_use``."""
         view = self.read(name)
         # Без имени владельца не считаем, что песочницы нет: отказ открытый (10.45).
         if view.sandbox_exists or view.in_use or not view.sandbox:
@@ -80,7 +88,16 @@ class VolumeService:
                     ),
                 )
             )
+        return view
+
+    def delete_volume(self, name: str) -> None:
+        """Команда удаления тома без проверок и сверки."""
+        client = self.require_client()
         client.remove_volumes([name])
+
+    def ensure_removed(self, name: str) -> None:
+        """Сверка: тома нет в списке; остался — ``volume.remove_failed``."""
+        client = self.require_client()
         remaining = client.list_volumes()
         if any(item.name == name for item in remaining):
             raise CodeError(
@@ -90,6 +107,26 @@ class VolumeService:
                     technical=f"volume {name} is still present after volume rm",
                 )
             )
+
+    def remove(self, name: str) -> None:
+        """Удалить том без песочницы; после команды список перечитывается."""
+        self.check_removable(name)
+        self.delete_volume(name)
+        self.ensure_removed(name)
+
+    def submit_remove(self, name: str) -> Operation:
+        """Подать операцию ``system.volume_remove`` (тип регистрирует оркестратор)."""
+        self.require_client()
+        engine = self._engine
+        if engine is None:
+            raise RuntimeError("volume operation engine is not configured")
+        return engine.submit(
+            lambda ctx: run_remove(ctx, self, name),
+            type=VOLUME_REMOVE_TYPE,
+            title=Localized(code="op.volume.remove", params={"name": name}),
+            object=name,
+            params={"name": name},
+        )
 
 
 def _sandbox_names(client: SbxApi) -> set[str]:

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
@@ -33,7 +34,13 @@ from sbx_studio.sandboxes.operations import (
     run_start,
     run_stop,
 )
-from sbx_studio.sandboxes.ports import port_publish_spec, port_unpublish_spec
+from sbx_studio.sandboxes.ports import (
+    is_port_busy_error,
+    port_busy_error,
+    port_publish_spec,
+    port_unpublish_spec,
+    published_port_owner_sync,
+)
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import PortMapping
 from sbx_studio.sbx.parsers import SbxError
@@ -41,6 +48,8 @@ from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
 from sbx_studio.shared.text import Localized
 from sbx_studio.store.settings import SettingsStore
+
+_logger = logging.getLogger(__name__)
 
 
 class CleanupItem(CamelModel):
@@ -235,10 +244,46 @@ class SandboxService:
         host_port: int | None = None,
         protocol: str | None = None,
     ) -> list[PortMapping]:
-        """Опубликовать порт с привязкой только к ``127.0.0.1``."""
+        """Опубликовать порт с привязкой только к ``127.0.0.1``.
+
+        Занятый порт хоста распознаётся по тексту CLI и становится кодированной
+        ошибкой ``sandbox.port_busy`` (или ``sandbox.port_busy_unknown``): в
+        параметрах порт и имя держащей его работающей песочницы, если найдено.
+        """
         client = self.require_client()
         spec = port_publish_spec(sandbox_port, host_port, protocol)
-        return client.publish_port(name, spec)
+        try:
+            return client.publish_port(name, spec)
+        except CodeError as error:
+            if not is_port_busy_error(error):
+                raise
+            port = sandbox_port if host_port is None else host_port
+            owner = self._published_port_owner(port, exclude=name)
+            _logger.warning(
+                "host port %s is busy while publishing sandbox %s (owner=%s)",
+                port,
+                name,
+                owner or "unknown",
+            )
+            raise port_busy_error(
+                "sandbox.port_busy", "sandbox.hint.port_busy", port, owner
+            ) from error
+
+    def _published_port_owner(self, host_port: int, *, exclude: str) -> str | None:
+        """Песочница, публикующая порт хоста; сбой поиска не мешает ошибке."""
+        client = self._client
+        if client is None:
+            return None
+        try:
+            return published_port_owner_sync(client, host_port, exclude=exclude)
+        except Exception as error:
+            _logger.warning(
+                "port owner lookup failed for host port %s: %s: %s",
+                host_port,
+                type(error).__name__,
+                error,
+            )
+            return None
 
     def unpublish_port(self, name: str, host_port: int) -> list[PortMapping]:
         """Отменить публикацию порта хоста по текущему списку ``port ls``."""

@@ -128,7 +128,10 @@ def profile_body(profile_id: str = "demo", **overrides: object) -> dict[str, obj
 
 def test_create_list_read_update_delete_contract(tmp_path: Path) -> None:
     with Harness(tmp_path) as h:
-        assert h.http.get(f"{PREFIX}/profiles").json() == []
+        assert h.http.get(f"{PREFIX}/profiles").json() == {
+            "profiles": [],
+            "unreadableFiles": [],
+        }
 
         created = h.http.post(f"{PREFIX}/profiles", json=profile_body(), headers=STATE_HEADER_ONLY)
         assert created.status_code == 201
@@ -145,7 +148,7 @@ def test_create_list_read_update_delete_contract(tmp_path: Path) -> None:
 
         listed = h.http.get(f"{PREFIX}/profiles")
         assert listed.status_code == 200
-        assert [item["profile"]["id"] for item in listed.json()] == ["demo"]
+        assert [item["profile"]["id"] for item in listed.json()["profiles"]] == ["demo"]
 
         read = h.http.get(f"{PREFIX}/profiles/demo")
         assert read.status_code == 200
@@ -221,6 +224,22 @@ def test_errors_400_404_409(tmp_path: Path) -> None:
         assert delete_missing.json()["error"]["code"] == "profile.not_found"
 
 
+def test_unreadable_profile_file_keeps_remaining_list(tmp_path: Path) -> None:
+    with Harness(tmp_path) as h:
+        created = h.http.post(f"{PREFIX}/profiles", json=profile_body(), headers=STATE_HEADER_ONLY)
+        assert created.status_code == 201
+        (h.data_dir / "profiles" / "broken.yaml").write_text(
+            "schema: 1\n  bad: [\n", encoding="utf-8"
+        )
+
+        listed = h.http.get(f"{PREFIX}/profiles")
+
+        assert listed.status_code == 200
+        body = listed.json()
+        assert [item["profile"]["id"] for item in body["profiles"]] == ["demo"]
+        assert body["unreadableFiles"] == [{"file": "broken.yaml", "code": "profile.file_invalid"}]
+
+
 def test_live_facts_in_contract(tmp_path: Path) -> None:
     stub = StubSbx(
         sandboxes=[summary("sbx1", status="running", agent="opencode")],
@@ -232,6 +251,24 @@ def test_live_facts_in_contract(tmp_path: Path) -> None:
         body = created.json()
         assert body["sandbox"] == {"name": "sbx1", "state": "running", "agent": "opencode"}
         assert body["address"] == "http://127.0.0.1:18080"
+
+
+def test_live_facts_without_explicit_server_port_contract(tmp_path: Path) -> None:
+    stub = StubSbx(
+        sandboxes=[summary("sbx1", status="running", agent="opencode")],
+        ports={"sbx1": [port(host=18080, sandbox=4096)]},
+    )
+    with Harness(tmp_path, client=stub) as h:
+        body = profile_body()
+        body.pop("server")
+        created = h.http.post(f"{PREFIX}/profiles", json=body, headers=STATE_HEADER_ONLY)
+        assert created.status_code == 201
+        view = created.json()
+        assert view["profile"]["server"] == {"port": None}
+        assert view["address"] == "http://127.0.0.1:18080"
+
+        listed = h.http.get(f"{PREFIX}/profiles").json()
+        assert listed["profiles"][0]["address"] == "http://127.0.0.1:18080"
 
 
 def test_password_routes_and_body_is_not_reflected(tmp_path: Path) -> None:

@@ -9,7 +9,12 @@ import pytest
 from pydantic import ValidationError
 
 from sbx_studio.profiles import store as store_module
-from sbx_studio.profiles.models import Profile, ProfileRequest, ProfileServer
+from sbx_studio.profiles.models import (
+    Profile,
+    ProfileRequest,
+    ProfileServer,
+    UnreadableProfileFile,
+)
 from sbx_studio.profiles.store import ProfileStore
 from sbx_studio.shared.problems import CodeError
 
@@ -174,10 +179,10 @@ def test_id_invalid_not_found_already_exists(tmp_path: Path) -> None:
     assert missing.value.body.params["id"] == "missing"
 
 
-def test_broken_files_raise_file_invalid(tmp_path: Path) -> None:
+def test_broken_files_are_listed_as_unreadable(tmp_path: Path) -> None:
     store = ProfileStore(tmp_path)
+    store.create(make_profile("demo"))
     profiles = tmp_path / "profiles"
-    profiles.mkdir()
     (profiles / "broken.yaml").write_text("schema: 1\n  bad: [\n", encoding="utf-8")
     (profiles / "wrong.yaml").write_text("schema: 1\nsandbox:\n  mode: unknown\n", encoding="utf-8")
     (profiles / "mismatch.yaml").write_text(
@@ -191,9 +196,14 @@ def test_broken_files_raise_file_invalid(tmp_path: Path) -> None:
         assert caught.value.body.params["id"] == name
         assert caught.value.body.params["reason"]
 
-    with pytest.raises(CodeError) as listing:
-        store.list()
-    assert listing.value.body.code == "profile.file_invalid"
+    scanned = store.scan()
+    assert [item.id for item in scanned.profiles] == ["demo"]
+    assert scanned.unreadable == [
+        UnreadableProfileFile(file="broken.yaml", code="profile.file_invalid"),
+        UnreadableProfileFile(file="mismatch.yaml", code="profile.file_invalid"),
+        UnreadableProfileFile(file="wrong.yaml", code="profile.file_invalid"),
+    ]
+    assert [item.id for item in store.list()] == ["demo"]
 
 
 def test_delete_removes_file(tmp_path: Path) -> None:

@@ -20,7 +20,6 @@ from pydantic import JsonValue
 from sbx_studio.platform.http import create_client
 from sbx_studio.sbx.client import SbxApi
 from sbx_studio.sbx.models import PortMapping
-from sbx_studio.sbx.parsers import SbxError
 from sbx_studio.shared.models import CamelModel
 from sbx_studio.shared.problems import CodeError, ErrorBody
 
@@ -136,13 +135,23 @@ async def published_port_owner(
     Читает порты только работающих песочниц, кроме ``exclude`` (своей): чтение
     портов остановленной песочницы могло бы её поднять.
     """
-    summaries = await asyncio.to_thread(client.list_sandboxes)
+    return await asyncio.to_thread(published_port_owner_sync, client, host_port, exclude=exclude)
+
+
+def published_port_owner_sync(
+    client: SbxApi, host_port: int, *, exclude: str | None = None
+) -> str | None:
+    """Синхронная версия поиска держащей порт песочницы для вызова из потока маршрута."""
+    try:
+        summaries = client.list_sandboxes()
+    except CodeError:
+        return None
     for summary in summaries:
         if summary.name == exclude or summary.status != "running":
             continue
         try:
-            mappings = await asyncio.to_thread(client.list_ports, summary.name)
-        except SbxError:
+            mappings = client.list_ports(summary.name)
+        except CodeError:
             continue
         if any(item.host_port == host_port for item in mappings):
             return summary.name
@@ -161,6 +170,24 @@ async def first_busy_port(
             continue
         return host_port, await published_port_owner(client, host_port, exclude=exclude)
     return None
+
+
+#: Фразы CLI о занятом порте хоста (Docker и клиент разных версий).
+_PORT_BUSY_MARKERS = (
+    "port is already allocated",
+    "address already in use",
+    "port is already in use",
+    "already in use",
+    "bind",
+)
+
+
+def is_port_busy_error(error: CodeError) -> bool:
+    """Похожа ли ошибка публикации порта на «порт хоста уже занят» (по тексту CLI)."""
+    raw = getattr(error, "raw", "")
+    parts = [raw if isinstance(raw, str) else "", error.body.output, error.body.technical]
+    text = " ".join(part for part in parts if part).lower()
+    return any(marker in text for marker in _PORT_BUSY_MARKERS)
 
 
 def port_busy_error(code: str, hint: str, port: int, owner: str | None) -> CodeError:
@@ -193,9 +220,11 @@ __all__ = [
     "check_port",
     "first_busy_port",
     "host_port_of",
+    "is_port_busy_error",
     "port_busy_error",
     "port_in_use",
     "port_publish_spec",
     "port_unpublish_spec",
     "published_port_owner",
+    "published_port_owner_sync",
 ]
