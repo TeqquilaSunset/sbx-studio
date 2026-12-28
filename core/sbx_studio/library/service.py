@@ -51,6 +51,7 @@ from sbx_studio.library.yaml_io import (
     NEW_FORMATTING,
     YamlDecodeError,
     YamlFormatting,
+    YamlMultipleDocumentsError,
     YamlReadError,
     dump_bytes,
     load_bytes,
@@ -380,6 +381,17 @@ class Library:
                     )
                 )
             node, formatting = _parse_source_text(content, relative_text)
+            if dump_bytes(node, formatting) != content.encode("utf-8"):
+                # Круг не воспроизводит текст: сохранение переписало бы файл за
+                # пределами правки. Как и у правки формой — отказ до записи.
+                raise CodeError(
+                    _error_body(
+                        "yaml.unsupported",
+                        {"file": relative_text, "reason": "round_trip"},
+                        technical=f"round trip of {relative_text} is not byte-identical",
+                        hints=["yaml.source_roundtrip"],
+                    )
+                )
             issues = validate_document(kind, name, node)
             if issues:
                 raise CodeError(
@@ -942,6 +954,15 @@ def _parse_source_text(content: str, relative: str) -> tuple[CommentedMap, YamlF
     """Разбор текста исходника: синтаксис — `yaml.syntax`, не отображение — `schema.invalid`."""
     try:
         return load_bytes(content.encode("utf-8"))
+    except YamlMultipleDocumentsError as error:
+        raise CodeError(
+            _error_body(
+                "yaml.unsupported",
+                {"file": relative, "reason": "multi_document"},
+                technical=f"source of {relative} has more than one YAML document",
+                hints=["yaml.source_roundtrip"],
+            )
+        ) from error
     except YamlDecodeError as error:
         raise CodeError(
             _error_body(

@@ -88,6 +88,45 @@ def test_write_source_reports_validation_issues_with_positions(library: LibraryS
     assert bound.source("images/opencode.yaml").hash == source.hash
 
 
+def test_write_source_rejects_multi_document_source(library: LibraryService) -> None:
+    bound = library.current()
+    source = bound.source("images/opencode.yaml")
+    multi = source.content + "\n---\nschema: 1\ntitle: Второй документ\n"
+    path = bound.root / "images" / "opencode.yaml"
+    before = path.read_bytes()
+    history = bound.root / ".studio" / "history" / "images" / "opencode.yaml.1"
+
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("images/opencode.yaml", multi, source.hash)
+
+    error = caught.value.body
+    assert error.code == "yaml.unsupported"
+    assert error.params == {"file": "images/opencode.yaml", "reason": "multi_document"}
+    assert error.hints == ["yaml.source_roundtrip"]
+    assert path.read_bytes() == before
+    assert not history.exists()
+
+
+def test_write_source_rejects_source_outside_round_trip(library: LibraryService) -> None:
+    bound = library.current()
+    source = bound.source("groups/opencode.yaml")
+    outside = source.content.replace("probe: https://opencode.ai", "probe: null")
+    assert outside != source.content
+    path = bound.root / "groups" / "opencode.yaml"
+    before = path.read_bytes()
+    history = bound.root / ".studio" / "history" / "groups" / "opencode.yaml.1"
+
+    with pytest.raises(CodeError) as caught:
+        bound.write_source("groups/opencode.yaml", outside, source.hash)
+
+    error = caught.value.body
+    assert error.code == "yaml.unsupported"
+    assert error.params == {"file": "groups/opencode.yaml", "reason": "round_trip"}
+    assert error.hints == ["yaml.source_roundtrip"]
+    assert path.read_bytes() == before
+    assert not history.exists()
+
+
 def test_write_source_rejects_non_yaml_and_missing(library: LibraryService) -> None:
     bound = library.current()
     gitignore = bound.source(".gitignore")

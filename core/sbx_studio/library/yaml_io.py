@@ -23,6 +23,7 @@ from typing import Any
 
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.composer import ComposerError
 from ruamel.yaml.emitter import RoundTripEmitter
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import ScalarString
@@ -62,6 +63,10 @@ class YamlReadError(Exception):
 
 class YamlDecodeError(YamlReadError):
     """Файл не в UTF-8: декодирование не удалось; потребители дают `file.not_text`."""
+
+
+class YamlMultipleDocumentsError(YamlReadError):
+    """В файле больше одного документа: приложению нужен один документ на файл."""
 
 
 class IndentedSeqEmitter(RoundTripEmitter):
@@ -172,12 +177,17 @@ def load_bytes(
         mark = getattr(error, "problem_mark", None)
         if mark is None:
             mark = getattr(error, "context_mark", None)
-        if mark is not None:
-            raise YamlReadError(
-                str(error.problem if hasattr(error, "problem") else error),
-                mark.line + 1,
-                mark.column + 1,
+        message = str(error.problem if hasattr(error, "problem") else error)
+        if isinstance(error, ComposerError) and getattr(error, "context", None) == (
+            "expected a single document in the stream"
+        ):
+            raise YamlMultipleDocumentsError(
+                message,
+                mark.line + 1 if mark is not None else None,
+                mark.column + 1 if mark is not None else None,
             ) from error
+        if mark is not None:
+            raise YamlReadError(message, mark.line + 1, mark.column + 1) from error
         raise YamlReadError(str(error)) from error
     if node is None:
         raise YamlReadError("document is empty", 1, 1)
